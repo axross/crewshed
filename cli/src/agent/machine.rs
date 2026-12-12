@@ -183,15 +183,34 @@ fn golden_vm_build(progress: &GoldenVmProgress) -> GoldenVmBuild {
     }
 }
 
+/// how a build ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum BuildEnd {
+    Ready,
+    Failed,
+    Cancelled,
+}
+
+impl BuildEnd {
+    /// the word `agent.build.outcome` carries.
+    fn word(self) -> &'static str {
+        match self {
+            Self::Ready => READY,
+            Self::Failed => FAILED,
+            Self::Cancelled => CANCELLED,
+        }
+    }
+}
+
 /// ends the golden VMs a finished build left `building`, as when the exit deadline
 /// abandoned it: after a stop the first one was the one being built and any later one
 /// never started, and after a failure each failed with the build's own message.
-fn settle_golden_vms(golden_vms: &mut [GoldenVmBuild], word: &str, message: Option<&str>) {
+fn settle_golden_vms(golden_vms: &mut [GoldenVmBuild], end: BuildEnd, message: Option<&str>) {
     let mut open = golden_vms
         .iter_mut()
         .filter(|golden| golden.outcome == BUILDING);
-    match word {
-        CANCELLED => {
+    match end {
+        BuildEnd::Cancelled => {
             if let Some(first) = open.next() {
                 first.outcome = CANCELLED.to_string();
             }
@@ -199,13 +218,13 @@ fn settle_golden_vms(golden_vms: &mut [GoldenVmBuild], word: &str, message: Opti
                 golden.outcome = NOT_STARTED.to_string();
             }
         }
-        FAILED => {
+        BuildEnd::Failed => {
             for golden in open {
                 golden.outcome = FAILED.to_string();
                 golden.message = message.map(str::to_string);
             }
         }
-        _ => {}
+        BuildEnd::Ready => {}
     }
 }
 
@@ -1596,23 +1615,23 @@ impl<'a, B: Backend, K: Clock, R: Registrar, D: ImageBuilder, M: Monitor> Agent<
         cancelled: bool,
     ) -> Reason {
         let finished = Some(millis(SystemTime::now()));
-        let (word, message, reason) = match outcome {
-            Ok(()) => (READY, None, Reason::by_you()),
+        let (end, message, reason) = match outcome {
+            Ok(()) => (BuildEnd::Ready, None, Reason::by_you()),
             Err(error) => {
                 let error = scrub_error_text(&error, "");
                 if cancelled {
-                    (CANCELLED, Some(error), Reason::by_you())
+                    (BuildEnd::Cancelled, Some(error), Reason::by_you())
                 } else {
                     self.log.warn(&format!("The image build failed: {error}"));
                     let reason = Reason::new(
                         Reason::IMAGE_BUILD_FAILED,
                         format!("the image build failed: {error}"),
                     );
-                    (FAILED, Some(error), reason)
+                    (BuildEnd::Failed, Some(error), reason)
                 }
             }
         };
-        if word == READY && !cancelled {
+        if end == BuildEnd::Ready && !cancelled {
             // the build may have replaced the golden macOS VM too, so its record follows
             // the check, as `start`'s check records it
             let check = async {
@@ -1624,9 +1643,9 @@ impl<'a, B: Backend, K: Clock, R: Registrar, D: ImageBuilder, M: Monitor> Agent<
             self.serve(requests, true, check).await;
         }
         if let Some(build) = self.inner.borrow_mut().build.as_mut() {
-            build.outcome = word.to_string();
+            build.outcome = end.word().to_string();
             build.finished = finished;
-            settle_golden_vms(&mut build.golden_vms, word, message.as_deref());
+            settle_golden_vms(&mut build.golden_vms, end, message.as_deref());
             build.message = message;
         }
         reason
@@ -1648,9 +1667,9 @@ mod tests {
             .collect()
     }
 
-    fn settled(outcomes: &[&str], word: &str) -> Vec<(String, Option<String>)> {
+    fn settled(outcomes: &[&str], end: BuildEnd) -> Vec<(String, Option<String>)> {
         let mut golden_vms = golden_vms_of(outcomes);
-        settle_golden_vms(&mut golden_vms, word, Some("the build broke"));
+        settle_golden_vms(&mut golden_vms, end, Some("the build broke"));
         golden_vms
             .into_iter()
             .map(|golden| (golden.outcome, golden.message))
@@ -1662,22 +1681,22 @@ mod tests {
         let none = || None;
         let broke = || Some("the build broke".to_string());
         assert_eq!(
-            settled(&[READY, BUILDING], CANCELLED),
+            settled(&[READY, BUILDING], BuildEnd::Cancelled),
             [(READY.to_string(), none()), (CANCELLED.to_string(), none())]
         );
         assert_eq!(
-            settled(&[BUILDING, BUILDING], CANCELLED),
+            settled(&[BUILDING, BUILDING], BuildEnd::Cancelled),
             [
                 (CANCELLED.to_string(), none()),
                 (NOT_STARTED.to_string(), none())
             ]
         );
         assert_eq!(
-            settled(&[READY, BUILDING], FAILED),
+            settled(&[READY, BUILDING], BuildEnd::Failed),
             [(READY.to_string(), none()), (FAILED.to_string(), broke())]
         );
         assert_eq!(
-            settled(&[READY, BUILDING], READY),
+            settled(&[READY, BUILDING], BuildEnd::Ready),
             [(READY.to_string(), none()), (BUILDING.to_string(), none())]
         );
     }

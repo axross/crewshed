@@ -20,6 +20,7 @@ export function bridge({ views, scenario }) {
         "no-agent",
         "build-failed",
         "restart-limit",
+        "first-launch",
         "waiting-for-docker",
         "stop-armed",
         "stop-unarmed",

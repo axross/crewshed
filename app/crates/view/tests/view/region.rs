@@ -87,6 +87,44 @@ fn the_region_holds_the_state_message_then_every_item_in_tone_and_kind_order() {
 }
 
 #[test]
+fn the_count_follows_the_state_message_and_every_item_by_tone() {
+    let snapshot = with_host_problems(|_| {});
+    let status = paused();
+    let view = build(&input(&snapshot, Some(&status)).after_moved(true));
+    assert_eq!(
+        list(&view).region.count.as_deref(),
+        Some("1 error · 4 warnings · 1 note")
+    );
+    let two_tones = build(&input(&snapshot, None));
+    let region = &list(&two_tones).region;
+    assert_eq!(region.items.len(), 3);
+    assert_eq!(region.count.as_deref(), Some("1 error · 3 warnings"));
+}
+
+#[test]
+fn every_message_carries_the_word_of_its_tone_that_starts_its_heading() {
+    let snapshot = with_host_problems(|_| {});
+    let status = paused();
+    let view = build(&input(&snapshot, Some(&status)).after_moved(true));
+    let words: Vec<_> = view
+        .banners()
+        .iter()
+        .map(|banner| (banner.tone, banner.tone_word))
+        .collect();
+    assert_eq!(words.len(), 6);
+    for (tone, word) in words {
+        assert_eq!(
+            word,
+            match tone {
+                Tone::Error => "Error: ",
+                Tone::Warning => "Warning: ",
+                Tone::Neutral => "Note: ",
+            }
+        );
+    }
+}
+
+#[test]
 fn each_item_keeps_its_heading_lines_link_and_announcement() {
     let snapshot = with_host_problems(|_| {});
     let status = paused();
@@ -150,6 +188,7 @@ fn a_region_with_nothing_in_it_holds_no_message() {
     let region = &list(&view).region;
     assert!(region.state.is_none());
     assert!(region.items.is_empty());
+    assert_eq!(region.count, None);
     assert!(view.banners().is_empty());
 }
 

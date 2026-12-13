@@ -261,8 +261,22 @@ pool waits for the container engine (`waiting_for_docker.json`) renders on both 
 same themes and widths, for its line, `Waiting for Docker · running since today 03:15 · 3 pools`
 (`Waiting for Tart` on the Mac). The first launch (`first_launch.json`) renders on both profiles in
 the same themes and widths for the messages region's structure as well as its context line: the
-region named Messages has to lead the list and hold, in order, its heading, the state banner for
-the runner image that cannot run jobs, and a list with exactly one item, the no-token banner.
+region named Messages has to lead the list and hold, in order, its heading row, the state banner for
+the runner image that cannot run jobs, and a list with exactly one item, the no-token banner. The
+check also measures the region's look on every state that has one: the heading is visible and the
+view's count, `1 error · 1 warning` here, sits beside it on one line; each heading starts with its
+tone's hidden word; the state banner's band is the destructive tint for an error and the neutral
+tint otherwise, which the waiting-for-the-container-engine state's warning banner covers; each item
+has a 1 px divider in the subtle border colour and no tint; and each message's mark is 16 px. In
+forced colours it asserts instead that the card has a border, the band a line, each divider and mark
+a colour, and that no two tones share a mark. Each of these has a mutation control that has to
+fail it, and the 32 px row rule covers the region's heading row and each message.
+The messages region at its worst renders on both profiles in the same themes and widths: a state
+message and 12 items on Windows, 14 on the Mac, with round 2's headings, lines, actions and links.
+It is a stand-in (`worst-case.mjs`) laid over the running state, because most of those item kinds
+are added by later parts, and a later part may replace an entry with the view's real output. The
+overflow, row height, contrast and size scale checks have to pass on it; no height is asserted, and
+the run prints the region's height per profile and width.
 The restarting state (`restarting.json`) and recorded stops built
 with `dump_view`'s `--stop-reason` and `--resume` render the same way, each for its context line: a
 network stop with a resume armed, whose line takes two lines at 880 px and makes the header at least

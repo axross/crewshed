@@ -26,9 +26,9 @@ function footerOf(footer, imageLines = []) {
   };
 }
 
-/** the region that leads the list: the state message, if any, then the items in order. */
-export function regionOf({ state = null, items = [] } = {}) {
-  return { heading: "Messages", state, items };
+/** the region that leads the list: the count, the state message, if any, then the items in order. */
+export function regionOf({ count = null, state = null, items = [] } = {}) {
+  return { heading: "Messages", count, state, items };
 }
 
 /**
@@ -87,11 +87,18 @@ export function fullView({
   };
 }
 
+const TONE_WORDS = {
+  error: "Error: ",
+  warning: "Warning: ",
+  neutral: "Note: ",
+};
+
 /** one of the region's messages, with the action and the Open Log Folder link it offers. */
-export function banner(kind, { action = null, link }) {
+export function banner(kind, { action = null, link, tone = "error" }) {
   return {
     kind,
-    tone: "error",
+    tone,
+    tone_word: TONE_WORDS[tone],
     heading: `Banner ${kind}`,
     lines: ["One line.", "The log in the log folder says why."],
     action: action

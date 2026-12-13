@@ -1,8 +1,9 @@
 // the messages region that leads the list, run with `mise run test:app-frontend`: a
-// section named by its heading, which only assistive technology reads, holding the state
-// message and then the items as a list in the view's order; nothing is drawn while it
-// holds nothing, and the full window has none; the page is loaded as it is, over a
-// stand-in for the document and for the app's `invoke` and `listen`.
+// section named by its visible heading, with the view's count beside it, holding the state
+// message on its band and then the items as a list in the view's order, each heading
+// starting with its tone's hidden word and each action or link under its lines; nothing
+// is drawn while it holds nothing, and the full window has none; the page is loaded as it
+// is, over a stand-in for the document and for the app's `invoke` and `listen`.
 
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -79,19 +80,41 @@ const ITEMS = ["container_left", "no_tokens", "after_moved"].map((kind) =>
 
 await settle();
 
-test("the region is a section named Messages by a heading that only assistive technology reads", async () => {
-  await show(listView({ region: regionOf({ state: STATE, items: ITEMS }) }));
+test("the region is a section named Messages by its visible heading, which holds no count", async () => {
+  await show(
+    listView({
+      region: regionOf({
+        count: "1 error · 3 warnings",
+        state: STATE,
+        items: ITEMS,
+      }),
+    }),
+  );
   const [region] = withClass("region");
   assert.equal(region.tag, "section");
-  const [heading] = region.children;
+  const [head] = region.children;
+  assert.ok(head.classList.contains("region-head"));
+  const [heading, count] = head.children;
   assert.equal(heading.tag, "h2");
-  assert.ok(heading.classList.contains("vh"));
+  assert.ok(!heading.classList.contains("vh"));
   assert.equal(heading.textContent, "Messages");
   assert.equal(
     region.getAttribute("aria-labelledby"),
     heading.getAttribute("id"),
   );
+  assert.equal(count.textContent, "1 error · 3 warnings");
+  assert.ok(count.classList.contains("low"));
   assert.equal(withClass("region").length, 1);
+});
+
+test("the count is drawn only when the view gives one", async () => {
+  await show(listView({ region: regionOf({ state: STATE }) }));
+  assert.equal(withClass("region-head")[0].children.length, 1);
+  await show(
+    listView({ region: regionOf({ count: "1 error", state: STATE }) }),
+  );
+  assert.equal(withClass("region-head")[0].children.length, 2);
+  assert.equal(withClass("region-head")[0].children[1].textContent, "1 error");
 });
 
 test("the state message comes first, then the items as list items in the view's order", async () => {
@@ -117,11 +140,80 @@ test("the state message comes first, then the items as list items in the view's 
   assert.ok(text(region).includes(ITEMS[0].heading));
 });
 
+test("a message carries its tone for the band: an error, a warning or a note", async () => {
+  const warning = banner("restart_limit", { link: false, tone: "warning" });
+  const note = banner("after_moved", { link: false, tone: "neutral" });
+  await show(
+    listView({
+      region: regionOf({ state: warning, items: [STATE, note] }),
+    }),
+  );
+  assert.deepEqual(
+    withClass("banner").map((box) => box.getAttribute("data-tone")),
+    ["warning", "error", "neutral"],
+  );
+});
+
+test("each heading starts with its tone's hidden word, the state message's included", async () => {
+  const warning = banner("container_left", { link: false, tone: "warning" });
+  const note = banner("after_moved", { link: false, tone: "neutral" });
+  await show(
+    listView({ region: regionOf({ state: STATE, items: [warning, note] }) }),
+  );
+  const labels = withClass("banner").map((box) => box.querySelector(".label"));
+  assert.deepEqual(
+    labels.map((label) => label.firstElementChild.textContent),
+    ["Error: ", "Warning: ", "Note: "],
+  );
+  assert.ok(
+    labels.every((label) => label.firstElementChild.classList.contains("vh")),
+  );
+  assert.deepEqual(
+    labels.map((label) => text(label)),
+    [
+      `Error: ${STATE.heading}`,
+      `Warning: ${warning.heading}`,
+      `Note: ${note.heading}`,
+    ],
+  );
+});
+
+test("an action or a link stands under the message's lines", async () => {
+  const withBoth = banner("build_failed", {
+    action: "Build Again",
+    link: true,
+  });
+  await show(
+    listView({ region: regionOf({ state: withBoth, items: [withBoth] }) }),
+  );
+  for (const box of withClass("banner")) {
+    const body = box.children[1];
+    const parts = body.children.map((child) =>
+      child.classList.contains("label")
+        ? "heading"
+        : child.classList.contains("banner-actions")
+          ? "actions"
+          : "lines",
+    );
+    assert.deepEqual(parts, ["heading", "lines", "lines", "actions"]);
+  }
+});
+
 test("the region leads the list: it is drawn before the tabs' panels", async () => {
   await show(listView({ region: regionOf({ items: [ITEMS[0]] }) }));
   const scroller = elements().find((element) => element.tag === "main");
   assert.ok(scroller.children[0].classList.contains("region"));
   assert.ok(scroller.children[1].classList.contains("panel"));
+});
+
+test("only an error state message keeps its lines but the last in a details box", async () => {
+  await show(listView({ region: regionOf({ state: STATE, items: ITEMS }) }));
+  const [state, ...items] = withClass("banner");
+  assert.equal(state.querySelector(".details").children.length, 1);
+  assert.deepEqual(
+    items.map((item) => item.querySelector(".details")),
+    [null, null, null],
+  );
 });
 
 test("a state message alone, or items alone, draw only what they hold", async () => {

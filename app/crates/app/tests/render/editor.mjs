@@ -19,8 +19,10 @@ import {
   labelsLineLines,
   labelsStayWhole,
   messageLink,
+  regionLook,
   settingsAccessibility,
 } from "./checks.mjs";
+import { worstCaseRegion } from "./worst-case.mjs";
 
 const root = fileURLToPath(new URL("../../../../../", import.meta.url));
 const frontend = path.join(root, "app/crates/app/frontend");
@@ -56,7 +58,7 @@ async function pressWhileFailing(page, sentence) {
 // one only while the view has a message to put in it
 const messagesRegions = (page) =>
   page.getByRole("region", { name: "Messages", exact: true });
-// the one region leads the list and holds its heading, then the state message as its own
+// the one region leads the list and holds its heading row, then the state message as its own
 // banner, then the items, each a banner in a list item of the region's list, in the order the
 // view gives them
 async function messagesAreInRegion(page, { state, items }, label) {
@@ -72,14 +74,14 @@ async function messagesAreInRegion(page, { state, items }, label) {
   assert.deepEqual(
     await region.evaluate((element) =>
       [...element.children].map((child) =>
-        child.matches("h2.vh")
-          ? "heading"
+        child.matches(".region-head")
+          ? "head"
           : child.matches("ul")
             ? "list"
             : child.dataset.kind,
       ),
     ),
-    ["heading", ...(state ? [state] : []), ...(items.length ? ["list"] : [])],
+    ["head", ...(state ? [state] : []), ...(items.length ? ["list"] : [])],
     `${label}: the region's order`,
   );
   assert.equal(
@@ -151,6 +153,8 @@ const contextLineStates = {
       axpc: "Waiting for Docker · running since today 03:15 · 3\u00a0pools",
       axmc: "Waiting for Tart · running since today 03:15 · 3\u00a0pools",
     },
+    // a warning state message, which takes the neutral band
+    messages: { state: "waiting_for_docker", items: [] },
   },
   // the first launch: the state message of the image that cannot run jobs, and one item, no
   // token, in the region's list, so that the items' structure and spacing are measured
@@ -561,6 +565,13 @@ function recordedViews(profile) {
 }
 
 const views = { axpc: recordedViews("axpc"), axmc: recordedViews("axmc") };
+// the region at its worst is a stand-in for what the view will give once every kind of item is
+// built, laid over the running state
+const worstCase = "region-worst-case";
+for (const profile of ["axpc", "axmc"]) {
+  views[profile][worstCase] = structuredClone(views[profile].running);
+  views[profile][worstCase].window.body.region = worstCaseRegion(profile);
+}
 const browser = await chromium.launch({
   headless: true,
   executablePath: path.join(
@@ -713,6 +724,8 @@ async function reach(page, scenario) {
       await page.locator(".banner-actions .button").count(),
       scenario === "build-failed" ? 1 : 0,
     );
+  } else if (scenario === worstCase) {
+    assert.equal(await messagesRegions(page).count(), 1);
   } else if (scenario === "stop-dialog") {
     // the question the window puts in its own layer, over the page, opened from the keyboard
     // so that the focus it moves to Cancel is a focus the page draws
@@ -1600,8 +1613,13 @@ try {
                   spec.line[profile],
                   `${label}: the page's context line`,
                 );
-                if (spec.messages)
+                if (spec.messages) {
                   await messagesAreInRegion(page, spec.messages, label);
+                  await regionLook(page, {
+                    count: views[profile][scenario].window.body.region.count,
+                    forcedColors,
+                  });
+                }
                 if (spec.heading)
                   assert.equal(
                     await page.locator(".header .summary .heading").innerText(),
@@ -1730,6 +1748,62 @@ try {
           );
         }
 
+  // the region at its worst on each host, a stand-in for the items later parts add: every
+  // size and colour check holds with the most it can hold, no height is asserted, and the
+  // heights of the region are printed for the pull request's description
+  for (const profile of ["axpc", "axmc"]) {
+    const region = views[profile][worstCase].window.body.region;
+    const messages = [region.state, ...region.items];
+    assert.equal(
+      region.items.length,
+      profile === "axmc" ? 14 : 12,
+      `${profile}: the stand-in's items`,
+    );
+    assert.deepEqual(
+      region.count.split(" · ").map((part) => Number.parseInt(part, 10)),
+      ["error", "warning", "neutral"].map(
+        (tone) => messages.filter((message) => message.tone === tone).length,
+      ),
+      `${profile}: the stand-in's count`,
+    );
+    for (const width of [880, 480])
+      for (const theme of ["light", "dark"])
+        for (const forcedColors of ["none", "active"]) {
+          const label = `${profile}-${worstCase}-${width}-${theme}-${forcedColors}`;
+          await inState(
+            label,
+            { profile, width, theme, forcedColors, scenario: worstCase },
+            async ({ page, failures }) => {
+              await reach(page, worstCase);
+              await messagesAreInRegion(
+                page,
+                {
+                  state: region.state.kind,
+                  items: region.items.map((item) => item.kind),
+                },
+                label,
+              );
+              await page.mouse.move(0, 0);
+              const look = await regionLook(page, {
+                count: region.count,
+                forcedColors,
+              });
+              const geometry = await geometryAndContrast(page);
+              const tree = await accessibility(page);
+              if (theme === "light" && forcedColors === "none")
+                console.log(
+                  `Messages region, worst case, ${profile} at ${width} px: ${look.regionHeight} px high`,
+                );
+              await record(page, failures, label, {
+                ...geometry,
+                ...tree,
+                ...look,
+              });
+            },
+          );
+        }
+  }
+
   // each message that names the log folder, on each host: its link is drawn and measured
   // with the rest of the page, and Enter on it fails as the app's command can, which the
   // live region says while focus stays on the link; a window with a header draws the
@@ -1786,6 +1860,11 @@ try {
                 if (spec.counts)
                   await contextLineKeepsItsCounts(page, spec.counts);
                 await page.mouse.move(0, 0);
+                if (body.region)
+                  await regionLook(page, {
+                    count: body.region.count,
+                    forcedColors,
+                  });
                 const geometry = await geometryAndContrast(page);
                 const tree = await accessibility(
                   page,
@@ -2265,6 +2344,36 @@ try {
       "review-tokens",
       880,
     ],
+    // the region's band takes the tint of its tone, and an item sits under a 1 px divider; the
+    // count and each hidden tone word are the view's
+    [
+      ".region > .banner { background: var(--component-neutral-rest) !important; }",
+      /the error band's tint/,
+      "first-launch",
+      880,
+      "region",
+    ],
+    [
+      ".region-items > li { border-top-width: 0 !important; }",
+      /item with a 0px divider/,
+      "first-launch",
+      880,
+      "region",
+    ],
+    [
+      ".region-head p { display: none !important; }",
+      /the count is not 1 error · 1 warning/,
+      "first-launch",
+      880,
+      "region",
+    ],
+    [
+      ".vh { position: static !important; width: auto !important; height: auto !important; clip: auto !important; }",
+      /no hidden Error: word/,
+      "first-launch",
+      880,
+      "region",
+    ],
     // a diagnostics mark has to fit the 16 px column the text is aligned to
     [
       ".diagnostic .m svg { width: 20px !important; height: 20px !important; }",
@@ -2406,6 +2515,14 @@ try {
       await assert.rejects(labelsStayWhole(page), expected);
     else if (measure === "tone")
       await assert.rejects(labelsLeadIsLow(page), expected);
+    else if (measure === "region")
+      await assert.rejects(
+        regionLook(page, {
+          count: "1 error · 1 warning",
+          forcedColors: "none",
+        }),
+        expected,
+      );
     else if (measure === "bands")
       await assert.rejects(
         bandHeights(page, bandBounds[profile], calmImageLines[profile]),
@@ -2499,7 +2616,7 @@ try {
     await context.close();
   }
   console.log(
-    `Chromium ${browser.version()}: ${results.length} rendered states passed; overflow, contrast, label, removed-pool heading, control height, minimum height, row height, token row height, target height and width, text pair, target hit area on labels and the Open run and Open Log Folder links, checkbox size and clearance, labels and Open run link keeping their rows, diagnostics mark size, text size, scale radius, scale spacing, dialog button height, dialog fit, header and footer height, missing footer part, footer button place, budget line break, context line break, label break, label tone, over-wide label and path break mutation controls failed as required.`,
+    `Chromium ${browser.version()}: ${results.length} rendered states passed; overflow, contrast, label, removed-pool heading, control height, minimum height, row height, token row height, target height and width, text pair, target hit area on labels and the Open run and Open Log Folder links, checkbox size and clearance, labels and Open run link keeping their rows, diagnostics mark size, text size, scale radius, scale spacing, dialog button height, dialog fit, header and footer height, missing footer part, footer button place, budget line break, context line break, label break, label tone, messages region band, divider, count and hidden tone word, over-wide label and path break mutation controls failed as required.`,
   );
 } finally {
   await writeFile(

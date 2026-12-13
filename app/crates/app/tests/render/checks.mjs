@@ -342,7 +342,7 @@ export async function geometryAndContrast(page) {
             `diagnostic mark ${column} px wide, ${iconSize} required: ${name}`,
           );
       }
-      if (element.matches(".row,.set-row,.token-row")) {
+      if (element.matches(".row,.set-row,.token-row,.region-head,.banner")) {
         shortestRow = Math.min(shortestRow, rect.height);
         if (rect.height < minimumRow - tolerance)
           issues.push(
@@ -780,4 +780,164 @@ export async function messageLink(page, linkKey, text) {
   } finally {
     await session.detach();
   }
+}
+
+/**
+ * checks the messages region's look: the visible heading with the view's `count` beside it on
+ * one line, each heading's hidden tone word, the state message's band by tone, the divider over
+ * each item and the 16 px mark of each message. In forced colours the tints drop out, so it
+ * checks instead that the card has a border and the band a line, that each divider and mark has
+ * a colour, and that a tone has its own mark. Returns the region's height.
+ */
+export async function regionLook(page, { count, forcedColors }) {
+  const result = await page.evaluate(
+    ({ count: expected, forced }) => {
+      const issues = [];
+      const region = document.querySelector(".region");
+      const alpha = (colour) => Number(colour.match(/[\d.]+/g)[3] ?? 1);
+      // the colour a token has, as the page's own style resolves it
+      const token = (name) => {
+        const probe = document.createElement("div");
+        probe.style.setProperty("background-color", `var(${name})`);
+        region.append(probe);
+        const colour = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        return colour;
+      };
+      const words = {
+        error: "Error: ",
+        warning: "Warning: ",
+        neutral: "Note: ",
+      };
+      const head = region.querySelector(":scope > .region-head");
+      const heading = head.querySelector("h2");
+      const counts = head.querySelectorAll("p");
+      const seen = (element) => {
+        const rect = element.getBoundingClientRect();
+        return rect.width > 1 && rect.height > 1;
+      };
+      if (heading.textContent !== "Messages" || !seen(heading))
+        issues.push("the heading Messages is not visible");
+      if (expected === null) {
+        if (counts.length)
+          issues.push("a count is drawn with nothing to count");
+      } else if (
+        counts.length !== 1 ||
+        counts[0].textContent !== expected ||
+        !seen(counts[0])
+      ) {
+        issues.push(`the count is not ${expected}`);
+      } else {
+        const rect = counts[0].getBoundingClientRect();
+        const line = heading.getBoundingClientRect();
+        if (
+          rect.height > 16.5 ||
+          rect.top >= line.bottom ||
+          rect.bottom <= line.top
+        )
+          issues.push(
+            `the count is not on the heading's line: ${rect.height} px high`,
+          );
+        if (head.contains(heading) && heading.textContent.includes(expected))
+          issues.push("the count is inside the heading");
+      }
+      const boxes = [...region.querySelectorAll(".banner")];
+      const marks = new Map();
+      for (const box of boxes) {
+        const tone = box.dataset.tone;
+        const label = box.querySelector(".label");
+        const hidden = label.firstElementChild;
+        const name = `${tone} ${box.dataset.kind}`;
+        if (
+          !hidden?.matches(".vh") ||
+          hidden.textContent !== words[tone] ||
+          seen(hidden)
+        )
+          issues.push(
+            `no hidden ${words[tone].trim()} word at the start of: ${name}`,
+          );
+        const mark = box.firstElementChild;
+        const rect = mark.getBoundingClientRect();
+        if (
+          Math.abs(rect.width - 16) > 0.01 ||
+          Math.abs(rect.height - 16) > 0.01
+        )
+          issues.push(
+            `mark ${rect.width} x ${rect.height}, 16 x 16 required: ${name}`,
+          );
+        marks.set(tone, [...(marks.get(tone) ?? []), mark.outerHTML]);
+        if (forced) {
+          const drawn = [mark, ...mark.querySelectorAll("*")].some((part) => {
+            const style = getComputedStyle(part);
+            return (
+              (part.matches("svg") &&
+                style.stroke !== "none" &&
+                alpha(style.color) > 0) ||
+              (parseFloat(style.borderTopWidth) > 0 &&
+                alpha(style.borderTopColor) > 0)
+            );
+          });
+          if (!drawn) issues.push(`mark with no stroke or border: ${name}`);
+        }
+      }
+      for (const [tone, shapes] of marks)
+        for (const [other, others] of marks)
+          if (tone < other && shapes.some((shape) => others.includes(shape)))
+            issues.push(`the ${tone} and the ${other} messages share a mark`);
+      const band = region.querySelector(":scope > .banner");
+      if (band) {
+        const style = getComputedStyle(band);
+        if (forced) {
+          if (
+            parseFloat(style.borderTopWidth) !== 1 ||
+            alpha(style.borderTopColor) === 0
+          )
+            issues.push(
+              "the state message's band has no line in forced colours",
+            );
+        } else if (
+          style.backgroundColor !==
+          token(
+            band.dataset.tone === "error"
+              ? "--component-destructive-rest"
+              : "--component-neutral-rest",
+          )
+        )
+          issues.push(
+            `the ${band.dataset.tone} band's tint is ${style.backgroundColor}`,
+          );
+      }
+      const rows = [...region.querySelectorAll(":scope > ul > li")];
+      for (const row of rows) {
+        const style = getComputedStyle(row);
+        const tint = alpha(
+          getComputedStyle(row.firstElementChild).backgroundColor,
+        );
+        if (parseFloat(style.borderTopWidth) !== 1)
+          issues.push(`item with a ${style.borderTopWidth} divider`);
+        else if (alpha(style.borderTopColor) === 0)
+          issues.push("item with a transparent divider");
+        else if (
+          !forced &&
+          style.borderTopColor !== token("--border-neutral-subtle")
+        )
+          issues.push(
+            `divider ${style.borderTopColor} is not the subtle border`,
+          );
+        if (!forced && tint !== 0) issues.push("an item on a tint");
+      }
+      if (forced) {
+        const style = getComputedStyle(region);
+        if (
+          parseFloat(style.borderTopWidth) !== 1 ||
+          alpha(style.borderTopColor) === 0
+        )
+          issues.push("the card has no border in forced colours");
+      }
+      return { issues, height: region.getBoundingClientRect().height };
+    },
+    { count, forced: forcedColors === "active" },
+  );
+  assert.deepEqual(result.issues, [], result.issues.join("\n"));
+  return { regionHeight: result.height };
 }

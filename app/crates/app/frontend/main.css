@@ -540,22 +540,50 @@ svg {
 
 /* ---- the messages region and its banners */
 
-.region,
-.region-items {
+/* the region is one card: a heading row, the state message on a band, then each item as a
+   row under a divider */
+.region {
+  border-radius: var(--radius-lg);
+  background: var(--list-card-fill);
+  box-shadow: var(--shadow-list-card);
+}
+
+.region-head {
   display: flex;
-  flex-direction: column;
-  gap: 12px;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 12px 16px;
+}
+
+.region-items > li {
+  border-top: 1px solid var(--border-neutral-subtle);
 }
 
 .banner {
   display: flex;
   gap: 12px;
   align-items: flex-start;
-  padding: 12px 16px;
-  border: 1px solid var(--border-neutral-subtle);
-  border-radius: var(--radius-lg);
-  background: var(--list-card-fill);
-  box-shadow: var(--shadow-sheet);
+  padding: 8px 16px;
+}
+
+/* the state message's band: the destructive tint for an error, the neutral tint otherwise */
+.region > .banner {
+  padding-block: 12px;
+  background: var(--component-neutral-rest);
+}
+
+.region > .banner .banner-body {
+  gap: 4px;
+}
+
+.region > .banner[data-tone="error"] {
+  background: var(--component-destructive-rest);
+}
+
+.region > .banner:last-child {
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
 }
 
 .banner-body {
@@ -563,7 +591,6 @@ svg {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
 }
 
 .banner > svg {
@@ -572,6 +599,7 @@ svg {
   margin-top: 1px;
 }
 
+/* the box of an error state message's lines, white on its band */
 .details {
   display: flex;
   flex-direction: column;
@@ -579,7 +607,7 @@ svg {
   overflow: auto;
   padding: 8px 12px;
   border-radius: var(--radius-sm);
-  background: var(--component-neutral-rest);
+  background: var(--list-card-fill);
 }
 
 /* ---- pool cards */
@@ -1401,6 +1429,7 @@ textarea.config-input {
     --border-neutral-subtle: var(--text-neutral-high);
   }
 
+  :root[data-platform="macos"] .region,
   :root[data-platform="macos"] .set-list {
     box-shadow: none;
     outline: 1px solid var(--text-neutral-high);
@@ -1441,13 +1470,22 @@ textarea.config-input {
   }
 
   .card,
-  .banner,
+  .region,
   .token-list,
   .set-list,
   .dialog,
   .tip,
   .details {
     border: 1px solid CanvasText;
+  }
+
+  /* the band's tint drops out, so a line sets it off, and each divider keeps a colour */
+  .region > .banner {
+    border-top: 1px solid CanvasText;
+  }
+
+  .region-items > li {
+    border-top-color: CanvasText;
   }
 
   .flag,

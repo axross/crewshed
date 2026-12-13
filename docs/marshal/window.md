@@ -88,8 +88,8 @@ after the others today. The state message leads on a band: the destructive tint 
 the neutral tint for a warning or a note, so that a warning differs from a note only by its
 mark, and no colour token is added. Each item is a row of a list under a 1 px divider, with its
 16 px mark, a 13/18 medium heading, its lines at 12/16 in the low tone, and its action or link
-under its lines. In forced colours the tints drop out, and the card's border, the band's line,
-the dividers and the marks, which differ by tone, carry the tones. Every heading starts with a
+under its lines. In forced colours the tints drop out, and the card's border, the dividers
+and the marks, which differ by tone, carry the tones. Every heading starts with a
 visually hidden tone word, "Error: ", "Warning: " or "Note: ", which the view gives each message
 and the page sets before the heading as text. The region draws nothing while it holds nothing, so
 an empty region takes no height; the full window has none. The live region says each message once
@@ -204,11 +204,13 @@ Chromium computes `normal` for it, and its size is still one of the four.
 - **Controls.** Buttons, tabs and text fields are 28 px high, small actions such as the
   pills are 24 px, dialog buttons are 32 px, and a checkbox is 16 × 16 px. Icons and
   glyphs in these controls are 16 px.
-- **Rows.** A runner row, a Settings row and a token row are at least 32 px high.
+- **Rows.** A runner row, a Settings row, a token row, the messages region's heading
+  row and each of its messages are at least 32 px high.
 - **Heights are minimums.** The heights of buttons, tabs, text fields, pills, dialog
   buttons and the runner row are `min-height` values, so text that wraps, or that a
   person spaces more widely, grows them and is never cut off. A Settings row and a
-  token row take their 32 px from their content and padding and grow the same way.
+  token row take their 32 px from their content and padding and grow the same way, as
+  do the messages region's heading row and each message.
   Of the controls, only the checkbox is a fixed size, 16 × 16 px.
 - **Spacing.** Padding, gaps and margins take the steps 4, 8, 12, 16 and 24 px,
   except where the next paragraph exempts them.

@@ -53,9 +53,9 @@ function bannerMark(banner) {
   }
 }
 
-function bannerBody(banner, ctx, isState) {
+function bannerBody(banner, ctx, { state }) {
   const lines = banner.lines;
-  const boxed = isState && banner.tone === "error" && lines.length > 1;
+  const boxed = state && banner.tone === "error" && lines.length > 1;
   const details = boxed ? lines.slice(0, -1) : [];
   const plain = boxed ? lines.slice(-1) : lines;
   return h(
@@ -118,12 +118,12 @@ export function messageActions(
     : null;
 }
 
-function messageBox(banner, ctx, isState = false) {
+function messageBox(banner, ctx, { state = false } = {}) {
   return h(
     "section",
     { class: "banner", "data-kind": banner.kind, "data-tone": banner.tone },
     bannerMark(banner),
-    bannerBody(banner, ctx, isState),
+    bannerBody(banner, ctx, { state }),
   );
 }
 
@@ -153,7 +153,7 @@ export function region(leading, ctx) {
         ? h("p", { class: "caption low", text: leading.count })
         : null,
     ),
-    leading.state ? messageBox(leading.state, ctx, true) : null,
+    leading.state ? messageBox(leading.state, ctx, { state: true }) : null,
     leading.items.length > 0
       ? h(
           "ul",

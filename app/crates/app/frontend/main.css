@@ -599,7 +599,7 @@ svg {
   margin-top: 1px;
 }
 
-/* the box of an error state message's lines, white on its band */
+/* the box of an error state message's lines, on the card's fill */
 .details {
   display: flex;
   flex-direction: column;
@@ -1479,11 +1479,7 @@ textarea.config-input {
     border: 1px solid CanvasText;
   }
 
-  /* the band's tint drops out, so a line sets it off, and each divider keeps a colour */
-  .region > .banner {
-    border-top: 1px solid CanvasText;
-  }
-
+  /* the tints drop out, and each divider keeps a colour */
   .region-items > li {
     border-top-color: CanvasText;
   }

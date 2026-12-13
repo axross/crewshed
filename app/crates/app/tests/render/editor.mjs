@@ -565,6 +565,11 @@ function recordedViews(profile) {
 }
 
 const views = { axpc: recordedViews("axpc"), axmc: recordedViews("axmc") };
+// the count the region of each state a mutation control of the region's look runs on gives
+const regionCounts = {
+  "first-launch": "1 error · 1 warning",
+  "waiting-for-docker": "1 warning",
+};
 // the region at its worst is a stand-in for what the view will give once every kind of item is
 // built, laid over the running state
 const worstCase = "region-worst-case";
@@ -2344,12 +2349,22 @@ try {
       "review-tokens",
       880,
     ],
-    // the region's band takes the tint of its tone, and an item sits under a 1 px divider; the
-    // count and each hidden tone word are the view's
+    // the region's look, in the light theme outside forced colours, which is the one these
+    // controls run in: the band takes the tint of its tone, an item sits under a 1 px divider,
+    // the count and each hidden tone word are the view's, each mark is 16 px, a heading is 13/18
+    // medium, and its lines are 12/16 in the low tone
     [
       ".region > .banner { background: var(--component-neutral-rest) !important; }",
       /the error band's tint/,
       "first-launch",
+      880,
+      "region",
+    ],
+    // a warning state message takes the neutral tint, and no warning tint is added
+    [
+      ".region > .banner { background: var(--component-destructive-rest) !important; }",
+      /the warning band's tint/,
+      "waiting-for-docker",
       880,
       "region",
     ],
@@ -2373,6 +2388,41 @@ try {
       "first-launch",
       880,
       "region",
+    ],
+    [
+      ".banner > svg, .flag { width: 20px !important; height: 20px !important; }",
+      /mark 20 x 20, 16 x 16 required/,
+      "first-launch",
+      880,
+      "region",
+    ],
+    [
+      ".banner-body > p.caption { font-size: var(--font-size-body) !important; line-height: var(--line-height-body) !important; }",
+      /a line of error image_cannot_run_jobs is 13px\/18px, 12px\/16px required/,
+      "first-launch",
+      880,
+      "region",
+    ],
+    [
+      ".banner-body > p.caption { color: var(--text-neutral-high) !important; }",
+      /a line of error image_cannot_run_jobs is not in the low tone/,
+      "first-launch",
+      880,
+      "region",
+    ],
+    [
+      ".label { font-weight: 400 !important; }",
+      /the heading of error image_cannot_run_jobs is 13px\/18px weight 400, 13px\/18px weight 500 required/,
+      "first-launch",
+      880,
+      "region",
+    ],
+    // a message that holds only its heading is a row, and a row is at least 32 px
+    [
+      ".banner { padding-block: 0 !important; }",
+      /row height 18, 32 required/,
+      "region-worst-case",
+      880,
     ],
     // a diagnostics mark has to fit the 16 px column the text is aligned to
     [
@@ -2518,7 +2568,7 @@ try {
     else if (measure === "region")
       await assert.rejects(
         regionLook(page, {
-          count: "1 error · 1 warning",
+          count: regionCounts[scenario],
           forcedColors: "none",
         }),
         expected,
@@ -2616,7 +2666,7 @@ try {
     await context.close();
   }
   console.log(
-    `Chromium ${browser.version()}: ${results.length} rendered states passed; overflow, contrast, label, removed-pool heading, control height, minimum height, row height, token row height, target height and width, text pair, target hit area on labels and the Open run and Open Log Folder links, checkbox size and clearance, labels and Open run link keeping their rows, diagnostics mark size, text size, scale radius, scale spacing, dialog button height, dialog fit, header and footer height, missing footer part, footer button place, budget line break, context line break, label break, label tone, messages region band, divider, count and hidden tone word, over-wide label and path break mutation controls failed as required.`,
+    `Chromium ${browser.version()}: ${results.length} rendered states passed; overflow, contrast, label, removed-pool heading, control height, minimum height, row height, token row height, target height and width, text pair, target hit area on labels and the Open run and Open Log Folder links, checkbox size and clearance, labels and Open run link keeping their rows, diagnostics mark size, text size, scale radius, scale spacing, dialog button height, dialog fit, header and footer height, missing footer part, footer button place, budget line break, context line break, label break, label tone, messages region band, divider, count, hidden tone word, mark size, line size and tone, heading weight and message row, over-wide label and path break mutation controls failed as required.`,
   );
 } finally {
   await writeFile(

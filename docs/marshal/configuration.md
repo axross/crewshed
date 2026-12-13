@@ -263,20 +263,29 @@ same themes and widths, for its line, `Waiting for Docker · running since today
 the same themes and widths for the messages region's structure as well as its context line: the
 region named Messages has to lead the list and hold, in order, its heading row, the state banner for
 the runner image that cannot run jobs, and a list with exactly one item, the no-token banner. The
-check also measures the region's look on every state that has one: the heading is visible and the
-view's count, `1 error · 1 warning` here, sits beside it on one line; each heading starts with its
-tone's hidden word; the state banner's band is the destructive tint for an error and the neutral
-tint otherwise, which the waiting-for-the-container-engine state's warning banner covers; each item
-has a 1 px divider in the subtle border colour and no tint; and each message's mark is 16 px. In
-forced colours it asserts instead that the card has a border, the band a line, each divider and mark
-a colour, and that no two tones share a mark. Each of these has a mutation control that has to
-fail it, and the 32 px row rule covers the region's heading row and each message.
+check also measures the region's look on the first launch, the state in which every pool waits for the
+container engine (whose warning banner covers the neutral band), the build failed and restart limit
+banners and the worst case below; the stop states do not run it. In every theme it asserts that the
+heading Messages is visible and 13/18 medium; that the view's count (`1 error · 1 warning` on the
+first launch) sits beside it on one line, 12/16 in the low tone and outside the heading; that each
+message's heading is 13/18 medium and starts with its tone's hidden word, and its lines outside an error
+state message's details box are 12/16; that each mark is 16 px and no two tones share a mark; and that
+each item has a 1 px divider and no tint. Outside forced colours it also asserts that the state
+message's band is the destructive tint for an error and the neutral tint otherwise, that the dividers
+are the subtle border colour, and that each line is in the low tone and each heading is not. In
+forced colours it asserts instead that the card has a border, that each divider has a colour, and
+that each mark is visible and drawn in a colour other than the card's background. Mutation controls,
+which run only in the light theme outside forced colours, fail the band's tint for an error and for a
+warning, the divider, the count, the hidden word, the mark's size, the size and the tone of the lines
+and the heading's weight, and one more covers the 32 px row rule, which includes the region's
+heading row and each message, on a message that holds only its heading. The forced-colours
+assertions have no mutation control.
 The messages region at its worst renders on both profiles in the same themes and widths: a state
-message and 12 items on Windows, 14 on the Mac, with round 2's headings, lines, actions and links.
-It is a stand-in (`worst-case.mjs`) laid over the running state, because most of those item kinds
-are added by later parts, and a later part may replace an entry with the view's real output. The
-overflow, row height, contrast and size scale checks have to pass on it; no height is asserted, and
-the run prints the region's height per profile and width.
+message and 12 items on Windows, 14 on the Mac, with the settled headings, lines, actions and links
+of these messages. It is a stand-in (`worst-case.mjs`) laid over the running state, because most of
+those item kinds are not in the view yet, and a change that adds a kind may replace its entry with
+the view's own output. The overflow, row height, contrast and size scale checks have to pass on it;
+no height is asserted, and the run prints the region's height per profile and width.
 The restarting state (`restarting.json`) and recorded stops built
 with `dump_view`'s `--stop-reason` and `--resume` render the same way, each for its context line: a
 network stop with a resume armed, whose line takes two lines at 880 px and makes the header at least

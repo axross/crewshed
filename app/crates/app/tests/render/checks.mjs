@@ -783,11 +783,16 @@ export async function messageLink(page, linkKey, text) {
 }
 
 /**
- * checks the messages region's look: the visible heading with the view's `count` beside it on
- * one line, each heading's hidden tone word, the state message's band by tone, the divider over
- * each item and the 16 px mark of each message. In forced colours the tints drop out, so it
- * checks instead that the card has a border and the band a line, that each divider and mark has
- * a colour, and that a tone has its own mark. Returns the region's height.
+ * checks the messages region's look against the view's `count`, which every region the page draws
+ * has to give. In every theme: the heading is visible and 13/18 medium, the count sits beside it
+ * on one line, 12/16 in the low tone; each message's heading is 13/18 medium and starts with its
+ * tone's hidden word, its lines outside the details box are 12/16 in the low tone, and its mark
+ * is 16 px; each item has a 1 px divider and no tint. Outside forced colours the state message's
+ * band is the destructive tint for an error and the neutral tint otherwise, the dividers are the
+ * subtle border and the lines are the low text token. In forced colours the tints drop out, so
+ * it checks instead that the card has a border, that each divider has a colour, and that each
+ * mark is visible and drawn in a colour other than the card's background. In every theme no
+ * two tones share a mark. Returns the region's height.
  */
 export async function regionLook(page, { count, forcedColors }) {
   const result = await page.evaluate(
@@ -796,32 +801,48 @@ export async function regionLook(page, { count, forcedColors }) {
       const region = document.querySelector(".region");
       const alpha = (colour) => Number(colour.match(/[\d.]+/g)[3] ?? 1);
       // the colour a token has, as the page's own style resolves it
-      const token = (name) => {
+      const token = (property, name) => {
         const probe = document.createElement("div");
-        probe.style.setProperty("background-color", `var(${name})`);
+        probe.style.setProperty(property, `var(${name})`);
         region.append(probe);
-        const colour = getComputedStyle(probe).backgroundColor;
+        const colour = getComputedStyle(probe)[property];
         probe.remove();
         return colour;
       };
+      const low = token("color", "--text-neutral-low");
       const words = {
         error: "Error: ",
         warning: "Warning: ",
         neutral: "Note: ",
       };
-      const head = region.querySelector(":scope > .region-head");
-      const heading = head.querySelector("h2");
-      const counts = head.querySelectorAll("p");
       const seen = (element) => {
         const rect = element.getBoundingClientRect();
         return rect.width > 1 && rect.height > 1;
       };
+      // a text's size, line height and, for a heading, weight, then its tone
+      const textIs = (element, [size, line], what, weight = null) => {
+        const style = getComputedStyle(element);
+        if (
+          style.fontSize !== size ||
+          style.lineHeight !== line ||
+          (weight && style.fontWeight !== weight)
+        )
+          issues.push(
+            `${what} is ${style.fontSize}/${style.lineHeight}${weight ? ` weight ${style.fontWeight}` : ""}, ${size}/${line}${weight ? ` weight ${weight}` : ""} required`,
+          );
+      };
+      const isLow = (element, what, isIt) => {
+        if (!forced && (getComputedStyle(element).color === low) !== isIt)
+          issues.push(`${what} is ${isIt ? "not " : ""}in the low tone`);
+      };
+      const head = region.querySelector(":scope > .region-head");
+      const heading = head.querySelector("h2");
+      const counts = head.querySelectorAll("p");
       if (heading.textContent !== "Messages" || !seen(heading))
         issues.push("the heading Messages is not visible");
-      if (expected === null) {
-        if (counts.length)
-          issues.push("a count is drawn with nothing to count");
-      } else if (
+      textIs(heading, ["13px", "18px"], "the heading Messages", "500");
+      isLow(heading, "the heading Messages", false);
+      if (
         counts.length !== 1 ||
         counts[0].textContent !== expected ||
         !seen(counts[0])
@@ -838,9 +859,12 @@ export async function regionLook(page, { count, forcedColors }) {
           issues.push(
             `the count is not on the heading's line: ${rect.height} px high`,
           );
-        if (head.contains(heading) && heading.textContent.includes(expected))
+        if (heading.textContent.includes(expected))
           issues.push("the count is inside the heading");
+        textIs(counts[0], ["12px", "16px"], "the count");
+        isLow(counts[0], "the count", true);
       }
+      const card = getComputedStyle(region).backgroundColor;
       const boxes = [...region.querySelectorAll(".banner")];
       const marks = new Map();
       for (const box of boxes) {
@@ -856,6 +880,14 @@ export async function regionLook(page, { count, forcedColors }) {
           issues.push(
             `no hidden ${words[tone].trim()} word at the start of: ${name}`,
           );
+        textIs(label, ["13px", "18px"], `the heading of ${name}`, "500");
+        isLow(label, `the heading of ${name}`, false);
+        for (const line of box.querySelectorAll(
+          ".banner-body > p:not(.label)",
+        )) {
+          textIs(line, ["12px", "16px"], `a line of ${name}`);
+          isLow(line, `a line of ${name}`, true);
+        }
         const mark = box.firstElementChild;
         const rect = mark.getBoundingClientRect();
         if (
@@ -867,17 +899,27 @@ export async function regionLook(page, { count, forcedColors }) {
           );
         marks.set(tone, [...(marks.get(tone) ?? []), mark.outerHTML]);
         if (forced) {
+          const own = getComputedStyle(mark);
           const drawn = [mark, ...mark.querySelectorAll("*")].some((part) => {
             const style = getComputedStyle(part);
             return (
               (part.matches("svg") &&
                 style.stroke !== "none" &&
-                alpha(style.color) > 0) ||
+                style.stroke !== card) ||
               (parseFloat(style.borderTopWidth) > 0 &&
-                alpha(style.borderTopColor) > 0)
+                alpha(style.borderTopColor) > 0 &&
+                style.borderTopColor !== card)
             );
           });
-          if (!drawn) issues.push(`mark with no stroke or border: ${name}`);
+          if (
+            own.visibility !== "visible" ||
+            own.display === "none" ||
+            Number(own.opacity) === 0 ||
+            !drawn
+          )
+            issues.push(
+              `mark not drawn in a colour other than the card's: ${name}`,
+            );
         }
       }
       for (const [tone, shapes] of marks)
@@ -885,19 +927,12 @@ export async function regionLook(page, { count, forcedColors }) {
           if (tone < other && shapes.some((shape) => others.includes(shape)))
             issues.push(`the ${tone} and the ${other} messages share a mark`);
       const band = region.querySelector(":scope > .banner");
-      if (band) {
+      if (band && !forced) {
         const style = getComputedStyle(band);
-        if (forced) {
-          if (
-            parseFloat(style.borderTopWidth) !== 1 ||
-            alpha(style.borderTopColor) === 0
-          )
-            issues.push(
-              "the state message's band has no line in forced colours",
-            );
-        } else if (
+        if (
           style.backgroundColor !==
           token(
+            "background-color",
             band.dataset.tone === "error"
               ? "--component-destructive-rest"
               : "--component-neutral-rest",
@@ -907,8 +942,7 @@ export async function regionLook(page, { count, forcedColors }) {
             `the ${band.dataset.tone} band's tint is ${style.backgroundColor}`,
           );
       }
-      const rows = [...region.querySelectorAll(":scope > ul > li")];
-      for (const row of rows) {
+      for (const row of region.querySelectorAll(":scope > ul > li")) {
         const style = getComputedStyle(row);
         const tint = alpha(
           getComputedStyle(row.firstElementChild).backgroundColor,
@@ -919,7 +953,8 @@ export async function regionLook(page, { count, forcedColors }) {
           issues.push("item with a transparent divider");
         else if (
           !forced &&
-          style.borderTopColor !== token("--border-neutral-subtle")
+          style.borderTopColor !==
+            token("background-color", "--border-neutral-subtle")
         )
           issues.push(
             `divider ${style.borderTopColor} is not the subtle border`,

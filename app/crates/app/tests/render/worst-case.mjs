@@ -1,13 +1,21 @@
 // the messages region at its worst, for the render check: a state message and every kind of
 // item the design draws at once, on each host. Most of those kinds do not exist in the view
-// yet, so this is a stand-in built here, in the view's shape and with round 2's headings, lines,
-// actions and links; a later part that adds a kind may replace its entry with the real view's
-// output. Imported by the render check, never run on its own.
+// yet, so this is a stand-in built here, in the view's shape and with the settled headings,
+// lines, actions and links of these messages; a change that adds a kind may replace its entry
+// with the view's own output. Imported by the render check, never run on its own.
 
 const TONE_WORDS = {
   error: "Error: ",
   warning: "Warning: ",
   neutral: "Note: ",
+};
+
+// the destinations of the jump links, which are not the view's yet: the view has only the log
+// folder, so these are short names of their targets
+const JUMPS = {
+  "Show the image": "image",
+  "Show the token": "token",
+  "Show Updates": "updates",
 };
 
 function message(kind, tone, heading, lines = [], { action, link } = {}) {
@@ -27,7 +35,12 @@ function message(kind, tone, heading, lines = [], { action, link } = {}) {
           confirmation: null,
         }
       : null,
-    link: link ? { label: link, opens: kind } : null,
+    link: link
+      ? {
+          label: link,
+          opens: link === "Open Log Folder" ? "log_folder" : JUMPS[link],
+        }
+      : null,
     announcement: heading,
   };
 }

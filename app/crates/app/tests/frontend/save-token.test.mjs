@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { Element, installDocument } from "./document.mjs";
+import { listView } from "./view.mjs";
 
 const REPOSITORY = "axross/runners";
 const TOKEN = "ghp_a_token_typed_into_the_field";
@@ -37,47 +38,25 @@ function shown() {
   return {
     revision,
     announce: [],
-    view: {
-      window: {
-        body: {
-          kind: "list",
-          header: {
-            heading: "Marshal",
-            line: "No runners.",
-            controls: [],
-            tokens_chip: null,
-            settings_chip: null,
-            opens_on: "tokens",
-          },
-          banners: [],
-          pools: [],
-          pools_note: null,
-          stale: false,
-          tokens: {
-            intro: "Tokens.",
-            rows: [organisationForm ? { ...ROW, form: null } : ROW],
-            organizations: organisationForm
-              ? [{ ...ROW, repository: "", organization: "axross" }]
-              : [],
-          },
-          settings: {
-            intro: "Settings.",
-            unavailable: null,
-            reason_in_intro: false,
-            groups: [],
-            marshal: { title: "Marshal", rows: [] },
-            chip: null,
-          },
-        },
-        footer: {
-          github: [],
-          image_lines: [],
-          warnings: [],
-          configuration: "config.json",
-          note: "A note.",
-        },
+    view: listView({
+      header: {
+        heading: "Marshal",
+        line: "No runners.",
+        controls: [],
+        tokens_chip: null,
+        settings_chip: null,
+        opens_on: "tokens",
       },
-    },
+      poolsNote: null,
+      tokens: {
+        intro: "Tokens.",
+        rows: [organisationForm ? { ...ROW, form: null } : ROW],
+        organizations: organisationForm
+          ? [{ ...ROW, repository: "", organization: "axross" }]
+          : [],
+      },
+      footer: { configuration: "config.json", note: "A note." },
+    }),
   };
 }
 

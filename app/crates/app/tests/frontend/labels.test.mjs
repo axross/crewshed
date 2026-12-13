@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { Element, installDocument } from "./document.mjs";
+import { listView } from "./view.mjs";
 
 const REPORTED = {
   lead: "Labels: ",
@@ -47,41 +48,19 @@ function shown(pools) {
   return {
     revision,
     announce: [],
-    view: {
-      window: {
-        body: {
-          kind: "list",
-          header: {
-            heading: "Runners",
-            line: "Running",
-            controls: [],
-            tokens_chip: null,
-            settings_chip: null,
-            opens_on: "pools",
-          },
-          banners: [],
-          pools,
-          pools_note: null,
-          stale: false,
-          tokens: { intro: "Tokens.", rows: [] },
-          settings: {
-            intro: "Settings.",
-            unavailable: null,
-            reason_in_intro: false,
-            groups: [],
-            marshal: { title: "Marshal", rows: [] },
-            chip: null,
-          },
-        },
-        footer: {
-          github: [],
-          image_lines: [],
-          warnings: [],
-          configuration: "Configuration: config.json",
-          note: "A note.",
-        },
+    view: listView({
+      header: {
+        heading: "Runners",
+        line: "Running",
+        controls: [],
+        tokens_chip: null,
+        settings_chip: null,
+        opens_on: "pools",
       },
-    },
+      pools,
+      poolsNote: null,
+      footer: { configuration: "Configuration: config.json", note: "A note." },
+    }),
   };
 }
 

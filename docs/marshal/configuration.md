@@ -249,7 +249,8 @@ profiles in the same themes and widths, with the Mac's words on the Mac profile
 (`dump_view --connection no-agent`), the build failed banner from `build_failed.json`, whose
 link sits beside Build Again, and the restart limit banner from `stopped_restart_limit.json`,
 whose link stands alone. Chromium's accessibility tree has to show the one link, named by its
-text, and the one region named Messages that holds the banner. With the bridge rejecting
+text, and Playwright's role query has to find the one region named Messages that holds the
+banner. With the bridge rejecting
 `open_log_folder`, Enter on the link has to put the failure
 sentence in the live region and leave focus on the link with its outline measured. The banners'
 window draws the sentence in the header's notice line; the full window draws no notice.

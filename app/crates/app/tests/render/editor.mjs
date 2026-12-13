@@ -74,7 +74,7 @@ async function messagesAreInRegion(page, { state, items }, label) {
     `${label}: the items`,
   );
   assert.equal(
-    await region.locator("li").count(),
+    await region.locator(":scope > ul > li").count(),
     items.length,
     `${label}: the list items`,
   );

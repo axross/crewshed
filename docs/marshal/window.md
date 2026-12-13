@@ -84,7 +84,7 @@ a list cut short, GitHub checks paused. Marshal moved is the only neutral item, 
 after the others today. The page draws the state message as a banner and the items as a list
 of banners, and draws nothing while the region holds nothing, so an empty region takes no
 height; the full window has none. The live region says each message once when it appears and
-not again while it shows, whether it is the state message or an item and wherever it stands in
+not again while it shows, unless its announcement changes, whether it is the state message or an item and wherever it stands in
 the order; the first view is read with the page and is not announced.
 `tests/view/region.rs` and `tests/frontend/region-page.test.mjs` pin the order, the words,
 the empty region and the announcements.

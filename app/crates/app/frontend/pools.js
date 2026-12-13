@@ -113,7 +113,7 @@ export function messageActions(
     : null;
 }
 
-function message(banner, ctx) {
+function messageBox(banner, ctx) {
   return h(
     "section",
     { class: "banner", "data-kind": banner.kind },
@@ -135,12 +135,12 @@ export function region(leading, ctx) {
     "section",
     { class: "region", "aria-labelledby": headingId },
     h("h2", { id: headingId, class: "vh", text: leading.heading }),
-    leading.state ? message(leading.state, ctx) : null,
+    leading.state ? messageBox(leading.state, ctx) : null,
     leading.items.length > 0
       ? h(
           "ul",
           { class: "region-items" },
-          leading.items.map((item) => h("li", {}, message(item, ctx))),
+          leading.items.map((item) => h("li", {}, messageBox(item, ctx))),
         )
       : null,
   );

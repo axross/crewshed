@@ -71,13 +71,12 @@ export function fullView({
   action,
   link,
   announcement,
-  imageLines,
   footer = {},
 }) {
   return {
     window: {
       body: { kind: "full", heading, lines, action, link, announcement },
-      footer: footerOf({ ...footer, imageLines }),
+      footer: footerOf(footer),
     },
   };
 }

@@ -20,8 +20,9 @@ const NOT_STARTED = "The agent did not answer.";
 let revision = 0;
 
 /** the footer fields both views override. */
-const SHARED_FOOTER = {
-  footer: { configuration: "Configuration: config.json", note: "A note." },
+const FOOTER_TEXT = {
+  configuration: "Configuration: config.json",
+  note: "A note.",
 };
 
 function listShown(banners = []) {
@@ -49,7 +50,7 @@ function listShown(banners = []) {
       },
       banners,
       poolsNote: null,
-      ...SHARED_FOOTER,
+      footer: FOOTER_TEXT,
     }),
   };
 }
@@ -75,7 +76,7 @@ function shown({ link, action = true }) {
         : null,
       link: link ? { label: "Open Log Folder", opens: "log_folder" } : null,
       announcement: `${HEADING}. The log in the log folder says why.`,
-      ...SHARED_FOOTER,
+      footer: FOOTER_TEXT,
     }),
   };
 }

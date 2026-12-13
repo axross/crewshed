@@ -3,30 +3,32 @@
 // default most tests share. Imported by the tests, never run as one.
 
 /** the Settings tab's body when a test does not look at it. */
-const SETTINGS = {
-  intro: "Settings.",
-  unavailable: null,
-  reason_in_intro: false,
-  groups: [],
-  marshal: { title: "Marshal", rows: [] },
-  chip: null,
-};
+function settingsTab() {
+  return {
+    intro: "Settings.",
+    unavailable: null,
+    reason_in_intro: false,
+    groups: [],
+    marshal: { title: "Marshal", rows: [] },
+    chip: null,
+  };
+}
 
-/** the footer when a test does not look at it; `imageLines` is its image lines. */
+/** the footer when a test does not look at it; `footer` overrides only the fields it names. */
 function footerOf({ imageLines = [], ...footer }) {
   return {
     github: [],
+    image_lines: imageLines,
     warnings: [],
     configuration: "config.toml",
     note: "",
     ...footer,
-    image_lines: imageLines,
   };
 }
 
 /**
- * the list window's view. `editor` is left out of the window when it is undefined, and
- * `poolsNote` out of the body; `footer` replaces the footer's fields, but its image lines.
+ * the list window's view. `poolsNote: null` puts `pools_note` in the body as null; omitted,
+ * the key is absent.
  */
 export function listView({
   editor,
@@ -40,7 +42,7 @@ export function listView({
   pools = [],
   poolsNote,
   tokens = { intro: "Tokens.", rows: [] },
-  settings = SETTINGS,
+  settings = settingsTab(),
   imageLines,
   footer = {},
 } = {}) {
@@ -80,7 +82,7 @@ export function fullView({
   };
 }
 
-/** a banner of the list's banners, with the action and the Open Log Folder link it offers. */
+/** one of the list's banners, with the action and the Open Log Folder link it offers. */
 export function banner(kind, { action = null, link }) {
   return {
     kind,

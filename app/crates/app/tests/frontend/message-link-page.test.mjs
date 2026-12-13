@@ -19,9 +19,8 @@ const NOT_STARTED = "The agent did not answer.";
 
 let revision = 0;
 
-/** the footer both views share. */
-const FOOTER = {
-  imageLines: ["Runner image: not checked"],
+/** the footer fields both views override. */
+const SHARED_FOOTER = {
   footer: { configuration: "Configuration: config.json", note: "A note." },
 };
 
@@ -50,7 +49,7 @@ function listShown(banners = []) {
       },
       banners,
       poolsNote: null,
-      ...FOOTER,
+      ...SHARED_FOOTER,
     }),
   };
 }
@@ -76,7 +75,7 @@ function shown({ link, action = true }) {
         : null,
       link: link ? { label: "Open Log Folder", opens: "log_folder" } : null,
       announcement: `${HEADING}. The log in the log folder says why.`,
-      ...FOOTER,
+      ...SHARED_FOOTER,
     }),
   };
 }

@@ -88,7 +88,8 @@ after the others today. The state message leads on a band: the destructive tint 
 the neutral tint for a warning or a note, so that a warning differs from a note only by its
 mark, and no colour token is added. Each item is a row of a list under a 1 px divider, with its
 16 px mark, a 13/18 medium heading, its lines at 12/16 in the low tone, and its action or link
-under its lines. In forced colours the tints drop out, and the card's border, the dividers
+under its lines. An error state message keeps all its lines but the last in a box on the card's
+fill, and an error item draws its lines plainly. In forced colours the tints drop out, and the card's border, the dividers
 and the marks, which differ by tone, carry the tones. Every heading starts with a
 visually hidden tone word, "Error: ", "Warning: " or "Note: ", which the view gives each message
 and the page sets before the heading as text. The region draws nothing while it holds nothing, so

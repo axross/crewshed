@@ -178,6 +178,19 @@ test("each heading starts with its tone's hidden word, the state message's inclu
   );
 });
 
+test("the page draws the tone word the view gives, not one of its own", async () => {
+  const probe = {
+    ...banner("restart_limit", { link: false }),
+    tone_word: "Probe: ",
+  };
+  await show(listView({ region: regionOf({ state: probe, items: [probe] }) }));
+  for (const box of withClass("banner"))
+    assert.equal(
+      box.querySelector(".label").firstElementChild.textContent,
+      "Probe: ",
+    );
+});
+
 test("an action or a link stands under the message's lines", async () => {
   const withBoth = banner("build_failed", {
     action: "Build Again",

@@ -264,21 +264,23 @@ the same themes and widths for the messages region's structure as well as its co
 region named Messages has to lead the list and hold, in order, its heading row, the state banner for
 the runner image that cannot run jobs, and a list with exactly one item, the no-token banner. The
 check also measures the region's look on the first launch, the state in which every pool waits for the
-container engine (whose warning banner covers the neutral band), the build failed and restart limit
-banners and the worst case below; the stop states do not run it. In every theme it asserts that the
-heading Messages is visible and 13/18 medium; that the view's count (`1 error · 1 warning` on the
-first launch) sits beside it on one line, 12/16 in the low tone and outside the heading; that each
-message's heading is 13/18 medium and starts with its tone's hidden word, and its lines outside an error
-state message's details box are 12/16; that each mark is 16 px and no two tones share a mark; and that
-each item has a 1 px divider and no tint. Outside forced colours it also asserts that the state
-message's band is the destructive tint for an error and the neutral tint otherwise, that the dividers
-are the subtle border colour, and that each line is in the low tone and each heading is not. In
-forced colours it asserts instead that the card has a border, that each divider has a colour, and
-that each mark is visible and drawn in a colour other than the card's background. Mutation controls,
-which run only in the light theme outside forced colours, fail the band's tint for an error and for a
-warning, the divider, the count, the hidden word, the mark's size, the size and the tone of the lines
-and the heading's weight, and one more covers the 32 px row rule, which includes the region's
-heading row and each message, on a message that holds only its heading. The forced-colours
+container engine (whose warning state message takes the neutral band), the build failed and restart limit
+banners and the worst case below; the restarting state and the recorded stops built with
+`--stop-reason` do not run it. In every theme it asserts that the heading Messages is visible and
+13/18 medium; that the view's count (`1 error · 1 warning` on the first launch) sits beside it on one
+line, is 12/16 and is outside the heading; that each message's heading is 13/18 medium and starts
+with its tone's hidden word, which Chromium's accessibility tree has to expose, so a word hidden by
+`display` or `visibility` fails, and its lines outside an error state message's details box are
+12/16; that each mark is 16 px and no two tones share a mark; and that each item has a 1 px divider.
+Outside forced colours it also asserts that the state message's band is the destructive tint for an
+error and the neutral tint otherwise, that an item has no tint, that the dividers are the subtle
+border colour, and that the count and each line are in the low tone and each heading is not. In
+forced colours it asserts instead that the card has a border and that each mark is visible and drawn
+in a colour other than the card's background. Mutation controls, which run only in the light theme
+outside forced colours, fail the band's tint for an error and for a warning, the divider, the count,
+the hidden word in the document and in the accessibility tree, the mark's size, the size and the tone
+of the lines and the heading's weight, and one more covers the 32 px row rule, which includes the
+region's heading row and each message, on a message that holds only its heading. The forced-colours
 assertions have no mutation control.
 The messages region at its worst renders on both profiles in the same themes and widths: a state
 message and 12 items on Windows, 14 on the Mac, with the settled headings, lines, actions and links

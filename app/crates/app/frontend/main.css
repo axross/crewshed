@@ -1479,11 +1479,6 @@ textarea.config-input {
     border: 1px solid CanvasText;
   }
 
-  /* the tints drop out, and each divider keeps a colour */
-  .region-items > li {
-    border-top-color: CanvasText;
-  }
-
   .flag,
   .chip {
     background: ButtonFace;

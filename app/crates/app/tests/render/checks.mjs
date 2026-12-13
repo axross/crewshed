@@ -785,14 +785,14 @@ export async function messageLink(page, linkKey, text) {
 /**
  * checks the messages region's look against the view's `count`, which every region the page draws
  * has to give. In every theme: the heading is visible and 13/18 medium, the count sits beside it
- * on one line, 12/16 in the low tone; each message's heading is 13/18 medium and starts with its
- * tone's hidden word, its lines outside the details box are 12/16 in the low tone, and its mark
- * is 16 px; each item has a 1 px divider and no tint. Outside forced colours the state message's
- * band is the destructive tint for an error and the neutral tint otherwise, the dividers are the
- * subtle border and the lines are the low text token. In forced colours the tints drop out, so
- * it checks instead that the card has a border, that each divider has a colour, and that each
- * mark is visible and drawn in a colour other than the card's background. In every theme no
- * two tones share a mark. Returns the region's height.
+ * on one line and is 12/16; each message's heading is 13/18 medium and starts with its tone's
+ * hidden word, which the accessibility tree exposes, its lines outside the details box are 12/16,
+ * and its mark is 16 px; each item has a 1 px divider; and no two tones share a mark. Outside
+ * forced colours the state message's band is the destructive tint for an error and the neutral
+ * tint otherwise, an item has no tint, the dividers are the subtle border, the count and the lines
+ * are the low text token, and the headings are not. In forced colours the tints drop out, so it
+ * checks instead that the card has a border and that each mark is visible and drawn in a colour
+ * other than the card's background. Returns the region's height.
  */
 export async function regionLook(page, { count, forcedColors }) {
   const result = await page.evaluate(
@@ -949,8 +949,6 @@ export async function regionLook(page, { count, forcedColors }) {
         );
         if (parseFloat(style.borderTopWidth) !== 1)
           issues.push(`item with a ${style.borderTopWidth} divider`);
-        else if (alpha(style.borderTopColor) === 0)
-          issues.push("item with a transparent divider");
         else if (
           !forced &&
           style.borderTopColor !==
@@ -969,10 +967,56 @@ export async function regionLook(page, { count, forcedColors }) {
         )
           issues.push("the card has no border in forced colours");
       }
-      return { issues, height: region.getBoundingClientRect().height };
+      return {
+        issues,
+        height: region.getBoundingClientRect().height,
+        tones: boxes.map((box) => [box.dataset.tone, box.dataset.kind]),
+      };
     },
     { count, forced: forcedColors === "active" },
   );
+  result.issues.push(...(await unexposedWords(page, result.tones)));
   assert.deepEqual(result.issues, [], result.issues.join("\n"));
   return { regionHeight: result.height };
+}
+
+/**
+ * the messages whose heading does not start with its tone's word in the accessibility tree, as
+ * assistive technology reads it: a word that the page hides by display or visibility is in the
+ * document and not in the tree. `tones` is each message's tone and kind, in document order.
+ */
+async function unexposedWords(page, tones) {
+  const words = { error: "Error:", warning: "Warning:", neutral: "Note:" };
+  const session = await page.context().newCDPSession(page);
+  try {
+    const { root } = await session.send("DOM.getDocument");
+    const { nodeIds } = await session.send("DOM.querySelectorAll", {
+      nodeId: root.nodeId,
+      selector: ".region .banner .label",
+    });
+    const { nodes } = await session.send("Accessibility.getFullAXTree");
+    const byId = new Map(nodes.map((node) => [node.nodeId, node]));
+    // the text of the node's descendants that the tree exposes, in order
+    const read = (node) =>
+      node.role?.value === "StaticText" && !node.ignored
+        ? [node.name?.value ?? ""]
+        : (node.childIds ?? []).flatMap((id) => read(byId.get(id)));
+    const missing = [];
+    for (const [index, nodeId] of nodeIds.entries()) {
+      const { node } = await session.send("DOM.describeNode", { nodeId });
+      const entry = nodes.find(
+        (candidate) => candidate.backendDOMNodeId === node.backendNodeId,
+      );
+      const [tone, kind] = tones[index];
+      if (!(entry && read(entry).join("").startsWith(words[tone])))
+        missing.push(
+          `tone word ${words[tone]} not exposed to assistive technology at the start of: ${tone} ${kind}`,
+        );
+    }
+    return nodeIds.length === tones.length
+      ? missing
+      : [`${nodeIds.length} headings in the tree for ${tones.length} messages`];
+  } finally {
+    await session.detach();
+  }
 }

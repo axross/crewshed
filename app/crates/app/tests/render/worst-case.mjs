@@ -11,7 +11,8 @@ const TONE_WORDS = {
 };
 
 // the destinations of the jump links, which are not the view's yet: the view has only the log
-// folder, so these are short names of their targets
+// folder, so these are short names of their targets. The "try_again" action of the one message
+// with an action is a placeholder too: the view has no action that reloads the configuration yet
 const JUMPS = {
   "Show the image": "image",
   "Show the token": "token",

@@ -56,11 +56,32 @@ async function pressWhileFailing(page, sentence) {
 // one only while the view has a message to put in it
 const messagesRegions = (page) =>
   page.getByRole("region", { name: "Messages", exact: true });
-// the one region holds the state message as its own banner, then the items, each a banner in
-// a list item of the region's list, in the order the view gives them
+// the one region leads the list and holds its heading, then the state message as its own
+// banner, then the items, each a banner in a list item of the region's list, in the order the
+// view gives them
 async function messagesAreInRegion(page, { state, items }, label) {
   const region = messagesRegions(page);
   assert.equal(await region.count(), 1, `${label}: the regions`);
+  assert.ok(
+    await region.evaluate(
+      (element) =>
+        element === document.querySelector(".scroller").firstElementChild,
+    ),
+    `${label}: the region leads the list`,
+  );
+  assert.deepEqual(
+    await region.evaluate((element) =>
+      [...element.children].map((child) =>
+        child.matches("h2.vh")
+          ? "heading"
+          : child.matches("ul")
+            ? "list"
+            : child.dataset.kind,
+      ),
+    ),
+    ["heading", ...(state ? [state] : []), ...(items.length ? ["list"] : [])],
+    `${label}: the region's order`,
+  );
   assert.equal(
     await region.locator(":scope > .banner").getAttribute("data-kind"),
     state,
@@ -135,6 +156,8 @@ const contextLineStates = {
   // token, in the region's list, so that the items' structure and spacing are measured
   "first-launch": {
     fixture: "first_launch",
+    // the window opens on the Tokens tab, so the Pools tab's key the page is otherwise ready
+    // on is hidden, and the page is ready once its own line shows
     ready: "line",
     line: {
       axpc: "Stopped since today 03:41 · the runner image cannot run jobs",

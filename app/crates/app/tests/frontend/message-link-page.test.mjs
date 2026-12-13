@@ -271,6 +271,8 @@ async function showRegion(region) {
   await settle();
 }
 
+// two messages, one with an action beside its link and one with the link alone: the kinds
+// only name them, and the page draws any kind in either place
 const WITH_BOTH = regionOf({
   state: banner("build_failed", { action: "Build Again", link: true }),
   items: [banner("restart_limit", { link: true })],

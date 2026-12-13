@@ -3,7 +3,7 @@
 
 use serde::Serialize;
 
-use crate::banner::{Banner, Tone, host_problems, state};
+use crate::banner::{Banner, Tone, host_problems, state_message};
 use crate::state::Context;
 
 /// the region's heading, which assistive technology reads.
@@ -35,7 +35,7 @@ impl Region {
         items.sort_by_key(|item| rank(item.tone));
         Self {
             heading: HEADING.to_string(),
-            state: state(context),
+            state: state_message(context),
             items,
         }
     }

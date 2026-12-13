@@ -1,5 +1,6 @@
-//! the banner that leads the list: what the agent is doing or why it is stopped, in
-//! the words of the boards, with the one action that resolves it.
+//! the messages that lead the list, in the words of the boards: the state message, which
+//! says what the agent is doing or why it is stopped, with the one action that resolves it,
+//! and the items, one for each problem of the host as a whole.
 
 use marshal_cli::agent::machine::{NOT_STARTED_AT_LAUNCH, RESUME_NO_GATEWAY, RESUME_WAITING};
 use marshal_cli::agent::snapshot::WarningKind;
@@ -833,7 +834,7 @@ fn truncated(context: &Context<'_>) -> Option<Banner> {
 }
 
 /// the one message that says what the agent is doing, when it has something to say.
-pub(crate) fn state(context: &Context<'_>) -> Option<Banner> {
+pub(crate) fn state_message(context: &Context<'_>) -> Option<Banner> {
     let state = match &context.resident {
         Resident::Running => running(context),
         Resident::Resuming => Some(banner(

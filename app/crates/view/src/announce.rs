@@ -48,7 +48,7 @@ fn level_change(before: Option<&str>, level: Option<&str>) -> Option<String> {
         (before, "slowed") if before != Some("slowed") => {
             Some("GitHub requests: checks slowed to once a minute to save the budget".to_string())
         }
-        // a pause is said by its banner
+        // a pause is said by its message
         _ => None,
     }
 }
@@ -127,7 +127,7 @@ impl Announcer {
                 .summary_at_ms
                 .map_or(now_ms, |at| at.saturating_add(SUMMARY_INTERVAL_MS));
             if spoke {
-                // the banner already says it, so the summary is not said twice
+                // the message already says it, so the summary is not said twice
                 self.summary = Some(summary.clone());
                 self.summary_at_ms = Some(now_ms);
             } else if now_ms >= due {

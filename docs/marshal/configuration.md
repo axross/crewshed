@@ -249,7 +249,7 @@ profiles in the same themes and widths, with the Mac's words on the Mac profile
 (`dump_view --connection no-agent`), the build failed banner from `build_failed.json`, whose
 link sits beside Build Again, and the restart limit banner from `stopped_restart_limit.json`,
 whose link stands alone. Chromium's accessibility tree has to show the one link, named by its
-text. With the bridge rejecting `open_log_folder`, Enter on the link has to put the failure
+text, and the one region named Messages that holds the banner. With the bridge rejecting `open_log_folder`, Enter on the link has to put the failure
 sentence in the live region and leave focus on the link with its outline measured. The banners'
 window draws the sentence in the header's notice line; the full window draws no notice.
 The two banners' windows also have to say their context line, which names the state and its reason
@@ -279,7 +279,8 @@ renders on both profiles in the same themes and widths: on Windows from `on_dema
 with the recorded GitHub topic, and on the Mac from `on_demand_mac.json` with the Mac's
 words and its second image line, the golden macOS VM, which `dump_view` builds with
 `--host macos` and `--golden-macos-vm` so that the strings come from the view and not
-from a copy. The state's context line has to be the view's and the page's: on Windows
+from a copy. That state has nothing to put in the messages region, so the page has to
+draw none at 880 and 480 px and the list has to start at its tabs' panels. The state's context line has to be the view's and the page's: on Windows
 `Running since today 03:15 · 7 pools · 5 on-demand pools not listening · 1 running job`, with no
 on-demand runner clause because none of the fixture's six on-demand pools runs a runner, and with
 the count of listeners because five of the six do not listen, and on the Mac

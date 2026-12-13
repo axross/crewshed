@@ -26,6 +26,11 @@ function footerOf(footer, imageLines = []) {
   };
 }
 
+/** the region that leads the list: the state message, if any, then the items in order. */
+export function regionOf({ state = null, items = [] } = {}) {
+  return { heading: "Messages", state, items };
+}
+
 /**
  * the list window's view. `poolsNote: null` puts `pools_note` in the body as null; omitted,
  * the key is absent. `imageLines` is the footer's image lines under the helper's own name,
@@ -39,7 +44,7 @@ export function listView({
     controls: [],
     opens_on: "pools",
   },
-  banners = [],
+  region = regionOf(),
   pools = [],
   poolsNote,
   tokens = { intro: "Tokens.", rows: [] },
@@ -53,7 +58,7 @@ export function listView({
       body: {
         kind: "list",
         header,
-        banners,
+        region,
         pools,
         ...(poolsNote === undefined ? {} : { pools_note: poolsNote }),
         stale: false,
@@ -82,7 +87,7 @@ export function fullView({
   };
 }
 
-/** one of the list's banners, with the action and the Open Log Folder link it offers. */
+/** one of the region's messages, with the action and the Open Log Folder link it offers. */
 export function banner(kind, { action = null, link }) {
   return {
     kind,

@@ -467,8 +467,9 @@ fn try_again_is_offered_only_where_the_table_gives_it() {
         let action = match view.window.body {
             marshal_view::Body::Full(ref full) => full.action.clone(),
             marshal_view::Body::List(ref list) => list
-                .banners
-                .first()
+                .region
+                .messages()
+                .next()
                 .and_then(|banner| banner.action.clone()),
         };
         assert_eq!(

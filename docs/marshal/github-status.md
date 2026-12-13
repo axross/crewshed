@@ -51,7 +51,7 @@ cannot answer for its repository, with the last check's time and when Marshal tr
 again; a token cause W1's card already gives is not said twice, and a repository with
 no stored token shows nothing from GitHub. The footer's first line is the request
 budget, "not known yet" before any answer, and says when checks are slowed; a pause is
-a banner. The summary line counts running jobs; the menu, the icon and its tooltip do
+an item of [the messages region](./window.md#the-windows-page). The summary line counts running jobs; the menu, the icon and its tooltip do
 not. An agent without the topic, or one with no room for the subscription, is said in
 the footer, and the latter is asked again every 60 s.
 
@@ -59,7 +59,7 @@ The live region says the running-jobs count with the summary, at most once per 5
 and each one-time GitHub announcement once, queued in order and written at least 5 s
 after the last write: checks slowing or back to every 15 s, hidden or unreadable job
 names, a repository GitHub cannot answer for, GitHub status unavailable, and a job that
-has ended. A pause is said at once by its banner.
+has ended. A pause is said at once by its message.
 
 `app/crates/view/tests/view/github.rs` covers the states from a recorded value in
 `tests/fixtures/github/`, `app/crates/session/tests/session/github.rs` the

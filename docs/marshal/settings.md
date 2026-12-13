@@ -14,7 +14,7 @@ list reads "Pools | Tokens | Settings", and the Settings tab shows the five
 design chosen on #82: two groups, "Starting Marshal" (`start_at_login`,
 `start_runners_on_launch`) and "Sleep and network" (`keep_awake`,
 `stop_on_network_change`, `resume_after_stop`), each setting a checkbox with its label
-as a `<label for>`, so the text toggles it too. W1's banners lead the tab as they lead
+as a `<label for>`, so the text toggles it too. W1's messages region leads the tab as it leads
 the others, and the window never opens on it.
 
 The tab is not the configuration editor's Host Settings. Host Settings holds the

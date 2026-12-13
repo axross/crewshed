@@ -832,8 +832,8 @@ fn truncated(context: &Context<'_>) -> Option<Banner> {
     ))
 }
 
-/// the banners of the list, first the one that says what the agent is doing.
-pub fn banners(context: &Context<'_>) -> Vec<Banner> {
+/// the one message that says what the agent is doing, when it has something to say.
+pub(crate) fn state(context: &Context<'_>) -> Option<Banner> {
     let state = match &context.resident {
         Resident::Running => running(context),
         Resident::Resuming => Some(banner(
@@ -858,16 +858,24 @@ pub fn banners(context: &Context<'_>) -> Vec<Banner> {
         | Resident::LockHeld
         | Resident::OutsideApplications => None,
     };
-    state
+    state.map(|banner| linked(context, banner))
+}
+
+/// the problems of the host as a whole, in the order of their kinds within a tone: the
+/// place a new kind is added.
+pub(crate) fn host_problems(context: &Context<'_>) -> Vec<Banner> {
+    after_moved(context)
         .into_iter()
-        .chain(after_moved(context))
         .chain(leftover_banner(context))
         .chain(no_tokens(context))
         .chain(truncated(context))
         .chain(crate::github::paused_banner(context))
-        .map(|mut banner| {
-            banner.link = MessageLink::for_lines(&banner.lines, &context.input.words);
-            banner
-        })
+        .map(|banner| linked(context, banner))
         .collect()
+}
+
+/// `banner` with the link its lines call for.
+fn linked(context: &Context<'_>, mut banner: Banner) -> Banner {
+    banner.link = MessageLink::for_lines(&banner.lines, &context.input.words);
+    banner
 }

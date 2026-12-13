@@ -52,6 +52,17 @@ async function pressWhileFailing(page, sentence) {
     sentence,
   );
 }
+// the region of messages that leads the list, as the accessibility tree names it: Chromium
+// holds one only while the view has a message to put in it
+const messagesRegions = (page) =>
+  page.getByRole("region", { name: "Messages", exact: true });
+// whether the list begins at its tabs' panels, with nothing drawn before them
+const listStartsAtItsPanels = (page) =>
+  page.evaluate(() =>
+    document
+      .querySelector(".scroller")
+      .firstElementChild.classList.contains("panel"),
+  );
 // the states whose message names the log folder, each with the link the page draws on it,
 // where it says so, and whether its window has a header to carry a failure's notice
 const logFolderStates = {
@@ -632,9 +643,12 @@ async function reach(page, scenario) {
     // the one message in place of the list: its action, and its link beside it
     assert.equal(await page.locator(".full").count(), 1);
     assert.equal(await page.locator(".scroller").count(), 0);
+    assert.equal(await page.locator(".region").count(), 0);
+    assert.equal(await messagesRegions(page).count(), 0);
     assert.equal(await page.locator(".full-actions .button").count(), 1);
     assert.equal(await page.locator(".full-actions .log-link").count(), 1);
   } else if (logFolderStates[scenario]?.banner) {
+    assert.equal(await messagesRegions(page).count(), 1);
     assert.equal(await page.locator(".banner").count(), 1);
     assert.equal(await page.locator(".banner-actions .log-link").count(), 1);
     assert.equal(
@@ -1654,7 +1668,9 @@ try {
   for (const [scenario, spec] of Object.entries(logFolderStates))
     for (const profile of ["axpc", "axmc"]) {
       const body = views[profile][scenario].window.body;
-      const links = (body.banners ?? [body])
+      const links = (
+        body.region ? [body.region.state, ...body.region.items] : [body]
+      )
         .filter((message) => !spec.banner || message.kind === spec.banner)
         .map((message) => message.link);
       assert.deepEqual(
@@ -1806,6 +1822,12 @@ try {
             async ({ page, failures }) => {
               await page.mouse.move(0, 0);
               assert.equal(await page.locator(".banner").count(), 0);
+              assert.equal(await page.locator(".region").count(), 0);
+              assert.equal(await messagesRegions(page).count(), 0);
+              assert.ok(
+                await listStartsAtItsPanels(page),
+                `${label}: the list starts at its tabs`,
+              );
               const geometry = await geometryAndContrast(page);
               await budgetLineKeepsItsInterval(page);
               assert.equal(

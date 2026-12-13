@@ -437,7 +437,7 @@ fn a_pause_is_a_banner_and_the_states_keep_the_last_checks_time() {
     }));
     let banner = view
         .banners()
-        .iter()
+        .into_iter()
         .find(|banner| banner.kind == BannerKind::GithubPaused)
         .unwrap();
     assert_eq!(banner.heading, "GitHub checks paused until 04:05");

@@ -1,0 +1,214 @@
+//! the region that leads every tab: the state message, then the host's problems in tone
+//! and kind order, each with its words, nothing drawn when it holds nothing, none in
+//! the full window, and each message announced once.
+
+use marshal_cli::agent::snapshot::Snapshot;
+use marshal_cli::github_status::GithubStatus;
+use marshal_view::{Announcer, BannerKind, Connection, GithubFeed, Input, Tone, View, build};
+use serde_json::{Value, json};
+
+use crate::support::{at, list, load, load_json, now, patched};
+
+const LOG: &str = r"%LOCALAPPDATA%\marshal\logs\";
+
+/// the fixture of a running window whose every runner backs off, with the problems of the
+/// host as a whole in it: a container left, no token, a list cut short.
+fn with_host_problems(change: impl FnOnce(&mut Value)) -> Snapshot {
+    patched("every_runner_backing_off", |value| {
+        value["leftovers"] = json!([
+            { "kind": "container", "name": "site-1-20261104033907412" }
+        ]);
+        value["omitted"] = json!({ "runners": 2 });
+        set_no_token(value);
+        change(value);
+    })
+}
+
+fn set_no_token(value: &mut Value) {
+    match value {
+        Value::Object(map) => {
+            if let Some(token) = map.get_mut("has_token") {
+                *token = false.into();
+            }
+            map.values_mut().for_each(set_no_token);
+        }
+        Value::Array(items) => items.iter_mut().for_each(set_no_token),
+        _ => {}
+    }
+}
+
+fn paused() -> GithubStatus {
+    let mut value = load_json("github/running");
+    value["budget"]["remaining"] = 410.into();
+    value["budget"]["level"] = "paused".into();
+    serde_json::from_value(value).expect("a github value")
+}
+
+fn input<'a>(snapshot: &'a Snapshot, status: Option<&'a GithubStatus>) -> Input<'a> {
+    let input = Input::new(Connection::Connected, Some(snapshot), now());
+    match status {
+        Some(status) => input.github(GithubFeed::Live {
+            opened_ms: at(3, 50, 0),
+            status: Some(status),
+        }),
+        None => input,
+    }
+}
+
+#[test]
+fn the_region_holds_the_state_message_then_every_item_in_tone_and_kind_order() {
+    let snapshot = with_host_problems(|_| {});
+    let status = paused();
+    let view = build(&input(&snapshot, Some(&status)).after_moved(true));
+    let region = &list(&view).region;
+    assert_eq!(region.heading, "Messages");
+    assert_eq!(
+        region.state.as_ref().map(|banner| banner.kind),
+        Some(BannerKind::EveryRunnerBacksOff)
+    );
+    let items: Vec<_> = region
+        .items
+        .iter()
+        .map(|banner| (banner.kind, banner.tone))
+        .collect();
+    assert_eq!(
+        items,
+        [
+            (BannerKind::ContainerLeft, Tone::Warning),
+            (BannerKind::NoTokens, Tone::Warning),
+            (BannerKind::Truncated, Tone::Warning),
+            (BannerKind::GithubPaused, Tone::Warning),
+            (BannerKind::AfterMoved, Tone::Neutral),
+        ]
+    );
+    let kinds: Vec<_> = view.banners().iter().map(|banner| banner.kind).collect();
+    assert_eq!(kinds[0], BannerKind::EveryRunnerBacksOff);
+    assert_eq!(kinds.len(), 6);
+}
+
+#[test]
+fn each_item_keeps_its_heading_lines_link_and_announcement() {
+    let snapshot = with_host_problems(|_| {});
+    let status = paused();
+    let view = build(&input(&snapshot, Some(&status)).after_moved(true));
+    let items = &list(&view).region.items;
+    let words: Vec<_> = items
+        .iter()
+        .map(|banner| (banner.heading.as_str(), banner.announcement.as_str()))
+        .collect();
+    assert_eq!(
+        words,
+        [
+            (
+                "A container could not be removed",
+                "A container could not be removed"
+            ),
+            (
+                "No repository has a token yet",
+                "No repository has a token yet. Set a token for each repository, then choose Start All."
+            ),
+            (
+                "Part of the list is left out",
+                "Part of the list is left out. The agent's list was too large to send whole. Not shown: 2 runners."
+            ),
+            (
+                "GitHub checks paused until 04:05",
+                "GitHub checks paused until 04:05: 410 of 5,000 requests left this hour. Runner states on this computer still update."
+            ),
+            (
+                "The last agent ended because Marshal was moved",
+                "The last agent ended because Marshal was moved"
+            ),
+        ]
+    );
+    assert_eq!(
+        items[0].lines,
+        [format!(
+            "site-1-20261104033907412 remains; the next start removes it. The log in {LOG} says why."
+        )]
+    );
+    assert_eq!(
+        items[0].link.as_ref().map(|link| link.label.as_str()),
+        Some("Open Log Folder")
+    );
+    assert!(items[1..].iter().all(|banner| banner.link.is_none()));
+    assert_eq!(
+        items[4].lines,
+        [
+            "Marshal was moved, renamed or replaced while it ran, so its agent stopped every runner and ended. This copy started a new agent."
+        ]
+    );
+}
+
+#[test]
+fn a_region_with_nothing_in_it_holds_no_message() {
+    let view = build(&Input::new(
+        Connection::Connected,
+        Some(&load("running")),
+        now(),
+    ));
+    let region = &list(&view).region;
+    assert!(region.state.is_none());
+    assert!(region.items.is_empty());
+    assert!(view.banners().is_empty());
+}
+
+#[test]
+fn the_full_window_has_no_region() {
+    let view = build(&Input::new(Connection::NotAnswering, None, now()));
+    assert!(view.list().is_none());
+    assert!(view.banners().is_empty());
+}
+
+fn heard(announcer: &mut Announcer, view: &View, seconds: u64) -> Vec<String> {
+    announcer
+        .update(view, at(3, 52, 0) + seconds * 1_000)
+        .messages
+}
+
+#[test]
+fn the_first_view_with_every_message_is_the_baseline() {
+    let snapshot = with_host_problems(|_| {});
+    let status = paused();
+    let view = build(&input(&snapshot, Some(&status)).after_moved(true));
+    let mut announcer = Announcer::new();
+    assert!(heard(&mut announcer, &view, 0).is_empty());
+    assert!(heard(&mut announcer, &view, 30).is_empty());
+}
+
+#[test]
+fn an_item_is_announced_once_when_it_appears_and_not_again_while_it_shows() {
+    let quiet = with_host_problems(|value| {
+        value["leftovers"] = json!([]);
+        value["omitted"] = json!({});
+    });
+    let cut = with_host_problems(|value| value["leftovers"] = json!([]));
+    let mut announcer = Announcer::new();
+    heard(&mut announcer, &build(&input(&quiet, None)), 0);
+
+    let appears = heard(&mut announcer, &build(&input(&cut, None)), 1);
+    assert_eq!(
+        appears,
+        [
+            "Part of the list is left out. The agent's list was too large to send whole. Not shown: 2 runners."
+        ]
+    );
+    assert!(heard(&mut announcer, &build(&input(&cut, None)), 30).is_empty());
+}
+
+#[test]
+fn an_item_that_arrives_ahead_of_one_showing_does_not_announce_it_again() {
+    let snapshot = with_host_problems(|_| {});
+    let behind = build(&input(&snapshot, None).after_moved(true));
+    let mut announcer = Announcer::new();
+    heard(&mut announcer, &behind, 0);
+
+    let status = paused();
+    let ahead = build(&input(&snapshot, Some(&status)).after_moved(true));
+    assert_eq!(
+        heard(&mut announcer, &ahead, 1),
+        [
+            "GitHub checks paused until 04:05: 410 of 5,000 requests left this hour. Runner states on this computer still update."
+        ]
+    );
+}

@@ -565,11 +565,6 @@ function recordedViews(profile) {
 }
 
 const views = { axpc: recordedViews("axpc"), axmc: recordedViews("axmc") };
-// the count the region of each state a mutation control of the region's look runs on gives
-const regionCounts = {
-  "first-launch": "1 error · 1 warning",
-  "waiting-for-docker": "1 warning",
-};
 // the region at its worst is a stand-in for what the view will give once every kind of item is
 // built, laid over the running state
 const worstCase = "region-worst-case";
@@ -2397,6 +2392,14 @@ try {
       880,
       "region",
     ],
+    // an action or a link that the page puts above its lines, in the state message's band
+    [
+      ".banner-body { flex-direction: column-reverse !important; }",
+      /the action or link is not under the lines of: error image_cannot_run_jobs/,
+      "first-launch",
+      880,
+      "region",
+    ],
     [
       ".banner > svg, .flag { width: 20px !important; height: 20px !important; }",
       /mark 20 x 20, 16 x 16 required/,
@@ -2576,7 +2579,7 @@ try {
     else if (measure === "region")
       await assert.rejects(
         regionLook(page, {
-          count: regionCounts[scenario],
+          count: views[profile][scenario].window.body.region.count,
           forcedColors: "none",
         }),
         expected,
@@ -2674,7 +2677,7 @@ try {
     await context.close();
   }
   console.log(
-    `Chromium ${browser.version()}: ${results.length} rendered states passed; overflow, contrast, label, removed-pool heading, control height, minimum height, row height, token row height, target height and width, text pair, target hit area on labels and the Open run and Open Log Folder links, checkbox size and clearance, labels and Open run link keeping their rows, diagnostics mark size, text size, scale radius, scale spacing, dialog button height, dialog fit, header and footer height, missing footer part, footer button place, budget line break, context line break, label break, label tone, messages region band, divider, count, hidden tone word, hidden word in the accessibility tree, mark size, line size and tone, heading weight and message row, over-wide label and path break mutation controls failed as required.`,
+    `Chromium ${browser.version()}: ${results.length} rendered states passed; overflow, contrast, label, removed-pool heading, control height, minimum height, row height, token row height, target height and width, text pair, target hit area on labels and the Open run and Open Log Folder links, checkbox size and clearance, labels and Open run link keeping their rows, diagnostics mark size, text size, scale radius, scale spacing, dialog button height, dialog fit, header and footer height, missing footer part, footer button place, budget line break, context line break, label break, label tone, messages region band, divider, count, hidden tone word, hidden word in the accessibility tree, mark size, action placement, line size and tone, heading weight and message row, over-wide label and path break mutation controls failed as required.`,
   );
 } finally {
   await writeFile(

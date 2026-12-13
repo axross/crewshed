@@ -787,14 +787,20 @@ export async function messageLink(page, linkKey, text) {
  * has to give. In every theme: the heading is visible and 13/18 medium, the count sits beside it
  * on one line and is 12/16; each message's heading is 13/18 medium and starts with its tone's
  * hidden word, which the accessibility tree exposes, its lines outside the details box are 12/16,
- * and its mark is 16 px; each item has a 1 px divider; and no two tones share a mark. Outside
- * forced colours the state message's band is the destructive tint for an error and the neutral
- * tint otherwise, an item has no tint, the dividers are the subtle border, the count and the lines
- * are the low text token, and the headings are not. In forced colours the tints drop out, so it
- * checks instead that the card has a border and that each mark is visible and drawn in a colour
- * other than the card's background. Returns the region's height.
+ * its action or link is under its lines, and its mark is 16 px; each item has a 1 px divider;
+ * and no two tones share a mark. Outside forced colours the state message's band is the
+ * destructive tint for an error and the neutral tint otherwise, an item has no tint, the dividers
+ * are the subtle border, the count and the lines are the low text token, and the headings are not.
+ * In forced colours the tints drop out, so it checks instead that the card has a border and that
+ * each mark is visible and drawn in a colour other than the card's background. Returns the
+ * region's height.
  */
 export async function regionLook(page, { count, forcedColors }) {
+  assert.match(
+    count,
+    /^\d+ (?:errors?|warnings?|notes?)(?: · \d+ (?:errors?|warnings?|notes?))*$/,
+    "the view's count",
+  );
   const result = await page.evaluate(
     ({ count: expected, forced }) => {
       const issues = [];
@@ -887,6 +893,19 @@ export async function regionLook(page, { count, forcedColors }) {
         )) {
           textIs(line, ["12px", "16px"], `a line of ${name}`);
           isLow(line, `a line of ${name}`, true);
+        }
+        // an action or a link stands under the lines, at their left edge
+        const actions = box.querySelector(".banner-actions");
+        if (actions) {
+          const above = actions.previousElementSibling.getBoundingClientRect();
+          const placed = actions.getBoundingClientRect();
+          if (
+            placed.top < above.bottom - 0.5 ||
+            Math.abs(placed.left - label.getBoundingClientRect().left) > 0.5
+          )
+            issues.push(
+              `the action or link is not under the lines of: ${name}`,
+            );
         }
         const mark = box.firstElementChild;
         const rect = mark.getBoundingClientRect();
@@ -1001,6 +1020,10 @@ async function unexposedWords(page, tones) {
       node.role?.value === "StaticText" && !node.ignored
         ? [node.name?.value ?? ""]
         : (node.childIds ?? []).flatMap((id) => read(byId.get(id)));
+    if (nodeIds.length !== tones.length)
+      return [
+        `${nodeIds.length} headings in the tree for ${tones.length} messages`,
+      ];
     const missing = [];
     for (const [index, nodeId] of nodeIds.entries()) {
       const { node } = await session.send("DOM.describeNode", { nodeId });
@@ -1013,9 +1036,7 @@ async function unexposedWords(page, tones) {
           `tone word ${words[tone]} not exposed to assistive technology at the start of: ${tone} ${kind}`,
         );
     }
-    return nodeIds.length === tones.length
-      ? missing
-      : [`${nodeIds.length} headings in the tree for ${tones.length} messages`];
+    return missing;
   } finally {
     await session.detach();
   }

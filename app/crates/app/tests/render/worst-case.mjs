@@ -75,13 +75,11 @@ const container = (mac) =>
   message(
     "container_left",
     "warning",
-    mac
-      ? "Some VMs could not be removed"
-      : "Some containers could not be removed",
+    mac ? "A VM could not be removed" : "Some containers could not be removed",
     mac
       ? [
           "marshal-job-app-1-20261104033907412 remains; the next start removes it. The log in ~/Library/Logs/marshal/ says why.",
-          "marshal-job-old-1-20261104033907555 is from a pool no longer configured; macOS Runner Host says how to delete it.",
+          "marshal-job-old-1-20261104033907555 is from a pool no longer configured, so Marshal does not delete it; macOS Runner Host says how to delete it.",
         ]
       : [
           "app-1-20261104033907412 and site-2-20261104033907555 remain; the next start removes them. The log in %LOCALAPPDATA%\\marshal\\logs\\ says why.",
@@ -142,6 +140,7 @@ export function worstCaseRegion(profile) {
             "The golden macOS VM may be out of date",
             [
               "Runner 2.330.0 was released 60 days ago and never updates itself; update Marshal to get a newer runner, then build the golden macOS VM again before GitHub stops sending jobs to it.",
+              "The golden macOS VM's macOS base was published 45 days ago; update Marshal to get a newer base, then build the golden macOS VM again.",
             ],
             { link: "Show the image" },
           ),

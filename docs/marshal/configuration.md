@@ -261,7 +261,7 @@ pool waits for the container engine (`waiting_for_docker.json`) renders on both 
 same themes and widths, for its line, `Waiting for Docker · running since today 03:15 · 3 pools`
 (`Waiting for Tart` on the Mac). The first launch (`first_launch.json`) renders on both profiles in
 the same themes and widths for the messages region's structure as well as its context line: the
-region named Messages has to lead the list and hold, in order, its heading, the state banner,
+region named Messages has to lead the list and hold, in order, its heading, the state banner for
 the runner image that cannot run jobs, and a list with exactly one item, the no-token banner.
 The restarting state (`restarting.json`) and recorded stops built
 with `dump_view`'s `--stop-reason` and `--resume` render the same way, each for its context line: a

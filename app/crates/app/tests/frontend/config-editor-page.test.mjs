@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { installDocument } from "./document.mjs";
+import { listView } from "./view.mjs";
 
 const APPLYING = "Marshal is applying the last change.";
 
@@ -33,53 +34,24 @@ function shown(reason) {
   return {
     revision,
     announce: [],
-    view: {
-      window: {
-        editor: {
-          stopped: false,
-          ...(reason ? { reason } : {}),
-          settings: [field("routing_label")],
-          pool: [field("name"), field("repository"), field("runners")],
-          volume: [],
-        },
-        body: {
-          kind: "list",
-          header: {
-            heading: "Marshal",
-            line: "Running",
-            controls: [],
-            opens_on: "pools",
-          },
-          banners: [],
-          pools: [
-            {
-              ...DOC.pools[0],
-              line: "Running",
-              github_notes: [],
-              runners: [],
-              diagnostics: null,
-            },
-          ],
-          tokens: { intro: "Tokens.", rows: [] },
-          settings: {
-            intro: "Settings.",
-            unavailable: null,
-            reason_in_intro: false,
-            groups: [],
-            marshal: { title: "Marshal", rows: [] },
-            chip: null,
-          },
-          stale: false,
-        },
-        footer: {
-          github: [],
-          image_lines: [],
-          warnings: [],
-          configuration: "config.toml",
-          note: "",
-        },
+    view: listView({
+      editor: {
+        stopped: false,
+        ...(reason ? { reason } : {}),
+        settings: [field("routing_label")],
+        pool: [field("name"), field("repository"), field("runners")],
+        volume: [],
       },
-    },
+      pools: [
+        {
+          ...DOC.pools[0],
+          line: "Running",
+          github_notes: [],
+          runners: [],
+          diagnostics: null,
+        },
+      ],
+    }),
   };
 }
 

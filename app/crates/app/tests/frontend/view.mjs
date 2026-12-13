@@ -1,0 +1,105 @@
+// the view the page tests hand the page, built in one place so a change to the view's shape
+// edits this file and not each test. A test passes what it needs to differ; the rest is the
+// default most tests share. Imported by the tests, never run as one.
+
+/** the Settings tab's body when a test does not look at it. */
+function settingsTab() {
+  return {
+    intro: "Settings.",
+    unavailable: null,
+    reason_in_intro: false,
+    groups: [],
+    marshal: { title: "Marshal", rows: [] },
+    chip: null,
+  };
+}
+
+/** the footer when a test does not look at it; `footer` overrides only the fields it names. */
+function footerOf(footer, imageLines = []) {
+  return {
+    github: [],
+    image_lines: imageLines,
+    warnings: [],
+    configuration: "config.toml",
+    note: "",
+    ...footer,
+  };
+}
+
+/**
+ * the list window's view. `poolsNote: null` puts `pools_note` in the body as null; omitted,
+ * the key is absent. `imageLines` is the footer's image lines under the helper's own name,
+ * so that tests never name `image_lines`; a `footer.image_lines` override wins over it.
+ */
+export function listView({
+  editor,
+  header = {
+    heading: "Marshal",
+    line: "Running",
+    controls: [],
+    opens_on: "pools",
+  },
+  banners = [],
+  pools = [],
+  poolsNote,
+  tokens = { intro: "Tokens.", rows: [] },
+  settings = settingsTab(),
+  imageLines,
+  footer = {},
+}) {
+  return {
+    window: {
+      ...(editor ? { editor } : {}),
+      body: {
+        kind: "list",
+        header,
+        banners,
+        pools,
+        ...(poolsNote === undefined ? {} : { pools_note: poolsNote }),
+        stale: false,
+        tokens,
+        settings,
+      },
+      footer: footerOf(footer, imageLines),
+    },
+  };
+}
+
+/** the full-window message's view, the window that has no header and no tabs. */
+export function fullView({
+  heading,
+  lines,
+  action,
+  link,
+  announcement,
+  footer = {},
+}) {
+  return {
+    window: {
+      body: { kind: "full", heading, lines, action, link, announcement },
+      footer: footerOf(footer),
+    },
+  };
+}
+
+/** one of the list's banners, with the action and the Open Log Folder link it offers. */
+export function banner(kind, { action = null, link }) {
+  return {
+    kind,
+    tone: "error",
+    heading: `Banner ${kind}`,
+    lines: ["One line.", "The log in the log folder says why."],
+    action: action
+      ? {
+          action: "build_image",
+          label: action,
+          look: "solid",
+          available: true,
+          reason: null,
+          confirmation: null,
+        }
+      : null,
+    link: link ? { label: "Open Log Folder", opens: "log_folder" } : null,
+    announcement: `Banner ${kind}. One line.`,
+  };
+}

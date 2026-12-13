@@ -8,6 +8,7 @@ import test from "node:test";
 
 import { ConfigEditor } from "../../frontend/config-editor.js";
 import { installDocument } from "./document.mjs";
+import { listView } from "./view.mjs";
 
 const OPEN_REASON =
   "Settings cannot be changed while the configuration is open for editing. Apply, discard or close your changes first.";
@@ -66,58 +67,33 @@ function shown({ editor = true, settingsReason = null, checked = true } = {}) {
   return {
     revision: viewRevision,
     announce: [],
-    view: {
-      window: {
-        ...(editor
-          ? {
-              editor: {
-                stopped: false,
-                settings: [field("routing_label")],
-                pool: [field("name"), field("repository"), field("runners")],
-                volume: [],
-              },
-            }
-          : {}),
-        body: {
-          kind: "list",
-          header: {
-            heading: "Marshal",
-            line: "Running",
-            controls: [],
-            opens_on: "pools",
-          },
-          banners: [],
-          pools: [
-            {
-              ...FILE.pools[0],
-              line: "Running",
-              github_notes: [],
-              runners: [],
-              diagnostics: null,
-            },
-          ],
-          tokens: { intro: "Tokens.", rows: [] },
-          settings: {
-            intro: "Saved in config.toml as soon as you change it.",
-            unavailable: settingsReason,
-            reason_in_intro: false,
-            groups: [
-              { title: "Sleep and network", rows: [{ ...ROW, checked }] },
-            ],
-            marshal: MARSHAL,
-            chip: null,
-          },
-          stale: false,
+    view: listView({
+      editor: editor
+        ? {
+            stopped: false,
+            settings: [field("routing_label")],
+            pool: [field("name"), field("repository"), field("runners")],
+            volume: [],
+          }
+        : undefined,
+      pools: [
+        {
+          ...FILE.pools[0],
+          line: "Running",
+          github_notes: [],
+          runners: [],
+          diagnostics: null,
         },
-        footer: {
-          github: [],
-          image_lines: [],
-          warnings: [],
-          configuration: "config.toml",
-          note: "",
-        },
+      ],
+      settings: {
+        intro: "Saved in config.toml as soon as you change it.",
+        unavailable: settingsReason,
+        reason_in_intro: false,
+        groups: [{ title: "Sleep and network", rows: [{ ...ROW, checked }] }],
+        marshal: MARSHAL,
+        chip: null,
       },
-    },
+    }),
   };
 }
 

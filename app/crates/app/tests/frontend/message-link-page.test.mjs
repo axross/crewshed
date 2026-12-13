@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { Element, installDocument } from "./document.mjs";
+import { banner, fullView, listView } from "./view.mjs";
 
 const HEADING = "Marshal cannot reach its agent";
 const REFUSED =
@@ -18,55 +19,39 @@ const NOT_STARTED = "The agent did not answer.";
 
 let revision = 0;
 
+/** the footer fields both views override. */
+const FOOTER_TEXT = {
+  configuration: "Configuration: config.json",
+  note: "A note.",
+};
+
 function listShown(banners = []) {
   revision += 1;
   return {
     revision,
     announce: [],
-    view: {
-      window: {
-        body: {
-          kind: "list",
-          header: {
-            heading: "Stopped",
-            line: "Stopped since today 03:45",
-            controls: [
-              {
-                action: "start_all",
-                label: "Start All",
-                look: "solid",
-                available: true,
-                reason: null,
-                confirmation: null,
-              },
-            ],
-            tokens_chip: null,
-            settings_chip: null,
-            opens_on: "pools",
+    view: listView({
+      header: {
+        heading: "Stopped",
+        line: "Stopped since today 03:45",
+        controls: [
+          {
+            action: "start_all",
+            label: "Start All",
+            look: "solid",
+            available: true,
+            reason: null,
+            confirmation: null,
           },
-          banners,
-          pools: [],
-          pools_note: null,
-          stale: false,
-          tokens: { intro: "Tokens.", rows: [] },
-          settings: {
-            intro: "Settings.",
-            unavailable: null,
-            reason_in_intro: false,
-            groups: [],
-            marshal: { title: "Marshal", rows: [] },
-            chip: null,
-          },
-        },
-        footer: {
-          github: [],
-          image_lines: ["Runner image: not checked"],
-          warnings: [],
-          configuration: "Configuration: config.json",
-          note: "A note.",
-        },
+        ],
+        tokens_chip: null,
+        settings_chip: null,
+        opens_on: "pools",
       },
-    },
+      banners,
+      poolsNote: null,
+      footer: FOOTER_TEXT,
+    }),
   };
 }
 
@@ -76,34 +61,23 @@ function shown({ link, action = true }) {
   return {
     revision,
     announce: [],
-    view: {
-      window: {
-        body: {
-          kind: "full",
-          heading: HEADING,
-          lines: ["The log in the log folder says why."],
-          action: action
-            ? {
-                action: "try_again",
-                label: "Try Again",
-                look: "solid",
-                available: true,
-                reason: null,
-                confirmation: null,
-              }
-            : null,
-          link: link ? { label: "Open Log Folder", opens: "log_folder" } : null,
-          announcement: `${HEADING}. The log in the log folder says why.`,
-        },
-        footer: {
-          github: [],
-          image_lines: ["Runner image: not checked"],
-          warnings: [],
-          configuration: "Configuration: config.json",
-          note: "A note.",
-        },
-      },
-    },
+    view: fullView({
+      heading: HEADING,
+      lines: ["The log in the log folder says why."],
+      action: action
+        ? {
+            action: "try_again",
+            label: "Try Again",
+            look: "solid",
+            available: true,
+            reason: null,
+            confirmation: null,
+          }
+        : null,
+      link: link ? { label: "Open Log Folder", opens: "log_folder" } : null,
+      announcement: `${HEADING}. The log in the log folder says why.`,
+      footer: FOOTER_TEXT,
+    }),
   };
 }
 
@@ -284,27 +258,6 @@ test("a failure in the list window is drawn in its header and said in the live r
   assert.deepEqual(notices().map(text), [NOT_STARTED]);
   assert.match(text(live), /The agent did not answer\./);
 });
-
-function banner(kind, { action = null, link }) {
-  return {
-    kind,
-    tone: "error",
-    heading: `Banner ${kind}`,
-    lines: ["One line.", "The log in the log folder says why."],
-    action: action
-      ? {
-          action: "build_image",
-          label: action,
-          look: "solid",
-          available: true,
-          reason: null,
-          confirmation: null,
-        }
-      : null,
-    link: link ? { label: "Open Log Folder", opens: "log_folder" } : null,
-    announcement: `Banner ${kind}. One line.`,
-  };
-}
 
 const BUILD_FAILED_LINK = "banner-link:build_failed:log_folder";
 const RESTART_LIMIT_LINK = "banner-link:restart_limit:log_folder";

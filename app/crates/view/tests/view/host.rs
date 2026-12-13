@@ -194,7 +194,7 @@ fn a_reason_the_macs_agent_wrote_starts_with_a_capital() {
         value["agent"]["reason"]["message"] = "the golden VM is missing".into();
     });
     let view = mac_view_of(&snapshot);
-    let banner = view.banners().first().expect("a banner");
+    let banner = view.banners().first().copied().expect("a banner");
     assert_eq!(banner.lines[0], "The golden VM is missing");
     assert_eq!(
         banner.announcement,

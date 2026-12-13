@@ -20,6 +20,7 @@ mod labels;
 mod newer_agent;
 mod next_step;
 mod privacy;
+mod region;
 mod settings;
 mod states;
 mod support;

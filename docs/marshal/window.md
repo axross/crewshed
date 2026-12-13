@@ -75,6 +75,20 @@ the web view reports the page hidden, a second route; the form stays open and em
 When Marshal does not control the runners, one message stands in place of the list, with
 at most one action, such as Try Again.
 
+Otherwise one region, "Messages", leads every tab's list. Only assistive technology reads
+its heading. It holds at most one state message, which says what the agent is doing or why it
+is stopped, then one item for each problem of the host as a whole. The items go error, then
+warning, then neutral, and within a tone in the order of their kinds: Marshal moved (the last
+agent ended because Marshal was moved), workloads left behind (containers or VMs), no tokens,
+a list cut short, GitHub checks paused. Marshal moved is the only neutral item, so it shows
+after the others today. The page draws the state message as a banner and the items as a list
+of banners, and draws nothing while the region holds nothing, so an empty region takes no
+height; the full window has none. The live region says each message once when it appears and
+not again while it shows, unless its announcement changes, whether it is the state message or
+an item and wherever it stands in the order; the first view is read with the page and is not
+announced. `tests/view/region.rs` pins the order, the words, the empty region and the
+announcements, and `tests/frontend/region-page.test.mjs` pins how the page draws the region.
+
 A message that names the host's log folder also offers Open Log Folder: a link that a click
 or Enter activates, and that calls `open_log_folder` (see
 [Webview Commands](./webview-commands.md)). The view decides it by one rule for every

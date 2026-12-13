@@ -52,19 +52,74 @@ async function pressWhileFailing(page, sentence) {
     sentence,
   );
 }
+// the region of messages that leads the list, found by its role and name: the page draws
+// one only while the view has a message to put in it
+const messagesRegions = (page) =>
+  page.getByRole("region", { name: "Messages", exact: true });
+// the one region leads the list and holds its heading, then the state message as its own
+// banner, then the items, each a banner in a list item of the region's list, in the order the
+// view gives them
+async function messagesAreInRegion(page, { state, items }, label) {
+  const region = messagesRegions(page);
+  assert.equal(await region.count(), 1, `${label}: the regions`);
+  assert.ok(
+    await region.evaluate(
+      (element) =>
+        element === document.querySelector(".scroller").firstElementChild,
+    ),
+    `${label}: the region leads the list`,
+  );
+  assert.deepEqual(
+    await region.evaluate((element) =>
+      [...element.children].map((child) =>
+        child.matches("h2.vh")
+          ? "heading"
+          : child.matches("ul")
+            ? "list"
+            : child.dataset.kind,
+      ),
+    ),
+    ["heading", ...(state ? [state] : []), ...(items.length ? ["list"] : [])],
+    `${label}: the region's order`,
+  );
+  assert.equal(
+    await region.locator(":scope > .banner").getAttribute("data-kind"),
+    state,
+    `${label}: the state message`,
+  );
+  assert.deepEqual(
+    await region
+      .locator(":scope > ul > li > .banner")
+      .evaluateAll((boxes) => boxes.map((box) => box.dataset.kind)),
+    items,
+    `${label}: the items`,
+  );
+  assert.equal(
+    await region.locator(":scope > ul > li").count(),
+    items.length,
+    `${label}: the list items`,
+  );
+}
+// whether the list begins at its tabs' panels, with nothing drawn before them
+const listStartsAtItsPanels = (page) =>
+  page.evaluate(() =>
+    document
+      .querySelector(".scroller")
+      .firstElementChild.classList.contains("panel"),
+  );
 // the states whose message names the log folder, each with the link the page draws on it,
 // where it says so, and whether its window has a header to carry a failure's notice
 const logFolderStates = {
   "no-agent": {
     link: "link:log_folder",
-    region: ".full-text",
+    saysIn: ".full-text",
     says: (folder) => `The log in ${folder} says why.`,
     header: false,
   },
   "build-failed": {
     banner: "build_failed",
     link: "banner-link:build_failed:log_folder",
-    region: ".banner",
+    saysIn: ".banner",
     says: (folder) => `output is in the log in ${folder}.`,
     header: true,
     line: {
@@ -75,7 +130,7 @@ const logFolderStates = {
   "restart-limit": {
     banner: "restart_limit",
     link: "banner-link:restart_limit:log_folder",
-    region: ".banner",
+    saysIn: ".banner",
     says: (folder) => `The log in ${folder} says why.`,
     header: true,
     line: {
@@ -96,6 +151,19 @@ const contextLineStates = {
       axpc: "Waiting for Docker · running since today 03:15 · 3\u00a0pools",
       axmc: "Waiting for Tart · running since today 03:15 · 3\u00a0pools",
     },
+  },
+  // the first launch: the state message of the image that cannot run jobs, and one item, no
+  // token, in the region's list, so that the items' structure and spacing are measured
+  "first-launch": {
+    fixture: "first_launch",
+    // the window opens on the Tokens tab, so the Pools tab's key the page is otherwise ready
+    // on is hidden, and the page is ready once its own line shows
+    ready: "line",
+    line: {
+      axpc: "Stopped since today 03:41 · the runner image cannot run jobs",
+      axmc: "Stopped since today 03:41 · the golden VM cannot run jobs",
+    },
+    messages: { state: "image_cannot_run_jobs", items: ["no_tokens"] },
   },
   // a network stop with a resume armed: its line takes two lines at 880 px, and the header
   // grows from 104 to 122 px with it
@@ -632,9 +700,13 @@ async function reach(page, scenario) {
     // the one message in place of the list: its action, and its link beside it
     assert.equal(await page.locator(".full").count(), 1);
     assert.equal(await page.locator(".scroller").count(), 0);
+    assert.equal(await page.locator(".region").count(), 0);
+    assert.equal(await messagesRegions(page).count(), 0);
     assert.equal(await page.locator(".full-actions .button").count(), 1);
     assert.equal(await page.locator(".full-actions .log-link").count(), 1);
   } else if (logFolderStates[scenario]?.banner) {
+    assert.equal(await messagesRegions(page).count(), 1);
+    assert.equal(await messagesRegions(page).locator(".banner").count(), 1);
     assert.equal(await page.locator(".banner").count(), 1);
     assert.equal(await page.locator(".banner-actions .log-link").count(), 1);
     assert.equal(
@@ -1500,6 +1572,15 @@ try {
                 spec.icon,
                 `${label}: the view's icon`,
               );
+            if (spec.messages) {
+              const { state, items } =
+                views[profile][scenario].window.body.region;
+              assert.deepEqual(
+                [state.kind, ...items.map((item) => item.kind)],
+                [spec.messages.state, ...spec.messages.items],
+                `${label}: the view's messages`,
+              );
+            }
             if (spec.heading)
               assert.equal(
                 views[profile][scenario].window.body.header.heading,
@@ -1519,6 +1600,8 @@ try {
                   spec.line[profile],
                   `${label}: the page's context line`,
                 );
+                if (spec.messages)
+                  await messagesAreInRegion(page, spec.messages, label);
                 if (spec.heading)
                   assert.equal(
                     await page.locator(".header .summary .heading").innerText(),
@@ -1654,7 +1737,10 @@ try {
   for (const [scenario, spec] of Object.entries(logFolderStates))
     for (const profile of ["axpc", "axmc"]) {
       const body = views[profile][scenario].window.body;
-      const links = (body.banners ?? [body])
+      const links = (
+        body.region ? [body.region.state, ...body.region.items] : [body]
+      )
+        .filter(Boolean)
         .filter((message) => !spec.banner || message.kind === spec.banner)
         .map((message) => message.link);
       assert.deepEqual(
@@ -1684,7 +1770,7 @@ try {
               async ({ page, failures }) => {
                 await reach(page, scenario);
                 assert.ok(
-                  (await page.locator(spec.region).innerText()).includes(
+                  (await page.locator(spec.saysIn).innerText()).includes(
                     spec.says(folder),
                   ),
                   `${label}: the message does not name the host's log folder`,
@@ -1806,6 +1892,12 @@ try {
             async ({ page, failures }) => {
               await page.mouse.move(0, 0);
               assert.equal(await page.locator(".banner").count(), 0);
+              assert.equal(await page.locator(".region").count(), 0);
+              assert.equal(await messagesRegions(page).count(), 0);
+              assert.ok(
+                await listStartsAtItsPanels(page),
+                `${label}: the list starts at its tabs`,
+              );
               const geometry = await geometryAndContrast(page);
               await budgetLineKeepsItsInterval(page);
               assert.equal(

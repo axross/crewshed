@@ -12,7 +12,7 @@ import {
 } from "./editor.js";
 import { icon } from "./icons.js";
 import { DRAG_REGION } from "./platform.js";
-import { banners, footer, messageActions, poolsPanel } from "./pools.js";
+import { footer, messageActions, poolsPanel, region } from "./pools.js";
 import { settingsPanel } from "./settings.js";
 import { tokensPanel } from "./tokens.js";
 
@@ -123,7 +123,7 @@ function listWindow(list, ctx) {
         "aria-label": "Pools, tokens and settings",
         "data-key": "scroller",
       },
-      banners(list.banners, ctx),
+      region(list.region, ctx),
       panel(
         "pools",
         ctx,

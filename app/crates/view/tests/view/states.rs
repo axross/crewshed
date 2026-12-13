@@ -23,7 +23,7 @@ fn running_is_the_summary_the_pools_and_the_runners() {
     assert_eq!(view.menu.summary, "3 of 6 runners up");
     assert_eq!(view.icon, IconState::SomeNotUp);
     let list = list(&view);
-    assert!(list.banners.is_empty());
+    assert!(view.banners().is_empty());
     assert!(!list.stale);
 
     let app = &list.pools[0];
@@ -1313,7 +1313,7 @@ fn a_snapshot_too_large_to_send_whole_says_how_much_it_leaves_out() {
         let view = view_of(&snapshot);
         let banner = view
             .banners()
-            .iter()
+            .into_iter()
             .find(|banner| banner.kind == BannerKind::Truncated)
             .expect("a notice");
         assert_eq!(banner.heading, "Part of the list is left out");

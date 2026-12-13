@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { Element, installDocument } from "./document.mjs";
-import { banner, fullView, listView } from "./view.mjs";
+import { banner, fullView, listView, regionOf } from "./view.mjs";
 
 const HEADING = "Marshal cannot reach its agent";
 const REFUSED =
@@ -25,7 +25,7 @@ const FOOTER_TEXT = {
   note: "A note.",
 };
 
-function listShown(banners = []) {
+function listShown(region = regionOf()) {
   revision += 1;
   return {
     revision,
@@ -48,7 +48,7 @@ function listShown(banners = []) {
         settings_chip: null,
         opens_on: "pools",
       },
-      banners,
+      region,
       poolsNote: null,
       footer: FOOTER_TEXT,
     }),
@@ -266,18 +266,20 @@ function link(key) {
   return links().find((element) => element.getAttribute("data-key") === key);
 }
 
-async function showBanners(...banners) {
-  handlers.get("marshal:view")({ payload: listShown(banners) });
+async function showRegion(region) {
+  handlers.get("marshal:view")({ payload: listShown(region) });
   await settle();
 }
 
-const WITH_BOTH = [
-  banner("build_failed", { action: "Build Again", link: true }),
-  banner("restart_limit", { link: true }),
-];
+// two messages, one with an action beside its link and one with the link alone: the kinds
+// only name them, and the page draws any kind in either place
+const WITH_BOTH = regionOf({
+  state: banner("build_failed", { action: "Build Again", link: true }),
+  items: [banner("restart_limit", { link: true })],
+});
 
 test("a banner's link draws beside its action, or alone, each under a key of its own", async () => {
-  await showBanners(...WITH_BOTH);
+  await showRegion(WITH_BOTH);
   assert.deepEqual(
     links().map((element) => element.getAttribute("data-key")),
     [BUILD_FAILED_LINK, RESTART_LIMIT_LINK],
@@ -317,7 +319,7 @@ test("a click or Enter on a banner's link asks the app to open the log folder, w
 
 test("a failure on a banner's link is drawn in the header's notice, said, and keeps focus on the link", async () => {
   for (const key of [BUILD_FAILED_LINK, RESTART_LIMIT_LINK]) {
-    await showBanners(...WITH_BOTH);
+    await showRegion(WITH_BOTH);
     refuse = true;
     link(key).focus();
     link(key).dispatchEvent({ type: "click" });
@@ -335,9 +337,11 @@ test("a failure on a banner's link is drawn in the header's notice, said, and ke
 });
 
 test("a banner without the link draws none", async () => {
-  await showBanners(
-    banner("build_failed", { action: "Build Again", link: false }),
-    banner("restart_limit", { link: false }),
+  await showRegion(
+    regionOf({
+      state: banner("build_failed", { action: "Build Again", link: false }),
+      items: [banner("restart_limit", { link: false })],
+    }),
   );
   assert.equal(links().length, 0);
   assert.match(text(app), /Build Again/);

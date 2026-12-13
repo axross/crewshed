@@ -1,8 +1,8 @@
-//! what the window's one polite live region says: a banner or a full-window state when
-//! it appears, anything that needs the user's eye when it starts, the settled summary at
-//! most once per 5 s, and GitHub status's one-time announcements, queued and written one
-//! at a time at least 5 s after the last write. A pure state machine over the time
-//! passed in.
+//! what the window's one polite live region says: a message of the region or a
+//! full-window state when it appears, anything that needs the user's eye when it starts,
+//! the settled summary at most once per 5 s, and GitHub status's one-time announcements,
+//! queued and written one at a time at least 5 s after the last write. A pure state
+//! machine over the time passed in.
 
 use std::collections::{BTreeSet, VecDeque};
 
@@ -23,8 +23,8 @@ pub struct Announced {
 #[derive(Debug, Clone, Default)]
 pub struct Announcer {
     started: bool,
-    /// the banners and full-window states announced, so one is announced once while it
-    /// shows.
+    /// the region's messages and full-window states announced, so one is announced once
+    /// while it shows.
     shown: BTreeSet<String>,
     attention: BTreeSet<String>,
     summary: Option<String>,
@@ -48,14 +48,15 @@ fn level_change(before: Option<&str>, level: Option<&str>) -> Option<String> {
         (before, "slowed") if before != Some("slowed") => {
             Some("GitHub requests: checks slowed to once a minute to save the budget".to_string())
         }
-        // a pause is said by its banner
+        // a pause is said by its message
         _ => None,
     }
 }
 
-/// the banners or the full-window state `view` shows, keyed by what the live region
-/// says of them, so a banner whose lines change with time, like a build's elapsed time,
-/// is still one banner, and one whose cause changes under the same heading is a new one.
+/// the region's messages or the full-window state `view` shows, keyed by what the live
+/// region says of them, so a message whose lines change with time, like a build's elapsed
+/// time, is still one message, and one whose cause changes under the same heading is a new
+/// one.
 fn spoken(view: &View) -> Vec<(String, String)> {
     match &view.window.body {
         Body::Full(full) => vec![(
@@ -63,8 +64,8 @@ fn spoken(view: &View) -> Vec<(String, String)> {
             full.announcement.clone(),
         )],
         Body::List(list) => list
-            .banners
-            .iter()
+            .region
+            .messages()
             .map(|banner| {
                 (
                     format!(
@@ -126,7 +127,7 @@ impl Announcer {
                 .summary_at_ms
                 .map_or(now_ms, |at| at.saturating_add(SUMMARY_INTERVAL_MS));
             if spoke {
-                // the banner already says it, so the summary is not said twice
+                // the message already says it, so the summary is not said twice
                 self.summary = Some(summary.clone());
                 self.summary_at_ms = Some(now_ms);
             } else if now_ms >= due {

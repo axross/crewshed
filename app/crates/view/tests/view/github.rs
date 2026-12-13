@@ -430,14 +430,14 @@ fn the_budget_is_the_footers_first_line_and_its_words_follow_the_level() {
 }
 
 #[test]
-fn a_pause_is_a_banner_and_the_states_keep_the_last_checks_time() {
+fn a_pause_is_an_item_and_the_states_keep_the_last_checks_time() {
     let view = view_with(&github_of(|value| {
         value["budget"]["remaining"] = 410.into();
         value["budget"]["level"] = "paused".into();
     }));
     let banner = view
         .banners()
-        .iter()
+        .into_iter()
         .find(|banner| banner.kind == BannerKind::GithubPaused)
         .unwrap();
     assert_eq!(banner.heading, "GitHub checks paused until 04:05");

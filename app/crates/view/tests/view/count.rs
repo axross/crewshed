@@ -264,14 +264,14 @@ fn a_running_on_demand_runner_still_means_a_job_may_be_running() {
     let stopping = view_of(&only_on_demand("stopping", 1));
     let banner = stopping
         .banners()
-        .iter()
+        .into_iter()
         .find(|banner| banner.kind == BannerKind::Stopping)
         .expect("a stopping banner");
     assert_eq!(banner.lines, ["Up to 30 s. Any job running on them fails."]);
     let quitting = view_of(&only_on_demand("quitting", 1));
     let banner = quitting
         .banners()
-        .iter()
+        .into_iter()
         .find(|banner| banner.kind == BannerKind::Quitting)
         .expect("a quitting banner");
     assert_eq!(

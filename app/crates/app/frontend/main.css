@@ -538,7 +538,14 @@ svg {
   border-radius: 50%;
 }
 
-/* ---- banners */
+/* ---- the messages region and its banners */
+
+.region,
+.region-items {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
 
 .banner {
   display: flex;

@@ -5,7 +5,7 @@
 use marshal_cli::agent::snapshot::Snapshot;
 use serde::Serialize;
 
-use crate::banner::{Banner, banners};
+use crate::banner::Banner;
 use crate::clock::Clock;
 use crate::confirm::confirmation;
 use crate::control::{Action, Control, Look, control};
@@ -15,6 +15,7 @@ use crate::icon::{IconState, shape};
 use crate::input::{Cause, Connection, Input};
 use crate::menu::{Menu, menu};
 use crate::pools::{PoolCard, cards};
+use crate::region::Region;
 use crate::settings::{self, SettingsTab};
 use crate::state::{Context, ImageStatus, Resident, Stop};
 use crate::summary::{Summary, summary};
@@ -90,8 +91,9 @@ pub struct Header {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ListWindow {
     pub header: Header,
-    /// the first items of the scrolling list, over every tab.
-    pub banners: Vec<Banner>,
+    /// the region that leads the scrolling list, over every tab. Boxed, so the list
+    /// window stays near the size of the full window.
+    pub region: Box<Region>,
     pub pools: Vec<PoolCard>,
     /// what stands where the pools would be when there are none.
     pub pools_note: Option<String>,
@@ -224,11 +226,11 @@ fn header_offers_build(context: &Context<'_>) -> bool {
 fn header(
     context: &Context<'_>,
     summary: &Summary,
-    banners: &[Banner],
+    region: &Region,
     tokens: &TokensTab,
     settings: &SettingsTab,
 ) -> Header {
-    let banner_leads = banners.iter().any(|banner| {
+    let banner_leads = region.messages().any(|banner| {
         banner.action.as_ref().is_some_and(|action| {
             action.available && matches!(action.action, Action::BuildImage | Action::TryAgain)
         })
@@ -370,10 +372,10 @@ pub fn build(input: &Input<'_>) -> View {
             github_level: None,
         };
     }
-    let banners = banners(&context);
+    let region = Box::new(Region::of(&context));
     let tokens = tokens::tab(&context);
     let settings = settings::tab(&context);
-    let header = header(&context, &summary, &banners, &tokens, &settings);
+    let header = header(&context, &summary, &region, &tokens, &settings);
     let pools = cards(&context);
     View {
         icon,
@@ -385,7 +387,7 @@ pub fn build(input: &Input<'_>) -> View {
         window: Window {
             body: Body::List(ListWindow {
                 header,
-                banners,
+                region,
                 pools_note: pools_note(&context),
                 pools,
                 tokens,
@@ -400,12 +402,13 @@ pub fn build(input: &Input<'_>) -> View {
 }
 
 impl View {
-    /// the banners of the list, or none while the whole window speaks.
+    /// the messages of the list's region, the state message first, or none while the
+    /// whole window speaks.
     #[must_use]
-    pub fn banners(&self) -> &[Banner] {
+    pub fn banners(&self) -> Vec<&Banner> {
         match &self.window.body {
-            Body::List(list) => &list.banners,
-            Body::Full(_) => &[],
+            Body::List(list) => list.region.messages().collect(),
+            Body::Full(_) => Vec::new(),
         }
     }
 

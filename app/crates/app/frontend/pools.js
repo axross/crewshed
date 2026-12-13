@@ -1,4 +1,4 @@
-// the banners, the pool cards with their runners and diagnostics, and the footer: the
+// the messages region, the pool cards with their runners and diagnostics, and the footer: the
 // text of every field is set as text.
 
 import { controlButton, keyOf, nextId, textLink } from "./controls.js";
@@ -113,15 +113,36 @@ export function messageActions(
     : null;
 }
 
-/** the banners that lead the scrolling list, over every tab. */
-export function banners(list, ctx) {
-  return list.map((banner) =>
-    h(
-      "section",
-      { class: "banner", "data-kind": banner.kind },
-      bannerMark(banner),
-      bannerBody(banner, ctx),
-    ),
+function messageBox(banner, ctx) {
+  return h(
+    "section",
+    { class: "banner", "data-kind": banner.kind },
+    bannerMark(banner),
+    bannerBody(banner, ctx),
+  );
+}
+
+/**
+ * the region that leads the scrolling list, over every tab: the state message, then the
+ * items in a list. It is not drawn while it holds nothing, so it takes no height.
+ */
+export function region(leading, ctx) {
+  if (!leading.state && leading.items.length === 0) {
+    return null;
+  }
+  const headingId = nextId("messages");
+  return h(
+    "section",
+    { class: "region", "aria-labelledby": headingId },
+    h("h2", { id: headingId, class: "vh", text: leading.heading }),
+    leading.state ? messageBox(leading.state, ctx) : null,
+    leading.items.length > 0
+      ? h(
+          "ul",
+          { class: "region-items" },
+          leading.items.map((item) => h("li", {}, messageBox(item, ctx))),
+        )
+      : null,
   );
 }
 

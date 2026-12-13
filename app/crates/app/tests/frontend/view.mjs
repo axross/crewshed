@@ -15,7 +15,7 @@ function settingsTab() {
 }
 
 /** the footer when a test does not look at it; `footer` overrides only the fields it names. */
-function footerOf({ imageLines = [], ...footer }) {
+function footerOf(footer, imageLines = []) {
   return {
     github: [],
     image_lines: imageLines,
@@ -28,7 +28,8 @@ function footerOf({ imageLines = [], ...footer }) {
 
 /**
  * the list window's view. `poolsNote: null` puts `pools_note` in the body as null; omitted,
- * the key is absent.
+ * the key is absent. `imageLines` is the footer's image lines under the helper's own name,
+ * so that tests never name `image_lines`; a `footer.image_lines` override wins over it.
  */
 export function listView({
   editor,
@@ -45,7 +46,7 @@ export function listView({
   settings = settingsTab(),
   imageLines,
   footer = {},
-} = {}) {
+}) {
   return {
     window: {
       ...(editor ? { editor } : {}),
@@ -59,7 +60,7 @@ export function listView({
         tokens,
         settings,
       },
-      footer: footerOf({ ...footer, imageLines }),
+      footer: footerOf(footer, imageLines),
     },
   };
 }

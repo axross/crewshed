@@ -782,6 +782,13 @@ export async function messageLink(page, linkKey, text) {
   }
 }
 
+/** the hidden word that starts each message's heading, by the message's tone. */
+const TONE_WORDS = {
+  error: "Error: ",
+  warning: "Warning: ",
+  neutral: "Note: ",
+};
+
 /**
  * checks the messages region's look against the view's `count`, which every region the page draws
  * has to give. In every theme: the heading is visible and 13/18 medium, the count sits beside it
@@ -802,7 +809,7 @@ export async function regionLook(page, { count, forcedColors }) {
     "the view's count",
   );
   const result = await page.evaluate(
-    ({ count: expected, forced }) => {
+    ({ count: expected, forced, words }) => {
       const issues = [];
       const region = document.querySelector(".region");
       const alpha = (colour) => Number(colour.match(/[\d.]+/g)[3] ?? 1);
@@ -816,11 +823,6 @@ export async function regionLook(page, { count, forcedColors }) {
         return colour;
       };
       const low = token("color", "--text-neutral-low");
-      const words = {
-        error: "Error: ",
-        warning: "Warning: ",
-        neutral: "Note: ",
-      };
       const seen = (element) => {
         const rect = element.getBoundingClientRect();
         return rect.width > 1 && rect.height > 1;
@@ -992,7 +994,7 @@ export async function regionLook(page, { count, forcedColors }) {
         tones: boxes.map((box) => [box.dataset.tone, box.dataset.kind]),
       };
     },
-    { count, forced: forcedColors === "active" },
+    { count, forced: forcedColors === "active", words: TONE_WORDS },
   );
   result.issues.push(...(await unexposedWords(page, result.tones)));
   assert.deepEqual(result.issues, [], result.issues.join("\n"));
@@ -1005,7 +1007,6 @@ export async function regionLook(page, { count, forcedColors }) {
  * document and not in the tree. `tones` is each message's tone and kind, in document order.
  */
 async function unexposedWords(page, tones) {
-  const words = { error: "Error:", warning: "Warning:", neutral: "Note:" };
   const session = await page.context().newCDPSession(page);
   try {
     const { root } = await session.send("DOM.getDocument");
@@ -1031,9 +1032,11 @@ async function unexposedWords(page, tones) {
         (candidate) => candidate.backendDOMNodeId === node.backendNodeId,
       );
       const [tone, kind] = tones[index];
-      if (!(entry && read(entry).join("").startsWith(words[tone])))
+      // the tree's text drops the word's trailing space
+      const word = TONE_WORDS[tone].trim();
+      if (!(entry && read(entry).join("").startsWith(word)))
         missing.push(
-          `tone word ${words[tone]} not exposed to assistive technology at the start of: ${tone} ${kind}`,
+          `tone word ${word} not exposed to assistive technology at the start of: ${tone} ${kind}`,
         );
     }
     return missing;

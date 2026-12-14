@@ -204,9 +204,13 @@ discard confirmation, optional token removal and retry, labelled problems,
 draft persistence across views and hides, and Cancel/Esc focus. They also exercise
 the Settings checkboxes' reasons and their precedence, the editor's lock while a
 setting is being saved, and the read before a form after a setting change
-(`tests/frontend/settings-editor-page.test.mjs`), and the Open Log Folder link of the
-full-window message and of the banners, and its failure
-(`tests/frontend/message-link-page.test.mjs`). These Node tests
+(`tests/frontend/settings-editor-page.test.mjs`, which also covers the "Marshal" group's Open Log Folder
+failure and the return of focus), the Open Log Folder link of the full-window message and of the banners,
+what it asks of the app, and the dialog its failure opens, with focus going back to the link
+(`tests/frontend/message-link-page.test.mjs`), and the dialog's role, name, description, keys, inert
+page, what it does while another dialog is open and how a Stop question from the menu takes its place,
+and that the stop confirmation still runs and cancels as before (`tests/frontend/log-folder-dialog.test.mjs`).
+These Node tests
 use a document stand-in: they establish neither rendered layout nor native web
 view or screen-reader behaviour.
 
@@ -250,9 +254,9 @@ profiles in the same themes and widths, with the Mac's words on the Mac profile
 link sits beside Build Again, and the restart limit banner from `stopped_restart_limit.json`,
 whose link stands alone. Chromium's accessibility tree has to show the one link, named by its
 text, and Playwright's role query has to find the one region named Messages that holds the
-banner. With the bridge rejecting `open_log_folder`, Enter on the link has to put the failure
-sentence in the live region and leave focus on the link with its outline measured. The banners'
-window draws the sentence in the header's notice line; the full window draws no notice.
+banner. With the bridge rejecting `open_log_folder`, Enter on the link has to open the failure
+dialog described below and leave the live region and the notice line empty; after OK, focus is
+back on the link with its outline measured.
 The two banners' windows also have to say their context line, which names the state and its reason
 (`Stopped since today 03:41 · the runtime core failed 4 times`, each count joined to its word by
 a no-break space, which the restart limit's window also has to keep on one line when its line is
@@ -325,7 +329,15 @@ marks itself as it does in the Mac's web view. The same run renders the menu's
 confirmation window, in its own 440 × 240 window with the longest Quit question (the
 bridge answers `read_confirmation` from the views it holds), and the main window's
 in-window dialog, which Stop All opens in the page's layer, in light, dark and forced
-colours on both profiles.
+colours on both profiles. Each message that names the log folder, on both profiles and in
+the same themes and widths, is also rendered with the dialog that a failed Open Log Folder
+opens over it (the Windows host's failure is that the folder did not open, the Mac's that it
+is missing), and again after OK, with focus back on the link. The Settings tab's "Marshal" group is
+pressed in the `settings-held` states, with the editor's draft open, on both profiles at both widths,
+and its dialog is rendered and measured over the page there too (`-marshal-dialog`). The check reads Chromium's tree for the one alert dialog, its name and
+description, its one OK button holding focus, and an inert page behind it, presses Tab and
+Shift+Tab, and requires nothing in the live region or the notice line; a dialog without its
+role, its description or its inert page, or with a second button, has to fail it.
 It measures horizontal overflow, the scroll/footer boundary, a balloon cut off by
 the scrolling area, text contrast (4.5:1), field boundaries and keyboard focus
 (3:1), and Chromium's accessibility tree for field names, problem/reason
@@ -370,7 +382,9 @@ target-height (the Open Log Folder link's padding among them), target-width, tex
 and the Open Log Folder link, on the full window and on a banner), checkbox-size, checkbox-clearance, kept-row (the labels, the Open run
 link and the Open Log Folder link alone in a banner), diagnostics-mark-size, text-size, scale-radius (a radius off the scale, and a pill, tab, tab list or
 chip that is not full), scale-spacing, dialog-button-height (a lowered minimum in the
-confirmation window, a fixed height in the layer), dialog-fit, header-and-footer-height (on
+confirmation window and in the Open Log Folder dialog, a fixed height in the Stop dialog in the layer),
+dialog-fit (in the confirmation window and in the Open Log Folder dialog), Open Log Folder dialog (its role, its description,
+an inert page and a second button, and a page left inert with no dialog over it), header-and-footer-height (on
 each host), missing-footer-part (the editor's part, one of its two lines, the budget line or
 an image line removed before the bound is measured, on each host), footer-button-place (the
 buttons forced beside the text at 480 px, and under it at 880 px), budget-line-break (a plain

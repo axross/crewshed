@@ -18,6 +18,7 @@ import {
   labelsLeadIsLow,
   labelsLineLines,
   labelsStayWhole,
+  logFolderDialog,
   messageLink,
   regionLook,
   settingsAccessibility,
@@ -43,15 +44,77 @@ const openLogFolderCalls = (page) =>
   page.evaluate(() =>
     window.__fixture.calls.filter((call) => call.command === "open_log_folder"),
   );
-// fails the command with `sentence`, presses Enter and waits for the live region to say it
+// the dialog's title, which every failure of Open Log Folder is told under
+const logFolderTitle = "Marshal could not open the log folder";
+// fails the command with `sentence`, presses Enter and waits for the dialog that says it
 async function pressWhileFailing(page, sentence) {
   await page.evaluate((text) => {
     window.__fixture.openLogFolderError = text;
   }, sentence);
   await page.keyboard.press("Enter");
-  await page.waitForFunction(
-    (text) => document.getElementById("live").textContent.includes(text),
+  await page.locator("#layer .dialog").waitFor();
+  assert.equal(
+    await page.locator("#layer .dialog-text p").innerText(),
     sentence,
+  );
+}
+// the sentence the app's command rejects with when the folder is not there
+const logFolderMissing = (folder) => `The log folder ${folder} does not exist.`;
+// each way the dialog's check has to catch: a role, a description, an inert page and a second
+// button taken away or added, which the open dialog is given in turn and then as it was
+async function dialogMutationsFail(page, body) {
+  const dialog = page.locator("#layer .dialog");
+  const describedby = await dialog.getAttribute("aria-describedby");
+  for (const [expected, mutate, restore] of [
+    [
+      /no alert dialog/,
+      (el) => el.removeAttribute("role"),
+      (el) => el.setAttribute("role", "alertdialog"),
+    ],
+    [
+      /accessible description/,
+      (el) => el.removeAttribute("aria-describedby"),
+      (el, id) => el.setAttribute("aria-describedby", id),
+    ],
+    [
+      /not inert/,
+      () => {
+        document.getElementById("app").inert = false;
+      },
+      () => {
+        document.getElementById("app").inert = true;
+      },
+    ],
+    [
+      /not inert, or the dialog has another control/,
+      (el) => {
+        const extra = document.createElement("button");
+        extra.textContent = "Cancel";
+        extra.id = "extra";
+        el.append(extra);
+      },
+      () => document.getElementById("extra").remove(),
+    ],
+  ]) {
+    await dialog.evaluate(mutate, describedby);
+    await assert.rejects(
+      logFolderDialog(page, { title: logFolderTitle, body }),
+      expected,
+    );
+    await dialog.evaluate(restore, describedby);
+  }
+  // restored, it passes again
+  await logFolderDialog(page, { title: logFolderTitle, body });
+}
+// closes the dialog with Enter on its button; focus is on the pressed `opener` again
+async function closeLogFolderDialog(page, opener) {
+  await page.keyboard.press("Enter");
+  assert.equal(await page.locator("#layer .dialog").count(), 0);
+  assert.equal(await page.locator("#app").evaluate((el) => el.inert), false);
+  assert.equal(
+    await active(page),
+    opener,
+    "focus did not return to the Open Log Folder link or button",
   );
 }
 // the region of messages that leads the list, found by its role and name: the page draws
@@ -110,7 +173,8 @@ const listStartsAtItsPanels = (page) =>
       .firstElementChild.classList.contains("panel"),
   );
 // the states whose message names the log folder, each with the link the page draws on it,
-// where it says so, and whether its window has a header to carry a failure's notice
+// where it says so, and whether its window has a header, which decides the pool names the
+// accessibility check expects
 const logFolderStates = {
   "no-agent": {
     link: "link:log_folder",
@@ -953,10 +1017,10 @@ async function pathBreaks(page, indices) {
 }
 
 /**
- * the "Marshal" group while the editor holds a draft: its rows are the view's, its button
- * stays enabled and calls `open_log_folder`, a failure shows in the header's notice with focus
- * and the draft kept, and a path wraps only after a separator. It measures at the top of the
- * list, so the hit-area check always has the settings' labels in view.
+ * the "Marshal" group while the editor holds a draft: its rows are the view's, and its button
+ * stays enabled and calls `open_log_folder`. A failure opens the dialog, and OK gives focus
+ * back to the button with the draft kept. A path wraps only after a separator. It measures
+ * at the top of the list, so the hit-area check always has the settings' labels in view.
  */
 async function marshalWhileEditing(page, label, group, width, profile) {
   const rows = page.locator(".set-fact");
@@ -1023,8 +1087,14 @@ async function marshalWhileEditing(page, label, group, width, profile) {
     group.rows.find((row) => row.button).value,
   );
   await pressWhileFailing(page, refusal);
-  assert.deepEqual(await page.locator(".notice").allInnerTexts(), [refusal]);
-  assert.equal(await active(page), `marshal:${button.opens}`);
+  // the dialog over the page, with the button it came from behind it, drawn and measured
+  await logFolderDialog(page, { title: logFolderTitle, body: refusal });
+  await page.screenshot({
+    path: path.join(output, `${label}-marshal-dialog.png`),
+  });
+  const dialog = await geometryAndContrast(page);
+  assert.notEqual(dialog.focusContrast, null, `${label}: no focus on OK`);
+  await closeLogFolderDialog(page, `marshal:${button.opens}`);
   assert.equal(
     await key(page, "config-field:0:labels").inputValue(),
     "linux\nx64\nchanged",
@@ -1032,7 +1102,10 @@ async function marshalWhileEditing(page, label, group, width, profile) {
   );
   assert.equal((await openLogFolderCalls(page)).length, 2);
   await measure("marshal-failed");
-  return { marshalFocusContrast: geometry.focusContrast };
+  return {
+    marshalFocusContrast: geometry.focusContrast,
+    marshalDialogFocusContrast: dialog.focusContrast,
+  };
 }
 
 /** the Settings tab while the editor holds a draft: every checkbox is explained, focusable and inert. */
@@ -1805,9 +1878,10 @@ try {
   }
 
   // each message that names the log folder, on each host: its link is drawn and measured
-  // with the rest of the page, and Enter on it fails as the app's command can, which the
-  // live region says while focus stays on the link; a window with a header draws the
-  // sentence in its notice line, the full window draws it nowhere
+  // with the rest of the page, and Enter on it fails as the app's command can, which opens
+  // the dialog that says it, over the page and with nothing in the live region or a notice
+  // line; the Windows host's failure is that the folder did not open, the Mac's that it is
+  // not there. OK closes it, and focus is back on the link
   for (const [scenario, spec] of Object.entries(logFolderStates))
     for (const profile of ["axpc", "axmc"]) {
       const body = views[profile][scenario].window.body;
@@ -1833,7 +1907,10 @@ try {
         axpc: "%LOCALAPPDATA%\\marshal\\logs\\",
         axmc: "~/Library/Logs/marshal/",
       }[profile];
-      const refusal = logFolderRefusal(profile, folder);
+      const failure =
+        profile === "axpc"
+          ? logFolderRefusal(profile, folder)
+          : logFolderMissing(folder);
       for (const width of [880, 480])
         for (const theme of ["light", "dark"])
           for (const forcedColors of ["none", "active"]) {
@@ -1875,28 +1952,18 @@ try {
                   spec.link,
                   "Open Log Folder",
                 );
-                // a keyboard user reaches the link and presses Enter on it; the sentence
-                // reaches the live region
+                // a keyboard user reaches the link and presses Enter on it; the dialog opens
                 await page.keyboard.press("Tab");
                 await key(page, spec.link).focus();
-                await pressWhileFailing(page, refusal);
-                assert.equal(await active(page), spec.link);
-                if (spec.header) {
-                  assert.deepEqual(
-                    await page.locator(".notice").allInnerTexts(),
-                    [refusal],
-                  );
-                } else {
-                  assert.equal(await page.locator(".notice").count(), 0);
-                  assert.equal(
-                    await page.locator("#app").getByText(refusal).count(),
-                    0,
-                  );
-                }
+                await pressWhileFailing(page, failure);
                 assert.deepEqual(await openLogFolderCalls(page), [
                   { command: "open_log_folder" },
                 ]);
-                // the focus the link keeps is drawn, and measured
+                await logFolderDialog(page, {
+                  title: logFolderTitle,
+                  body: failure,
+                });
+                // the focus the dialog's button holds is drawn, and measured
                 const focused = await geometryAndContrast(page);
                 assert.notEqual(
                   focused.focusContrast,
@@ -1909,6 +1976,38 @@ try {
                   ...named,
                   focusContrast: focused.focusContrast,
                 });
+                if (
+                  width === 480 &&
+                  theme === "light" &&
+                  forcedColors === "none"
+                )
+                  await dialogMutationsFail(page, failure);
+                await closeLogFolderDialog(page, spec.link);
+                // the link has its focus back, drawn, and the page is as it was
+                const back = await geometryAndContrast(page);
+                assert.notEqual(
+                  back.focusContrast,
+                  null,
+                  `${label}: no focus was measured on the link`,
+                );
+                await record(page, failures, `${label}-closed`, back);
+                if (
+                  width === 480 &&
+                  theme === "light" &&
+                  forcedColors === "none"
+                ) {
+                  // a page left inert with no dialog over it must fail the geometry check
+                  await page.evaluate(() => {
+                    document.getElementById("app").inert = true;
+                  });
+                  await assert.rejects(
+                    geometryAndContrast(page),
+                    /inert with no dialog/,
+                  );
+                  await page.evaluate(() => {
+                    document.getElementById("app").inert = false;
+                  });
+                }
                 if (
                   width === 480 &&
                   theme === "light" &&
@@ -2507,6 +2606,21 @@ try {
       "confirmation",
       confirmationSize.width,
     ],
+    // the same two for the dialog that an Open Log Folder failure opens over a banner
+    [
+      ".dialog-button { min-height: 28px !important; }",
+      /control height 28px min, [\d.]+ laid out, 32 required/,
+      "restart-limit",
+      480,
+      "alert",
+    ],
+    [
+      ".dialog-text { min-height: 800px !important; }",
+      /dialog does not fit the window/,
+      "restart-limit",
+      480,
+      "alert",
+    ],
     // the footer's buttons beside the text at the narrow width, and under it at the wide one
     [
       ".config-actions { flex-wrap: nowrap !important; }",
@@ -2596,7 +2710,11 @@ try {
         bandHeights(page, bandBounds[profile], calmImageLines[profile]),
         expected,
       );
-    else if (mutation)
+    else if (measure === "alert") {
+      await key(page, logFolderStates[scenario].link).focus();
+      await pressWhileFailing(page, logFolderMissing("%LOCALAPPDATA%"));
+      await assert.rejects(geometryAndContrast(page), expected);
+    } else if (mutation)
       await assert.rejects(geometryAndContrast(page), expected);
     else {
       await key(page, "config-field:0:name").evaluate((element) =>
@@ -2684,7 +2802,7 @@ try {
     await context.close();
   }
   console.log(
-    `Chromium ${browser.version()}: ${results.length} rendered states passed; overflow, contrast, label, removed-pool heading, control height, minimum height, row height, token row height, target height and width, text pair, target hit area on labels and the Open run and Open Log Folder links, checkbox size and clearance, labels and Open run link keeping their rows, diagnostics mark size, text size, scale radius, scale spacing, dialog button height, dialog fit, header and footer height, missing footer part, footer button place, budget line break, context line break, label break, label tone, messages region band, divider, count, hidden tone word, hidden word in the accessibility tree, mark size, action placement, line size and tone, heading weight, message row and heading row, over-wide label and path break mutation controls failed as required.`,
+    `Chromium ${browser.version()}: ${results.length} rendered states passed; overflow, contrast, label, removed-pool heading, control height, minimum height, row height, token row height, target height and width, text pair, target hit area on labels and the Open run and Open Log Folder links, checkbox size and clearance, labels and Open run link keeping their rows, diagnostics mark size, text size, scale radius, scale spacing, dialog button height, dialog fit, Open Log Folder dialog role, description, inert page and sole button, header and footer height, missing footer part, footer button place, budget line break, context line break, label break, label tone, messages region band, divider, count, hidden tone word, hidden word in the accessibility tree, mark size, action placement, line size and tone, heading weight, message row and heading row, over-wide label and path break mutation controls failed as required.`,
   );
 } finally {
   await writeFile(

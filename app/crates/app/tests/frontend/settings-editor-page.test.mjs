@@ -168,6 +168,7 @@ async function mount({ editor = true } = {}) {
   };
   const page = {
     agent,
+    layer: elements.get("layer"),
     settled,
     byKey: (key) =>
       [...app.descendants()].find((element) => element.dataset.key === key),
@@ -407,7 +408,7 @@ function assertOpen(page) {
   );
 }
 
-test("the Marshal group's Open Log Folder stays usable under every reason the checkboxes lock for, and its failure is shown as any command's", async () => {
+test("the Marshal group's Open Log Folder stays usable under every reason the checkboxes lock for, and its failure opens the dialog, not a notice", async () => {
   const LOG_BUTTON = "marshal:log_folder";
   const page = await (await mount()).ready();
   await page.changeRunners();
@@ -430,10 +431,18 @@ test("the Marshal group's Open Log Folder stays usable under every reason the ch
     "The log folder %LOCALAPPDATA%\\marshal\\logs\\ does not exist.";
   page.agent.openLogFolderError = refusal;
   page.byKey(LOG_BUTTON).focus();
+  const spoken = page.spoken();
   await page.press(LOG_BUTTON);
-  assert.deepEqual(page.spoken().slice(-1), [refusal]);
-  assert.deepEqual(page.notices(), [refusal]);
+  assert.deepEqual(page.spoken(), spoken, "the live region said the failure");
+  assert.deepEqual(page.notices(), []);
+  const [dialog] = page.layer.children;
+  assert.ok(dialog, "the dialog is not in the layer");
+  const [ok] = [...dialog.descendants()].filter((el) => el.tag === "button");
+  assert.equal(ok.textContent, "OK");
+  assert.equal(globalThis.document.activeElement, ok);
+  ok.dispatchEvent({ type: "click" });
   assert.equal(page.byKey(LOG_BUTTON), globalThis.document.activeElement);
+  assert.equal(page.layer.children.length, 0);
 });
 
 test("a pool's form that is shown makes the checkboxes unavailable until it closes", async () => {

@@ -1,8 +1,8 @@
 // the Open Log Folder link of the full-window message and of the list's banners, run with
 // `mise run test:app-frontend`: it draws beside the message's one action, or alone, a click
-// and Enter each ask the app to open the log folder with no arguments, and a failure is
-// said in the live region, drawn in the header's notice line where the window has a header
-// and nowhere on the full window, which has none; the page is loaded as it is, over a
+// and Enter each ask the app to open the log folder with no arguments, and a failure opens
+// the dialog that says it, with focus going back to the link once OK closes it, and nothing
+// in the live region or the header's notice line; the page is loaded as it is, over a
 // stand-in for the document and for the app's `invoke` and `listen`.
 
 import assert from "node:assert/strict";
@@ -25,7 +25,7 @@ const FOOTER_TEXT = {
   note: "A note.",
 };
 
-function listShown(region = regionOf()) {
+function listShown(region = regionOf(), line = "Stopped since today 03:45") {
   revision += 1;
   return {
     revision,
@@ -33,7 +33,7 @@ function listShown(region = regionOf()) {
     view: listView({
       header: {
         heading: "Stopped",
-        line: "Stopped since today 03:45",
+        line,
         controls: [
           {
             action: "start_all",
@@ -81,7 +81,7 @@ function shown({ link, action = true }) {
   };
 }
 
-const { app, live } = Object.fromEntries(
+const { app, live, layer } = Object.fromEntries(
   [...installDocument(["app", "live", "layer"])].map(([id, element]) => [
     id,
     element,
@@ -141,6 +141,11 @@ function text(element) {
     .join("");
 }
 
+/** the dialog's one button, once the dialog is open. */
+function okButton() {
+  return [...layer.descendants()].find((element) => element.tag === "button");
+}
+
 function links() {
   return elements().filter(
     (element) => element.getAttribute("role") === "link",
@@ -192,17 +197,22 @@ test("Enter on the link does the same, and another key asks nothing", async () =
   assert.deepEqual(calls, []);
 });
 
-test("a failure is said in the live region, draws no notice, and keeps focus on the link", async () => {
+test("a failure opens the dialog, says nothing else, and OK returns focus to the link", async () => {
   refuse = true;
   const [link] = links();
   link.focus();
   calls.length = 0;
   link.dispatchEvent({ type: "click" });
   await settle();
-  assert.match(text(live), /did not open: Access is denied\. \(os error 5\)/);
-  assert.doesNotMatch(text(app), /did not open/);
+  assert.doesNotMatch(text(live), /log folder/, "the live region said it");
+  assert.equal(text(app).includes("did not open"), false);
   assert.equal(elements().filter((el) => el.tag === "header").length, 0);
-  assert.equal(links()[0], link, "the focused link is not drawn again");
+  assert.match(text(layer), /Marshal could not open the log folder/);
+  assert.match(text(layer), /did not open: Access is denied\. \(os error 5\)/);
+  assert.equal(document.activeElement, okButton());
+  okButton().dispatchEvent({ type: "click" });
+  assert.equal(layer.children.length, 0);
+  assert.equal(links()[0], link, "the link is not drawn again");
   assert.equal(document.activeElement, link);
   refuse = false;
 });
@@ -233,7 +243,7 @@ function notices() {
   return elements().filter((element) => element.classList.contains("notice"));
 }
 
-test("a failure on the full window leaves no notice for the list that replaces it", async () => {
+test("a failure on the full window leaves no notice for the list that replaces it, and the dialog stays over it", async () => {
   handlers.get("marshal:view")({ payload: shown({ link: true }) });
   await settle();
   refuse = true;
@@ -244,7 +254,14 @@ test("a failure on the full window leaves no notice for the list that replaces i
   await settle();
   assert.equal(notices().length, 0);
   assert.doesNotMatch(text(app), /did not open/);
-  assert.match(text(live), /did not open: Access is denied\. \(os error 5\)/);
+  assert.doesNotMatch(text(live), /log folder/);
+  assert.match(text(layer), /did not open: Access is denied\. \(os error 5\)/);
+  okButton().dispatchEvent({ type: "click" });
+  assert.equal(
+    document.activeElement.getAttribute("data-key"),
+    "heading",
+    "the link is gone, so focus goes where the page sends it",
+  );
 });
 
 test("a failure in the list window is drawn in its header and said in the live region", async () => {
@@ -266,8 +283,8 @@ function link(key) {
   return links().find((element) => element.getAttribute("data-key") === key);
 }
 
-async function showRegion(region) {
-  handlers.get("marshal:view")({ payload: listShown(region) });
+async function showRegion(region, line) {
+  handlers.get("marshal:view")({ payload: listShown(region, line) });
   await settle();
 }
 
@@ -317,7 +334,7 @@ test("a click or Enter on a banner's link asks the app to open the log folder, w
   }
 });
 
-test("a failure on a banner's link is drawn in the header's notice, said, and keeps focus on the link", async () => {
+test("a failure on a banner's link opens the dialog, and OK returns focus to the pressed link", async () => {
   for (const key of [BUILD_FAILED_LINK, RESTART_LIMIT_LINK]) {
     await showRegion(WITH_BOTH);
     refuse = true;
@@ -325,8 +342,14 @@ test("a failure on a banner's link is drawn in the header's notice, said, and ke
     link(key).dispatchEvent({ type: "click" });
     await settle();
     refuse = false;
-    assert.deepEqual(notices().map(text), [REFUSED]);
-    assert.match(text(live), /did not open: Access is denied\. \(os error 5\)/);
+    assert.deepEqual(notices().map(text), []);
+    assert.doesNotMatch(text(live), /log folder/);
+    assert.ok(text(layer).includes(REFUSED), "the dialog lacks the sentence");
+    // a view that differs while the dialog shows draws the link again, as a new element
+    const before = link(key);
+    await showRegion(WITH_BOTH, "Stopped since today 03:46");
+    assert.notEqual(link(key), before, "the link was not drawn again");
+    okButton().dispatchEvent({ type: "click" });
     assert.equal(
       document.activeElement.getAttribute("data-key"),
       key,

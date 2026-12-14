@@ -49,7 +49,7 @@ follows the snapshot, since the agent may still do it.
 | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | `index.html`, `main.js`, `revision.js`              | The page, the first `read_view`, the `marshal:view`, `marshal:confirm` and `marshal:hidden` listeners; the order views are drawn in    |
 | `render.js`, `pools.js`, `tokens.js`, `settings.js` | The header, tabs and footer; the pool cards, runner rows and diagnostics; the token rows; the settings and the "Marshal" group         |
-| `controls.js`, `tooltip.js`, `dialog.js`, `live.js` | Buttons that stay focusable when unavailable, and text links; the balloon; the confirmation; the live region                           |
+| `controls.js`, `tooltip.js`, `dialog.js`, `live.js` | Buttons that stay focusable when unavailable, and text links; the balloon; the two dialogs; the live region                            |
 | `dom.js`, `icons.js`                                | The element builder, which refuses `style`, `href`, `src`, `srcdoc`, `action`, `formaction` and `on*` attributes, and the inline icons |
 | `main.css`, `tokens.css`, `fonts.css`               | The window stylesheet; the colour and size tokens; the one place that names the font files                                             |
 | `confirmation.html`, `confirmation.js`              | The confirmation window's page, with Cancel focused                                                                                    |
@@ -61,7 +61,7 @@ scrolls the area just far enough to show it whole, keeping its control in view; 
 opened by the pointer stays where it is, so nothing moves under the pointer.
 
 Esc closes the first of these that is open and does nothing more: a tooltip balloon,
-then a confirmation dialog, then the open token form or removal question the focus is
+then a dialog, then the open token form or removal question the focus is
 in, then the editor's Read Again or Reload question, which shows on every tab, then
 the editor's review or saved result, which shows on the Pools tab only and so is
 cancelled only while that tab is on show, and only then hides the window. The page
@@ -114,13 +114,34 @@ building the image (not stopping it). A banner that names only VMs of pools no l
 configured names the host's document and not the log folder, so it has no link.
 `tests/view/states.rs` pins this set on both hosts' words.
 
-A command that fails in a window with a header, Open Log Folder from a banner or from the
-Settings tab's "Marshal" group included, is
-said in the live region and drawn in the header's notice line, and focus stays on the link
-or button that was pressed. The full window has no header, so a failure of Open Log Folder or of
-Try Again there is only said in the live region, and the page keeps no notice for it, so a
-list that replaces this window shows none. A dialog for the Open Log Folder failure is
-planned in [#239](https://github.com/axross/runners/issues/239).
+A command that fails in a window with a header is said in the live region and drawn in the
+header's notice line, and focus stays on the link or button that was pressed. The full window has no
+header, so a failure of Try Again there is only said in the live region, and the page keeps no
+notice for it, so a list that replaces this window shows none.
+
+Open Log Folder's failure is the one exception. When the folder does not exist or cannot be
+opened, from a banner's link, the full-window message's link or the Settings tab's "Marshal" group
+button, the window's in-page dialog opens as an alert dialog, `aria-modal`, named by the heading
+"Marshal could not open the log folder" and described by the app's sentence, which names the folder
+(`The log folder %LOCALAPPDATA%\marshal\logs\ does not exist.`, for one). Its one
+button, "OK", is neutral and 32 px, carries no icon and holds focus. Nothing is written to the live
+region for it and the header's notice line stays empty, so the sentence is not read twice. Tab and
+Shift+Tab stay on OK, and OK and Esc close the dialog. The page behind is inert only while it shows.
+When it closes, focus returns to the link or button that was pressed, which the page takes from the
+element that was activated; if a redraw removed that element, focus goes where the page already sends
+it, to the window's heading. If another dialog is open when the failure arrives, that dialog stays and
+the failure is said in the live region and drawn in the header's notice line, as any other command's.
+A second failure that arrives while this dialog shows is dropped, since it would only repeat it.
+The other direction differs: a Stop question that the tray's Stop All sends while this
+dialog shows closes the dialog and takes its place, so that the menu's choice is never lost. The dialog
+returns focus to the link or button that was pressed as it closes, the question then reads that as the
+element to return to, and Cancel holds focus; the page behind stays inert. Another question that arrives
+while a question shows is not drawn, as before.
+The heading and the button's label are the same on both hosts and are literal in `main.js`, as the
+editor's page-only sentences are literal in `editor.js`; the body is the string the command returns.
+`tests/frontend/log-folder-dialog.test.mjs` pins the dialog's role, name, description, keys and focus,
+and `message-link-page.test.mjs` and `settings-editor-page.test.mjs` pin the return of focus from a
+banner's link, the full-window message's link and the "Marshal" group's button.
 
 From `app/`, `cargo run -p marshal-view --example dump_view -- <fixture.json>` prints a
 recorded snapshot's view as JSON, with options to set the connection, a pending

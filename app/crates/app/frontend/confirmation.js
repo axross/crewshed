@@ -20,7 +20,7 @@ function answer(accepted) {
 function show(question) {
   const cancel = h("button", {
     type: "button",
-    class: "dialog-button cancel",
+    class: "dialog-button neutral",
     text: question.cancel,
     on: { click: () => answer(false) },
   });

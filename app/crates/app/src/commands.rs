@@ -33,7 +33,7 @@ pub struct ConfigurationFailure {
 }
 
 /// `problem` with every token-shaped word of its path and message replaced, as the
-/// footer words the same problems.
+/// configuration's item words the same problems.
 fn plain_problem(mut problem: Problem) -> Problem {
     problem.path = problem.path.map(|path| marshal_view::plain(&path));
     problem.message = marshal_view::plain(&problem.message);

@@ -75,19 +75,30 @@ the web view reports the page hidden, a second route; the form stays open and em
 When Marshal does not control the runners, one message stands in place of the list, with
 at most one action, such as Try Again.
 
-Otherwise one region, "Messages", leads every tab's list. Only assistive technology reads
-its heading. It holds at most one state message, which says what the agent is doing or why it
+Otherwise one region, "Messages", leads every tab's list, drawn as one card. Its visible heading
+names it, and the view's count of its messages by tone sits beside the heading, in the low tone,
+outside the heading that names the region: "2 errors · 9 warnings · 2 notes", "1 error",
+"1 warning" or "1 note", errors first, a tone with none left out, and no count when the region
+holds no message. It holds at most one state message, which says what the agent is doing or why it
 is stopped, then one item for each problem of the host as a whole. The items go error, then
 warning, then neutral, and within a tone in the order of their kinds: Marshal moved (the last
 agent ended because Marshal was moved), workloads left behind (containers or VMs), no tokens,
 a list cut short, GitHub checks paused. Marshal moved is the only neutral item, so it shows
-after the others today. The page draws the state message as a banner and the items as a list
-of banners, and draws nothing while the region holds nothing, so an empty region takes no
-height; the full window has none. The live region says each message once when it appears and
-not again while it shows, unless its announcement changes, whether it is the state message or
-an item and wherever it stands in the order; the first view is read with the page and is not
-announced. `tests/view/region.rs` pins the order, the words, the empty region and the
-announcements, and `tests/frontend/region-page.test.mjs` pins how the page draws the region.
+after the others today. The state message leads on a band: the destructive tint for an error,
+the neutral tint for a warning or a note, so that a warning differs from a note only by its
+mark, and no colour token is added. Each item is a row of a list under a 1 px divider, with its
+16 px mark, a 13/18 medium heading, its lines at 12/16 in the low tone, and its action or link
+under its lines. An error state message keeps all its lines but the last in a box on the card's
+fill, and an error item draws its lines plainly. In forced colours the tints drop out, and the card's border, the dividers
+and the marks, which differ by tone, carry the tones. Every heading starts with a
+visually hidden tone word, "Error: ", "Warning: " or "Note: ", which the view gives each message
+and the page sets before the heading as text. The region draws nothing while it holds nothing, so
+an empty region takes no height; the full window has none. The live region says each message once
+when it appears and not again while it shows, unless its announcement changes, whether it is the
+state message or an item and wherever it stands in the order; the first view is read with the page
+and is not announced, and the tone word is not part of the announcement. `tests/view/region.rs`
+pins the order, the words, the count, the tone words, the empty region and the announcements, and
+`tests/frontend/region-page.test.mjs` pins how the page draws the region.
 
 A message that names the host's log folder also offers Open Log Folder: a link that a click
 or Enter activates, and that calls `open_log_folder` (see
@@ -194,15 +205,17 @@ Chromium computes `normal` for it, and its size is still one of the four.
 - **Controls.** Buttons, tabs and text fields are 28 px high, small actions such as the
   pills are 24 px, dialog buttons are 32 px, and a checkbox is 16 × 16 px. Icons and
   glyphs in these controls are 16 px.
-- **Rows.** A runner row, a Settings row and a token row are at least 32 px high.
+- **Rows.** A runner row, a Settings row, a token row, the messages region's heading
+  row and each of its messages are at least 32 px high.
 - **Heights are minimums.** The heights of buttons, tabs, text fields, pills, dialog
   buttons and the runner row are `min-height` values, so text that wraps, or that a
   person spaces more widely, grows them and is never cut off. A Settings row and a
-  token row take their 32 px from their content and padding and grow the same way.
+  token row take their 32 px from their content and padding and grow the same way, as
+  do the messages region's heading row and each message.
   Of the controls, only the checkbox is a fixed size, 16 × 16 px.
 - **Spacing.** Padding, gaps and margins take the steps 4, 8, 12, 16 and 24 px,
   except where the next paragraph exempts them.
-- **Radii.** Buttons, fields and the balloon take 6 px; banners, cards, the token and
+- **Radii.** Buttons, fields and the balloon take 6 px; the messages region, cards, the token and
   Settings lists and the in-window dialog take 8 px; a banner's details list takes
   4 px; pills, tabs and chips are fully round. The confirmation window's dialog fills
   its window with square corners.

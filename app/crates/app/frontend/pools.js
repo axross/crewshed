@@ -53,15 +53,20 @@ function bannerMark(banner) {
   }
 }
 
-function bannerBody(banner, ctx) {
+function bannerBody(banner, ctx, { state }) {
   const lines = banner.lines;
-  const boxed = banner.tone === "error" && lines.length > 1;
+  const boxed = state && banner.tone === "error" && lines.length > 1;
   const details = boxed ? lines.slice(0, -1) : [];
   const plain = boxed ? lines.slice(-1) : lines;
   return h(
     "div",
     { class: "banner-body" },
-    h("p", { class: "label", text: banner.heading }),
+    h(
+      "p",
+      { class: "label" },
+      h("span", { class: "vh", text: banner.tone_word }),
+      banner.heading,
+    ),
     details.length > 0
       ? h(
           "ul",
@@ -75,7 +80,7 @@ function bannerBody(banner, ctx) {
           ),
         )
       : null,
-    plain.map((line) => h("p", { class: "description low wrap", text: line })),
+    plain.map((line) => h("p", { class: "caption low wrap", text: line })),
     messageActions(banner, ctx, {
       className: "banner-actions",
       actionKey: (action) => `banner:${keyOf(action)}`,
@@ -113,18 +118,20 @@ export function messageActions(
     : null;
 }
 
-function messageBox(banner, ctx) {
+function messageBox(banner, ctx, { state = false } = {}) {
   return h(
     "section",
-    { class: "banner", "data-kind": banner.kind },
+    { class: "banner", "data-kind": banner.kind, "data-tone": banner.tone },
     bannerMark(banner),
-    bannerBody(banner, ctx),
+    bannerBody(banner, ctx, { state }),
   );
 }
 
 /**
- * the region that leads the scrolling list, over every tab: the state message, then the
- * items in a list. It is not drawn while it holds nothing, so it takes no height.
+ * the region that leads the scrolling list, over every tab, as one card: its heading and
+ * the count beside it, the state message, then the items in a list. It is not drawn while
+ * it holds nothing, so it takes no height. The count is outside the heading that names the
+ * region.
  */
 export function region(leading, ctx) {
   if (!leading.state && leading.items.length === 0) {
@@ -134,8 +141,19 @@ export function region(leading, ctx) {
   return h(
     "section",
     { class: "region", "aria-labelledby": headingId },
-    h("h2", { id: headingId, class: "vh", text: leading.heading }),
-    leading.state ? messageBox(leading.state, ctx) : null,
+    h(
+      "div",
+      { class: "region-head" },
+      h("h2", {
+        id: headingId,
+        class: "label description",
+        text: leading.heading,
+      }),
+      leading.count
+        ? h("p", { class: "caption low", text: leading.count })
+        : null,
+    ),
+    leading.state ? messageBox(leading.state, ctx, { state: true }) : null,
     leading.items.length > 0
       ? h(
           "ul",

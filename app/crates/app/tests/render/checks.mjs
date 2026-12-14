@@ -342,7 +342,7 @@ export async function geometryAndContrast(page) {
             `diagnostic mark ${column} px wide, ${iconSize} required: ${name}`,
           );
       }
-      if (element.matches(".row,.set-row,.token-row")) {
+      if (element.matches(".row,.set-row,.token-row,.region-head,.banner")) {
         shortestRow = Math.min(shortestRow, rect.height);
         if (rect.height < minimumRow - tolerance)
           issues.push(
@@ -777,6 +777,272 @@ export async function messageLink(page, linkKey, text) {
     assert.equal(links.length, 1, "the page has another link");
     assert.equal(accessible.name?.value, text, "the link's accessible name");
     return { link: accessible.name.value };
+  } finally {
+    await session.detach();
+  }
+}
+
+/**
+ * the hidden word that starts each message's heading, by the message's tone; the worst-case
+ * stand-in draws its messages with these words too.
+ */
+export const TONE_WORDS = {
+  error: "Error: ",
+  warning: "Warning: ",
+  neutral: "Note: ",
+};
+
+/**
+ * checks the messages region's look against the view's `count`, which every region the page draws
+ * has to give. In every theme: the heading is visible and 13/18 medium, the count sits beside it
+ * on one line and is 12/16; each message's heading is 13/18 medium and starts with its tone's
+ * hidden word, which the accessibility tree exposes, its lines outside the details box are 12/16,
+ * its action or link is under its lines, and its mark is 16 px; each item has a 1 px divider;
+ * and no two tones share a mark. Outside forced colours the state message's band is the
+ * destructive tint for an error and the neutral tint otherwise, an item has no tint, the dividers
+ * are the subtle border, the count and the lines are the low text token, and the headings are not.
+ * In forced colours the tints drop out, so it checks instead that the card has a border and that
+ * each mark is visible and drawn in a colour other than the card's background. Returns the
+ * region's height.
+ */
+export async function regionLook(page, { count, forcedColors }) {
+  assert.match(
+    count,
+    /^\d+ (?:errors?|warnings?|notes?)(?: · \d+ (?:errors?|warnings?|notes?))*$/,
+    "the view's count",
+  );
+  const result = await page.evaluate(
+    ({ count: expected, forced, words }) => {
+      const issues = [];
+      const region = document.querySelector(".region");
+      const alpha = (colour) => Number(colour.match(/[\d.]+/g)[3] ?? 1);
+      // the colour a token has, as the page's own style resolves it
+      const token = (property, name) => {
+        const probe = document.createElement("div");
+        probe.style.setProperty(property, `var(${name})`);
+        region.append(probe);
+        const colour = getComputedStyle(probe)[property];
+        probe.remove();
+        return colour;
+      };
+      const low = token("color", "--text-neutral-low");
+      const seen = (element) => {
+        const rect = element.getBoundingClientRect();
+        return rect.width > 1 && rect.height > 1;
+      };
+      // a text's size, line height and, for a heading, weight, then its tone
+      const textIs = (element, [size, line], what, weight = null) => {
+        const style = getComputedStyle(element);
+        if (
+          style.fontSize !== size ||
+          style.lineHeight !== line ||
+          (weight && style.fontWeight !== weight)
+        )
+          issues.push(
+            `${what} is ${style.fontSize}/${style.lineHeight}${weight ? ` weight ${style.fontWeight}` : ""}, ${size}/${line}${weight ? ` weight ${weight}` : ""} required`,
+          );
+      };
+      const isLow = (element, what, isIt) => {
+        if (!forced && (getComputedStyle(element).color === low) !== isIt)
+          issues.push(`${what} is ${isIt ? "not " : ""}in the low tone`);
+      };
+      const head = region.querySelector(":scope > .region-head");
+      const heading = head.querySelector("h2");
+      const counts = head.querySelectorAll("p");
+      if (heading.textContent !== "Messages" || !seen(heading))
+        issues.push("the heading Messages is not visible");
+      textIs(heading, ["13px", "18px"], "the heading Messages", "500");
+      isLow(heading, "the heading Messages", false);
+      if (
+        counts.length !== 1 ||
+        counts[0].textContent !== expected ||
+        !seen(counts[0])
+      ) {
+        issues.push(`the count is not ${expected}`);
+      } else {
+        const rect = counts[0].getBoundingClientRect();
+        const line = heading.getBoundingClientRect();
+        if (
+          rect.height > 16.5 ||
+          rect.top >= line.bottom ||
+          rect.bottom <= line.top
+        )
+          issues.push(
+            `the count is not on the heading's line: ${rect.height} px high`,
+          );
+        if (heading.textContent.includes(expected))
+          issues.push("the count is inside the heading");
+        textIs(counts[0], ["12px", "16px"], "the count");
+        isLow(counts[0], "the count", true);
+      }
+      const card = getComputedStyle(region).backgroundColor;
+      const boxes = [...region.querySelectorAll(".banner")];
+      const marks = new Map();
+      for (const box of boxes) {
+        const tone = box.dataset.tone;
+        const label = box.querySelector(".label");
+        const hidden = label.firstElementChild;
+        const name = `${tone} ${box.dataset.kind}`;
+        if (
+          !hidden?.matches(".vh") ||
+          hidden.textContent !== words[tone] ||
+          seen(hidden)
+        )
+          issues.push(
+            `no hidden ${words[tone].trim()} word at the start of: ${name}`,
+          );
+        textIs(label, ["13px", "18px"], `the heading of ${name}`, "500");
+        isLow(label, `the heading of ${name}`, false);
+        for (const line of box.querySelectorAll(
+          ".banner-body > p:not(.label)",
+        )) {
+          textIs(line, ["12px", "16px"], `a line of ${name}`);
+          isLow(line, `a line of ${name}`, true);
+        }
+        // an action or a link stands under the lines, at their left edge
+        const actions = box.querySelector(".banner-actions");
+        if (actions) {
+          const above = actions.previousElementSibling.getBoundingClientRect();
+          const placed = actions.getBoundingClientRect();
+          if (
+            placed.top < above.bottom - 0.5 ||
+            Math.abs(placed.left - label.getBoundingClientRect().left) > 0.5
+          )
+            issues.push(
+              `the action or link is not under the lines of: ${name}`,
+            );
+        }
+        const mark = box.firstElementChild;
+        const rect = mark.getBoundingClientRect();
+        if (
+          Math.abs(rect.width - 16) > 0.01 ||
+          Math.abs(rect.height - 16) > 0.01
+        )
+          issues.push(
+            `mark ${rect.width} x ${rect.height}, 16 x 16 required: ${name}`,
+          );
+        marks.set(tone, [...(marks.get(tone) ?? []), mark.outerHTML]);
+        if (forced) {
+          const own = getComputedStyle(mark);
+          const drawn = [mark, ...mark.querySelectorAll("*")].some((part) => {
+            const style = getComputedStyle(part);
+            return (
+              (part.matches("svg") &&
+                style.stroke !== "none" &&
+                style.stroke !== card) ||
+              (parseFloat(style.borderTopWidth) > 0 &&
+                alpha(style.borderTopColor) > 0 &&
+                style.borderTopColor !== card)
+            );
+          });
+          if (
+            own.visibility !== "visible" ||
+            own.display === "none" ||
+            Number(own.opacity) === 0 ||
+            !drawn
+          )
+            issues.push(
+              `mark not drawn in a colour other than the card's: ${name}`,
+            );
+        }
+      }
+      for (const [tone, shapes] of marks)
+        for (const [other, others] of marks)
+          if (tone < other && shapes.some((shape) => others.includes(shape)))
+            issues.push(`the ${tone} and the ${other} messages share a mark`);
+      const band = region.querySelector(":scope > .banner");
+      if (band && !forced) {
+        const style = getComputedStyle(band);
+        if (
+          style.backgroundColor !==
+          token(
+            "background-color",
+            band.dataset.tone === "error"
+              ? "--component-destructive-rest"
+              : "--component-neutral-rest",
+          )
+        )
+          issues.push(
+            `the ${band.dataset.tone} band's tint is ${style.backgroundColor}`,
+          );
+      }
+      for (const row of region.querySelectorAll(":scope > ul > li")) {
+        const style = getComputedStyle(row);
+        const tint = alpha(
+          getComputedStyle(row.firstElementChild).backgroundColor,
+        );
+        if (parseFloat(style.borderTopWidth) !== 1)
+          issues.push(`item with a ${style.borderTopWidth} divider`);
+        else if (
+          !forced &&
+          style.borderTopColor !==
+            token("background-color", "--border-neutral-subtle")
+        )
+          issues.push(
+            `divider ${style.borderTopColor} is not the subtle border`,
+          );
+        if (!forced && tint !== 0) issues.push("an item on a tint");
+      }
+      if (forced) {
+        const style = getComputedStyle(region);
+        if (
+          parseFloat(style.borderTopWidth) !== 1 ||
+          alpha(style.borderTopColor) === 0
+        )
+          issues.push("the card has no border in forced colours");
+      }
+      return {
+        issues,
+        height: region.getBoundingClientRect().height,
+        tones: boxes.map((box) => [box.dataset.tone, box.dataset.kind]),
+      };
+    },
+    { count, forced: forcedColors === "active", words: TONE_WORDS },
+  );
+  result.issues.push(...(await unexposedWords(page, result.tones)));
+  assert.deepEqual(result.issues, [], result.issues.join("\n"));
+  return { regionHeight: result.height };
+}
+
+/**
+ * the messages whose heading does not start with its tone's word in the accessibility tree, as
+ * assistive technology reads it: a word that the page hides by display or visibility is in the
+ * document and not in the tree. `tones` is each message's tone and kind, in document order.
+ */
+async function unexposedWords(page, tones) {
+  const session = await page.context().newCDPSession(page);
+  try {
+    const { root } = await session.send("DOM.getDocument");
+    const { nodeIds } = await session.send("DOM.querySelectorAll", {
+      nodeId: root.nodeId,
+      selector: ".region .banner .label",
+    });
+    const { nodes } = await session.send("Accessibility.getFullAXTree");
+    const byId = new Map(nodes.map((node) => [node.nodeId, node]));
+    // the text of the node's descendants that the tree exposes, in order
+    const read = (node) =>
+      node.role?.value === "StaticText" && !node.ignored
+        ? [node.name?.value ?? ""]
+        : (node.childIds ?? []).flatMap((id) => read(byId.get(id)));
+    if (nodeIds.length !== tones.length)
+      return [
+        `${nodeIds.length} headings in the tree for ${tones.length} messages`,
+      ];
+    const missing = [];
+    for (const [index, nodeId] of nodeIds.entries()) {
+      const { node } = await session.send("DOM.describeNode", { nodeId });
+      const entry = nodes.find(
+        (candidate) => candidate.backendDOMNodeId === node.backendNodeId,
+      );
+      const [tone, kind] = tones[index];
+      // the tree's text drops the word's trailing space
+      const word = TONE_WORDS[tone].trim();
+      if (!(entry && read(entry).join("").startsWith(word)))
+        missing.push(
+          `tone word ${word} not exposed to assistive technology at the start of: ${tone} ${kind}`,
+        );
+    }
+    return missing;
   } finally {
     await session.detach();
   }

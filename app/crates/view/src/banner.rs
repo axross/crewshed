@@ -54,10 +54,24 @@ pub enum Tone {
     Error,
 }
 
+impl Tone {
+    /// the tone as the word that starts a heading for assistive technology.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Neutral => "Note: ",
+            Self::Warning => "Warning: ",
+            Self::Error => "Error: ",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Banner {
     pub kind: BannerKind,
     pub tone: Tone,
+    /// the tone's word, which the page puts before the heading, visually hidden.
+    pub tone_word: &'static str,
     pub heading: String,
     /// the lines under the heading, each on its own.
     pub lines: Vec<String>,
@@ -71,7 +85,7 @@ pub struct Banner {
 /// how long before the stop a build may have ended for the stop to be that build's.
 const BUILD_STOP_SLACK_MS: u64 = 10_000;
 
-fn banner(
+pub(crate) fn banner(
     kind: BannerKind,
     tone: Tone,
     heading: &str,
@@ -81,6 +95,7 @@ fn banner(
     Banner {
         kind,
         tone,
+        tone_word: tone.word(),
         heading: heading.to_string(),
         lines,
         action: None,

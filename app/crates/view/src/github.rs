@@ -10,7 +10,7 @@ use marshal_cli::github_status::{
 use marshal_cli::token_store::TokenKey;
 use serde::Serialize;
 
-use crate::banner::{Banner, BannerKind, Tone};
+use crate::banner::{Banner, BannerKind, Tone, banner};
 use crate::host::WINDOWS;
 use crate::input::GithubFeed;
 use crate::state::Context;
@@ -499,15 +499,14 @@ pub fn paused_banner(context: &Context<'_>) -> Option<Banner> {
         thousands(budget.remaining),
         thousands(budget.limit)
     );
-    Some(Banner {
-        kind: BannerKind::GithubPaused,
-        tone: Tone::Warning,
-        announcement: format!("{heading}: {body}"),
-        heading,
-        lines: vec![body],
-        action: None,
-        link: None,
-    })
+    let announcement = format!("{heading}: {body}");
+    Some(banner(
+        BannerKind::GithubPaused,
+        Tone::Warning,
+        &heading,
+        vec![body],
+        announcement,
+    ))
 }
 
 /// the one-time announcements of the feed itself.

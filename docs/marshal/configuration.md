@@ -261,8 +261,34 @@ pool waits for the container engine (`waiting_for_docker.json`) renders on both 
 same themes and widths, for its line, `Waiting for Docker · running since today 03:15 · 3 pools`
 (`Waiting for Tart` on the Mac). The first launch (`first_launch.json`) renders on both profiles in
 the same themes and widths for the messages region's structure as well as its context line: the
-region named Messages has to lead the list and hold, in order, its heading, the state banner for
-the runner image that cannot run jobs, and a list with exactly one item, the no-token banner.
+region named Messages has to lead the list and hold, in order, its heading row, the state banner for
+the runner image that cannot run jobs, and a list with exactly one item, the no-token banner. The
+check also measures the region's look on the first launch, the state in which every pool waits for the
+container engine (whose warning state message takes the neutral band), the build failed and restart limit
+banners and the worst case below; the restarting state and the recorded stops built with
+`--stop-reason` do not run it. In every theme it asserts that the heading Messages is visible and
+13/18 medium; that the view's count (`1 error · 1 warning` on the first launch) sits beside it on one
+line, is 12/16 and is outside the heading; that each message's heading is 13/18 medium and starts
+with its tone's hidden word, which Chromium's accessibility tree has to expose, so a word hidden by
+`display` or `visibility` fails, and its lines outside an error state message's details box are
+12/16; that each action or link is under its message's lines, at their left edge; that each mark is 16 px and no two tones share a mark; and that each item has a 1 px divider.
+Outside forced colours it also asserts that the state message's band is the destructive tint for an
+error and the neutral tint otherwise, that an item has no tint, that the dividers are the subtle
+border colour, and that the count and each line are in the low tone and each heading is not. In
+forced colours it asserts instead that the card has a border and that each mark is visible and drawn
+in a colour other than the card's background. Mutation controls, which run only in the light theme
+outside forced colours, fail the band's tint for an error and for a warning, the divider, the count,
+the hidden word in the document and in the accessibility tree, the mark's size, the size and the tone
+of the lines and the heading's weight, two more cover the 32 px row rule, one on the region's
+heading row and one on a message that holds only its heading, and one more covers an action or link
+above its lines. The forced-colours
+assertions have no mutation control.
+The messages region at its worst renders on both profiles in the same themes and widths: a state
+message and 12 items on Windows, 14 on the Mac, with the settled headings, lines, actions and links
+of these messages. It is a stand-in (`worst-case.mjs`) laid over the running state, because most of
+those item kinds are not in the view yet, and a change that adds a kind may replace its entry with
+the view's own output. The overflow, row height, contrast and size scale checks have to pass on it;
+no height is asserted, and the run prints the region's height per profile and width.
 The restarting state (`restarting.json`) and recorded stops built
 with `dump_view`'s `--stop-reason` and `--resume` render the same way, each for its context line: a
 network stop with a resume armed, whose line takes two lines at 880 px and makes the header at least
@@ -351,7 +377,10 @@ buttons forced beside the text at 480 px, and under it at 880 px), budget-line-b
 space where the no-break space is), context-line-break (plain spaces where the no-break
 spaces are), label-break (labels that may break at a hyphen: of a pair that each fit the 480 px line and
 do not fit it together, the second breaks at a hyphen instead of moving to the next line whole),
-label-tone (the lead in the tone of the labels), over-wide-label (a label wider than the line
+label-tone (the lead in the tone of the labels), the messages region's band (the tint of an error and of a
+warning state message), divider, count, hidden-tone-word (in the document and in the accessibility
+tree), mark-size, action-placement (an action or link above its lines), line-size and line-tone, heading-weight and
+message-row (a message that holds only its heading under 32 px), heading-row (the region's heading row under 32 px), over-wide-label (a label wider than the line
 that may not break inside it, so it runs past the card) and path-break (the "Marshal" group's licence notices path
 flattened to plain text, which breaks at a hyphen at 480 px) mutations must fail those checks. The job retains screenshots and
 measurements for 14 days. This is browser evidence, not a native Windows or Mac

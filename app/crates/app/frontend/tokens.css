@@ -33,8 +33,6 @@
   --solid-accent-hovered: #5151cd;
   --solid-destructive-rest: #e54666;
   --scrim: rgba(0, 0, 0, 0.7);
-  --shadow-sheet:
-    0px 4px 6px -2px rgba(0, 0, 0, 0.05), 0px 10px 15px -3px rgba(0, 0, 0, 0.1);
   --shadow-segmented-pill:
     0px 2px 5px 0px rgba(0, 0, 0, 0.18), 0px 1px 1px 0px rgba(0, 0, 0, 0.08);
 }

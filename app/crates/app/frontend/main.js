@@ -1,7 +1,12 @@
 // the main window: it draws the view the app sends, and calls back only through the
 // app's commands. It never navigates away, opens a window or keeps a token.
 
-import { askConfirmation, cancelDialog, dialogOpen } from "./dialog.js";
+import {
+  askConfirmation,
+  cancelDialog,
+  dialogOpen,
+  showAlert,
+} from "./dialog.js";
 import { keyOf } from "./controls.js";
 import { ConfigEditor } from "./config-editor.js";
 import { say } from "./live.js";
@@ -88,6 +93,13 @@ function focusKey(key) {
 
 function focusHeading() {
   focusKey("heading");
+}
+
+/** returns focus to the element `key` names, or where the page sends it if a redraw removed it. */
+function restoreFocus(key) {
+  if (key === null || !focusKey(key)) {
+    focusInstead(key ?? "");
+  }
 }
 
 /**
@@ -204,7 +216,8 @@ function fail(error) {
   }
 }
 
-async function run(command, args = {}) {
+/** runs `command`; a failure is told by `failed`, which says it as a notice unless given. */
+async function run(command, args = {}, failed = fail) {
   if (state.notice !== null) {
     state.notice = null;
     redraw();
@@ -212,7 +225,7 @@ async function run(command, args = {}) {
   try {
     await invoke(command, args);
   } catch (error) {
-    fail(error);
+    failed(error);
   }
 }
 
@@ -363,8 +376,29 @@ function openRun(pool, runner) {
 
 const COMMAND_OF_LINK = { log_folder: "open_log_folder" };
 
-function openLink(opens) {
-  run(COMMAND_OF_LINK[opens]);
+const LOG_FOLDER_FAILED = {
+  title: "Marshal could not open the log folder",
+  dismiss: "OK",
+};
+
+/**
+ * opens what a link or button names; `pressed` is the element that was pressed. A failure
+ * to open the log folder opens a dialog that says the app's sentence, and nothing is said
+ * in the live region or the notice line: the dialog is read by itself. Focus returns to
+ * `pressed` once it closes. While another dialog is open that one stays, and the failure
+ * is said as any other.
+ */
+function openLink(opens, pressed) {
+  const opener = pressed?.dataset.key ?? null;
+  run(COMMAND_OF_LINK[opens], {}, (error) => {
+    const told = showAlert(
+      { ...LOG_FOLDER_FAILED, body: String(error) },
+      { returnFocus: () => restoreFocus(opener) },
+    );
+    if (!told) {
+      fail(error);
+    }
+  });
 }
 
 /** a card's pill selects the Tokens tab with focus on the repository's row. */

@@ -1,5 +1,6 @@
-// the question a stop asks before it runs, in the window: a modal over the whole window
-// with focus on Cancel, Esc cancelling it, and focus going back to where it was.
+// the window's two dialogs, each a modal over the whole window with focus on its first
+// button, Esc closing it, and focus going back to where it was: the question a stop asks
+// before it runs, and the notice that Open Log Folder could not open the folder.
 
 import { nextId } from "./controls.js";
 import { h } from "./dom.js";
@@ -12,21 +13,20 @@ export function dialogOpen() {
   return open !== null;
 }
 
-/** closes the question as a no, as Esc does. */
+/** closes the dialog as a no, as Esc does. */
 export function cancelDialog() {
   open?.close(false);
 }
 
 /**
- * asks `question` ({title, body, confirm, cancel}); `confirmed` runs on a yes, and
- * `returnFocus` runs once the question has closed, whichever the answer.
+ * puts one dialog in the layer unless another is open, and says whether it did. Tab and
+ * Shift+Tab move between the buttons `makeButtons` returns, which are given `close`; the
+ * first one holds focus. `returnFocus` runs once the dialog has closed, then `closed`
+ * with the answer.
  */
-export function askConfirmation(
-  question,
-  { iconName, confirmed, returnFocus },
-) {
+function present({ title, body, makeButtons, returnFocus, closed }) {
   if (open) {
-    return;
+    return false;
   }
   closeTip();
   const app = document.getElementById("app");
@@ -38,27 +38,10 @@ export function askConfirmation(
     scrim.remove();
     app.inert = false;
     returnFocus();
-    if (accepted) {
-      confirmed();
-    }
+    closed(accepted);
   };
 
-  const cancel = h("button", {
-    type: "button",
-    class: "dialog-button cancel",
-    text: question.cancel,
-    on: { click: () => close(false) },
-  });
-  const confirm = h(
-    "button",
-    {
-      type: "button",
-      class: "dialog-button confirm",
-      on: { click: () => close(true) },
-    },
-    icon(iconName, 20),
-    h("span", { text: question.confirm }),
-  );
+  const buttons = makeButtons(close);
   const scrim = h(
     "div",
     { class: "scrim" },
@@ -73,9 +56,10 @@ export function askConfirmation(
         on: {
           keydown: (event) => {
             if (event.key === "Tab") {
-              // two buttons: Tab and Shift+Tab swap between them
+              // with two buttons, Tab and Shift+Tab swap them; with one, focus stays
               event.preventDefault();
-              (document.activeElement === cancel ? confirm : cancel).focus();
+              const at = buttons.indexOf(document.activeElement);
+              buttons[(at + 1) % buttons.length].focus();
             }
           },
         },
@@ -83,14 +67,75 @@ export function askConfirmation(
       h(
         "div",
         { class: "dialog-text" },
-        h("h2", { id: titleId, class: "heading", text: question.title }),
-        h("p", { id: bodyId, text: question.body }),
+        h("h2", { id: titleId, class: "heading", text: title }),
+        h("p", { id: bodyId, class: "wrap", text: body }),
       ),
-      h("div", { class: "dialog-actions" }, cancel, confirm),
+      h("div", { class: "dialog-actions" }, buttons),
     ),
   );
   document.getElementById("layer").append(scrim);
   app.inert = true;
   open = { close };
-  cancel.focus();
+  buttons[0].focus();
+  return true;
+}
+
+/**
+ * asks `question` ({title, body, confirm, cancel}); `confirmed` runs on a yes, and
+ * `returnFocus` runs once the question has closed, whichever the answer.
+ */
+export function askConfirmation(
+  question,
+  { iconName, confirmed, returnFocus },
+) {
+  present({
+    title: question.title,
+    body: question.body,
+    returnFocus,
+    closed: (accepted) => {
+      if (accepted) {
+        confirmed();
+      }
+    },
+    makeButtons: (close) => [
+      h("button", {
+        type: "button",
+        class: "dialog-button neutral",
+        text: question.cancel,
+        on: { click: () => close(false) },
+      }),
+      h(
+        "button",
+        {
+          type: "button",
+          class: "dialog-button confirm",
+          on: { click: () => close(true) },
+        },
+        icon(iconName, 20),
+        h("span", { text: question.confirm }),
+      ),
+    ],
+  });
+}
+
+/**
+ * tells `message` ({title, body, dismiss}) with one button; the button and Esc close it, and
+ * `returnFocus` runs once it has closed. It says whether the dialog opened: another dialog
+ * that is open stays, and nothing is drawn for the message then.
+ */
+export function showAlert(message, { returnFocus }) {
+  return present({
+    title: message.title,
+    body: message.body,
+    returnFocus,
+    closed: () => {},
+    makeButtons: (close) => [
+      h("button", {
+        type: "button",
+        class: "dialog-button neutral",
+        text: message.dismiss,
+        on: { click: () => close(false) },
+      }),
+    ],
+  });
 }

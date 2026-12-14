@@ -111,7 +111,7 @@ export function messageActions(
               className: "log-link caption",
               key: linkKey(link),
               text: link.label,
-              onActivate: () => ctx.openLink(link.opens),
+              onActivate: (pressed) => ctx.openLink(link.opens, pressed),
             })
           : null,
       )

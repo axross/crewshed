@@ -204,9 +204,12 @@ discard confirmation, optional token removal and retry, labelled problems,
 draft persistence across views and hides, and Cancel/Esc focus. They also exercise
 the Settings checkboxes' reasons and their precedence, the editor's lock while a
 setting is being saved, and the read before a form after a setting change
-(`tests/frontend/settings-editor-page.test.mjs`), and the Open Log Folder link of the
-full-window message and of the banners, and its failure
-(`tests/frontend/message-link-page.test.mjs`). These Node tests
+(`tests/frontend/settings-editor-page.test.mjs`, which also covers the "Marshal" group's Open Log Folder
+failure and the return of focus), the Open Log Folder link of the full-window message and of the banners,
+what it asks of the app, and the dialog its failure opens, with focus going back to the link
+(`tests/frontend/message-link-page.test.mjs`), and the dialog's role, name, description, keys, inert
+page and what it does while another dialog is open (`tests/frontend/log-folder-dialog.test.mjs`).
+These Node tests
 use a document stand-in: they establish neither rendered layout nor native web
 view or screen-reader behaviour.
 
@@ -328,8 +331,9 @@ in-window dialog, which Stop All opens in the page's layer, in light, dark and f
 colours on both profiles. Each message that names the log folder, on both profiles and in
 the same themes and widths, is also rendered with the dialog that a failed Open Log Folder
 opens over it (the Windows host's failure is that the folder did not open, the Mac's that it
-is missing), and again after OK, with focus back on the link; so is the Settings tab's "Marshal"
-group at 480 px. The check reads Chromium's tree for the one alert dialog, its name and
+is missing), and again after OK, with focus back on the link. The Settings tab's "Marshal" group is
+pressed in the `settings-held` states, with the editor's draft open, on both profiles at both widths,
+and its dialog is rendered and measured over the page there too (`-marshal-dialog`). The check reads Chromium's tree for the one alert dialog, its name and
 description, its one OK button holding focus, and an inert page behind it, presses Tab and
 Shift+Tab, and requires nothing in the live region or the notice line; a dialog without its
 role, its description or its inert page, or with a second button, has to fail it.
@@ -377,7 +381,9 @@ target-height (the Open Log Folder link's padding among them), target-width, tex
 and the Open Log Folder link, on the full window and on a banner), checkbox-size, checkbox-clearance, kept-row (the labels, the Open run
 link and the Open Log Folder link alone in a banner), diagnostics-mark-size, text-size, scale-radius (a radius off the scale, and a pill, tab, tab list or
 chip that is not full), scale-spacing, dialog-button-height (a lowered minimum in the
-confirmation window and in the Open Log Folder dialog, a fixed height in the layer), dialog-fit (the Open Log Folder dialog too), header-and-footer-height (on
+confirmation window and in the Open Log Folder dialog, a fixed height in the Stop dialog in the layer),
+dialog-fit (in the confirmation window and in the Open Log Folder dialog), Open Log Folder dialog (its role, its description,
+an inert page and a second button), header-and-footer-height (on
 each host), missing-footer-part (the editor's part, one of its two lines, the budget line or
 an image line removed before the bound is measured, on each host), footer-button-place (the
 buttons forced beside the text at 480 px, and under it at 880 px), budget-line-break (a plain

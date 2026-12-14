@@ -131,6 +131,7 @@ When it closes, focus returns to the link or button that was pressed, which the 
 element that was activated; if a redraw removed that element, focus goes where the page already sends
 it, to the window's heading. If another dialog is open when the failure arrives, that dialog stays and
 the failure is said in the live region and drawn in the header's notice line, as any other command's.
+A second failure that arrives while this dialog shows is dropped, since it would only repeat it.
 The heading and the button's label are the same on both hosts and are literal in `main.js`, as the
 editor's page-only sentences are literal in `editor.js`; the body is the string the command returns.
 `tests/frontend/log-folder-dialog.test.mjs` pins the dialog's role, name, description, keys and focus,

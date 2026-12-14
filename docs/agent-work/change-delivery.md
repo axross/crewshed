@@ -136,7 +136,9 @@ of the disclosed risks for one action below. Include any missing route and
 publication permissions, usage costs and required watch renewal in the
 extension option.
 The [standing grant](./delivery-grant.md#authorizing-delivery-operations)
-covers only the first four mapped requests.
+covers only the first four mapped post-push review requests.
+
+For risk acceptance, offer only the action for the current review stage.
 
 - **[Plan review](../../.claude/skills/loop-engineering/references/plan-review.md).**
   Accept an intermediate deliverable for its named next use or approve

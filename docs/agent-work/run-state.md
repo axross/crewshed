@@ -58,13 +58,10 @@ Pre-push finding durability follows its
 restrictions. This project adds no schema, adapter, or mandatory local state
 file. Public storage does not promise reviewer invisibility.
 
-Under [Counting Review Rounds](../../.claude/skills/loop-engineering/references/review-workflow.md#counting-review-rounds),
-record each new assessment immediately before sending the request. Failed
-and replacement requests each consume one round. Keep separate counts and
-authorized limits for each plan deliverable, pre-push review and post-push
-review. Record pending requests and results against the reviewed and current
-material. Preserve decision evidence and scoped grants, including extensions
-and risk acceptance, subject to the pre-push storage restrictions above.
+Use [Counting Review Rounds](../../.claude/skills/loop-engineering/references/review-workflow.md#counting-review-rounds)
+at the checkpoint immediately before each request. Keep consumed rounds and authorized limits
+with each stage and plan deliverable. Link requests and results to their
+revisions and any extension or risk acceptance to the maintainer's decision.
 
 At ready, the checkpoint MUST reflect the pull request's actual ready state and
 link the post-push review and required-check evidence that allowed the
@@ -110,12 +107,11 @@ A resuming executor MUST use this procedure before acting on saved state:
    Loop Engineering's [Resuming and Handoff](../../.claude/skills/loop-engineering/references/resuming-and-handoff.md)
    to the retrieved issue or pull request history. That capability owns
    reconciliation and selection of the pending phase or effect.
-5. Reconcile consumed rounds and each authorized increase against actual
-   requests. Keep unused rounds within their stage. For example, using one
-   of two additional rounds leaves one. Collect pending results before any
-   fresh request without counting them again. Never reset counts on revision
-   or handoff. If counts or outcomes are unknown, hold dependent work until
-   recovery. Recheck [acceptance against the current target](./change-delivery.md#when-review-reaches-its-limit).
+5. Recover the [round count](../../.claude/skills/loop-engineering/references/review-workflow.md#counting-review-rounds)
+   and [check acceptance against the current target](./change-delivery.md#when-review-reaches-its-limit).
+   For example, a failed first request in a two-round extension leaves one.
+   Collect pending results first without recounting them. Unknown counts
+   or outcomes block dependent work.
 6. Append the recovery checkpoint to the applicable issue or pull request
    surface above.
 

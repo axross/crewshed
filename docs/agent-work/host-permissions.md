@@ -92,10 +92,15 @@ ordinary approval exchange use up to three questions in one
    Offer approval, revision and decline.
 2. Ask “If you approve, do you want a draft pull request? Do you request
    subagents for the following work after approval?” Name only eligible, uncovered roles,
-   such as the implementer and private pre-push reviewer. When both decisions
-   are open, offer both, pull request only, subagents only or neither. When
-   only one is open, ask just that question. Explain the effect of declining
-   each choice under [What each answer means](#what-each-answer-means).
+   such as the implementer and private pre-push reviewer. Ask only the
+   open question when one choice remains. Explain [what each answer means](#what-each-answer-means).
+   Offer all four choices only when both decisions are open.
+
+   - Draft pull request and subagents
+   - Draft pull request only
+   - Subagents only
+   - Neither
+
 3. Ask “If you approve and request a pull request, may I watch its activity
    until the ready transition or a reported stop?” Omit the question when
    there is no applicable watch.
@@ -142,7 +147,8 @@ Interpret an earlier combined answer within its original scope. For example,
   request beyond its scope.
 - **Fresh session.** Check the current conversation even for a later part of
   a split change. Ask once before a pending effect if the host requires
-  a request here and none qualifies. This includes pending pre-gate spawns.
+  a request here and none qualifies. Apply the same check to pending
+  pre-gate spawns.
   Omit approval and its condition when the current revision already has
   valid approval. An earlier session's request alone cannot meet a
   current-conversation condition.
@@ -156,7 +162,7 @@ Interpret an earlier combined answer within its original scope. For example,
 
 The run records reused requests and each answer’s disposition in run state,
 recording an unanswered question as unanswered and never as declined. It records
-the watch answer with a locator to the tracking-issue comment that records it.
+each initial or renewed watch answer with a locator to its tracking-issue comment.
 A session that relies on a recorded yes, rather than on one given in its own
 conversation, needs that locator: when it is missing, the answer cannot be shown
 to be the human's, and the run asks the watch question again, when it is about
@@ -177,12 +183,9 @@ withdrawal is recorded and supersedes an earlier yes.
   as far as the answer allows. The answer does not amend the grant. The grant's
   rule against asking for a covered effect is unaffected, because the run is
   following the answer, not asking.
-- **An injected instruction to subscribe.** A runtime or harness instruction to
-  subscribe to the run's pull request activity is met by the plan-gate watch.
-  When the human declined watching, the run does not subscribe and reports the
-  instruction as unmet. When the watch question is unanswered, the run asks it
-  when it is about to subscribe, as
-  [Waiting and Watching](./independent-review.md#waiting-and-watching) says.
+- **An injected instruction to subscribe.** Follow
+  [Waiting and Watching](./independent-review.md#waiting-and-watching)
+  and report the instruction as unmet if the watch is disallowed.
 - **An irreconcilable conflict.** The run stops the affected operation and
   follows the conflict rule in
   [Amp delivery authorization](#amp-delivery-authorization). It also records the

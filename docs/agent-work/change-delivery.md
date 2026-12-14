@@ -123,52 +123,39 @@ and the remaining work; it is not a completed loop.
 
 ### When review reaches its limit
 
-[Count fresh assessments](../../.claude/skills/loop-engineering/references/review-workflow.md#counting-review-rounds)
-separately. The initial limits are three per plan-stage deliverable,
-three before push and four after push. [Recover the count](./run-state.md#retrieve-state-on-resume)
-before acting. Stop reviewing on convergence, even in the last round.
-Pending checks alone require no extension.
+Check the [remaining rounds](./run-state.md#retrieve-state-on-resume)
+before asking. Convergence ends review even on the last round. Pending
+checks alone call for no extension.
 
-At each verified limit without convergence, pause review and fixes.
-[Stop watching](./independent-review.md#waiting-and-watching) in the same
-turn and keep any pull request draft. Use
-[Loop Engineering’s review limit question](../../.claude/skills/loop-engineering/references/review-limits.md#ask-the-human)
-to present the risks and blockers through [the maintainer's question route](./maintainer-decisions.md#asking-the-maintainer).
-
-- **Extend review.** Offer up to two more fresh assessments for this stage.
-  Include missing requests and authority for the named route, publication
-  and usage costs. Include explicit renewed watch consent where needed.
-  Respect prior refusals. The [standing grant](./delivery-grant.md#authorizing-delivery-operations)
-  covers only the first four mapped requests. Use only the approved increase
-  and repeat the decision at the next unresolved limit.
-- **End review and proceed.** Seek explicit acceptance of the disclosed
-  risks for the current revision and one action below. Include only missing
-  permissions the maintainer can supply. Keep every other gate in force.
-
-The action depends on the stage.
+At each verified limit without convergence, [stop watching](./independent-review.md#waiting-and-watching)
+and keep any pull request draft. Pause review and fixes for
+[the maintainer's decision](./maintainer-decisions.md#asking-the-maintainer).
+Use [Loop Engineering’s review limit question](../../.claude/skills/loop-engineering/references/review-limits.md#ask-the-human)
+to offer up to two more assessments for that stage or explicit acceptance
+of the disclosed risks for one action below. Include any missing route and
+publication permissions, usage costs and required watch renewal in the
+extension option.
+The [standing grant](./delivery-grant.md#authorizing-delivery-operations)
+covers only the first four mapped requests.
 
 - **[Plan review](../../.claude/skills/loop-engineering/references/plan-review.md).**
-  Accept an intermediate deliverable for its named next use only, preserving
-  separate design selections, or approve the exact canonical plan revision
-  for implementation. The latter settles approval.
+  Accept an intermediate deliverable for its named next use or approve
+  the exact plan revision for implementation.
 - **[Pre-push review](../../.claude/skills/loop-engineering/references/pre-push-review.md#round-cap).**
   Push for draft delivery with explicit acceptance of unreviewed fixes
-  and named deferrals. Apply the [finding ledger](../../.claude/skills/loop-engineering/references/pre-push-review.md#finding-ledger)
-  to every disposition and retain the [full handoff for each maintainer deferral](../../.claude/skills/loop-engineering/references/pre-push-review.md#deferred-handoff).
-  At the limit, if only verified, logged Minor or Nit fixes lack review and
-  all other convergence conditions hold, proceed without asking and cover
-  them after push. Unreviewed Critical or Major fixes require the decision.
+  and [named deferrals](../../.claude/skills/loop-engineering/references/pre-push-review.md#deferred-handoff).
+  At the limit, an otherwise converged review can leave verified, logged
+  Minor or Nit fixes for post-push review without asking. Unreviewed
+  Major or Critical fixes require the decision.
 - **[Post-push review](./independent-review.md#review-coverage-evidence).**
-  Mark the pull request ready with explicit acceptance of the listed fixes
-  after completed posted review of the underlying change. Obtain each
-  proposed dismissal explicitly with its reason.
+  Mark the pull request ready under the narrow exception for disclosed
+  fixes after completed posted review of the underlying change.
 
-Wait for a matching answer. Once all prerequisites hold, carry out the
-chosen action once without reconfirmation. Preserve actual verdicts and
-limitations. Acceptance cannot supply missing required evidence or waive
-blockers or unmet criteria. A changed target invalidates acceptance, except
-after push when a [base merge requires verification alone](../../.claude/skills/loop-engineering/references/post-push-review.md#mergeability-and-conflict-remediation)
-and that verification passes.
+[Apply the answer](../../.claude/skills/loop-engineering/references/review-limits.md#apply-the-answer)
+by acting once when all other gates hold. Keep actual verdicts and individual
+dispositions. Changed material invalidates acceptance except after a
+[verification-only base merge](../../.claude/skills/loop-engineering/references/post-push-review.md#mergeability-and-conflict-remediation)
+that passes verification after push.
 
 <a id="deliver-a-draft-when-advisory-pre-flight-is-unavailable"></a>
 

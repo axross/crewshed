@@ -2435,6 +2435,13 @@ try {
       "region-worst-case",
       880,
     ],
+    // the region's heading row is a row too
+    [
+      ".region-head { padding-block: 0 !important; }",
+      /row height 18, 32 required: region-head/,
+      "first-launch",
+      880,
+    ],
     // a diagnostics mark has to fit the 16 px column the text is aligned to
     [
       ".diagnostic .m svg { width: 20px !important; height: 20px !important; }",
@@ -2677,7 +2684,7 @@ try {
     await context.close();
   }
   console.log(
-    `Chromium ${browser.version()}: ${results.length} rendered states passed; overflow, contrast, label, removed-pool heading, control height, minimum height, row height, token row height, target height and width, text pair, target hit area on labels and the Open run and Open Log Folder links, checkbox size and clearance, labels and Open run link keeping their rows, diagnostics mark size, text size, scale radius, scale spacing, dialog button height, dialog fit, header and footer height, missing footer part, footer button place, budget line break, context line break, label break, label tone, messages region band, divider, count, hidden tone word, hidden word in the accessibility tree, mark size, action placement, line size and tone, heading weight and message row, over-wide label and path break mutation controls failed as required.`,
+    `Chromium ${browser.version()}: ${results.length} rendered states passed; overflow, contrast, label, removed-pool heading, control height, minimum height, row height, token row height, target height and width, text pair, target hit area on labels and the Open run and Open Log Folder links, checkbox size and clearance, labels and Open run link keeping their rows, diagnostics mark size, text size, scale radius, scale spacing, dialog button height, dialog fit, header and footer height, missing footer part, footer button place, budget line break, context line break, label break, label tone, messages region band, divider, count, hidden tone word, hidden word in the accessibility tree, mark size, action placement, line size and tone, heading weight, message row and heading row, over-wide label and path break mutation controls failed as required.`,
   );
 } finally {
   await writeFile(

@@ -279,9 +279,9 @@ forced colours it asserts instead that the card has a border and that each mark 
 in a colour other than the card's background. Mutation controls, which run only in the light theme
 outside forced colours, fail the band's tint for an error and for a warning, the divider, the count,
 the hidden word in the document and in the accessibility tree, the mark's size, the size and the tone
-of the lines and the heading's weight, and one more covers the 32 px row rule, which includes the
-region's heading row and each message, on a message that holds only its heading, and one more
-covers an action or link above its lines. The forced-colours
+of the lines and the heading's weight, two more cover the 32 px row rule, one on the region's
+heading row and one on a message that holds only its heading, and one more covers an action or link
+above its lines. The forced-colours
 assertions have no mutation control.
 The messages region at its worst renders on both profiles in the same themes and widths: a state
 message and 12 items on Windows, 14 on the Mac, with the settled headings, lines, actions and links
@@ -380,7 +380,7 @@ do not fit it together, the second breaks at a hyphen instead of moving to the n
 label-tone (the lead in the tone of the labels), the messages region's band (the tint of an error and of a
 warning state message), divider, count, hidden-tone-word (in the document and in the accessibility
 tree), mark-size, action-placement (an action or link above its lines), line-size and line-tone, heading-weight and
-message-row (a message that holds only its heading under 32 px), over-wide-label (a label wider than the line
+message-row (a message that holds only its heading under 32 px), heading-row (the region's heading row under 32 px), over-wide-label (a label wider than the line
 that may not break inside it, so it runs past the card) and path-break (the "Marshal" group's licence notices path
 flattened to plain text, which breaks at a hyphen at 480 px) mutations must fail those checks. The job retains screenshots and
 measurements for 14 days. This is browser evidence, not a native Windows or Mac

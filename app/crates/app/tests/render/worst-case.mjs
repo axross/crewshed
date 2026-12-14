@@ -4,11 +4,7 @@
 // lines, actions and links of these messages; a change that adds a kind may replace its entry
 // with the view's own output. Imported by the render check, never run on its own.
 
-const TONE_WORDS = {
-  error: "Error: ",
-  warning: "Warning: ",
-  neutral: "Note: ",
-};
+import { TONE_WORDS } from "./checks.mjs";
 
 // the destinations of the jump links, which are not the view's yet: the view has only the log
 // folder, so these are short names of their targets. The "try_again" action of the one message

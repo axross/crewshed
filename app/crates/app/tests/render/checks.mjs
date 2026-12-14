@@ -782,8 +782,11 @@ export async function messageLink(page, linkKey, text) {
   }
 }
 
-/** the hidden word that starts each message's heading, by the message's tone. */
-const TONE_WORDS = {
+/**
+ * the hidden word that starts each message's heading, by the message's tone; the worst-case
+ * stand-in draws its messages with these words too.
+ */
+export const TONE_WORDS = {
   error: "Error: ",
   warning: "Warning: ",
   neutral: "Note: ",

@@ -2,6 +2,7 @@
 // app's commands. It never navigates away, opens a window or keeps a token.
 
 import {
+  alertOpen,
   askConfirmation,
   cancelDialog,
   dialogOpen,
@@ -385,12 +386,16 @@ const LOG_FOLDER_FAILED = {
  * opens what a link or button names; `pressed` is the element that was pressed. A failure
  * to open the log folder opens a dialog that says the app's sentence, and nothing is said
  * in the live region or the notice line: the dialog is read by itself. Focus returns to
- * `pressed` once it closes. While another dialog is open that one stays, and the failure
- * is said as any other.
+ * `pressed` once it closes. A failure that arrives while that dialog shows is dropped, as
+ * it would only repeat it; while another dialog is open that one stays, and the failure is
+ * said as any other.
  */
 function openLink(opens, pressed) {
   const opener = pressed?.dataset.key ?? null;
   run(COMMAND_OF_LINK[opens], {}, (error) => {
+    if (alertOpen()) {
+      return;
+    }
     const told = showAlert(
       { ...LOG_FOLDER_FAILED, body: String(error) },
       { returnFocus: () => restoreFocus(opener) },

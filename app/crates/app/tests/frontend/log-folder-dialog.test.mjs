@@ -188,6 +188,23 @@ test("the folder's other failure sentence is the body as it comes", async () => 
   refusal = SENTENCE;
 });
 
+test("a second failure that arrives while the alert shows is dropped, and leaves no notice after OK", async () => {
+  const link = byKey(LINK);
+  link.focus();
+  link.dispatchEvent({ type: "click" });
+  link.dispatchEvent({ type: "click" });
+  await settle();
+  assert.equal(layer.children.length, 1, "a second dialog opened");
+  assert.doesNotMatch(text(live), /log folder/);
+  const notices = () =>
+    elements(app).filter((element) => element.classList.contains("notice"));
+  assert.equal(notices().length, 0);
+  buttons()[0].dispatchEvent({ type: "click" });
+  assert.equal(layer.children.length, 0);
+  assert.equal(notices().length, 0, "the second failure left a notice");
+  assert.doesNotMatch(text(live), /log folder/);
+});
+
 test("another dialog that is open stays, and the failure is drawn in the notice line and said", async () => {
   handlers.get("marshal:confirm")({
     payload: { action: "stop_all", question: STOP },

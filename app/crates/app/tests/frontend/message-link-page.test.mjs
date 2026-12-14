@@ -344,7 +344,7 @@ test("a failure on a banner's link opens the dialog, and OK returns focus to the
     refuse = false;
     assert.deepEqual(notices().map(text), []);
     assert.doesNotMatch(text(live), /log folder/);
-    assert.match(text(layer), new RegExp(REFUSED.replace(/[\\()%.]/g, "\\$&")));
+    assert.ok(text(layer).includes(REFUSED), "the dialog lacks the sentence");
     // a redraw while the dialog shows draws the link again
     await showRegion(WITH_BOTH);
     okButton().dispatchEvent({ type: "click" });

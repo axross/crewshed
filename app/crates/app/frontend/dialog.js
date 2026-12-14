@@ -13,6 +13,11 @@ export function dialogOpen() {
   return open !== null;
 }
 
+/** whether the dialog that is open is an alert, so a second one would only repeat it. */
+export function alertOpen() {
+  return open?.alert === true;
+}
+
 /** closes the dialog as a no, as Esc does. */
 export function cancelDialog() {
   open?.close(false);
@@ -21,10 +26,18 @@ export function cancelDialog() {
 /**
  * puts one dialog in the layer unless another is open, and says whether it did. Tab and
  * Shift+Tab move between the buttons `makeButtons` returns, which are given `close`; the
- * first one holds focus. `returnFocus` runs once the dialog has closed, then `closed`
- * with the answer.
+ * first one holds focus. `alert` marks the dialog that tells a failure. `returnFocus` runs once the dialog has closed, then `closed`, if
+ * given, with the answer.
  */
-function present({ title, body, makeButtons, returnFocus, closed }) {
+function present({
+  title,
+  body,
+  bodyClass,
+  alert = false,
+  makeButtons,
+  returnFocus,
+  closed,
+}) {
   if (open) {
     return false;
   }
@@ -38,7 +51,7 @@ function present({ title, body, makeButtons, returnFocus, closed }) {
     scrim.remove();
     app.inert = false;
     returnFocus();
-    closed(accepted);
+    closed?.(accepted);
   };
 
   const buttons = makeButtons(close);
@@ -68,14 +81,14 @@ function present({ title, body, makeButtons, returnFocus, closed }) {
         "div",
         { class: "dialog-text" },
         h("h2", { id: titleId, class: "heading", text: title }),
-        h("p", { id: bodyId, class: "wrap", text: body }),
+        h("p", { id: bodyId, class: bodyClass, text: body }),
       ),
       h("div", { class: "dialog-actions" }, buttons),
     ),
   );
   document.getElementById("layer").append(scrim);
   app.inert = true;
-  open = { close };
+  open = { close, alert };
   buttons[0].focus();
   return true;
 }
@@ -127,8 +140,9 @@ export function showAlert(message, { returnFocus }) {
   return present({
     title: message.title,
     body: message.body,
+    bodyClass: "wrap",
+    alert: true,
     returnFocus,
-    closed: () => {},
     makeButtons: (close) => [
       h("button", {
         type: "button",

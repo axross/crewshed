@@ -98,7 +98,7 @@ function offered(action, ctx) {
   if (action.action !== "reload_configuration") {
     return { control: action, name: undefined };
   }
-  const reason = ctx.editor?.lockReason ?? ctx.editor?.reason ?? null;
+  const reason = ctx.editor?.reloadReason ?? null;
   return {
     control: reason
       ? { ...action, look: "neutral", available: false, reason }

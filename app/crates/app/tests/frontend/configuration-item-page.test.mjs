@@ -290,3 +290,39 @@ test("while the agent gives the editor a reason, the item's button is unavailabl
   assert.equal(byKey(ITEM_KEY).getAttribute("aria-disabled"), null);
   assert.equal(byKey(ITEM_KEY).getAttribute("class"), "button tonal");
 });
+
+test("pressing it from another tab selects the Pools tab, where the reload's notice and review show", async () => {
+  await reset();
+  await press("tab:tokens");
+  assert.equal(byKey("tab:tokens").getAttribute("aria-selected"), "true");
+  await press(ITEM_KEY);
+  assert.equal(byKey("tab:pools").getAttribute("aria-selected"), "true");
+  assert.equal(byKey("tab:tokens").getAttribute("aria-selected"), "false");
+  assert.ok(byKey("confirm-config"), "the check opened a review");
+});
+
+test("while the question about unapplied changes is open, neither Reload button starts another reload; the question's own does", async () => {
+  for (const key of [ITEM_KEY, "reload-config"]) {
+    await reset();
+    await draft();
+    calls.length = 0;
+    await press(key);
+    assert.ok(byKey("reload-now"), "the question is asked");
+    for (const again of [ITEM_KEY, "reload-config"]) {
+      assert.equal(byKey(again).getAttribute("aria-disabled"), "true");
+      assert.equal(
+        reasonOf(again),
+        "Answer the question about your changes first.",
+      );
+      await press(again);
+    }
+    assert.ok(byKey("reload-now"), "the question is still open");
+    assert.deepEqual(reloads(), [], "no reload ran, and the draft is kept");
+    await press("reload-now");
+    assert.equal(reloads().length, 1);
+    assert.ok(byKey("confirm-config"));
+    // its focus returns to the button that asked
+    await press("cancel-config");
+    assert.equal(document.activeElement, byKey(key));
+  }
+});

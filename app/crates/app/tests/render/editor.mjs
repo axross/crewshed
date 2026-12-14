@@ -217,10 +217,13 @@ async function reloadButtons(page, { item }, label) {
     );
   // an item's action is never solid
   if (item)
-    assert.equal(
-      await key(page, "banner:reload_configuration").getAttribute("class"),
-      "button tonal",
-      `${label}: the item's button look`,
+    assert.deepEqual(
+      await key(page, "banner:reload_configuration").evaluate((element) => [
+        element.classList.contains("tonal"),
+        element.classList.contains("solid"),
+      ]),
+      [true, false],
+      `${label}: the item's button look is not tonal`,
     );
   assert.equal(
     await messagesRegions(page)
@@ -241,7 +244,7 @@ async function reloadNamesAreChecked(page, { item }, label) {
     }, spoilName);
     await assert.rejects(
       reloadButtons(page, { item }, label),
-      /Reload config\.toml button/,
+      /names of the Reload config\.toml buttons/,
     );
     await button.evaluate((element, value) => {
       element.setAttribute("aria-label", value);
@@ -249,6 +252,20 @@ async function reloadNamesAreChecked(page, { item }, label) {
   };
   await spoilt("reload-config", "Reload config.toml");
   if (item) await spoilt("banner:reload_configuration", reloadFromFooter);
+  // an item's button that is solid, or not tonal, must fail too
+  if (item) {
+    const button = key(page, "banner:reload_configuration");
+    await button.evaluate((element) =>
+      element.classList.replace("tonal", "solid"),
+    );
+    await assert.rejects(
+      reloadButtons(page, { item }, label),
+      /the item's button look is not tonal/,
+    );
+    await button.evaluate((element) =>
+      element.classList.replace("solid", "tonal"),
+    );
+  }
   // restored, it passes again
   await reloadButtons(page, { item }, label);
 }
@@ -287,12 +304,12 @@ const logFolderStates = {
     counts: 1,
   },
 };
-// the states that are drawn for their header's context line, each the recorded fixture of
-// a state whose context line differs from the calm one, with the options and the line it
-// says on each host
 // the context line of the recorded running state, on each host
 const runningLine =
   "Running since today 03:15 \u00b7 3\u00a0pools, 1\u00a0skipped";
+// the states that are drawn for their header's context line, each the recorded fixture of
+// a state whose context line differs from the calm one, with the options and the line it
+// says on each host
 const contextLineStates = {
   "waiting-for-docker": {
     fixture: "waiting_for_docker",

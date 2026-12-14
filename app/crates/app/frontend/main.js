@@ -348,6 +348,8 @@ function press(control, button) {
       run("build");
       break;
     case "reload_configuration":
+      // the question and the review show on the Pools tab, as the footer's button leaves them
+      selectTab("pools");
       editor.check(true, key);
       break;
     case "stop_all":

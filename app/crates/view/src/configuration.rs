@@ -22,6 +22,12 @@ fn file_state(configuration: &ConfigurationInfo) -> String {
     }
 }
 
+/// a warning item of `kind` with one `line`, announced as its heading and that line.
+fn warning(kind: BannerKind, heading: &str, line: String) -> Banner {
+    let announcement = spoken(heading, &line);
+    banner(kind, Tone::Warning, heading, vec![line], announcement)
+}
+
 /// the item that says which configuration runs while the file cannot be used, and how to
 /// make Marshal read the file once it is fixed; only the step Reload config.toml carries its
 /// button. The heading holds the day the configuration was read, which moves from "today" to
@@ -39,14 +45,9 @@ fn file_item(
         file_state(configuration),
         step.choose()
     );
-    let mut item = banner(
-        BannerKind::ConfigurationLastValid,
-        Tone::Warning,
-        heading,
-        vec![line.clone()],
-        spoken(heading, &line),
-    );
-    item.same_as = Some(format!("{source}:{line}"));
+    let announce_key = format!("{source}:{line}");
+    let mut item = warning(BannerKind::ConfigurationLastValid, heading, line);
+    item.announce_key = Some(announce_key);
     if step == NextStep::Reload {
         item.action = Some(control(
             context,
@@ -74,24 +75,16 @@ fn json_item(configuration: &ConfigurationInfo) -> Banner {
         "{why}. Marshal runs the configuration of config.json until it next starts, and tries \
          again then."
     );
-    banner(
-        BannerKind::ConfigurationJson,
-        Tone::Warning,
-        heading,
-        vec![line.clone()],
-        spoken(heading, &line),
-    )
+    warning(BannerKind::ConfigurationJson, heading, line)
 }
 
 /// the item that says the migration of `config.json` runs when Marshal next starts.
 fn pending_item() -> Banner {
     let line = format!("{}.", capitalised(NextStep::QuitAndLaunch.choose()));
-    banner(
+    warning(
         BannerKind::ConfigurationPending,
-        Tone::Warning,
         MIGRATES_ON_NEXT_START,
-        vec![line.clone()],
-        spoken(MIGRATES_ON_NEXT_START, &line),
+        line,
     )
 }
 

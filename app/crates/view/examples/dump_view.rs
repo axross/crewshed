@@ -35,7 +35,7 @@
 //!   a migration of `config.json` waiting, or `config.json` run after a migration that could
 //!   not write the file.
 //! - `--agent-offers-editor`: the agent serves the configuration methods, so the
-//!   footer, the Settings tab and the banners name Reload config.toml as the step
+//!   configuration's items, the Settings tab and the banners name Reload config.toml as the step
 //!   while the runners run, as the window does; without it they name Stop All and
 //!   Start All.
 

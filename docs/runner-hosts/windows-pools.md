@@ -65,12 +65,12 @@ Marshal checks the file when it starts, at every **Start all runners** and at ev
 **Reload config.toml** or Apply of the window's configuration editor, and calls
 neither Docker nor GitHub to do it. A file that breaks a rule is not used: the window
 names every problem, by its key and line, in its stopped banner when Marshal has no
-configuration in use, and in a footer warning beside the last valid configuration
-when it has one, which it keeps running on, as
+configuration in use, and in a warning item of the Messages region about the last valid
+configuration when it has one, which it keeps running on, as
 [The Configuration File](../marshal/configuration.md#the-configuration-file) describes. Marshal does not
 watch the file, so after an edit by hand take
 [the one step the window names](../marshal/configuration.md#the-configuration-file)
-in its footer warning, its Settings tab and its stopped banner, and read the window.
+in that item, its Settings tab and its stopped banner, and read the window.
 **Reload config.toml** in the window's footer lists each pool's effect and warns
 before a change stops a running job. A Reload or an applied edit in the window also puts
 the file's `[lifecycle]` settings in effect at once, the Run key and the keep-awake,

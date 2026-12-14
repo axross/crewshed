@@ -1,6 +1,9 @@
 // the window's unapplied configuration, kept in memory across hides. Checks and
 // writes go only through the agent; a check's preview never replaces its source revision.
 
+/** the key of the footer's Reload config.toml button, where focus returns after a reload. */
+export const RELOAD_BUTTON = "reload-config";
+
 const SAVING_SETTING = "Unavailable while a setting is being saved.";
 
 const STATE_CHANGED =
@@ -144,7 +147,7 @@ export class ConfigEditor {
     this.nextId = 0;
     this.opener = null;
     this.reloadAsk = false;
-    this.reloadFrom = "reload-config";
+    this.reloadFrom = null;
     this.readAsk = false;
     this.problemsInResult = false;
     this.checked = null;
@@ -171,6 +174,14 @@ export class ConfigEditor {
     return (
       this.access?.reason ??
       (this.access ? null : "The agent does not offer configuration editing.")
+    );
+  }
+  /** why the Reload config.toml buttons cannot be pressed now, or null. */
+  get reloadReason() {
+    return (
+      this.lockReason ??
+      this.reason ??
+      (this.reloadAsk ? "Answer the question about your changes first." : null)
     );
   }
   get locked() {
@@ -557,10 +568,11 @@ export class ConfigEditor {
   /**
    * captures the exact source revision and operations for a later confirmed write. `from`
    * is the key of the Reload button that starts a reload, where focus returns if the
-   * question about unapplied changes or the review is cancelled; the question's own Reload
-   * button, which carries on, keeps the key of the button that asked.
+   * question about unapplied changes or the review is cancelled; the question's own Reload,
+   * which carries on, keeps the key of the button that asked. The page holds the other Reload
+   * buttons back while the question is open (`reloadReason`).
    */
-  async check(reload = false, from = "reload-config") {
+  async check(reload = false, from = RELOAD_BUTTON) {
     const opener = this.reloadAsk ? this.reloadFrom : from;
     if (
       this.reason ||

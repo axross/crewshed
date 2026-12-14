@@ -95,11 +95,17 @@ const TONE_WORDS = {
 
 /**
  * one of the region's messages, with the action and the Open Log Folder link it offers; the
- * action runs `actionName`, the Build Image command unless a test says another.
+ * action runs `actionName`, the Build Image command unless a test says another, in `look`.
  */
 export function banner(
   kind,
-  { action = null, actionName = "build_image", link, tone = "error" },
+  {
+    action = null,
+    actionName = "build_image",
+    look = "solid",
+    link,
+    tone = "error",
+  },
 ) {
   return {
     kind,
@@ -111,7 +117,7 @@ export function banner(
       ? {
           action: actionName,
           label: action,
-          look: "solid",
+          look,
           available: true,
           reason: null,
           confirmation: null,

@@ -1,6 +1,7 @@
 // the in-card editor and its in-list review. Values and problems are text; the
 // agent's effects, never a second set of apply rules, supply the confirmation.
 
+import { RELOAD_BUTTON } from "./config-editor.js";
 import { controlButton, describe, nextId } from "./controls.js";
 import { h } from "./dom.js";
 import { attachTip } from "./tooltip.js";
@@ -663,10 +664,10 @@ export function editorFooter(model, configuration) {
         "div",
         { class: "config-buttons" },
         button(
-          "reload-config",
+          RELOAD_BUTTON,
           "Reload config.toml",
           () => model.check(true),
-          model.lockReason ?? model.reason,
+          model.reloadReason,
           "neutral",
           RELOAD_FROM_FOOTER,
         ),

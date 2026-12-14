@@ -217,6 +217,7 @@ test("a configuration item's button is one of the region's list items, under its
   const reload = banner("configuration_last_valid", {
     action: "Reload config.toml",
     actionName: "reload_configuration",
+    look: "tonal",
     link: false,
     tone: "warning",
   });

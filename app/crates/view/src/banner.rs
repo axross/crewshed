@@ -83,11 +83,11 @@ pub struct Banner {
     pub link: Option<MessageLink>,
     /// what the window's live region says when the banner appears.
     pub announcement: String,
-    /// what makes it the same message while its heading changes with the time, as a time
-    /// that moves from "today" to "yesterday" does; none when the heading and the
-    /// announcement tell it apart. The page does not read it.
+    /// what makes it the same message for the live region while its heading changes with the
+    /// time, as a time that moves from "today" to "yesterday" does; none when the kind, the
+    /// heading and the announcement tell it apart. The page does not read it.
     #[serde(skip)]
-    pub same_as: Option<String>,
+    pub announce_key: Option<String>,
 }
 
 /// how long before the stop a build may have ended for the stop to be that build's.
@@ -109,7 +109,7 @@ pub(crate) fn banner(
         action: None,
         link: None,
         announcement,
-        same_as: None,
+        announce_key: None,
     }
 }
 

@@ -41,7 +41,7 @@ settings have no field there.
   edits in the file were kept and names [the next step](./configuration.md#the-configuration-file)
   to read them, before changing the setting again; `busy` says to change it again.
   Any other refusal gives the agent's words after "Not saved:", with
-  `config_invalid`'s problems as the footer lists them, and a next step:
+  `config_invalid`'s problems as the configuration's item lists them, and a next step:
   `config_unwritable` says to close any program holding the file, `config_invalid`
   and `config_unusable` say to fix the file, then take the next step, and
   `config_file_form` or a refusal this version does not know says the setting can be

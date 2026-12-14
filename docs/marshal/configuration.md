@@ -65,7 +65,8 @@ them. It adds no state; the wording lives in the `marshal-view` crate.
   button, which is tonal, as an item's action is never solid. It runs the editor's reload, with
   the editor's own question about unapplied changes, from any tab, and returns focus to itself
   when that question or the review is cancelled. It is unavailable for the reasons the footer's
-  Reload config.toml is, which the page takes from the editor, not the view. Both buttons read
+  Reload config.toml is, which the page takes from the editor, not the view, and so is each
+  Reload button while the question about unapplied changes is open. Both buttons read
   "Reload config.toml", and the item's accessible name is "Reload config.toml in the
   configuration warning" and the footer's is "Reload config.toml on the configuration line". The
   last valid item's heading holds the day the configuration was read, so the live region keys it

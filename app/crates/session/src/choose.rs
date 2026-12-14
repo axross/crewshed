@@ -68,7 +68,10 @@ pub fn choose(item: &MenuItem, main_window_shown: bool) -> Chosen {
         Action::BuildImage => Then::Act(Act::Build),
         Action::StopBuild => Then::Act(Act::StopBuild),
         Action::Quit => Then::Quit,
-        Action::SetToken(_) | Action::ReplaceToken(_) | Action::RemoveToken(_) => {
+        Action::SetToken(_)
+        | Action::ReplaceToken(_)
+        | Action::RemoveToken(_)
+        | Action::ReloadConfiguration => {
             return Chosen::Nothing;
         }
     };

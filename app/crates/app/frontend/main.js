@@ -347,6 +347,9 @@ function press(control, button) {
     case "build_image":
       run("build");
       break;
+    case "reload_configuration":
+      editor.check(true, key);
+      break;
     case "stop_all":
     case "stop_build":
       ask(control.confirmation, {

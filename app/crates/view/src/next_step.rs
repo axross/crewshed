@@ -1,5 +1,5 @@
 //! the one step the window names after `config.toml` is fixed, or after an edit made in
-//! the file is to be read: the footer's warnings, the Settings tab and its notes, the
+//! the file is to be read: the configuration's items, the Settings tab and its notes, the
 //! live-region announcement of a refused setting and the banners of a stop for the
 //! file all take it from here.
 

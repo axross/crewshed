@@ -41,20 +41,32 @@ last valid configuration in use when a Start All finds the file broken or gone, 
 Reload finds it broken (a Reload of a missing file is refused as `config_unusable`).
 The window takes all of it from the snapshot's `configuration`: `path`, `problems`,
 `status`, `in_use` and `migration`, as [The Snapshot](../marshal-cli/agent-protocol.md#the-snapshot) lists
-them. It adds no state, control or banner kind; the wording lives in the
-`marshal-view` crate.
+them. It adds no state; the wording lives in the `marshal-view` crate.
 
 - **The footer** names `config.toml` and, after a migration, says when this agent
-  migrated `config.json` and that `config.json` is no longer read.
-- **A footer warning** stands beside the image warnings while the agent holds a
-  configuration that is not the file's: the last valid one, naming the file's problems
-  (or that it is missing) and when the configuration in use was read; or `config.json`'s,
-  after a migration that could not write `config.toml`, with why. The warning for the
-  last valid configuration, and the one for `config.json`'s when `config.toml` has
-  appeared since, end with the next step below; the one for a migration that could not
-  write `config.toml` says instead that Marshal tries again when it next starts. A
-  migration still waiting to happen is a warning of its own: quit Marshal and launch it
-  again.
+  migrated `config.json` and that `config.json` is no longer read. It carries no warning
+  about the configuration.
+- **The configuration's items** stand in the Messages region, as warnings, while the agent
+  holds a configuration that is not the file's, in the order of the kinds that
+  [the region](./window.md#the-windows-page) lists; each is announced once when it appears, as
+  its heading and its first line. The last valid configuration, with the heading "Marshal runs
+  the configuration it read today 03:15", names the file's problems (or that it is missing) in
+  its line, "config.toml is not valid (…). Fix the file, then choose Reload config.toml.", and
+  ends with the next step below. When `config.toml` has appeared since a migration that could
+  not write it, the same kind of item has the heading "Marshal runs the configuration of
+  config.json it read today 03:15" and the same line. A migration that could not write
+  `config.toml` has the heading "Marshal runs the configuration of config.json" and the line
+  "config.toml was not written. Marshal runs the configuration of config.json until it next
+  starts, and tries again then.", where the first sentence is the agent's reason, as it gave
+  it, with a capital unless it starts with a file name. A migration still waiting to happen
+  has the heading "Marshal migrates config.json when it next starts" and the line "Quit Marshal
+  and launch it again.". Only the item whose next step is Reload config.toml, the last valid
+  configuration while the runners run or resume and the agent offers the editor, carries that
+  button. It runs the editor's reload, with the editor's own question about unapplied changes,
+  from any tab, and returns focus to itself when that question or the review is cancelled. It
+  is unavailable for the reasons the footer's Reload config.toml is. Both buttons read "Reload
+  config.toml", and the item's accessible name is "Reload config.toml from the configuration
+  warning" and the footer's is "Reload config.toml from the configuration line".
 - **The stopped banners** keep their roles. With no configuration the banner names
   `config.toml`, and says to launch Marshal again when `config.json` waits to be
   migrated. When `config.json` broke the rules at its migration, the invalid
@@ -63,7 +75,7 @@ them. It adds no state, control or banner kind; the wording lives in the
   file end with the next step below.
 - **The next step.** Every place that names the step after `config.toml` is fixed, or
   the step that makes Marshal read an edit made in the file, names the same one: the
-  footer's warnings, the [Settings tab's](./settings.md#the-settings-tab) introduction,
+  configuration's items, the [Settings tab's](./settings.md#the-settings-tab) introduction,
   unavailable reason and notes, the announcement and log line of a refused setting, and
   the banners of a stop for the file. While a migration of `config.json` is pending, or
   `config.json` was rejected at its migration, it is to quit Marshal and launch it
@@ -75,8 +87,8 @@ them. It adds no state, control or banner kind; the wording lives in the
   host changes, which wait for Start All.
 
 Build needs a configuration in use: it uses that configuration's image name and reads
-no file. `app/crates/view/tests/view/configuration.rs` covers each wording, and the
-recorded snapshots name `config.toml`.
+no file. `app/crates/view/tests/view/configuration.rs` covers each wording, the button of each
+next step, both hosts' words and the announcement, and the recorded snapshots name `config.toml`.
 
 **Rolling back.** A release without K1 reads `config.json` as it was when it was
 migrated; changes made in `config.toml` since then are not carried back. After rolling
@@ -209,7 +221,11 @@ failure and the return of focus), the Open Log Folder link of the full-window me
 what it asks of the app, and the dialog its failure opens, with focus going back to the link
 (`tests/frontend/message-link-page.test.mjs`), and the dialog's role, name, description, keys, inert
 page, what it does while another dialog is open and how a Stop question from the menu takes its place,
-and that the stop confirmation still runs and cancels as before (`tests/frontend/log-folder-dialog.test.mjs`).
+and that the stop confirmation still runs and cancels as before (`tests/frontend/log-folder-dialog.test.mjs`),
+and the configuration item's Reload config.toml button: it runs the editor's reload and no agent
+command, asks the editor's question first, returns focus to itself, is unavailable for the
+footer's reasons and is named apart from the footer's button
+(`tests/frontend/configuration-item-page.test.mjs`).
 These Node tests
 use a document stand-in: they establish neither rendered layout nor native web
 view or screen-reader behaviour.
@@ -287,11 +303,23 @@ of the lines and the heading's weight, two more cover the 32 px row rule, one on
 heading row and one on a message that holds only its heading, and one more covers an action or link
 above its lines. The forced-colours
 assertions have no mutation control.
+The configuration's items render on both profiles in the same themes and widths over
+`running.json` with `--agent-offers-editor` and `--configuration` (`last-valid`,
+`last-valid-pending` or `json`), which sets the configuration part the agent reports: the last
+valid configuration with the Reload config.toml button, the same with a migration waiting, whose two
+items carry no button, and `config.json` run after a migration that could not write the file. The
+region has no state message there, so it holds its heading row and the list of items, in the order
+the view gives them. The check finds each Reload config.toml button by role and accessible name in
+Chromium's tree: the footer's by "Reload config.toml from the configuration line", the item's, in the
+region, by "Reload config.toml from the configuration warning", and none by the plain label, while
+both read "Reload config.toml" on the page. Mutation controls, in the light theme outside forced
+colours at 480 px, name the footer's button by the plain label and the item's by the footer's name,
+and each has to fail.
 The messages region at its worst renders on both profiles in the same themes and widths: a state
 message and 12 items on Windows, 14 on the Mac, with the settled headings, lines, actions and links
 of these messages. It is a stand-in (`worst-case.mjs`) laid over the running state, because most of
 those item kinds are not in the view yet, and a change that adds a kind may replace its entry with
-the view's own output. The overflow, row height, contrast and size scale checks have to pass on it;
+the view's own output; its configuration item has the view's own words and action. The overflow, row height, contrast and size scale checks have to pass on it;
 no height is asserted, and the run prints the region's height per profile and width.
 The restarting state (`restarting.json`) and recorded stops built
 with `dump_view`'s `--stop-reason` and `--resume` render the same way, each for its context line: a

@@ -18,6 +18,9 @@ pub enum Action {
     StopBuild,
     TryAgain,
     Quit,
+    /// reads `config.toml` again in the editor, which asks first about changes it has not
+    /// applied; the page runs it, not the agent.
+    ReloadConfiguration,
     SetToken(String),
     ReplaceToken(String),
     RemoveToken(String),
@@ -123,8 +126,12 @@ pub fn availability(context: &Context<'_>, action: &Action) -> Availability {
             }
             _ => Availability::no("there is nothing to try again."),
         },
-        Action::SetToken(_) | Action::ReplaceToken(_) | Action::RemoveToken(_) => {
-            // the agent takes a token in any state it answers in
+        Action::SetToken(_)
+        | Action::ReplaceToken(_)
+        | Action::RemoveToken(_)
+        | Action::ReloadConfiguration => {
+            // the agent takes a token in any state it answers in, and the editor's own
+            // reasons for not reloading are the page's to give
             not_in_control(resident).map_or_else(Availability::yes, Availability::no)
         }
         Action::StartAll | Action::StopAll | Action::BuildImage | Action::StopBuild => {

@@ -89,21 +89,45 @@ function bannerBody(banner, ctx, { state }) {
   );
 }
 
+/**
+ * the accessible name of the configuration item's Reload config.toml button. The footer has a
+ * button with the same label (editor.js), so each name says where its button is.
+ */
+const RELOAD_FROM_ITEM = "Reload config.toml from the configuration warning";
+
+/**
+ * a message's button as the page offers it. The configuration item's Reload config.toml runs
+ * the editor's reload, so it is held back for the reasons the footer's button is held back
+ * for, and has its own name; every other button is the view's control as it came.
+ */
+function offered(action, ctx) {
+  if (action.action !== "reload_configuration") {
+    return { control: action, name: undefined };
+  }
+  const reason = ctx.editor?.lockReason ?? ctx.editor?.reason ?? null;
+  return {
+    control: reason ? { ...action, available: false, reason } : action,
+    name: RELOAD_FROM_ITEM,
+  };
+}
+
 export function messageActions(
   message,
   ctx,
   { className, actionKey, linkKey },
 ) {
-  const { action, link } = message;
+  const { link } = message;
+  const action = message.action ? offered(message.action, ctx) : null;
   return action || link
     ? h(
         "div",
         { class: className },
         action
-          ? controlButton(action, {
+          ? controlButton(action.control, {
               shape: "button",
-              key: actionKey(action.action),
-              onPress: (button) => ctx.press(action, button),
+              key: actionKey(action.control.action),
+              name: action.name,
+              onPress: (button) => ctx.press(action.control, button),
             })
           : null,
         link

@@ -12,13 +12,19 @@ use crate::support::{at, list, load, load_json, now, patched};
 const LOG: &str = r"%LOCALAPPDATA%\marshal\logs\";
 
 /// the fixture of a running window whose every runner backs off, with the problems of the
-/// host as a whole in it: a container left, no token, a list cut short.
+/// host as a whole in it: a container left, no token, a list cut short, and the last valid
+/// configuration kept while a migration of `config.json` waits.
 fn with_host_problems(change: impl FnOnce(&mut Value)) -> Snapshot {
     patched("every_runner_backing_off", |value| {
         value["leftovers"] = json!([
             { "kind": "container", "name": "site-1-20261104033907412" }
         ]);
         value["omitted"] = json!({ "runners": 2 });
+        value["configuration"]["status"] = "invalid".into();
+        value["configuration"]["problems"] = json!(["line 9: pool[0].runners: must be an integer"]);
+        value["configuration"]["in_use"] =
+            json!({ "source": "last_valid", "read_at": at(1, 5, 0) });
+        value["configuration"]["migration"] = json!({ "state": "pending" });
         set_no_token(value);
         change(value);
     })
@@ -78,12 +84,14 @@ fn the_region_holds_the_state_message_then_every_item_in_tone_and_kind_order() {
             (BannerKind::NoTokens, Tone::Warning),
             (BannerKind::Truncated, Tone::Warning),
             (BannerKind::GithubPaused, Tone::Warning),
+            (BannerKind::ConfigurationLastValid, Tone::Warning),
+            (BannerKind::ConfigurationPending, Tone::Warning),
             (BannerKind::AfterMoved, Tone::Neutral),
         ]
     );
     let kinds: Vec<_> = view.banners().iter().map(|banner| banner.kind).collect();
     assert_eq!(kinds[0], BannerKind::EveryRunnerBacksOff);
-    assert_eq!(kinds.len(), 6);
+    assert_eq!(kinds.len(), 8);
 }
 
 #[test]
@@ -93,12 +101,12 @@ fn the_count_follows_the_state_message_and_every_item_by_tone() {
     let view = build(&input(&snapshot, Some(&status)).after_moved(true));
     assert_eq!(
         list(&view).region.count.as_deref(),
-        Some("1 error · 4 warnings · 1 note")
+        Some("1 error · 6 warnings · 1 note")
     );
     let two_tones = build(&input(&snapshot, None));
     let region = &list(&two_tones).region;
-    assert_eq!(region.items.len(), 3);
-    assert_eq!(region.count.as_deref(), Some("1 error · 3 warnings"));
+    assert_eq!(region.items.len(), 5);
+    assert_eq!(region.count.as_deref(), Some("1 error · 5 warnings"));
 }
 
 #[test]
@@ -111,7 +119,7 @@ fn every_message_carries_the_word_of_its_tone_that_starts_its_heading() {
         .iter()
         .map(|banner| (banner.tone, banner.tone_word))
         .collect();
-    assert_eq!(words.len(), 6);
+    assert_eq!(words.len(), 8);
     for (tone, word) in words {
         assert_eq!(
             word,
@@ -154,6 +162,14 @@ fn each_item_keeps_its_heading_lines_link_and_announcement() {
                 "GitHub checks paused until 04:05: 410 of 5,000 requests left this hour. Runner states on this computer still update."
             ),
             (
+                "Marshal runs the configuration it read today 01:05",
+                "Marshal runs the configuration it read today 01:05. config.toml is not valid (line 9: pool[0].runners: must be an integer). Fix the file, then quit Marshal and launch it again."
+            ),
+            (
+                "Marshal migrates config.json when it next starts",
+                "Marshal migrates config.json when it next starts. Quit Marshal and launch it again."
+            ),
+            (
                 "The last agent ended because Marshal was moved",
                 "The last agent ended because Marshal was moved"
             ),
@@ -170,8 +186,16 @@ fn each_item_keeps_its_heading_lines_link_and_announcement() {
         Some("Open Log Folder")
     );
     assert!(items[1..].iter().all(|banner| banner.link.is_none()));
+    assert!(items.iter().all(|banner| banner.action.is_none()));
     assert_eq!(
         items[4].lines,
+        [
+            "config.toml is not valid (line 9: pool[0].runners: must be an integer). Fix the file, then quit Marshal and launch it again."
+        ]
+    );
+    assert_eq!(items[5].lines, ["Quit Marshal and launch it again."]);
+    assert_eq!(
+        items[6].lines,
         [
             "Marshal was moved, renamed or replaced while it ran, so its agent stopped every runner and ended. This copy started a new agent."
         ]

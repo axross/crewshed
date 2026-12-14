@@ -148,10 +148,16 @@ async function messagesAreInRegion(page, { state, items }, label) {
     `${label}: the region's order`,
   );
   assert.equal(
-    await region.locator(":scope > .banner").getAttribute("data-kind"),
-    state,
-    `${label}: the state message`,
+    await region.locator(":scope > .banner").count(),
+    state ? 1 : 0,
+    `${label}: the state messages`,
   );
+  if (state)
+    assert.equal(
+      await region.locator(":scope > .banner").getAttribute("data-kind"),
+      state,
+      `${label}: the state message`,
+    );
   assert.deepEqual(
     await region
       .locator(":scope > ul > li > .banner")
@@ -172,6 +178,66 @@ const listStartsAtItsPanels = (page) =>
       .querySelector(".scroller")
       .firstElementChild.classList.contains("panel"),
   );
+// the two Reload config.toml buttons: the footer's is drawn with the editor, and the
+// configuration's item has one only while its step is Reload config.toml. Both read "Reload
+// config.toml", and each accessible name says where its button is, found here by role and name
+const reloadFromItem = "Reload config.toml from the configuration warning";
+const reloadFromFooter = "Reload config.toml from the configuration line";
+async function reloadButtons(page, { item }, label) {
+  const named = (name) => page.getByRole("button", { name, exact: true });
+  assert.equal(
+    await named(reloadFromFooter).count(),
+    1,
+    `${label}: the footer's Reload config.toml button`,
+  );
+  assert.equal(
+    await named(reloadFromItem).count(),
+    item ? 1 : 0,
+    `${label}: the item's Reload config.toml button`,
+  );
+  assert.equal(
+    await named("Reload config.toml").count(),
+    0,
+    `${label}: a Reload config.toml button named by its label alone`,
+  );
+  for (const name of item
+    ? ["reload-config", "banner:reload_configuration"]
+    : ["reload-config"])
+    assert.equal(
+      await key(page, name).innerText(),
+      "Reload config.toml",
+      `${label}: the visible label of ${name}`,
+    );
+  assert.equal(
+    await messagesRegions(page)
+      .locator('[data-key="banner:reload_configuration"]')
+      .count(),
+    item ? 1 : 0,
+    `${label}: the item's Reload config.toml button is in the region`,
+  );
+}
+// each button's name, spoilt, must fail the check: a button named by its label alone, or by
+// the other's name, is not found as it is meant to be
+async function reloadNamesAreChecked(page, { item }, label) {
+  const spoilt = async (name, spoilName) => {
+    const button = key(page, name);
+    const kept = await button.getAttribute("aria-label");
+    await button.evaluate((element, value) => {
+      element.setAttribute("aria-label", value);
+    }, spoilName);
+    await assert.rejects(
+      reloadButtons(page, { item }, label),
+      /Reload config\.toml button/,
+    );
+    await button.evaluate((element, value) => {
+      element.setAttribute("aria-label", value);
+    }, kept);
+  };
+  await spoilt("reload-config", "Reload config.toml");
+  if (item) await spoilt("banner:reload_configuration", reloadFromFooter);
+  // restored, it passes again
+  await reloadButtons(page, { item }, label);
+}
 // the states whose message names the log folder, each with the link the page draws on it,
 // where it says so, and whether its window has a header, which decides the pool names the
 // accessibility check expects
@@ -210,6 +276,9 @@ const logFolderStates = {
 // the states that are drawn for their header's context line, each the recorded fixture of
 // a state whose context line differs from the calm one, with the options and the line it
 // says on each host
+// the context line of the recorded running state, on each host
+const runningLine =
+  "Running since today 03:15 \u00b7 3\u00a0pools, 1\u00a0skipped";
 const contextLineStates = {
   "waiting-for-docker": {
     fixture: "waiting_for_docker",
@@ -272,6 +341,38 @@ const contextLineStates = {
       "no_gateway",
     ],
     line: { axmc: "Stopped after a network change since today 03:40" },
+  },
+  // the configuration's items on a running host whose agent offers the editor: the last
+  // valid configuration kept while config.toml has a problem, whose item carries Reload
+  // config.toml; the same with a migration of config.json waiting, whose two items carry
+  // no button; and config.json run after a migration that could not write config.toml
+  "configuration-last-valid": {
+    fixture: "running",
+    options: () => ["--agent-offers-editor", "--configuration", "last-valid"],
+    line: { axpc: runningLine, axmc: runningLine },
+    messages: { state: null, items: ["configuration_last_valid"] },
+    reload: { item: true },
+  },
+  "configuration-pending": {
+    fixture: "running",
+    options: () => [
+      "--agent-offers-editor",
+      "--configuration",
+      "last-valid-pending",
+    ],
+    line: { axpc: runningLine, axmc: runningLine },
+    messages: {
+      state: null,
+      items: ["configuration_last_valid", "configuration_pending"],
+    },
+    reload: { item: false },
+  },
+  "configuration-json": {
+    fixture: "running",
+    options: () => ["--agent-offers-editor", "--configuration", "json"],
+    line: { axpc: runningLine, axmc: runningLine },
+    messages: { state: null, items: ["configuration_json"] },
+    reload: { item: false },
   },
   // the runtime core restarting: the time of the restart, then the line a running state has
   restarting: {
@@ -1662,8 +1763,14 @@ try {
               const { state, items } =
                 views[profile][scenario].window.body.region;
               assert.deepEqual(
-                [state.kind, ...items.map((item) => item.kind)],
-                [spec.messages.state, ...spec.messages.items],
+                [
+                  ...(state ? [state.kind] : []),
+                  ...items.map((item) => item.kind),
+                ],
+                [
+                  ...(spec.messages.state ? [spec.messages.state] : []),
+                  ...spec.messages.items,
+                ],
                 `${label}: the view's messages`,
               );
             }
@@ -1692,6 +1799,15 @@ try {
                     count: views[profile][scenario].window.body.region.count,
                     forcedColors,
                   });
+                }
+                if (spec.reload) {
+                  await reloadButtons(page, spec.reload, label);
+                  if (
+                    width === 480 &&
+                    theme === "light" &&
+                    forcedColors === "none"
+                  )
+                    await reloadNamesAreChecked(page, spec.reload, label);
                 }
                 if (spec.heading)
                   assert.equal(
@@ -2802,7 +2918,7 @@ try {
     await context.close();
   }
   console.log(
-    `Chromium ${browser.version()}: ${results.length} rendered states passed; overflow, contrast, label, removed-pool heading, control height, minimum height, row height, token row height, target height and width, text pair, target hit area on labels and the Open run and Open Log Folder links, checkbox size and clearance, labels and Open run link keeping their rows, diagnostics mark size, text size, scale radius, scale spacing, dialog button height, dialog fit, Open Log Folder dialog role, description, inert page and sole button, header and footer height, missing footer part, footer button place, budget line break, context line break, label break, label tone, messages region band, divider, count, hidden tone word, hidden word in the accessibility tree, mark size, action placement, line size and tone, heading weight, message row and heading row, over-wide label and path break mutation controls failed as required.`,
+    `Chromium ${browser.version()}: ${results.length} rendered states passed; overflow, contrast, label, removed-pool heading, control height, minimum height, row height, token row height, target height and width, text pair, target hit area on labels and the Open run and Open Log Folder links, checkbox size and clearance, labels and Open run link keeping their rows, diagnostics mark size, text size, scale radius, scale spacing, dialog button height, dialog fit, Open Log Folder dialog role, description, inert page and sole button, header and footer height, missing footer part, footer button place, budget line break, context line break, label break, label tone, messages region band, divider, count, hidden tone word, hidden word in the accessibility tree, mark size, action placement, line size and tone, heading weight, message row and heading row, over-wide label, path break and Reload config.toml button name mutation controls failed as required.`,
   );
 } finally {
   await writeFile(

@@ -83,7 +83,8 @@ holds no message. It holds at most one state message, which says what the agent 
 is stopped, then one item for each problem of the host as a whole. The items go error, then
 warning, then neutral, and within a tone in the order of their kinds: Marshal moved (the last
 agent ended because Marshal was moved), workloads left behind (containers or VMs), no tokens,
-a list cut short, GitHub checks paused. Marshal moved is the only neutral item, so it shows
+a list cut short, GitHub checks paused, the configuration (the last valid configuration or
+`config.json` run, then a migration that waits). Marshal moved is the only neutral item, so it shows
 after the others today. The state message leads on a band: the destructive tint for an error,
 the neutral tint for a warning or a note, so that a warning differs from a note only by its
 mark, and no colour token is added. Each item is a row of a list under a 1 px divider, with its

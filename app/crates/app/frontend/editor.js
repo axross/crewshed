@@ -5,6 +5,12 @@ import { controlButton, describe, nextId } from "./controls.js";
 import { h } from "./dom.js";
 import { attachTip } from "./tooltip.js";
 
+/**
+ * the accessible name of the footer's Reload config.toml button. The configuration's item
+ * has a button with the same label (pools.js), so each name says where its button is.
+ */
+const RELOAD_FROM_FOOTER = "Reload config.toml from the configuration line";
+
 /** an unavailable editor action stays focusable and explains why it cannot run. */
 function button(
   key,
@@ -658,6 +664,8 @@ export function editorFooter(model, configuration) {
           "Reload config.toml",
           () => model.check(true),
           model.lockReason ?? model.reason,
+          "neutral",
+          RELOAD_FROM_FOOTER,
         ),
         button(
           "host-settings",

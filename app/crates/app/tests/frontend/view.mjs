@@ -93,8 +93,14 @@ const TONE_WORDS = {
   neutral: "Note: ",
 };
 
-/** one of the region's messages, with the action and the Open Log Folder link it offers. */
-export function banner(kind, { action = null, link, tone = "error" }) {
+/**
+ * one of the region's messages, with the action and the Open Log Folder link it offers; the
+ * action runs `actionName`, the Build Image command unless a test says another.
+ */
+export function banner(
+  kind,
+  { action = null, actionName = "build_image", link, tone = "error" },
+) {
   return {
     kind,
     tone,
@@ -103,7 +109,7 @@ export function banner(kind, { action = null, link, tone = "error" }) {
     lines: ["One line.", "The log in the log folder says why."],
     action: action
       ? {
-          action: "build_image",
+          action: actionName,
           label: action,
           look: "solid",
           available: true,

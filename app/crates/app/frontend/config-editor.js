@@ -144,6 +144,7 @@ export class ConfigEditor {
     this.nextId = 0;
     this.opener = null;
     this.reloadAsk = false;
+    this.reloadFrom = "reload-config";
     this.readAsk = false;
     this.problemsInResult = false;
     this.checked = null;
@@ -553,8 +554,14 @@ export class ConfigEditor {
     );
   }
 
-  /** captures the exact source revision and operations for a later confirmed write. */
-  async check(reload = false) {
+  /**
+   * captures the exact source revision and operations for a later confirmed write. `from`
+   * is the key of the Reload button that starts a reload, where focus returns if the
+   * question about unapplied changes or the review is cancelled; the question's own Reload
+   * button, which carries on, keeps the key of the button that asked.
+   */
+  async check(reload = false, from = "reload-config") {
+    const opener = this.reloadAsk ? this.reloadFrom : from;
     if (
       this.reason ||
       this.busy ||
@@ -565,6 +572,7 @@ export class ConfigEditor {
       return;
     if (reload && this.dirty && !this.reloadAsk) {
       this.reloadAsk = true;
+      this.reloadFrom = from;
       this.changed("keep-editing");
       return;
     }
@@ -602,7 +610,7 @@ export class ConfigEditor {
         return;
       }
       this.review = { request, change: answer.value, remove: new Set() };
-      this.opener = reload ? "reload-config" : "check-config";
+      this.opener = reload ? opener : "check-config";
       this.notify(
         "Checked. Review each pool's effect before applying.",
         "cancel-config",
@@ -630,7 +638,7 @@ export class ConfigEditor {
     }
     if (this.reloadAsk) {
       this.reloadAsk = false;
-      this.changed("reload-config");
+      this.changed(this.reloadFrom);
       return true;
     }
     if (!panelShown) return false;

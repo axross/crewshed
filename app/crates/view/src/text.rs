@@ -3,10 +3,9 @@
 
 use marshal_cli::instance::restart::{DELAYS, STOPPING_FAILURE, WINDOW};
 
-/// what to do so a pending migration of `config.json` runs: it runs only when the
-/// agent starts.
-pub const MIGRATE_ON_NEXT_START: &str =
-    "Marshal migrates config.json when it next starts: quit Marshal and launch it again.";
+/// what a pending migration of `config.json` waits for: it runs only when the agent
+/// starts.
+pub const MIGRATES_ON_NEXT_START: &str = "Marshal migrates config.json when it next starts";
 
 /// how many failures of the runtime core within the restart window stop the instance.
 pub const RESTART_FAILURES: usize = STOPPING_FAILURE;
@@ -90,6 +89,21 @@ pub fn capitalised(text: &str) -> String {
     chars.next().map_or_else(String::new, |first| {
         first.to_uppercase().chain(chars).collect()
     })
+}
+
+/// `text` with its first letter in upper case, unless it starts with a file name such as
+/// `config.toml`, which is written as it is.
+#[must_use]
+pub fn capitalised_unless_file(text: &str) -> String {
+    let first = text.split_whitespace().next().unwrap_or_default();
+    let is_file = first.split_once('.').is_some_and(|(stem, extension)| {
+        !stem.is_empty() && extension.starts_with(|c: char| c.is_ascii_alphanumeric())
+    });
+    if is_file {
+        text.to_string()
+    } else {
+        capitalised(text)
+    }
 }
 
 /// a code of the agent's open sets, as words: `some_code` reads "Some code".
@@ -193,5 +207,26 @@ mod tests {
     fn a_code_reads_as_words() {
         assert_eq!(humanised("some_new_state"), "Some new state");
         assert_eq!(capitalised(""), "");
+    }
+
+    #[test]
+    fn a_file_name_at_the_start_keeps_its_case_and_any_other_word_takes_a_capital() {
+        assert_eq!(
+            capitalised_unless_file("config.toml was not written"),
+            "config.toml was not written"
+        );
+        assert_eq!(
+            capitalised_unless_file("config.json is not valid"),
+            "config.json is not valid"
+        );
+        assert_eq!(
+            capitalised_unless_file("the file was not written."),
+            "The file was not written."
+        );
+        assert_eq!(
+            capitalised_unless_file("done. then more"),
+            "Done. then more"
+        );
+        assert_eq!(capitalised_unless_file(""), "");
     }
 }

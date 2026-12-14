@@ -212,6 +212,38 @@ test("an action or a link stands under the message's lines", async () => {
   }
 });
 
+test("a configuration item's button is one of the region's list items, under its lines and apart from the footer's", async () => {
+  const reload = banner("configuration_last_valid", {
+    action: "Reload config.toml",
+    actionName: "reload_configuration",
+    link: false,
+    tone: "warning",
+  });
+  await show(listView({ region: regionOf({ items: [reload] }) }));
+  const [region] = withClass("region");
+  const [item] = region.children[1].children;
+  assert.equal(item.tag, "li");
+  const body = item.firstElementChild.children[1];
+  assert.deepEqual(
+    body.children.map((child) =>
+      child.classList.contains("label")
+        ? "heading"
+        : child.classList.contains("banner-actions")
+          ? "actions"
+          : "lines",
+    ),
+    ["heading", "lines", "lines", "actions"],
+  );
+  const button = elements().find(
+    (element) =>
+      element.getAttribute("data-key") === "banner:reload_configuration",
+  );
+  assert.equal(
+    button.getAttribute("aria-label"),
+    "Reload config.toml from the configuration warning",
+  );
+});
+
 test("the region leads the list: it is drawn before the tabs' panels", async () => {
   await show(listView({ region: regionOf({ items: [ITEMS[0]] }) }));
   const scroller = elements().find((element) => element.tag === "main");

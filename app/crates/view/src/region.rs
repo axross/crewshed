@@ -23,14 +23,16 @@ pub struct Region {
     pub items: Vec<Banner>,
 }
 
-/// the nouns of the count, in the order the count gives the tones.
-const COUNT_NOUNS: [(Tone, &str, &str); 3] = [
-    (Tone::Error, "error", "errors"),
-    (Tone::Warning, "warning", "warnings"),
-    (Tone::Neutral, "note", "notes"),
-];
+/// the singular and the plural noun of `tone` in the count.
+fn nouns(tone: Tone) -> (&'static str, &'static str) {
+    match tone {
+        Tone::Error => ("error", "errors"),
+        Tone::Warning => ("warning", "warnings"),
+        Tone::Neutral => ("note", "notes"),
+    }
+}
 
-/// how soon an item of `tone` comes: errors first.
+/// how soon a message of `tone` comes, among the items and in the count: errors first.
 fn rank(tone: Tone) -> u8 {
     match tone {
         Tone::Error => 0,
@@ -59,17 +61,21 @@ impl Region {
     }
 }
 
-/// the count of `messages` by tone, joined by " · ", or none when there are no messages.
-fn count<'a>(messages: impl Iterator<Item = &'a Banner> + Clone) -> Option<String> {
-    let parts: Vec<String> = COUNT_NOUNS
-        .iter()
-        .filter_map(|&(tone, singular, plural)| {
-            let number = messages
-                .clone()
-                .filter(|message| message.tone == tone)
-                .count();
-            (number > 0)
-                .then(|| counted(u32::try_from(number).unwrap_or(u32::MAX), singular, plural))
+/// the count of `messages` by tone, in the order of `rank` and joined by " · ", or none when
+/// there are no messages.
+fn count<'a>(messages: impl Iterator<Item = &'a Banner>) -> Option<String> {
+    let mut tones: Vec<Tone> = messages.map(|message| message.tone).collect();
+    tones.sort_by_key(|&tone| rank(tone));
+    let parts: Vec<String> = tones
+        .chunk_by(|one, other| one == other)
+        .filter_map(|run| {
+            let (&tone, _) = run.split_first()?;
+            let (singular, plural) = nouns(tone);
+            Some(counted(
+                u32::try_from(run.len()).unwrap_or(u32::MAX),
+                singular,
+                plural,
+            ))
         })
         .collect();
     (!parts.is_empty()).then(|| parts.join(" · "))

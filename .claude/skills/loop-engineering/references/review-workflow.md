@@ -6,18 +6,26 @@ Name each review checkpoint once, select the invocation route for each without c
 
 This section is the single owner of the three definitions; every other file uses the terms as defined here.
 
-- **Plan review** is review of every pre-approval deliverable (investigation conclusions, plans and design options) by a reviewer in a fresh, non-author context. It runs at most 3 rounds, with no extension. [plan-review.md](./plan-review.md) owns it.
-- **Pre-push review** is review of the initial implementation after it is verified and before the first `git push`, and only then. Each round uses a fresh reviewer instance. The autonomous envelope is the initial implementation plus at most 3 rounds, with no extension. Findings return privately to the driver, which triages them. Fixes made once the pull request exists go to post-push re-review. [pre-push-review.md](./pre-push-review.md) owns it.
+- **Plan review** is review of every pre-approval deliverable (investigation conclusions, plans and design options) by a reviewer in a fresh, non-author context. [plan-review.md](./plan-review.md) owns it.
+- **Pre-push review** is review of the initial implementation after it is verified and before the first `git push`, and only then. Each round uses a fresh reviewer instance. Findings return privately to the driver, which triages them. Fixes made once the pull request exists go to post-push re-review. [pre-push-review.md](./pre-push-review.md) owns it.
 - **Post-push review** is review of the pull request after it is opened. Follow the [Post-Push Review Route](#post-push-review-route) for the project and host. Whatever the route, post-push review has these properties:
   - It uses a fresh non-author context: non-fork, not resumed, and given no pre-push findings.
   - The reviewer, or the review service, posts its own result; the posted review is the completion evidence.
-  - It allows 4 rounds, and every fix batch gets a fresh round of re-review.
   - It gates the ready transition.
   - An unavailable selected route leaves the gate unmet; no substitute route replaces it.
 
   [post-push-review.md](./post-push-review.md) owns its rounds, completion evidence, waiting and ready gate.
 
 The earlier terms "independent review", "external review", "advisory pre-flight" and "phase-deliverable review" are retired; read each as the matching term above (plan review for a phase deliverable, pre-push review for pre-flight, post-push review for the others).
+
+## Counting Review Rounds
+
+Plan, pre-push and post-push review have separate budgets.
+
+**Guidelines:**
+
+- MUST count each new assessment request before sending it, even a failed or replacement request. Collect a pending result first without counting it again. For unavailable routes or unknown outcomes or counts, stop dependent work and [recover](./resuming-and-handoff.md#reconstructing-state).
+- MUST stop reviewing on convergence, even on the last round. At each verified limit without convergence, pause autonomous review and addressing for the [human decision](./review-limits.md).
 
 ## Select Each Checkpoint's Route
 
@@ -54,7 +62,7 @@ Request the service through the mechanism the project selects. For a comment-tri
 
 On a hosted route with a fixed reviewer prompt, use the request comment only to trigger the round. Put required scope in the project's review policy or the reviewer's instructions. Review-scoping practices govern how the reviewer treats other text in the comment.
 
-Verify the service's posted result under the [common route requirements](#post-push-review-route) and the configured service's completion contract. Address findings and request fresh re-review after each fix batch. If the configured trigger fails or is unavailable, record the unmet gate and seek resolution through the [checkpoint blocker guidance](#select-each-checkpoints-route).
+Verify the service's posted result under the [common route requirements](#post-push-review-route) and the configured service's completion contract. Apply [Start and Rounds](./post-push-review.md#start-and-rounds) to fix batches. If the configured trigger fails or is unavailable, record the unmet gate and seek resolution through the [checkpoint blocker guidance](#select-each-checkpoints-route).
 
 The Codex example was verified against [Codex's GitHub review documentation](https://developers.openai.com/codex/integrations/github/) on 2026-11-05.
 

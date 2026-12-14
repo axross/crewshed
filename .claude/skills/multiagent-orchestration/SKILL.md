@@ -25,6 +25,7 @@ The caller supplies the task and any governing workflow. For changes governed by
 See [subagent-delegation.md](./references/subagent-delegation.md) for:
 
 - applying the delegation matrix to exact lookups, large-input investigations, implementation, reviews and edits whose brief would be longer than the diff
+- delegating without asking unless an applicable rule still requires a user decision
 - qualifying each implementation or review assignment under current purpose, access, context, and authority
 - separating planning, implementation, and reviewer context and checking the recipient's capabilities before effects
 

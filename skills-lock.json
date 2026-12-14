@@ -74,20 +74,20 @@
     },
     "loop-engineering": {
       "source": "axross/skills",
-      "ref": "803ddf6922686903d7fc0a6d8ce7eeb5d01314b1",
-      "commit": "803ddf6922686903d7fc0a6d8ce7eeb5d01314b1",
+      "ref": "974e22a53659bfb468677d25ab4144055dc86bb1",
+      "commit": "974e22a53659bfb468677d25ab4144055dc86bb1",
       "sourceType": "github",
       "skillPath": "skills/loop-engineering/SKILL.md",
-      "computedHash": "d49cdb6aaa36dfb2beec1f46b9fb1f465c522e9dc3319df25e6544b5961aa74e",
+      "computedHash": "ebfdcc62c27f2a5cafb2bcbf364b482d7fa8c3bb654f3d86afb2ef9ddaecac5e",
       "installMode": "copy"
     },
     "multiagent-orchestration": {
       "source": "axross/skills",
-      "ref": "803ddf6922686903d7fc0a6d8ce7eeb5d01314b1",
-      "commit": "803ddf6922686903d7fc0a6d8ce7eeb5d01314b1",
+      "ref": "974e22a53659bfb468677d25ab4144055dc86bb1",
+      "commit": "974e22a53659bfb468677d25ab4144055dc86bb1",
       "sourceType": "github",
       "skillPath": "skills/multiagent-orchestration/SKILL.md",
-      "computedHash": "dbc80a94e6e07e37a1c146dd1098383d9a313d1b124ee5677d94aacbb8ad0a81",
+      "computedHash": "6f8328237faa479d29cd568b602c9ad5bec06aa6855ea45b3208f5e75dfa09f7",
       "installMode": "copy"
     },
     "product-requirement-document-authoring": {
@@ -101,10 +101,11 @@
     },
     "professional-behavior": {
       "source": "axross/skills",
-      "commit": "ce2f59cb7a14adaac4a7fc69d142f00e775614a7",
+      "ref": "974e22a53659bfb468677d25ab4144055dc86bb1",
+      "commit": "974e22a53659bfb468677d25ab4144055dc86bb1",
       "sourceType": "github",
       "skillPath": "skills/professional-behavior/SKILL.md",
-      "computedHash": "506ba15cc31469239665cfe07775ad91a47a6293dd43ecf0827558da85f1e213",
+      "computedHash": "f97a7ede42583bda8a9c84e1199f7b97185056118ee14b925b30b9859d26695f",
       "installMode": "copy"
     },
     "quality-assurance": {

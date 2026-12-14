@@ -1,7 +1,8 @@
 //! the items about the configuration while the agent holds one that is not the file's: the
 //! last valid configuration kept while `config.toml` cannot be used, `config.json` run
 //! after a migration that could not write the file, and a migration that waits for the next
-//! start. Each names its step as the Settings tab does, from [`NextStep`].
+//! start. The last valid and the pending items name their step as the Settings tab does,
+//! from [`NextStep`].
 
 use marshal_cli::agent::snapshot::ConfigurationInfo;
 

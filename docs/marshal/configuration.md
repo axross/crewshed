@@ -318,12 +318,12 @@ Chromium's accessibility tree: the footer's by "Reload config.toml on the config
 region, by "Reload config.toml in the configuration warning", and none by the plain label, while
 both read "Reload config.toml" on the page and the item's button is tonal. Mutation controls, in the light theme outside forced
 colours at 480 px, name the footer's button by the plain label and the item's by the footer's name,
-and each has to fail.
+and draw the item's button solid, and each has to fail.
 The messages region at its worst renders on both profiles in the same themes and widths: a state
 message and 12 items on Windows, 14 on the Mac, with the settled headings, lines, actions and links
 of these messages. It is a stand-in (`worst-case.mjs`) laid over the running state, because most of
 those item kinds are not in the view yet, and a change that adds a kind may replace its entry with
-the view's own output; its configuration item has the view's own words and action. The overflow, row height, contrast and size scale checks have to pass on it;
+the view's own output; its configuration item mirrors the view's words and action. The overflow, row height, contrast and size scale checks have to pass on it;
 no height is asserted, and the run prints the region's height per profile and width.
 The restarting state (`restarting.json`) and recorded stops built
 with `dump_view`'s `--stop-reason` and `--resume` render the same way, each for its context line: a

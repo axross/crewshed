@@ -275,3 +275,35 @@ fn an_item_that_arrives_ahead_of_one_showing_does_not_announce_it_again() {
         ]
     );
 }
+
+#[test]
+fn the_region_holds_the_item_for_config_json_run_in_the_same_order() {
+    let snapshot = with_host_problems(|value| {
+        value["configuration"]["status"] = "missing".into();
+        value["configuration"]["problems"] = json!([]);
+        value["configuration"]["in_use"] = json!({ "source": "json", "read_at": at(3, 15, 0) });
+        value["configuration"]["migration"] = json!({
+            "state": "failed",
+            "reason": "config.toml was not written: denied"
+        });
+    });
+    let status = paused();
+    let view = build(&input(&snapshot, Some(&status)).after_moved(true));
+    let items: Vec<_> = list(&view)
+        .region
+        .items
+        .iter()
+        .map(|banner| (banner.kind, banner.tone))
+        .collect();
+    assert_eq!(
+        items,
+        [
+            (BannerKind::ContainerLeft, Tone::Warning),
+            (BannerKind::NoTokens, Tone::Warning),
+            (BannerKind::Truncated, Tone::Warning),
+            (BannerKind::GithubPaused, Tone::Warning),
+            (BannerKind::ConfigurationJson, Tone::Warning),
+            (BannerKind::AfterMoved, Tone::Neutral),
+        ]
+    );
+}

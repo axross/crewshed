@@ -26,7 +26,7 @@ function message(kind, tone, heading, lines = [], { action, link } = {}) {
       ? {
           action: "reload_configuration",
           label: action,
-          look: "solid",
+          look: "tonal",
           available: true,
           reason: null,
           confirmation: null,

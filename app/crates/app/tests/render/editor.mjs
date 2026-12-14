@@ -180,25 +180,32 @@ const listStartsAtItsPanels = (page) =>
   );
 // the two Reload config.toml buttons: the footer's is drawn with the editor, and the
 // configuration's item has one only while its step is Reload config.toml. Both read "Reload
-// config.toml", and each accessible name says where its button is, found here by role and name
-const reloadFromItem = "Reload config.toml from the configuration warning";
-const reloadFromFooter = "Reload config.toml from the configuration line";
+// config.toml", and each accessible name says where its button is. The names are read from
+// Chromium's accessibility tree, as the Open Log Folder link's is
+const reloadFromItem = "Reload config.toml in the configuration warning";
+const reloadFromFooter = "Reload config.toml on the configuration line";
+async function reloadButtonNames(page) {
+  const session = await page.context().newCDPSession(page);
+  try {
+    await session.send("DOM.getDocument");
+    const { nodes } = await session.send("Accessibility.getFullAXTree");
+    return nodes
+      .filter(
+        (node) =>
+          !node.ignored &&
+          node.role?.value === "button" &&
+          node.name?.value.startsWith("Reload config.toml"),
+      )
+      .map((node) => node.name.value);
+  } finally {
+    await session.detach();
+  }
+}
 async function reloadButtons(page, { item }, label) {
-  const named = (name) => page.getByRole("button", { name, exact: true });
-  assert.equal(
-    await named(reloadFromFooter).count(),
-    1,
-    `${label}: the footer's Reload config.toml button`,
-  );
-  assert.equal(
-    await named(reloadFromItem).count(),
-    item ? 1 : 0,
-    `${label}: the item's Reload config.toml button`,
-  );
-  assert.equal(
-    await named("Reload config.toml").count(),
-    0,
-    `${label}: a Reload config.toml button named by its label alone`,
+  assert.deepEqual(
+    (await reloadButtonNames(page)).sort(),
+    (item ? [reloadFromFooter, reloadFromItem] : [reloadFromFooter]).sort(),
+    `${label}: the names of the Reload config.toml buttons in the tree`,
   );
   for (const name of item
     ? ["reload-config", "banner:reload_configuration"]
@@ -207,6 +214,13 @@ async function reloadButtons(page, { item }, label) {
       await key(page, name).innerText(),
       "Reload config.toml",
       `${label}: the visible label of ${name}`,
+    );
+  // an item's action is never solid
+  if (item)
+    assert.equal(
+      await key(page, "banner:reload_configuration").getAttribute("class"),
+      "button tonal",
+      `${label}: the item's button look`,
     );
   assert.equal(
     await messagesRegions(page)

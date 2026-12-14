@@ -78,11 +78,16 @@ pub struct Banner {
     pub heading: String,
     /// the lines under the heading, each on its own.
     pub lines: Vec<String>,
-    /// the one action that resolves it, solid.
+    /// the one action that resolves it: solid on the state message, never on an item.
     pub action: Option<Control>,
     pub link: Option<MessageLink>,
     /// what the window's live region says when the banner appears.
     pub announcement: String,
+    /// what makes it the same message while its heading changes with the time, as a time
+    /// that moves from "today" to "yesterday" does; none when the heading and the
+    /// announcement tell it apart. The page does not read it.
+    #[serde(skip)]
+    pub same_as: Option<String>,
 }
 
 /// how long before the stop a build may have ended for the stop to be that build's.
@@ -104,6 +109,7 @@ pub(crate) fn banner(
         action: None,
         link: None,
         announcement,
+        same_as: None,
     }
 }
 

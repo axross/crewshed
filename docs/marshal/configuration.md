@@ -62,11 +62,14 @@ them. It adds no state; the wording lives in the `marshal-view` crate.
   has the heading "Marshal migrates config.json when it next starts" and the line "Quit Marshal
   and launch it again.". Only the item whose next step is Reload config.toml, the last valid
   configuration while the runners run or resume and the agent offers the editor, carries that
-  button. It runs the editor's reload, with the editor's own question about unapplied changes,
-  from any tab, and returns focus to itself when that question or the review is cancelled. It
-  is unavailable for the reasons the footer's Reload config.toml is. Both buttons read "Reload
-  config.toml", and the item's accessible name is "Reload config.toml from the configuration
-  warning" and the footer's is "Reload config.toml from the configuration line".
+  button, which is tonal, as an item's action is never solid. It runs the editor's reload, with
+  the editor's own question about unapplied changes, from any tab, and returns focus to itself
+  when that question or the review is cancelled. It is unavailable for the reasons the footer's
+  Reload config.toml is, which the page takes from the editor, not the view. Both buttons read
+  "Reload config.toml", and the item's accessible name is "Reload config.toml in the
+  configuration warning" and the footer's is "Reload config.toml on the configuration line". The
+  last valid item's heading holds the day the configuration was read, so the live region keys it
+  on the configuration and its line, and does not say it again when "today" becomes "yesterday".
 - **The stopped banners** keep their roles. With no configuration the banner names
   `config.toml`, and says to launch Marshal again when `config.json` waits to be
   migrated. When `config.json` broke the rules at its migration, the invalid
@@ -309,10 +312,10 @@ The configuration's items render on both profiles in the same themes and widths 
 valid configuration with the Reload config.toml button, the same with a migration waiting, whose two
 items carry no button, and `config.json` run after a migration that could not write the file. The
 region has no state message there, so it holds its heading row and the list of items, in the order
-the view gives them. The check finds each Reload config.toml button by role and accessible name in
-Chromium's tree: the footer's by "Reload config.toml from the configuration line", the item's, in the
-region, by "Reload config.toml from the configuration warning", and none by the plain label, while
-both read "Reload config.toml" on the page. Mutation controls, in the light theme outside forced
+the view gives them. The check reads the names of the Reload config.toml buttons from
+Chromium's accessibility tree: the footer's by "Reload config.toml on the configuration line", the item's, in the
+region, by "Reload config.toml in the configuration warning", and none by the plain label, while
+both read "Reload config.toml" on the page and the item's button is tonal. Mutation controls, in the light theme outside forced
 colours at 480 px, name the footer's button by the plain label and the item's by the footer's name,
 and each has to fail.
 The messages region at its worst renders on both profiles in the same themes and widths: a state

@@ -183,7 +183,6 @@ fn set_labels(snapshot: &mut Value, name: &str, labels: &str) -> Result<(), Fail
 /// migration the case has.
 fn set_configuration(snapshot: &mut Value, case: &str) -> Result<(), Failure> {
     let read_at = NOW_MS - 37 * 60_000;
-    let problem = serde_json::json!(["pool[1].slots: must be an integer from 1 to 16"]);
     let (status, source, migration) = match case {
         "last-valid" => ("invalid", "last_valid", None),
         "last-valid-pending" => (
@@ -206,7 +205,13 @@ fn set_configuration(snapshot: &mut Value, case: &str) -> Result<(), Failure> {
         .and_then(Value::as_object_mut)
         .ok_or("the snapshot has no configuration")?;
     configuration.insert("status".to_string(), status.into());
-    configuration.insert("problems".to_string(), problem);
+    // a file that is missing has no problems to name
+    let problems = if status == "missing" {
+        serde_json::json!([])
+    } else {
+        serde_json::json!(["pool[1].slots: must be an integer from 1 to 16"])
+    };
+    configuration.insert("problems".to_string(), problems);
     configuration.insert(
         "in_use".to_string(),
         serde_json::json!({ "source": source, "read_at": read_at }),

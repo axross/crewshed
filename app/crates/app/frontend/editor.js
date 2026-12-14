@@ -6,10 +6,13 @@ import { h } from "./dom.js";
 import { attachTip } from "./tooltip.js";
 
 /**
- * the accessible name of the footer's Reload config.toml button. The configuration's item
- * has a button with the same label (pools.js), so each name says where its button is.
+ * the accessible names of the two Reload config.toml buttons, the footer's and the
+ * configuration item's (pools.js). They read the same, so each name says where its button is.
  */
-const RELOAD_FROM_FOOTER = "Reload config.toml from the configuration line";
+export const RELOAD_FROM_FOOTER =
+  "Reload config.toml on the configuration line";
+export const RELOAD_FROM_ITEM =
+  "Reload config.toml in the configuration warning";
 
 /** an unavailable editor action stays focusable and explains why it cannot run. */
 function button(

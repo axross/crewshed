@@ -68,10 +68,13 @@ fn spoken(view: &View) -> Vec<(String, String)> {
             .messages()
             .map(|banner| {
                 (
-                    format!(
-                        "{:?}:{}:{}",
-                        banner.kind, banner.heading, banner.announcement
-                    ),
+                    match &banner.same_as {
+                        Some(same_as) => format!("{:?}:{same_as}", banner.kind),
+                        None => format!(
+                            "{:?}:{}:{}",
+                            banner.kind, banner.heading, banner.announcement
+                        ),
+                    },
                     banner.announcement.clone(),
                 )
             })

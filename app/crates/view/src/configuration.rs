@@ -24,8 +24,15 @@ fn file_state(configuration: &ConfigurationInfo) -> String {
 
 /// the item that says which configuration runs while the file cannot be used, and how to
 /// make Marshal read the file once it is fixed; only the step Reload config.toml carries its
-/// button.
-fn file_item(context: &Context<'_>, configuration: &ConfigurationInfo, heading: &str) -> Banner {
+/// button. The heading holds the day the configuration was read, which moves from "today" to
+/// "yesterday" at midnight, so the item is the same one while the configuration that runs and
+/// the line stay.
+fn file_item(
+    context: &Context<'_>,
+    configuration: &ConfigurationInfo,
+    source: &str,
+    heading: &str,
+) -> Banner {
     let step = NextStep::of(context);
     let line = format!(
         "config.toml {}. Fix the file, then {}.",
@@ -39,12 +46,13 @@ fn file_item(context: &Context<'_>, configuration: &ConfigurationInfo, heading: 
         vec![line.clone()],
         spoken(heading, &line),
     );
+    item.same_as = Some(format!("{source}:{line}"));
     if step == NextStep::Reload {
         item.action = Some(control(
             context,
             Action::ReloadConfiguration,
             "Reload config.toml",
-            Look::Solid,
+            Look::Tonal,
             None,
         ));
     }
@@ -102,12 +110,14 @@ pub(crate) fn items(context: &Context<'_>) -> Vec<Banner> {
         "last_valid" => items.push(file_item(
             context,
             configuration,
+            "last_valid",
             &format!("Marshal runs the configuration it read {read}"),
         )),
         // config.toml appeared after a migration that could not write it
         "json" if configuration.status != "missing" => items.push(file_item(
             context,
             configuration,
+            "json",
             &format!("Marshal runs the configuration of config.json it read {read}"),
         )),
         "json" => items.push(json_item(configuration)),

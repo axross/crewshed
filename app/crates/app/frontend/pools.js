@@ -3,7 +3,7 @@
 
 import { controlButton, keyOf, nextId, textLink } from "./controls.js";
 import { h } from "./dom.js";
-import { editorPools } from "./editor.js";
+import { editorPools, RELOAD_FROM_ITEM } from "./editor.js";
 import { icon } from "./icons.js";
 
 /** the mark a runner's or a pool's state carries; the state is always written out too. */
@@ -90,12 +90,6 @@ function bannerBody(banner, ctx, { state }) {
 }
 
 /**
- * the accessible name of the configuration item's Reload config.toml button. The footer has a
- * button with the same label (editor.js), so each name says where its button is.
- */
-const RELOAD_FROM_ITEM = "Reload config.toml from the configuration warning";
-
-/**
  * a message's button as the page offers it. The configuration item's Reload config.toml runs
  * the editor's reload, so it is held back for the reasons the footer's button is held back
  * for, and has its own name; every other button is the view's control as it came.
@@ -106,7 +100,9 @@ function offered(action, ctx) {
   }
   const reason = ctx.editor?.lockReason ?? ctx.editor?.reason ?? null;
   return {
-    control: reason ? { ...action, available: false, reason } : action,
+    control: reason
+      ? { ...action, look: "neutral", available: false, reason }
+      : action,
     name: RELOAD_FROM_ITEM,
   };
 }

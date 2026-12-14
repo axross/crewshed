@@ -447,10 +447,13 @@ fn button(item: &Banner) -> Option<(&str, &Action, Look)> {
 
 #[test]
 fn only_the_item_whose_step_is_reload_carries_the_reload_button() {
+    // an item's action is never solid, and the view calls it available whenever the agent
+    // answers: the page holds it back for the editor's own reasons, as it does the footer's
+    // button, so no editor reason is in the view
     let reload = (
         "Reload config.toml",
         &Action::ReloadConfiguration,
-        Look::Solid,
+        Look::Tonal,
     );
     // the page dispatches on the action's name
     assert_eq!(
@@ -572,4 +575,43 @@ fn each_item_is_announced_once_when_it_appears_as_its_heading_and_first_line() {
         ]
     );
     assert!(announcer.update(&kept, at_ms(30)).messages.is_empty());
+}
+
+#[test]
+fn an_item_is_not_announced_again_when_only_the_day_of_its_heading_changes() {
+    let snapshot = last_valid("running", false);
+    let view_at = |hours| {
+        build(
+            &Input::new(
+                Connection::Connected,
+                Some(&snapshot),
+                clock_at(hours, 10, 0),
+            )
+            .editor(true),
+        )
+    };
+    let before = view_at(23);
+    let after = view_at(24);
+    assert_eq!(
+        configuration_items(&before)[0].heading,
+        "Marshal runs the configuration it read today 01:05"
+    );
+    assert_eq!(
+        configuration_items(&after)[0].heading,
+        "Marshal runs the configuration it read yesterday 01:05"
+    );
+    let mut announcer = Announcer::new();
+    assert!(announcer.update(&before, at(23, 10, 0)).messages.is_empty());
+    assert!(announcer.update(&after, at(24, 10, 0)).messages.is_empty());
+    // a change of what the item says is another item
+    let other = patched("running", |value| {
+        value["configuration"]["problems"] = json!(["line 3: image_name: must be a string"]);
+        value["configuration"]["in_use"] =
+            json!({ "source": "last_valid", "read_at": at(1, 5, 0) });
+        value["configuration"]["status"] = json!("invalid");
+        value["configuration"]["path"] = PATH.into();
+    });
+    let changed =
+        build(&Input::new(Connection::Connected, Some(&other), clock_at(24, 11, 0)).editor(true));
+    assert_eq!(announcer.update(&changed, at(24, 11, 0)).messages.len(), 1);
 }

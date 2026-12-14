@@ -43,6 +43,7 @@ globalThis.window = {
 };
 
 await import("../../frontend/main.js");
+const { RELOAD_FROM_ITEM } = await import("../../frontend/editor.js");
 
 async function settle() {
   for (let turn = 0; turn < 4; turn += 1) {
@@ -238,10 +239,7 @@ test("a configuration item's button is one of the region's list items, under its
     (element) =>
       element.getAttribute("data-key") === "banner:reload_configuration",
   );
-  assert.equal(
-    button.getAttribute("aria-label"),
-    "Reload config.toml from the configuration warning",
-  );
+  assert.equal(button.getAttribute("aria-label"), RELOAD_FROM_ITEM);
 });
 
 test("the region leads the list: it is drawn before the tabs' panels", async () => {

@@ -37,7 +37,7 @@ function item(withButton) {
       ? {
           action: "reload_configuration",
           label: "Reload config.toml",
-          look: "solid",
+          look: "tonal",
           available: true,
           reason: null,
           confirmation: null,
@@ -48,7 +48,7 @@ function item(withButton) {
 
 let revision = 0;
 
-function shown(withButton = true) {
+function shown(withButton = true, reason = null) {
   revision += 1;
   return {
     revision,
@@ -56,6 +56,7 @@ function shown(withButton = true) {
     view: listView({
       editor: {
         stopped: false,
+        ...(reason ? { reason } : {}),
         settings: [field("routing_label")],
         pool: [field("name"), field("repository"), field("runners")],
         volume: [],
@@ -101,6 +102,8 @@ globalThis.window = {
   },
 };
 await import("../../frontend/main.js");
+const { RELOAD_FROM_FOOTER, RELOAD_FROM_ITEM } =
+  await import("../../frontend/editor.js");
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 const turns = async () => {
@@ -146,8 +149,8 @@ async function draft() {
 }
 
 /** shows the view again, as the agent's next snapshot does, and lets the page draw it. */
-async function redraw(withButton = true) {
-  handlers.get("marshal:view")({ payload: shown(withButton) });
+async function redraw(withButton = true, reason = null) {
+  handlers.get("marshal:view")({ payload: shown(withButton, reason) });
   await turns();
 }
 
@@ -175,16 +178,23 @@ await settle();
 test("the button's label is the step's words, and its name says it is the warning's, not the footer's", async () => {
   const button = byKey(ITEM_KEY);
   assert.equal(textOf(button), "Reload config.toml");
+  assert.equal(button.getAttribute("aria-label"), RELOAD_FROM_ITEM);
   assert.equal(
-    button.getAttribute("aria-label"),
-    "Reload config.toml from the configuration warning",
+    RELOAD_FROM_ITEM,
+    "Reload config.toml in the configuration warning",
   );
+  assert.notEqual(RELOAD_FROM_ITEM, RELOAD_FROM_FOOTER);
   const footer = byKey("reload-config");
   assert.equal(textOf(footer), "Reload config.toml");
+  assert.equal(footer.getAttribute("aria-label"), RELOAD_FROM_FOOTER);
   assert.equal(
-    footer.getAttribute("aria-label"),
-    "Reload config.toml from the configuration line",
+    RELOAD_FROM_FOOTER,
+    "Reload config.toml on the configuration line",
   );
+});
+
+test("the button takes the look the view gives it, which for an item is never solid", async () => {
+  assert.equal(byKey(ITEM_KEY).getAttribute("class"), "button tonal");
 });
 
 test("an item without the button draws none, and the footer keeps its own", async () => {
@@ -263,4 +273,20 @@ test("while a review holds the editor, the item's button is unavailable for the 
   calls.length = 0;
   await press(ITEM_KEY);
   assert.deepEqual(calls, []);
+});
+
+test("while the agent gives the editor a reason, the item's button is unavailable for it, in the neutral look", async () => {
+  await reset();
+  const reason = "Unavailable while Marshal starts the runners.";
+  await redraw(true, reason);
+  assert.equal(byKey(ITEM_KEY).getAttribute("aria-disabled"), "true");
+  assert.equal(byKey(ITEM_KEY).getAttribute("class"), "button neutral");
+  assert.equal(reasonOf(ITEM_KEY), reason);
+  assert.equal(reasonOf("reload-config"), reason);
+  calls.length = 0;
+  await press(ITEM_KEY);
+  assert.deepEqual(calls, []);
+  await redraw();
+  assert.equal(byKey(ITEM_KEY).getAttribute("aria-disabled"), null);
+  assert.equal(byKey(ITEM_KEY).getAttribute("class"), "button tonal");
 });

@@ -135,8 +135,7 @@ to offer up to two more assessments for that stage or explicit acceptance
 of the disclosed risks for one action below. Include any missing route and
 publication permissions, usage costs and required watch renewal in the
 extension option.
-The [standing grant](./delivery-grant.md#authorizing-delivery-operations)
-covers only the first four mapped post-push review requests.
+Check [which post-push requests the standing grant covers](./delivery-grant.md#authorizing-delivery-operations).
 
 For risk acceptance, offer only the action for the current review stage.
 

@@ -8,7 +8,7 @@ user-invocable: false
 
 Drive one change from intake to ready through **plan → plan review → approve → execute → verify → pre-push review → post-push review → address → ready**, and, in a later and separate entry once the change is merged or closed, release the local resources its run recorded. This skill defines what each phase means and what evidence crosses its boundaries. It does not authorize tools, publication or delegation, it waits only as the subscription-first rule in [post-push-review.md](./references/post-push-review.md#waiting-bound) states, and it does not prescribe where durable state is stored.
 
-Project policy owns which change-delivery gates apply, post-push reviewer independence, branch and delivery rules, and storage representations. Where policy is silent, use this skill's existing defaults: a human-approved plan before edits, required verification, mandatory post-push review, append-only recovery, and a ready state only after convergence. [review-workflow.md](./references/review-workflow.md#review-terms) defines the three review terms: plan review, pre-push review and post-push review.
+Project policy owns which change-delivery gates apply, post-push reviewer independence, branch and delivery rules, and storage representations. Where policy is silent, use this skill's existing defaults: a human-approved plan before edits, required verification, mandatory post-push review, append-only recovery, and the [Ready Gate](./references/post-push-review.md#ready-gate). [review-workflow.md](./references/review-workflow.md#review-terms) defines the three review terms: plan review, pre-push review and post-push review.
 
 Runtime- or harness-injected task instructions constrain mechanics only and never skip or relax a gate; [phase-progression.md](./references/phase-progression.md#injected-instructions-and-gates) states how they meet the gates and the stop condition for a request to keep a subscription.
 
@@ -27,7 +27,7 @@ The driver advances against current evidence.
 - MUST treat read-only work as outside the change gates unless it produces a project change.
 - MUST identify the loop driver and any contribution responsibilities from the assigned work and established handoff, not from execution ancestry.
 - MUST qualify the implementation arrangement, plan review, and pre-push review independently at their own checkpoints under current host conditions; direct implementation and prior role availability or unavailability neither skip nor qualify another checkpoint, and weaken no gate.
-- MUST distinguish plan approval, operation authorization, execution capability, and permitted tool use. Carry forward valid authorization within its original scope, including a verified standing grant a human adopted into project guidance, which is actual authorization; but never infer a grant, or a broader one, from tool availability, project policy that records none, plan approval, or a previous operation.
+- MUST proceed with eligible routine local work by default when due. Keep plan approval, operation grants, capability and tool permission distinct. Reuse [matching grants](./references/run-state-and-reporting.md#scoped-operation-grants), including verified standing grants. Never infer authority from policy alone, approval, available tools or prior actions.
 
 See [plan-document.md](./references/plan-document.md) for:
 
@@ -68,9 +68,14 @@ See [writer-ownership-and-recovery.md](./references/writer-ownership-and-recover
 
 See [review-workflow.md](./references/review-workflow.md) for:
 
-- the definitions of plan review, pre-push review and post-push review, and the note retiring the earlier terms
+- the definitions of plan review, pre-push review and post-push review
+- counting review requests and collecting pending results
 - selecting each checkpoint's route from applicable instructions or skills, including ordinary trigger directives
 - [selecting the project's post-push override or the fallback](./references/review-workflow.md#post-push-review-route) and verifying the reviewer's posted result against the request and reviewed material
+
+See [review-limits.md](./references/review-limits.md) for:
+
+- asking at a non-converged limit for up to two more rounds or a decision to proceed on the disclosed revision
 
 See [finding-response.md](./references/finding-response.md) for:
 
@@ -82,12 +87,12 @@ See [pre-push-review.md](./references/pre-push-review.md) for:
 
 - pre-push review required before the first push unless project policy explicitly excludes it, including how the driver handles a missing assessment
 - pre-push findings, terminal states, deferred human handoffs, dismissal authority, and durable parks
-- the initial implementation plus three review/fix rounds, and the disposition of findings still open after round three
+- the initial three rounds and the human decision on deferrals and push
 
 See [post-push-review.md](./references/post-push-review.md) for:
 
 - requesting review of the opened pull request, addressing findings and verifying the completed, posted review required before readiness
-- where post-push review starts, fresh rounds after each fix batch, and the four-round address cap
+- the initial four rounds, re-review after fixes and the human decision on Ready
 - identifiable posted completion under the project's adopted presentation and reporting scope, without affirmative per-check assertions, distinct from explicit limitations and contributor evidence
 - classifying a reviewer-reported unchecked item as outside required scope, reachable (one re-request, then a blocker) or unreachable, and the route exclusion that alone removes unreachable material from required scope
 - post-push fixed, human-dismissed, and outstanding dispositions without rewriting reviewer history
@@ -105,7 +110,7 @@ See [resuming-and-handoff.md](./references/resuming-and-handoff.md) for:
 See [run-state-and-reporting.md](./references/run-state-and-reporting.md) for:
 
 - persisting recoverable semantic run state independent of storage format, including separate checkpoint qualifications, actual review coverage, the class of each reported unchecked item, and their grounds
-- evaluating a recovered or standing operation grant against a proposed effect across phases and sessions
+- proceeding with routine local work by default and checking which effects still need permission across phases and sessions
 - writing the evidence-backed ready-to-merge brief, which lists agent-performed checks with their evidence links and leaves only the remainder as human steps
 - recording the branches, working copies, processes, port forwards and installs a run creates, by identity a later release can check, and why releasing them needs no separate grant
 

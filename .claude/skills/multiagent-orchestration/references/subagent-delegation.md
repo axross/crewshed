@@ -6,13 +6,16 @@ When a change-loop capability is installed, apply the matrix at its checkpoints.
 
 Qualify one proposed assignment at its checkpoint, or for the standalone task when the matrix applies there. A configured role or visible tool alone establishes neither permitted purpose nor access to current material.
 
+For a wide search with no permission requirement, use an eligible reader without asking first. If a rule requires an explicit request, “Use readers for this investigation” can cover several searches. An applicable ban in global, project or runtime instructions rules out the reader.
+
 **Guidelines:**
 
 - MUST identify the checkpoint or standalone task, assignment purpose, proposed invocation route, applicable eligibility conditions, role and material access, and required authorization before relying on that route.
+- MUST start an available, eligible subagent the task calls for without asking unless an applicable rule requires a user decision. Silence about subagents alone does not require a question. Reuse any request that satisfies the rule for this assignment. If the user still needs to decide, ask about starting the subagent and hold only that assignment until answered.
+- MUST skip a prohibited, refused or unavailable assignment. Use a permitted fallback or report the unmet requirement without asking for an override or inventing work to appear eligible.
 - MUST record the determination and its grounds for that assignment, including which condition failed when no route qualifies. Distinguish missing capability, prohibited purpose, missing material, missing authorization, failed execution, and unknown outcome through [the handoff result contract](./implementation-package.md).
 - MUST record whether each selected review ran and which actual current artifact, required materials, and policy it covered; qualify completion under [the review-result contract](./implementation-package.md#review-result), not from a role name or zero findings alone.
 - MUST requalify after a relevant purpose, material, policy, or capability change, preserving earlier results and the applicable retry and review budgets. Requalification does not renew authorization or make stale coverage current.
-- MUST NOT repeat permission requests for an unchanged prohibited purpose or manufacture assignments to make an otherwise ineligible invocation appear eligible.
 
 ## Conditional Host Defaults
 

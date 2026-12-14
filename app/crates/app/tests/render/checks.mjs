@@ -200,6 +200,8 @@ export async function geometryAndContrast(page) {
         Math.max(0, b.left - a.right, a.left - b.right),
         Math.max(0, b.top - a.bottom, a.top - b.bottom),
       );
+    // what a dialog's scrim covers is inert, and is not hit-tested: the scrim is meant to answer there
+    const behindDialog = (element) => element.closest("[inert]") !== null;
     const present = Object.fromEntries(padded.map((kind) => [kind, 0]));
     const tested = { ...present };
     let smallestTarget = Infinity;
@@ -263,7 +265,13 @@ export async function geometryAndContrast(page) {
         const kind = padded.find((selector) => element.matches(selector));
         const seen = visibleRect(element);
         // a target that no part of shows is not in view, and is not tested
-        if (kind && seen && seen.bottom > 0 && seen.top < innerHeight)
+        if (
+          kind &&
+          seen &&
+          seen.bottom > 0 &&
+          seen.top < innerHeight &&
+          !behindDialog(element)
+        )
           present[kind]++;
         if (kind) {
           // the padding must not grow the row around the target
@@ -284,6 +292,7 @@ export async function geometryAndContrast(page) {
         // off is not tested
         if (
           element.matches("label,[role=link]") &&
+          !behindDialog(element) &&
           seen &&
           seen.top === rect.top &&
           seen.bottom === rect.bottom &&
@@ -780,6 +789,69 @@ export async function messageLink(page, linkKey, text) {
   } finally {
     await session.detach();
   }
+}
+
+/**
+ * checks Chromium's tree for the dialog that says Open Log Folder failed: the one alert dialog
+ * is named by `title` and described by `body`; its one button, OK, holds focus, shows no icon
+ * and is neutral; the page behind it exposes no tab, link, button or checkbox, so it is inert;
+ * Tab and Shift+Tab leave focus on OK; and the live region and the notice line do not say it.
+ * The key presses leave the dialog as they found it.
+ */
+export async function logFolderDialog(page, { title, body }) {
+  const session = await page.context().newCDPSession(page);
+  try {
+    const { nodes } = await session.send("Accessibility.getFullAXTree");
+    const shown = nodes.filter((node) => !node.ignored);
+    const roled = (role) => shown.filter((node) => node.role?.value === role);
+    const [dialog, ...others] = roled("alertdialog");
+    assert.ok(dialog, "the page has no alert dialog in the tree");
+    assert.equal(others.length, 0, "the page has another alert dialog");
+    assert.equal(dialog.name?.value, title, "the dialog's accessible name");
+    assert.equal(
+      dialog.description?.value,
+      body,
+      "the dialog's accessible description",
+    );
+    const interactive = shown.filter((node) =>
+      ["button", "link", "tab", "checkbox"].includes(node.role?.value),
+    );
+    assert.deepEqual(
+      interactive.map((node) => [node.role.value, node.name?.value]),
+      [["button", "OK"]],
+      "the page behind the dialog is not inert, or the dialog has another control",
+    );
+    assert.equal(
+      interactive[0].properties?.find((entry) => entry.name === "focused")
+        ?.value.value,
+      true,
+      "OK does not hold focus",
+    );
+  } finally {
+    await session.detach();
+  }
+  const button = page.locator("#layer .dialog-button");
+  assert.equal(await button.count(), 1, "the dialog's buttons");
+  assert.equal(await button.locator("svg").count(), 0, "OK carries an icon");
+  assert.equal(
+    await page.locator("#layer .dialog").getAttribute("aria-modal"),
+    "true",
+  );
+  assert.equal(await button.evaluate((el) => el.matches(".neutral")), true);
+  for (const press of ["Tab", "Shift+Tab"]) {
+    await page.keyboard.press(press);
+    assert.equal(
+      await page.evaluate(() => document.activeElement.textContent),
+      "OK",
+      `${press} left OK`,
+    );
+  }
+  assert.equal(await page.locator(".notice").count(), 0, "a notice is drawn");
+  const said = await page.locator("#live").textContent();
+  assert.ok(
+    !said.includes(body) && !said.includes(title),
+    "the live region says the failure",
+  );
 }
 
 /**

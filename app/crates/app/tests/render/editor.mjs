@@ -169,7 +169,8 @@ const listStartsAtItsPanels = (page) =>
       .firstElementChild.classList.contains("panel"),
   );
 // the states whose message names the log folder, each with the link the page draws on it,
-// where it says so, and whether its window has a header to carry a failure's notice
+// where it says so, and whether its window has a header, which decides the pool names the
+// accessibility check expects
 const logFolderStates = {
   "no-agent": {
     link: "link:log_folder",
@@ -1082,7 +1083,13 @@ async function marshalWhileEditing(page, label, group, width, profile) {
     group.rows.find((row) => row.button).value,
   );
   await pressWhileFailing(page, refusal);
-  assert.equal(await page.locator(".notice").count(), 0);
+  // the dialog over the page, with the button it came from behind it, drawn and measured
+  await logFolderDialog(page, { title: logFolderTitle, body: refusal });
+  await page.screenshot({
+    path: path.join(output, `${label}-marshal-dialog.png`),
+  });
+  const dialog = await geometryAndContrast(page);
+  assert.notEqual(dialog.focusContrast, null, `${label}: no focus on OK`);
   await closeLogFolderDialog(page, `marshal:${button.opens}`);
   assert.equal(
     await key(page, "config-field:0:labels").inputValue(),
@@ -1091,7 +1098,10 @@ async function marshalWhileEditing(page, label, group, width, profile) {
   );
   assert.equal((await openLogFolderCalls(page)).length, 2);
   await measure("marshal-failed");
-  return { marshalFocusContrast: geometry.focusContrast };
+  return {
+    marshalFocusContrast: geometry.focusContrast,
+    marshalDialogFocusContrast: dialog.focusContrast,
+  };
 }
 
 /** the Settings tab while the editor holds a draft: every checkbox is explained, focusable and inert. */
@@ -2002,50 +2012,6 @@ try {
               },
             );
           }
-    }
-
-  // the Settings tab's "Marshal" group: its Open Log Folder button is pressed with the editor's
-  // draft open, and the dialog that a failure opens gives focus back to the button
-  for (const theme of ["light", "dark"])
-    for (const forcedColors of ["none", "active"]) {
-      const label = `axpc-settings-log-folder-480-${theme}-${forcedColors}`;
-      const opener = "marshal:log_folder";
-      const folder = views.axpc.settings.window.body.settings.marshal.rows.find(
-        (row) => row.button,
-      ).value;
-      const failure = logFolderRefusal("axpc", folder);
-      await inState(
-        label,
-        {
-          profile: "axpc",
-          width: 480,
-          theme,
-          forcedColors,
-          scenario: "settings",
-        },
-        async ({ page, failures }) => {
-          await reach(page, "settings");
-          await key(page, opener).scrollIntoViewIfNeeded();
-          await page.mouse.move(0, 0);
-          await page.keyboard.press("Tab");
-          await key(page, opener).focus();
-          await pressWhileFailing(page, failure);
-          await logFolderDialog(page, { title: logFolderTitle, body: failure });
-          const geometry = await geometryAndContrast(page);
-          assert.notEqual(
-            geometry.focusContrast,
-            null,
-            `${label}: no focus was measured`,
-          );
-          await record(page, failures, label, geometry);
-          await closeLogFolderDialog(page, opener);
-          assert.equal(
-            await key(page, "config-field:0:labels").inputValue(),
-            "linux\nx64\nchanged",
-            `${label}: the draft was lost`,
-          );
-        },
-      );
     }
 
   // a running state with no banner or warning, the budget line shown and the editor offered, on each

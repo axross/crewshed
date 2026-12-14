@@ -254,9 +254,9 @@ profiles in the same themes and widths, with the Mac's words on the Mac profile
 link sits beside Build Again, and the restart limit banner from `stopped_restart_limit.json`,
 whose link stands alone. Chromium's accessibility tree has to show the one link, named by its
 text, and Playwright's role query has to find the one region named Messages that holds the
-banner. With the bridge rejecting `open_log_folder`, Enter on the link has to put the failure
-sentence in the live region and leave focus on the link with its outline measured. The banners'
-window draws the sentence in the header's notice line; the full window draws no notice.
+banner. With the bridge rejecting `open_log_folder`, Enter on the link has to open the failure
+dialog described below and leave the live region and the notice line empty; after OK, focus is
+back on the link with its outline measured.
 The two banners' windows also have to say their context line, which names the state and its reason
 (`Stopped since today 03:41 · the runtime core failed 4 times`, each count joined to its word by
 a no-break space, which the restart limit's window also has to keep on one line when its line is

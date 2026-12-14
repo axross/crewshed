@@ -120,13 +120,13 @@ function pathParts(path) {
 
 function marshalRow(row, ctx) {
   const { button } = row;
-  const opener = button
+  const logButton = button
     ? h("button", {
         type: "button",
         class: "button neutral",
         "data-key": `marshal:${button.opens}`,
         text: button.label,
-        on: { click: () => ctx.openLink(button.opens, opener) },
+        on: { click: () => ctx.openLink(button.opens, logButton) },
       })
     : null;
   const value = row.path
@@ -144,7 +144,7 @@ function marshalRow(row, ctx) {
         ? h("span", { class: "description low wrap", text: row.note })
         : null,
       row.after.map((line) => h("span", { class: "wrap", text: line })),
-      opener,
+      logButton,
     ),
   );
 }

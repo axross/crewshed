@@ -182,10 +182,16 @@ test("OK closes it the same way", async () => {
 test("the folder's other failure sentence is the body as it comes", async () => {
   refusal =
     "The log folder %LOCALAPPDATA%\\marshal\\logs\\ did not open: Access is denied. (os error 5)";
-  await fail();
-  assert.equal(text(byId(dialog().getAttribute("aria-describedby"))), refusal);
-  escape();
-  refusal = SENTENCE;
+  try {
+    await fail();
+    assert.equal(
+      text(byId(dialog().getAttribute("aria-describedby"))),
+      refusal,
+    );
+    escape();
+  } finally {
+    refusal = SENTENCE;
+  }
 });
 
 test("a second failure that arrives while the alert shows is dropped, and leaves no notice after OK", async () => {

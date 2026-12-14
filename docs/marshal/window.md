@@ -115,7 +115,7 @@ configured names the host's document and not the log folder, so it has no link.
 `tests/view/states.rs` pins this set on both hosts' words.
 
 A command that fails in a window with a header is said in the live region and drawn in the
-header's notice line, and focus stays on the button that was pressed. The full window has no
+header's notice line, and focus stays on the link or button that was pressed. The full window has no
 header, so a failure of Try Again there is only said in the live region, and the page keeps no
 notice for it, so a list that replaces this window shows none.
 

@@ -14,7 +14,10 @@ description: Request one Claude CI review round and verify its workflow, reviewe
 
 ## Claude CI review from Claude Code
 
-Check [the selected provider](./independent-review.md#the-post-push-review), [the standing grant](./delivery-grant.md#authorizing-delivery-operations) and the run's recorded [plan-gate confirmation](./host-permissions.md#confirming-delivery-at-the-plan-gate-in-claude-code) before posting a review trigger, confirming that the confirmation did not decline the pull request. The grant covers requesting this review, and the confirmation does not ask about it, so the run posts the trigger without asking.
+Before posting a trigger, check [the selected provider](./independent-review.md#the-post-push-review)
+and [standing or additional authority for the round](./delivery-grant.md#authorizing-delivery-operations).
+Honor the run's [delivery choices](./host-permissions.md#what-each-answer-means).
+Request a covered review without asking again.
 
 A human declines the review by an explicit instruction. That instruction narrows the standing grant for that run, as [any narrower human instruction](../../.claude/skills/loop-engineering/references/run-state-and-reporting.md#scoped-operation-grants) does. The run records it in run state as a scoped limit, keeps the pull request draft and reports the post-push review gate as unmet.
 
@@ -99,9 +102,9 @@ Each round follows these rules:
   or [Ready Gate](../../.claude/skills/loop-engineering/references/post-push-review.md#ready-gate) requires a fresh
   post-push round for it, whether it was pushed while a round was pending or
   after, and no earlier round is claimed to cover it.
-- **Cap.** Every request counts against the four-round cap, including a failed
-  round. After a failed round, the run may post a new request once the cause is
-  addressed, and that request counts toward the cap.
+- **Limit.** Count each request once, even if it fails. After a failure,
+  address the cause before requesting another round within the
+  [authorized limit](./change-delivery.md#when-review-reaches-its-limit).
 
 Outside the installed skill copies, the
 phrase `@claude review` is spelled in three places: the condition in

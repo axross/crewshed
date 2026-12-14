@@ -8,7 +8,7 @@ description: Request the review for a Codex or manual change and qualify the out
 
 ## Codex review from Codex or a manual change
 
-Start from [the provider selection and review gate](./independent-review.md#the-post-push-review). For an agent-authored change, verify that [the standing grant](./delivery-grant.md#authorizing-delivery-operations) covers the request and that the host permits the write. For a manual change, record the authoring route in the pull request description.
+Start from [the provider selection and review gate](./independent-review.md#the-post-push-review). For an agent-authored change, verify that [the standing grant or specific additional authority](./delivery-grant.md#authorizing-delivery-operations) covers the request and that the host permits the write. For a manual change, record the authoring route in the pull request description.
 
 The Codex route is the external Codex GitHub App, not an in-repository workflow.
 The root [`AGENTS.md`](../../AGENTS.md) `Code Review Rules` section instructs
@@ -22,9 +22,9 @@ Before a request or the ready transition, a run MUST confirm that effective
 preference. If it is on or unknown, block that action and ask the maintainer to
 confirm the setup; the standing grant does not authorize changing it. This
 prevents pull request events from starting extra billable reviews outside the
-four-round ledger. See the
+authorized rounds. See the
 [Codex GitHub integration guide](https://learn.chatgpt.com/codex/third-party/github#enable-automatic-reviews).
-If an automatic review is observed, count it against the four-round cap, record
+If an automatic review is observed, count it once against the current limit, record
 its trigger, revision, and result in the round ledger, and do not add a duplicate
 manual request.
 

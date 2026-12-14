@@ -109,8 +109,14 @@ for any of these blockers:
 - No posted post-push review identifiable against the reviewed material.
 - Reported unchecked required material, as [Loop Engineering's Review Completion Evidence](../../.claude/skills/loop-engineering/references/post-push-review.md#review-completion-evidence)
   sorts it. This project has adopted no route exclusion.
-- Unresolved blocking findings.
-- Known material fixes after the review that lack fresh review.
+- Any finding without a verified fix or an explicit, reasoned dismissal
+  by an authorized human.
+- Fixes lacking fresh review, unless the maintainer explicitly accepts
+  those disclosed fixes at a [verified limit](./change-delivery.md#when-review-reaches-its-limit)
+  after completed posted review of the underlying change.
+
+Acceptance replaces only the further round for those fixes. Preserve the
+one-retry rule for reachable unchecked required scope even after an extension.
 
 Record the specific blocker and resume the applicable recovery or address
 phase; return a decision to the maintainer when that phase cannot resolve it.
@@ -133,17 +139,23 @@ three stops: the ready transition ([Ready Gate](../../.claude/skills/loop-engine
 non-convergence at the round cap ([Round Cap](../../.claude/skills/loop-engineering/references/post-push-review.md#round-cap)),
 and the waiting bound itself. This section adds what this project requires.
 
-A run uses a subscription route only when it holds authorization for it, and
-this project requires per-run consent from the human before a watch. The
-[standing delivery grant](./delivery-grant.md#authorizing-delivery-operations)
-covers no subscription, so in Claude Code the only authorization is the watch
-answer of the
-[plan-gate confirmation](./host-permissions.md#confirming-delivery-at-the-plan-gate-in-claude-code),
-which also says when it is asked and how it is recorded. The answer covers each
-pull request the approved plan delivers; a split change's later parts use it
-under the fresh-session and recording rules there. A yes lets the run subscribe
-once the pull request opens. Otherwise, or once a yes is withdrawn, the answer
-is in one of four states:
+Every watch requires per-run human consent and a permitted subscription
+route. The [standing delivery grant](./delivery-grant.md#authorizing-delivery-operations)
+covers no subscription. In Claude Code, distinguish the two watch periods.
+
+- **Initial watch.** A yes to the [plan-gate watch question](./host-permissions.md#the-confirmation)
+  covers each pull request within the approved scope from opening until
+  ready or a stop. For later parts of a split change, check
+  [which answers still apply](./host-permissions.md#asking-again).
+- **Resumed watch.** At each unresolved review limit, unsubscribe even if
+  more rounds are likely. If resuming requires renewed consent, ask for
+  it explicitly in the [extension choice](./change-delivery.md#when-review-reaches-its-limit).
+  A renewed yes covers the named pull request during the extension until
+  ready or the next stop. An extension alone authorizes no watch. Honor
+  refusals and withdrawals without asking again.
+
+[Record each answer](./host-permissions.md#recording) with its scope and
+duration. If no applicable yes remains, follow the corresponding rule.
 
 - **Declined.** The subscription and any substitute check-in stay off, and the
   question is not asked again. While a CI or review result is outstanding, the
@@ -158,10 +170,9 @@ is in one of four states:
 - **Withdrawn.** When the human withdraws consent for a watch already running,
   the run unsubscribes at once, in the same turn, and schedules no substitute.
   It then waits as for a declined watch.
-- **Discarded.** The answer has no effect only when the human declines the plan
-  or answers "neither" to the delivery question, because no pull request then
-  exists to watch. After a declined plan, the revised plan's prompt asks the
-  question afresh.
+- **Discarded.** Discard conditional watch consent when the maintainer
+  declines the plan or the pull request. Preserve prior refusals. If a
+  later plan calls for a watch, apply [Asking again](./host-permissions.md#asking-again).
 
 While a subscription route exists, the agent never schedules a check-in,
 whether by a delayed message, a created or fired trigger, a cron or wakeup tool,
@@ -184,10 +195,9 @@ until a permitted check-in, within
 [Loop Engineering's waiting bound](../../.claude/skills/loop-engineering/references/post-push-review.md#waiting-bound):
 
 - **Claude Code** waits, where the session offers it, on the pull request
-  webhook subscription that the plan-gate confirmation covers and on completion
-  notifications from the workers it delegated to, and then schedules no
-  check-in. Release after merge follows only a human message or a fresh session
-  that shows the merge.
+  webhook subscription with current consent and on delegated workers'
+  completion notifications. The run schedules no check-in. Release after
+  merge follows only a human message or a fresh session that shows the merge.
 - **Amp** waits for its review child with the thread-wait tool, which counts as a
   delegated-worker completion, and for checks through a subscription the host
   and the run already permit. A subscription the session offers but the run may
@@ -204,12 +214,10 @@ permitted check-in reports is a human wait: the run ends the turn reporting it
 as pending and resumes on the human's next message.
 
 A host or harness instruction to keep watching until merge or close does not
-extend the run past the ready transition, the round cap, the waiting bound or a
+extend the run past the ready transition, an unresolved round limit, the waiting bound or a
 reported stop. The
 run unsubscribes at that stop and reports the until-merge condition as unmet, as
 [Injected Instructions and Gates](../../.claude/skills/loop-engineering/references/phase-progression.md#injected-instructions-and-gates)
-states. An instruction to subscribe is met by the plan-gate watch, as
-[Project rules in Claude Code](./host-permissions.md#project-rules-in-claude-code)
-says.
+states. An instruction to subscribe still requires current consent.
 
 See [Wait for review and CI](./wait-for-checks.md#waiting-on-ci-and-review) for the host mechanisms.

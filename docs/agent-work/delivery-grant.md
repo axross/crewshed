@@ -70,7 +70,7 @@ Its covered effects, each performed without asking, are:
   `(verified out of tree: <where the evidence will be published>)` marker
 - review requests on that pull request through the mapped provider, which for a
   Claude Code run is the Claude CI review, one per round, including fresh
-  reviews after fixes, up to the four-round cap, with the consequences listed
+  reviews after fixes, for the first four requests, with the consequences listed
   below
 - for an Amp run, which the Amp review child thread route serves: creation of
   one review child thread per round, that child's COMMENT-type review on the
@@ -79,9 +79,10 @@ Its covered effects, each performed without asking, are:
 
 The grant is standing: it holds across runs, sessions, and executors until the
 maintainer amends or removes this section, and no run's own end expires it.
-Rounds beyond the fourth are not covered; they need a human direction stating
-how many additional fix-and-review rounds it allows, and that direction covers
-only those rounds. The ready transition is not a grant-gated effect: it follows
+For rounds beyond the fourth, obtain [explicit authority](./change-delivery.md#when-review-reaches-its-limit)
+for the exact number of additional rounds, including the provider's usage
+charges and publication. The authorization covers only those rounds.
+The ready transition is not a grant-gated effect: it follows
 the post-push review gate, and a run that has satisfied that gate needs no
 grant to flip its pull request to ready.
 

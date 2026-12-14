@@ -103,9 +103,13 @@ This agreement is also the maintainer's standing request that each change run de
 investigation, implementation, and the plan and pre-push reviews as
 [Multiagent Orchestration's delegation matrix](./.claude/skills/multiagent-orchestration/references/subagent-delegation.md#delegation-matrix)
 sets out. Qualify the assignment under [Agent sessions](./docs/agent-work/delegate.md#subagents)
-and the current host’s tool conditions. Where the host requires an explicit
-request, obtain it as the host's entry file states. The matrix grants no authorization. A run records a role that
-is unavailable or refused. For post-push review, use the host route below.
+and the current host’s tool conditions. The matrix grants no authorization.
+Reuse sufficient requests and grants.
+Ask only for missing decisions the user can supply. Respect refusals and
+record refused or unavailable roles. Deferring publication leaves eligible local work
+and private reviews due. At a verified limit without convergence, follow
+[the maintainer decision for that stage](./docs/agent-work/change-delivery.md#when-review-reaches-its-limit).
+For post-push review, use the host route below.
 
 ## Host and delivery routing
 

@@ -106,12 +106,16 @@ async function dialogMutationsFail(page, body) {
   // restored, it passes again
   await logFolderDialog(page, { title: logFolderTitle, body });
 }
-// closes the dialog with Enter on its button, whose focus is on the pressed `opener` again
+// closes the dialog with Enter on its button; focus is on the pressed `opener` again
 async function closeLogFolderDialog(page, opener) {
   await page.keyboard.press("Enter");
   assert.equal(await page.locator("#layer .dialog").count(), 0);
   assert.equal(await page.locator("#app").evaluate((el) => el.inert), false);
-  assert.equal(await active(page), opener, "focus did not return to the link");
+  assert.equal(
+    await active(page),
+    opener,
+    "focus did not return to the Open Log Folder link or button",
+  );
 }
 // the region of messages that leads the list, found by its role and name: the page draws
 // one only while the view has a message to put in it
@@ -1013,10 +1017,10 @@ async function pathBreaks(page, indices) {
 }
 
 /**
- * the "Marshal" group while the editor holds a draft: its rows are the view's, its button
- * stays enabled and calls `open_log_folder`, a failure opens the dialog, and OK gives focus back
- * to the button with the draft kept, and a path wraps only after a separator. It measures at the top of the
- * list, so the hit-area check always has the settings' labels in view.
+ * the "Marshal" group while the editor holds a draft: its rows are the view's, and its button
+ * stays enabled and calls `open_log_folder`. A failure opens the dialog, and OK gives focus
+ * back to the button with the draft kept. A path wraps only after a separator. It measures
+ * at the top of the list, so the hit-area check always has the settings' labels in view.
  */
 async function marshalWhileEditing(page, label, group, width, profile) {
   const rows = page.locator(".set-fact");
@@ -1987,6 +1991,23 @@ try {
                   `${label}: no focus was measured on the link`,
                 );
                 await record(page, failures, `${label}-closed`, back);
+                if (
+                  width === 480 &&
+                  theme === "light" &&
+                  forcedColors === "none"
+                ) {
+                  // a page left inert with no dialog over it must fail the geometry check
+                  await page.evaluate(() => {
+                    document.getElementById("app").inert = true;
+                  });
+                  await assert.rejects(
+                    geometryAndContrast(page),
+                    /inert with no dialog/,
+                  );
+                  await page.evaluate(() => {
+                    document.getElementById("app").inert = false;
+                  });
+                }
                 if (
                   width === 480 &&
                   theme === "light" &&

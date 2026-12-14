@@ -200,8 +200,13 @@ export async function geometryAndContrast(page) {
         Math.max(0, b.left - a.right, a.left - b.right),
         Math.max(0, b.top - a.bottom, a.top - b.bottom),
       );
-    // what a dialog's scrim covers is inert, and is not hit-tested: the scrim is meant to answer there
-    const behindDialog = (element) => element.closest("[inert]") !== null;
+    // what a dialog's scrim covers is inert and is not hit-tested, since the scrim is
+    // meant to answer there; a page inert with no dialog over it is an issue of its own
+    const dialogShown = document.querySelector("#layer .dialog") !== null;
+    const behindDialog = (element) =>
+      dialogShown && element.closest("#app[inert]") !== null;
+    if (!dialogShown && document.getElementById("app")?.inert === true)
+      issues.push("the page is inert with no dialog over it");
     const present = Object.fromEntries(padded.map((kind) => [kind, 0]));
     const tested = { ...present };
     let smallestTarget = Infinity;
@@ -836,8 +841,13 @@ export async function logFolderDialog(page, { title, body }) {
   assert.equal(
     await page.locator("#layer .dialog").getAttribute("aria-modal"),
     "true",
+    "the dialog is not modal",
   );
-  assert.equal(await button.evaluate((el) => el.matches(".neutral")), true);
+  assert.equal(
+    await button.evaluate((el) => el.matches(".neutral")),
+    true,
+    "OK is not neutral",
+  );
   for (const press of ["Tab", "Shift+Tab"]) {
     await page.keyboard.press(press);
     assert.equal(

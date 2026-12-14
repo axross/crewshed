@@ -18,7 +18,10 @@ and how an explicit request is recorded is in
 
 Where a Claude Code session conditions opening a pull request or spawning a
 subagent on the user's explicit request, that request must come from the current
-conversation.
+conversation. Check each effect separately. Reuse a sufficient request and
+ask only for [missing choices](./docs/agent-work/host-permissions.md#the-confirmation).
+A local change can still use permitted subagents for implementation and
+private review.
 
 ## Host Mechanics
 

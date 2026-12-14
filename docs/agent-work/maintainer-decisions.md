@@ -23,12 +23,10 @@ decision that [`AGENTS.md`](../../AGENTS.md),
 [Loop Engineering](../../.claude/skills/loop-engineering/SKILL.md) leave to the
 maintainer, among them scope, product behavior, an architecture choice, a
 finding's disposition such as dismissing a Critical or Major pre-push finding,
-an additional review round, and a plan approval with its delivery confirmation.
-In plan mode, `ExitPlanMode` carries plan approval instead, as that tool's live
-contract states. Plan-mode approval MUST follow
-[Confirming Delivery at the Plan Gate in Claude Code](./host-permissions.md#confirming-delivery-at-the-plan-gate-in-claude-code),
-under which every plan-approval exchange collects the delivery confirmation and
-which owns when a run asks again.
+a [decision at a review limit](./change-delivery.md#when-review-reaches-its-limit)
+or plan approval. In plan mode, `ExitPlanMode` carries plan approval as its
+live contract states. Check separately for
+[missing host requests](./host-permissions.md#confirming-delivery-at-the-plan-gate-in-claude-code).
 
 **Guidelines:**
 

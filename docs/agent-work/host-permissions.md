@@ -1,7 +1,7 @@
 ---
 type: Procedure
 title: Apply host delivery permissions
-description: Apply the standing grant on Amp and Codex, collect the Claude Code plan-gate confirmation, and collect the Amp session confirmation.
+description: Check host permissions and identify missing requests for Claude Code delivery, delegation or Amp thread cleanup.
 ---
 
 # Apply host delivery permissions
@@ -57,185 +57,104 @@ This section covers delivery only, not Codex provisioning or startup.
 
 ## Confirming Delivery at the Plan Gate in Claude Code
 
-Where Claude Code conditions opening a pull request or spawning a subagent on
-the user's explicit request, as
-[`CLAUDE.md`](../../CLAUDE.md#project-gates-within-claude-code) records, that
-request comes from the confirmation below. The
-standing request in [`AGENTS.md`](../../AGENTS.md) says what is wanted; the
-confirmation below obtains the explicit form the host asks for. How an injected
-instruction meets a gate is in
-[Injected Instructions and Gates](../../.claude/skills/loop-engineering/references/phase-progression.md#injected-instructions-and-gates),
-and how a request, and each answer below, is recorded as a grant is in
-[Scoped Operation Grants](../../.claude/skills/loop-engineering/references/run-state-and-reporting.md#scoped-operation-grants).
-
-What follows the confirmation is in [Development Workflow](./change-delivery.md#after-approval-delivery-without-another-prompt)
-and [Waiting and Watching](./independent-review.md#waiting-and-watching).
+Check pull request creation and delegation separately under
+[Claude Code's current-conversation rule](../../CLAUDE.md#project-gates-within-claude-code).
+Reuse any request that still meets the host's conditions. When the host
+requires a request in this conversation, the standing grant alone cannot
+supply it. Ask only for a missing decision the maintainer can supply.
+Honor refusals. For a prohibited or unavailable operation, follow the
+[host boundaries](#project-rules-in-claude-code).
 
 ### Subagents before the plan gate
 
-A run can need a subagent before the plan gate: an investigator for a wide read,
-or a reviewer for plan review. Where the host conditions that spawn on the
-user's explicit request, the run asks once, at the first such need,
-through `AskUserQuestion`. The answer covers every subagent role the run needs
-before the plan gate, carries forward unless the human changes it, and is
-recorded in run state.
+At the first need for a pre-gate investigator or plan reviewer, check the
+current request. If necessary, ask once through [the maintainer question route](./maintainer-decisions.md#asking-the-maintainer) for the
+eligible, uncovered roles needed before approval. Record the answer and
+carry it forward within its scope. If the maintainer declines delegation,
+investigate directly. Qualify [plan review](../../.claude/skills/loop-engineering/references/plan-review.md)
+separately, including any reusable result or independently permitted route.
 
-**Guidelines:**
-
-- MUST, once a pre-gate answer exists, ask the delivery question below only
-  about the roles that come after the gate: the implementer and the pre-push
-  review.
-- MUST, when the human declines the request, run the investigation single-agent.
-  Qualify plan review separately at its checkpoint: a qualifying current review
-  may be reusable, or another independently permitted route may qualify, as
-  [Plan Review](../../.claude/skills/loop-engineering/references/plan-review.md)
-  states.
-- MUST, if plan review remains unmet, hand back the actual output and review
-  gap without dependent work. If a plan exists, offer "approve with plan
-  review unmet", "revise" or "decline". Approval with review unmet records the
-  human's non-complete disposition of the plan's content, not a clean review,
-  ordinary plan approval or permission to implement. If no plan exists, do
-  not ask for plan approval.
+If required review is unavailable, return the actual output and the gap.
+Hold dependent work. For an existing plan, offer “approve with plan review
+unmet”, “revise” or “decline”. The first records a view on the plan's content
+without permission to implement. With no plan, omit approval entirely.
+For a verified limit without convergence, use the
+[stage decision](./change-delivery.md#when-review-reaches-its-limit).
 
 ### The confirmation
 
-The plan-gate confirmation is this project's adopted conditional prompt under
-[Decisions in One Prompt](../../.claude/skills/professional-behavior/references/asking-the-human.md#decisions-in-one-prompt),
-which says how its answers are read. The maintainer's merge of the pull request
-for [#244](https://github.com/axross/runners/issues/244) adopted the prompt, and
-the maintainer's merge of the pull request for
-[#249](https://github.com/axross/runners/issues/249) adopted this
-three-question form. The maintainer's merge of the pull request that closes
-[#260](https://github.com/axross/runners/issues/260) adopts the revised-plan,
-fresh-session and watch-answer rules in [What each answer means](#what-each-answer-means),
-[Asking again](#asking-again) and [Recording](#recording), and the per-run
-consent and its four watch states (declined, unanswered, withdrawn, discarded)
-in [Waiting and Watching](./independent-review.md#waiting-and-watching),
-on the decisions recorded in
-[the decision comment](https://github.com/axross/runners/issues/260#issuecomment-7493223307).
-That adoption takes effect on that merge. Ordinary plan approval follows
-qualifying current plan review. The plan-approval exchange collects the
-explicit requests the rest of the run needs and lacks a standing answer for,
-in one `AskUserQuestion` call of at most three questions. Questions 2 and 3
-take effect only with ordinary approval of the current reviewed plan. The
-wording of the questions states their dependencies:
+This project adopts a [conditional prompt](../../.claude/skills/professional-behavior/references/asking-the-human.md#decisions-in-one-prompt).
+List earlier answers that still apply and omit settled questions. In the
+ordinary approval exchange use up to three questions in one
+`AskUserQuestion` call, subject to [plan mode](./maintainer-decisions.md#asking-the-maintainer).
 
-1. **Plan approval.** When the current plan has qualifying review, ask "Do
-   you approve this revision of the plan for implementation?" Offer approval,
-   revision and decline. If a plan exists but review remains unmet, ask for
-   disposition of the plan's content without permission to implement. Offer
-   only the choices under
-   [Subagents before the plan gate](#subagents-before-the-plan-gate).
-2. **Delivery of the run's draft pull request, including subagent use.** "If you
-   give ordinary approval after qualifying plan review, do you request a draft
-   pull request with subagents, a draft pull request without subagents, or
-   neither?" It names the implementer and the pre-push review, and says that
-   without subagents pre-push review is unmet, the pull request stays draft,
-   and the run ends with that gate reported unmet.
-3. **Watching the pull request's activity.** "If you request a pull request
-   under ordinary plan approval, may I watch its activity until the ready
-   transition or a reported stop?"
+1. Ask “Do you approve this reviewed plan revision for implementation?”
+   Offer approval, revision and decline.
+2. Ask “If you approve, do you want a draft pull request? Do you request
+   subagents for the following work after approval?” Name only eligible, uncovered roles,
+   such as the implementer and private pre-push reviewer. When both decisions
+   are open, offer both, pull request only, subagents only or neither. When
+   only one is open, ask just that question. Explain the effect of declining
+   each choice under [What each answer means](#what-each-answer-means).
+3. Ask “If you approve and request a pull request, may I watch its activity
+   until the ready transition or a reported stop?” Omit the question when
+   there is no applicable watch.
 
-[Asking again](#asking-again) says which of these a revised plan or a fresh
-session asks again. The confirmation asks nothing about the post-push review.
-The Claude CI review is an effect the [standing grant](./delivery-grant.md#authorizing-delivery-operations)
-covers, and [Claude CI review](./claude-ci-review.md#claude-ci-review-from-claude-code)
-says how a human declines it.
+[Claude CI review](./claude-ci-review.md#claude-ci-review-from-claude-code)
+needs no question for requests covered by the standing grant.
 
 ### What each answer means
 
-After ordinary plan approval, a "pull request with subagents" answer is the
-user's explicit request for that run's pull request and for the subagents the
-run spawns after the gate. While that answer stands in the conversation, the
-run follows the change loop to ready without asking again. The other answers
-narrow the request:
+Apply each answer only within its stated conditions. Keep independent grants
+and restrictions in their original scope. An unanswered choice holds only
+the effects that need it.
 
-- **Approval not given (declined, revised or not answered).** Implementation, the push,
-  the pull request and every subagent spawn after the gate stay pending,
-  whatever the later answers say. A declined plan is revised and asked again;
-  nothing is implemented in the meantime. On "revise" or no answer, the delivery
-  and watch answers given in the same exchange are held and take effect only
-  with ordinary approval, and [Asking again](#asking-again) says when the
-  revision asks them again. A "decline" discards them, and the revised plan's
-  prompt asks them afresh.
-- **Approval with plan review unmet.** No dependent work starts, and answers
-  to questions 2 and 3 do not take effect. These answers cannot satisfy the
-  review gate. Retain only compatible scoped grants in their original scope,
-  subject to the prompt's conditions. Obtain qualifying review of the
-  current plan within its remaining round budget and ordinary approval
-  before implementation.
-- **Delivery unanswered.** Delivery and watching stay pending, even when the
-  watch question was answered. The run asks as [Asking again](#asking-again) says. The pre-push
-  review needs the delivery request and precedes the push, so the push waits for
-  it; the unanswered question does not narrow the standing grant. When delivery
-  is later answered with a pull request, the watch answer already given stands,
-  being explicit and compatible with it.
-- **Pull request without subagents.** Implementation runs single-agent and the
-  pre-push review gate is reported unmet, with the gap named under the pull
-  request body's risks section. The draft pull request opens, the run requests
-  the post-push review, and it addresses findings single-agent. The pull request
-  stays draft and the run never marks it ready: it ends with the pre-push review
-  gate reported unmet, and readying the pull request is then the human's own act.
-- **Neither.** No pull request opens and no subagent runs after the gate.
-  Implementation runs single-agent. Report that the pre-push and post-push
-  review gates remain unmet because delivery and post-gate subagents were
-  declined. The loop is not complete. The branch stays local; pushing it is
-  the human's own act. The watch answer is discarded.
-- **The watch answer.** Whether it is declined, unanswered, withdrawn or
-  discarded, and what the run does in each state, is stated in
-  [Waiting and Watching](./independent-review.md#waiting-and-watching).
-  [Asking again](#asking-again) and [Recording](#recording) say when the question
-  is asked and how its answer is kept.
+- **Approval pending.** Hold implementation and the conditional answers
+  while approval is unanswered or the plan needs revision. If the maintainer
+  declines the plan, discard conditional permissions from that exchange.
+  Approval with review unmet cannot activate them.
+- **Plan approved.** Proceed with [local work](./change-delivery.md#after-approval-delivery-without-another-prompt).
+  Use permitted roles even when publication waits. Explicit plan approval
+  at the review limit settles approval for that revision.
+- **Delivery declined or deferred.** Keep the branch local unless separately
+  instructed. Discard pull-request-only answers on decline. If delivery is
+  unanswered, keep it and watching pending. A compatible watch answer can
+  take effect when the maintainer later requests the pull request.
+- **Delegation declined.** Use permitted direct implementation and fixes.
+  Qualify private review independently. If no reader qualifies, disclose
+  the gap and follow the [unavailable pre-push review exception](./change-delivery.md#deliver-a-draft-when-pre-push-review-is-unavailable)
+  only for authorized delivery. In that case, request the mapped review
+  on the draft and leave the ready transition to the maintainer.
+- **Watching.** Apply [Waiting and Watching](./independent-review.md#waiting-and-watching)
+  separately. A pull request or delegation request gives no watch consent.
 
 ### Asking again
 
-Within the session that collected the confirmation, the run asks nothing again
-after the plan gate, apart from the cases below. A revised plan and a fresh
-session each have a rule of their own. A session that starts the next part of a
-split change with no confirmation in its own conversation is a fresh session and
-follows the fresh-session rule.
+On resume, check the plan, scoped answers and actual delivery state against
+[run state](./run-state.md#retrieve-state-on-resume). Carry prior refusals
+forward until the maintainer changes them, including across sessions.
+Interpret an earlier combined answer within its original scope. For example,
+“neither” declined both publication and post-gate delegation.
 
-**Guidelines:**
-
-- MUST ask for ordinary approval of every revised plan after qualifying
-  current review, whatever prompted the revision. If review remains unmet,
-  use the disposition handoff above instead. MUST list in the prompt the
-  earlier answers that still hold, as
-  [Scoped Operation Grants](../../.claude/skills/loop-engineering/references/run-state-and-reporting.md#scoped-operation-grants)
-  has them carry forward.
-- MUST re-ask the delivery or the watch question for a revised plan only where
-  the revision expands the earlier answer. A revision **expands** an answer when
-  it adds an effect, a pull request, or a scope that the answer did not cover. A
-  revision that expands neither re-asks nothing but plan approval.
-- MUST, in a fresh session, ask once, before the effect, for each effect the
-  host conditions on an explicit request when that request is absent from its
-  own conversation, even when run state records an earlier answer and even when
-  the run is already past the push, because a recorded answer does not stand in
-  for the host's condition. Those effects are opening the pull request and
-  spawning the subagents after the gate; question 2 asks for them, and the run
-  continues other authorized work meanwhile. The same session does not ask again.
-  When qualifying review and ordinary approval are already recorded for the
-  current revision, question 2 is asked without its condition on ordinary
-  approval.
-  - Omit plan approval only when qualifying review and ordinary approval are
-    recorded for the current revision. A disposition with plan review unmet
-    is not ordinary approval. At an awaiting-approval boundary the full
-    prompt applies.
-- MUST, in a fresh session, ask the pre-gate subagent question again only for a
-  pre-gate spawn that is still pending and only when the request is absent from
-  its own conversation.
-- MUST, on resume, verify the plan, its grants and the actual delivery state.
-- MUST NOT stop after the push to ask about the pull request. A fresh session
-  that finds a pushed branch with no pull request asks question 2 before opening
-  it, which is recovery, not such a stop.
-- MUST, when the human left a plan-gate question unanswered, ask it when a later
-  step needs its answer. For the watch question that step is the subscription,
-  after the pull request opens, as the unanswered state in
-  [Waiting and Watching](./independent-review.md#waiting-and-watching) says.
+- **Revised plan.** Obtain approval for the new revision under the
+  [plan gate](./change-delivery.md#the-change-loop). Ask again only about
+  effects or targets outside a surviving answer, including any new pull
+  request beyond its scope.
+- **Fresh session.** Check the current conversation even for a later part of
+  a split change. Ask once before a pending effect if the host requires
+  a request here and none qualifies. This includes pending pre-gate spawns.
+  Omit approval and its condition when the current revision already has
+  valid approval. An earlier session's request alone cannot meet a
+  current-conversation condition.
+- **Unanswered question.** Ask when the answer becomes necessary. Obtain
+  any required request for publication before pushing for draft delivery.
+  If recovering a pushed branch without a pull request, check before
+  opening it. For a watch, ask at subscription time under
+  [Waiting and Watching](./independent-review.md#waiting-and-watching).
 
 ### Recording
 
-The run records the confirmation and each answer's disposition in run state,
+The run records reused requests and each answer’s disposition in run state,
 recording an unanswered question as unanswered and never as declined. It records
 the watch answer with a locator to the tracking-issue comment that records it.
 A session that relies on a recorded yes, rather than on one given in its own
@@ -281,24 +200,19 @@ child thread section of [Development Workflow](./amp-review.md#amp-review-child-
 archive tool's only condition that fits this route is the user's request: its
 self-archiving option would archive the child before the run verifies the
 review, and the route adopted in [`AGENTS.md`](../../AGENTS.md) does not make
-that request on its own. Every Amp run MUST therefore ask the human, within the
-plan-approval exchange as a separate question after the plan is approved, to
-confirm archiving the run's review child threads once each round's result is
-verified or the round has failed. That answer is the plan-gate archive
-confirmation. A plan revision approved in the same session does not ask again.
-A run with no plan gate, such as review-only recovery, asks once before its
-first archive.
+that request on its own. Reuse an explicit request in the current conversation
+to archive this run's review children after verification or failure. That
+request supplies the archive confirmation. Ask only if the request is
+missing and the maintainer can supply it. Ask separately after plan
+approval or, in recovery without a plan gate, before the first archive.
+In a fresh session, ask before archiving only if the request is still
+needed and no refusal applies.
 
-**Guidelines:**
-
-- MUST record the answer in run state. The confirming answer applies to the
-  session that collected it, as the archive tool's condition does: a fresh
-  session that resumes the run and lacks that exchange in its own conversation
-  asks once, before archiving, even when run state records an earlier
-  confirmation.
-- MUST, when the human declines, still run the review rounds and leave the
-  child threads unarchived, handing each one over as the Amp review child
-  thread section of [Development Workflow](./amp-review.md#amp-review-child-thread-from-amp)
-  describes. A recorded decline carries forward, so no later session asks again.
+- MUST record the request or answer in run state. Reuse it across revisions
+  within scope in the same conversation. A fresh session must check its own
+  conversation before archiving. An earlier yes alone cannot qualify.
+- MUST honor a recorded refusal across sessions without asking again.
+  Continue eligible review even without archive permission. Leave the
+  threads unarchived and [hand them over](./amp-review.md#amp-review-child-thread-from-amp).
 - MUST NOT read this confirmation as covering any other thread, or as granting
   any delivery effect the standing grant does not name.

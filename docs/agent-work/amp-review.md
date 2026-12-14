@@ -8,7 +8,9 @@ description: Start a fresh child thread, verify its review and end the thread un
 
 ## Amp review child thread from Amp
 
-Select the provider under [the post-push review gate](./independent-review.md#the-post-push-review). Before creating the thread, check [the scope of the standing grant](./delivery-grant.md#authorizing-delivery-operations) and the session's [archive confirmation or recorded refusal](./host-permissions.md#confirming-review-thread-cleanup-at-the-plan-gate-in-amp).
+Select the provider under [the post-push review gate](./independent-review.md#the-post-push-review). Before creating the thread, verify [standing or additional authority for the round](./delivery-grant.md#authorizing-delivery-operations).
+Check [archive permission](./host-permissions.md#confirming-review-thread-cleanup-at-the-plan-gate-in-amp)
+separately.
 
 The Amp route follows
 [Loop Engineering's review workflow](../../.claude/skills/loop-engineering/references/review-workflow.md)
@@ -33,10 +35,9 @@ round, the run starts and owns one fresh Amp thread.
    pending, and correlate it with the round's child thread and the reviewed
    commit. Record the child's report of which limits its host enforced in run
    state. [Review coverage evidence](./independent-review.md#review-coverage-evidence) applies to the result.
-5. Archive the child thread once its result is verified, preserving its
-   history, and confirm the archive, under the plan-gate archive confirmation
-   Agent Sessions describes. Record the review's URL and the archive status in
-   run state.
+5. Archive the child thread after verification only if permitted. Preserve
+   its history and confirm the archive. Record the review's URL and the
+   archive status in run state.
 
 A child that cannot post, a review that does not appear, and a review that does
 not correlate are failures of the selected route, which block the review gate as
@@ -44,7 +45,7 @@ not correlate are failures of the selected route, which block the review gate as
 once the child has settled or been stopped, archive that round's child too when
 the plan-gate archive confirmation allows it.
 
-When the maintainer declined the plan-gate archive confirmation, the archive fails, or a
+When archive permission is missing or declined, the archive fails, or a
 failed round's child is still working when the run stops, give the maintainer
 the thread's URL, the reason it remains, and the steps: open it on ampcode.com
 and choose **Archive** in its More Actions menu, or run `amp threads archive`

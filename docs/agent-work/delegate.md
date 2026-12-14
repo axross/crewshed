@@ -161,8 +161,9 @@ another review. Before handing back a substantive investigation conclusion,
 plan, option set or comparable requested non-code deliverable, or using it
 for dependent work, obtain qualifying independent review of the current output under
 [Professional Behavior's Reviewing Deliverables](../../.claude/skills/professional-behavior/references/reviewing-deliverables.md).
-The handoff's substance, not the name of the role, determines whether the
-review applies.
+For a change, follow [the stage decision](./change-delivery.md#when-review-reaches-its-limit)
+at a verified limit without convergence. Outside the change loop, follow
+[the standalone limit](../../.claude/skills/professional-behavior/references/reviewing-deliverables.md#improvement-and-the-round-limit).
 
 ### Record an unavailable role
 

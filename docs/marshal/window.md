@@ -132,6 +132,11 @@ element that was activated; if a redraw removed that element, focus goes where t
 it, to the window's heading. If another dialog is open when the failure arrives, that dialog stays and
 the failure is said in the live region and drawn in the header's notice line, as any other command's.
 A second failure that arrives while this dialog shows is dropped, since it would only repeat it.
+The other direction differs: a Stop question that the tray's Stop All sends while this
+dialog shows closes the dialog and takes its place, so that the menu's choice is never lost. The dialog
+returns focus to the link or button that was pressed as it closes, the question then reads that as the
+element to return to, and Cancel holds focus; the page behind stays inert. Another question that arrives
+while a question shows is not drawn, as before.
 The heading and the button's label are the same on both hosts and are literal in `main.js`, as the
 editor's page-only sentences are literal in `editor.js`; the body is the string the command returns.
 `tests/frontend/log-folder-dialog.test.mjs` pins the dialog's role, name, description, keys and focus,

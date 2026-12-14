@@ -208,7 +208,8 @@ setting is being saved, and the read before a form after a setting change
 failure and the return of focus), the Open Log Folder link of the full-window message and of the banners,
 what it asks of the app, and the dialog its failure opens, with focus going back to the link
 (`tests/frontend/message-link-page.test.mjs`), and the dialog's role, name, description, keys, inert
-page and what it does while another dialog is open (`tests/frontend/log-folder-dialog.test.mjs`).
+page, what it does while another dialog is open and how a Stop question from the menu takes its place,
+and that the stop confirmation still runs and cancels as before (`tests/frontend/log-folder-dialog.test.mjs`).
 These Node tests
 use a document stand-in: they establish neither rendered layout nor native web
 view or screen-reader behaviour.
@@ -383,7 +384,7 @@ link and the Open Log Folder link alone in a banner), diagnostics-mark-size, tex
 chip that is not full), scale-spacing, dialog-button-height (a lowered minimum in the
 confirmation window and in the Open Log Folder dialog, a fixed height in the Stop dialog in the layer),
 dialog-fit (in the confirmation window and in the Open Log Folder dialog), Open Log Folder dialog (its role, its description,
-an inert page and a second button), header-and-footer-height (on
+an inert page and a second button, and a page left inert with no dialog over it), header-and-footer-height (on
 each host), missing-footer-part (the editor's part, one of its two lines, the budget line or
 an image line removed before the bound is measured, on each host), footer-button-place (the
 buttons forced beside the text at 480 px, and under it at 880 px), budget-line-break (a plain

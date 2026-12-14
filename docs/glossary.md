@@ -137,13 +137,13 @@ explains how contributors choose new terms.
 
 **Tracking Issue** — The GitHub issue whose body holds the change plan. The plan gate is the maintainer’s approval of that plan. [Change loop](./agent-work/change-delivery.md#the-change-loop).
 
-**Plan-Gate Delivery Confirmation** — The `AskUserQuestion` call of at most three questions that a Claude Code session makes at each plan-approval exchange, collecting plan approval, delivery of the draft pull request with subagent use, and watching the pull request’s activity. A revised plan and a fresh session ask it again only as the owning page says. [Claude Code confirmation](./agent-work/host-permissions.md#confirming-delivery-at-the-plan-gate-in-claude-code).
+**Plan-Gate Delivery Confirmation** — A conditional Claude Code prompt for outstanding decisions. Plan approval, draft pull request delivery, subagent use and watch consent each have their own scope. [Claude Code confirmation](./agent-work/host-permissions.md#confirming-delivery-at-the-plan-gate-in-claude-code).
 
 **Amp Review Child Thread** — A fresh Amp thread for one post-push review round. It posts directly on the pull request. Archiving depends on the plan-gate archive confirmation. [Amp review](./agent-work/amp-review.md#amp-review-child-thread-from-amp).
 
 **Claude CI Review** — The post-push review a Claude Code run requests each round by posting the Claude review trigger phrase in one top-level pull request comment. The `claude-review.yaml` workflow runs on a GitHub-hosted runner and posts the result as `claude[bot]`. [Requesting Claude CI review](./agent-work/claude-ci-review.md#claude-ci-review-from-claude-code).
 
-**Plan-Gate Archive Confirmation** — The human’s answer on whether an Amp run archives its review child threads. Collect it at the plan gate or before archiving when the run lacks a confirmation, including on resume. [Amp archive confirmation](./agent-work/host-permissions.md#confirming-review-thread-cleanup-at-the-plan-gate-in-amp).
+**Plan-Gate Archive Confirmation** — The maintainer’s decision about archiving an Amp run’s review child threads. A sufficient request in the current conversation counts. A recorded refusal carries across sessions. [Amp archive confirmation](./agent-work/host-permissions.md#confirming-review-thread-cleanup-at-the-plan-gate-in-amp).
 
 **Run State** — The recoverable record that lets a fresh session resume a change loop at its pending phase. [Resume checkpoints](./agent-work/run-state.md#retrieve-state-on-resume).
 

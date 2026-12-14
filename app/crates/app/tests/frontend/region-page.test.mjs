@@ -229,6 +229,24 @@ test("only an error state message keeps its lines but the last in a details box"
   );
 });
 
+test("a warning or a note as the state message keeps every line out of a details box", async () => {
+  for (const tone of ["warning", "neutral"]) {
+    await show(
+      listView({
+        region: regionOf({
+          state: banner("restart_limit", { link: false, tone }),
+        }),
+      }),
+    );
+    const [state] = withClass("banner");
+    assert.equal(state.querySelector(".details"), null, tone);
+    assert.ok(
+      text(state).includes("One line.The log in the log folder says why."),
+      tone,
+    );
+  }
+});
+
 test("a state message alone, or items alone, draw only what they hold", async () => {
   await show(listView({ region: regionOf({ state: STATE }) }));
   assert.equal(withClass("banner").length, 1);

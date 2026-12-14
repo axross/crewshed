@@ -26,8 +26,8 @@ export function cancelDialog() {
 /**
  * puts one dialog in the layer unless another is open, and says whether it did. Tab and
  * Shift+Tab move between the buttons `makeButtons` returns, which are given `close`; the
- * first one holds focus. `alert` marks the dialog that tells a failure. `returnFocus` runs once the dialog has closed, then `closed`, if
- * given, with the answer.
+ * first one holds focus. `alert` marks the dialog that tells a failure. `returnFocus` runs
+ * once the dialog has closed, then `closed`, if given, with the answer.
  */
 function present({
   title,

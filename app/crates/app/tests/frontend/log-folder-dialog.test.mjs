@@ -205,10 +205,65 @@ test("a second failure that arrives while the alert shows is dropped, and leaves
   assert.doesNotMatch(text(live), /log folder/);
 });
 
-test("another dialog that is open stays, and the failure is drawn in the notice line and said", async () => {
+function confirm() {
   handlers.get("marshal:confirm")({
     payload: { action: "stop_all", question: STOP },
   });
+}
+
+test("a Stop question from the menu closes the failure's alert and takes its place, with Cancel holding focus", async () => {
+  await fail();
+  assert.equal(
+    text(byId(dialog().getAttribute("aria-labelledby"))),
+    "Marshal could not open the log folder",
+  );
+  confirm();
+  assert.equal(layer.children.length, 1, "the alert did not give way");
+  assert.equal(
+    text(byId(dialog().getAttribute("aria-labelledby"))),
+    STOP.title,
+  );
+  assert.deepEqual(buttons().map(text), ["Cancel", "Stop All"]);
+  assert.equal(
+    document.activeElement,
+    buttons()[0],
+    "Cancel does not hold focus",
+  );
+  assert.equal(app.inert, true, "the page is not inert");
+  assert.doesNotMatch(text(live), /log folder|does not exist/);
+  assert.equal(
+    elements(app).filter((element) => element.classList.contains("notice"))
+      .length,
+    0,
+  );
+  calls.length = 0;
+  buttons()[0].dispatchEvent({ type: "click" });
+  await settle();
+  assert.equal(layer.children.length, 0);
+  assert.equal(app.inert, false);
+  assert.equal(
+    document.activeElement,
+    byKey(LINK),
+    "focus did not return to the link",
+  );
+  assert.deepEqual(calls, [], "Cancel asked the app for something");
+});
+
+test("a Stop question that arrives while another Stop question is open is not drawn", () => {
+  confirm();
+  handlers.get("marshal:confirm")({
+    payload: { action: "stop_all", question: { ...STOP, title: "Again?" } },
+  });
+  assert.equal(layer.children.length, 1);
+  assert.equal(
+    text(byId(dialog().getAttribute("aria-labelledby"))),
+    STOP.title,
+  );
+  escape();
+});
+
+test("another dialog that is open stays, and the failure is drawn in the notice line and said", async () => {
+  confirm();
   assert.equal(
     text(byId(dialog().getAttribute("aria-labelledby"))),
     STOP.title,
@@ -231,16 +286,36 @@ test("another dialog that is open stays, and the failure is drawn in the notice 
 });
 
 test("the stop confirmation keeps its two buttons, Cancel first and holding focus, and Tab swaps them", () => {
-  handlers.get("marshal:confirm")({
-    payload: { action: "stop_all", question: STOP },
-  });
-  const [cancel, confirm] = buttons();
-  assert.deepEqual([cancel, confirm].map(text), ["Cancel", "Stop All"]);
+  confirm();
+  const [cancel, stop] = buttons();
+  assert.deepEqual([cancel, stop].map(text), ["Cancel", "Stop All"]);
   assert.equal(document.activeElement, cancel);
   key("Tab");
-  assert.equal(document.activeElement, confirm);
+  assert.equal(document.activeElement, stop);
   key("Tab", { shiftKey: true });
   assert.equal(document.activeElement, cancel);
   escape();
   assert.equal(layer.children.length, 0);
+});
+
+test("Stop All runs stop_all once and Cancel runs nothing, and focus returns to the opener either way", async () => {
+  for (const [answer, runs] of [
+    ["Stop All", 1],
+    ["Cancel", 0],
+  ]) {
+    byKey(LINK).focus();
+    calls.length = 0;
+    confirm();
+    buttons()
+      .find((button) => text(button) === answer)
+      .dispatchEvent({ type: "click" });
+    await settle();
+    assert.equal(
+      calls.filter((call) => call.command === "stop_all").length,
+      runs,
+      `${answer}: stop_all calls`,
+    );
+    assert.equal(layer.children.length, 0);
+    assert.equal(document.activeElement, byKey(LINK), `${answer}: focus`);
+  }
 });

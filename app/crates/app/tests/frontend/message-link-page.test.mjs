@@ -25,7 +25,7 @@ const FOOTER_TEXT = {
   note: "A note.",
 };
 
-function listShown(region = regionOf()) {
+function listShown(region = regionOf(), line = "Stopped since today 03:45") {
   revision += 1;
   return {
     revision,
@@ -33,7 +33,7 @@ function listShown(region = regionOf()) {
     view: listView({
       header: {
         heading: "Stopped",
-        line: "Stopped since today 03:45",
+        line,
         controls: [
           {
             action: "start_all",
@@ -283,8 +283,8 @@ function link(key) {
   return links().find((element) => element.getAttribute("data-key") === key);
 }
 
-async function showRegion(region) {
-  handlers.get("marshal:view")({ payload: listShown(region) });
+async function showRegion(region, line) {
+  handlers.get("marshal:view")({ payload: listShown(region, line) });
   await settle();
 }
 
@@ -345,8 +345,10 @@ test("a failure on a banner's link opens the dialog, and OK returns focus to the
     assert.deepEqual(notices().map(text), []);
     assert.doesNotMatch(text(live), /log folder/);
     assert.ok(text(layer).includes(REFUSED), "the dialog lacks the sentence");
-    // a redraw while the dialog shows draws the link again
-    await showRegion(WITH_BOTH);
+    // a view that differs while the dialog shows draws the link again, as a new element
+    const before = link(key);
+    await showRegion(WITH_BOTH, "Stopped since today 03:46");
+    assert.notEqual(link(key), before, "the link was not drawn again");
     okButton().dispatchEvent({ type: "click" });
     assert.equal(
       document.activeElement.getAttribute("data-key"),

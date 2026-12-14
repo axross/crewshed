@@ -98,8 +98,10 @@ function focusHeading() {
 
 /** returns focus to the element `key` names, or where the page sends it if a redraw removed it. */
 function restoreFocus(key) {
-  if (key === null || !focusKey(key)) {
-    focusInstead(key ?? "");
+  if (key === null) {
+    focusHeading();
+  } else if (!focusKey(key)) {
+    focusInstead(key);
   }
 }
 
@@ -528,6 +530,11 @@ listen("marshal:view", (event) => apply(event.payload));
 
 listen("marshal:confirm", (event) => {
   const { action, question } = event.payload;
+  // the menu's choice is never lost: a failure's alert gives way to the question, and focus
+  // is read once the alert has returned it to the link or button that was pressed
+  if (alertOpen()) {
+    cancelDialog();
+  }
   const opener = focusedKey();
   ask(question, { command: action, iconName: "square", returnTo: opener });
 });

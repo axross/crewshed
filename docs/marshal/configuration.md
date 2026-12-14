@@ -325,7 +325,14 @@ marks itself as it does in the Mac's web view. The same run renders the menu's
 confirmation window, in its own 440 × 240 window with the longest Quit question (the
 bridge answers `read_confirmation` from the views it holds), and the main window's
 in-window dialog, which Stop All opens in the page's layer, in light, dark and forced
-colours on both profiles.
+colours on both profiles. Each message that names the log folder, on both profiles and in
+the same themes and widths, is also rendered with the dialog that a failed Open Log Folder
+opens over it (the Windows host's failure is that the folder did not open, the Mac's that it
+is missing), and again after OK, with focus back on the link; so is the Settings tab's "Marshal"
+group at 480 px. The check reads Chromium's tree for the one alert dialog, its name and
+description, its one OK button holding focus, and an inert page behind it, presses Tab and
+Shift+Tab, and requires nothing in the live region or the notice line; a dialog without its
+role, its description or its inert page, or with a second button, has to fail it.
 It measures horizontal overflow, the scroll/footer boundary, a balloon cut off by
 the scrolling area, text contrast (4.5:1), field boundaries and keyboard focus
 (3:1), and Chromium's accessibility tree for field names, problem/reason
@@ -370,7 +377,7 @@ target-height (the Open Log Folder link's padding among them), target-width, tex
 and the Open Log Folder link, on the full window and on a banner), checkbox-size, checkbox-clearance, kept-row (the labels, the Open run
 link and the Open Log Folder link alone in a banner), diagnostics-mark-size, text-size, scale-radius (a radius off the scale, and a pill, tab, tab list or
 chip that is not full), scale-spacing, dialog-button-height (a lowered minimum in the
-confirmation window, a fixed height in the layer), dialog-fit, header-and-footer-height (on
+confirmation window and in the Open Log Folder dialog, a fixed height in the layer), dialog-fit (the Open Log Folder dialog too), header-and-footer-height (on
 each host), missing-footer-part (the editor's part, one of its two lines, the budget line or
 an image line removed before the bound is measured, on each host), footer-button-place (the
 buttons forced beside the text at 480 px, and under it at 880 px), budget-line-break (a plain

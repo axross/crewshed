@@ -127,8 +127,8 @@ reason and what Read Again does.
 and each unavailable case from recorded snapshots, and the "Marshal" group's rows on both
 hosts, with the agent's version equal, different and absent,
 `app/crates/view/tests/view/update_row.rs` each state of the Updates row, and
-`app/crates/view/tests/view/next_step.rs` that the footer, the tab and the banners
-name the same step in each state. `app/crates/session/tests/session/settings.rs` covers
+`app/crates/view/tests/view/next_step.rs` that the configuration's items, the tab and the
+banners name the same step in each state. `app/crates/session/tests/session/settings.rs` covers
 the call, the wait, a refusal, the notes an applied Edit or Reload removes and the
 step a refusal's announcement names. `tests/frontend/settings.test.mjs` covers that an
 unavailable or unknown checkbox does not toggle and carries its reason and note in its

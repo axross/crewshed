@@ -11,7 +11,7 @@
 // the "Marshal" group after them changes no setting, so nothing locks it: its Open Log
 // Folder button is an ordinary button, never disabled.
 
-import { nextId } from "./controls.js";
+import { destinationKey, nextId } from "./controls.js";
 import { h } from "./dom.js";
 import { icon } from "./icons.js";
 import { attachTip } from "./tooltip.js";
@@ -124,7 +124,7 @@ function marshalRow(row, ctx) {
     ? h("button", {
         type: "button",
         class: "button neutral",
-        "data-key": `marshal:${button.opens}`,
+        "data-key": `marshal:${destinationKey(button.opens)}`,
         text: button.label,
         on: { click: () => ctx.openLink(button.opens, logButton) },
       })
@@ -134,7 +134,12 @@ function marshalRow(row, ctx) {
     : h("span", { class: "wrap", text: row.value });
   return h(
     "div",
-    { class: "set-row set-fact" },
+    {
+      class: "set-row set-fact",
+      // a row a jump leads to takes focus from the page, not from the keyboard
+      "data-key": row.key,
+      tabindex: row.key ? "-1" : null,
+    },
     h("dt", { class: "set-term", text: row.term }),
     h(
       "dd",

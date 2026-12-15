@@ -1,6 +1,7 @@
 //! the "Updates" row of the "Marshal" group: the app's update state in plain words, from
 //! the session's latest outcome and the update that did not install. The row warns of
-//! nothing and links to nothing, and it raises no chip.
+//! nothing, offers no link of its own and raises no chip; the region's items of a failed
+//! update and of a missing feed entry say the same and link here.
 
 use crate::settings::MarshalRow;
 use crate::state::Context;
@@ -79,11 +80,19 @@ pub struct UpdateState {
     pub cannot_drain: Option<String>,
 }
 
-const PUBLISHING_ERROR: &str =
+/// the key of the row on the page, which the jump to it names.
+pub(crate) const UPDATES_ROW: &str = "marshal:updates";
+
+pub(crate) const PUBLISHING_ERROR: &str =
     "This is a publishing error: report it at github.com/axross/runners/issues.";
 
+/// what follows the reason a Mac copy cannot replace itself.
+pub(crate) const NOTHING_DOWNLOADED: &str = "Nothing is downloaded or installed until you own \
+     Marshal.app and can change its folder, for example in ~/Applications, or until you install \
+     Marshal again from the disk image.";
+
 /// the words end with a full stop, and only one.
-fn with_full_stop(words: String) -> String {
+pub(crate) fn with_full_stop(words: String) -> String {
     let words = words.trim_end();
     if words.ends_with('.') {
         words.to_string()
@@ -108,47 +117,87 @@ impl Lines {
     }
 }
 
+/// a failed update by what its reason says about it, with the reason's words as they stand
+/// after the colon of the row's line.
+pub(crate) enum Failure {
+    /// the update did not install; the reason starts in lower case.
+    DidNotInstall(String),
+    /// the Mac copy cannot replace itself, so nothing was downloaded.
+    CannotReplace(String),
+    /// the update is installed, but the new app could not be started.
+    NotOpened(String),
+}
+
+impl Failure {
+    pub(crate) fn of(reason: &UpdateFailureReason) -> Self {
+        let did_not_install = |why: &str| Self::DidNotInstall(why.to_string());
+        match reason {
+            UpdateFailureReason::SignatureNotVerified => {
+                did_not_install("its download's signature did not verify")
+            }
+            UpdateFailureReason::InstallerNotStarted => {
+                did_not_install("its installer did not start")
+            }
+            UpdateFailureReason::AgentNotEnded => did_not_install(
+                "the agent did not end within 60 s, so its installer was not started",
+            ),
+            UpdateFailureReason::AgentNotWatched => did_not_install(
+                "Marshal could not watch the agent end, so its installer was not started",
+            ),
+            UpdateFailureReason::BundleNotExchanged(reason) => Self::DidNotInstall(plain(reason)),
+            UpdateFailureReason::CannotReplace(reason) => Self::CannotReplace(plain(reason)),
+            UpdateFailureReason::NewAppNotStarted(reason) => Self::NotOpened(plain(reason)),
+        }
+    }
+}
+
+/// what the new copy's owner does once the new app could not be started.
+pub(crate) fn reopen(version: &str) -> String {
+    format!("Quit Marshal and open it again to run {version}.")
+}
+
 fn failure(failed: &FailedUpdate, again: Option<String>) -> Lines {
     let version = plain(&failed.version);
-    let did_not_install = |why: &str| {
-        Lines::new(
+    match Failure::of(&failed.reason) {
+        Failure::DidNotInstall(why) => Lines::new(
             with_full_stop(format!("The update to {version} did not install: {why}")),
-            [again.clone()],
-        )
-    };
-    match &failed.reason {
-        UpdateFailureReason::SignatureNotVerified => {
-            did_not_install("its download's signature did not verify")
-        }
-        UpdateFailureReason::InstallerNotStarted => did_not_install("its installer did not start"),
-        UpdateFailureReason::AgentNotEnded => {
-            did_not_install("the agent did not end within 60 s, so its installer was not started")
-        }
-        UpdateFailureReason::AgentNotWatched => did_not_install(
-            "Marshal could not watch the agent end, so its installer was not started",
+            [again],
         ),
-        UpdateFailureReason::BundleNotExchanged(reason) => did_not_install(&plain(reason)),
-        UpdateFailureReason::CannotReplace(reason) => Lines::new(
+        Failure::CannotReplace(reason) => Lines::new(
             with_full_stop(format!(
-                "The update to {version} cannot install, because Marshal cannot replace itself: {}",
-                plain(reason)
+                "The update to {version} cannot install, because Marshal cannot replace itself: \
+                 {reason}"
             )),
-            [Some(
-                "Nothing is downloaded or installed until you own Marshal.app and can change its \
-                 folder, for example in ~/Applications, or until you install Marshal again from \
-                 the disk image."
-                    .to_string(),
-            )],
+            [Some(NOTHING_DOWNLOADED.to_string())],
         ),
-        UpdateFailureReason::NewAppNotStarted(reason) => Lines::new(
+        Failure::NotOpened(reason) => Lines::new(
             with_full_stop(format!(
-                "The update to {version} is installed, but Marshal did not open it: {}",
-                plain(reason)
+                "The update to {version} is installed, but Marshal did not open it: {reason}"
             )),
-            [Some(format!(
-                "Quit Marshal and open it again to run {version}."
-            ))],
+            [Some(reopen(&version))],
         ),
+    }
+}
+
+/// how the row names a failed update.
+pub(crate) enum Naming<'a> {
+    /// as the latest outcome, in its own lines.
+    Latest(&'a FailedUpdate),
+    /// as the failure that a later outcome leaves recorded, in a line after the outcome's.
+    Recorded(&'a FailedUpdate),
+}
+
+/// the failed update the row names, if any, and how. A Mac copy that cannot replace itself is
+/// not named while an update waits or drains, because that check found the copy replaceable.
+pub(crate) fn naming(info: &UpdateState, draining: bool) -> Option<Naming<'_>> {
+    let failed = info.failed.as_ref()?;
+    let held = draining || matches!(info.latest, UpdateOutcome::Waiting { .. });
+    if !draining && matches!(info.latest, UpdateOutcome::UpdateFailed) {
+        Some(Naming::Latest(failed))
+    } else if held && matches!(failed.reason, UpdateFailureReason::CannotReplace(_)) {
+        None
+    } else {
+        Some(Naming::Recorded(failed))
     }
 }
 
@@ -230,11 +279,10 @@ pub(crate) fn row(context: &Context<'_>) -> MarshalRow {
         }
         (None, UpdateOutcome::Waiting { version }, _) => waiting(info, version),
     };
-    let held = draining.is_some() || matches!(info.latest, UpdateOutcome::Waiting { .. });
-    let latest_failed = draining.is_none() && matches!(info.latest, UpdateOutcome::UpdateFailed);
-    let recorded = info.failed.as_ref().filter(|failed| {
-        !latest_failed && !(held && matches!(failed.reason, UpdateFailureReason::CannotReplace(_)))
-    });
+    let recorded = match naming(info, draining.is_some()) {
+        Some(Naming::Recorded(failed)) => Some(failed),
+        _ => None,
+    };
     MarshalRow {
         term: "Updates".to_string(),
         value: lines.first,
@@ -245,5 +293,6 @@ pub(crate) fn row(context: &Context<'_>) -> MarshalRow {
             .into_iter()
             .collect(),
         button: None,
+        key: Some(UPDATES_ROW),
     }
 }

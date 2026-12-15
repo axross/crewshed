@@ -21,22 +21,31 @@ use crate::state::{Context, ImageStatus, Resident, Stop};
 use crate::summary::{Summary, summary};
 use crate::tokens::{self, TokensTab};
 
-/// the tab the window opens on.
+/// a tab of the window; the window opens on Pools or Tokens.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Tab {
     Pools,
     Tokens,
+    Settings,
 }
 
+/// where a link or button takes the reader.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Destination {
     LogFolder,
+    /// selects `tab`, then moves focus to the element of the page whose key is `target`;
+    /// where no such element is drawn, focus stays where it was.
+    Jump {
+        tab: Tab,
+        target: &'static str,
+    },
 }
 
 /// an action that takes the reader somewhere, as a message's link beside its one action or
-/// the "Marshal" group's button: its text, and where the app takes them when it is activated.
+/// the "Marshal" group's button: its text, and where the window takes them when it is
+/// activated. The view names both, and the page follows them.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct MessageLink {
     pub label: String,
@@ -49,6 +58,14 @@ impl MessageLink {
         Self {
             label: "Open Log Folder".to_string(),
             opens: Destination::LogFolder,
+        }
+    }
+
+    /// a link that moves the reader to the element of `tab` whose key is `target`.
+    pub(crate) fn jump(label: &str, tab: Tab, target: &'static str) -> Self {
+        Self {
+            label: label.to_string(),
+            opens: Destination::Jump { tab, target },
         }
     }
 

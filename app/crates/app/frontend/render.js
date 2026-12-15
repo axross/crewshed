@@ -2,7 +2,7 @@
 // footer, or the one message that stands in place of the list while Marshal does not
 // control the runners.
 
-import { controlButton, keyOf } from "./controls.js";
+import { controlButton, destinationKey, keyOf } from "./controls.js";
 import { h } from "./dom.js";
 import {
   editorBar,
@@ -162,7 +162,7 @@ function fullWindow(full, ctx) {
     messageActions(full, ctx, {
       className: "full-actions",
       actionKey: keyOf,
-      linkKey: (link) => `link:${link.opens}`,
+      linkKey: (link) => `link:${destinationKey(link.opens)}`,
     }),
   );
 }

@@ -4,7 +4,10 @@
 
 use marshal_cli::agent::snapshot::Snapshot;
 use marshal_cli::github_status::GithubStatus;
-use marshal_view::{Announcer, BannerKind, Connection, GithubFeed, Input, Tone, View, build};
+use marshal_view::{
+    Announcer, BannerKind, Connection, Destination, FailedUpdate, GithubFeed, Input, Tab, Tone,
+    UpdateFailureReason, UpdateOutcome, UpdateState, View, build,
+};
 use serde_json::{Value, json};
 
 use crate::support::{at, list, load, load_json, now, patched};
@@ -65,6 +68,21 @@ fn paused_and_oversize() -> GithubStatus {
     })
 }
 
+/// a feed with no entry for this computer, after an update that did not install: both update
+/// items show.
+fn update_trouble() -> UpdateState {
+    UpdateState {
+        latest: UpdateOutcome::NoEntry,
+        failed: Some(FailedUpdate {
+            version: "0.4.1".into(),
+            reason: UpdateFailureReason::SignatureNotVerified,
+        }),
+        checked_ms: Some(at(3, 15, 0)),
+        next_check_ms: Some(at(4, 15, 0)),
+        cannot_drain: None,
+    }
+}
+
 fn input<'a>(snapshot: &'a Snapshot, status: Option<&'a GithubStatus>) -> Input<'a> {
     let input = Input::new(Connection::Connected, Some(snapshot), now());
     match status {
@@ -80,7 +98,12 @@ fn input<'a>(snapshot: &'a Snapshot, status: Option<&'a GithubStatus>) -> Input<
 fn the_region_holds_the_state_message_then_every_item_in_tone_and_kind_order() {
     let snapshot = with_host_problems(|_| {});
     let status = paused_and_oversize();
-    let view = build(&input(&snapshot, Some(&status)).after_moved(true));
+    let updates = update_trouble();
+    let view = build(
+        &input(&snapshot, Some(&status))
+            .after_moved(true)
+            .updates(&updates),
+    );
     let region = &list(&view).region;
     assert_eq!(region.heading, "Messages");
     assert_eq!(
@@ -101,23 +124,30 @@ fn the_region_holds_the_state_message_then_every_item_in_tone_and_kind_order() {
             (BannerKind::GithubPaused, Tone::Warning),
             (BannerKind::ConfigurationLastValid, Tone::Warning),
             (BannerKind::ConfigurationPending, Tone::Warning),
+            (BannerKind::UpdateFailed, Tone::Warning),
+            (BannerKind::FeedMissing, Tone::Warning),
             (BannerKind::AfterMoved, Tone::Neutral),
             (BannerKind::GithubOversize, Tone::Neutral),
         ]
     );
     let kinds: Vec<_> = view.banners().iter().map(|banner| banner.kind).collect();
     assert_eq!(kinds[0], BannerKind::EveryRunnerBacksOff);
-    assert_eq!(kinds.len(), 9);
+    assert_eq!(kinds.len(), 11);
 }
 
 #[test]
 fn the_count_follows_the_state_message_and_every_item_by_tone() {
     let snapshot = with_host_problems(|_| {});
     let status = paused_and_oversize();
-    let view = build(&input(&snapshot, Some(&status)).after_moved(true));
+    let updates = update_trouble();
+    let view = build(
+        &input(&snapshot, Some(&status))
+            .after_moved(true)
+            .updates(&updates),
+    );
     assert_eq!(
         list(&view).region.count.as_deref(),
-        Some("1 error · 6 warnings · 2 notes")
+        Some("1 error · 8 warnings · 2 notes")
     );
     let two_tones = build(&input(&snapshot, None));
     let region = &list(&two_tones).region;
@@ -129,13 +159,18 @@ fn the_count_follows_the_state_message_and_every_item_by_tone() {
 fn every_message_carries_the_word_of_its_tone_that_starts_its_heading() {
     let snapshot = with_host_problems(|_| {});
     let status = paused_and_oversize();
-    let view = build(&input(&snapshot, Some(&status)).after_moved(true));
+    let updates = update_trouble();
+    let view = build(
+        &input(&snapshot, Some(&status))
+            .after_moved(true)
+            .updates(&updates),
+    );
     let words: Vec<_> = view
         .banners()
         .iter()
         .map(|banner| (banner.tone, banner.tone_word))
         .collect();
-    assert_eq!(words.len(), 9);
+    assert_eq!(words.len(), 11);
     for (tone, word) in words {
         assert_eq!(
             word,
@@ -152,7 +187,12 @@ fn every_message_carries_the_word_of_its_tone_that_starts_its_heading() {
 fn each_item_keeps_its_heading_lines_link_and_announcement() {
     let snapshot = with_host_problems(|_| {});
     let status = paused_and_oversize();
-    let view = build(&input(&snapshot, Some(&status)).after_moved(true));
+    let updates = update_trouble();
+    let view = build(
+        &input(&snapshot, Some(&status))
+            .after_moved(true)
+            .updates(&updates),
+    );
     let items = &list(&view).region.items;
     let words: Vec<_> = items
         .iter()
@@ -186,6 +226,14 @@ fn each_item_keeps_its_heading_lines_link_and_announcement() {
                 "Marshal migrates config.json when it next starts. Quit Marshal and launch it again."
             ),
             (
+                "The update to 0.4.1 did not install",
+                "The update to 0.4.1 did not install. Its download's signature did not verify."
+            ),
+            (
+                "The update feed has no entry for this computer",
+                "The update feed has no entry for this computer. Marshal cannot update itself."
+            ),
+            (
                 "The last agent ended because Marshal was moved",
                 "The last agent ended because Marshal was moved"
             ),
@@ -205,7 +253,20 @@ fn each_item_keeps_its_heading_lines_link_and_announcement() {
         items[0].link.as_ref().map(|link| link.label.as_str()),
         Some("Open Log Folder")
     );
-    assert!(items[1..].iter().all(|banner| banner.link.is_none()));
+    // the two update items link to the Updates row, and no other item has a link
+    let jump = Destination::Jump {
+        tab: Tab::Settings,
+        target: "marshal:updates",
+    };
+    for (index, banner) in items.iter().enumerate().skip(1) {
+        let link = banner.link.as_ref();
+        if matches!(index, 6 | 7) {
+            assert_eq!(link.map(|link| link.label.as_str()), Some("Show Updates"));
+            assert_eq!(link.map(|link| link.opens), Some(jump));
+        } else {
+            assert!(link.is_none(), "{:?}", banner.kind);
+        }
+    }
     assert!(items.iter().all(|banner| banner.action.is_none()));
     assert_eq!(
         items[4].lines,
@@ -214,13 +275,21 @@ fn each_item_keeps_its_heading_lines_link_and_announcement() {
         ]
     );
     assert_eq!(items[5].lines, ["Quit Marshal and launch it again."]);
+    assert_eq!(items[6].lines, ["Its download's signature did not verify."]);
     assert_eq!(
-        items[6].lines,
+        items[7].lines,
+        [
+            "Marshal cannot update itself.",
+            "This is a publishing error: report it at github.com/axross/runners/issues."
+        ]
+    );
+    assert_eq!(
+        items[8].lines,
         [
             "Marshal was moved, renamed or replaced while it ran, so its agent stopped every runner and ended. This copy started a new agent."
         ]
     );
-    assert!(items[7].lines.is_empty());
+    assert!(items[9].lines.is_empty());
 }
 
 #[test]

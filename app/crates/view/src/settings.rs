@@ -258,6 +258,8 @@ pub struct MarshalRow {
     pub after: Vec<String>,
     /// the button beside the value.
     pub button: Option<MessageLink>,
+    /// the key that lets a jump of the view move focus to the row, when a jump leads there.
+    pub key: Option<&'static str>,
 }
 
 /// the "Marshal" group: facts about the app, in rows, and the button that opens the log
@@ -620,6 +622,7 @@ fn marshal_group(context: &Context<'_>) -> MarshalGroup {
         note: None,
         after: Vec::new(),
         button: None,
+        key: None,
     };
     MarshalGroup {
         title: "Marshal".to_string(),

@@ -49,6 +49,8 @@ pub enum BannerKind {
     GithubUnavailable,
     GithubUnavailableForNow,
     GithubOversize,
+    UpdateFailed,
+    FeedMissing,
     AfterMoved,
 }
 
@@ -917,12 +919,15 @@ pub(crate) fn host_problems(context: &Context<'_>) -> Vec<Banner> {
         .chain(crate::github::paused_banner(context))
         .chain(crate::configuration::items(context))
         .chain(crate::github::status_item(context))
+        .chain(crate::update_items::items(context))
         .map(|banner| linked(context, banner))
         .collect()
 }
 
-/// `banner` with the link its lines call for.
+/// `banner` with the link its lines call for, unless it has one of its own.
 fn linked(context: &Context<'_>, mut banner: Banner) -> Banner {
-    banner.link = MessageLink::for_lines(&banner.lines, &context.input.words);
+    if banner.link.is_none() {
+        banner.link = MessageLink::for_lines(&banner.lines, &context.input.words);
+    }
     banner
 }

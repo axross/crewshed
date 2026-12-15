@@ -83,18 +83,17 @@ The rest of that section applies as installed.
 ## Waiting on a Pull Request
 
 [Waiting Bound](./.claude/skills/loop-engineering/references/post-push-review.md#waiting-bound)
-owns the waiting rule: when a subscription is used and when it ends, and what the
-run may schedule. [Waiting and Watching](./docs/agent-work/independent-review.md#waiting-and-watching)
-holds this project's additions: the per-run consent and the states of a watch
-answer that is not a yes, the unsubscribe at a reported stop and the handling of
-an instruction to keep watching. This section names the Claude Code tools. The host provides two for a
-pull request's activity subscription:
+sets the waiting limits. Follow
+[Waiting and Watching](./docs/agent-work/independent-review.md#waiting-and-watching)
+on every resume, even when the prompt omits watching.
 
-- `mcp__claude-code-remote__subscribe_pr_activity` subscribes, only once the
-  human has consented to the watch for this run, and after the run reconciles any
-  subscription that run state already records, so that it creates no second one.
-- `mcp__claude-code-remote__unsubscribe_pr_activity` unsubscribes, and the run
-  calls it at once when the human withdraws consent.
+- Use `mcp__claude-code-remote__unsubscribe_pr_activity` to release this
+  run's previous-session subscription without waiting for an answer. Also
+  unsubscribe immediately on withdrawal and at each stop. If you cannot
+  confirm release, report it and do not start a second watch.
+- Use `mcp__claude-code-remote__subscribe_pr_activity` only after the pull
+  request opens and the maintainer agrees to watching in this conversation.
+  A saved yes and the tool allowlist grant no consent.
 
 These are the scheduling tools the waiting rule covers:
 `mcp__claude-code-remote__send_later`, `mcp__claude-code-remote__create_trigger`,

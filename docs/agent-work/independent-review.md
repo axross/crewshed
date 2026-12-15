@@ -141,18 +141,30 @@ and the waiting bound itself. This section adds what this project requires.
 
 Every watch requires per-run human consent and a permitted subscription
 route. The [standing delivery grant](./delivery-grant.md#authorizing-delivery-operations)
-covers no subscription. In Claude Code, distinguish the two watch periods.
+covers no subscription. In Claude Code, the maintainer must agree to
+watching in the subscribing session's own conversation. A prior session's
+answer and the tool allowlist cannot supply that consent. Carry refusals
+and withdrawals across sessions until the maintainer changes them.
 
-- **Initial watch.** A yes to the [plan-gate watch question](./host-permissions.md#the-confirmation)
-  covers each pull request within the approved scope from opening until
-  ready or a stop. For later parts of a split change, check
+On every Claude Code resume, compare [run state](./run-state.md#retrieve-state-on-resume)
+with the available [subscription evidence](./wait-for-checks.md#waiting-on-ci-and-review).
+Release this run's previous-session watch immediately, regardless of the
+answer. Do this even while waiting for an answer, after a refusal or when
+you skip the question. Never take over another run's watch. If ownership
+or release is uncertain, report the gap and leave any new subscription off.
+Avoid duplicating a current watch. Schedule no substitute check-in.
+
+- **Initial watch.** Accept a yes at the [plan gate](./host-permissions.md#the-confirmation),
+  when first needed or unprompted. In this conversation it covers each
+  pull request within the approved scope from opening until ready or a stop.
+  For later parts of a split change, check
   [which answers still apply](./host-permissions.md#asking-again).
 - **Resumed watch.** At each unresolved review limit, unsubscribe even if
-  more rounds are likely. If resuming requires renewed consent, ask for
-  it explicitly in the [extension choice](./change-delivery.md#when-review-reaches-its-limit).
-  A renewed yes covers the named pull request during the extension until
-  ready or the next stop. An extension alone authorizes no watch. Honor
-  refusals and withdrawals without asking again.
+  more rounds are likely. An extension alone authorizes no watch. To watch
+  during an extension, obtain explicit renewed consent in the subscribing
+  conversation for the named pull request until ready or the next stop.
+  Include renewal in the [extension choice](./change-delivery.md#when-review-reaches-its-limit)
+  only when eligible. Honor refusals and withdrawals without asking again.
 
 [Record each answer](./host-permissions.md#recording) with its scope and
 duration. If no applicable yes remains, follow the corresponding rule.

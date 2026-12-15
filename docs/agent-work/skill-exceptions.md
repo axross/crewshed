@@ -50,64 +50,37 @@ section covers upstream publication, and its
 section covers how the exposing task continues and what to report about a pending
 upstream request.
 
+<a id="gap---github-operation-names-no-rewrite-by-the-hosted-write-path"></a>
+
+For hosted writes, follow [GitHub Write Fidelity](./github-write-fidelity.md#github-write-fidelity-in-claude-code-cloud-sessions)
+and [Body Integrity](../../.claude/skills/github-operation/references/body-integrity.md#obtain-and-compare-stored-bytes).
+Only a faithful read can establish a stored difference. Check for intervening
+edits and follow-ups before [correcting a confirmed difference](../../.claude/skills/github-operation/references/publication-and-recovery.md#correct-a-verified-body-difference).
+
+<a id="deviation---a-breaking-change-releases-a-minor-version-not-a-major"></a>
+
+The project explicitly maps breaking changes to a minor bump during `0.x`
+under [Version Rules](../releases/versions.md#version-rules).
+
 ## The Register
 
-### Gap - the library has no Docker, shell, or GitHub Actions workflow skill
+<a id="gap---the-library-has-no-docker-shell-or-github-actions-workflow-skill"></a>
 
-This repository's main artifacts are Dockerfiles, shell and PowerShell scripts,
-and GitHub Actions workflows. `axross/skills` has no skill for any of them, so no
-installed capability states how to write or review one. What governs them
-instead:
+### Local guidance for Dockerfiles, scripts and workflows
 
-- the pinned linters in [`mise.toml`](../../mise.toml), which enforce
-  well-formedness (hadolint, shellcheck, PSScriptAnalyzer, actionlint);
-- [Security](../security/index.md), which states the supply-chain and
-  runner trust-boundary rules;
-- the language lenses in [REVIEW.md](../../REVIEW.md), which the post-push
-  reviewer applies;
-- `application-security` and `code-maintainability` for the generic rules they
-  already state.
+[axross/skills#1030](https://github.com/axross/skills/pull/1030) added
+`dockerfile-authoring`, `shell-script-authoring` and
+`github-actions-workflow-authoring`. All three remain outside this project's
+[installed inventory](../../skills-lock.json). For Dockerfiles, shell and
+PowerShell scripts and GitHub Actions workflows, use the following guidance.
 
-A session that meets a question none of these answers takes it to the maintainer
-rather than inventing a convention. **Upstream status:** not filed. The
-maintainer has not yet given the go-ahead for an issue on `axross/skills`; the
-completion report of any change that touches one of these surfaces names the gap
-as pending. The library at `661af6a` lists no skill for any of them (checked
-2026-12-07 PST).
+- The [pinned linters](../../mise.toml) check syntax and common mistakes
+  with hadolint, shellcheck, PSScriptAnalyzer and actionlint.
+- [Security](../security/index.md) covers supply chains and runner trust boundaries.
+- [REVIEW.md](../../REVIEW.md#language-lenses) gives language-specific review criteria.
+- `application-security` and `code-maintainability` supply the general rules.
 
-### Gap - github-operation names no rewrite by the hosted write path
-
-The project installation of `github-operation`, whose computed hash in
-`skills-lock.json` is
-`9176f6686676246940caba27389fd94a7648a16e79c7e5c1e0bcf49ca8a91b84`, reports `OK`
-from `check-installed-copies.mjs` against `axross/skills` at commit
-`661af6a305457302c44f40e363387d99d9c2b228`, the upstream commit the lockfile
-records for the refresh in #260. The check ran on 2026-12-07 (PST). The
-installed skill holds six files: `SKILL.md`, `references/body-integrity.md`,
-`references/channel-selection.md`, `references/identity-and-targets.md`,
-`references/publication-and-recovery.md`, and `scripts/decode-sanitized-read.mjs`.
-
-The skill requires reading back each write, comparing the exact stored fields
-with the intended text, and reporting an unverified result when they cannot be
-shown to match. The only write-side changes it names are `--attach`'s intended
-ones, the rewrite of relative references and the appended attachments, which
-Body Integrity still accepts after such a write at `661af6a`; it names none made
-by the hosted write path. In Claude Code cloud sessions, the hosted write path was observed
-wrapping long URLs in code spans, appending the comment footer, replacing a pull
-request's attribution with that footer, and removing U+200B, so a write can be
-stored differently from the text sent.
-
-This project handles the case in the GitHub Write Fidelity in Claude Code Cloud
-Sessions section of [Agent Sessions](./github-write-fidelity.md#github-write-fidelity-in-claude-code-cloud-sessions). An agent composes the
-text in a local file, checks it by command before writing, and compares a stored
-issue or pull request body with that file by command. It compares a comment by
-command where the REST read is allowed, and otherwise checks it as MCP returns
-it, a check whose result stays unverified. It corrects a difference only within
-the recovery limits that section states. The installed skill is left as it is.
-
-**Upstream status:** not filed. The maintainer has not yet given the go-ahead
-for an issue on `axross/skills`, so the gap is pending and a completion report
-names it.
+Ask the maintainer about questions these sources leave open.
 
 ### Deviation - the Claude CI review token is not bounded to read access
 
@@ -147,11 +120,13 @@ names it.
   hardening trial
   ([`a10c315`](https://github.com/axross/skills/commit/a10c315f8db70b6c051bef7d4ee5754e7065d759),
   axross/skills#840), an ancestor of the installed `661af6a`. Its
-  [register entry for that trial](https://github.com/axross/skills/blob/661af6a305457302c44f40e363387d99d9c2b228/docs/operations/agent-skills.md#deviation--claude-app-token-and-the-actions-token-trial)
-  reads "Active pending qualification" and says to resolve the exception "after
-  both paths and their authors are confirmed on the merged route", meaning the
-  summary and the inline comment. The library's entry reads so at `661af6a`
-  and was unchanged at the library tip `46d954f`, checked on 2026-12-08 (PST).
+  [trial register at 42795d6](https://github.com/axross/skills/blob/42795d63d857ea17367a5b28495066107f1db9eb/docs/operations/agent-skills.md#deviation--claude-app-token-and-the-actions-token-trial)
+  keeps the trial active pending qualification. The rollout closed
+  [#773](https://github.com/axross/skills/issues/773).
+  [axross/skills#1033](https://github.com/axross/skills/issues/1033) tracks
+  the remaining evidence. The [upstream PR #1034 review](https://github.com/axross/skills/issues/1033#issuecomment-7538133109)
+  confirmed that `github-actions[bot]` posted the summary. It had no genuine
+  inline finding, so inline publication and its author remain unverified.
   The [direct assignment for #296](https://github.com/axross/runners/issues/296)
   removes the marketplace command and its additional tool approvals. The App
   grant still permits the same contents access. The workflow retains the token
@@ -232,41 +207,3 @@ names it.
   shared reporting rule or the Claude CI posting arrangement changes.
 - **Upstream status:** this exception applies to this repository's Claude CI
   publication procedure. No upstream change is requested.
-
-### Deviation - a breaking change releases a minor version, not a major
-
-- **Status:** Active.
-- **Rule:** `conventional-commits`' Body and Footers reference
-  (`references/body-and-footers.md`), Breaking Changes section, the guideline
-  that either breaking marker, the header `!` or the `BREAKING CHANGE:` footer,
-  MUST be treated as MAJOR for every type. Checked at the installed revision
-  `661af6a` that `skills-lock.json` records for `conventional-commits`, where
-  `check-installed-copies.mjs` reported `OK` on 2026-12-07 (PST).
-- **Counterexample:** `feat(image)!: add the GitHub CLI at a pinned release`
-  (#213) carries the marker the skill treats as MAJOR. Under the project's release
-  configuration it releases a minor. As of `1c380a7`, five commits since `v0.1.0`
-  carry such a marker, and they make the next release `0.2.0`, not `1.0.0`.
-- **Alternative behaviour:** a commit still carries `!` or `BREAKING CHANGE:` as the
-  skill requires, so the breaking change stays marked and appears in the release
-  notes. The release configuration, `release/.releaserc.json`, maps a
-  breaking-marked commit to a minor through the commit-analyzer rule
-  `{ "breaking": true, "release": "minor" }`. [Version Rules](../releases/versions.md#version-rules)
-  states the mapping.
-- **Rationale:** the maintainer's policy is that releases stay on `0.x`. On
-  2026-12-01 (PST) the maintainer chose a release rule over a local analyzer plugin
-  and over a title convention that avoids the markers, which no check enforces and
-  which would drop breaking changes from the notes.
-- **Adoption evidence:** adopted by the maintainer's merge of the pull request that
-  carries this entry. The plan approval and the maintainer's choices are recorded at
-  [#215](https://github.com/axross/runners/issues/215), the approval at
-  [#215 comment 7318426942](https://github.com/axross/runners/issues/215#issuecomment-7318426942).
-- **Scope:** the bump that the release configuration gives a breaking-marked
-  commit. The skill's header, marker and footer rules apply as installed. This
-  entry decides no other commit's release effect, and it does not record the
-  patches that commit-analyzer's default rules give `perf` and a Git-style revert,
-  or that the configuration's `build(deps)` rule gives.
-- **Reassessment:** when the skill's rule changes, when the rule leaves the release
-  configuration, or when the project leaves `0.x`.
-- **Upstream status:** no skill defect is claimed. The skill treats a
-  breaking marker as MAJOR in general, and this project departs from it on
-  purpose.

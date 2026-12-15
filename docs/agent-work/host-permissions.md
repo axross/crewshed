@@ -102,8 +102,11 @@ ordinary approval exchange use up to three questions in one
    - Neither
 
 3. Ask “If you approve and request a pull request, may I watch its activity
-   until the ready transition or a reported stop?” Omit the question when
-   there is no applicable watch.
+   until the ready transition or a reported stop?” Ask only for an open or
+   planned pull request when the session permits the subscription tool and
+   no stop applies. Reassess this condition when the host documents the
+   tool's requirements. Apply [Waiting and Watching](./independent-review.md#waiting-and-watching)
+   on resume even when you omit the question.
 
 [Claude CI review](./claude-ci-review.md#claude-ci-review-from-claude-code)
 needs no question for requests covered by the standing grant.
@@ -123,8 +126,9 @@ the effects that need it.
   at the review limit settles approval for that revision.
 - **Delivery declined or deferred.** Keep the branch local unless separately
   instructed. Discard pull-request-only answers on decline. If delivery is
-  unanswered, keep it and watching pending. A compatible watch answer can
-  take effect when the maintainer later requests the pull request.
+  unanswered, keep it and watching pending. A watch answer can take
+  effect if the maintainer requests the pull request in this conversation
+  within the answer's scope.
 - **Delegation declined.** Use permitted direct implementation and fixes.
   Qualify private review independently. If no reader qualifies, disclose
   the gap and follow the [unavailable pre-push review exception](./change-delivery.md#deliver-a-draft-when-pre-push-review-is-unavailable)
@@ -163,13 +167,13 @@ Interpret an earlier combined answer within its original scope. For example,
 The run records reused requests and each answer’s disposition in run state,
 recording an unanswered question as unanswered and never as declined. It records
 each initial or renewed watch answer with a locator to its tracking-issue comment.
-A session that relies on a recorded yes, rather than on one given in its own
-conversation, needs that locator: when it is missing, the answer cannot be shown
-to be the human's, and the run asks the watch question again, when it is about
-to subscribe, before it relies on the yes. A recorded decline is not asked
-again even without a locator, as the declined state in
-[Waiting and Watching](./independent-review.md#waiting-and-watching) says. A
-withdrawal is recorded and supersedes an earlier yes.
+The locator preserves the history. Even with a locator, a fresh session
+needs a yes in its own conversation before subscribing, including for a
+later part of a split change. Ask at the gate or when first needed, including
+on resume, under [Waiting and Watching](./independent-review.md#waiting-and-watching).
+Record a withdrawal as superseding any earlier yes. Honor refusals and
+withdrawals across sessions even without a locator until the maintainer
+changes the decision.
 
 ### Project rules in Claude Code
 

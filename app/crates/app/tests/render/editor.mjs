@@ -1822,7 +1822,8 @@ try {
       }
 
   // the Updates row in its longest states, the second a Mac state: its lines and a wrapped
-  // row at 480 px, measured at the top of the list and pictured with the row in view
+  // row at 480 px, measured at the top of the list and pictured with the row in view. The
+  // region above it draws the states' update items as well, which these states do not assert
   for (const [scenario, profiles] of [
     ["settings-no-entry", ["axpc", "axmc"]],
     ["settings-cannot-replace", ["axmc"]],

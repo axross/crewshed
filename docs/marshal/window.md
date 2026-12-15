@@ -109,7 +109,8 @@ pins the order, the words, the count, the tone words, the empty region and the a
 A message that names the host's log folder also offers Open Log Folder: a link that a click
 or Enter activates, and that calls `open_log_folder` (see
 [Webview Commands](./webview-commands.md)). The view decides it by one rule for every
-message: the message has the link when one of its lines names the host's log folder. The link
+message: the message has the link when one of its lines names the host's log folder, unless it
+gives a link of its own, as the update items give Show Updates. The link
 sits beside the message's one action, or alone where the message has none, and adds nothing
 to the message's announcement. On both hosts' words the messages that have it are the
 full-window message that says the agent did not start or did not come back, and these

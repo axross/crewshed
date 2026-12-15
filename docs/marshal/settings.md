@@ -146,7 +146,8 @@ out-of-tree check on axpc. `mise run test:app-render` renders the tab in the
 pinned Chromium while the configuration editor holds unapplied changes and checks
 that each checkbox is disabled, focusable and describes why, and that the "Marshal" group's
 button stays enabled and focusable and calls `open_log_folder` meanwhile and that a
-path wraps only after a separator at 480 px, and draws the Updates row's longest states there; that is browser evidence, not Narrator or the
+path wraps only after a separator at 480 px, and draws the Updates row's longest states there, which
+also draw the region's update items above it; that is browser evidence, not Narrator or the
 contrast theme.
 
 ## The Settings Tab on the Mac

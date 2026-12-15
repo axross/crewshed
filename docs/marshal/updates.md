@@ -74,7 +74,21 @@ has no entry for this computer", with "Marshal cannot update itself." and the pu
 sentence. A check that failed, a verified update that waits and a drain are only in the row. The
 live region says an item once, as its heading and first line, neither of which holds a time, so
 the hourly check does not say it again; `tests/view/update_items.rs` pins the items, when they
-show against the row, and that announcement.
+show against the row, and that announcement, and `tests/frontend/update-jump-page.test.mjs` pins
+the jump.
+
+The items render in the rendering gate on the profile each applies to, at 880 and 480 px, in the
+light and dark themes and in forced colours, over the running snapshot, as the states
+`update-failed` (Windows, a download whose signature did not verify), `update-cannot-replace`
+(the Mac, a copy under another user's folder) and `update-not-opened` (the Mac, a new copy that
+could not be started). `dump_view` builds them with `--update failed-signature`,
+`--update failed-cannot-replace` and `--update failed-not-opened`. The region has no state
+message there: it holds its heading row and the one `update_failed` item. The gate asserts the
+view's kind and the context line, and on the page the item's heading, its lines and its one
+link, Show Updates. At 880 px in the light theme it then presses the link and asserts that the
+Settings tab is selected, that only the Settings panel shows, and that focus is on the Updates
+row. The `settings-no-entry` and `settings-cannot-replace` states, which draw the Updates row's
+longest lines, now also draw the region's items above it, and assert only the row.
 
 **Installing on Windows.** The session waits up to 60 seconds for the agent from
 its own drain to exit, using a Windows process handle. It must then write the

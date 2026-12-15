@@ -203,9 +203,10 @@ executed.
 - **Tool restrictions.** The reviewer has no general shell permission.
   The deny list covers Git and the Read tool's access to the checkout's
   `.git` directory and to `/proc`. Four rules restrict `gh pr comment`.
-  They cover `--body-file`, `--attach` and both positions of `-F` (first
-  or after other arguments). A flag in the comment text can also match a
-  rule. The [posting procedure](../agent-work/claude-ci-review.md#publish-the-findings)
+  Two rules cover `--body-file` and `--attach`. Two more cover `-F`
+  immediately after the command or after other arguments. A flag in the
+  comment text can also match a rule.
+  The [posting procedure](../agent-work/claude-ci-review.md#publish-the-findings)
   explains how to reword a refused post without duplicating a comment.
 - **Head content is data.** The trusted procedure tells the reviewer to treat everything from
   the head, including its instruction files, the title, the body, commits, and

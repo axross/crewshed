@@ -41,7 +41,7 @@ settings have no field there.
   edits in the file were kept and names [the next step](./configuration.md#the-configuration-file)
   to read them, before changing the setting again; `busy` says to change it again.
   Any other refusal gives the agent's words after "Not saved:", with
-  `config_invalid`'s problems as the footer lists them, and a next step:
+  `config_invalid`'s problems as the configuration's item lists them, and a next step:
   `config_unwritable` says to close any program holding the file, `config_invalid`
   and `config_unusable` say to fix the file, then take the next step, and
   `config_file_form` or a refusal this version does not know says the setting can be
@@ -127,8 +127,8 @@ reason and what Read Again does.
 and each unavailable case from recorded snapshots, and the "Marshal" group's rows on both
 hosts, with the agent's version equal, different and absent,
 `app/crates/view/tests/view/update_row.rs` each state of the Updates row, and
-`app/crates/view/tests/view/next_step.rs` that the footer, the tab and the banners
-name the same step in each state. `app/crates/session/tests/session/settings.rs` covers
+`app/crates/view/tests/view/next_step.rs` that the configuration's items, the tab and the
+banners name the same step in each state. `app/crates/session/tests/session/settings.rs` covers
 the call, the wait, a refusal, the notes an applied Edit or Reload removes and the
 step a refusal's announcement names. `tests/frontend/settings.test.mjs` covers that an
 unavailable or unknown checkbox does not toggle and carries its reason and note in its

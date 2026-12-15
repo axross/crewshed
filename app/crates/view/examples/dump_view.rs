@@ -30,8 +30,12 @@
 //! - `--stop-reason <code>=<message>`: the reason the stopped agent gives, and
 //!   `--resume <waiting|no_gateway>`: the resume the snapshot's `lifecycle` part says, so that
 //!   a sleep or network stop can be drawn armed or not.
+//! - `--configuration <last-valid|last-valid-pending|json>`: the configuration part the agent
+//!   reports: the last valid configuration kept while `config.toml` has a problem, that with
+//!   a migration of `config.json` waiting, or `config.json` run after a migration that could
+//!   not write the file.
 //! - `--agent-offers-editor`: the agent serves the configuration methods, so the
-//!   footer, the Settings tab and the banners name Reload config.toml as the step
+//!   configuration's items, the Settings tab and the banners name Reload config.toml as the step
 //!   while the runners run, as the window does; without it they name Stop All and
 //!   Start All.
 
@@ -174,6 +178,48 @@ fn set_labels(snapshot: &mut Value, name: &str, labels: &str) -> Result<(), Fail
     Ok(())
 }
 
+/// the configuration part of a snapshot whose agent runs a configuration that is not the
+/// file's: the file's problem and the time the agent read what it runs, 03:15, and the
+/// migration the case has.
+fn set_configuration(snapshot: &mut Value, case: &str) -> Result<(), Failure> {
+    let read_at = NOW_MS - 37 * 60_000;
+    let (status, source, migration) = match case {
+        "last-valid" => ("invalid", "last_valid", None),
+        "last-valid-pending" => (
+            "invalid",
+            "last_valid",
+            Some(serde_json::json!({ "state": "pending" })),
+        ),
+        "json" => (
+            "missing",
+            "json",
+            Some(serde_json::json!({
+                "state": "failed",
+                "reason": "config.toml was not written: could not create config.toml: access_refused"
+            })),
+        ),
+        other => return Err(format!("unknown configuration {other}").into()),
+    };
+    let configuration = snapshot
+        .get_mut("configuration")
+        .and_then(Value::as_object_mut)
+        .ok_or("the snapshot has no configuration")?;
+    configuration.insert("status".to_string(), status.into());
+    // a file that is missing has no problems to name
+    let problems = if status == "missing" {
+        serde_json::json!([])
+    } else {
+        serde_json::json!(["pool[1].slots: must be an integer from 1 to 16"])
+    };
+    configuration.insert("problems".to_string(), problems);
+    configuration.insert(
+        "in_use".to_string(),
+        serde_json::json!({ "source": source, "read_at": read_at }),
+    );
+    configuration.insert("migration".to_string(), migration.unwrap_or(Value::Null));
+    Ok(())
+}
+
 /// sets `field` of the snapshot, or of its `parent` object, to `value`.
 fn set_field(
     snapshot: &mut Value,
@@ -236,6 +282,7 @@ fn main() -> Result<(), Failure> {
                 set_labels(&mut snapshot, name, labels)?;
             }
             "--update" => updates = Some(update(&value)?),
+            "--configuration" => set_configuration(&mut snapshot, &value)?,
             "--stop-reason" => {
                 let (code, message) = value
                     .split_once('=')

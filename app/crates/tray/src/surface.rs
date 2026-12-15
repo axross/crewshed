@@ -17,7 +17,10 @@ pub fn menu_id(action: &Action) -> Option<&'static str> {
         Action::StopBuild => Some("stop_build"),
         Action::TryAgain => Some("try_again"),
         Action::Quit => Some("quit"),
-        Action::SetToken(_) | Action::ReplaceToken(_) | Action::RemoveToken(_) => None,
+        Action::SetToken(_)
+        | Action::ReplaceToken(_)
+        | Action::RemoveToken(_)
+        | Action::ReloadConfiguration => None,
     }
 }
 

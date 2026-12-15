@@ -8,6 +8,7 @@
 mod announce;
 mod banner;
 mod clock;
+mod configuration;
 mod confirm;
 mod control;
 mod diagnostics;

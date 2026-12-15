@@ -1,15 +1,14 @@
 //! the footer: what the image check found, its freshness warnings, where the
-//! configuration is and whether it is the one in use, and that closing the window
-//! keeps Marshal running.
+//! configuration is and when it was migrated, and that closing the window keeps Marshal
+//! running.
 
 use marshal_cli::agent::snapshot::{ImageInfo, ImageLine, ImageWarning, WarningKind};
 use serde::Serialize;
 
 use crate::banner::built_just_before_the_stop;
 use crate::host::HostWords;
-use crate::next_step::{NextStep, migration_is};
 use crate::state::Context;
-use crate::text::{MIGRATE_ON_NEXT_START, plain};
+use crate::text::plain;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Footer {
@@ -196,59 +195,6 @@ fn configuration_line(context: &Context<'_>) -> String {
     line
 }
 
-/// the warnings about the configuration while the agent holds one that is not the
-/// file's: the file's problems, a migration that failed, and one that waits for the
-/// next start.
-fn configuration_warnings(context: &Context<'_>) -> Vec<String> {
-    let Some(configuration) = context.snapshot.map(|snapshot| &snapshot.configuration) else {
-        return Vec::new();
-    };
-    let Some(in_use) = &configuration.in_use else {
-        return Vec::new();
-    };
-    let read = context.input.clock.when_with_day(in_use.read_at);
-    let mut warnings = Vec::new();
-    let file_state = || {
-        let problems: Vec<String> = configuration.problems.iter().map(|p| plain(p)).collect();
-        match configuration.status.as_str() {
-            "missing" => "is missing".to_string(),
-            "unreadable" => format!("cannot be read ({})", problems.join("; ")),
-            _ if problems.is_empty() => "cannot be used".to_string(),
-            _ => format!("is not valid ({})", problems.join("; ")),
-        }
-    };
-    let after_fix = format!("Fix the file, then {}.", NextStep::of(context).choose());
-    match in_use.source.as_str() {
-        "last_valid" => warnings.push(format!(
-            "Warning: config.toml {}, so Marshal runs the configuration it read {read}. \
-             {after_fix}",
-            file_state()
-        )),
-        // config.toml appeared after a migration that could not write it
-        "json" if configuration.status != "missing" => warnings.push(format!(
-            "Warning: config.toml {}, so Marshal runs the configuration of config.json it \
-             read {read}. {after_fix}",
-            file_state()
-        )),
-        "json" => {
-            let why = configuration
-                .migration
-                .as_ref()
-                .and_then(|migration| migration.reason.as_deref())
-                .map_or_else(|| "config.toml was not written".to_string(), plain);
-            warnings.push(format!(
-                "Warning: {why}. Marshal runs the configuration of config.json until it \
-                 next starts, and tries again then."
-            ));
-        }
-        _ => {}
-    }
-    if migration_is(context, "pending") {
-        warnings.push(MIGRATE_ON_NEXT_START.to_string());
-    }
-    warnings
-}
-
 pub fn footer(context: &Context<'_>) -> Footer {
     let images: Vec<&ImageInfo> = context
         .snapshot
@@ -284,7 +230,6 @@ pub fn footer(context: &Context<'_>) -> Footer {
                 .filter_map(move |each| warning(&each.kind(), each, &subject))
         })
         .collect();
-    warnings.extend(configuration_warnings(context));
     if built_just_before_the_stop(context, "cancelled") {
         warnings.push(format!(
             "The build was stopped. Check {}: a stopped build may already have replaced it.",

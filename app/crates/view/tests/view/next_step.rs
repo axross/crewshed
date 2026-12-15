@@ -1,4 +1,4 @@
-//! the step after config.toml is fixed, which the footer, the Settings tab and the
+//! the step after config.toml is fixed, which the configuration's items, the Settings tab and the
 //! stopped banners name by one rule: quit and launch again while a migration waits or
 //! was rejected; otherwise Reload config.toml while the runners run and the agent
 //! offers the editor, Stop All and Start All while they run without it, and Start All
@@ -55,13 +55,15 @@ fn view_with(snapshot: &Snapshot, editor: bool, ui: &SettingsUi) -> View {
     )
 }
 
-/// every text of the view that can name the step: the footer's warnings, the Settings
+/// every text of the view that can name the step: the region's items, the Settings
 /// tab's introduction, reason and notes, and the banners, with where each is.
 fn texts(view: &View) -> Vec<(String, String)> {
     let list = view.list().expect("the window shows a list");
     let mut found: Vec<(String, String)> = Vec::new();
-    for warning in &view.window.footer.warnings {
-        found.push(("footer".into(), warning.clone()));
+    for item in &list.region.items {
+        for line in &item.lines {
+            found.push(("item".into(), line.clone()));
+        }
     }
     found.push(("introduction".into(), list.settings.intro.clone()));
     if let Some(reason) = &list.settings.unavailable {
@@ -138,7 +140,7 @@ fn running_with_the_editor_the_step_is_reload_everywhere() {
             &view,
             RELOAD,
             &[
-                "footer",
+                "item",
                 "introduction",
                 "unavailable reason",
                 "note of keep_awake",
@@ -162,7 +164,7 @@ fn running_without_the_editor_the_step_is_stop_all_and_start_all_everywhere() {
             &view,
             STOP_AND_START,
             &[
-                "footer",
+                "item",
                 "introduction",
                 "unavailable reason",
                 "note of keep_awake",
@@ -176,7 +178,7 @@ fn running_without_the_editor_the_step_is_stop_all_and_start_all_everywhere() {
 fn resuming_is_grouped_with_running() {
     let snapshot = state("resuming", |value| last_valid(value, "invalid"));
     let view = view_with(&snapshot, true, &refused("config_changed"));
-    assert_one_step(&view, RELOAD, &["footer", "introduction"], "resuming");
+    assert_one_step(&view, RELOAD, &["item", "introduction"], "resuming");
 }
 
 #[test]
@@ -194,7 +196,7 @@ fn stopped_the_step_is_start_all_everywhere() {
                 &view,
                 START,
                 &[
-                    "footer",
+                    "item",
                     "introduction",
                     "unavailable reason",
                     "note of keep_awake",
@@ -225,7 +227,7 @@ fn a_pending_migration_says_to_quit_and_launch_again_everywhere() {
             assert_one_step(
                 &view,
                 QUIT,
-                &["introduction", "note of keep_awake"],
+                &["item", "introduction", "note of keep_awake"],
                 &format!("{name} with the editor {editor}"),
             );
         }
@@ -267,7 +269,7 @@ fn a_migration_that_failed_to_write_keeps_stop_all_and_start_all_while_running()
     assert_one_step(
         &view,
         STOP_AND_START,
-        &["footer", "introduction", "note of keep_awake"],
+        &["item", "introduction", "note of keep_awake"],
         "failed write",
     );
 }
@@ -285,11 +287,5 @@ fn a_stopped_by_you_agent_with_the_fixed_file_shows_its_banner_build_and_a_usabl
     assert!(crate::support::menu_item(&view, &Action::BuildImage).available);
     assert_eq!(list.settings.unavailable, None);
     assert!(!list.settings.reason_in_intro);
-    assert!(
-        view.window
-            .footer
-            .warnings
-            .iter()
-            .all(|warning| !warning.contains("config.toml"))
-    );
+    assert!(list.region.items.is_empty());
 }

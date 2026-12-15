@@ -7,8 +7,8 @@
 import { TONE_WORDS } from "./checks.mjs";
 
 // the destinations of the jump links, which are not the view's yet: the view has only the log
-// folder, so these are short names of their targets. The "try_again" action of the one message
-// with an action is a placeholder too: the view has no action that reloads the configuration yet
+// folder, so these are short names of their targets. The one message with an action is the
+// configuration's item, which is the view's own shape and action
 const JUMPS = {
   "Show the image": "image",
   "Show the token": "token",
@@ -24,7 +24,7 @@ function message(kind, tone, heading, lines = [], { action, link } = {}) {
     lines,
     action: action
       ? {
-          action: "try_again",
+          action: "reload_configuration",
           label: action,
           look: "tonal",
           available: true,

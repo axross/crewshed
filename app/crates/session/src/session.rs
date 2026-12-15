@@ -1887,7 +1887,7 @@ fn not_saved(failure: Failure) -> NotSaved {
 }
 
 /// a refused setting's words with its problems after them, worded as the snapshot
-/// words them (line N: path: message) and joined as the footer joins them.
+/// words them (line N: path: message) and joined as the configuration's item joins them.
 fn with_problems(message: &str, problems: &[Problem]) -> String {
     if problems.is_empty() {
         return message.to_string();

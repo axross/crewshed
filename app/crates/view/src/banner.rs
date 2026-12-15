@@ -13,7 +13,7 @@ use crate::host::HostWords;
 use crate::input::Cause;
 use crate::next_step::{NextStep, json_refused};
 use crate::state::{Context, ImageStatus, Resident, Stop};
-use crate::text::{counted, plain};
+use crate::text::{MIGRATES_ON_NEXT_START, counted, plain};
 use crate::tokens;
 use crate::view::MessageLink;
 
@@ -43,6 +43,9 @@ pub enum BannerKind {
     Quitting,
     UnknownState,
     GithubPaused,
+    ConfigurationLastValid,
+    ConfigurationJson,
+    ConfigurationPending,
     AfterMoved,
 }
 
@@ -75,11 +78,16 @@ pub struct Banner {
     pub heading: String,
     /// the lines under the heading, each on its own.
     pub lines: Vec<String>,
-    /// the one action that resolves it, solid.
+    /// the one action that resolves it: solid on the state message, never on an item.
     pub action: Option<Control>,
     pub link: Option<MessageLink>,
     /// what the window's live region says when the banner appears.
     pub announcement: String,
+    /// what makes it the same message for the live region while its heading changes with the
+    /// time, as a time that moves from "today" to "yesterday" does; none when the kind, the
+    /// heading and the announcement tell it apart. The page does not read it.
+    #[serde(skip)]
+    pub announce_key: Option<String>,
 }
 
 /// how long before the stop a build may have ended for the stop to be that build's.
@@ -101,11 +109,12 @@ pub(crate) fn banner(
         action: None,
         link: None,
         announcement,
+        announce_key: None,
     }
 }
 
 /// the heading and the sentence that leads the body, as the live region reads them.
-fn spoken(heading: &str, lead: &str) -> String {
+pub(crate) fn spoken(heading: &str, lead: &str) -> String {
     format!("{heading}. {lead}")
 }
 
@@ -319,7 +328,10 @@ fn stopped(context: &Context<'_>, stop: &Stop) -> Banner {
             let heading = "Stopped: there is no configuration";
             let lead = format!("{path} does not exist");
             let next = match NextStep::of(context) {
-                NextStep::QuitAndLaunch => crate::text::MIGRATE_ON_NEXT_START.to_string(),
+                NextStep::QuitAndLaunch => format!(
+                    "{MIGRATES_ON_NEXT_START}: {}.",
+                    NextStep::QuitAndLaunch.choose()
+                ),
                 step => format!(
                     "Create it as Marshal's operations document describes, then {}.",
                     step.choose()
@@ -886,6 +898,7 @@ pub(crate) fn host_problems(context: &Context<'_>) -> Vec<Banner> {
         .chain(no_tokens(context))
         .chain(truncated(context))
         .chain(crate::github::paused_banner(context))
+        .chain(crate::configuration::items(context))
         .map(|banner| linked(context, banner))
         .collect()
 }

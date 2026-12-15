@@ -56,7 +56,7 @@ fn level_change(before: Option<&str>, level: Option<&str>) -> Option<String> {
 /// the region's messages or the full-window state `view` shows, keyed by what the live
 /// region says of them, so a message whose lines change with time, like a build's elapsed
 /// time, is still one message, and one whose cause changes under the same heading is a new
-/// one.
+/// one. A message that gives an `announce_key` is told apart by its kind and that key alone.
 fn spoken(view: &View) -> Vec<(String, String)> {
     match &view.window.body {
         Body::Full(full) => vec![(
@@ -68,10 +68,13 @@ fn spoken(view: &View) -> Vec<(String, String)> {
             .messages()
             .map(|banner| {
                 (
-                    format!(
-                        "{:?}:{}:{}",
-                        banner.kind, banner.heading, banner.announcement
-                    ),
+                    match &banner.announce_key {
+                        Some(announce_key) => format!("{:?}:{announce_key}", banner.kind),
+                        None => format!(
+                            "{:?}:{}:{}",
+                            banner.kind, banner.heading, banner.announcement
+                        ),
+                    },
                     banner.announcement.clone(),
                 )
             })

@@ -43,11 +43,26 @@ fn set_no_token(value: &mut Value) {
     }
 }
 
-fn paused() -> GithubStatus {
+fn status_with(change: impl FnOnce(&mut Value)) -> GithubStatus {
     let mut value = load_json("github/running");
-    value["budget"]["remaining"] = 410.into();
-    value["budget"]["level"] = "paused".into();
+    change(&mut value);
     serde_json::from_value(value).expect("a github value")
+}
+
+fn paused() -> GithubStatus {
+    status_with(|value| {
+        value["budget"]["remaining"] = 410.into();
+        value["budget"]["level"] = "paused".into();
+    })
+}
+
+/// a paused budget and an oversize value that left three runners out.
+fn paused_and_oversize() -> GithubStatus {
+    status_with(|value| {
+        value["budget"]["remaining"] = 410.into();
+        value["budget"]["level"] = "paused".into();
+        value["omitted_runners"] = 3.into();
+    })
 }
 
 fn input<'a>(snapshot: &'a Snapshot, status: Option<&'a GithubStatus>) -> Input<'a> {
@@ -64,7 +79,7 @@ fn input<'a>(snapshot: &'a Snapshot, status: Option<&'a GithubStatus>) -> Input<
 #[test]
 fn the_region_holds_the_state_message_then_every_item_in_tone_and_kind_order() {
     let snapshot = with_host_problems(|_| {});
-    let status = paused();
+    let status = paused_and_oversize();
     let view = build(&input(&snapshot, Some(&status)).after_moved(true));
     let region = &list(&view).region;
     assert_eq!(region.heading, "Messages");
@@ -87,21 +102,22 @@ fn the_region_holds_the_state_message_then_every_item_in_tone_and_kind_order() {
             (BannerKind::ConfigurationLastValid, Tone::Warning),
             (BannerKind::ConfigurationPending, Tone::Warning),
             (BannerKind::AfterMoved, Tone::Neutral),
+            (BannerKind::GithubOversize, Tone::Neutral),
         ]
     );
     let kinds: Vec<_> = view.banners().iter().map(|banner| banner.kind).collect();
     assert_eq!(kinds[0], BannerKind::EveryRunnerBacksOff);
-    assert_eq!(kinds.len(), 8);
+    assert_eq!(kinds.len(), 9);
 }
 
 #[test]
 fn the_count_follows_the_state_message_and_every_item_by_tone() {
     let snapshot = with_host_problems(|_| {});
-    let status = paused();
+    let status = paused_and_oversize();
     let view = build(&input(&snapshot, Some(&status)).after_moved(true));
     assert_eq!(
         list(&view).region.count.as_deref(),
-        Some("1 error · 6 warnings · 1 note")
+        Some("1 error · 6 warnings · 2 notes")
     );
     let two_tones = build(&input(&snapshot, None));
     let region = &list(&two_tones).region;
@@ -112,14 +128,14 @@ fn the_count_follows_the_state_message_and_every_item_by_tone() {
 #[test]
 fn every_message_carries_the_word_of_its_tone_that_starts_its_heading() {
     let snapshot = with_host_problems(|_| {});
-    let status = paused();
+    let status = paused_and_oversize();
     let view = build(&input(&snapshot, Some(&status)).after_moved(true));
     let words: Vec<_> = view
         .banners()
         .iter()
         .map(|banner| (banner.tone, banner.tone_word))
         .collect();
-    assert_eq!(words.len(), 8);
+    assert_eq!(words.len(), 9);
     for (tone, word) in words {
         assert_eq!(
             word,
@@ -135,7 +151,7 @@ fn every_message_carries_the_word_of_its_tone_that_starts_its_heading() {
 #[test]
 fn each_item_keeps_its_heading_lines_link_and_announcement() {
     let snapshot = with_host_problems(|_| {});
-    let status = paused();
+    let status = paused_and_oversize();
     let view = build(&input(&snapshot, Some(&status)).after_moved(true));
     let items = &list(&view).region.items;
     let words: Vec<_> = items
@@ -173,6 +189,10 @@ fn each_item_keeps_its_heading_lines_link_and_announcement() {
                 "The last agent ended because Marshal was moved",
                 "The last agent ended because Marshal was moved"
             ),
+            (
+                "GitHub's state cannot be shown for 3 runners: the agent's report is too large",
+                "GitHub's state cannot be shown for 3 runners: the agent's report is too large"
+            ),
         ]
     );
     assert_eq!(
@@ -200,6 +220,7 @@ fn each_item_keeps_its_heading_lines_link_and_announcement() {
             "Marshal was moved, renamed or replaced while it ran, so its agent stopped every runner and ended. This copy started a new agent."
         ]
     );
+    assert!(items[7].lines.is_empty());
 }
 
 #[test]
@@ -232,7 +253,7 @@ fn heard(announcer: &mut Announcer, view: &View, seconds: u64) -> Vec<String> {
 #[test]
 fn the_first_view_with_every_message_is_the_baseline() {
     let snapshot = with_host_problems(|_| {});
-    let status = paused();
+    let status = paused_and_oversize();
     let view = build(&input(&snapshot, Some(&status)).after_moved(true));
     let mut announcer = Announcer::new();
     assert!(heard(&mut announcer, &view, 0).is_empty());
@@ -277,6 +298,147 @@ fn an_item_that_arrives_ahead_of_one_showing_does_not_announce_it_again() {
 }
 
 #[test]
+fn a_note_about_github_status_does_not_stand_for_the_summary_that_changes_with_it() {
+    let snapshot = load("running");
+    let waiting = build(
+        &Input::new(Connection::Connected, Some(&snapshot), now()).github(GithubFeed::Live {
+            opened_ms: at(3, 50, 0),
+            status: None,
+        }),
+    );
+    let status = status_with(|value| value["omitted_runners"] = 3.into());
+    let arrived = build(&input(&snapshot, Some(&status)));
+    assert_ne!(waiting.summary.spoken, arrived.summary.spoken);
+    assert!(arrived.summary.spoken.ends_with("2 running jobs"));
+    let mut announcer = Announcer::new();
+    heard(&mut announcer, &waiting, 0);
+    // the note first, then the summary
+    assert_eq!(
+        heard(&mut announcer, &arrived, 10),
+        [
+            "GitHub's state cannot be shown for 3 runners: the agent's report is too large"
+                .to_string(),
+            arrived.summary.spoken.clone(),
+        ]
+    );
+    assert!(heard(&mut announcer, &arrived, 40).is_empty());
+}
+
+#[test]
+fn a_message_of_another_kind_still_stands_for_the_summary_that_changes_with_it() {
+    let snapshot = load("running");
+    let waiting = build(
+        &Input::new(Connection::Connected, Some(&snapshot), now()).github(GithubFeed::Live {
+            opened_ms: at(3, 50, 0),
+            status: None,
+        }),
+    );
+    let status = paused();
+    let arrived = build(&input(&snapshot, Some(&status)));
+    assert_ne!(waiting.summary.spoken, arrived.summary.spoken);
+    let mut announcer = Announcer::new();
+    heard(&mut announcer, &waiting, 0);
+    assert_eq!(
+        heard(&mut announcer, &arrived, 10),
+        [
+            "GitHub checks paused until 04:05: 410 of 5,000 requests left this hour. Runner states on this computer still update."
+        ]
+    );
+}
+
+/// the view before GitHub's first value arrives.
+fn awaiting_github(snapshot: &Snapshot) -> View {
+    build(
+        &Input::new(Connection::Connected, Some(snapshot), now()).github(GithubFeed::Live {
+            opened_ms: at(3, 50, 0),
+            status: None,
+        }),
+    )
+}
+
+#[test]
+fn a_pool_notice_stands_for_the_summary_that_changes_with_it() {
+    // the recorded running state skips one pool for want of a token, and says so
+    let unexplained = patched("running", |value| {
+        value["pools"][2]["state"] = "running".into();
+        value["pools"][2]["reason"] = Value::Null;
+        value["pools"][2]["has_token"] = true.into();
+    });
+    let skipped = load("running");
+    let status = status_with(|_| {});
+    let waiting = awaiting_github(&unexplained);
+    assert_eq!(
+        waiting
+            .attention
+            .iter()
+            .map(|each| each.text.clone())
+            .collect::<Vec<_>>(),
+        Vec::<String>::new()
+    );
+    let arrived = build(&input(&skipped, Some(&status)));
+    assert_ne!(waiting.summary.spoken, arrived.summary.spoken);
+    assert_eq!(arrived.attention.len(), 1);
+    let mut announcer = Announcer::new();
+    heard(&mut announcer, &waiting, 0);
+    assert_eq!(
+        heard(&mut announcer, &arrived, 10),
+        ["Pool docs: No token for owner/docs. Start All skipped this pool."]
+    );
+}
+
+#[test]
+fn a_note_about_github_status_beside_another_message_leaves_the_summary_unsaid() {
+    let snapshot = load("running");
+    let left = patched("running", |value| {
+        value["leftovers"] = json!([
+            { "kind": "container", "name": "site-1-20261104033907412" }
+        ]);
+    });
+    let status = status_with(|value| value["omitted_runners"] = 3.into());
+    let waiting = awaiting_github(&snapshot);
+    let arrived = build(&input(&left, Some(&status)));
+    assert_ne!(waiting.summary.spoken, arrived.summary.spoken);
+    let mut announcer = Announcer::new();
+    heard(&mut announcer, &waiting, 0);
+    // the warning is listed before the note, which does not stand for the summary
+    assert_eq!(
+        heard(&mut announcer, &arrived, 10),
+        [
+            "A container could not be removed".to_string(),
+            "GitHub's state cannot be shown for 3 runners: the agent's report is too large"
+                .to_string(),
+        ]
+    );
+}
+
+#[test]
+fn each_unavailable_note_is_said_before_the_summary_that_changes_with_it() {
+    let snapshot = load("running");
+    let status = status_with(|_| {});
+    let live = build(&input(&snapshot, Some(&status)));
+    for (feed, said) in [
+        (
+            GithubFeed::Unavailable,
+            "GitHub status unavailable: the running agent does not report it.",
+        ),
+        (
+            GithubFeed::UnavailableForNow,
+            "GitHub status unavailable for now: the agent has no room for another subscription. Asking again every 60 s.",
+        ),
+    ] {
+        let unavailable =
+            build(&Input::new(Connection::Connected, Some(&snapshot), now()).github(feed));
+        assert_ne!(live.summary.spoken, unavailable.summary.spoken);
+        let mut announcer = Announcer::new();
+        heard(&mut announcer, &live, 0);
+        assert_eq!(
+            heard(&mut announcer, &unavailable, 10),
+            [said.to_string(), unavailable.summary.spoken.clone()]
+        );
+    }
+}
+
+#[test]
 fn the_region_holds_the_item_for_config_json_run_in_the_same_order() {
     let snapshot = with_host_problems(|value| {
         value["configuration"]["status"] = "missing".into();
@@ -287,7 +449,7 @@ fn the_region_holds_the_item_for_config_json_run_in_the_same_order() {
             "reason": "config.toml was not written: denied"
         });
     });
-    let status = paused();
+    let status = paused_and_oversize();
     let view = build(&input(&snapshot, Some(&status)).after_moved(true));
     let items: Vec<_> = list(&view)
         .region
@@ -304,6 +466,119 @@ fn the_region_holds_the_item_for_config_json_run_in_the_same_order() {
             (BannerKind::GithubPaused, Tone::Warning),
             (BannerKind::ConfigurationJson, Tone::Warning),
             (BannerKind::AfterMoved, Tone::Neutral),
+            (BannerKind::GithubOversize, Tone::Neutral),
         ]
     );
+}
+
+#[test]
+fn the_unavailable_items_come_after_the_configuration_in_the_neutral_tone() {
+    let snapshot = with_host_problems(|_| {});
+    for (feed, kind) in [
+        (GithubFeed::Unavailable, BannerKind::GithubUnavailable),
+        (
+            GithubFeed::UnavailableForNow,
+            BannerKind::GithubUnavailableForNow,
+        ),
+    ] {
+        let view = build(
+            &Input::new(Connection::Connected, Some(&snapshot), now())
+                .github(feed)
+                .after_moved(true),
+        );
+        let items: Vec<_> = list(&view)
+            .region
+            .items
+            .iter()
+            .map(|banner| (banner.kind, banner.tone))
+            .collect();
+        assert_eq!(
+            items,
+            [
+                (BannerKind::ContainerLeft, Tone::Warning),
+                (BannerKind::NoTokens, Tone::Warning),
+                (BannerKind::Truncated, Tone::Warning),
+                (BannerKind::ConfigurationLastValid, Tone::Warning),
+                (BannerKind::ConfigurationPending, Tone::Warning),
+                (BannerKind::AfterMoved, Tone::Neutral),
+                (kind, Tone::Neutral),
+            ]
+        );
+    }
+}
+
+#[test]
+fn each_unavailable_item_is_announced_once_by_the_region_and_not_through_the_github_queue() {
+    let snapshot = load("running");
+    let quiet = build(&Input::new(Connection::Connected, Some(&snapshot), now()));
+    for (feed, said) in [
+        (
+            GithubFeed::Unavailable,
+            "GitHub status unavailable: the running agent does not report it.",
+        ),
+        (
+            GithubFeed::UnavailableForNow,
+            "GitHub status unavailable for now: the agent has no room for another subscription. Asking again every 60 s.",
+        ),
+    ] {
+        let view = build(&Input::new(Connection::Connected, Some(&snapshot), now()).github(feed));
+        assert!(view.github_attention.is_empty());
+        let mut announcer = Announcer::new();
+        heard(&mut announcer, &quiet, 0);
+        assert_eq!(heard(&mut announcer, &view, 1), [said]);
+        // nothing is said again while it shows, nor when the queue's 5 s spacing falls due
+        for seconds in [2, 7, 30, 90] {
+            assert!(heard(&mut announcer, &view, seconds).is_empty());
+        }
+    }
+}
+
+#[test]
+fn the_oversize_item_is_announced_once_as_its_heading_whatever_its_count() {
+    let snapshot = load("running");
+    let with = |omitted: u32| status_with(|value| value["omitted_runners"] = omitted.into());
+    let (none, one, two) = (with(0), with(1), with(2));
+    let mut announcer = Announcer::new();
+    heard(&mut announcer, &build(&input(&snapshot, Some(&none))), 0);
+    assert_eq!(
+        heard(&mut announcer, &build(&input(&snapshot, Some(&one))), 1),
+        ["GitHub's state cannot be shown for 1 runner: the agent's report is too large"]
+    );
+    assert!(heard(&mut announcer, &build(&input(&snapshot, Some(&two))), 2).is_empty());
+    assert!(heard(&mut announcer, &build(&input(&snapshot, Some(&two))), 60).is_empty());
+}
+
+#[test]
+fn the_footer_holds_only_the_budget_line_in_every_state_of_the_feed() {
+    let snapshot = load("running");
+    let status = paused();
+    for (feed, lines) in [
+        (GithubFeed::Off, 0),
+        (GithubFeed::Unavailable, 0),
+        (GithubFeed::UnavailableForNow, 0),
+        (
+            GithubFeed::Live {
+                opened_ms: at(3, 50, 0),
+                status: None,
+            },
+            1,
+        ),
+        (
+            GithubFeed::Live {
+                opened_ms: at(3, 50, 0),
+                status: Some(&status),
+            },
+            1,
+        ),
+    ] {
+        let view = build(&Input::new(Connection::Connected, Some(&snapshot), now()).github(feed));
+        assert_eq!(view.window.footer.github.len(), lines);
+        assert!(
+            view.window
+                .footer
+                .github
+                .iter()
+                .all(|line| line.starts_with("GitHub requests: "))
+        );
+    }
 }

@@ -60,8 +60,8 @@ pub struct RunnerRow {
 /// what an always-on card says before its labels, in the low tone.
 const LABELS_LEAD: &str = "Labels: ";
 
-/// what an always-on card says of an agent that does not report its labels, as the footer
-/// says of one that does not report GitHub status.
+/// what an always-on card says of an agent that does not report its labels, as the Messages
+/// region says of one that does not report GitHub status.
 const LABELS_UNAVAILABLE: &str = "Labels unavailable: the running agent does not report them.";
 
 /// the labels a pool's runners register with, as the agent reports them. The page receives

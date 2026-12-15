@@ -243,6 +243,49 @@ test("a configuration item's button is one of the region's list items, under its
   assert.equal(button.getAttribute("aria-label"), RELOAD_FROM_ITEM);
 });
 
+test("a note about GitHub status is a list item holding its heading alone, or its heading and one line, and no button", async () => {
+  const note = (kind, heading, lines) => ({
+    ...banner(kind, { link: false, tone: "neutral" }),
+    heading,
+    lines,
+  });
+  await show(
+    listView({
+      region: regionOf({
+        items: [
+          note(
+            "github_unavailable_for_now",
+            "GitHub status unavailable for now: the agent has no room for another subscription",
+            ["Asking again every 60 s."],
+          ),
+          note(
+            "github_oversize",
+            "GitHub's state cannot be shown for 3 runners: the agent's report is too large",
+            [],
+          ),
+        ],
+      }),
+    }),
+  );
+  const [region] = withClass("region");
+  const [first, second] = region.children[1].children;
+  assert.deepEqual(
+    [first, second].map((item) => item.tag),
+    ["li", "li"],
+  );
+  const parts = (item) =>
+    item.firstElementChild.children[1].children.map((child) =>
+      child.classList.contains("label") ? "heading" : "lines",
+    );
+  assert.deepEqual(parts(first), ["heading", "lines"]);
+  assert.deepEqual(parts(second), ["heading"]);
+  assert.equal(withClass("banner-actions").length, 0);
+  assert.equal(
+    text(second),
+    "Note: GitHub's state cannot be shown for 3 runners: the agent's report is too large",
+  );
+});
+
 test("the region leads the list: it is drawn before the tabs' panels", async () => {
   await show(listView({ region: regionOf({ items: [ITEMS[0]] }) }));
   const scroller = elements().find((element) => element.tag === "main");

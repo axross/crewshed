@@ -50,16 +50,30 @@ A pool's card says when job names are hidden or could not be read, and when GitH
 cannot answer for its repository, with the last check's time and when Marshal tries
 again; a token cause W1's card already gives is not said twice, and a repository with
 no stored token shows nothing from GitHub. The footer's first line is the request
-budget, "not known yet" before any answer, and says when checks are slowed; a pause is
-an item of [the messages region](./window.md#the-windows-page). The summary line counts running jobs; the menu, the icon and its tooltip do
-not. An agent without the topic, or one with no room for the subscription, is said in
-the footer, and the latter is asked again every 60 s.
+budget, "not known yet" before any answer, and says when checks are slowed; it is the
+footer's only GitHub line. A pause is a warning item of
+[the messages region](./window.md#the-windows-page). Three notes of the region, which come
+after the configuration's items, say the rest: "GitHub status unavailable: the running agent
+does not report it" for an agent without the topic; "GitHub status unavailable for now: the
+agent has no room for another subscription", with the line "Asking again every 60 s.", for
+one with no room for the subscription, which the window asks again every 60 s; and "GitHub's
+state cannot be shown for `<n>` runners: the agent's report is too large" for an oversize
+report that left runners out. The full window has no region, so it shows none of the three:
+it already says why Marshal does not control the runners. The summary line counts running
+jobs; the menu, the icon and its tooltip do not.
 
 The live region says the running-jobs count with the summary, at most once per 5 s,
 and each one-time GitHub announcement once, queued in order and written at least 5 s
 after the last write: checks slowing or back to every 15 s, hidden or unreadable job
-names, a repository GitHub cannot answer for, GitHub status unavailable, and a job that
-has ended. A pause is said at once by its message.
+names, a repository GitHub cannot answer for, and a job that has ended. A pause and the
+three notes are said at once by their messages, each once while it shows. The oversize
+note, which has no line, is announced as its heading, and is one note whatever the count of
+runners it names. The unavailable note, which has none either, is announced as "GitHub
+status unavailable: the running agent does not report it.", with a final stop that its
+heading lacks. The for-now note is announced as its heading and its line. A message
+of the region stands in for a summary that changes in the same update, so the summary is
+not said as well. The three notes are about GitHub status, not the runners, so a summary
+that changes with one is said after it.
 
 `app/crates/view/tests/view/github.rs` covers the states from a recorded value in
 `tests/fixtures/github/`, `app/crates/session/tests/session/github.rs` the
@@ -67,6 +81,16 @@ subscription's lifecycle and Open run's address, `tests/frontend/github.test.mjs
 column, the link's Tab stop, name and focus move, and `tests/ipc.rs` that showing and
 hiding the window opens and ends the subscription and that the opener plugin's own
 commands are refused.
+
+The three notes render in the rendering gate on both profiles, at 880 and 480 px, in the
+light and dark themes and in forced colours, over the running snapshot, as the states
+`github-unavailable`, `github-for-now` and `github-oversize`. `dump_view` builds them with
+`--github-feed unavailable`, `--github-feed for-now`, and `--github` with the recorded
+`github/running.json` plus `--github-omitted 3`, which names three runners as left out. The region has no
+state message there: it holds its heading row and one note. The gate asserts the view's
+kind, and that the footer holds no GitHub line in the first two states and the budget line
+alone in the third, in the view and on the page, and that the page draws no button or link
+for the notes.
 
 ## On-Demand Pools in the Window
 

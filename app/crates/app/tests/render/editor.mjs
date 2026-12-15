@@ -405,6 +405,41 @@ const contextLineStates = {
     messages: { state: null, items: ["configuration_json"] },
     reload: { item: false },
   },
+  // the notes about GitHub status on a running host: the agent does not report it, the agent
+  // has no room for another subscription and the window asks again, and an oversize report
+  // that left three runners out beside the budget line; each is one note, neutral, with no
+  // button, and the footer holds only the budget line: none for the first two, the one for
+  // the third (`githubLines`, checked in the view and on the page)
+  "github-unavailable": {
+    fixture: "running",
+    options: () => ["--agent-offers-editor", "--github-feed", "unavailable"],
+    line: { axpc: runningLine, axmc: runningLine },
+    messages: { state: null, items: ["github_unavailable"] },
+    githubLines: 0,
+  },
+  "github-for-now": {
+    fixture: "running",
+    options: () => ["--agent-offers-editor", "--github-feed", "for-now"],
+    line: { axpc: runningLine, axmc: runningLine },
+    messages: { state: null, items: ["github_unavailable_for_now"] },
+    githubLines: 0,
+  },
+  "github-oversize": {
+    fixture: "running",
+    options: () => [
+      "--agent-offers-editor",
+      "--github",
+      "crates/view/tests/fixtures/github/running.json",
+      "--github-omitted",
+      "3",
+    ],
+    line: {
+      axpc: `${runningLine} \u00b7 2\u00a0running jobs`,
+      axmc: `${runningLine} \u00b7 2\u00a0running jobs`,
+    },
+    messages: { state: null, items: ["github_oversize"] },
+    githubLines: 1,
+  },
   // the runtime core restarting: the time of the restart, then the line a running state has
   restarting: {
     fixture: "restarting",
@@ -1805,6 +1840,12 @@ try {
                 `${label}: the view's messages`,
               );
             }
+            if (spec.githubLines !== undefined)
+              assert.equal(
+                views[profile][scenario].window.footer.github.length,
+                spec.githubLines,
+                `${label}: the view's footer GitHub lines`,
+              );
             if (spec.heading)
               assert.equal(
                 views[profile][scenario].window.body.header.heading,
@@ -1830,6 +1871,21 @@ try {
                     count: views[profile][scenario].window.body.region.count,
                     forcedColors,
                   });
+                }
+                if (spec.githubLines !== undefined) {
+                  assert.equal(
+                    await page.locator(".footer .github-line").count(),
+                    spec.githubLines,
+                    `${label}: the page's footer GitHub lines`,
+                  );
+                  // a note about GitHub status has no button or link
+                  assert.equal(
+                    await messagesRegions(page)
+                      .locator(".banner-actions")
+                      .count(),
+                    0,
+                    `${label}: the page's buttons and links of the notes`,
+                  );
                 }
                 if (spec.reload) {
                   await reloadButtons(page, spec.reload, label);

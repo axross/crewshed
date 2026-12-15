@@ -29,7 +29,7 @@ other than that resolution. The `^{}` peel matters because a release tag may be 
 annotated tag, for which `git ls-remote` returns the tag _object's_ SHA unless the
 peel is applied, a value `uses:` will not resolve as a commit. Of the two
 third-party actions pinned today, `anthropics/claude-code-action` uses annotated
-tags (its `v1.0.237` names a tag object that peels to the pinned commit) and
+tags (for example, `v1.0.298` names a tag object that peels to a commit) and
 `jdx/mise-action` uses lightweight tags, where the peeled and unpeeled refs give
 the same SHA. That is a fact about those repositories today, not a property to
 rely on, so the peel is always the right thing to write. A SHA that was not

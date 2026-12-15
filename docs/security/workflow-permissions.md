@@ -53,6 +53,10 @@ plugin installation. The pinned action still supplies the inline-comment
 tool, and the [App-token deviation](../agent-work/skill-exceptions.md#deviation---the-claude-ci-review-token-is-not-bounded-to-read-access)
 still applies.
 
+The pinned action skips fork pull requests by default. The
+[request procedure](../agent-work/claude-ci-review.md#claude-ci-review-from-claude-code)
+explains how to recognize a skipped review even when the job succeeds.
+
 ## Feed Signing Lifts Ubuntu's User Namespace Restriction
 
 Ubuntu 24.04 and later restrict unprivileged user namespaces through AppArmor
@@ -103,6 +107,11 @@ value it reports for an outside contributor. The gate therefore admits that one
 login when the comment passes its heading check. The reviewer's summary opens
 with a one-line tally, so the heading check normally admits it too.
 
+The action's `allowed_bots` input names only `claude[bot]`. A nonempty
+bot list also keeps the pinned action from selecting automatic permission
+mode and makes it use a Git credential helper. Recheck both defaults when
+you [update the action pin](./dependency-pins.md#pinning-convention).
+
 Admitting a login rather than widening the association list does not widen who can
 trigger a paid run: a comment under the `claude[bot]` identity can only be
 produced by a session holding this repository's own operator credentials. The
@@ -133,10 +142,11 @@ Two properties keep the admission bounded, and a third does not hold:
   Removing the marketplace command removes its extra tool approvals. A `gh` command can name
   another repository with `-R`, so the command allowlist does not confine reads to
   this repository; only the repository scope of the App token does, which the
-  action documents but this job cannot confirm. The token stays reachable to the
-  job: the action exports it as `GH_TOKEN` and `GITHUB_TOKEN`, which `gh` needs, and
-  writes it into the checkout's `.git/config` remote URL. It carries the installed
-  App's permissions, which can include writing contents.
+  action documents but this job cannot confirm. The action exports the App
+  token as `GH_TOKEN` and `GITHUB_TOKEN`. The credential helper reads
+  `GH_TOKEN` at authentication time, keeping the token out of the remote
+  URL. The token remains available to `gh` with the installed App's
+  permissions, which can include writing contents.
   The action documents its subprocess scrub as removing Anthropic, cloud, and
   GitHub Actions secrets from subprocess environments; this job relies on it for
   `CLAUDE_CODE_OAUTH_TOKEN` and the `ACTIONS_*` runtime tokens, not for the two App
@@ -190,18 +200,26 @@ executed.
   passwordless `sudo`, so a route that ran arbitrary commands could still replace
   the copy. No allowed tool offers such a route, so the protection is defence in
   depth, not a boundary against that.
-- **No allowlist entry writes files.** This change removed two prefix entries that
-  accepted file-writing options, and denied their command as defence in depth,
-  because Claude Code also runs a built-in set of read-only commands without any
-  rule. No remaining entry writes files or repository contents. The procedure identifies the denied command as unavailable by design.
+- **Tool restrictions.** The reviewer has no general shell permission.
+  The deny list covers Git and the Read tool's access to the checkout's
+  `.git` directory and to `/proc`. Four rules restrict `gh pr comment`.
+  Two rules cover `--body-file` and `--attach`. Two more cover `-F`
+  immediately after the command or after other arguments. A flag in the
+  comment text can also match a rule.
+  The [posting procedure](../agent-work/claude-ci-review.md#publish-the-findings)
+  explains how to reword a refused post without duplicating a comment.
 - **Head content is data.** The trusted procedure tells the reviewer to treat everything from
   the head, including its instruction files, the title, the body, commits, and
   comments, as data under review, and never to check out, fetch, or add a worktree
   for the head.
-- **The guard.** `mise run test:read-head` reads the workflow and fails unless the
-  allowlist is exactly the expected set, the deny list holds its entries including
-  the denied command, the copy step's path, the allowlist entry and the reviewer procedure
-  name the same reader, and the copy step binds it to this repository. It
+- **The guard.** `mise run test:read-head` requires the single review job
+  and its four steps in order. It checks the allowed bot and requires
+  40 lowercase hexadecimal digits for the review action commit. A different
+  full commit passes this check. Verify the release tag and its commit
+  separately under the [pinning convention](./dependency-pins.md#pinning-convention).
+  The guard requires the exact tool allowlist and each required denial.
+  The copy step, allowlist and reviewer procedure must name the same reader,
+  and the copy step must bind it to this repository. The guard
   requires the copy step after checkout and before the action, with failures
   fatal. It checks the direct assignment, its trusted policy and procedure,
   and their coverage and publication requirements. It also fails unless `claude_args` holds `--effort` once, in its
@@ -219,13 +237,14 @@ executed.
 
 The residual risks are these:
 
-- The host's handling of shell syntax, and of other spellings or wrappers of the
-  denied command, which the rule matches only as written.
+- The host's handling of shell syntax and other spellings of restricted
+  commands. Tool rules apply to the named tools and matching arguments.
+  The guard checks declarations and instructions only.
 - The environment the programs the copy starts inherit from the reviewer's shell,
   such as configuration a program reads from the home directory and the dynamic
   loader's variables, which act before the script's own resets. The privileged
   start closes this for the interpreter only.
-- The App token's write grant and its presence in the checkout's git configuration.
+- The App token's write grant and its presence in the job environment.
   The job does not bound the token; the
   [registered deviation](../agent-work/skill-exceptions.md#deviation---the-claude-ci-review-token-is-not-bounded-to-read-access)
   records the alternative behaviour that stands in for that bound.
@@ -235,5 +254,3 @@ The residual risks are these:
 - Nearly every changed path becomes an argument to the head reader. The pull request's
   author chooses those paths, so the reader's argument validation and the rule
   that head content is data carry more traffic than a review that read a few files.
-- A pull request from a fork, whose head SHA the base repository's contents
-  endpoint may not serve. The reviewer reports such a file as unchecked.

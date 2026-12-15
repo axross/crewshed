@@ -52,6 +52,19 @@ pub enum BannerKind {
     AfterMoved,
 }
 
+impl BannerKind {
+    /// whether the live region's announcement of a message of this kind already says what
+    /// the settled summary says, so that a summary which changes with it is not said as
+    /// well. A note about GitHub status says nothing of the runners.
+    #[must_use]
+    pub(crate) const fn says_the_summary(self) -> bool {
+        !matches!(
+            self,
+            Self::GithubUnavailable | Self::GithubUnavailableForNow | Self::GithubOversize
+        )
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Tone {
@@ -87,7 +100,7 @@ pub struct Banner {
     /// what the window's live region says when the banner appears.
     pub announcement: String,
     /// what makes it the same message for the live region while its heading changes with the
-    /// time, as a time that moves from "today" to "yesterday" does; none when the kind, the
+    /// time or a count, as a time that moves from "today" to "yesterday" does; none when the kind, the
     /// heading and the announcement tell it apart. The page does not read it.
     #[serde(skip)]
     pub announce_key: Option<String>,

@@ -298,6 +298,55 @@ fn an_item_that_arrives_ahead_of_one_showing_does_not_announce_it_again() {
 }
 
 #[test]
+fn a_note_about_github_status_does_not_stand_for_the_summary_that_changes_with_it() {
+    let snapshot = load("running");
+    let waiting = build(
+        &Input::new(Connection::Connected, Some(&snapshot), now()).github(GithubFeed::Live {
+            opened_ms: at(3, 50, 0),
+            status: None,
+        }),
+    );
+    let status = status_with(|value| value["omitted_runners"] = 3.into());
+    let arrived = build(&input(&snapshot, Some(&status)));
+    assert_ne!(waiting.summary.spoken, arrived.summary.spoken);
+    assert!(arrived.summary.spoken.ends_with("2 running jobs"));
+    let mut announcer = Announcer::new();
+    heard(&mut announcer, &waiting, 0);
+    // the note first, then the summary
+    assert_eq!(
+        heard(&mut announcer, &arrived, 10),
+        [
+            "GitHub's state cannot be shown for 3 runners: the agent's report is too large"
+                .to_string(),
+            arrived.summary.spoken.clone(),
+        ]
+    );
+    assert!(heard(&mut announcer, &arrived, 40).is_empty());
+}
+
+#[test]
+fn a_message_of_another_kind_still_stands_for_the_summary_that_changes_with_it() {
+    let snapshot = load("running");
+    let waiting = build(
+        &Input::new(Connection::Connected, Some(&snapshot), now()).github(GithubFeed::Live {
+            opened_ms: at(3, 50, 0),
+            status: None,
+        }),
+    );
+    let status = paused();
+    let arrived = build(&input(&snapshot, Some(&status)));
+    assert_ne!(waiting.summary.spoken, arrived.summary.spoken);
+    let mut announcer = Announcer::new();
+    heard(&mut announcer, &waiting, 0);
+    assert_eq!(
+        heard(&mut announcer, &arrived, 10),
+        [
+            "GitHub checks paused until 04:05: 410 of 5,000 requests left this hour. Runner states on this computer still update."
+        ]
+    );
+}
+
+#[test]
 fn the_region_holds_the_item_for_config_json_run_in_the_same_order() {
     let snapshot = with_host_problems(|value| {
         value["configuration"]["status"] = "missing".into();

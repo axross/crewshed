@@ -65,10 +65,14 @@ The live region says the running-jobs count with the summary, at most once per 5
 and each one-time GitHub announcement once, queued in order and written at least 5 s
 after the last write: checks slowing or back to every 15 s, hidden or unreadable job
 names, a repository GitHub cannot answer for, and a job that has ended. A pause and the
-three notes are said at once by their messages, each once while it shows. A note with no line
-is announced as its heading, except that the unavailable note keeps the sentence the window
-has always said, with its final stop, because its announcement is unchanged; the
-oversize note is one note whatever the count of runners it names.
+three notes are said at once by their messages, each once while it shows. A note with no
+line is announced as its heading; the unavailable note is announced as "GitHub status
+unavailable: the running agent does not report it." with its final stop, while its heading
+has none. The oversize note is one note whatever the count of runners it names. A message
+of the region says what the summary says, so a summary that changes in the update that
+shows the message is not said as well; the three notes say nothing of the runners, so
+when one appears in an update that changes the summary, the live region says the note,
+then the summary.
 
 `app/crates/view/tests/view/github.rs` covers the states from a recorded value in
 `tests/fixtures/github/`, `app/crates/session/tests/session/github.rs` the

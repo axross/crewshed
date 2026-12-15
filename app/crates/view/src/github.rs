@@ -494,7 +494,7 @@ fn oversize_item(omitted: u32) -> Banner {
 pub(crate) fn status_item(context: &Context<'_>) -> Option<Banner> {
     match context.input.github {
         GithubFeed::Off => None,
-        // the sentence the window has always said, with its final stop
+        // announced with a final stop that its heading does not have
         GithubFeed::Unavailable => Some(feed_item(
             BannerKind::GithubUnavailable,
             UNAVAILABLE,

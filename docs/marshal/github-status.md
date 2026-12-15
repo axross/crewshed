@@ -65,7 +65,10 @@ The live region says the running-jobs count with the summary, at most once per 5
 and each one-time GitHub announcement once, queued in order and written at least 5 s
 after the last write: checks slowing or back to every 15 s, hidden or unreadable job
 names, a repository GitHub cannot answer for, and a job that has ended. A pause and the
-three notes are said at once by their messages, each once while it shows.
+three notes are said at once by their messages, each once while it shows. A note with no line
+is announced as its heading, except that the unavailable note keeps the sentence the window
+has always said, with its final stop, because its announcement is unchanged; the
+oversize note is one note whatever the count of runners it names.
 
 `app/crates/view/tests/view/github.rs` covers the states from a recorded value in
 `tests/fixtures/github/`, `app/crates/session/tests/session/github.rs` the
@@ -73,6 +76,15 @@ subscription's lifecycle and Open run's address, `tests/frontend/github.test.mjs
 column, the link's Tab stop, name and focus move, and `tests/ipc.rs` that showing and
 hiding the window opens and ends the subscription and that the opener plugin's own
 commands are refused.
+
+The three notes render in the rendering gate on both profiles, at 880 and 480 px, in the
+light and dark themes and in forced colours, over the running snapshot, as the states
+`github-unavailable`, `github-for-now` and `github-oversize`. `dump_view` builds them with
+`--github-feed unavailable`, `--github-feed for-now`, and `--github` with the recorded
+`github/running.json` plus `--github-omitted 3`, which names three runners as left out. The region has no
+state message there: it holds its heading row and one note. The gate asserts the view's
+kind, and that the footer holds no GitHub line in the first two states and the budget line
+alone in the third, in the view and on the page.
 
 ## On-Demand Pools in the Window
 

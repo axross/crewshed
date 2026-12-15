@@ -346,7 +346,10 @@ fn main() -> Result<(), Failure> {
             serde_json::json!({ "resume": resume, "resume_cause": stop_code }),
         )?;
     }
-    if let (Some(omitted), Some(Some(status))) = (omitted_runners, github.as_mut()) {
+    if let Some(omitted) = omitted_runners {
+        let Some(Some(status)) = github.as_mut() else {
+            return Err("--github-omitted needs --github with a value file".into());
+        };
         status.omitted_runners = omitted;
     }
     tokens.results = results;

@@ -470,11 +470,9 @@ pub fn footer_lines(context: &Context<'_>) -> Vec<String> {
     }]
 }
 
-/// a neutral item of `kind` about the feed, announced as its heading and its `line`, or as
-/// its heading when it has none. The unavailable item is the exception, which says its
-/// heading as a sentence, as the window always has.
-fn feed_item(kind: BannerKind, heading: &str, line: Option<&str>) -> Banner {
-    let announcement = line.map_or_else(|| heading.to_string(), |line| spoken(heading, line));
+/// a neutral item of `kind` about the feed, with its `line` if it has one, announced as
+/// `announcement`.
+fn feed_item(kind: BannerKind, heading: &str, line: Option<&str>, announcement: String) -> Banner {
     let lines = line.map(str::to_string).into_iter().collect();
     banner(kind, Tone::Neutral, heading, lines, announcement)
 }
@@ -486,7 +484,7 @@ fn oversize_item(omitted: u32) -> Banner {
         "GitHub's state cannot be shown for {}: the agent's report is too large",
         counted(omitted, "runner", "runners")
     );
-    let mut item = feed_item(BannerKind::GithubOversize, &heading, None);
+    let mut item = feed_item(BannerKind::GithubOversize, &heading, None, heading.clone());
     item.announce_key = Some("oversize".to_string());
     item
 }
@@ -496,15 +494,18 @@ fn oversize_item(omitted: u32) -> Banner {
 pub(crate) fn status_item(context: &Context<'_>) -> Option<Banner> {
     match context.input.github {
         GithubFeed::Off => None,
-        GithubFeed::Unavailable => {
-            let mut item = feed_item(BannerKind::GithubUnavailable, UNAVAILABLE, None);
-            item.announcement = format!("{UNAVAILABLE}.");
-            Some(item)
-        }
+        // the sentence the window has always said, with its final stop
+        GithubFeed::Unavailable => Some(feed_item(
+            BannerKind::GithubUnavailable,
+            UNAVAILABLE,
+            None,
+            format!("{UNAVAILABLE}."),
+        )),
         GithubFeed::UnavailableForNow => Some(feed_item(
             BannerKind::GithubUnavailableForNow,
             UNAVAILABLE_FOR_NOW,
             Some(ASKING_AGAIN),
+            spoken(UNAVAILABLE_FOR_NOW, ASKING_AGAIN),
         )),
         GithubFeed::Live { status, .. } => status
             .map(|value| value.omitted_runners)

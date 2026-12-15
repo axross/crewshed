@@ -36,6 +36,11 @@ login, [REVIEW.md](../../REVIEW.md#reporting) requires it to omit review
 trigger phrases from every comment it writes. The [review gate](../security/workflow-permissions.md#the-review-gate-admits-one-bot-identity-by-login-not-association)
 explains how these controls fit together.
 
+For a pull request from a fork, the pinned action skips the review by
+default. Check the action log for the `allow_fork_prs` warning. The job
+can succeed without a review, leaving the gate unmet. Repeating the request
+cannot change that restriction.
+
 Each round follows these rules:
 
 - **Request.** The round's request is the Claude review trigger phrase,
@@ -164,9 +169,9 @@ as follows:
   so as a failure of the review, and the gate treats it as it treats a returnable
   file named as unchecked, with one re-request and then a blocker. A path with a
   character outside ASCII letters, digits, `.`, `_`, `-` and `/`, or over 1,024
-  characters, is refused, and a fork pull request's head may not be served; both
-  are unreachable through this route, and the reviewer reports them as
-  unchecked. A deleted file is not a head file, because the diff shows it.
+  characters, is unreachable through this route. The reader refuses the
+  path and the reviewer reports it as unchecked.
+  A deleted file is not a head file, because the diff shows it.
 - **An earlier round's threads.** Outside required scope, unless the assignment
   asks the reviewer to read them.
 - **Material outside the repository.** Unreachable, unless a plan designates an
@@ -220,7 +225,7 @@ coverage gap and leave the round incomplete.
 - Use only paths the reader accepts. Do not pass a path outside its permitted
   ASCII letters, digits, dots, underscores, hyphens and slashes, or longer than
   1,024 characters. Record an inaccessible path or range and the refusal or
-  retrieval failure, including an unavailable fork head.
+  retrieval failure.
 - Compare the visible output with the byte size reported on standard error.
   If part is omitted, use the same SHA and path with inclusive first and last
   line numbers. Read consecutive ranges through the reported last line,
@@ -239,6 +244,10 @@ Review comments are advisory. Omit every provider's trigger phrase from all
 model-authored comments. Recheck that the pull request is open before posting.
 Keep the reviewed commit fixed for publication even if the head has since
 moved. Never retarget a finding to a revision you have not reviewed.
+
+For both the tally and the failure notice, use `gh pr comment N` with an
+inline `--body` string only. Quote the body as literal text for the shell.
+Do not read it from a file or attach files.
 
 1. For each finding with a diff anchor, use
    `mcp__github_inline_comment__create_inline_comment` on the appropriate
@@ -279,5 +288,8 @@ moved. Never retarget a finding to a revision you have not reviewed.
 5. Check the closing comment's URL or read it back on the assigned pull
    request. If delivery of the summary or failure notice is uncertain,
    reconcile available evidence before any retry. If the original could still
-   appear, stop without reposting or claiming delivery. A missing closing
-   comment leaves the round incomplete.
+   appear, stop without reposting or claiming delivery. If the tool refuses
+   the closing comment, retry only after confirming that the attempt neither
+   posted nor can post later. Describe command-line flags in prose without
+   spelling them out and keep all required content. Verify the new post.
+   A missing closing comment leaves the round incomplete.

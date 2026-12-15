@@ -107,6 +107,12 @@ alter "a dropped git deny rule fails the guard" \
   ",Bash(git:*)\"" "\"" "the denied tools must include Bash(git:*)"
 alter "a dropped existing deny rule fails the guard" \
   "WebFetch," "" "the denied tools must include WebFetch"
+for denial in 'Read(./.git/**)' 'Read(//proc/**)' \
+  'Bash(gh pr comment *--body-file*)' 'Bash(gh pr comment -F*)' \
+  'Bash(gh pr comment * -F*)' 'Bash(gh pr comment *--attach*)'; do
+  alter "dropping $denial fails the guard" \
+    "${denial}," "" "the denied tools must include $denial"
+done
 alter "an allowlist path that differs from the copy step's fails the guard" \
   "Bash(${copy_path}:*)" "Bash(/usr/local/libexec/other/read-head:*)" "the allowed tools must be exactly"
 alter "a copy step destination that differs from the allowlist's fails the guard" \
@@ -136,6 +142,30 @@ alter "an extra run step before the reviewer fails the guard" \
       - name: Claude Review" "the review job must use only these steps in order"
 alter "a different action under the review step name fails the guard" \
   "uses: anthropics/claude-code-action@" "uses: example/other@" "the review job must use only these steps in order"
+alter "an extra job cannot run another review action" \
+  "jobs:" "jobs:
+  extra:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: anthropics/claude-code-action@v1" "only the review job"
+alter "the review must keep the allowed bot" \
+  'allowed_bots: "claude[bot]"' "" "allowed_bots must be exactly claude[bot]"
+alter "other bots cannot gain access" \
+  'allowed_bots: "claude[bot]"' 'allowed_bots: "*"' "allowed_bots must be exactly claude[bot]"
+alter "the workflow cannot enable fork reviews" \
+  '          prompt: ' '          allow_fork_prs: "true"
+          prompt: ' "the input allow_fork_prs"
+
+action_prefix="uses: anthropics/claude-code-action@"
+pin="${workflow_text#*"$action_prefix"}"
+pin="${pin%% *}"
+alternate=0123456789abcdef0123456789abcdef01234567
+for ref in v1 v1.0.298 "${alternate%?}" "${alternate}0" "A${alternate#?}" "g${alternate#?}"; do
+  alter "the review action cannot use $ref" \
+    "$action_prefix$pin" "$action_prefix$ref" "40 lowercase hexadecimal digits"
+done
+printf '%s\n' "${workflow_text%%"$action_prefix"*}$action_prefix$alternate${workflow_text#*"$action_prefix$pin"}" >"$altered_workflow"
+check "the guard accepts a different full commit" node "$guard" "$altered_workflow"
 alter "the system instruction must select the review policy" \
   "read REVIEW.md" "read README.md" "the system instruction must direct the reviewer"
 alter "the system instruction must select the reviewer procedure" \
@@ -321,6 +351,12 @@ alter_section "the reviewer counts each occurrence in a grouped Nit" "$procedure
   "each occurrence listed in a grouped Nit" "Count each occurrence listed in a grouped Nit as one Nit."
 alter_section "uncertain delivery must not trigger a blind repost" "$procedure" "$reviewer_heading" \
   "stop without reposting" "stop without reposting or claiming delivery"
+alter_section "both closing comments must use an inline body" "$procedure" "$reviewer_heading" \
+  "--body" "For both the tally and the failure notice"
+alter_section "a refusal permits retry only after confirmed non-delivery" "$procedure" "$reviewer_heading" \
+  "retry only after confirming" "the attempt neither posted nor can post later"
+alter_section "reword refused flags without dropping required content" "$procedure" "$reviewer_heading" \
+  "Describe command-line flags" "keep all required content"
 alter_section "an unconfirmed anchored finding must survive the failure notice" "$procedure" "$reviewer_heading" \
   "For each affected finding give the path and line" "finding and delivery uncertainty"
 alter_section "the failure notice replaces the normal summary" REVIEW.md "Claude CI publication failures" \

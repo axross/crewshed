@@ -22,6 +22,8 @@ const EXPECTED_CLAUDE_ARGS_FLAGS = [
 ];
 const EXPECTED_EFFORT = "high";
 const EFFORT_ENV_NAME = "CLAUDE_CODE_EFFORT_LEVEL";
+const PINNED_REVIEW_ACTION = /^anthropics\/claude-code-action@[0-9a-f]{40}$/;
+const ALLOWED_BOT = "claude[bot]";
 const EXPECTED_ACTION_INPUTS = [
   "claude_code_oauth_token",
   "allowed_bots",
@@ -43,6 +45,12 @@ const EXPECTED_DENIED = [
   "WebSearch",
   "Task",
   "Agent",
+  "Read(./.git/**)",
+  "Read(//proc/**)",
+  "Bash(gh pr comment *--body-file*)",
+  "Bash(gh pr comment -F*)",
+  "Bash(gh pr comment * -F*)",
+  "Bash(gh pr comment *--attach*)",
   "Bash(git:*)",
 ];
 const ASSIGNMENT =
@@ -108,6 +116,9 @@ function checkReviewDocuments(root, reader) {
         "When every anchored finding has confirmed delivery, use `gh pr comment N` to post exactly one top-level tally summary. Open with the counts of all Important and Nit findings, including `0 important, 0 nits`",
         "Count each occurrence listed in a grouped Nit as one Nit.",
         "For each affected finding give the path and line, severity, finding and delivery uncertainty.",
+        "For both the tally and the failure notice, use `gh pr comment N` with an inline `--body` string only.",
+        "If the tool refuses the closing comment, retry only after confirming that the attempt neither posted nor can post later.",
+        "Describe command-line flags in prose without spelling them out and keep all required content.",
         "stop without reposting or claiming delivery",
       ],
       "Claude CI review from Claude Code": [
@@ -234,6 +245,8 @@ function copyStepProblems(steps, copy, action) {
 
 function policySourceProblems(workflow, steps) {
   const problems = [];
+  if (!sameSet(Object.keys(workflow.jobs), ["review"]))
+    problems.push("the workflow must declare only the review job");
   if (
     !sameSet(Object.keys(workflow.on ?? {}), ["issue_comment"]) ||
     !sameSet(workflow.on?.issue_comment?.types ?? [], ["created"])
@@ -282,6 +295,12 @@ function checkWorkflow(workflow, repositoryRoot) {
   if (typeof claudeArgs !== "string")
     return ["the Claude Review step has no claude_args"];
 
+  if (!PINNED_REVIEW_ACTION.test(action.uses))
+    problems.push(
+      "pin anthropics/claude-code-action to a commit with 40 lowercase hexadecimal digits",
+    );
+  if (action.with.allowed_bots !== ALLOWED_BOT)
+    problems.push(`allowed_bots must be exactly ${ALLOWED_BOT}`);
   if (action.with.prompt !== ASSIGNMENT)
     problems.push(
       "the fixed assignment must target only the event's pull request",

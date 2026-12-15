@@ -58,8 +58,8 @@ struct Spoken {
     /// what tells it from another message, so that it is said once while it shows.
     key: String,
     text: String,
-    /// whether what it says already includes what the settled summary says.
-    says_the_summary: bool,
+    /// whether it stands in for a summary that changes in the same update.
+    stands_for_the_summary: bool,
 }
 
 /// the region's messages or the full-window state `view` shows, keyed by what the live
@@ -71,7 +71,7 @@ fn spoken(view: &View) -> Vec<Spoken> {
         Body::Full(full) => vec![Spoken {
             key: format!("full:{}", full.announcement),
             text: full.announcement.clone(),
-            says_the_summary: true,
+            stands_for_the_summary: true,
         }],
         Body::List(list) => list
             .region
@@ -85,7 +85,7 @@ fn spoken(view: &View) -> Vec<Spoken> {
                     ),
                 },
                 text: banner.announcement.clone(),
-                says_the_summary: banner.kind.says_the_summary(),
+                stands_for_the_summary: banner.kind.stands_for_the_summary(),
             })
             .collect(),
     }
@@ -117,12 +117,12 @@ impl Announcer {
         }
         let mut messages = Vec::new();
         let now_showing: BTreeSet<String> = spoken.iter().map(|each| each.key.clone()).collect();
-        // a message that says what the summary says makes it unnecessary to say it as well
-        let mut restated = false;
+        // a message stands in for a summary that changes in the same update
+        let mut summary_covered = false;
         for each in &spoken {
             if !self.shown.contains(&each.key) {
                 messages.push(each.text.clone());
-                restated |= each.says_the_summary;
+                summary_covered |= each.stands_for_the_summary;
             }
         }
         self.shown = now_showing;
@@ -131,7 +131,7 @@ impl Announcer {
         for item in &attention {
             if !self.attention.contains(&item.key) {
                 messages.push(item.text.clone());
-                restated = true;
+                summary_covered = true;
             }
         }
         self.attention = now_attending;
@@ -141,8 +141,8 @@ impl Announcer {
             let due = self
                 .summary_at_ms
                 .map_or(now_ms, |at| at.saturating_add(SUMMARY_INTERVAL_MS));
-            if restated {
-                // the message already says it, so the summary is not said twice
+            if summary_covered {
+                // the message stands in for it, so the summary is not said as well
                 self.summary = Some(summary.clone());
                 self.summary_at_ms = Some(now_ms);
             } else if now_ms >= due {

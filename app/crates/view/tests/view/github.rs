@@ -261,16 +261,26 @@ fn runners_an_oversize_value_left_out_are_marked_not_shown_and_counted() {
         states(&view)[2],
         pair(Some("site-1-20261104033907412"), Some("GitHub: not shown"))
     );
-    assert_eq!(view.window.footer.github.len(), 1, "the budget line alone");
-    let item = &list(&view).region.items[0];
-    assert_eq!(item.kind, BannerKind::GithubOversize);
-    assert_eq!(item.tone, Tone::Neutral);
-    assert_eq!(
-        item.heading,
-        "GitHub's state cannot be shown for 1 runner: the agent's report is too large"
-    );
-    assert!(item.lines.is_empty());
-    assert_eq!(item.announcement, item.heading);
+    // the words are the same on both hosts
+    for words in [WINDOWS, MACOS] {
+        let snapshot = load("running");
+        let view = build(
+            &Input::new(Connection::Connected, Some(&snapshot), now())
+                .words(words)
+                .github(live(&status)),
+        );
+        assert_eq!(view.window.footer.github.len(), 1, "the budget line alone");
+        let item = &list(&view).region.items[0];
+        assert_eq!(item.kind, BannerKind::GithubOversize);
+        assert_eq!(item.tone, Tone::Neutral);
+        assert_eq!(
+            item.heading,
+            "GitHub's state cannot be shown for 1 runner: the agent's report is too large"
+        );
+        assert!(item.lines.is_empty());
+        assert!(item.action.is_none());
+        assert_eq!(item.announcement, item.heading);
+    }
     let two = github_of(|value| value["omitted_runners"] = 2.into());
     assert_eq!(
         list(&view_with(&two)).region.items[0].heading,

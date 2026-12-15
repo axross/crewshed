@@ -69,10 +69,9 @@ three notes are said at once by their messages, each once while it shows. A note
 line is announced as its heading; the unavailable note is announced as "GitHub status
 unavailable: the running agent does not report it." with its final stop, while its heading
 has none. The oversize note is one note whatever the count of runners it names. A message
-of the region says what the summary says, so a summary that changes in the update that
-shows the message is not said as well; the three notes say nothing of the runners, so
-when one appears in an update that changes the summary, the live region says the note,
-then the summary.
+of the region stands in for a summary that changes in the same update, so the summary is
+not said as well. The three notes are about GitHub status, not the runners, so a summary
+that changes with one is said after it.
 
 `app/crates/view/tests/view/github.rs` covers the states from a recorded value in
 `tests/fixtures/github/`, `app/crates/session/tests/session/github.rs` the
@@ -88,7 +87,8 @@ light and dark themes and in forced colours, over the running snapshot, as the s
 `github/running.json` plus `--github-omitted 3`, which names three runners as left out. The region has no
 state message there: it holds its heading row and one note. The gate asserts the view's
 kind, and that the footer holds no GitHub line in the first two states and the budget line
-alone in the third, in the view and on the page.
+alone in the third, in the view and on the page, and that the page draws no button or link
+for the notes.
 
 ## On-Demand Pools in the Window
 

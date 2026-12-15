@@ -346,6 +346,98 @@ fn a_message_of_another_kind_still_stands_for_the_summary_that_changes_with_it()
     );
 }
 
+/// the view before GitHub's first value arrives.
+fn awaiting_github(snapshot: &Snapshot) -> View {
+    build(
+        &Input::new(Connection::Connected, Some(snapshot), now()).github(GithubFeed::Live {
+            opened_ms: at(3, 50, 0),
+            status: None,
+        }),
+    )
+}
+
+#[test]
+fn a_pool_notice_stands_for_the_summary_that_changes_with_it() {
+    // the recorded running state skips one pool for want of a token, and says so
+    let unexplained = patched("running", |value| {
+        value["pools"][2]["state"] = "running".into();
+        value["pools"][2]["reason"] = Value::Null;
+        value["pools"][2]["has_token"] = true.into();
+    });
+    let skipped = load("running");
+    let status = status_with(|_| {});
+    let waiting = awaiting_github(&unexplained);
+    assert_eq!(
+        waiting
+            .attention
+            .iter()
+            .map(|each| each.text.clone())
+            .collect::<Vec<_>>(),
+        Vec::<String>::new()
+    );
+    let arrived = build(&input(&skipped, Some(&status)));
+    assert_ne!(waiting.summary.spoken, arrived.summary.spoken);
+    assert_eq!(arrived.attention.len(), 1);
+    let mut announcer = Announcer::new();
+    heard(&mut announcer, &waiting, 0);
+    assert_eq!(
+        heard(&mut announcer, &arrived, 10),
+        ["Pool docs: No token for owner/docs. Start All skipped this pool."]
+    );
+}
+
+#[test]
+fn a_note_about_github_status_beside_another_message_leaves_the_summary_unsaid() {
+    let snapshot = load("running");
+    let left = patched("running", |value| {
+        value["leftovers"] = json!([
+            { "kind": "container", "name": "site-1-20261104033907412" }
+        ]);
+    });
+    let status = status_with(|value| value["omitted_runners"] = 3.into());
+    let waiting = awaiting_github(&snapshot);
+    let arrived = build(&input(&left, Some(&status)));
+    assert_ne!(waiting.summary.spoken, arrived.summary.spoken);
+    let mut announcer = Announcer::new();
+    heard(&mut announcer, &waiting, 0);
+    // the warning is listed before the note, which does not stand for the summary
+    assert_eq!(
+        heard(&mut announcer, &arrived, 10),
+        [
+            "A container could not be removed".to_string(),
+            "GitHub's state cannot be shown for 3 runners: the agent's report is too large"
+                .to_string(),
+        ]
+    );
+}
+
+#[test]
+fn each_unavailable_note_is_said_before_the_summary_that_changes_with_it() {
+    let snapshot = load("running");
+    let status = status_with(|_| {});
+    let live = build(&input(&snapshot, Some(&status)));
+    for (feed, said) in [
+        (
+            GithubFeed::Unavailable,
+            "GitHub status unavailable: the running agent does not report it.",
+        ),
+        (
+            GithubFeed::UnavailableForNow,
+            "GitHub status unavailable for now: the agent has no room for another subscription. Asking again every 60 s.",
+        ),
+    ] {
+        let unavailable =
+            build(&Input::new(Connection::Connected, Some(&snapshot), now()).github(feed));
+        assert_ne!(live.summary.spoken, unavailable.summary.spoken);
+        let mut announcer = Announcer::new();
+        heard(&mut announcer, &live, 0);
+        assert_eq!(
+            heard(&mut announcer, &unavailable, 10),
+            [said.to_string(), unavailable.summary.spoken.clone()]
+        );
+    }
+}
+
 #[test]
 fn the_region_holds_the_item_for_config_json_run_in_the_same_order() {
     let snapshot = with_host_problems(|value| {

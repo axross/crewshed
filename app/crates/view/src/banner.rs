@@ -53,11 +53,12 @@ pub enum BannerKind {
 }
 
 impl BannerKind {
-    /// whether the live region's announcement of a message of this kind already says what
-    /// the settled summary says, so that a summary which changes with it is not said as
-    /// well. A note about GitHub status says nothing of the runners.
+    /// whether a message of this kind stands in for a summary that changes in the same
+    /// update, so that the summary is not said as well. The three GitHub status notes are
+    /// about GitHub status, not the runners, so a summary that changes with one is said after
+    /// it.
     #[must_use]
-    pub(crate) const fn says_the_summary(self) -> bool {
+    pub(crate) const fn stands_for_the_summary(self) -> bool {
         !matches!(
             self,
             Self::GithubUnavailable | Self::GithubUnavailableForNow | Self::GithubOversize
@@ -100,8 +101,8 @@ pub struct Banner {
     /// what the window's live region says when the banner appears.
     pub announcement: String,
     /// what makes it the same message for the live region while its heading changes with the
-    /// time or a count, as a time that moves from "today" to "yesterday" does; none when the kind, the
-    /// heading and the announcement tell it apart. The page does not read it.
+    /// time or a count, as a time that moves from "today" to "yesterday" does; none when the
+    /// kind, the heading and the announcement tell it apart. The page does not read it.
     #[serde(skip)]
     pub announce_key: Option<String>,
 }

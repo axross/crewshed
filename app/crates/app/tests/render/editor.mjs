@@ -1872,12 +1872,21 @@ try {
                     forcedColors,
                   });
                 }
-                if (spec.githubLines !== undefined)
+                if (spec.githubLines !== undefined) {
                   assert.equal(
                     await page.locator(".footer .github-line").count(),
                     spec.githubLines,
                     `${label}: the page's footer GitHub lines`,
                   );
+                  // a note about GitHub status has no button or link
+                  assert.equal(
+                    await messagesRegions(page)
+                      .locator(".banner-actions")
+                      .count(),
+                    0,
+                    `${label}: the page's buttons and links of the notes`,
+                  );
+                }
                 if (spec.reload) {
                   await reloadButtons(page, spec.reload, label);
                   if (

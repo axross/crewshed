@@ -322,8 +322,8 @@ fn attention(cards: &[PoolCard]) -> Vec<Attention> {
     found
 }
 
-fn github_attention(context: &Context<'_>, cards: &[PoolCard]) -> Vec<Attention> {
-    let mut found: Vec<Attention> = crate::github::feed_attention(context).into_iter().collect();
+fn github_attention(cards: &[PoolCard]) -> Vec<Attention> {
+    let mut found: Vec<Attention> = Vec::new();
     for item in cards
         .iter()
         .flat_map(|card| &card.github_notes)
@@ -382,7 +382,7 @@ pub fn build(input: &Input<'_>) -> View {
         tooltip,
         menu,
         attention: attention(&pools),
-        github_attention: github_attention(&context, &pools),
+        github_attention: github_attention(&pools),
         github_level: crate::github::level(&context),
         window: Window {
             body: Body::List(ListWindow {

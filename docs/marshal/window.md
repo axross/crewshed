@@ -84,8 +84,10 @@ is stopped, then one item for each problem of the host as a whole. The items go 
 warning, then neutral, and within a tone in the order of their kinds: Marshal moved (the last
 agent ended because Marshal was moved), workloads left behind (containers or VMs), no tokens,
 a list cut short, GitHub checks paused, the configuration (the last valid configuration or
-`config.json` run, then a migration that waits). Marshal moved is the only neutral item, so it shows
-after the others today. The state message leads on a band: the destructive tint for an error,
+`config.json` run, then a migration that waits), GitHub status (the running agent does not report
+it, the agent has no room for another subscription and asks again every 60 s, or an oversize
+report left runners out). Marshal moved and the GitHub status items are the neutral items, a
+note each with no action, so they show after the others. The state message leads on a band: the destructive tint for an error,
 the neutral tint for a warning or a note, so that a warning differs from a note only by its
 mark, and no colour token is added. Each item is a row of a list under a 1 px divider, with its
 16 px mark, a 13/18 medium heading, its lines at 12/16 in the low tone, and its action or link
@@ -96,7 +98,8 @@ visually hidden tone word, "Error: ", "Warning: " or "Note: ", which the view gi
 and the page sets before the heading as text. The region draws nothing while it holds nothing, so
 an empty region takes no height; the full window has none. The live region says each message once
 when it appears and not again while it shows, unless its announcement changes (a time in a heading that moves
-from "today" to "yesterday" does not count, for the configuration's items), whether it is the
+from "today" to "yesterday" does not count, for the configuration's items, and neither does the
+count of runners an oversize report left out), whether it is the
 state message or an item and wherever it stands in the order; the first view is read with the page
 and is not announced, and the tone word is not part of the announcement. `tests/view/region.rs`
 pins the order, the words, the count, the tone words, the empty region and the announcements, and

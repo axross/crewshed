@@ -12,8 +12,7 @@ use crate::text::plain;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Footer {
-    /// the GitHub request budget, or why there is no GitHub status, first; then the
-    /// runners whose GitHub state an oversize value left out.
+    /// the GitHub request budget, none while the window shows no GitHub status.
     pub github: Vec<String>,
     /// one line for each image the agent tracks.
     pub image_lines: Vec<String>,

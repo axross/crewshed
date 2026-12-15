@@ -46,6 +46,9 @@ pub enum BannerKind {
     ConfigurationLastValid,
     ConfigurationJson,
     ConfigurationPending,
+    GithubUnavailable,
+    GithubUnavailableForNow,
+    GithubOversize,
     AfterMoved,
 }
 
@@ -899,6 +902,7 @@ pub(crate) fn host_problems(context: &Context<'_>) -> Vec<Banner> {
         .chain(truncated(context))
         .chain(crate::github::paused_banner(context))
         .chain(crate::configuration::items(context))
+        .chain(crate::github::status_item(context))
         .map(|banner| linked(context, banner))
         .collect()
 }

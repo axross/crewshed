@@ -182,7 +182,7 @@ export function worstCaseRegion(profile) {
       ],
     ),
     message(
-      "github_state_cut",
+      "github_oversize",
       "neutral",
       "GitHub's state cannot be shown for 3 runners: the agent's report is too large",
     ),

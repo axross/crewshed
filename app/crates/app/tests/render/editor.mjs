@@ -405,6 +405,37 @@ const contextLineStates = {
     messages: { state: null, items: ["configuration_json"] },
     reload: { item: false },
   },
+  // the notes about GitHub status on a running host: the agent does not report it, the agent
+  // has no room for another subscription and the window asks again, and an oversize report
+  // that left three runners out beside the budget line; each is one note, neutral, with no
+  // button, and the footer holds only the budget line
+  "github-unavailable": {
+    fixture: "running",
+    options: () => ["--agent-offers-editor", "--github-feed", "unavailable"],
+    line: { axpc: runningLine, axmc: runningLine },
+    messages: { state: null, items: ["github_unavailable"] },
+  },
+  "github-for-now": {
+    fixture: "running",
+    options: () => ["--agent-offers-editor", "--github-feed", "for-now"],
+    line: { axpc: runningLine, axmc: runningLine },
+    messages: { state: null, items: ["github_unavailable_for_now"] },
+  },
+  "github-oversize": {
+    fixture: "running",
+    options: () => [
+      "--agent-offers-editor",
+      "--github",
+      "crates/view/tests/fixtures/github/running.json",
+      "--github-omitted",
+      "3",
+    ],
+    line: {
+      axpc: `${runningLine} \u00b7 2\u00a0running jobs`,
+      axmc: `${runningLine} \u00b7 2\u00a0running jobs`,
+    },
+    messages: { state: null, items: ["github_oversize"] },
+  },
   // the runtime core restarting: the time of the restart, then the line a running state has
   restarting: {
     fixture: "restarting",

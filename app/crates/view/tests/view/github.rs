@@ -6,7 +6,8 @@
 use marshal_cli::agent::snapshot::Snapshot;
 use marshal_cli::github_status::GithubStatus;
 use marshal_view::{
-    BannerKind, Connection, GithubFeed, HIDDEN_NAMES, Input, Tracker, View, build, job_page,
+    BannerKind, Connection, GithubFeed, HIDDEN_NAMES, Input, MACOS, Tone, Tracker, View, WINDOWS,
+    build, job_page,
 };
 use serde_json::Value;
 
@@ -260,14 +261,20 @@ fn runners_an_oversize_value_left_out_are_marked_not_shown_and_counted() {
         states(&view)[2],
         pair(Some("site-1-20261104033907412"), Some("GitHub: not shown"))
     );
+    assert_eq!(view.window.footer.github.len(), 1, "the budget line alone");
+    let item = &list(&view).region.items[0];
+    assert_eq!(item.kind, BannerKind::GithubOversize);
+    assert_eq!(item.tone, Tone::Neutral);
     assert_eq!(
-        view.window.footer.github[1],
-        "GitHub's state cannot be shown for 1 runner: the agent's report is too large."
+        item.heading,
+        "GitHub's state cannot be shown for 1 runner: the agent's report is too large"
     );
+    assert!(item.lines.is_empty());
+    assert_eq!(item.announcement, item.heading);
     let two = github_of(|value| value["omitted_runners"] = 2.into());
     assert_eq!(
-        view_with(&two).window.footer.github[1],
-        "GitHub's state cannot be shown for 2 runners: the agent's report is too large."
+        list(&view_with(&two)).region.items[0].heading,
+        "GitHub's state cannot be shown for 2 runners: the agent's report is too large"
     );
 }
 
@@ -498,24 +505,46 @@ fn the_summary_line_keeps_counting_running_jobs_while_the_agent_drains() {
 }
 
 #[test]
-fn github_status_unavailable_is_said_in_the_footer_and_no_state_shows() {
+fn github_status_unavailable_is_a_note_of_the_region_and_no_state_shows() {
     let snapshot = load("running");
-    for (feed, text) in [
+    for (feed, kind, heading, lines) in [
         (
             GithubFeed::Unavailable,
-            "GitHub status unavailable: the running agent does not report it.",
+            BannerKind::GithubUnavailable,
+            "GitHub status unavailable: the running agent does not report it",
+            Vec::new(),
         ),
         (
             GithubFeed::UnavailableForNow,
-            "GitHub status unavailable for now: the agent has no room for another subscription. Asking again every 60 s.",
+            BannerKind::GithubUnavailableForNow,
+            "GitHub status unavailable for now: the agent has no room for another subscription",
+            vec!["Asking again every 60 s."],
         ),
     ] {
-        let view = build(&Input::new(Connection::Connected, Some(&snapshot), now()).github(feed));
-        assert_eq!(view.window.footer.github, [text]);
-        assert!(states(&view).iter().all(|(_, github)| github.is_none()));
+        // the words are the same on both hosts
+        for words in [WINDOWS, MACOS] {
+            let view = build(
+                &Input::new(Connection::Connected, Some(&snapshot), now())
+                    .words(words)
+                    .github(feed),
+            );
+            let items = &list(&view).region.items;
+            assert_eq!(items.len(), 1);
+            assert_eq!(items[0].kind, kind);
+            assert_eq!(items[0].tone, Tone::Neutral);
+            assert_eq!(items[0].heading, heading);
+            assert_eq!(items[0].lines, lines);
+            assert!(items[0].action.is_none());
+            assert!(
+                view.window.footer.github.is_empty(),
+                "the footer holds only the budget"
+            );
+            assert!(states(&view).iter().all(|(_, github)| github.is_none()));
+        }
     }
     let off = build(&Input::new(Connection::Connected, Some(&snapshot), now()));
     assert!(off.window.footer.github.is_empty());
+    assert!(list(&off).region.items.is_empty());
 }
 
 #[test]

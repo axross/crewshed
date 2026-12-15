@@ -12,6 +12,7 @@
 //! - `--settled <count>`: the settled count of the always-on pools' runners up.
 //! - `--github <github.json>`: the `github` topic's value the window holds, its
 //!   subscription taken at 03:50; `--github none` holds it with no value yet.
+//! - `--github-omitted <count>`: the runners the `github` value says it left out for its size.
 //! - `--github-feed <unavailable|for-now>`: an agent without the topic, or one with no
 //!   room for the subscription.
 //! - `--ended <pool>`: the pool whose Open run found its job ended.
@@ -252,6 +253,7 @@ fn main() -> Result<(), Failure> {
     let mut results = BTreeMap::new();
     let mut github: Option<Option<GithubStatus>> = None;
     let mut feed_word: Option<String> = None;
+    let mut omitted_runners: Option<u32> = None;
     let mut ended = BTreeMap::new();
     let mut editor_profile = None;
     let mut words = WINDOWS;
@@ -315,6 +317,7 @@ fn main() -> Result<(), Failure> {
                 )?)?));
             }
             "--github-feed" => feed_word = Some(value),
+            "--github-omitted" => omitted_runners = Some(value.parse()?),
             "--ended" => {
                 ended.insert(value, NOW_MS);
             }
@@ -342,6 +345,9 @@ fn main() -> Result<(), Failure> {
             "lifecycle",
             serde_json::json!({ "resume": resume, "resume_cause": stop_code }),
         )?;
+    }
+    if let (Some(omitted), Some(Some(status))) = (omitted_runners, github.as_mut()) {
+        status.omitted_runners = omitted;
     }
     tokens.results = results;
     let snapshot: Snapshot = serde_json::from_value(snapshot)?;

@@ -58,8 +58,9 @@ does not report it" for an agent without the topic; "GitHub status unavailable f
 agent has no room for another subscription", with the line "Asking again every 60 s.", for
 one with no room for the subscription, which the window asks again every 60 s; and "GitHub's
 state cannot be shown for `<n>` runners: the agent's report is too large" for an oversize
-report that left runners out. The summary line counts running jobs; the menu, the icon and
-its tooltip do not.
+report that left runners out. The full window has no region, so it shows none of the three:
+it already says that Marshal cannot use the agent. The summary line counts running jobs; the
+menu, the icon and its tooltip do not.
 
 The live region says the running-jobs count with the summary, at most once per 5 s,
 and each one-time GitHub announcement once, queued in order and written at least 5 s

@@ -23,6 +23,14 @@ editing the installed copy, because the next install discards the edit while it
 poses as a rule the library agrees with. See
 [Deviations and Gaps](./skill-exceptions.md#deviations-and-gaps) for how that is handled instead.
 
+The project's [Markdown lint task](../../mise.toml) runs `markdownlint-cli2`
+directly through mise. It does not run the
+[`agent-skill-markdownlint` package](../../.claude/skills/agent-skill-authoring/scripts/markdownlint/package.json)
+bundled with Agent Skill Authoring. [Dependabot](../../.github/dependabot.yml)
+checks only `/release` for npm version updates. Adding the bundled package's
+directory would target a generated `package.json`. The next skill install
+would overwrite any changes to that copy.
+
 The installed set is exactly the keys of `skills-lock.json`; that file, not this
 document, is the inventory. The runtime is Claude Code (`--agent claude-code`); Amp reads the same
 `.claude/skills/` directory.

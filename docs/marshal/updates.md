@@ -60,6 +60,22 @@ open, the row asks to quit and open Marshal again; from the code, not a device, 
 then refuses to start its agent, so its window may show the full-window message instead.
 A build that never checks, as above, keeps reading "Not checked yet."
 
+Two of these states are also warning items of the window's Messages region, after the
+other kinds in the order failed update, then missing feed entry, each with the link Show
+Updates, which selects the Settings tab and moves focus to the Updates row. The row keeps its
+plain words beside them, without warning styling. The failed update's item shows while the row
+shows a failed update, in its own lines or as the recorded failure's line after a later outcome.
+Its heading is "The update to 0.4.1 did not install", with its reason as a capitalised first line
+and, for the latest outcome, "Marshal checks again at 04:15." as its second; "The update to 0.4.1
+cannot install" for a Mac copy that cannot replace itself, with `replaceable`'s reason and what
+to do about it; and "The update to 0.4.1 is installed, but Marshal did not open it" with the
+reason and the request to quit and open Marshal again. A feed with no entry is "The update feed
+has no entry for this computer", with "Marshal cannot update itself." and the publishing-error
+sentence. A check that failed, a verified update that waits and a drain are only in the row. The
+live region says an item once, as its heading and first line, neither of which holds a time, so
+the hourly check does not say it again; `tests/view/update_items.rs` pins the items, when they
+show against the row, and that announcement.
+
 **Installing on Windows.** The session waits up to 60 seconds for the agent from
 its own drain to exit, using a Windows process handle. It must then write the
 restart record with the runner state before it can hand the verified MSI to the

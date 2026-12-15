@@ -84,7 +84,8 @@ settings have no field there.
   the settings' rows: Version, the app's own version on both hosts, with "The agent runs
   version `<x>`." under it only when the snapshot's agent version is not empty and
   differs; Updates, the update state in plain text, which [Signed updates](./updates.md)
-  describes; Licence notices, the path of `THIRD-PARTY-NOTICES.txt`, which on Windows is
+  describes, and which the Messages region's items of a failed update and a missing feed
+  entry link to (the row says the same in its own words and has no warning styling); Licence notices, the path of `THIRD-PARTY-NOTICES.txt`, which on Windows is
   `%LOCALAPPDATA%\Programs\marshal\THIRD-PARTY-NOTICES.txt`, where the installer puts it;
   and Logs, the host's log folder (`HostWords.log_folder`) with an Open Log Folder
   button. The button is an ordinary button, never reported disabled, that calls
@@ -126,7 +127,8 @@ reason and what Read Again does.
 `app/crates/view/tests/view/settings.rs` covers the states, defaults, notes, the chip
 and each unavailable case from recorded snapshots, and the "Marshal" group's rows on both
 hosts, with the agent's version equal, different and absent,
-`app/crates/view/tests/view/update_row.rs` each state of the Updates row, and
+`app/crates/view/tests/view/update_row.rs` each state of the Updates row,
+`app/crates/view/tests/view/update_items.rs` the region's items beside it, and
 `app/crates/view/tests/view/next_step.rs` that the configuration's items, the tab and the
 banners name the same step in each state. `app/crates/session/tests/session/settings.rs` covers
 the call, the wait, a refusal, the notes an applied Edit or Reload removes and the

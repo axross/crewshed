@@ -86,7 +86,8 @@ agent ended because Marshal was moved), workloads left behind (containers or VMs
 a list cut short, GitHub checks paused, the configuration (the last valid configuration or
 `config.json` run, then a migration that waits), GitHub status (the running agent does not report
 it, the agent has no room for another subscription and asks again every 60 s, or an oversize
-report left runners out). Marshal moved and the GitHub status items are the neutral items, a
+report left runners out), a failed update, a missing update feed entry (both with the link Show
+Updates, see [Updates](./updates.md#updates)). Marshal moved and the GitHub status items are the neutral items, a
 note each with no action, so they show after the others. The state message leads on a band: the destructive tint for an error,
 the neutral tint for a warning or a note, so that a warning differs from a note only by its
 mark, and no colour token is added. Each item is a row of a list under a 1 px divider, with its
@@ -118,6 +119,15 @@ Marshal's next start removes, on their own or folded into Runners stopped by you
 building the image (not stopping it). A banner that names only VMs of pools no longer
 configured names the host's document and not the log folder, so it has no link.
 `tests/view/states.rs` pins this set on both hosts' words.
+
+A link can also be a jump: the view gives its label and a destination that names a tab and the
+key of an element on it, and the page only follows it, so a later part adds a jump by adding the
+view's link and a keyed element, not page code. Show Updates is the one jump so far: it selects
+the Settings tab and moves focus to the Updates row of the "Marshal" group, which has the key
+the view's row gives it and `tabindex="-1"`. It calls no command. Focus is then on a keyed
+element, so a redraw keeps it there; a target the view does not draw leaves focus where it was.
+`tests/frontend/update-jump-page.test.mjs` pins the tab, the focus, the redraw and the missing
+target.
 
 A command that fails in a window with a header is said in the live region and drawn in the
 header's notice line, and focus stays on the link or button that was pressed. The full window has no
@@ -151,7 +161,7 @@ banner's link, the full-window message's link and the "Marshal" group's button.
 From `app/`, `cargo run -p marshal-view --example dump_view -- <fixture.json>` prints a
 recorded snapshot's view as JSON, with options to set the connection, a pending
 action, an open token form, a token result, the settled count, a recorded `github`
-value or an agent without one, the app's version (`--app-version`), an update state for the Updates row (`--update`), whether the agent offers the configuration editor
+value or an agent without one, the app's version (`--app-version`), an update state for the Updates row and the update items (`--update`), whether the agent offers the configuration editor
 (`--agent-offers-editor`, which decides the step the window names after a fix to
 `config.toml`), and the host whose words it draws (`--host`) with the Mac's second
 image (`--golden-macos-vm`), which the example's header comment lists, so the pages can be rendered

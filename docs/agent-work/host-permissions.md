@@ -103,9 +103,10 @@ ordinary approval exchange use up to three questions in one
 
 3. Ask “If you approve and request a pull request, may I watch its activity
    until the ready transition or a reported stop?” Ask only for an open or
-   planned pull request when the session permits the subscription tool and
-   no stop applies. Reassess this condition when the host documents the
-   tool's requirements. Apply [Waiting and Watching](./independent-review.md#waiting-and-watching)
+   planned pull request. Omit the question if any stop applies. The session
+   must also permit the subscription tool. Reassess that requirement when
+   the host documents the tool's conditions. Apply
+   [Waiting and Watching](./independent-review.md#waiting-and-watching)
    on resume even when you omit the question.
 
 [Claude CI review](./claude-ci-review.md#claude-ci-review-from-claude-code)

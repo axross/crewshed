@@ -52,10 +52,10 @@ upstream request.
 
 <a id="gap---github-operation-names-no-rewrite-by-the-hosted-write-path"></a>
 
-For hosted writes, follow [GitHub Write Fidelity](./github-write-fidelity.md#github-write-fidelity-in-claude-code-cloud-sessions)
-and GitHub Operation's guidance on
-[comparing stored bytes](../../.claude/skills/github-operation/references/body-integrity.md#obtain-and-compare-stored-bytes)
-and [correcting a confirmed difference](../../.claude/skills/github-operation/references/publication-and-recovery.md#correct-a-verified-body-difference).
+[GitHub Write Fidelity](./github-write-fidelity.md#github-write-fidelity-in-claude-code-cloud-sessions)
+covers hosted writes. GitHub Operation explains how to
+[compare stored bytes](../../.claude/skills/github-operation/references/body-integrity.md#obtain-and-compare-stored-bytes)
+and [correct a confirmed difference](../../.claude/skills/github-operation/references/publication-and-recovery.md#correct-a-verified-body-difference).
 
 <a id="deviation---a-breaking-change-releases-a-minor-version-not-a-major"></a>
 
@@ -71,20 +71,27 @@ active deviations from their rules.
 
 ### Local guidance for Dockerfiles, scripts and workflows
 
-[axross/skills#1030](https://github.com/axross/skills/pull/1030) added
-`dockerfile-authoring`, `shell-script-authoring` and
-`github-actions-workflow-authoring`. All three remain outside this project's
-[installed inventory](../../skills-lock.json). For Dockerfiles, shell and
-PowerShell scripts and GitHub Actions workflows, apply the general rules
-in `application-security` and `code-maintainability` alongside the rules for
-supply chains and runner trust boundaries in [Security](../security/index.md).
+The three authoring skills added in
+[axross/skills#1030](https://github.com/axross/skills/pull/1030) remain
+outside this project's [installed inventory](../../skills-lock.json).
+Use the [pinned linters](../../mise.toml) for each file type and the
+[language-specific review criteria](../../REVIEW.md#language-lenses).
 
-The [pinned linters](../../mise.toml) check syntax and common mistakes
-with hadolint, shellcheck, PSScriptAnalyzer and actionlint. For review,
-use the [language-specific criteria](../../REVIEW.md#language-lenses)
-in REVIEW.md.
+Apply the general rules in `application-security` and `code-maintainability`.
+[Security](../security/index.md) covers supply chains and runner trust
+boundaries. Ask the maintainer about questions these sources leave open.
 
-Ask the maintainer about questions these sources leave open.
+#### Dockerfiles and workflows
+
+For Dockerfiles, the upstream skill is `dockerfile-authoring` and the local
+linter is hadolint. For GitHub Actions workflows, the upstream skill is
+`github-actions-workflow-authoring` and the local linter is actionlint.
+
+#### Shell and PowerShell scripts
+
+The upstream `shell-script-authoring` skill covers shell scripts.
+This project checks shell scripts with shellcheck and PowerShell scripts
+with PSScriptAnalyzer.
 
 ### Deviation - the Claude CI review token is not bounded to read access
 

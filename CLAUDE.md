@@ -83,19 +83,12 @@ The rest of that section applies as installed.
 ## Waiting on a Pull Request
 
 [Waiting Bound](./.claude/skills/loop-engineering/references/post-push-review.md#waiting-bound)
-sets the waiting limits. Follow
+sets the waiting limits. Apply
 [Waiting and Watching](./docs/agent-work/independent-review.md#waiting-and-watching)
-on every resume, even when the prompt omits watching.
+before subscribing and on every resume, even when the prompt omits watching.
 
-Release this run's previous-session watch with
-`mcp__claude-code-remote__unsubscribe_pr_activity` without waiting for an
-answer. Use the same tool immediately on withdrawal and at each stop.
-If you cannot confirm release, report it and do not start a second watch.
-
-Once the pull request opens, use
-`mcp__claude-code-remote__subscribe_pr_activity` only if the maintainer
-agrees to watching in this conversation. A saved yes and the tool allowlist
-grant no consent.
+Use `mcp__claude-code-remote__subscribe_pr_activity` to start a watch and
+`mcp__claude-code-remote__unsubscribe_pr_activity` to end it.
 
 These are the scheduling tools the waiting rule covers:
 `mcp__claude-code-remote__send_later`, `mcp__claude-code-remote__create_trigger`,

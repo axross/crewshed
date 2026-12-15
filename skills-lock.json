@@ -47,20 +47,18 @@
     },
     "conventional-commits": {
       "source": "axross/skills",
-      "ref": "661af6a305457302c44f40e363387d99d9c2b228",
-      "commit": "661af6a305457302c44f40e363387d99d9c2b228",
+      "commit": "42795d63d857ea17367a5b28495066107f1db9eb",
       "sourceType": "github",
       "skillPath": "skills/conventional-commits/SKILL.md",
-      "computedHash": "67333decdf66f1f3d179e57accad18e6624e84de5006f543520e5000fc7e835f",
+      "computedHash": "c617d2b89ec874760a8844185479a0843a05da7b47fd7f33340551ee0d6e401f",
       "installMode": "copy"
     },
     "github-operation": {
       "source": "axross/skills",
-      "ref": "661af6a305457302c44f40e363387d99d9c2b228",
-      "commit": "661af6a305457302c44f40e363387d99d9c2b228",
+      "commit": "42795d63d857ea17367a5b28495066107f1db9eb",
       "sourceType": "github",
       "skillPath": "skills/github-operation/SKILL.md",
-      "computedHash": "9176f6686676246940caba27389fd94a7648a16e79c7e5c1e0bcf49ca8a91b84",
+      "computedHash": "092c60b0d819cc4d41c16dc857953406dca2a0458b041e9eba1d2ab4f1f874d4",
       "installMode": "copy"
     },
     "living-project-documentation": {
@@ -128,11 +126,10 @@
     },
     "technical-document-authoring": {
       "source": "axross/skills",
-      "ref": "661af6a305457302c44f40e363387d99d9c2b228",
-      "commit": "661af6a305457302c44f40e363387d99d9c2b228",
+      "commit": "42795d63d857ea17367a5b28495066107f1db9eb",
       "sourceType": "github",
       "skillPath": "skills/technical-document-authoring/SKILL.md",
-      "computedHash": "e3020d110519a18e42ccfe8371aec28753b777d52afaaba593051926ced4bebd",
+      "computedHash": "72909d0dda9f70713eea67c17da6b28e1511dd94b5815911edd75fb276385b3d",
       "installMode": "copy"
     }
   }

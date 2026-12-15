@@ -6,13 +6,13 @@
 
 import { TONE_WORDS } from "./checks.mjs";
 
-// the destinations of the jump links, which are not the view's yet: the view has only the log
-// folder, so these are short names of their targets. The one message with an action is the
-// configuration's item, which is the view's own shape and action
+// the destinations of the jump links: Show Updates is the view's own, and the others, which the
+// view does not give yet, are short names of their targets. The one message with an action is
+// the configuration's item, which is the view's own shape and action
 const JUMPS = {
   "Show the image": "image",
   "Show the token": "token",
-  "Show Updates": "updates",
+  "Show Updates": { jump: { tab: "settings", target: "marshal:updates" } },
 };
 
 function message(kind, tone, heading, lines = [], { action, link } = {}) {
@@ -157,11 +157,15 @@ export function worstCaseRegion(profile) {
       mac
         ? "The update to 0.4.1 cannot install"
         : "The update to 0.4.1 did not install",
-      [
-        mac
-          ? "Marshal cannot replace itself: /Applications/Marshal.app belongs to another user, so it cannot be replaced without a password. Nothing is downloaded or installed until you own Marshal.app and can change its folder, for example in ~/Applications, or until you install Marshal again from the disk image."
-          : "Its download's signature did not verify. Marshal checks again at 04:15.",
-      ],
+      mac
+        ? [
+            "Marshal cannot replace itself: /Applications/Marshal.app belongs to another user, so it cannot be replaced without a password.",
+            "Nothing is downloaded or installed until you own Marshal.app and can change its folder, for example in ~/Applications, or until you install Marshal again from the disk image.",
+          ]
+        : [
+            "Its download's signature did not verify.",
+            "Marshal checks again at 04:15.",
+          ],
       { link: "Show Updates" },
     ),
     message(
@@ -169,7 +173,8 @@ export function worstCaseRegion(profile) {
       "warning",
       "The update feed has no entry for this computer",
       [
-        "Marshal cannot update itself. This is a publishing error: report it at github.com/axross/runners/issues.",
+        "Marshal cannot update itself.",
+        "This is a publishing error: report it at github.com/axross/runners/issues.",
       ],
       { link: "Show Updates" },
     ),

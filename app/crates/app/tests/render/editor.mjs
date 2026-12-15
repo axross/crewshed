@@ -178,6 +178,43 @@ const listStartsAtItsPanels = (page) =>
       .querySelector(".scroller")
       .firstElementChild.classList.contains("panel"),
   );
+// an update item: its heading and lines as the view gives them, then its link Show Updates,
+// pressed, which selects the Settings tab and moves focus to the Updates row the view's jump
+// names; the page follows the jump and decides nothing
+async function updateItemAndJump(page, item, label) {
+  const box = messagesRegions(page).locator(".banner");
+  assert.equal(
+    await box.locator(".label").textContent(),
+    `${item.tone_word}${item.heading}`,
+    `${label}: the item's heading`,
+  );
+  assert.deepEqual(
+    await box.locator(".banner-body > p:not(.label)").allInnerTexts(),
+    item.lines,
+    `${label}: the item's lines`,
+  );
+  const link = box.locator(".banner-actions [role=link]");
+  assert.equal(await link.count(), 1, `${label}: the item's links`);
+  assert.equal(await link.innerText(), item.link.label, `${label}: the link`);
+  await link.click();
+  assert.equal(
+    await key(page, "tab:settings").getAttribute("aria-selected"),
+    "true",
+    `${label}: the Settings tab is selected after the jump`,
+  );
+  assert.deepEqual(
+    await page
+      .locator("[role=tabpanel]:not([hidden])")
+      .evaluateAll((panels) => panels.map((panel) => panel.id)),
+    ["panel-settings"],
+    `${label}: the visible panel after the jump`,
+  );
+  assert.equal(
+    await active(page),
+    item.link.opens.jump.target,
+    `${label}: focus after the jump`,
+  );
+}
 // the two Reload config.toml buttons: the footer's is drawn with the editor, and the
 // configuration's item has one only while its step is Reload config.toml. Both read "Reload
 // config.toml", and each accessible name says where its button is. The names are read from
@@ -439,6 +476,38 @@ const contextLineStates = {
     },
     messages: { state: null, items: ["github_oversize"] },
     githubLines: 1,
+  },
+  // an update that did not install, each a warning of the region with the link Show Updates
+  // that jumps to the Updates row (`jump`, checked on the page): a signature that did not
+  // verify on Windows, and on the Mac the copy that cannot replace itself, with its long path
+  // in the reason, and the copy that installed the update but did not open it
+  "update-failed": {
+    fixture: "running",
+    profiles: ["axpc"],
+    options: () => ["--agent-offers-editor", "--update", "failed-signature"],
+    line: { axpc: runningLine },
+    messages: { state: null, items: ["update_failed"] },
+    jump: true,
+  },
+  "update-cannot-replace": {
+    fixture: "running",
+    profiles: ["axmc"],
+    options: () => [
+      "--agent-offers-editor",
+      "--update",
+      "failed-cannot-replace",
+    ],
+    line: { axmc: runningLine },
+    messages: { state: null, items: ["update_failed"] },
+    jump: true,
+  },
+  "update-not-opened": {
+    fixture: "running",
+    profiles: ["axmc"],
+    options: () => ["--agent-offers-editor", "--update", "failed-not-opened"],
+    line: { axmc: runningLine },
+    messages: { state: null, items: ["update_failed"] },
+    jump: true,
   },
   // the runtime core restarting: the time of the restart, then the line a running state has
   restarting: {
@@ -1934,6 +2003,12 @@ try {
                   header,
                   lines,
                 });
+                if (spec.jump && width === 880 && theme === "light")
+                  await updateItemAndJump(
+                    page,
+                    views[profile][scenario].window.body.region.items[0],
+                    label,
+                  );
               },
             );
           }

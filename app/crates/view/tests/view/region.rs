@@ -373,7 +373,7 @@ fn each_unavailable_item_is_announced_once_by_the_region_and_not_through_the_git
     for (feed, said) in [
         (
             GithubFeed::Unavailable,
-            "GitHub status unavailable: the running agent does not report it",
+            "GitHub status unavailable: the running agent does not report it.",
         ),
         (
             GithubFeed::UnavailableForNow,

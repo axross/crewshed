@@ -507,18 +507,20 @@ fn the_summary_line_keeps_counting_running_jobs_while_the_agent_drains() {
 #[test]
 fn github_status_unavailable_is_a_note_of_the_region_and_no_state_shows() {
     let snapshot = load("running");
-    for (feed, kind, heading, lines) in [
+    for (feed, kind, heading, lines, announcement) in [
         (
             GithubFeed::Unavailable,
             BannerKind::GithubUnavailable,
             "GitHub status unavailable: the running agent does not report it",
             Vec::new(),
+            "GitHub status unavailable: the running agent does not report it.",
         ),
         (
             GithubFeed::UnavailableForNow,
             BannerKind::GithubUnavailableForNow,
             "GitHub status unavailable for now: the agent has no room for another subscription",
             vec!["Asking again every 60 s."],
+            "GitHub status unavailable for now: the agent has no room for another subscription. Asking again every 60 s.",
         ),
     ] {
         // the words are the same on both hosts
@@ -534,6 +536,7 @@ fn github_status_unavailable_is_a_note_of_the_region_and_no_state_shows() {
             assert_eq!(items[0].tone, Tone::Neutral);
             assert_eq!(items[0].heading, heading);
             assert_eq!(items[0].lines, lines);
+            assert_eq!(items[0].announcement, announcement);
             assert!(items[0].action.is_none());
             assert!(
                 view.window.footer.github.is_empty(),

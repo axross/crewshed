@@ -471,7 +471,8 @@ pub fn footer_lines(context: &Context<'_>) -> Vec<String> {
 }
 
 /// a neutral item of `kind` about the feed, announced as its heading and its `line`, or as
-/// its heading when it has none.
+/// its heading when it has none. The unavailable item is the exception, which says its
+/// heading as a sentence, as the window always has.
 fn feed_item(kind: BannerKind, heading: &str, line: Option<&str>) -> Banner {
     let announcement = line.map_or_else(|| heading.to_string(), |line| spoken(heading, line));
     let lines = line.map(str::to_string).into_iter().collect();
@@ -496,7 +497,9 @@ pub(crate) fn status_item(context: &Context<'_>) -> Option<Banner> {
     match context.input.github {
         GithubFeed::Off => None,
         GithubFeed::Unavailable => {
-            Some(feed_item(BannerKind::GithubUnavailable, UNAVAILABLE, None))
+            let mut item = feed_item(BannerKind::GithubUnavailable, UNAVAILABLE, None);
+            item.announcement = format!("{UNAVAILABLE}.");
+            Some(item)
         }
         GithubFeed::UnavailableForNow => Some(feed_item(
             BannerKind::GithubUnavailableForNow,

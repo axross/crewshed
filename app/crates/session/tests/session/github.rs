@@ -288,6 +288,15 @@ async fn an_agent_without_the_topic_gets_no_more_asking_and_the_window_says_so()
             Vec::new()
         )]
     );
+    assert_eq!(
+        session
+            .screen
+            .announced()
+            .into_iter()
+            .filter(|said| said.starts_with("GitHub status unavailable"))
+            .collect::<Vec<_>>(),
+        ["GitHub status unavailable: the running agent does not report it."]
+    );
     session.handle.window_shown(false);
     session.handle.window_shown(true);
     session.wait(secs(300)).await;

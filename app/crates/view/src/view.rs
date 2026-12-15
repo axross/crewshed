@@ -31,7 +31,7 @@ pub enum Tab {
 }
 
 /// where a link or button takes the reader.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Destination {
     LogFolder,
@@ -39,7 +39,7 @@ pub enum Destination {
     /// where no such element is drawn, focus stays where it was.
     Jump {
         tab: Tab,
-        target: &'static str,
+        target: String,
     },
 }
 
@@ -62,10 +62,13 @@ impl MessageLink {
     }
 
     /// a link that moves the reader to the element of `tab` whose key is `target`.
-    pub(crate) fn jump(label: &str, tab: Tab, target: &'static str) -> Self {
+    pub(crate) fn jump(label: &str, tab: Tab, target: &str) -> Self {
         Self {
             label: label.to_string(),
-            opens: Destination::Jump { tab, target },
+            opens: Destination::Jump {
+                tab,
+                target: target.to_string(),
+            },
         }
     }
 

@@ -1,8 +1,8 @@
 // the messages region at its worst, for the render check: a state message and every kind of
-// item the design draws at once, on each host. Most of those kinds do not exist in the view
-// yet, so this is a stand-in built here, in the view's shape and with the settled headings,
-// lines, actions and links of these messages; a change that adds a kind may replace its entry
-// with the view's own output. Imported by the render check, never run on its own.
+// item the design draws at once, on each host. It is built here by hand, in the view's shape
+// and with the settled headings, lines, actions and links of these messages; the update items
+// and the configuration's item are written as the view gives them, and a change that adds a
+// kind writes its entry the same way. Imported by the render check, never run on its own.
 
 import { TONE_WORDS } from "./checks.mjs";
 

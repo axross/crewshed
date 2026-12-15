@@ -256,13 +256,16 @@ fn each_item_keeps_its_heading_lines_link_and_announcement() {
     // the two update items link to the Updates row, and no other item has a link
     let jump = Destination::Jump {
         tab: Tab::Settings,
-        target: "marshal:updates",
+        target: "marshal:updates".to_string(),
     };
-    for (index, banner) in items.iter().enumerate().skip(1) {
+    for banner in items.iter().skip(1) {
         let link = banner.link.as_ref();
-        if matches!(index, 6 | 7) {
+        if matches!(
+            banner.kind,
+            BannerKind::UpdateFailed | BannerKind::FeedMissing
+        ) {
             assert_eq!(link.map(|link| link.label.as_str()), Some("Show Updates"));
-            assert_eq!(link.map(|link| link.opens), Some(jump));
+            assert_eq!(link.map(|link| &link.opens), Some(&jump));
         } else {
             assert!(link.is_none(), "{:?}", banner.kind);
         }

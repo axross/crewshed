@@ -139,7 +139,7 @@ fn update(name: &str) -> Result<UpdateState, Failure> {
         "failed-not-opened" => (
             UpdateOutcome::UpdateFailed,
             Some(failure(UpdateFailureReason::NewAppNotStarted(
-                "the new Marshal.app could not be started: it was damaged".to_string(),
+                "the new app could not be started: Permission denied (os error 13)".to_string(),
             ))),
         ),
         "failed-cannot-replace" => (

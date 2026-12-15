@@ -30,8 +30,8 @@ fn warning(kind: BannerKind, heading: &str, lines: Vec<String>) -> Banner {
 /// the item of a failed update: its reason, then, for the failure that is the latest outcome,
 /// when Marshal checks again. A failure that a later outcome leaves recorded has no such line,
 /// as the row's own line of it has none.
-fn failed_update(info: &UpdateState, naming: &Naming<'_>, context: &Context<'_>) -> Banner {
-    let (failed, again) = match naming {
+fn failed_update(info: &UpdateState, how: &Naming<'_>, context: &Context<'_>) -> Banner {
+    let (failed, again) = match how {
         Naming::Latest(failed) => (
             failed,
             info.next_check_ms.map(|at| {
@@ -89,7 +89,7 @@ pub(crate) fn items(context: &Context<'_>) -> Vec<Banner> {
         return Vec::new();
     };
     let draining = updating(context, Gap::NoBreak).is_some();
-    let failed = naming(info, draining).map(|naming| failed_update(info, &naming, context));
+    let failed = naming(info, draining).map(|how| failed_update(info, &how, context));
     let missing = (!draining && matches!(info.latest, UpdateOutcome::NoEntry)).then(feed_missing);
     failed.into_iter().chain(missing).collect()
 }

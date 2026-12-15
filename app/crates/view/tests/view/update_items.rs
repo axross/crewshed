@@ -187,7 +187,7 @@ fn both_items_link_to_the_updates_row_and_the_row_carries_the_key_they_name() {
             link.opens,
             Destination::Jump {
                 tab: Tab::Settings,
-                target: "marshal:updates"
+                target: "marshal:updates".to_string()
             }
         );
         // the page reads the destination as this
@@ -253,6 +253,51 @@ fn a_failure_a_later_outcome_leaves_recorded_shows_its_item_without_the_next_che
         .map(|item| item.kind)
         .collect();
     assert_eq!(kinds, [BannerKind::UpdateFailed, BannerKind::FeedMissing]);
+}
+
+#[test]
+fn a_mac_failure_a_later_outcome_leaves_recorded_keeps_its_second_line_and_no_next_check() {
+    let not_replaced = Reason::CannotReplace("/Applications cannot be changed".into());
+    let not_opened = Reason::NewAppNotStarted("no shell".into());
+    let later = |waits: bool| {
+        let mut outcomes = vec![
+            Outcome::NotChecked,
+            Outcome::CheckFailed { reason: None },
+            Outcome::UpToDate,
+        ];
+        outcomes.extend(waits.then(waiting));
+        outcomes
+    };
+    let cases = [
+        (
+            not_replaced,
+            // a copy that cannot replace itself is not named while an update waits
+            later(false),
+            "The update to 0.4.1 cannot install",
+            [
+                "Marshal cannot replace itself: /Applications cannot be changed.",
+                "Nothing is downloaded or installed until you own Marshal.app and can change its folder, for example in ~/Applications, or until you install Marshal again from the disk image.",
+            ],
+        ),
+        (
+            not_opened,
+            later(true),
+            "The update to 0.4.1 is installed, but Marshal did not open it",
+            ["No shell.", "Quit Marshal and open it again to run 0.4.1."],
+        ),
+    ];
+    for (reason, outcomes, heading, lines) in cases {
+        for latest in outcomes {
+            let item = only_item(&state(latest.clone(), Some(reason.clone())), MACOS);
+            assert_eq!(item.heading, heading, "{reason:?} {latest:?}");
+            assert_eq!(item.lines, lines, "{reason:?} {latest:?}");
+            assert!(!item.lines.iter().any(|line| line.contains("checks again")));
+            assert_eq!(item.announcement, spoken(heading, lines[0]));
+        }
+    }
+    // while an update waits, the copy that cannot replace itself has no item at all
+    let held = state(waiting(), Some(Reason::CannotReplace("x".into())));
+    assert!(items_of(&view_of(&held, false, MACOS)).is_empty());
 }
 
 #[test]

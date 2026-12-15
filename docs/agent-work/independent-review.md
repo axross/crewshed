@@ -154,17 +154,18 @@ you skip the question. Never take over another run's watch. If ownership
 or release is uncertain, report the gap and leave any new subscription off.
 Avoid duplicating a current watch. Schedule no substitute check-in.
 
-- **Initial watch.** Accept a yes at the [plan gate](./host-permissions.md#the-confirmation),
-  when first needed or unprompted. In this conversation it covers each
-  pull request within the approved scope from opening until ready or a stop.
-  For later parts of a split change, check
-  [which answers still apply](./host-permissions.md#asking-again).
-- **Resumed watch.** At each unresolved review limit, unsubscribe even if
-  more rounds are likely. An extension alone authorizes no watch. To watch
-  during an extension, obtain explicit renewed consent in the subscribing
-  conversation for the named pull request until ready or the next stop.
-  Include renewal in the [extension choice](./change-delivery.md#when-review-reaches-its-limit)
-  only when eligible. Honor refusals and withdrawals without asking again.
+The maintainer may agree to the initial watch at the
+[plan gate](./host-permissions.md#the-confirmation), when first needed or
+unprompted. In this conversation that yes covers each pull request within
+the approved scope from opening until ready or a stop. For later parts of a
+split change, check [which answers still apply](./host-permissions.md#asking-again).
+
+At each unresolved review limit, unsubscribe even if more rounds are likely.
+An extension alone authorizes no watch. To watch during an extension,
+obtain explicit renewed consent in the subscribing conversation for the
+named pull request until ready or the next stop. Include renewal in the
+[extension choice](./change-delivery.md#when-review-reaches-its-limit)
+only when eligible. Honor refusals and withdrawals without asking again.
 
 [Record each answer](./host-permissions.md#recording) with its scope and
 duration. If no applicable yes remains, follow the corresponding rule.

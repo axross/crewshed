@@ -87,13 +87,15 @@ sets the waiting limits. Follow
 [Waiting and Watching](./docs/agent-work/independent-review.md#waiting-and-watching)
 on every resume, even when the prompt omits watching.
 
-- Use `mcp__claude-code-remote__unsubscribe_pr_activity` to release this
-  run's previous-session subscription without waiting for an answer. Also
-  unsubscribe immediately on withdrawal and at each stop. If you cannot
-  confirm release, report it and do not start a second watch.
-- Use `mcp__claude-code-remote__subscribe_pr_activity` only after the pull
-  request opens and the maintainer agrees to watching in this conversation.
-  A saved yes and the tool allowlist grant no consent.
+Release this run's previous-session watch with
+`mcp__claude-code-remote__unsubscribe_pr_activity` without waiting for an
+answer. Use the same tool immediately on withdrawal and at each stop.
+If you cannot confirm release, report it and do not start a second watch.
+
+Once the pull request opens, use
+`mcp__claude-code-remote__subscribe_pr_activity` only if the maintainer
+agrees to watching in this conversation. A saved yes and the tool allowlist
+grant no consent.
 
 These are the scheduling tools the waiting rule covers:
 `mcp__claude-code-remote__send_later`, `mcp__claude-code-remote__create_trigger`,

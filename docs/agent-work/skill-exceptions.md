@@ -53,9 +53,9 @@ upstream request.
 <a id="gap---github-operation-names-no-rewrite-by-the-hosted-write-path"></a>
 
 For hosted writes, follow [GitHub Write Fidelity](./github-write-fidelity.md#github-write-fidelity-in-claude-code-cloud-sessions)
-and [Body Integrity](../../.claude/skills/github-operation/references/body-integrity.md#obtain-and-compare-stored-bytes).
-Only a faithful read can establish a stored difference. Check for intervening
-edits and follow-ups before [correcting a confirmed difference](../../.claude/skills/github-operation/references/publication-and-recovery.md#correct-a-verified-body-difference).
+and GitHub Operation's guidance on
+[comparing stored bytes](../../.claude/skills/github-operation/references/body-integrity.md#obtain-and-compare-stored-bytes)
+and [correcting a confirmed difference](../../.claude/skills/github-operation/references/publication-and-recovery.md#correct-a-verified-body-difference).
 
 <a id="deviation---a-breaking-change-releases-a-minor-version-not-a-major"></a>
 
@@ -63,6 +63,9 @@ The project explicitly maps breaking changes to a minor bump during `0.x`
 under [Version Rules](../releases/versions.md#version-rules).
 
 ## The Register
+
+This register covers gaps in the installed skills and the project's
+active deviations from their rules.
 
 <a id="gap---the-library-has-no-docker-shell-or-github-actions-workflow-skill"></a>
 
@@ -72,13 +75,14 @@ under [Version Rules](../releases/versions.md#version-rules).
 `dockerfile-authoring`, `shell-script-authoring` and
 `github-actions-workflow-authoring`. All three remain outside this project's
 [installed inventory](../../skills-lock.json). For Dockerfiles, shell and
-PowerShell scripts and GitHub Actions workflows, use the following guidance.
+PowerShell scripts and GitHub Actions workflows, apply the general rules
+in `application-security` and `code-maintainability` alongside the rules for
+supply chains and runner trust boundaries in [Security](../security/index.md).
 
-- The [pinned linters](../../mise.toml) check syntax and common mistakes
-  with hadolint, shellcheck, PSScriptAnalyzer and actionlint.
-- [Security](../security/index.md) covers supply chains and runner trust boundaries.
-- [REVIEW.md](../../REVIEW.md#language-lenses) gives language-specific review criteria.
-- `application-security` and `code-maintainability` supply the general rules.
+The [pinned linters](../../mise.toml) check syntax and common mistakes
+with hadolint, shellcheck, PSScriptAnalyzer and actionlint. For review,
+use the [language-specific criteria](../../REVIEW.md#language-lenses)
+in REVIEW.md.
 
 Ask the maintainer about questions these sources leave open.
 

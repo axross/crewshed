@@ -179,9 +179,11 @@ const listStartsAtItsPanels = (page) =>
       .firstElementChild.classList.contains("panel"),
   );
 // an update item: its heading and lines as the view gives them, then its link Show Updates,
-// pressed, which selects the Settings tab and moves focus to the Updates row the view's jump
-// names; the page follows the jump and decides nothing
-async function updateItemAndJump(page, item, label) {
+// pressed from the keyboard, which selects the Settings tab and moves focus to the Updates row
+// the view's jump names; the page follows the jump and decides nothing. The row, a `tabindex=-1`
+// block, then holds a focus ring that is drawn inside its own box, and the state after the jump
+// is measured with it, at the top of the list as the other focused states are
+async function updateItemAndJump(page, failures, item, label) {
   const box = messagesRegions(page).locator(".banner");
   assert.equal(
     await box.locator(".label").textContent(),
@@ -196,7 +198,12 @@ async function updateItemAndJump(page, item, label) {
   const link = box.locator(".banner-actions [role=link]");
   assert.equal(await link.count(), 1, `${label}: the item's links`);
   assert.equal(await link.innerText(), item.link.label, `${label}: the link`);
-  await link.click();
+  // a keyboard user reaches the link and presses Enter on it
+  const target = item.link.opens.jump.target;
+  await page.mouse.move(0, 0);
+  await page.keyboard.press("Tab");
+  await link.focus();
+  await page.keyboard.press("Enter");
   assert.equal(
     await key(page, "tab:settings").getAttribute("aria-selected"),
     "true",
@@ -209,11 +216,40 @@ async function updateItemAndJump(page, item, label) {
     ["panel-settings"],
     `${label}: the visible panel after the jump`,
   );
-  assert.equal(
-    await active(page),
-    item.link.opens.jump.target,
-    `${label}: focus after the jump`,
+  assert.equal(await active(page), target, `${label}: focus after the jump`);
+  // the row is drawn with the ring a keyboard-focused element has, inside its own box, and the
+  // jump brought the whole row into the list's view, so that no edge cuts the ring
+  const row = key(page, target);
+  assert.deepEqual(
+    await row.evaluate((element) => {
+      const style = getComputedStyle(element);
+      const list = element.closest(".scroller").getBoundingClientRect();
+      const rect = element.getBoundingClientRect();
+      return {
+        visible: element.matches(":focus-visible"),
+        ring: [style.outlineStyle, style.outlineWidth, style.outlineOffset],
+        inside:
+          rect.left >= list.left - 0.5 &&
+          rect.right <= list.right + 0.5 &&
+          rect.top >= list.top - 0.5 &&
+          rect.bottom <= list.bottom + 0.5,
+      };
+    }),
+    { visible: true, ring: ["solid", "3px", "-3px"], inside: true },
+    `${label}: the row's focus ring after the jump`,
   );
+  // measured at the top of the list, as the other focused states are, with focus still on the row
+  await key(page, "scroller").evaluate((element) => {
+    element.scrollTop = 0;
+  });
+  assert.equal(await active(page), target, `${label}: focus kept`);
+  const measured = await geometryAndContrast(page);
+  assert.notEqual(
+    measured.focusContrast,
+    null,
+    `${label}: no focus was measured on the row`,
+  );
+  await record(page, failures, `${label}-jump`, measured);
 }
 // the two Reload config.toml buttons: the footer's is drawn with the editor, and the
 // configuration's item has one only while its step is Reload config.toml. Both read "Reload
@@ -2012,6 +2048,7 @@ try {
                 )
                   await updateItemAndJump(
                     page,
+                    failures,
                     views[profile][scenario].window.body.region.items[0],
                     label,
                   );

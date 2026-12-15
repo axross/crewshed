@@ -84,12 +84,15 @@ light and dark themes and in forced colours, over the running snapshot, as the s
 (the Mac, a copy under another user's folder) and `update-not-opened` (the Mac, a new copy that
 could not be started). `dump_view` builds them with `--update failed-signature`,
 `--update failed-cannot-replace` and `--update failed-not-opened`. The region has no state
-message there: it holds its heading row and the one `update_failed` item. The gate asserts the
-view's kind and the context line, and on the page the item's heading, its lines and its one
-link, Show Updates. At 880 px in the light theme, without forced
-colours, it then presses the link and asserts that the
-Settings tab is selected, that only the Settings panel shows, and that focus is on the Updates
-row. The `settings-no-entry` and `settings-cannot-replace` states, which draw the Updates row's
+message there: it holds its heading row and the one `update_failed` item. In every combination the
+gate asserts the view's kind and the context line, and draws and measures the page. Only at 880 px
+in the light theme, without forced colours, does it compare the page's item with the view's heading,
+lines and one link, Show Updates, and press the link: it focuses the link from the keyboard and presses
+Enter, then asserts that the Settings tab is selected, that only the Settings panel shows, that focus is
+on the Updates row, and that the row has a 3 px solid focus ring with an offset of -3 px, inside the
+list's view. It then measures the state after the jump at the top of the list, as the other focused
+states are, which checks the ring's contrast and that a focus was measured.
+The `settings-no-entry` and `settings-cannot-replace` states, which draw the Updates row's
 longest lines, now also draw the region's items above it, and assert only the row.
 
 **Installing on Windows.** The session waits up to 60 seconds for the agent from

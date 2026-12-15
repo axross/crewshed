@@ -59,17 +59,18 @@ agent has no room for another subscription", with the line "Asking again every 6
 one with no room for the subscription, which the window asks again every 60 s; and "GitHub's
 state cannot be shown for `<n>` runners: the agent's report is too large" for an oversize
 report that left runners out. The full window has no region, so it shows none of the three:
-it already says that Marshal cannot use the agent. The summary line counts running jobs; the
-menu, the icon and its tooltip do not.
+it already says why Marshal does not control the runners. The summary line counts running
+jobs; the menu, the icon and its tooltip do not.
 
 The live region says the running-jobs count with the summary, at most once per 5 s,
 and each one-time GitHub announcement once, queued in order and written at least 5 s
 after the last write: checks slowing or back to every 15 s, hidden or unreadable job
 names, a repository GitHub cannot answer for, and a job that has ended. A pause and the
-three notes are said at once by their messages, each once while it shows. A note with no
-line is announced as its heading; the unavailable note is announced as "GitHub status
-unavailable: the running agent does not report it." with its final stop, while its heading
-has none. The oversize note is one note whatever the count of runners it names. A message
+three notes are said at once by their messages, each once while it shows. The oversize
+note, which has no line, is announced as its heading, and is one note whatever the count of
+runners it names. The unavailable note, which has none either, is announced as "GitHub
+status unavailable: the running agent does not report it.", with a final stop that its
+heading lacks. The for-now note is announced as its heading and its line. A message
 of the region stands in for a summary that changes in the same update, so the summary is
 not said as well. The three notes are about GitHub status, not the runners, so a summary
 that changes with one is said after it.

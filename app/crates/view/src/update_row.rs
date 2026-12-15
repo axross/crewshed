@@ -127,7 +127,8 @@ pub(crate) fn checks_again(info: &UpdateState, clock: &Clock) -> Option<String> 
 /// a failed update by what its reason says about it, with the reason's words as they stand
 /// after the colon of the row's line.
 pub(crate) enum Failure {
-    /// the update did not install; the reason starts in lower case.
+    /// the update did not install; the reason usually starts in lower case, so the item
+    /// capitalises it unless it starts with a file name.
     DidNotInstall(String),
     /// the Mac copy cannot replace itself, so nothing was downloaded.
     CannotReplace(String),

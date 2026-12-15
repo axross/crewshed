@@ -11,7 +11,7 @@ use crate::summary::updating;
 use crate::text::{Gap, capitalised_unless_file, plain};
 use crate::update_row::{
     Failure, NOTHING_DOWNLOADED, Naming, PUBLISHING_ERROR, UPDATES_ROW, UpdateOutcome, UpdateState,
-    naming, reopen, with_full_stop,
+    checks_again, naming, reopen, with_full_stop,
 };
 use crate::view::{MessageLink, Tab};
 
@@ -32,15 +32,7 @@ fn warning(kind: BannerKind, heading: &str, lines: Vec<String>) -> Banner {
 /// as the row's own line of it has none.
 fn failed_update(info: &UpdateState, how: &Naming<'_>, context: &Context<'_>) -> Banner {
     let (failed, again) = match how {
-        Naming::Latest(failed) => (
-            failed,
-            info.next_check_ms.map(|at| {
-                format!(
-                    "Marshal checks again {}.",
-                    context.input.clock.when_ahead(at)
-                )
-            }),
-        ),
+        Naming::Latest(failed) => (failed, checks_again(info, &context.input.clock)),
         Naming::Recorded(failed) => (failed, None),
     };
     let version = plain(&failed.version);

@@ -85,7 +85,8 @@ settings have no field there.
   version `<x>`." under it only when the snapshot's agent version is not empty and
   differs; Updates, the update state in plain text, which [Signed updates](./updates.md)
   describes, and which the Messages region's items of a failed update and a missing feed
-  entry link to (the row says the same in its own words and has no warning styling); Licence notices, the path of `THIRD-PARTY-NOTICES.txt`, which on Windows is
+  entry link to (the row says the same in its own words and has no warning styling);
+  Licence notices, the path of `THIRD-PARTY-NOTICES.txt`, which on Windows is
   `%LOCALAPPDATA%\Programs\marshal\THIRD-PARTY-NOTICES.txt`, where the installer puts it;
   and Logs, the host's log folder (`HostWords.log_folder`) with an Open Log Folder
   button. The button is an ordinary button, never reported disabled, that calls

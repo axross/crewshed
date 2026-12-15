@@ -3,6 +3,7 @@
 //! nothing, offers no link of its own and raises no chip; the region's items of a failed
 //! update and of a missing feed entry say the same and link here.
 
+use crate::clock::Clock;
 use crate::settings::MarshalRow;
 use crate::state::Context;
 use crate::summary::updating;
@@ -115,6 +116,12 @@ impl Lines {
             second: (!second.is_empty()).then(|| second.join(" ")),
         }
     }
+}
+
+/// when Marshal checks again, once the session knows.
+pub(crate) fn checks_again(info: &UpdateState, clock: &Clock) -> Option<String> {
+    info.next_check_ms
+        .map(|at| format!("Marshal checks again {}.", clock.when_ahead(at)))
 }
 
 /// a failed update by what its reason says about it, with the reason's words as they stand
@@ -258,9 +265,7 @@ pub(crate) fn row(context: &Context<'_>) -> MarshalRow {
         .as_ref()
         .map_or_else(String::new, |time| format!(" {time}"));
     let last_checked = checked.map(|time| format!("Last checked {time}."));
-    let again = info
-        .next_check_ms
-        .map(|at| format!("Marshal checks again {}.", clock.when_ahead(at)));
+    let again = checks_again(info, clock);
     let lines = match (&draining, &info.latest, &info.failed) {
         (Some(drain), ..) => Lines::new(with_full_stop(capitalised(drain)), []),
         (None, UpdateOutcome::UpdateFailed, Some(failed)) => failure(failed, again),

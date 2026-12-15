@@ -2004,7 +2004,12 @@ try {
                   header,
                   lines,
                 });
-                if (spec.jump && width === 880 && theme === "light")
+                if (
+                  spec.jump &&
+                  width === 880 &&
+                  theme === "light" &&
+                  forcedColors === "none"
+                )
                   await updateItemAndJump(
                     page,
                     views[profile][scenario].window.body.region.items[0],

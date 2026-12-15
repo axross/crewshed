@@ -128,6 +128,16 @@ fn each_reason_of_a_failed_update_is_the_first_line_and_the_next_check_the_secon
 }
 
 #[test]
+fn a_failure_with_no_known_next_check_has_only_its_reason() {
+    let updates = UpdateState {
+        next_check_ms: None,
+        ..failed(Reason::InstallerNotStarted)
+    };
+    let item = only_item(&updates, WINDOWS);
+    assert_eq!(item.lines, ["Its installer did not start."]);
+}
+
+#[test]
 fn the_mac_copy_that_cannot_replace_itself_says_why_and_what_to_do() {
     let why = "/Applications/Marshal.app belongs to another user, so it cannot be replaced without a password";
     let item = only_item(&failed(Reason::CannotReplace(why.into())), MACOS);

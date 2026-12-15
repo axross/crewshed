@@ -118,7 +118,7 @@ impl Lines {
     }
 }
 
-/// when Marshal checks again, once the session knows.
+/// the line that says when Marshal checks again, once the session knows the time.
 pub(crate) fn checks_again(info: &UpdateState, clock: &Clock) -> Option<String> {
     info.next_check_ms
         .map(|at| format!("Marshal checks again {}.", clock.when_ahead(at)))

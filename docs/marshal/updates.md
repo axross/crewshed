@@ -61,7 +61,7 @@ then refuses to start its agent, so its window may show the full-window message 
 A build that never checks, as above, keeps reading "Not checked yet."
 
 Two of these states are also warning items of the window's Messages region, after the
-other kinds in the order failed update, then missing feed entry, each with the link Show
+other warning kinds in the order failed update, then missing feed entry, each with the link Show
 Updates, which selects the Settings tab and moves focus to the Updates row. The row keeps its
 plain words beside them, without warning styling. The failed update's item shows while the row
 shows a failed update, in its own lines or as the recorded failure's line after a later outcome.
@@ -85,7 +85,8 @@ could not be started). `dump_view` builds them with `--update failed-signature`,
 `--update failed-cannot-replace` and `--update failed-not-opened`. The region has no state
 message there: it holds its heading row and the one `update_failed` item. The gate asserts the
 view's kind and the context line, and on the page the item's heading, its lines and its one
-link, Show Updates. At 880 px in the light theme it then presses the link and asserts that the
+link, Show Updates. At 880 px in the light theme, without forced
+colours, it then presses the link and asserts that the
 Settings tab is selected, that only the Settings panel shows, and that focus is on the Updates
 row. The `settings-no-entry` and `settings-cannot-replace` states, which draw the Updates row's
 longest lines, now also draw the region's items above it, and assert only the row.

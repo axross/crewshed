@@ -73,7 +73,8 @@ reason and the request to quit and open Marshal again. A feed with no entry is "
 has no entry for this computer", with "Marshal cannot update itself." and the publishing-error
 sentence. A check that failed, a verified update that waits and a drain are only in the row. The
 live region says an item once, as its heading and first line, neither of which holds a time, so
-the hourly check does not say it again; `tests/view/update_items.rs` pins the items, when they
+the hourly check does not say it again, and a summary of the runners that changes in the same
+update is said after it, since the items are about Marshal's own update; `tests/view/update_items.rs` pins the items, when they
 show against the row, and that announcement, and `tests/frontend/update-jump-page.test.mjs` pins
 the jump.
 

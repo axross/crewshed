@@ -3,14 +3,15 @@
 //! "Updates" row, shows while that row shows the same, and is announced once.
 
 use marshal_cli::agent::snapshot::Snapshot;
+use marshal_cli::github_status::GithubStatus;
 use marshal_view::{
-    Announcer, Banner, BannerKind, Connection, Destination, FailedUpdate, HostWords, Input, MACOS,
-    Tab, Tone, UpdateFailureReason as Reason, UpdateOutcome as Outcome, UpdateState, View, WINDOWS,
-    build,
+    Announcer, Banner, BannerKind, Connection, Destination, FailedUpdate, GithubFeed, HostWords,
+    Input, MACOS, Tab, Tone, UpdateFailureReason as Reason, UpdateOutcome as Outcome, UpdateState,
+    View, WINDOWS, build,
 };
 use serde_json::json;
 
-use crate::support::{at, list, now, patched};
+use crate::support::{at, list, load_json, now, patched};
 
 const AGAIN: &str = "Marshal checks again at 04:15.";
 const HEADING: &str = "The update to 0.4.1 did not install";
@@ -413,4 +414,35 @@ fn a_feed_with_no_entry_is_announced_once_whatever_the_time_of_the_check() {
         ["The update feed has no entry for this computer. Marshal cannot update itself."]
     );
     assert!(heard(&mut announcer, &view_of(&missing(4), false, WINDOWS), 3_600).is_empty());
+}
+
+#[test]
+fn an_update_item_does_not_stand_for_the_summary_that_changes_with_it() {
+    // GitHub's first value arrives with the failure and adds the running jobs to the summary
+    let snapshot = agent(false);
+    let status: GithubStatus =
+        serde_json::from_value(load_json("github/running")).expect("a value");
+    let feed = |status| GithubFeed::Live {
+        opened_ms: at(3, 50, 0),
+        status,
+    };
+    let before =
+        build(&Input::new(Connection::Connected, Some(&snapshot), now()).github(feed(None)));
+    let updates = failed(Reason::InstallerNotStarted);
+    let after = build(
+        &Input::new(Connection::Connected, Some(&snapshot), now())
+            .github(feed(Some(&status)))
+            .updates(&updates),
+    );
+    assert_ne!(before.summary.spoken, after.summary.spoken);
+    let mut announcer = Announcer::new();
+    heard(&mut announcer, &before, 0);
+    // the item first, then the summary
+    assert_eq!(
+        heard(&mut announcer, &after, 10),
+        [
+            spoken(HEADING, "Its installer did not start."),
+            after.summary.spoken.clone()
+        ]
+    );
 }

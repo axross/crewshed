@@ -56,14 +56,18 @@ pub enum BannerKind {
 
 impl BannerKind {
     /// whether a message of this kind stands in for a summary that changes in the same
-    /// update, so that the summary is not said as well. The three GitHub status notes are
-    /// about GitHub status, not the runners, so a summary that changes with one is said after
-    /// it.
+    /// update, so that the summary is not said as well. The three GitHub status notes and the
+    /// two update items are about GitHub status and Marshal's own update, not the runners, so
+    /// a summary that changes with one is said after it.
     #[must_use]
     pub(crate) const fn stands_for_the_summary(self) -> bool {
         !matches!(
             self,
-            Self::GithubUnavailable | Self::GithubUnavailableForNow | Self::GithubOversize
+            Self::GithubUnavailable
+                | Self::GithubUnavailableForNow
+                | Self::GithubOversize
+                | Self::UpdateFailed
+                | Self::FeedMissing
         )
     }
 }

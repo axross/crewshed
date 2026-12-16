@@ -13,7 +13,7 @@ import { banner, listView, regionOf } from "./view.mjs";
 
 const OWNER = "owner/app";
 
-function item(pool, target = `row:${OWNER}:primary`) {
+function item(pool) {
   return {
     ...banner("not_listening", { tone: "warning" }),
     heading: `${pool} is not listening`,
@@ -21,7 +21,7 @@ function item(pool, target = `row:${OWNER}:primary`) {
     lines: ["GitHub refused its token. Replace it on Tokens."],
     link: {
       label: "Show the token",
-      opens: { jump: { tab: "tokens", target } },
+      opens: { jump: { tab: "tokens", target: `row:${OWNER}:primary` } },
     },
     announcement: "",
   };
@@ -50,11 +50,11 @@ function tokenRow(repository, label) {
 }
 
 /** the window with an item for each pool in `pools`, and a Tokens row when `row` says so. */
-function viewOf({ pools = ["ci-large"], row = true, target } = {}) {
+function viewOf({ pools = ["ci-large"], row = true } = {}) {
   return listView({
     region: regionOf({
       count: `${pools.length} warning`,
-      items: pools.map((pool) => item(pool, target)),
+      items: pools.map(item),
     }),
     tokens: {
       intro: "Tokens.",

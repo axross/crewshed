@@ -107,7 +107,8 @@ svg {
   outline-offset: 2px;
 }
 
-.pools:focus-visible {
+.pools:focus-visible,
+.set-fact:focus-visible {
   outline-offset: -3px;
 }
 

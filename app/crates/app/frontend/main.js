@@ -384,20 +384,34 @@ function openRun(pool, runner) {
 
 const COMMAND_OF_LINK = { log_folder: "open_log_folder" };
 
+/**
+ * follows a jump the view names: selects its tab, then moves focus to its target. A redraw
+ * keeps focus on the target, which has a key; where the view's page has no such target,
+ * focus stays where it was.
+ */
+function jump({ tab, target }) {
+  selectTab(tab);
+  focusKey(target);
+}
+
 const LOG_FOLDER_FAILED = {
   title: "Marshal could not open the log folder",
   dismiss: "OK",
 };
 
 /**
- * opens what a link or button names; `pressed` is the element that was pressed. A failure
- * to open the log folder opens a dialog that says the app's sentence, and nothing is said
- * in the live region or the notice line: the dialog is read by itself. Focus returns to
- * `pressed` once it closes. A failure that arrives while that dialog shows is dropped, as
- * it would only repeat it; while another dialog is open that one stays, and the failure is
- * said as any other.
+ * follows what a link or button names; `pressed` is the element that was pressed. A jump
+ * stays in the window. A failure to open the log folder opens a dialog that says the app's
+ * sentence, and nothing is said in the live region or the notice line: the dialog is read
+ * by itself. Focus returns to `pressed` once it closes. A failure that arrives while that
+ * dialog shows is dropped, as it would only repeat it; while another dialog is open that
+ * one stays, and the failure is said as any other.
  */
 function openLink(opens, pressed) {
+  if (typeof opens !== "string") {
+    jump(opens.jump);
+    return;
+  }
   const opener = pressed?.dataset.key ?? null;
   run(COMMAND_OF_LINK[opens], {}, (error) => {
     if (alertOpen()) {

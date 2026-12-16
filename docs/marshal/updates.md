@@ -60,6 +60,41 @@ open, the row asks to quit and open Marshal again; from the code, not a device, 
 then refuses to start its agent, so its window may show the full-window message instead.
 A build that never checks, as above, keeps reading "Not checked yet."
 
+Two of these states are also warning items of the window's Messages region, after the
+other warning kinds in the order failed update, then missing feed entry, each with the link Show
+Updates, which selects the Settings tab and moves focus to the Updates row. The row keeps its
+plain words beside them, without warning styling. The failed update's item shows while the row
+shows a failed update, in its own lines or as the recorded failure's line after a later outcome.
+Its heading is "The update to 0.4.1 did not install", with its reason as a capitalised first line
+and, for the latest outcome, "Marshal checks again at 04:15." as its second; "The update to 0.4.1
+cannot install" for a Mac copy that cannot replace itself, with `replaceable`'s reason and what
+to do about it; and "The update to 0.4.1 is installed, but Marshal did not open it" with the
+reason and the request to quit and open Marshal again. A feed with no entry is "The update feed
+has no entry for this computer", with "Marshal cannot update itself." and the publishing-error
+sentence. A check that failed, a verified update that waits and a drain are only in the row. The
+live region says an item once, as its heading and first line, neither of which holds a time, so
+the hourly check does not say it again, and a summary of the runners that changes in the same
+update is said after it, since the items are about Marshal's own update; `tests/view/update_items.rs` pins the items, when they
+show against the row, and that announcement, and `tests/frontend/update-jump-page.test.mjs` pins
+the jump.
+
+The items render in the rendering gate on the profile each applies to, at 880 and 480 px, in the
+light and dark themes and in forced colours, over the running snapshot, as the states
+`update-failed` (Windows, a download whose signature did not verify), `update-cannot-replace`
+(the Mac, a copy under another user's folder) and `update-not-opened` (the Mac, a new copy that
+could not be started). `dump_view` builds them with `--update failed-signature`,
+`--update failed-cannot-replace` and `--update failed-not-opened`. The region has no state
+message there: it holds its heading row and the one `update_failed` item. In every combination the
+gate asserts the view's kind and the context line, and draws and measures the page. Only at 880 px
+in the light theme, without forced colours, does it compare the page's item with the view's heading,
+lines and one link, Show Updates, and press the link: it focuses the link from the keyboard and presses
+Enter, then asserts that the Settings tab is selected, that only the Settings panel shows, that focus is
+on the Updates row, and that the row has a 3 px solid focus ring with an offset of -3 px, inside the
+list's view. It then measures the state after the jump at the top of the list, as the other focused
+states are, which checks the ring's contrast and that a focus was measured.
+The `settings-no-entry` and `settings-cannot-replace` states, which draw the Updates row's
+longest lines, now also draw the region's items above it, and assert only the row.
+
 **Installing on Windows.** The session waits up to 60 seconds for the agent from
 its own drain to exit, using a Windows process handle. It must then write the
 restart record with the runner state before it can hand the verified MSI to the

@@ -36,6 +36,14 @@ export function keyOf(action) {
   return `${name}:${repository}`;
 }
 
+/**
+ * what tells a link's destination from another's in a key: the name of a plain one, and the
+ * target of a jump.
+ */
+export function destinationKey(opens) {
+  return typeof opens === "string" ? opens : `jump:${opens.jump.target}`;
+}
+
 /** an unavailable control's reason as a hidden description and a balloon on `wrap`. */
 export function describe(wrap, button, reason) {
   const id = nextId("why");

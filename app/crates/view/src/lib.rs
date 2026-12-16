@@ -29,6 +29,7 @@ mod summary;
 mod text;
 mod tokens;
 mod tracker;
+mod update_items;
 mod update_row;
 mod view;
 
@@ -65,5 +66,6 @@ pub use update_row::{
     CheckFailureReason, FailedUpdate, UpdateFailureReason, UpdateOutcome, UpdateState,
 };
 pub use view::{
-    Attention, Body, FullWindow, Header, ListWindow, Tab, View, Window, build, icon_state, tooltip,
+    Attention, Body, Destination, FullWindow, Header, ListWindow, MessageLink, Tab, View, Window,
+    build, icon_state, tooltip,
 };

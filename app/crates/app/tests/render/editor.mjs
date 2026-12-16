@@ -178,6 +178,79 @@ const listStartsAtItsPanels = (page) =>
       .querySelector(".scroller")
       .firstElementChild.classList.contains("panel"),
   );
+// an update item: its heading and lines as the view gives them, then its link Show Updates,
+// pressed from the keyboard, which selects the Settings tab and moves focus to the Updates row
+// the view's jump names; the page follows the jump and decides nothing. The row, a `tabindex=-1`
+// block, then holds a focus ring that is drawn inside its own box, and the state after the jump
+// is measured with it, at the top of the list as the other focused states are
+async function updateItemAndJump(page, failures, item, label) {
+  const box = messagesRegions(page).locator(".banner");
+  assert.equal(
+    await box.locator(".label").textContent(),
+    `${item.tone_word}${item.heading}`,
+    `${label}: the item's heading`,
+  );
+  assert.deepEqual(
+    await box.locator(".banner-body > p:not(.label)").allInnerTexts(),
+    item.lines,
+    `${label}: the item's lines`,
+  );
+  const link = box.locator(".banner-actions [role=link]");
+  assert.equal(await link.count(), 1, `${label}: the item's links`);
+  assert.equal(await link.innerText(), item.link.label, `${label}: the link`);
+  // a keyboard user reaches the link and presses Enter on it
+  const target = item.link.opens.jump.target;
+  await page.mouse.move(0, 0);
+  await page.keyboard.press("Tab");
+  await link.focus();
+  await page.keyboard.press("Enter");
+  assert.equal(
+    await key(page, "tab:settings").getAttribute("aria-selected"),
+    "true",
+    `${label}: the Settings tab is selected after the jump`,
+  );
+  assert.deepEqual(
+    await page
+      .locator("[role=tabpanel]:not([hidden])")
+      .evaluateAll((panels) => panels.map((panel) => panel.id)),
+    ["panel-settings"],
+    `${label}: the visible panel after the jump`,
+  );
+  assert.equal(await active(page), target, `${label}: focus after the jump`);
+  // the row is drawn with the ring a keyboard-focused element has, inside its own box, and the
+  // jump brought the whole row into the list's view, so that no edge cuts the ring
+  const row = key(page, target);
+  assert.deepEqual(
+    await row.evaluate((element) => {
+      const style = getComputedStyle(element);
+      const list = element.closest(".scroller").getBoundingClientRect();
+      const rect = element.getBoundingClientRect();
+      return {
+        visible: element.matches(":focus-visible"),
+        ring: [style.outlineStyle, style.outlineWidth, style.outlineOffset],
+        inside:
+          rect.left >= list.left - 0.5 &&
+          rect.right <= list.right + 0.5 &&
+          rect.top >= list.top - 0.5 &&
+          rect.bottom <= list.bottom + 0.5,
+      };
+    }),
+    { visible: true, ring: ["solid", "3px", "-3px"], inside: true },
+    `${label}: the row's focus ring after the jump`,
+  );
+  // measured at the top of the list, as the other focused states are, with focus still on the row
+  await key(page, "scroller").evaluate((element) => {
+    element.scrollTop = 0;
+  });
+  assert.equal(await active(page), target, `${label}: focus kept`);
+  const measured = await geometryAndContrast(page);
+  assert.notEqual(
+    measured.focusContrast,
+    null,
+    `${label}: no focus was measured on the row`,
+  );
+  await record(page, failures, `${label}-jump`, measured);
+}
 // the two Reload config.toml buttons: the footer's is drawn with the editor, and the
 // configuration's item has one only while its step is Reload config.toml. Both read "Reload
 // config.toml", and each accessible name says where its button is. The names are read from
@@ -439,6 +512,38 @@ const contextLineStates = {
     },
     messages: { state: null, items: ["github_oversize"] },
     githubLines: 1,
+  },
+  // an update that did not install, each a warning of the region with the link Show Updates
+  // that jumps to the Updates row (`jump`, checked on the page): a signature that did not
+  // verify on Windows, and on the Mac the copy that cannot replace itself, with its long path
+  // in the reason, and the copy that installed the update but did not open it
+  "update-failed": {
+    fixture: "running",
+    profiles: ["axpc"],
+    options: () => ["--agent-offers-editor", "--update", "failed-signature"],
+    line: { axpc: runningLine },
+    messages: { state: null, items: ["update_failed"] },
+    jump: true,
+  },
+  "update-cannot-replace": {
+    fixture: "running",
+    profiles: ["axmc"],
+    options: () => [
+      "--agent-offers-editor",
+      "--update",
+      "failed-cannot-replace",
+    ],
+    line: { axmc: runningLine },
+    messages: { state: null, items: ["update_failed"] },
+    jump: true,
+  },
+  "update-not-opened": {
+    fixture: "running",
+    profiles: ["axmc"],
+    options: () => ["--agent-offers-editor", "--update", "failed-not-opened"],
+    line: { axmc: runningLine },
+    messages: { state: null, items: ["update_failed"] },
+    jump: true,
   },
   // the runtime core restarting: the time of the restart, then the line a running state has
   restarting: {
@@ -1753,7 +1858,8 @@ try {
       }
 
   // the Updates row in its longest states, the second a Mac state: its lines and a wrapped
-  // row at 480 px, measured at the top of the list and pictured with the row in view
+  // row at 480 px, measured at the top of the list and pictured with the row in view. The
+  // region above it draws the states' update items as well, which these states do not assert
   for (const [scenario, profiles] of [
     ["settings-no-entry", ["axpc", "axmc"]],
     ["settings-cannot-replace", ["axmc"]],
@@ -1934,6 +2040,18 @@ try {
                   header,
                   lines,
                 });
+                if (
+                  spec.jump &&
+                  width === 880 &&
+                  theme === "light" &&
+                  forcedColors === "none"
+                )
+                  await updateItemAndJump(
+                    page,
+                    failures,
+                    views[profile][scenario].window.body.region.items[0],
+                    label,
+                  );
               },
             );
           }

@@ -1,7 +1,13 @@
 // the messages region, the pool cards with their runners and diagnostics, and the footer: the
 // text of every field is set as text.
 
-import { controlButton, keyOf, nextId, textLink } from "./controls.js";
+import {
+  controlButton,
+  destinationKey,
+  keyOf,
+  nextId,
+  textLink,
+} from "./controls.js";
 import { h } from "./dom.js";
 import { editorPools, RELOAD_FROM_ITEM } from "./editor.js";
 import { icon } from "./icons.js";
@@ -84,7 +90,8 @@ function bannerBody(banner, ctx, { state }) {
     messageActions(banner, ctx, {
       className: "banner-actions",
       actionKey: (action) => `banner:${keyOf(action)}`,
-      linkKey: (link) => `banner-link:${banner.kind}:${link.opens}`,
+      linkKey: (link) =>
+        `banner-link:${banner.kind}:${destinationKey(link.opens)}`,
     }),
   );
 }

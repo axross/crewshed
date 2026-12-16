@@ -27,7 +27,8 @@
 //! - `--app-version <version>`: the app's own version, which the Settings tab names; the
 //!   agent of a fixture runs the version its snapshot says.
 //! - `--update <state>`: the update state the Updates row shows, the last check being at
-//!   03:15 and the next at 04:15: `no-entry` or `failed-cannot-replace`.
+//!   03:15 and the next at 04:15: `no-entry`, `failed-signature`, `failed-cannot-replace` or
+//!   `failed-not-opened`.
 //! - `--stop-reason <code>=<message>`: the reason the stopped agent gives, and
 //!   `--resume <waiting|no_gateway>`: the resume the snapshot's `lifecycle` part says, so that
 //!   a sleep or network stop can be drawn armed or not.
@@ -130,6 +131,16 @@ fn update(name: &str) -> Result<UpdateState, Failure> {
         "no-entry" => (
             UpdateOutcome::NoEntry,
             Some(failure(UpdateFailureReason::SignatureNotVerified)),
+        ),
+        "failed-signature" => (
+            UpdateOutcome::UpdateFailed,
+            Some(failure(UpdateFailureReason::SignatureNotVerified)),
+        ),
+        "failed-not-opened" => (
+            UpdateOutcome::UpdateFailed,
+            Some(failure(UpdateFailureReason::NewAppNotStarted(
+                "the new app could not be started: Permission denied (os error 13)".to_string(),
+            ))),
         ),
         "failed-cannot-replace" => (
             UpdateOutcome::UpdateFailed,

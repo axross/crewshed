@@ -49,19 +49,25 @@ pub enum BannerKind {
     GithubUnavailable,
     GithubUnavailableForNow,
     GithubOversize,
+    UpdateFailed,
+    FeedMissing,
     AfterMoved,
 }
 
 impl BannerKind {
     /// whether a message of this kind stands in for a summary that changes in the same
-    /// update, so that the summary is not said as well. The three GitHub status notes are
-    /// about GitHub status, not the runners, so a summary that changes with one is said after
-    /// it.
+    /// update, so that the summary is not said as well. The three GitHub status notes and the
+    /// two update items are about GitHub status and Marshal's own update, not the runners, so
+    /// a summary that changes with one is said after it.
     #[must_use]
     pub(crate) const fn stands_for_the_summary(self) -> bool {
         !matches!(
             self,
-            Self::GithubUnavailable | Self::GithubUnavailableForNow | Self::GithubOversize
+            Self::GithubUnavailable
+                | Self::GithubUnavailableForNow
+                | Self::GithubOversize
+                | Self::UpdateFailed
+                | Self::FeedMissing
         )
     }
 }
@@ -917,12 +923,15 @@ pub(crate) fn host_problems(context: &Context<'_>) -> Vec<Banner> {
         .chain(crate::github::paused_banner(context))
         .chain(crate::configuration::items(context))
         .chain(crate::github::status_item(context))
+        .chain(crate::update_items::items(context))
         .map(|banner| linked(context, banner))
         .collect()
 }
 
-/// `banner` with the link its lines call for.
+/// `banner` with the link its lines call for, unless it has one of its own.
 fn linked(context: &Context<'_>, mut banner: Banner) -> Banner {
-    banner.link = MessageLink::for_lines(&banner.lines, &context.input.words);
+    if banner.link.is_none() {
+        banner.link = MessageLink::for_lines(&banner.lines, &context.input.words);
+    }
     banner
 }

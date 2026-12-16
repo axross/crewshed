@@ -96,9 +96,12 @@ the correlation that [Loop Engineering's Review Completion Evidence](../../.clau
 requires. That section keeps policy availability, observable provider input,
 execution completion, and published output separate.
 
-A policy link or a proposed policy change in the diff establishes availability,
-not consumption. The author's reconstruction cannot establish what the reviewer
-consumed or checked.
+A policy link or proposed change alone cannot establish what the reviewer
+consumed. The author cannot reconstruct that evidence. For Claude CI,
+[check the full round](./claude-ci-review.md#verify-the-posted-result)
+against the trusted merge target's policy. Native posts can establish
+completion without a tally. Even one failed or unconfirmed inline
+submission blocks the round.
 
 A completed, identifiable post-push review uses the treatment of unflagged items
 in [Loop Engineering's Review Completion Evidence](../../.claude/skills/loop-engineering/references/post-push-review.md#review-completion-evidence),

@@ -108,41 +108,14 @@ with PSScriptAnalyzer.
   can include writing contents. Bounding it needs the job token passed through the
   action's `github_token` input, which changes the posting identity and needs
   pull request write scope.
-- **Alternative behaviour:** no allowlist entry writes files or repository
-  contents, and the `git` command is denied. Head files are read through a fixed
-  read-only command, as the
-  [Security](../security/workflow-permissions.md#the-review-job-reads-head-files-only-through-a-fixed-command)
-  page records.
-- **Rationale:** the App token posts the Claude CI review summaries as
-  `claude[bot]`, as the
-  [first](https://github.com/axross/runners/pull/262#issuecomment-7494098080) and
-  the [second](https://github.com/axross/runners/pull/262#issuecomment-7494241992)
-  review summary on PR #262 show, and
-  [REVIEW.md](../../REVIEW.md#reporting) describes the workflow's loop guard for
-  that identity: it admits the reviewer's own `claude[bot]` comments unless they
-  carry a Markdown heading, so a summary that quotes the trigger phrase can
-  start another review. A different token changes the posting identity: the
-  library's review documentation expects `github-actions[bot]` with the Actions
-  token
-  ([`docs/operations/code-review.md` at `661af6a`](https://github.com/axross/skills/blob/661af6a305457302c44f40e363387d99d9c2b228/docs/operations/code-review.md#L74-L75)),
-  so switching it is a separate decision. `axross/skills` moved its own review
-  workflow to the Actions job token, with `contents: read` kept and
-  `pull-requests: write` in place of `id-token: write`, as a least-privilege
-  hardening trial
-  ([`a10c315`](https://github.com/axross/skills/commit/a10c315f8db70b6c051bef7d4ee5754e7065d759),
-  axross/skills#840), an ancestor of the installed `661af6a`. Its
-  [trial register at 42795d6](https://github.com/axross/skills/blob/42795d63d857ea17367a5b28495066107f1db9eb/docs/operations/agent-skills.md#deviation--claude-app-token-and-the-actions-token-trial)
-  keeps the trial active pending qualification. The rollout closed
-  [#773](https://github.com/axross/skills/issues/773).
-  [axross/skills#1033](https://github.com/axross/skills/issues/1033) tracks
-  the remaining evidence. The [upstream PR #1034 review](https://github.com/axross/skills/issues/1033#issuecomment-7538133109)
-  confirmed that `github-actions[bot]` posted the summary. It had no genuine
-  inline finding, so inline publication and its author remain unverified.
-  The [direct assignment for #296](https://github.com/axross/runners/issues/296)
-  removes the marketplace command and its additional tool approvals. The App
-  grant still permits the same contents access. The workflow retains the token
-  exchange, declared tool list and posting identity. An actual review is needed
-  to verify which identity publishes each kind of comment.
+- **Alternative behaviour:** restrict [review tools](../security/workflow-permissions.md#review-tools-and-token-access)
+  and instruct the reviewer to write only review output on the requested pull
+  request. These instructions cannot reduce the token's permissions.
+- **Rationale:** keep the distinct `claude[bot]` identity seen on
+  [PR #262](https://github.com/axross/runners/pull/262#issuecomment-7494098080).
+  The [upstream job-token trial](https://github.com/axross/skills/issues/1033#issuecomment-7538133109)
+  produced a summary under the shared `github-actions[bot]` identity.
+  Verify the author of each post on the actual round.
 - **Adoption evidence:** the maintainer's answers of 2026-11-27 (PST) in the run's
   question tool, recorded at
   [#182 comment 7230279897](https://github.com/axross/runners/issues/182#issuecomment-7230279897);
@@ -163,6 +136,8 @@ with PSScriptAnalyzer.
   recorded at
   [#261 comment 7536777482](https://github.com/axross/runners/issues/261#issuecomment-7536777482),
   and adopted by the maintainer's merge of the pull request for #261.
+  [#339](https://github.com/axross/runners/issues/339) retains the App token
+  with the marketplace plugin on the maintainer's merge.
 - **Scope:** the Claude CI review job.
 - **Reassessment:** when the token, the allowlist, any additional tool
   approvals, or the rule changes, or when the library's entry "Deviation —
@@ -170,51 +145,51 @@ with PSScriptAnalyzer.
   `docs/operations/agent-skills.md` changes status: resolved, a blocker or an
   App-token fallback recorded, in the entry or where the entry says to record
   it, or removed or renamed. At each skills refresh, read that entry at the
-  refresh's target commit, not at the pinned link in the Rationale, and read
-  where it says to record a blocker.
-  - Switching to the job token (`github_token`, with `pull-requests: write` in
-    place of `id-token: write`, as the trial does) would touch the job
-    permissions and the action's `github_token` input in
-    [`claude-review.yaml`](../../.github/workflows/claude-review.yaml); the
-    allowed inputs of its guard,
-    [`check-review-workflow.mjs`](../../.github/scripts/check-review-workflow.mjs),
-    and its head-reader test,
-    [`test-read-head.sh`](../../.github/scripts/tests/test-read-head.sh); the
-    [Security](../security/workflow-permissions.md) page on workflow permissions;
-    the [Claude CI review runbook](./claude-ci-review.md) and the pages that name
-    `claude[bot]` as the reviewer, such as
-    [Independent Review](./independent-review.md); the effect list of the
-    [standing delivery grant](./delivery-grant.md#authorizing-delivery-operations);
-    and a re-read of the loop guard in [REVIEW.md](../../REVIEW.md).
-- **Upstream status:** no skill defect is claimed. The library's own register
-  records its move to the job token as a trial in the entry linked in the
-  Rationale, which is the source for the trial's status.
+  refresh's target commit and check where the entry records blockers.
+  Recheck the workflow and its tests before changing the token. Reconcile
+  the review identity across policy, trigger controls and the delivery grant.
+- **Upstream status:** the [trial register](https://github.com/axross/skills/blob/42795d63d857ea17367a5b28495066107f1db9eb/docs/operations/agent-skills.md#deviation--claude-app-token-and-the-actions-token-trial)
+  records the library's decision. No skill defect is claimed.
 
-### Deviation - a failed Claude CI inline publication gets a failure notice
+<a id="deviation---a-failed-claude-ci-inline-publication-gets-a-failure-notice"></a>
 
-- **Status:** Active when the default branch contains the direct assignment.
-- **Rule:** Code Review's [Reporting Shape and Summary Scope](../../.claude/skills/code-review/references/posted-review-policy.md#reporting-shape),
-  at installed revision `661af6a305457302c44f40e363387d99d9c2b228`, require an
-  opening tally and reserve summary descriptions for findings without a diff
-  anchor.
-- **Counterexample:** the action can acknowledge an anchored Important as
-  buffered without returning a published comment. A tally alone would leave
-  the requester without the finding or evidence of delivery.
-- **Alternative behaviour:** when inline delivery is unconfirmed, the reviewer
-  uses its existing top-level comment permission to publish the affected
-  finding in a failure notice, as specified in the
-  [Claude CI publication policy](../../REVIEW.md#claude-ci-publication-failures).
-  A successful round uses the ordinary tally.
-- **Rationale:** the notice gives the requester the finding while keeping the
-  round incomplete until a fresh review meets the delivery requirements.
-- **Adoption evidence:** the maintainer's merge of
-  [PR #297](https://github.com/axross/runners/pull/297) is the adoption event.
-  The approved [#296 plan](https://github.com/axross/runners/issues/296),
-  revision
-  `988b3e82fdebe64428b8fd42f402a732e4a705c57920604a8a809326635f8b08`,
-  specifies the failure notice.
-- **Scope:** Claude CI review rounds with unconfirmed inline delivery.
-- **Reassessment:** revisit when the action's inline delivery contract, the
-  shared reporting rule or the Claude CI posting arrangement changes.
-- **Upstream status:** this exception applies to this repository's Claude CI
-  publication procedure. No upstream change is requested.
+### Claude CI plugin review
+
+The following exceptions become active for the Claude CI job only when
+the maintainer merges the pull request implementing
+[the approved #339 plan](https://github.com/axross/runners/issues/339).
+They apply to the [installed copies](../../skills-lock.json) from
+`axross/skills` at `661af6a305457302c44f40e363387d99d9c2b228`.
+Reassess them when those rules or the plugin, Action or review permissions
+change. No upstream change is requested.
+
+**Review scope.** Code Review requires [full files for changed hunks](../../.claude/skills/code-review/references/scoping.md#reading-surrounding-context).
+The [first measured round](https://github.com/axross/runners/issues/258#issuecomment-7568401030)
+left files unread despite a dedicated retrieval tool. Claude CI checks
+[the full diff and necessary context](./claude-ci-review.md#what-a-claude-ci-round-reads)
+to focus on what can affect the change. It may omit unrelated unchanged
+lines. Missing required material still blocks completion.
+
+**PR data and triggers.** [Running a Reviewer Safely in CI](../../.claude/skills/code-review/references/posted-review-policy.md#running-a-reviewer-safely-in-ci)
+forbids a head checkout and requires trusted author association. A diff
+can omit necessary context. A [separate checkout](../security/workflow-permissions.md#trusted-review-instructions)
+may supply that context only as data outside the workspace and instruction paths.
+The reviewer cannot create one. The [guarded App login](../security/workflow-permissions.md#the-review-gate-admits-one-bot-identity-by-login-not-association)
+can request review even without a trusted association so Claude Code can
+request its mapped review. The same login posts results, so the reviewer
+must omit trigger phrases.
+
+**Posting.** [Project-adopted arrangements](../../.claude/skills/code-review/references/posted-review-policy.md#project-adopted-review-arrangements)
+allow [native posts](../../REVIEW.md#adopted-review-arrangements).
+A successful inline can conceal another pending write. Retain
+[the failure notice adopted in PR #297](https://github.com/axross/runners/pull/297)
+under the [current posting rule](../../REVIEW.md#claude-ci-publication-failures)
+so the requester receives the affected finding. The maintainer accepts
+the risk that a silent omission may go undetected.
+
+**Dependencies.** Application Security permits [trusted Action tags](../../.claude/skills/application-security/references/supply-chain.md#ci-action-identity-and-exposure).
+The [interim release-tag exception](../security/dependency-pins.md#claude-ci-dependency-exceptions)
+relaxes the project's SHA rule. The marketplace plugin updates at runtime
+outside [dependency locking](../../.claude/skills/application-security/references/supply-chain.md#build-securely).
+The maintainer accepts those updates to avoid maintaining a vendored
+copy. Revisit each exception when workflow dependency locking changes.

@@ -1,18 +1,20 @@
 ---
 type: Convention
 title: "Pinning tools, actions and app dependencies"
-description: "Select a reproducible input, check its identity and review the exceptions for first-party actions and app dependencies."
+description: "Select a reproducible input, check its identity and review the exceptions for workflows and app dependencies."
 ---
 
 # Pinning tools, actions and app dependencies
 
-Resolve inputs before a workflow executes them. The first-party action and app dependency rules below identify which changes require individual review.
+Resolve inputs before a workflow executes them. Review the exceptions for
+[Claude CI](#claude-ci-dependency-exceptions), [GitHub actions](#actions-stays-on-major-tags)
+and [app dependencies](#the-apps-dependencies).
 
 ## Pinning Convention
 
-A third-party action, anything outside the `actions/` GitHub organization, is
-pinned to the full 40-character commit SHA behind its latest release, with that
-release's tag kept as a trailing comment for a human to read:
+Pin actions outside GitHub's `actions/` organization to the full 40-character
+commit SHA behind the latest release. Only the [Claude CI review job](#claude-ci-dependency-exceptions)
+has an exception for a third-party action. Keep the release tag in a trailing comment.
 
 ```yaml
 uses: owner/action@d34db33fd34db33fd34db33fd34db33fd34db33f # v1.2.3
@@ -27,14 +29,8 @@ The SHA MUST be resolved from a release tag with
 `git ls-remote URL 'refs/tags/vX.Y.Z^{}'`, never guessed or copied from somewhere
 other than that resolution. The `^{}` peel matters because a release tag may be an
 annotated tag, for which `git ls-remote` returns the tag _object's_ SHA unless the
-peel is applied, a value `uses:` will not resolve as a commit. Of the two
-third-party actions pinned today, `anthropics/claude-code-action` uses annotated
-tags (for example, `v1.0.298` names a tag object that peels to a commit) and
-`jdx/mise-action` uses lightweight tags, where the peeled and unpeeled refs give
-the same SHA. That is a fact about those repositories today, not a property to
-rely on, so the peel is always the right thing to write. A SHA that was not
-resolved this way MUST NOT be written: a wrong one fails at the run that first
-uses it, not at review time.
+peel is applied. Use the commit SHA in `uses:`. A SHA that was not
+resolved this way MUST NOT be written.
 
 The same standard applies to anything else a workflow or script fetches and
 executes: a `docker://` reference, a reusable workflow, and a downloaded binary
@@ -176,8 +172,8 @@ text and the pin together, with the maintainer's review. Both are in `sign-macos
 `.github/scripts/tests/test-sign-macos.sh`, refuses a run in which the embedded text
 and the pin differ. The job downloads only the run's own artifacts.
 
-The Rust toolchain is one of three downloads in this repository that are not
-checksum-pinned, and the maintainer accepted that exception when approving the
+Outside [Claude CI](#claude-ci-dependency-exceptions), three downloads lack a
+checksum pin. The maintainer accepted the Rust toolchain exception when approving the
 CLI's plan. `rustup` fetches a channel manifest over HTTPS and checks each
 component's hash against that manifest, but it does not verify the manifest's
 signature, so the trust rests on the HTTPS connection to the Rust project's
@@ -235,7 +231,24 @@ the app that the next jobs attest and publish, so the exception covers the relea
 app's build too. Nothing else installs the tool. To move the pin, see
 [App](../marshal/building.md#the-tauri-cli-pin); the change needs the maintainer's
 review, since it changes the supply-chain surface (see
-[REVIEW.md](../../REVIEW.md)). Any other unpinned download remains a finding.
+[REVIEW.md](../../REVIEW.md)). Flag any unpinned download outside the recorded exceptions.
+
+## Claude CI dependency exceptions
+
+The maintainer accepts two risks for [Claude CI](../../.github/workflows/claude-review.yaml)
+to use Anthropic's official review plugin.
+
+- **Action.** `anthropics/claude-code-action@v1.0.298` uses a
+  [release tag](https://github.com/anthropics/claude-code-action/releases/tag/v1.0.298)
+  that can move without a change here. This exception to inline SHA pinning
+  lasts until a separate change locks the workflow's Action references in
+  [`.github/workflows/actions.lock`](https://docs.github.com/en/actions/concepts/security/workflow-dependency-lockfiles).
+- **Plugin.** The Action installs `code-review@claude-code-plugins` at runtime.
+  Anthropic's [marketplace](https://github.com/anthropics/claude-code/blob/main/.claude-plugin/marketplace.json)
+  points to the [plugin on `main`](https://github.com/anthropics/claude-plugins-official/tree/main/plugins/code-review).
+  Even a locked Action can fetch new instructions or tool approvals.
+  Check the [review tools and token access](./workflow-permissions.md#review-tools-and-token-access)
+  when assessing an update.
 
 ## `actions/*` Stays on Major Tags
 

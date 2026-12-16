@@ -30,9 +30,19 @@ Use the [security boundaries index](../security/index.md) to choose a control by
 
 <a id="the-review-plugin-marketplace-is-not-pinned-accepted-risk"></a>
 
-## The Review Assignment Comes From the Default Branch
+## Claude CI dependency exceptions
 
-[Permissions for workflows and automated review](../security/workflow-permissions.md#the-review-assignment-comes-from-the-default-branch).
+[Action tag and marketplace updates](../security/dependency-pins.md#claude-ci-dependency-exceptions).
+
+<a id="the-review-assignment-comes-from-the-default-branch"></a>
+
+## Trusted review instructions
+
+[Merge target and configuration source](../security/workflow-permissions.md#trusted-review-instructions).
+
+## Review tools and token access
+
+[Shell restrictions and App token permissions](../security/workflow-permissions.md#review-tools-and-token-access).
 
 ## Feed Signing Lifts Ubuntu's User Namespace Restriction
 

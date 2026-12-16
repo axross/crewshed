@@ -59,7 +59,8 @@ impl BannerKind {
     /// whether a message of this kind stands in for a summary that changes in the same
     /// update, so that the summary is not said as well. The three GitHub status notes and the
     /// two update items are about GitHub status and Marshal's own update, not the runners, so
-    /// a summary that changes with one is said after it.
+    /// a summary that changes with one is said after it. A message with no announcement, as a
+    /// listener's item, is never said, so it never reaches this.
     #[must_use]
     pub(crate) const fn stands_for_the_summary(self) -> bool {
         !matches!(

@@ -92,6 +92,17 @@ kind, and that the footer holds no GitHub line in the first two states and the b
 alone in the third, in the view and on the page, and that the page draws no button or link
 for the notes.
 
+The listener items render in the rendering gate on the Windows profile, at 880 and 480 px, in
+the light and dark themes and in forced colours, over `on_demand.json` with the recorded
+`github/running.json`, as the state `listener-items`, which `dump_view` builds with `--github`.
+The region has no state message there: it holds its heading row and three `not_listening`
+items, which the gate asserts in the view and on the page, with the context line of the Windows
+calm state. Only at 880 px in the light theme, without forced colours, does it compare the page's
+item that has a link with the view's heading, lines and Show the token, and press the link from
+the keyboard: it asserts that the Tokens tab is selected, that only the Tokens panel shows, that
+focus is on `row:owner/app:primary`, and that the action has a 3 px solid focus ring with an
+offset of 2 px, inside the list's view, then measures the state after the jump.
+
 ## On-Demand Pools in the Window
 
 A pool with `scale_set` adds a text line to its existing card:

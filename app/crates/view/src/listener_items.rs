@@ -46,6 +46,11 @@ impl Cause {
             _ => None,
         }
     }
+
+    /// whether the token's action on the Tokens tab is what resolves the cause.
+    fn fixed_by_a_token(&self) -> bool {
+        matches!(self, Self::TokenRefused | Self::TokenStore)
+    }
 }
 
 /// the line of a listener whose token could not be read, by the agent's reason: the Tokens
@@ -78,9 +83,9 @@ fn store_line(info: &OnDemandInfo) -> String {
     format!("{failed} Replace its token on Tokens.")
 }
 
-/// the lines of the item for `cause`.
-fn lines(cause: &Cause, info: &OnDemandInfo) -> Vec<String> {
-    let line = match cause {
+/// the one line of the item for `cause`.
+fn line(cause: &Cause, info: &OnDemandInfo) -> String {
+    match cause {
         Cause::TokenRefused => "GitHub refused its token. Replace it on Tokens.".to_string(),
         Cause::TokenStore => store_line(info),
         Cause::AnotherListener => {
@@ -91,12 +96,10 @@ fn lines(cause: &Cause, info: &OnDemandInfo) -> Vec<String> {
             Some(detail) => with_full_stop(format!("GitHub rejected its scale set: {detail}")),
             None => "GitHub rejected its scale set.".to_string(),
         },
-    };
-    vec![line]
+    }
 }
 
-/// the item of `pool`, when its listener is not listening for a cause. The two causes that a
-/// token fixes link to the token's action on the Tokens tab.
+/// the item of `pool`, when its listener is not listening for a cause.
 fn item(pool: &PoolInfo) -> Option<Banner> {
     let info = pool.on_demand.as_ref()?;
     let cause = Cause::of(info)?;
@@ -104,10 +107,10 @@ fn item(pool: &PoolInfo) -> Option<Banner> {
         BannerKind::NotListening,
         Tone::Warning,
         &format!("{} is not listening", plain(&pool.name)),
-        lines(&cause, info),
+        vec![line(&cause, info)],
         String::new(),
     );
-    if matches!(cause, Cause::TokenRefused | Cause::TokenStore) {
+    if cause.fixed_by_a_token() {
         item.link = Some(MessageLink::jump(
             SHOW_THE_TOKEN,
             Tab::Tokens,

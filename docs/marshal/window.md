@@ -130,7 +130,7 @@ key of an element on it, and the page only follows it, so a later part adds a ju
 view's link and a keyed element, not page code. Show Updates selects the Settings tab and moves
 focus to the Updates row of the "Marshal" group, which has the key the view's row gives it and
 `tabindex="-1"`. Show the token selects the Tokens tab and moves focus to the action of the pool's
-token row, `row:<owner>:primary`, the button that sets or replaces the token. Neither calls a
+token row, `row:<repository or organisation>:primary`, the button that sets or replaces the token. Neither calls a
 command. Focus is then on a keyed element, so a redraw keeps it there; a target the view does
 not draw leaves focus where it was. A jump's link takes its item's heading in its key, since
 several items of a kind, such as two pools that share a token, name one target.

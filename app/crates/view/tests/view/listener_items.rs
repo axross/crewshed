@@ -5,14 +5,13 @@
 //! in the live region, so the item says nothing.
 
 use marshal_cli::agent::snapshot::Snapshot;
-use marshal_cli::github_status::GithubStatus;
 use marshal_view::{
-    Announcer, Banner, BannerKind, Connection, Destination, GithubFeed, HostWords, Input, MACOS,
-    Tab, Tone, View, WINDOWS, build,
+    Announcer, Banner, BannerKind, Cause, Connection, Destination, HostWords, Input, MACOS, Tab,
+    Tone, View, WINDOWS, build,
 };
 use serde_json::{Value, json};
 
-use crate::support::{at, list, load_json, now, patched};
+use crate::support::{at, list, now, patched};
 
 /// the fixture of three always-on pools, with `listener` as the first pool's on-demand block.
 fn with_listener(listener: Value) -> Snapshot {
@@ -276,6 +275,35 @@ fn the_item_of_an_organisation_pool_links_to_its_organisations_token() {
         "GitHub refused its token. Replace it on Tokens.",
         Some("row:owner:primary"),
     );
+    // the jump names a row the Tokens tab lists
+    let view = view_of(&snapshot, WINDOWS);
+    let owners: Vec<_> = list(&view)
+        .tokens
+        .organizations
+        .iter()
+        .map(|row| row.organization.as_deref())
+        .collect();
+    assert_eq!(owners, [Some("owner")]);
+}
+
+#[test]
+fn a_stale_window_keeps_the_item_as_it_keeps_the_card() {
+    let snapshot = with_listener(json!({ "name": "app-set", "state": "rejected", "status": 403 }));
+    let lost = Connection::LostContact {
+        last_heard_ms: at(3, 50, 0),
+        cause: Cause::Dropped,
+    };
+    let view = build(&Input::new(lost, Some(&snapshot), now()));
+    let items = items_of(&view);
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].announcement, "");
+    assert_eq!(
+        list(&view).pools[0]
+            .on_demand
+            .as_ref()
+            .map(|card| card.line.as_str()),
+        Some("On demand · app-set · Rejected")
+    );
 }
 
 #[test]
@@ -294,7 +322,7 @@ fn the_jump_reaches_the_page_as_a_tab_and_a_target_the_tokens_row_carries() {
 }
 
 #[test]
-fn an_item_beside_another_item_keeps_its_place_between_paused_checks_and_configuration() {
+fn an_item_comes_after_a_list_cut_short_and_before_the_configuration() {
     let snapshot = patched("running", |value| {
         value["pools"][0]["on_demand"] = json!({ "name": "app-set", "state": "another_listener" });
         value["omitted"] = json!({ "runners": 2 });
@@ -340,28 +368,4 @@ fn the_item_says_nothing_and_the_card_says_it_once() {
     assert_eq!(heard(&mut announcer, &view, 1), [card]);
     assert!(heard(&mut announcer, &view, 2).is_empty());
     assert!(heard(&mut announcer, &view_of(&refused, WINDOWS), 60).is_empty());
-}
-
-#[test]
-fn an_item_that_shows_does_not_hold_back_a_summary_that_changes_later() {
-    // GitHub's first value adds the running jobs to the summary while the item shows
-    let refused = with_listener(json!({ "name": "app-set", "state": "rejected", "status": 403 }));
-    let status: GithubStatus =
-        serde_json::from_value(load_json("github/running")).expect("a value");
-    let feed = |status| GithubFeed::Live {
-        opened_ms: at(3, 50, 0),
-        status,
-    };
-    let build_with = |status| {
-        build(
-            &Input::new(Connection::Connected, Some(&refused), now())
-                .words(WINDOWS)
-                .github(feed(status)),
-        )
-    };
-    let (before, after) = (build_with(None), build_with(Some(&status)));
-    assert_ne!(before.summary.spoken, after.summary.spoken);
-    let mut announcer = Announcer::new();
-    heard(&mut announcer, &before, 0);
-    assert_eq!(heard(&mut announcer, &after, 10), [after.summary.spoken]);
 }

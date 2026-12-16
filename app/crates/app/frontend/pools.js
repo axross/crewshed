@@ -62,7 +62,8 @@ function bannerMark(banner) {
 /**
  * what tells a banner's link from every other link in a key. A jump's target can be one that
  * several items of a kind name, as two pools' items name the token they share, so a jump
- * takes its item's heading too.
+ * takes its item's heading too. A key held across a redraw therefore holds only while the
+ * item's heading stays the same.
  */
 function bannerLinkKey(banner, link) {
   const destination = destinationKey(link.opens);

@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { Element, installDocument } from "./document.mjs";
+import { focusedKey, loadPage, text } from "./page.mjs";
 import { banner, listView, regionOf } from "./view.mjs";
 
 const JUMP = { jump: { tab: "settings", target: "marshal:updates" } };
@@ -55,97 +55,12 @@ function viewOf({ lines, updates = "Not checked yet." }) {
   });
 }
 
-let revision = 0;
-
-function shown(view) {
-  revision += 1;
-  return { revision, announce: [], view };
-}
-
-const { app } = Object.fromEntries(
-  [...installDocument(["app", "live", "layer"])].map(([id, element]) => [
-    id,
-    element,
-  ]),
+const { settle, show, elements, withKey, selectedTab, calls } = await loadPage(
+  viewOf({ lines: ["Its installer did not start."] }),
 );
-
-const calls = [];
-const handlers = new Map();
-
-globalThis.window = {
-  __TAURI__: {
-    core: {
-      invoke: (command, args) => {
-        calls.push({ command, args });
-        return Promise.resolve(
-          command === "read_view"
-            ? shown(viewOf({ lines: ["Its installer did not start."] }))
-            : null,
-        );
-      },
-    },
-    event: {
-      listen: (name, handler) => {
-        handlers.set(name, handler);
-        return Promise.resolve(() => {});
-      },
-    },
-  },
-};
-
-await import("../../frontend/main.js");
-
-async function settle() {
-  for (let turn = 0; turn < 4; turn += 1) {
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  }
-}
-
-/** the stand-in does not reflect an `id` attribute as the property the page reads. */
-function reflectIds() {
-  for (const element of elements()) {
-    if (element.getAttribute("role") === "tabpanel") {
-      element.id = element.getAttribute("id");
-    }
-  }
-}
-
-async function show(view) {
-  handlers.get("marshal:view")({ payload: shown(view) });
-  await settle();
-  reflectIds();
-}
-
-function elements() {
-  return [...app.descendants()];
-}
-
-function withKey(key) {
-  return elements().find((element) => element.getAttribute("data-key") === key);
-}
 
 function link() {
   return elements().find((element) => element.getAttribute("role") === "link");
-}
-
-/** the text an element shows, its children's included. */
-function text(element) {
-  return [element.textContent]
-    .concat(
-      element.children.map((child) =>
-        child instanceof Element ? text(child) : child.text,
-      ),
-    )
-    .join("");
-}
-
-function selectedTab() {
-  const tab = elements().find(
-    (element) =>
-      element.getAttribute("role") === "tab" &&
-      element.getAttribute("aria-selected") === "true",
-  );
-  return tab.getAttribute("data-tab");
 }
 
 function visiblePanel() {
@@ -154,13 +69,6 @@ function visiblePanel() {
     .filter((panel) => !panel.hidden)
     .map((panel) => panel.getAttribute("id"));
 }
-
-function focusedKey() {
-  return document.activeElement?.getAttribute("data-key") ?? null;
-}
-
-await settle();
-reflectIds();
 
 test("the item's link is drawn as the view gives it, with a key of its own", () => {
   assert.equal(link().textContent, "Show Updates");

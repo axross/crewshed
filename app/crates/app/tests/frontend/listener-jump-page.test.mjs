@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { Element, installDocument } from "./document.mjs";
+import { focusedKey, loadPage, text } from "./page.mjs";
 import { banner, listView, regionOf } from "./view.mjs";
 
 const OWNER = "owner/app";
@@ -63,72 +63,8 @@ function viewOf({ pools = ["ci-large"], row = true, target } = {}) {
   });
 }
 
-let revision = 0;
-
-function shown(view) {
-  revision += 1;
-  return { revision, announce: [], view };
-}
-
-const { app } = Object.fromEntries(
-  [...installDocument(["app", "live", "layer"])].map(([id, element]) => [
-    id,
-    element,
-  ]),
-);
-
-const calls = [];
-const handlers = new Map();
-
-globalThis.window = {
-  __TAURI__: {
-    core: {
-      invoke: (command, args) => {
-        calls.push({ command, args });
-        return Promise.resolve(
-          command === "read_view" ? shown(viewOf()) : null,
-        );
-      },
-    },
-    event: {
-      listen: (name, handler) => {
-        handlers.set(name, handler);
-        return Promise.resolve(() => {});
-      },
-    },
-  },
-};
-
-await import("../../frontend/main.js");
-
-async function settle() {
-  for (let turn = 0; turn < 4; turn += 1) {
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  }
-}
-
-/** the stand-in does not reflect an `id` attribute as the property the page reads. */
-function reflectIds() {
-  for (const element of elements()) {
-    if (element.getAttribute("role") === "tabpanel") {
-      element.id = element.getAttribute("id");
-    }
-  }
-}
-
-async function show(view) {
-  handlers.get("marshal:view")({ payload: shown(view) });
-  await settle();
-  reflectIds();
-}
-
-function elements() {
-  return [...app.descendants()];
-}
-
-function withKey(key) {
-  return elements().find((element) => element.getAttribute("data-key") === key);
-}
+const { settle, show, elements, withKey, selectedTab, calls } =
+  await loadPage(viewOf());
 
 function links() {
   return elements().filter(
@@ -136,34 +72,7 @@ function links() {
   );
 }
 
-/** the text an element shows, its children's included. */
-function text(element) {
-  return [element.textContent]
-    .concat(
-      element.children.map((child) =>
-        child instanceof Element ? text(child) : child.text,
-      ),
-    )
-    .join("");
-}
-
-function selectedTab() {
-  const tab = elements().find(
-    (element) =>
-      element.getAttribute("role") === "tab" &&
-      element.getAttribute("aria-selected") === "true",
-  );
-  return tab.getAttribute("data-tab");
-}
-
-function focusedKey() {
-  return document.activeElement?.getAttribute("data-key") ?? null;
-}
-
 const ACTION = `row:${OWNER}:primary`;
-
-await settle();
-reflectIds();
 
 test("a click selects Tokens, moves focus to the token's action and asks the app for nothing", async () => {
   assert.equal(selectedTab(), "pools");

@@ -197,20 +197,19 @@ the maintainer triages it. Codex review may:
 
 A [Claude CI review](./claude-ci-review.md#claude-ci-review-from-claude-code) request, which is a Claude Code run's mapped provider, can:
 
-- start the GitHub-hosted `claude-review.yaml` job, which runs a third-party
-  artificial intelligence action with repository-reading and shell tools
-- let the Anthropic action review pull request content under the
-  [default-branch assignment](../security/workflow-permissions.md#the-review-assignment-comes-from-the-default-branch)
-- pass the repository secret `CLAUDE_CODE_OAUTH_TOKEN` to the Anthropic action
-- let the action request a GitHub OpenID Connect identity token through the
-  job's `id-token: write` permission
-- give the job's token only `contents: read` and `id-token: write`; the action
-  publishes findings with a Claude GitHub App token it obtains by exchanging the
-  OpenID Connect token, so the job holds no pull request, issue, or check write
-  scope
-- incur charges through the Anthropic action
-- publish findings to the pull request through the Anthropic action, with the
-  permissions of the installed Claude GitHub App
+- start the GitHub-hosted [Claude review workflow](../../.github/workflows/claude-review.yaml)
+  with `contents: read` and `id-token: write`
+- run the [release-tagged Claude Code Action and install Anthropic's official code-review plugin](../security/dependency-pins.md#claude-ci-dependency-exceptions)
+  from the marketplace, including updates that arrive at runtime
+- let the plugin inspect pull request content under the
+  [trusted merge target's rules](../security/workflow-permissions.md#trusted-review-instructions)
+  with restricted shell and repository read tools
+- pass the repository secret `CLAUDE_CODE_OAUTH_TOKEN` to the Action and
+  incur Anthropic usage charges
+- exchange the job's OpenID Connect token for a Claude GitHub App token
+- use the App token to publish review output and inline comments only on
+  the requested pull request, despite the token's
+  [potentially broader write access](../security/workflow-permissions.md#review-tools-and-token-access)
 
 An Amp review child thread can:
 

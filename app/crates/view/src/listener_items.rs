@@ -114,6 +114,7 @@ fn item(pool: &PoolInfo) -> Option<Banner> {
         vec![line(&cause, info)],
         String::new(),
     );
+    item.key = Some(plain(&pool.name));
     if cause.fixed_by_a_token() {
         item.link = Some(MessageLink::jump(
             SHOW_THE_TOKEN,

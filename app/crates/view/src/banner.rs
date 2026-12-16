@@ -114,6 +114,10 @@ pub struct Banner {
     /// kind, the heading and the announcement tell it apart. The page does not read it.
     #[serde(skip)]
     pub announce_key: Option<String>,
+    /// what tells this message from another of its kind, when a kind has several, as a
+    /// listener's item has one for each pool; the page puts it in the key of the message's link.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
 }
 
 /// how long before the stop a build may have ended for the stop to be that build's.
@@ -136,6 +140,7 @@ pub(crate) fn banner(
         link: None,
         announcement,
         announce_key: None,
+        key: None,
     }
 }
 

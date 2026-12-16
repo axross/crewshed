@@ -23,7 +23,7 @@ function message(
   tone,
   heading,
   lines = [],
-  { action, link, announcement = heading } = {},
+  { action, link, announcement = heading, key } = {},
 ) {
   return {
     kind,
@@ -48,6 +48,7 @@ function message(
         }
       : null,
     announcement,
+    ...(key ? { key } : {}),
   };
 }
 
@@ -97,6 +98,7 @@ const listener = (name, line, link) =>
   message("not_listening", "warning", `${name} is not listening`, [line], {
     link: link ? "Show the token" : undefined,
     announcement: "",
+    key: name,
   });
 
 /**

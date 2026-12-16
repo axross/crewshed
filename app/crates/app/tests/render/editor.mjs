@@ -224,7 +224,8 @@ async function itemAndJump(page, failures, item, label) {
   );
   assert.equal(await active(page), target, `${label}: focus after the jump`);
   // the target is drawn with the ring a keyboard-focused element has, and the jump brought the
-  // whole of it into the list's view, so that no edge cuts it
+  // whole of the element into the list's view; a pill's ring sits 2 px outside it, which this
+  // check does not measure
   const row = key(page, target);
   assert.deepEqual(
     await row.evaluate((element) => {

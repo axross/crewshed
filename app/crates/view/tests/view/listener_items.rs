@@ -251,6 +251,18 @@ fn each_pool_has_at_most_one_item_in_the_pools_order() {
         card.detail.as_deref(),
         Some("Token store: needs_user · code 1312")
     );
+    // the page tells the pools' links apart by the pool's name
+    let keys: Vec<_> = items.iter().map(|item| item.key.as_deref()).collect();
+    assert_eq!(
+        keys,
+        [
+            Some("app"),
+            Some("shared"),
+            Some("labels"),
+            Some("store"),
+            Some("retry")
+        ]
+    );
     let headings: Vec<_> = items.iter().map(|item| item.heading.as_str()).collect();
     assert_eq!(
         headings,

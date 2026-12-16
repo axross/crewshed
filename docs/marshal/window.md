@@ -132,9 +132,10 @@ focus to the Updates row of the "Marshal" group, which has the key the view's ro
 `tabindex="-1"`. Show the token selects the Tokens tab and moves focus to the action of the pool's
 token row, `row:<repository or organisation>:primary`, the button that sets or replaces the token. Neither calls a
 command. Focus is then on a keyed element, so a redraw keeps it there; a target the view does
-not draw leaves focus where it was. A link's key is its kind and its destination; where several items of a kind name one
-destination, as two pools that share a token do, each key takes its item's heading too, and
-holds across a redraw only while that heading stays the same.
+not draw leaves focus where it was. A link's key is its kind and its destination, and the message's own `key` where the view gives
+one: a listener's item gives its pool's name, since two pools that share a token name one
+destination. The key does not depend on the other messages, so focus on a link holds across a
+redraw while other items appear or go.
 `tests/frontend/update-jump-page.test.mjs` and `tests/frontend/listener-jump-page.test.mjs` pin the
 tab, the focus, the redraw and the missing target.
 

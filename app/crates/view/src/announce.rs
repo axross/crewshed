@@ -66,6 +66,7 @@ struct Spoken {
 /// region says of them, so a message whose lines change with time, like a build's elapsed
 /// time, is still one message, and one whose cause changes under the same heading is a new
 /// one. A message that gives an `announce_key` is told apart by its kind and that key alone.
+/// A message with no announcement is left out: something else says it.
 fn spoken(view: &View) -> Vec<Spoken> {
     match &view.window.body {
         Body::Full(full) => vec![Spoken {
@@ -76,6 +77,7 @@ fn spoken(view: &View) -> Vec<Spoken> {
         Body::List(list) => list
             .region
             .messages()
+            .filter(|banner| !banner.announcement.is_empty())
             .map(|banner| Spoken {
                 key: match &banner.announce_key {
                     Some(announce_key) => format!("{:?}:{announce_key}", banner.kind),

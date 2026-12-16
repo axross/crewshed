@@ -2,8 +2,8 @@
 //! drawn and not drawn.
 
 use marshal_view::{
-    Action, BannerKind, Body, Cause, Connection, HostWords, IconState, Input, Look, MACOS, Mark,
-    Pending, PendingKind, Tone, View, WINDOWS, build,
+    Action, BannerKind, Body, Cause, Connection, Destination, HostWords, IconState, Input, Look,
+    MACOS, Mark, Pending, PendingKind, Tone, View, WINDOWS, build,
 };
 
 use crate::support::*;
@@ -1867,7 +1867,12 @@ fn every_recorded_banner_that_names_the_log_folder_has_the_link_and_no_other_has
                 build(&Input::new(Connection::Connected, Some(&snapshot), now()).words(words));
             for banner in view.banners() {
                 let names_folder = names_the_log_folder(&banner.lines, &words);
-                assert_eq!(banner.link.is_some(), names_folder, "{name}: {banner:?}");
+                // an item that sends the reader to a tab has a link of its own
+                let opens_folder = banner
+                    .link
+                    .as_ref()
+                    .is_some_and(|link| link.opens == Destination::LogFolder);
+                assert_eq!(opens_folder, names_folder, "{name}: {banner:?}");
                 with_link += usize::from(names_folder);
             }
         }

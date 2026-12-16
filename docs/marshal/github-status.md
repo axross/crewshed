@@ -106,8 +106,32 @@ out, and the summary line says how many of them run: see
 [the count rule](./window.md#the-icons-click-menu-and-tooltip). A listener that is not
 listening also shows in the phrase, the summary line and the icon's glyph, by the pool's
 name or in a count; on a host with only on-demand pools the listeners are what the
-heading and the phrase count, as `1 of 2 on-demand pools listening`. A listener has no
-item of its own until a later part of [#239](https://github.com/axross/runners/issues/239).
+heading and the phrase count, as `1 of 2 on-demand pools listening`.
+
+A listener that is not listening for a stated cause also has one warning item in the Messages
+region, headed "`<pool>` is not listening", and a pool has at most one. The causes are the
+listener's states `rejected`, `store_error` and `another_listener`; a listener that is listening,
+backing off or stopped, or in a state this reader does not know, has none:
+
+| Cause                                                                 | Line                                                                             | Link           |
+| --------------------------------------------------------------------- | -------------------------------------------------------------------------------- | -------------- |
+| Rejected, with HTTP status 401 or 403: GitHub refused the token       | "GitHub refused its token. Replace it on Tokens."                                | Show the token |
+| Store error: the token store failed                                   | "The token store failed: `<kind>` · code `<code>`. Replace its token on Tokens." | Show the token |
+| Another listener holds the scale set                                  | "Another listener holds its scale set, for example Marshal on another computer." | none           |
+| Rejected with any other status or none: GitHub rejected the scale set | "GitHub rejected its scale set: `<detail>`."                                     | none           |
+
+The two statuses are the only ones `scaleset/transport.rs` maps to a refusal of the token. The
+detail of a rejected scale set is the one the card shows beside its state, as the agent words it,
+with a full stop added where it has none. The store's line is the Tokens row's words for the
+store's failure when the agent's reason is the store's, such as "The token store failed: access
+was refused (kind access_refused, code 5).", and the store's kind and code otherwise. Show the token
+selects the Tokens tab and moves focus to the action of the row of the pool's token, the
+repository's or, for an organisation pool, the organisation's. The card keeps its state word and
+detail beside the item, and the card's announcement is what says the change in the live region, so
+the item has none: it does not stand for the summary that changes with it. A stale window keeps
+the item, as it keeps the card's state. `tests/view/listener_items.rs` pins the causes, the
+words on both hosts, the links and the announcements, and
+`tests/frontend/listener-jump-page.test.mjs` the jump.
 
 The listener states are listening, another listener, rejected, store error,
 backing off and stopped. The card shows the applicable non-secret reason, HTTP
@@ -122,8 +146,8 @@ A label mismatch says
 "scale-set label mismatch", without inventing an HTTP status. Incomplete cleanup
 keeps the exact pending non-secret runner identities visible; a stopped container
 is not evidence that GitHub has removed the registration. Listener-state changes
-use the existing status announcements without moving focus. There is no new
-layout, control or view.
+use the existing status announcements without moving focus. The item adds no layout
+or control beyond the Messages region's.
 
 The listener belongs to the resident agent, not the window's display connection.
 Hiding or minimizing the window ends display collection but jobs still start.

@@ -49,6 +49,7 @@ pub enum BannerKind {
     GithubUnavailable,
     GithubUnavailableForNow,
     GithubOversize,
+    NotListening,
     UpdateFailed,
     FeedMissing,
     AfterMoved,
@@ -104,7 +105,8 @@ pub struct Banner {
     /// the one action that resolves it: solid on the state message, never on an item.
     pub action: Option<Control>,
     pub link: Option<MessageLink>,
-    /// what the window's live region says when the banner appears.
+    /// what the window's live region says when the banner appears; empty when something else
+    /// says it, as a listener's card does for its item.
     pub announcement: String,
     /// what makes it the same message for the live region while its heading changes with the
     /// time or a count, as a time that moves from "today" to "yesterday" does; none when the
@@ -921,6 +923,7 @@ pub(crate) fn host_problems(context: &Context<'_>) -> Vec<Banner> {
         .chain(no_tokens(context))
         .chain(truncated(context))
         .chain(crate::github::paused_banner(context))
+        .chain(crate::listener_items::items(context))
         .chain(crate::configuration::items(context))
         .chain(crate::github::status_item(context))
         .chain(crate::update_items::items(context))

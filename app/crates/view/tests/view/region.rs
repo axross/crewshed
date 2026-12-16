@@ -15,8 +15,9 @@ use crate::support::{at, list, load, load_json, now, patched};
 const LOG: &str = r"%LOCALAPPDATA%\marshal\logs\";
 
 /// the fixture of a running window whose every runner backs off, with the problems of the
-/// host as a whole in it: a container left, no token, a list cut short, and the last valid
-/// configuration kept while a migration of `config.json` waits.
+/// host as a whole in it: a container left, no token, a list cut short, a listener whose token
+/// store failed, and the last valid configuration kept while a migration of `config.json`
+/// waits.
 fn with_host_problems(change: impl FnOnce(&mut Value)) -> Snapshot {
     patched("every_runner_backing_off", |value| {
         value["leftovers"] = json!([
@@ -28,6 +29,10 @@ fn with_host_problems(change: impl FnOnce(&mut Value)) -> Snapshot {
         value["configuration"]["in_use"] =
             json!({ "source": "last_valid", "read_at": at(1, 5, 0) });
         value["configuration"]["migration"] = json!({ "state": "pending" });
+        value["pools"][0]["on_demand"] = json!({
+            "name": "app-set", "state": "store_error",
+            "store_error_kind": "needs_user", "store_error_code": 1312
+        });
         set_no_token(value);
         change(value);
     })
@@ -122,6 +127,7 @@ fn the_region_holds_the_state_message_then_every_item_in_tone_and_kind_order() {
             (BannerKind::NoTokens, Tone::Warning),
             (BannerKind::Truncated, Tone::Warning),
             (BannerKind::GithubPaused, Tone::Warning),
+            (BannerKind::NotListening, Tone::Warning),
             (BannerKind::ConfigurationLastValid, Tone::Warning),
             (BannerKind::ConfigurationPending, Tone::Warning),
             (BannerKind::UpdateFailed, Tone::Warning),
@@ -132,7 +138,7 @@ fn the_region_holds_the_state_message_then_every_item_in_tone_and_kind_order() {
     );
     let kinds: Vec<_> = view.banners().iter().map(|banner| banner.kind).collect();
     assert_eq!(kinds[0], BannerKind::EveryRunnerBacksOff);
-    assert_eq!(kinds.len(), 11);
+    assert_eq!(kinds.len(), 12);
 }
 
 #[test]
@@ -147,12 +153,12 @@ fn the_count_follows_the_state_message_and_every_item_by_tone() {
     );
     assert_eq!(
         list(&view).region.count.as_deref(),
-        Some("1 error · 8 warnings · 2 notes")
+        Some("1 error · 9 warnings · 2 notes")
     );
     let two_tones = build(&input(&snapshot, None));
     let region = &list(&two_tones).region;
-    assert_eq!(region.items.len(), 5);
-    assert_eq!(region.count.as_deref(), Some("1 error · 5 warnings"));
+    assert_eq!(region.items.len(), 6);
+    assert_eq!(region.count.as_deref(), Some("1 error · 6 warnings"));
 }
 
 #[test]
@@ -170,7 +176,7 @@ fn every_message_carries_the_word_of_its_tone_that_starts_its_heading() {
         .iter()
         .map(|banner| (banner.tone, banner.tone_word))
         .collect();
-    assert_eq!(words.len(), 11);
+    assert_eq!(words.len(), 12);
     for (tone, word) in words {
         assert_eq!(
             word,
@@ -217,6 +223,8 @@ fn each_item_keeps_its_heading_lines_link_and_announcement() {
                 "GitHub checks paused until 04:05",
                 "GitHub checks paused until 04:05: 410 of 5,000 requests left this hour. Runner states on this computer still update."
             ),
+            // a listener's card says its item, so the item says nothing
+            ("app is not listening", ""),
             (
                 "Marshal runs the configuration it read today 01:05",
                 "Marshal runs the configuration it read today 01:05. config.toml is not valid (line 9: pool[0].runners: must be an integer). Fix the file, then quit Marshal and launch it again."
@@ -253,46 +261,58 @@ fn each_item_keeps_its_heading_lines_link_and_announcement() {
         items[0].link.as_ref().map(|link| link.label.as_str()),
         Some("Open Log Folder")
     );
-    // the two update items link to the Updates row, and no other item has a link
-    let jump = Destination::Jump {
-        tab: Tab::Settings,
-        target: "marshal:updates".to_string(),
+    // the update items link to the Updates row, the listener's to its token on Tokens, and no
+    // other item has a link
+    let jumps = |tab, target: &str| Destination::Jump {
+        tab,
+        target: target.to_string(),
     };
     for banner in items.iter().skip(1) {
         let link = banner.link.as_ref();
-        if matches!(
-            banner.kind,
-            BannerKind::UpdateFailed | BannerKind::FeedMissing
-        ) {
-            assert_eq!(link.map(|link| link.label.as_str()), Some("Show Updates"));
-            assert_eq!(link.map(|link| &link.opens), Some(&jump));
-        } else {
-            assert!(link.is_none(), "{:?}", banner.kind);
-        }
+        let expected = match banner.kind {
+            BannerKind::UpdateFailed | BannerKind::FeedMissing => {
+                Some(("Show Updates", jumps(Tab::Settings, "marshal:updates")))
+            }
+            BannerKind::NotListening => Some((
+                "Show the token",
+                jumps(Tab::Tokens, "row:owner/app:primary"),
+            )),
+            _ => None,
+        };
+        assert_eq!(
+            link.map(|link| (link.label.as_str(), link.opens.clone())),
+            expected,
+            "{:?}",
+            banner.kind
+        );
     }
     assert!(items.iter().all(|banner| banner.action.is_none()));
     assert_eq!(
         items[4].lines,
+        ["The token store failed: needs_user · code 1312. Replace its token on Tokens."]
+    );
+    assert_eq!(
+        items[5].lines,
         [
             "config.toml is not valid (line 9: pool[0].runners: must be an integer). Fix the file, then quit Marshal and launch it again."
         ]
     );
-    assert_eq!(items[5].lines, ["Quit Marshal and launch it again."]);
-    assert_eq!(items[6].lines, ["Its download's signature did not verify."]);
+    assert_eq!(items[6].lines, ["Quit Marshal and launch it again."]);
+    assert_eq!(items[7].lines, ["Its download's signature did not verify."]);
     assert_eq!(
-        items[7].lines,
+        items[8].lines,
         [
             "Marshal cannot update itself.",
             "This is a publishing error: report it at github.com/axross/runners/issues."
         ]
     );
     assert_eq!(
-        items[8].lines,
+        items[9].lines,
         [
             "Marshal was moved, renamed or replaced while it ran, so its agent stopped every runner and ended. This copy started a new agent."
         ]
     );
-    assert!(items[9].lines.is_empty());
+    assert!(items[10].lines.is_empty());
 }
 
 #[test]
@@ -536,6 +556,7 @@ fn the_region_holds_the_item_for_config_json_run_in_the_same_order() {
             (BannerKind::NoTokens, Tone::Warning),
             (BannerKind::Truncated, Tone::Warning),
             (BannerKind::GithubPaused, Tone::Warning),
+            (BannerKind::NotListening, Tone::Warning),
             (BannerKind::ConfigurationJson, Tone::Warning),
             (BannerKind::AfterMoved, Tone::Neutral),
             (BannerKind::GithubOversize, Tone::Neutral),
@@ -570,6 +591,7 @@ fn the_unavailable_items_come_after_the_configuration_in_the_neutral_tone() {
                 (BannerKind::ContainerLeft, Tone::Warning),
                 (BannerKind::NoTokens, Tone::Warning),
                 (BannerKind::Truncated, Tone::Warning),
+                (BannerKind::NotListening, Tone::Warning),
                 (BannerKind::ConfigurationLastValid, Tone::Warning),
                 (BannerKind::ConfigurationPending, Tone::Warning),
                 (BannerKind::AfterMoved, Tone::Neutral),

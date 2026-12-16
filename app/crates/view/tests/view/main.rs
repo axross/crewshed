@@ -17,6 +17,7 @@ mod github;
 mod golden_macos_image;
 mod host;
 mod labels;
+mod listener_items;
 mod newer_agent;
 mod next_step;
 mod privacy;

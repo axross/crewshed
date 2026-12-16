@@ -36,6 +36,7 @@ export function bridge({ views, scenario }) {
         "update-failed",
         "update-cannot-replace",
         "update-not-opened",
+        "listener-items",
         "restarting",
         "listener-not-listening",
         "on-demand-only",

@@ -59,6 +59,18 @@ function bannerMark(banner) {
   }
 }
 
+/**
+ * what tells a banner's link from every other link in a key. A jump's target can be one that
+ * several items of a kind name, as two pools' items name the token they share, so a jump
+ * takes its item's heading too.
+ */
+function bannerLinkKey(banner, link) {
+  const destination = destinationKey(link.opens);
+  return typeof link.opens === "string"
+    ? `banner-link:${banner.kind}:${destination}`
+    : `banner-link:${banner.kind}:${banner.heading}:${destination}`;
+}
+
 function bannerBody(banner, ctx, { state }) {
   const lines = banner.lines;
   const boxed = state && banner.tone === "error" && lines.length > 1;
@@ -90,8 +102,7 @@ function bannerBody(banner, ctx, { state }) {
     messageActions(banner, ctx, {
       className: "banner-actions",
       actionKey: (action) => `banner:${keyOf(action)}`,
-      linkKey: (link) =>
-        `banner-link:${banner.kind}:${destinationKey(link.opens)}`,
+      linkKey: (link) => bannerLinkKey(banner, link),
     }),
   );
 }

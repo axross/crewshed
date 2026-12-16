@@ -165,7 +165,7 @@ pub struct PoolCard {
 /// refusal and cleanup details are plain text, never a service response or credential.
 /// the agent words its reason with the status or host it found, as in "rejected by GitHub
 /// (403)", so the status or host is added only when the reason does not already say it.
-fn listener_detail(info: &OnDemandInfo) -> Option<String> {
+pub(crate) fn listener_detail(info: &OnDemandInfo) -> Option<String> {
     let mut parts = Vec::new();
     let reason = info.reason.as_deref().map(plain);
     if let Some(reason) = &reason {

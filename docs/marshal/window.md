@@ -83,7 +83,10 @@ holds no message. It holds at most one state message, which says what the agent 
 is stopped, then one item for each problem of the host as a whole. The items go error, then
 warning, then neutral, and within a tone in the order of their kinds: Marshal moved (the last
 agent ended because Marshal was moved), workloads left behind (containers or VMs), no tokens,
-a list cut short, GitHub checks paused, the configuration (the last valid configuration or
+a list cut short, GitHub checks paused, a listener that is not listening for a stated cause
+(one item for each pool, in the pools' order, with the link Show the token when a token is
+the fix, see [On-Demand Pools in the Window](./github-status.md#on-demand-pools-in-the-window)),
+the configuration (the last valid configuration or
 `config.json` run, then a migration that waits), GitHub status (the running agent does not report
 it, the agent has no room for another subscription and asks again every 60 s, or an oversize
 report left runners out), a failed update, a missing update feed entry (both with the link Show
@@ -101,7 +104,8 @@ an empty region takes no height; the full window has none. The live region says 
 when it appears and not again while it shows, unless its announcement changes (a time in a heading that moves
 from "today" to "yesterday" does not count, for the configuration's items, and neither does the
 count of runners an oversize report left out), whether it is the
-state message or an item and wherever it stands in the order; the first view is read with the page
+state message or an item and wherever it stands in the order, except a listener's item, which has
+no announcement of its own because its pool's card says it; the first view is read with the page
 and is not announced, and the tone word is not part of the announcement. `tests/view/region.rs`
 pins the order, the words, the count, the tone words, the empty region and the announcements, and
 `tests/frontend/region-page.test.mjs` pins how the page draws the region.
@@ -123,12 +127,15 @@ configured names the host's document and not the log folder, so it has no link.
 
 A link can also be a jump: the view gives its label and a destination that names a tab and the
 key of an element on it, and the page only follows it, so a later part adds a jump by adding the
-view's link and a keyed element, not page code. Show Updates is the one jump so far: it selects
-the Settings tab and moves focus to the Updates row of the "Marshal" group, which has the key
-the view's row gives it and `tabindex="-1"`. It calls no command. Focus is then on a keyed
-element, so a redraw keeps it there; a target the view does not draw leaves focus where it was.
-`tests/frontend/update-jump-page.test.mjs` pins the tab, the focus, the redraw and the missing
-target.
+view's link and a keyed element, not page code. Show Updates selects the Settings tab and moves
+focus to the Updates row of the "Marshal" group, which has the key the view's row gives it and
+`tabindex="-1"`. Show the token selects the Tokens tab and moves focus to the action of the pool's
+token row, `row:<owner>:primary`, the button that sets or replaces the token. Neither calls a
+command. Focus is then on a keyed element, so a redraw keeps it there; a target the view does
+not draw leaves focus where it was. A jump's link takes its item's heading in its key, since
+several items of a kind, such as two pools that share a token, name one target.
+`tests/frontend/update-jump-page.test.mjs` and `tests/frontend/listener-jump-page.test.mjs` pin the
+tab, the focus, the redraw and the missing target.
 
 A command that fails in a window with a header is said in the live region and drawn in the
 header's notice line, and focus stays on the link or button that was pressed. The full window has no

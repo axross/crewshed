@@ -858,8 +858,8 @@ function recordedViews(profile) {
             "--github",
             "crates/view/tests/fixtures/github/running.json",
           ],
-          // running with no banner or warning and the budget line; the Mac draws its own words and
-          // its second image line, the golden macOS VM
+          // running with the budget line and no message but the Windows fixture's listener items; the
+          // Mac draws its own words and its second image line, the golden macOS VM
           calm: [
             "--github",
             "crates/view/tests/fixtures/github/running.json",

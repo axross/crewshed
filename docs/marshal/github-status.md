@@ -120,11 +120,16 @@ backing off or stopped, or in a state this reader does not know, has none:
 | Another listener holds the scale set                                  | "Another listener holds its scale set, for example Marshal on another computer." | none           |
 | Rejected with any other status or none: GitHub rejected the scale set | "GitHub rejected its scale set: `<detail>`."                                     | none           |
 
+A store error says what the agent's reason says: the Tokens row's words for "the token store failed"
+or "no token store" and then "Replace its token on Tokens."; "It has no token. Set it on Tokens." for
+"no token"; "Its token is stored but could not be read. Replace it on Tokens." for the token the
+agent knows is stored; and for any other reason the store's kind and code, as the table says, or
+"The token store failed." with neither. Each carries Show the token.
+
 The two statuses are the only ones `scaleset/transport.rs` maps to a refusal of the token. The
 detail of a rejected scale set is the one the card shows beside its state, as the agent words it,
-with a full stop added where it has none. The store's line is the Tokens row's words for the
-store's failure when the agent's reason is the store's, such as "The token store failed: access
-was refused (kind access_refused, code 5).", and the store's kind and code otherwise. Show the token
+with a full stop added where it has none. The Tokens row's words for a failed store are such as
+"The token store failed: access was refused (kind access_refused, code 5).". Show the token
 selects the Tokens tab and moves focus to the action of the row of the pool's token, the
 repository's or, for an organisation pool, the organisation's. The card keeps its state word and
 detail beside the item, and the card's announcement is what says the change in the live region, so

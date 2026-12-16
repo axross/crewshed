@@ -114,6 +114,34 @@ fn a_failed_token_store_says_the_store_failure_and_links_to_the_token() {
 }
 
 #[test]
+fn a_listener_with_no_token_or_an_unreadable_one_says_so_and_links_to_the_token() {
+    let cases = [
+        // the agent says "no token" for a read that found none
+        ("no token", "It has no token. Set it on Tokens."),
+        (
+            "the token is stored but could not be read",
+            "Its token is stored but could not be read. Replace it on Tokens.",
+        ),
+        (
+            "no token store",
+            "No token store. Replace its token on Tokens.",
+        ),
+    ];
+    for (reason, line) in cases {
+        let snapshot = with_listener(json!({
+            "name": "app-set", "state": "store_error", "reason": reason
+        }));
+        for words in [WINDOWS, MACOS] {
+            assert_item(
+                &only_item(&snapshot, words),
+                line,
+                Some("row:owner/app:primary"),
+            );
+        }
+    }
+}
+
+#[test]
 fn another_listener_holding_the_scale_set_has_no_link() {
     let snapshot = with_listener(json!({
         "name": "app-set", "state": "another_listener", "status": 409,

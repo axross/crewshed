@@ -8,13 +8,14 @@
 //! says it, so an item has no announcement of its own.
 
 use marshal_cli::agent::snapshot::{OnDemandInfo, PoolInfo};
+use marshal_cli::agent::tokens::{NO_TOKEN, STORED_UNREADABLE};
 use marshal_cli::github_status::clean;
 
 use crate::banner::{Banner, BannerKind, Tone, banner};
 use crate::pools::listener_detail;
 use crate::state::Context;
 use crate::text::plain;
-use crate::tokens::{pool_key, store_words};
+use crate::tokens::{pool_key, skip_cause, store_words};
 use crate::update_row::with_full_stop;
 use crate::view::{MessageLink, Tab};
 
@@ -47,11 +48,21 @@ impl Cause {
     }
 }
 
-/// what the store's failure says: the Tokens row's words when the agent's reason is the
-/// store's, else the store's kind and code as the card gives them.
-fn store_failure(info: &OnDemandInfo) -> String {
-    if let Some(words) = info.reason.as_deref().and_then(store_words) {
-        return words;
+/// the line of a listener whose token could not be read, by the agent's reason: the Tokens
+/// row's words when the store failed or there is none, its own words for a token that is
+/// missing or stored but unreadable, and for any other reason the store's kind and code as the
+/// card gives them.
+fn store_line(info: &OnDemandInfo) -> String {
+    let reason = info.reason.as_deref();
+    if let Some(words) = reason.and_then(store_words) {
+        return format!("{words} Replace its token on Tokens.");
+    }
+    match reason.map(skip_cause) {
+        Some(NO_TOKEN) => return "It has no token. Set it on Tokens.".to_string(),
+        Some(STORED_UNREADABLE) => {
+            return "Its token is stored but could not be read. Replace it on Tokens.".to_string();
+        }
+        _ => {}
     }
     let kind = info
         .store_error_kind
@@ -59,18 +70,19 @@ fn store_failure(info: &OnDemandInfo) -> String {
         .map(|kind| clean::name(&plain(kind)));
     let code = info.store_error_code.map(|code| format!("code {code}"));
     let parts: Vec<String> = kind.into_iter().chain(code).collect();
-    if parts.is_empty() {
+    let failed = if parts.is_empty() {
         "The token store failed.".to_string()
     } else {
         format!("The token store failed: {}.", parts.join(" · "))
-    }
+    };
+    format!("{failed} Replace its token on Tokens.")
 }
 
 /// the lines of the item for `cause`.
 fn lines(cause: &Cause, info: &OnDemandInfo) -> Vec<String> {
     let line = match cause {
         Cause::TokenRefused => "GitHub refused its token. Replace it on Tokens.".to_string(),
-        Cause::TokenStore => format!("{} Replace its token on Tokens.", store_failure(info)),
+        Cause::TokenStore => store_line(info),
         Cause::AnotherListener => {
             "Another listener holds its scale set, for example Marshal on another computer."
                 .to_string()

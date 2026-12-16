@@ -182,15 +182,28 @@ test("focus holds on the action across a redraw, whatever the view changes", asy
   assert.equal(document.activeElement, withKey(ACTION));
 });
 
-test("two pools that share a token keep a key each for their links", async () => {
+test("one item's link has a key of its kind and target alone", async () => {
+  await show(viewOf({ pools: ["ci-large"] }));
+  assert.deepEqual(
+    links().map((link) => link.getAttribute("data-key")),
+    ["banner-link:not_listening:jump:row:owner/app:primary"],
+  );
+});
+
+test("pools that share a token keep a key each for their links, and focus returns to the same one", async () => {
   await show(viewOf({ pools: ["ci-large", "ci-small"] }));
   const keys = links().map((link) => link.getAttribute("data-key"));
   assert.equal(keys.length, 2);
   assert.equal(new Set(keys).size, 2);
-  withKey("tab:pools").focus();
-  // the second item's link takes focus back after a redraw, not the first's
   links()[1].focus();
-  await show(viewOf({ pools: ["ci-large", "ci-small"] }));
+  const before = document.activeElement;
+  // a third pool changes the view, so that the page draws it again with new elements
+  await show(viewOf({ pools: ["ci-large", "ci-small", "ci-extra"] }));
+  const after = links().map((link) => link.getAttribute("data-key"));
+  assert.equal(new Set(after).size, 3);
+  assert.deepEqual(after.slice(0, 2), keys);
+  assert.notEqual(document.activeElement, before);
+  assert.equal(document.activeElement, links()[1]);
   assert.equal(focusedKey(), keys[1]);
 });
 

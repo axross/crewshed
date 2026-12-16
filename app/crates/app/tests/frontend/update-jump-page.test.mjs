@@ -166,7 +166,7 @@ test("the item's link is drawn as the view gives it, with a key of its own", () 
   assert.equal(link().textContent, "Show Updates");
   assert.equal(
     link().getAttribute("data-key"),
-    "banner-link:update_failed:The update to 0.4.1 did not install:jump:marshal:updates",
+    "banner-link:update_failed:jump:marshal:updates",
   );
   assert.equal(link().getAttribute("tabindex"), "0");
 });

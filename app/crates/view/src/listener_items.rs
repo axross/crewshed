@@ -93,6 +93,10 @@ fn line(cause: &Cause, info: &OnDemandInfo) -> String {
                 .to_string()
         }
         Cause::ScaleSetRejected => match listener_detail(info) {
+            // the card cuts a long detail with an ellipsis, which ends it
+            Some(detail) if detail.ends_with('…') => {
+                format!("GitHub rejected its scale set: {detail}")
+            }
             Some(detail) => with_full_stop(format!("GitHub rejected its scale set: {detail}")),
             None => "GitHub rejected its scale set.".to_string(),
         },

@@ -59,20 +59,38 @@ function bannerMark(banner) {
   }
 }
 
-/**
- * what tells a banner's link from every other link in a key. A jump's target can be one that
- * several items of a kind name, as two pools' items name the token they share, so a jump
- * takes its item's heading too. A key held across a redraw therefore holds only while the
- * item's heading stays the same.
- */
-function bannerLinkKey(banner, link) {
-  const destination = destinationKey(link.opens);
-  return typeof link.opens === "string"
-    ? `banner-link:${banner.kind}:${destination}`
-    : `banner-link:${banner.kind}:${banner.heading}:${destination}`;
+/** a banner's link key when nothing else in the region shares its kind and destination. */
+function plainLinkKey(banner, link) {
+  return `banner-link:${banner.kind}:${destinationKey(link.opens)}`;
 }
 
-function bannerBody(banner, ctx, { state }) {
+/**
+ * what tells a banner's link from every other link in a key: its kind and destination. Items
+ * of one kind can name one destination, as two pools' items name the token they share, and
+ * only then does the key take the item's heading too; such a key holds across a redraw only
+ * while that heading stays the same. `shared` holds the plain keys the region repeats.
+ */
+function bannerLinkKey(banner, link, shared) {
+  const plain = plainLinkKey(banner, link);
+  return shared.has(plain)
+    ? `banner-link:${banner.kind}:${banner.heading}:${destinationKey(link.opens)}`
+    : plain;
+}
+
+/** the plain link keys that more than one message of the region has. */
+function sharedLinkKeys(leading) {
+  const seen = new Set();
+  const shared = new Set();
+  for (const banner of [leading.state, ...leading.items]) {
+    if (banner?.link) {
+      const key = plainLinkKey(banner, banner.link);
+      (seen.has(key) ? shared : seen).add(key);
+    }
+  }
+  return shared;
+}
+
+function bannerBody(banner, ctx, { state, shared }) {
   const lines = banner.lines;
   const boxed = state && banner.tone === "error" && lines.length > 1;
   const details = boxed ? lines.slice(0, -1) : [];
@@ -103,7 +121,7 @@ function bannerBody(banner, ctx, { state }) {
     messageActions(banner, ctx, {
       className: "banner-actions",
       actionKey: (action) => `banner:${keyOf(action)}`,
-      linkKey: (link) => bannerLinkKey(banner, link),
+      linkKey: (link) => bannerLinkKey(banner, link, shared),
     }),
   );
 }
@@ -157,12 +175,12 @@ export function messageActions(
     : null;
 }
 
-function messageBox(banner, ctx, { state = false } = {}) {
+function messageBox(banner, ctx, { state = false, shared = new Set() } = {}) {
   return h(
     "section",
     { class: "banner", "data-kind": banner.kind, "data-tone": banner.tone },
     bannerMark(banner),
-    bannerBody(banner, ctx, { state }),
+    bannerBody(banner, ctx, { state, shared }),
   );
 }
 
@@ -177,6 +195,7 @@ export function region(leading, ctx) {
     return null;
   }
   const headingId = nextId("messages");
+  const shared = sharedLinkKeys(leading);
   return h(
     "section",
     { class: "region", "aria-labelledby": headingId },
@@ -192,12 +211,16 @@ export function region(leading, ctx) {
         ? h("p", { class: "caption low", text: leading.count })
         : null,
     ),
-    leading.state ? messageBox(leading.state, ctx, { state: true }) : null,
+    leading.state
+      ? messageBox(leading.state, ctx, { state: true, shared })
+      : null,
     leading.items.length > 0
       ? h(
           "ul",
           { class: "region-items" },
-          leading.items.map((item) => h("li", {}, messageBox(item, ctx))),
+          leading.items.map((item) =>
+            h("li", {}, messageBox(item, ctx, { shared })),
+          ),
         )
       : null,
   );

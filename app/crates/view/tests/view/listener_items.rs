@@ -98,7 +98,23 @@ fn a_failed_token_store_says_the_store_failure_and_links_to_the_token() {
         "reason": "the token store failed: access was refused (kind access_refused, code 5)",
         "store_error_kind": "access_refused", "store_error_code": 5
     }));
+    // an unrecognised reason leaves the store's kind and code, or neither
+    let unrecognised = with_listener(json!({
+        "name": "app-set", "state": "store_error", "reason": "x",
+        "store_error_kind": "x", "store_error_code": 7
+    }));
+    let neither = with_listener(json!({ "name": "app-set", "state": "store_error" }));
     for words in [WINDOWS, MACOS] {
+        assert_item(
+            &only_item(&unrecognised, words),
+            "The token store failed: x · code 7. Replace its token on Tokens.",
+            Some("row:owner/app:primary"),
+        );
+        assert_item(
+            &only_item(&neither, words),
+            "The token store failed. Replace its token on Tokens.",
+            Some("row:owner/app:primary"),
+        );
         assert_item(
             &only_item(&kind_and_code, words),
             "The token store failed: needs_user · code 1312. Replace its token on Tokens.",
@@ -113,7 +129,7 @@ fn a_failed_token_store_says_the_store_failure_and_links_to_the_token() {
 }
 
 #[test]
-fn a_listener_with_no_token_or_an_unreadable_one_says_so_and_links_to_the_token() {
+fn a_listener_with_no_token_no_store_or_an_unreadable_token_says_so_and_links_to_the_token() {
     let cases = [
         // the agent says "no token" for a read that found none
         ("no token", "It has no token. Set it on Tokens."),
@@ -195,6 +211,12 @@ fn any_other_rejected_listener_is_a_rejected_scale_set_with_the_cards_detail_and
             assert_item(&only_item(&snapshot, words), line, None);
         }
     }
+    // a detail the card cut short ends in an ellipsis, which no full stop follows
+    let long = with_listener(json!({
+        "name": "app-set", "state": "rejected", "reason": "word ".repeat(100)
+    }));
+    let line = &only_item(&long, WINDOWS).lines[0];
+    assert!(line.ends_with('…') && !line.ends_with("…."), "{line}");
 }
 
 #[test]

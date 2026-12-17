@@ -25,7 +25,7 @@ Apple silicon Macs with Tart. Start with the job you are doing. The
 
 - [Marshal](./marshal/index.md) covers the desktop app, its session with the resident agent, and platform-specific installation and behavior.
 - [marshal-cli](./marshal-cli/index.md) explains the library's configuration and protocol contracts, how it runs jobs, and how it handles failure.
-- [Security](./security/index.md) covers trust boundaries, credentials, workflow permissions, release authority, and accepted risks.
+- [Security](./security/index.md) covers trust boundaries, credentials, workflow permissions, the lockfile for the actions workflows run, release authority, and accepted risks.
 
 <a id="conventions"></a>
 

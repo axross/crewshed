@@ -187,9 +187,11 @@ under the [current posting rule](../../REVIEW.md#claude-ci-publication-failures)
 so the requester receives the affected finding. The maintainer accepts
 the risk that a silent omission may go undetected.
 
-**Dependencies.** Application Security permits [trusted Action tags](../../.claude/skills/application-security/references/supply-chain.md#ci-action-identity-and-exposure).
-The [interim release-tag exception](../security/dependency-pins.md#claude-ci-dependency-exceptions)
-relaxes the project's SHA rule. The marketplace plugin updates at runtime
-outside [dependency locking](../../.claude/skills/application-security/references/supply-chain.md#build-securely).
+**Dependencies.** Application Security permits [trusted Action tags](../../.claude/skills/application-security/references/supply-chain.md#ci-action-identity-and-exposure),
+and the project names the Action by its major tag like every other action, with its
+commit recorded in [`actions.lock`](../../.github/workflows/actions.lock) under the
+[project's rule](../security/dependency-pins.md#claude-ci-dependency-exceptions), so
+the Action no longer departs from the project's own pinning rule. The marketplace
+plugin updates at runtime outside [dependency locking](../../.claude/skills/application-security/references/supply-chain.md#build-securely).
 The maintainer accepts those updates to avoid maintaining a vendored
-copy. Revisit each exception when workflow dependency locking changes.
+copy. Revisit the exception when workflow dependency locking changes.

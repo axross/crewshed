@@ -141,7 +141,7 @@ pub struct Context<'a> {
     /// the pools the icon, tooltip, menu and announcement show as not listening.
     pub not_listening_settled: Vec<String>,
     pub configuration_path: String,
-    /// whether the check found no first image.
+    /// whether the first image's check says that image is missing.
     pub image_missing: bool,
     pub image_name: Option<String>,
     pub restart_due: Option<u64>,

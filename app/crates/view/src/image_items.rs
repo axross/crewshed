@@ -227,7 +227,7 @@ fn image_item(
 
 /// the image items, one for each image the snapshot lists in its order, except the one a
 /// build is on. A golden VM the build has finished is still judged by the check before it,
-/// since the agent checks again only when the whole build ends.
+/// since the agent checks again only when the whole build succeeds.
 fn image_items(context: &Context<'_>) -> Vec<Banner> {
     let Some(snapshot) = context.snapshot else {
         return Vec::new();

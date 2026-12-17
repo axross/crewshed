@@ -115,7 +115,7 @@ the days in its sentences say. A build that was stopped ("The build was stopped"
 items while the build the agent last ran was cancelled just before the stop, and says what to check, "a stopped
 build may already have replaced" it: the image on Windows, and on the Mac the golden VM the
 build was on when it stopped. It names the Linux golden VM where the agent does not say which
-VMs the build covered, and both where none of them is reported as stopped. The state message leads on a band: the destructive tint for an error,
+VMs the build covered, and every golden VM the build covered where none is reported as stopped. The state message leads on a band: the destructive tint for an error,
 the neutral tint for a warning or a note, so that a warning differs from a note only by its
 mark, and no colour token is added. Each item is a row of a list under a 1 px divider, with its
 16 px mark, a 13/18 medium heading, its lines at 12/16 in the low tone, and its action or link

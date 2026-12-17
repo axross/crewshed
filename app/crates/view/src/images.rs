@@ -267,8 +267,7 @@ impl<'a> LatestBuild<'a> {
     }
 }
 
-/// what the check found, when no build is on the image. `ImageStatus::of` reads the same
-/// contract words for the first image, and a test below pins that the two agree.
+/// what the check found, when no build is on the image.
 pub(crate) fn checked_state(kind: Kind, image: &ImageInfo) -> ImageState {
     let verdict = value(&image.lines, kind.verdict_line()).unwrap_or_default();
     if verdict.starts_with("mismatch") {
@@ -555,56 +554,5 @@ pub(crate) fn card(context: &Context<'_>) -> ImageCard {
         images: blocks,
         note: no_name_known.then_some(note),
         calls_for_a_build,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    #![allow(clippy::unwrap_used)]
-
-    use super::{ImageInfo, ImageState, Kind, checked_state};
-    use crate::state::ImageStatus;
-
-    #[test]
-    fn the_card_and_the_first_images_status_read_every_contract_word_and_warning_alike() {
-        let contracts = [
-            "3",
-            "missing",
-            "not checked",
-            "",
-            "mismatch (image 2, CLI 3)",
-            "not used, no Linux pool",
-        ];
-        let codes = [
-            None,
-            Some("image_old"),
-            Some("packages_old"),
-            Some("runner_old"),
-        ];
-        for contract in contracts {
-            for code in codes {
-                let warnings: Vec<_> = code
-                    .map(|code| serde_json::json!({"code": code, "days": 9}))
-                    .into_iter()
-                    .collect();
-                let image: ImageInfo = serde_json::from_value(serde_json::json!({
-                    "name": "image",
-                    "lines": [{"name": "image-contract", "value": contract}],
-                    "warnings": warnings,
-                }))
-                .unwrap();
-                let status = ImageStatus::of(Some(&image));
-                let expected = match checked_state(Kind::Image, &image) {
-                    ImageState::NotBuilt => ImageStatus::Missing,
-                    ImageState::DoesNotMatch => ImageStatus::Mismatched,
-                    ImageState::OutOfDate => ImageStatus::OutOfDate,
-                    ImageState::NotChecked => ImageStatus::Unchecked,
-                    // the agent lists no warning on an image that is not used
-                    ImageState::NotUsed => status,
-                    _ => ImageStatus::Current,
-                };
-                assert_eq!(status, expected, "{contract:?} with {code:?}");
-            }
-        }
     }
 }

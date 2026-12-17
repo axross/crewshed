@@ -11,7 +11,7 @@ use crate::control::{Action, Control, Look, control};
 use crate::host::HostWords;
 use crate::input::Cause;
 use crate::next_step::{NextStep, json_refused};
-use crate::state::{Context, ImageStatus, Resident, Stop};
+use crate::state::{Context, Resident, Stop};
 use crate::text::{MIGRATES_ON_NEXT_START, counted, plain};
 use crate::tokens;
 use crate::view::MessageLink;
@@ -737,7 +737,7 @@ fn running(context: &Context<'_>) -> Option<Banner> {
     if context.every_runner_backs_off() {
         let heading = "Every runner is backing off";
         // a mismatched image has an item that says so; one that is missing has none
-        let lines = if context.image == ImageStatus::Missing {
+        let lines = if context.image_missing {
             vec![
                 format!(
                     "{}: missing.",

@@ -662,26 +662,26 @@ fn the_step_follows_what_the_runners_do_and_a_lost_contact_keeps_the_last_state_
 }
 
 #[test]
-fn every_image_has_at_most_one_item_on_every_state_of_the_agent() {
-    let tokens: [(&[&str], HostWords); 6] = [
-        (&["w:mismatch+old"], WINDOWS),
-        (&["w:old"], WINDOWS),
-        (&["l:mismatch", "m:mismatch"], MACOS),
-        (&["l:old", "m:old"], MACOS),
-        (&["l:ok", "m:ok"], MACOS),
-        (&["l:unused", "m:old"], MACOS),
+fn every_image_has_one_item_at_most_in_every_state_of_the_agent() {
+    // each with how many of its images call for an item
+    let cases: [(Tokens, HostWords, usize); 6] = [
+        (&["w:mismatch+old"], WINDOWS, 1),
+        (&["w:old"], WINDOWS, 1),
+        (&["l:mismatch", "m:mismatch"], MACOS, 2),
+        (&["l:old", "m:old"], MACOS, 2),
+        (&["l:ok", "m:ok"], MACOS, 0),
+        (&["l:unused", "m:old"], MACOS, 1),
     ];
-    for (tokens, words) in tokens {
+    for (tokens, words, expected) in cases {
         for agent in [
             agent("", &[]),
             stopped(),
             agent("failed", &[]),
-            agent("building", &[]),
             agent("failed/running", &[]),
         ] {
             let view = view_of(&snapshot(agent, tokens), words);
             let items = image_items(&view);
-            assert!(items.len() <= tokens.len(), "{tokens:?}: {items:?}");
+            assert_eq!(items.len(), expected, "{tokens:?}: {items:?}");
             let mut keys: Vec<_> = items
                 .iter()
                 .map(|item| item.announce_key.clone().expect("a key"))

@@ -118,7 +118,7 @@ pub struct ListWindow {
     pub pools: Vec<PoolCard>,
     /// what stands where the pools would be when there are none.
     pub pools_note: Option<String>,
-    /// each image's state and rows, which the Pools tab ends with.
+    /// each image's state and rows, as the image card will draw them.
     pub images: ImageCard,
     pub tokens: TokensTab,
     pub settings: SettingsTab,

@@ -4,6 +4,7 @@
 //! built, Not used, Not checked, Out of date and Ready that applies.
 
 use marshal_cli::agent::snapshot::{BuildInfo, GoldenVmBuild, ImageInfo, WarningKind};
+use marshal_cli::image::macos_golden::IMAGE_NAME;
 use serde::Serialize;
 
 use crate::banner::build_started;
@@ -95,7 +96,7 @@ pub struct ImageBlock {
     /// the image's name on Windows, "Golden VM" or "Golden macOS VM" on the Mac.
     pub label: String,
     pub state: ImageState,
-    /// the state's word and tone, which the page draws.
+    /// the state's word and tone, as the card will draw them.
     pub word: &'static str,
     pub tone: ImageTone,
     pub rows: Vec<ImageRow>,
@@ -204,17 +205,27 @@ impl<'a> LatestBuild<'a> {
         }
     }
 
-    /// `Building` or `BuildFailed` when the latest build is on `image`. An axmc build names the
-    /// golden VMs it covers; any other build, and one from an agent that does not name them, is
-    /// the first image's.
-    fn state_of(&self, index: usize, image: &ImageInfo) -> Option<ImageState> {
+    /// `Building` or `BuildFailed` when the latest build is on the image at `index`. An axmc
+    /// build names the golden VMs it covers: an image the snapshot lists is joined by its name,
+    /// and one it does not list (`listed` false) is the golden macOS VM by its name and the
+    /// Linux golden VM by any other. Any other build, and one from an agent that does not name
+    /// the golden VMs, is the first image's.
+    fn state_of(
+        &self,
+        index: usize,
+        kind: Kind,
+        image: &ImageInfo,
+        listed: bool,
+    ) -> Option<ImageState> {
         if let Some(golden_vms) = self.named {
-            return match golden_vms
-                .iter()
-                .find(|golden_vm| golden_vm.name == image.name)?
-                .outcome
-                .as_str()
-            {
+            let on_image = |golden_vm: &&GoldenVmBuild| {
+                if listed {
+                    golden_vm.name == image.name
+                } else {
+                    (golden_vm.name == IMAGE_NAME) == (kind == Kind::GoldenMacosVm)
+                }
+            };
+            return match golden_vms.iter().find(on_image)?.outcome.as_str() {
                 "building" => Some(ImageState::Building),
                 "failed" => Some(ImageState::BuildFailed),
                 _ => None,
@@ -253,8 +264,8 @@ impl<'a> LatestBuild<'a> {
     }
 }
 
-/// what the check found, when no build is on the image. The contract is classified as
-/// `ImageStatus::of` does for the first image, and the two must agree while the banners read it.
+/// what the check found, when no build is on the image. `ImageStatus::of` reads the same
+/// contract words for the first image, and a test below pins that the two agree.
 fn checked_state(kind: Kind, image: &ImageInfo) -> ImageState {
     let verdict = value(&image.lines, kind.verdict_line()).unwrap_or_default();
     if verdict.starts_with("mismatch") {
@@ -299,9 +310,10 @@ fn field<'a>(text: &'a str, label: &str) -> Option<&'a str> {
 }
 
 /// the version and contract of a mismatch, each as "<have>, and Marshal needs <need>" when it
-/// does not match. The agent words it as `mismatch (image 2, CLI 3)`, or for a golden VM
-/// `mismatch (golden VM version 1, CLI 2)` and `mismatch (golden VM version 1 and image
-/// contract 2, CLI golden VM version 2 and image contract 3)`.
+/// does not match. The agent words it as `mismatch (image 2, CLI 3)` for Windows' image,
+/// `mismatch (golden VM version 1 and image contract 2, CLI golden VM version 2 and image
+/// contract 3)` for the Linux golden VM, and `mismatch (golden VM version 1, CLI 2)` for the
+/// golden macOS VM.
 fn mismatch(verdict: &str) -> (Option<String>, Option<String>) {
     const VERSION: &str = "golden VM version ";
     const CONTRACT: &str = "image contract ";
@@ -425,23 +437,14 @@ fn block(label: String, state: ImageState, rows: Vec<ImageRow>) -> ImageBlock {
     }
 }
 
-/// the blocks of a snapshot that lists no image: the image check has not run, or no
-/// configuration can be used. Each image the host builds is Not checked.
-fn unchecked(words: &HostWords) -> Vec<ImageBlock> {
-    let kinds: &[Kind] = match words.platform {
+/// the images a snapshot that lists none stands for: the image check has not run, or no
+/// configuration can be used. Each image the host builds is there, Not checked unless a build
+/// is on it.
+fn unlisted(words: &HostWords) -> &'static [Kind] {
+    match words.platform {
         Platform::Windows => &[Kind::Image],
         Platform::Macos => &[Kind::GoldenVm, Kind::GoldenMacosVm],
-    };
-    kinds
-        .iter()
-        .map(|&kind| {
-            let rows = match kind {
-                Kind::Image => Vec::new(),
-                Kind::GoldenVm | Kind::GoldenMacosVm => vec![check_row(kind)],
-            };
-            block(kind.label(""), ImageState::NotChecked, rows)
-        })
-        .collect()
+    }
 }
 
 /// the image card of the list.
@@ -452,25 +455,32 @@ pub(crate) fn card(context: &Context<'_>) -> ImageCard {
         .map(|snapshot| snapshot.images.as_slice())
         .unwrap_or_default();
     let build = LatestBuild::of(context);
-    let blocks = if images.is_empty() {
-        unchecked(words)
+    let none = ImageInfo::default();
+    let entries: Vec<(Kind, &ImageInfo)> = if images.is_empty() {
+        unlisted(words).iter().map(|&kind| (kind, &none)).collect()
     } else {
         images
             .iter()
-            .enumerate()
-            .map(|(index, image)| {
-                let kind = Kind::of(image, words);
-                let state = build
-                    .state_of(index, image)
-                    .unwrap_or_else(|| checked_state(kind, image));
-                block(
-                    kind.label(&image.name),
-                    state,
-                    rows(context, &build, kind, state, image),
-                )
-            })
+            .map(|image| (Kind::of(image, words), image))
             .collect()
     };
+    let blocks = entries
+        .into_iter()
+        .enumerate()
+        .map(|(index, (kind, image))| {
+            let state = build
+                .state_of(index, kind, image, !images.is_empty())
+                .unwrap_or_else(|| checked_state(kind, image));
+            // Windows' one unnamed image has no row to say Marshal checks it
+            let unnamed = images.is_empty() && kind == Kind::Image;
+            let rows = if unnamed && state == ImageState::NotChecked {
+                Vec::new()
+            } else {
+                rows(context, &build, kind, state, image)
+            };
+            block(kind.label(&image.name), state, rows)
+        })
+        .collect();
     let no_name_known = images.is_empty()
         && matches!(&context.resident, Resident::Stopped(stop) if stop.lacks_configuration());
     let (title, note) = match words.platform {
@@ -481,5 +491,56 @@ pub(crate) fn card(context: &Context<'_>) -> ImageCard {
         title,
         images: blocks,
         note: no_name_known.then_some(note),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use super::{ImageInfo, ImageState, Kind, checked_state};
+    use crate::state::ImageStatus;
+
+    #[test]
+    fn the_card_and_the_first_images_status_read_every_contract_word_and_warning_alike() {
+        let contracts = [
+            "3",
+            "missing",
+            "not checked",
+            "",
+            "mismatch (image 2, CLI 3)",
+            "not used, no Linux pool",
+        ];
+        let codes = [
+            None,
+            Some("image_old"),
+            Some("packages_old"),
+            Some("runner_old"),
+        ];
+        for contract in contracts {
+            for code in codes {
+                let warnings: Vec<_> = code
+                    .map(|code| serde_json::json!({"code": code, "days": 9}))
+                    .into_iter()
+                    .collect();
+                let image: ImageInfo = serde_json::from_value(serde_json::json!({
+                    "name": "image",
+                    "lines": [{"name": "image-contract", "value": contract}],
+                    "warnings": warnings,
+                }))
+                .unwrap();
+                let status = ImageStatus::of(Some(&image));
+                let expected = match checked_state(Kind::Image, &image) {
+                    ImageState::NotBuilt => ImageStatus::Missing,
+                    ImageState::DoesNotMatch => ImageStatus::Mismatched,
+                    ImageState::OutOfDate => ImageStatus::OutOfDate,
+                    ImageState::NotChecked => ImageStatus::Unchecked,
+                    // the agent lists no warning on an image that is not used
+                    ImageState::NotUsed => status,
+                    _ => ImageStatus::Current,
+                };
+                assert_eq!(status, expected, "{contract:?} with {code:?}");
+            }
+        }
     }
 }

@@ -106,7 +106,7 @@ pub enum ImageStatus {
 pub(crate) const CONTRACT_LINE: &str = "image-contract";
 
 impl ImageStatus {
-    fn of(image: Option<&ImageInfo>) -> Self {
+    pub(crate) fn of(image: Option<&ImageInfo>) -> Self {
         let Some(image) = image else {
             return Self::Unchecked;
         };

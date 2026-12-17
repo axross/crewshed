@@ -20,6 +20,7 @@ const RUNNER: &str = "Runner: 2.338.2, released 9 days ago";
 const GOLDEN_VM: &str = "VM: marshal-golden-g1-r2.338.2-20261102000000";
 const MACOS_VM: &str = "VM: marshal-golden-macos-g1-r2.338.2-20261101000000";
 const BASE: &str = "macOS base: published 2026-09-20, 45 days ago";
+const TART_MISMATCH: &str = "mismatch (golden VM version 1 and image contract 2, CLI golden VM version 2 and image contract 3)";
 const BUILD_ROW: &str = "Build: Build Image in the header builds it.";
 
 fn lines(pairs: &[(&str, &str)]) -> Value {
@@ -94,6 +95,8 @@ fn image(token: &str) -> Value {
     let warning = if aged { Some("image_old") } else { warning };
     match kind {
         "w" => windows_image(verdict, "2 days ago", warning),
+        // the Tart check words a mismatch as a pair of versions
+        "l" if state == "mismatch" => linux_vm(TART_MISMATCH, warning),
         "l" => linux_vm(verdict, warning),
         _ => macos_vm(
             match state {
@@ -110,6 +113,9 @@ fn image(token: &str) -> Value {
 /// the agent running, or with the latest build `outcome`, which names `vms` by the outcome
 /// each has, as an agent that names the golden VMs does and an older one does not.
 fn agent(outcome: &str, vms: &[(&str, &str)]) -> Value {
+    // "failed/running" is an agent that was started again, and "failed/by_you" one stopped, with
+    // the failed build still the latest
+    let (outcome, then) = outcome.split_once('/').unwrap_or((outcome, ""));
     let mut agent = json!({"version": "0.1.0", "state": "running", "since": at(3, 40, 0)});
     if outcome.is_empty() {
         return agent;
@@ -136,6 +142,14 @@ fn agent(outcome: &str, vms: &[(&str, &str)]) -> Value {
         _ => agent["reason"] = json!({"code": "by_you", "message": "stopped by you"}),
     }
     agent["build"] = build;
+    match then {
+        "running" => {
+            agent["state"] = json!("running");
+            agent["reason"] = Value::Null;
+        }
+        "by_you" => agent["reason"] = json!({"code": "by_you", "message": "stopped by you"}),
+        _ => {}
+    }
     agent
 }
 
@@ -311,7 +325,7 @@ fn the_linux_golden_vm_is_in_the_first_state_that_applies() {
     let rows = |verdict: &str| format!("{GOLDEN_VM} | {BUILT} | {verdict} | {RUNNER}");
     let mismatch = format!(
         "Does not match · {}",
-        rows("Contract: 2, and Marshal needs 3")
+        rows("Version: 1, and Marshal needs 2 | Contract: 2, and Marshal needs 3")
     );
     let unchecked = "Not checked · Check: Marshal checks the golden VM when the runners start.";
     let unused = "Not used · Use: No pool runs on Linux.";
@@ -502,7 +516,9 @@ fn an_agent_that_does_not_report_the_golden_macos_vms_build_age_reads_it_as_unkn
 }
 
 #[test]
-fn a_build_the_app_chose_is_on_the_first_image_until_the_agent_reports_it() {
+fn in_the_gap_before_the_agent_reports_the_build_the_app_chose_only_the_first_image_shows_building()
+{
+    // the build before still names its golden VMs, and the agent has not reported this one's
     let vms = [
         ("actions-runner:local", "ready"),
         ("golden macOS VM", "ready"),
@@ -559,6 +575,24 @@ fn the_header_offers_build_image_for_any_image_that_needs_one_and_for_no_other()
         (WINDOWS, "cancelled", &[], &["w:ok"], false),
         (WINDOWS, "ready", &[], &["w:ok"], false),
         (MACOS, "cancelled", &[], &["l:ok", "m:ok"], false),
+        // the latest build failed, whether the agent was started again or stopped by you: the
+        // failed build's own state offers it, with no stop for a failed build
+        (WINDOWS, "failed/running", &[], &["w:ok"], true),
+        (WINDOWS, "failed/by_you", &[], &["w:ok"], true),
+        (
+            MACOS,
+            "failed/running",
+            &macos_failed,
+            &["l:ok", "m:ok"],
+            true,
+        ),
+        (
+            MACOS,
+            "failed/by_you",
+            &macos_failed,
+            &["l:ok", "m:ok"],
+            true,
+        ),
         // while a build runs the offer is as it was
         (WINDOWS, "building", &[], &["w:ok"], true),
         (MACOS, "building", &[], &["l:ok", "m:ok"], true),
@@ -571,4 +605,53 @@ fn the_header_offers_build_image_for_any_image_that_needs_one_and_for_no_other()
             "{tokens:?} after {outcome:?}"
         );
     }
+}
+
+#[test]
+fn a_build_is_on_the_images_the_host_builds_even_when_the_snapshot_lists_none() {
+    use ImageState::{BuildFailed, Building, NotChecked};
+    fn named(linux: &'static str, macos: &'static str) -> [(&'static str, &'static str); 2] {
+        [("actions-runner:local", linux), ("golden macOS VM", macos)]
+    }
+    let windows = |outcome: &str| shown(&card_of(&snapshot(agent(outcome, &[]), &[]), WINDOWS));
+    assert_eq!(
+        windows("building"),
+        ["Image name not known · Building · Started: today 03:43 | So far: 9 min 0 s"]
+    );
+    assert_eq!(
+        windows("failed"),
+        [format!(
+            "Image name not known · Build failed · Failed: today 03:45, after 2 min 41 s | Details: In the log in {WINDOWS_LOG}"
+        )]
+    );
+    let on =
+        |outcome: &str, vms: &[(&str, &str)]| states(&snapshot(agent(outcome, vms), &[]), MACOS);
+    assert_eq!(
+        on("building", &named("building", "building")),
+        [Building, Building]
+    );
+    assert_eq!(
+        on("building", &named("ready", "building")),
+        [NotChecked, Building]
+    );
+    assert_eq!(
+        on("failed", &named("ready", "failed")),
+        [NotChecked, BuildFailed]
+    );
+    assert_eq!(
+        on("failed", &named("failed", "not_started")),
+        [BuildFailed, NotChecked]
+    );
+    // an agent that names no golden VMs builds the first
+    assert_eq!(on("building", &[]), [Building, NotChecked]);
+    assert_eq!(on("failed", &[]), [BuildFailed, NotChecked]);
+    let card = card_of(
+        &snapshot(agent("failed", &named("ready", "failed")), &[]),
+        MACOS,
+    );
+    assert_eq!(card.images[1].label, "Golden macOS VM");
+    assert_eq!(
+        card.images[1].rows[1].value,
+        format!("In the log in {MAC_LOG}")
+    );
 }

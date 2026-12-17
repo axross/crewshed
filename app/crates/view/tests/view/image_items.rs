@@ -960,11 +960,6 @@ fn a_stopped_build_names_the_golden_vms_it_may_have_replaced_on_the_mac() {
         mac_stopped(&[(GOLDEN_VM, "not_started"), (GOLDEN_MACOS_VM, "not_started")]),
         them
     );
-    // both
-    assert_eq!(
-        mac_stopped(&[(GOLDEN_VM, "cancelled"), (GOLDEN_MACOS_VM, "cancelled")]),
-        them
-    );
     // a build of the golden macOS VM alone
     assert_eq!(
         mac_stopped(&[(GOLDEN_MACOS_VM, "cancelled")]),

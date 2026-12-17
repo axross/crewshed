@@ -8,8 +8,9 @@
 //     nested actions the lockfile covers, and never `./.github/actions/<name>`;
 //   - a job calls a reusable workflow of this repository as
 //     `./.github/workflows/<name>.yaml`, which runs from the caller's own commit;
-//   - a commit SHA stands only where the lockfile cannot record one: a reusable
-//     workflow of another repository, called by a job, and a `docker://` image.
+//   - a commit SHA stands only for a reusable workflow of another repository, called
+//     by a job, which the lockfile cannot record; a `docker://` image is named by its
+//     `@sha256:` digest.
 //
 // reads the files with workflow-reader.mjs. a pull request can edit this check,
 // so it guards against mistakes and is no control against a hostile change.
@@ -25,6 +26,7 @@ export const DOCUMENTED_FULL_TAGS = new Set([
 const MAJOR_TAG = /^[^/@\s]+\/[^/@\s]+(\/[^@\s]+)?@v\d+$/;
 const REMOTE_WORKFLOW_SHA =
   /^[^/@\s]+\/[^/@\s]+\/\.github\/workflows\/[^@\s]+\.ya?ml@[0-9a-f]{40}$/;
+const DOCKER_DIGEST = /^docker:\/\/[^@\s]+@sha256:[0-9a-f]{64}$/;
 const LOCAL_WORKFLOW = /^\.\/\.github\/workflows\/[^/\s]+\.ya?ml$/;
 const LOCAL_COMPOSITE = /^\$\/\.github\/actions\/([a-z0-9-]+)$/;
 
@@ -80,7 +82,10 @@ export function collectReferences(root) {
 
 // the problem with one reference, or null when it follows the rule.
 function referenceProblem(root, { level, uses }) {
-  if (uses.startsWith("docker://")) return null;
+  if (uses.startsWith("docker://"))
+    return DOCKER_DIGEST.test(uses)
+      ? null
+      : "names a docker:// image without its @sha256: digest";
   if (uses.startsWith("./")) {
     if (level === "job" && LOCAL_WORKFLOW.test(uses)) return null;
     return level === "step" && uses.startsWith("./.github/actions/")

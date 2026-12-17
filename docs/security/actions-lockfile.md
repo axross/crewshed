@@ -9,8 +9,9 @@ description: "Name an action by a major tag, record its commit in the lockfile, 
 [`.github/workflows/actions.lock`](../../.github/workflows/actions.lock) records the
 commit of every action that a workflow or composite action in this repository runs,
 including the actions those actions run in turn. The workflows themselves name only
-major tags, so a moved or hijacked tag changes nothing here until someone re-locks
-and reads the diff. GitHub's [documentation of the
+major tags, and GitHub documents that the runner then uses the locked commit, so a
+moved or hijacked tag should change nothing here until someone re-locks and reads
+the diff. GitHub's [documentation of the
 lockfile](https://docs.github.com/en/actions/concepts/security/workflow-dependency-lockfiles)
 describes the format. The `gh` extension `gh actions-lock` writes it and checks it.
 
@@ -32,9 +33,9 @@ form.
 - **A reusable workflow of this repository** is called by a job as
   `./.github/workflows/<name>.yaml`. It runs from the caller's own commit, so it
   needs no pin, and the lockfile of this repository covers its actions.
-- **A commit SHA** stands only where the lockfile records nothing: a reusable
-  workflow of another repository called by a job, and a `docker://` image. A
-  downloaded executable is pinned by its checksum, as
+- **A commit SHA** stands only for a reusable workflow of another repository called by
+  a job, which the lockfile does not record. A `docker://` image is named by its
+  digest and a downloaded executable is verified by its checksum, as
   [Pinning Convention](./dependency-pins.md#pinning-convention) says.
 
 ## Install the Extension
@@ -127,12 +128,13 @@ from Dependabot. It is advisory, like every check here.
   [Claude CI](./dependency-pins.md#claude-ci-dependency-exceptions) installs at
   runtime, the tools `jdx/mise-action` installs, and any download an action makes.
 - **A reusable workflow of another repository**, a `docker://` image and a
-  downloaded executable are not recorded; the commit-SHA and checksum rules of
+  downloaded executable are not recorded; the commit-SHA, image digest and checksum rules of
   [Pinning Convention](./dependency-pins.md#pinning-convention) cover them.
 - **A local `./` action** is not followed. Its nested actions are neither locked
   nor verified, which is why composite actions here are named with `$/`.
 - **Enforcement at run time** rests on GitHub's
-  [documentation](https://docs.github.com/en/actions/how-tos/secure-your-work/lock-workflow-dependencies).
-  The job log's "Set up job" step prints "Using locked action versions from the
-  workflow's lockfile" when a runner reads the lockfile; a run that does not print
-  it was not locked.
+  [documentation](https://docs.github.com/en/actions/how-tos/secure-your-work/lock-workflow-dependencies),
+  which says the locked commit runs. The job log's "Set up job" step has printed
+  "Using locked action versions from the workflow's lockfile" on self-hosted runners
+  elsewhere and is expected to on GitHub-hosted ones; the first runs of this change
+  record whether it does, on Linux, Windows and macOS.

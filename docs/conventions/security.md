@@ -32,7 +32,7 @@ Use the [security boundaries index](../security/index.md) to choose a control by
 
 ## Claude CI dependency exceptions
 
-[Action tag and marketplace updates](../security/dependency-pins.md#claude-ci-dependency-exceptions).
+[Plugin updates and how the Action is locked](../security/dependency-pins.md#claude-ci-dependency-exceptions).
 
 <a id="the-review-assignment-comes-from-the-default-branch"></a>
 

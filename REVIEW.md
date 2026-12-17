@@ -171,8 +171,8 @@ Each lens is a hard project rule.
   carries, is a finding. A runner image or host script in this repository is a
   product the repository ships, not a runner it uses.
 - **Actions are named by a major tag and locked.** Every `uses:` of an action
-  names a major tag (`uses: owner/action@v1`), the one documented full tag
-  `github/gh-actions-lock@verify/v0.5.1`, or `$/.github/actions/<name>` for a
+  names a major tag (`uses: owner/action@v1`), the one documented full tag, the
+  verify action's, or `$/.github/actions/<name>` for a
   composite action of this repository. A commit SHA, an undocumented full version
   tag or a `./.github/actions/` reference there is a finding, and
   `mise run check:action-references` fails on each. The commit each tag stands for
@@ -189,9 +189,9 @@ Each lens is a hard project rule.
     `actions/attest`, and every action they pull in, which the lockfile lists as
     a transitive entry (`oven-sh/setup-bun` under the Claude action).
 
-  A full commit SHA stays for what the lockfile does not record: a reusable
-  workflow of another repository, a `docker://` reference and an unchecked
-  executable download, which get the same immutable-identifier standard. Honor the
+  A full commit SHA stays for a reusable workflow of another repository, which
+  the lockfile does not record. A `docker://` reference takes an image digest and
+  an executable download a checksum verified before it runs. Honor the
   [pinning exceptions](./docs/security/dependency-pins.md#pinning-convention),
   including [major tags for GitHub actions](./docs/security/dependency-pins.md#actions-stays-on-major-tags).
   Claude CI's marketplace plugin is the one [accepted risk](./docs/security/dependency-pins.md#claude-ci-dependency-exceptions).

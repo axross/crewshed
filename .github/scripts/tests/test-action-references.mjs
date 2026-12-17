@@ -68,7 +68,7 @@ test("major tags, the documented full tag, $/, local and remote workflow calls a
         "owner/action/sub/path@v12",
         DOCUMENTED_TAG,
         "$/.github/actions/local",
-        "docker://alpine:3.21",
+        `docker://alpine@sha256:${"b".repeat(64)}`,
       ],
       compositeSteps: ["actions/checkout@v7", "$/.github/actions/local"],
     }),
@@ -129,6 +129,14 @@ test("a $/ reference to a missing or malformed composite action is refused", () 
     problemsOf({ steps: ["$/.github/workflows/ci.yaml"] })[0],
     /\$\/ reference other than/,
   );
+});
+
+test("a docker:// image without its digest is refused", () => {
+  for (const uses of ["docker://alpine:3.21", "docker://alpine"]) {
+    const [problem, ...rest] = problemsOf({ steps: [uses] });
+    assert.equal(rest.length, 0, uses);
+    assert.match(problem, /without its @sha256: digest/, uses);
+  }
 });
 
 test("a job's call of a workflow of another repository needs a commit SHA", () => {

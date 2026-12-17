@@ -72,7 +72,8 @@ pub(crate) fn token_owners(context: &Context<'_>) -> Vec<TokenOwner> {
     found
 }
 
-fn pool_key(pool: &PoolInfo) -> String {
+/// the key of the token a pool uses: its organisation, or its repository.
+pub(crate) fn pool_key(pool: &PoolInfo) -> String {
     plain(pool.organization.as_deref().unwrap_or(&pool.repository))
 }
 
@@ -99,9 +100,15 @@ pub(crate) fn store_problem(context: &Context<'_>, repository: &str) -> Option<S
         .pools
         .iter()
         .filter(|pool| pool_key(pool) == repository)
-        .filter_map(|pool| pool.reason.as_deref().map(skip_cause))
-        .find(|cause| cause.starts_with(STORE_FAILED) || *cause == NO_TOKEN_STORE)
-        .map(|cause| format!("{}.", capitalised(&plain(cause))))
+        .find_map(|pool| pool.reason.as_deref().and_then(store_words))
+}
+
+/// the words of the Tokens row for a reason that says the store failed, or that there is no
+/// store, or `None` for any other reason.
+pub(crate) fn store_words(reason: &str) -> Option<String> {
+    let cause = skip_cause(reason);
+    (cause.starts_with(STORE_FAILED) || cause == NO_TOKEN_STORE)
+        .then(|| format!("{}.", capitalised(&plain(cause))))
 }
 
 /// whether a pool was skipped for a token the agent knows is stored but could not read,

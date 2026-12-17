@@ -1,21 +1,30 @@
 // the messages region at its worst, for the render check: a state message and every kind of
 // item the design draws at once, on each host. It is built here by hand, in the view's shape
-// and with the settled headings, lines, actions and links of these messages; the update items
-// and the configuration's item are written as the view gives them, and a change that adds a
-// kind writes its entry the same way. Imported by the render check, never run on its own.
+// and with the settled headings, lines, actions and links of these messages; the listener
+// items, the update items and the configuration's item are written as the view gives them, and
+// a change that adds a kind writes its entry the same way. Imported by the render check, never
+// run on its own.
 
 import { TONE_WORDS } from "./checks.mjs";
 
-// the destinations of the jump links: Show Updates is the view's own, and the others, which the
-// view does not give yet, are short names of their targets. The one message with an action is
-// the configuration's item, which is the view's own shape and action
+// the destinations of the jump links: Show the token and Show Updates are the view's own, and
+// Show the image, which the view does not give yet, is a short name of its target. The one
+// message with an action is the configuration's item, which is the view's own shape and action
 const JUMPS = {
   "Show the image": "image",
-  "Show the token": "token",
+  "Show the token": {
+    jump: { tab: "tokens", target: "row:owner/app:primary" },
+  },
   "Show Updates": { jump: { tab: "settings", target: "marshal:updates" } },
 };
 
-function message(kind, tone, heading, lines = [], { action, link } = {}) {
+function message(
+  kind,
+  tone,
+  heading,
+  lines = [],
+  { action, link, announcement = heading, key } = {},
+) {
   return {
     kind,
     tone,
@@ -38,7 +47,8 @@ function message(kind, tone, heading, lines = [], { action, link } = {}) {
           opens: link === "Open Log Folder" ? "log_folder" : JUMPS[link],
         }
       : null,
-    announcement: heading,
+    announcement,
+    ...(key ? { key } : {}),
   };
 }
 
@@ -83,14 +93,13 @@ const container = (mac) =>
     { link: "Open Log Folder" },
   );
 
+// a listener's card says its item in the live region, so the item has no announcement
 const listener = (name, line, link) =>
-  message(
-    `listener_${name}`,
-    "warning",
-    `${name} is not listening`,
-    [line],
-    link ? { link: "Show the token" } : {},
-  );
+  message("not_listening", "warning", `${name} is not listening`, [line], {
+    link: link ? "Show the token" : undefined,
+    announcement: "",
+    key: name,
+  });
 
 /**
  * the region at its worst on a host: the state message, then 12 items on Windows (2 errors,

@@ -59,6 +59,16 @@ function bannerMark(banner) {
   }
 }
 
+/**
+ * what tells a banner's link from every other link in a key: its kind and destination, and
+ * the message's own `key` where the view gives one, since a kind that has several messages,
+ * as a listener's has one for each pool, can name one destination in all of them.
+ */
+function bannerLinkKey(banner, link) {
+  const own = banner.key ? `${banner.key}:` : "";
+  return `banner-link:${banner.kind}:${own}${destinationKey(link.opens)}`;
+}
+
 function bannerBody(banner, ctx, { state }) {
   const lines = banner.lines;
   const boxed = state && banner.tone === "error" && lines.length > 1;
@@ -90,8 +100,7 @@ function bannerBody(banner, ctx, { state }) {
     messageActions(banner, ctx, {
       className: "banner-actions",
       actionKey: (action) => `banner:${keyOf(action)}`,
-      linkKey: (link) =>
-        `banner-link:${banner.kind}:${destinationKey(link.opens)}`,
+      linkKey: (link) => bannerLinkKey(banner, link),
     }),
   );
 }

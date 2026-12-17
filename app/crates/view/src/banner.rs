@@ -43,6 +43,7 @@ pub enum BannerKind {
     Quitting,
     UnknownState,
     GithubPaused,
+    NotListening,
     ConfigurationLastValid,
     ConfigurationJson,
     ConfigurationPending,
@@ -58,7 +59,8 @@ impl BannerKind {
     /// whether a message of this kind stands in for a summary that changes in the same
     /// update, so that the summary is not said as well. The three GitHub status notes and the
     /// two update items are about GitHub status and Marshal's own update, not the runners, so
-    /// a summary that changes with one is said after it.
+    /// a summary that changes with one is said after it. A message with no announcement, as a
+    /// listener's item, is never said, so it never reaches this.
     #[must_use]
     pub(crate) const fn stands_for_the_summary(self) -> bool {
         !matches!(
@@ -104,13 +106,18 @@ pub struct Banner {
     /// the one action that resolves it: solid on the state message, never on an item.
     pub action: Option<Control>,
     pub link: Option<MessageLink>,
-    /// what the window's live region says when the banner appears.
+    /// what the window's live region says when the banner appears; empty when something else
+    /// says it, as a listener's card does for its item.
     pub announcement: String,
     /// what makes it the same message for the live region while its heading changes with the
     /// time or a count, as a time that moves from "today" to "yesterday" does; none when the
     /// kind, the heading and the announcement tell it apart. The page does not read it.
     #[serde(skip)]
     pub announce_key: Option<String>,
+    /// what tells this message from another of its kind, when a kind has several, as a
+    /// listener's item has one for each pool; the page puts it in the key of the message's link.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
 }
 
 /// how long before the stop a build may have ended for the stop to be that build's.
@@ -133,6 +140,7 @@ pub(crate) fn banner(
         link: None,
         announcement,
         announce_key: None,
+        key: None,
     }
 }
 
@@ -921,6 +929,7 @@ pub(crate) fn host_problems(context: &Context<'_>) -> Vec<Banner> {
         .chain(no_tokens(context))
         .chain(truncated(context))
         .chain(crate::github::paused_banner(context))
+        .chain(crate::listener_items::items(context))
         .chain(crate::configuration::items(context))
         .chain(crate::github::status_item(context))
         .chain(crate::update_items::items(context))

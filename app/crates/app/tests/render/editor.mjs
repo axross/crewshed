@@ -178,13 +178,18 @@ const listStartsAtItsPanels = (page) =>
       .querySelector(".scroller")
       .firstElementChild.classList.contains("panel"),
   );
-// an update item: its heading and lines as the view gives them, then its link Show Updates,
-// pressed from the keyboard, which selects the Settings tab and moves focus to the Updates row
-// the view's jump names; the page follows the jump and decides nothing. The row, a `tabindex=-1`
-// block, then holds a focus ring that is drawn inside its own box, and the state after the jump
-// is measured with it, at the top of the list as the other focused states are
-async function updateItemAndJump(page, failures, item, label) {
-  const box = messagesRegions(page).locator(".banner");
+// an item with a jump: its heading and lines as the view gives them, then its link, pressed
+// from the keyboard, which selects the tab and moves focus to the target the view's jump
+// names; the page follows the jump and decides nothing. Show Updates leads to the Updates row,
+// a `tabindex=-1` block, which then holds a focus ring that is drawn inside its own box; Show
+// the token leads to a token's action, a pill, which holds the ring every button does, at a 2 px
+// offset. The state after the jump is measured with the ring, at the top of the list as the
+// other focused states are
+async function itemAndJump(page, failures, item, label) {
+  // the item with a link, among the others the region holds
+  const box = messagesRegions(page)
+    .locator(".banner")
+    .filter({ has: page.locator("[role=link]") });
   assert.equal(
     await box.locator(".label").textContent(),
     `${item.tone_word}${item.heading}`,
@@ -199,26 +204,28 @@ async function updateItemAndJump(page, failures, item, label) {
   assert.equal(await link.count(), 1, `${label}: the item's links`);
   assert.equal(await link.innerText(), item.link.label, `${label}: the link`);
   // a keyboard user reaches the link and presses Enter on it
-  const target = item.link.opens.jump.target;
+  const { tab, target } = item.link.opens.jump;
+  const offset = tab === "settings" ? "-3px" : "2px";
   await page.mouse.move(0, 0);
   await page.keyboard.press("Tab");
   await link.focus();
   await page.keyboard.press("Enter");
   assert.equal(
-    await key(page, "tab:settings").getAttribute("aria-selected"),
+    await key(page, `tab:${tab}`).getAttribute("aria-selected"),
     "true",
-    `${label}: the Settings tab is selected after the jump`,
+    `${label}: the ${tab} tab is selected after the jump`,
   );
   assert.deepEqual(
     await page
       .locator("[role=tabpanel]:not([hidden])")
       .evaluateAll((panels) => panels.map((panel) => panel.id)),
-    ["panel-settings"],
+    [`panel-${tab}`],
     `${label}: the visible panel after the jump`,
   );
   assert.equal(await active(page), target, `${label}: focus after the jump`);
-  // the row is drawn with the ring a keyboard-focused element has, inside its own box, and the
-  // jump brought the whole row into the list's view, so that no edge cuts the ring
+  // the target is drawn with the ring a keyboard-focused element has, and the jump brought the
+  // whole of the element into the list's view; a pill's ring sits 2 px outside it, which this
+  // check does not measure
   const row = key(page, target);
   assert.deepEqual(
     await row.evaluate((element) => {
@@ -235,8 +242,8 @@ async function updateItemAndJump(page, failures, item, label) {
           rect.bottom <= list.bottom + 0.5,
       };
     }),
-    { visible: true, ring: ["solid", "3px", "-3px"], inside: true },
-    `${label}: the row's focus ring after the jump`,
+    { visible: true, ring: ["solid", "3px", offset], inside: true },
+    `${label}: the target's focus ring after the jump`,
   );
   // measured at the top of the list, as the other focused states are, with focus still on the row
   await key(page, "scroller").evaluate((element) => {
@@ -247,7 +254,7 @@ async function updateItemAndJump(page, failures, item, label) {
   assert.notEqual(
     measured.focusContrast,
     null,
-    `${label}: no focus was measured on the row`,
+    `${label}: no focus was measured on the target`,
   );
   await record(page, failures, `${label}-jump`, measured);
 }
@@ -545,6 +552,26 @@ const contextLineStates = {
     messages: { state: null, items: ["update_failed"] },
     jump: true,
   },
+  // the listeners that are not listening for a cause, on the Windows fixture of six on-demand
+  // pools: another listener, a rejected scale set and a failed token store, each a warning of
+  // the region, the last with the link Show the token that jumps to the token's action on the
+  // Tokens tab (`jump`, checked on the page). The line is the calm state's, the same fixture
+  "listener-items": {
+    fixture: "on_demand",
+    profiles: ["axpc"],
+    options: () => [
+      "--github",
+      "crates/view/tests/fixtures/github/running.json",
+    ],
+    line: {
+      axpc: "Running since today 03:15 \u00b7 7\u00a0pools \u00b7 5\u00a0on-demand pools not listening \u00b7 1\u00a0running job",
+    },
+    messages: {
+      state: null,
+      items: ["not_listening", "not_listening", "not_listening"],
+    },
+    jump: true,
+  },
   // the runtime core restarting: the time of the restart, then the line a running state has
   restarting: {
     fixture: "restarting",
@@ -735,6 +762,9 @@ const calmLine = {
 };
 // the counts that line holds
 const calmCounts = { axpc: 3, axmc: 2 };
+// the items the region holds: three of the Windows fixture's listeners do not listen for a
+// cause (another listener holds the scale set, GitHub rejected it, the token store failed)
+const calmItems = { axpc: 3, axmc: 0 };
 // what the Mac's web view reports, so that the page marks itself as it does there
 const macUserAgent =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15";
@@ -829,8 +859,8 @@ function recordedViews(profile) {
             "--github",
             "crates/view/tests/fixtures/github/running.json",
           ],
-          // running with no banner or warning and the budget line; the Mac draws its own words and
-          // its second image line, the golden macOS VM
+          // running with the budget line and no message but the Windows fixture's listener items; the
+          // Mac draws its own words and its second image line, the golden macOS VM
           calm: [
             "--github",
             "crates/view/tests/fixtures/github/running.json",
@@ -2046,10 +2076,12 @@ try {
                   theme === "light" &&
                   forcedColors === "none"
                 )
-                  await updateItemAndJump(
+                  await itemAndJump(
                     page,
                     failures,
-                    views[profile][scenario].window.body.region.items[0],
+                    views[profile][scenario].window.body.region.items.find(
+                      (item) => item.link,
+                    ),
                     label,
                   );
               },
@@ -2356,8 +2388,8 @@ try {
           }
     }
 
-  // a running state with no banner or warning, the budget line shown and the editor offered, on each
-  // host: the header and the footer together stay within the host's bound at the default size.
+  // a running state with no warning in the footer, the budget line shown and the editor offered, on
+  // each host: the header and the footer together stay within the host's bound at the default size.
   // the page lists the bridge's editor document's pools first, a draft card for each one the
   // snapshot lacks, and then the snapshot's pools the document lacks; this state is for the
   // header, the footer and the scale, not for its pool list
@@ -2370,6 +2402,11 @@ try {
     );
     assert.equal(footer.github.length, 1);
     assert.equal(footer.image_lines.length, calmImageLines[profile]);
+    assert.equal(
+      views[profile].calm.window.body.region.items.length,
+      calmItems[profile],
+      `${profile}: the calm state's items`,
+    );
     assert.equal(
       views[profile].calm.window.body.header.line,
       calmLine[profile],
@@ -2390,13 +2427,19 @@ try {
             },
             async ({ page, failures }) => {
               await page.mouse.move(0, 0);
-              assert.equal(await page.locator(".banner").count(), 0);
-              assert.equal(await page.locator(".region").count(), 0);
-              assert.equal(await messagesRegions(page).count(), 0);
-              assert.ok(
-                await listStartsAtItsPanels(page),
-                `${label}: the list starts at its tabs`,
+              // the Windows fixture's listeners that do not listen for a cause have an item each
+              const items = calmItems[profile];
+              assert.equal(await page.locator(".banner").count(), items);
+              assert.equal(
+                await page.locator(".region").count(),
+                items ? 1 : 0,
               );
+              assert.equal(await messagesRegions(page).count(), items ? 1 : 0);
+              if (!items)
+                assert.ok(
+                  await listStartsAtItsPanels(page),
+                  `${label}: the list starts at its tabs`,
+                );
               const geometry = await geometryAndContrast(page);
               await budgetLineKeepsItsInterval(page);
               assert.equal(

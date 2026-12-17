@@ -92,6 +92,17 @@ kind, and that the footer holds no GitHub line in the first two states and the b
 alone in the third, in the view and on the page, and that the page draws no button or link
 for the notes.
 
+The listener items render in the rendering gate on the Windows profile, at 880 and 480 px, in
+the light and dark themes and in forced colours, over `on_demand.json` with the recorded
+`github/running.json`, as the state `listener-items`, which `dump_view` builds with `--github`.
+The region has no state message there: it holds its heading row and three `not_listening`
+items, which the gate asserts in the view and on the page, with the context line of the Windows
+calm state. Only at 880 px in the light theme, without forced colours, does it compare the page's
+item that has a link with the view's heading, lines and Show the token, and press the link from
+the keyboard: it asserts that the Tokens tab is selected, that only the Tokens panel shows, that
+focus is on `row:owner/app:primary`, and that the action has a 3 px solid focus ring with an
+offset of 2 px, inside the list's view, then measures the state after the jump.
+
 ## On-Demand Pools in the Window
 
 A pool with `scale_set` adds a text line to its existing card:
@@ -106,8 +117,37 @@ out, and the summary line says how many of them run: see
 [the count rule](./window.md#the-icons-click-menu-and-tooltip). A listener that is not
 listening also shows in the phrase, the summary line and the icon's glyph, by the pool's
 name or in a count; on a host with only on-demand pools the listeners are what the
-heading and the phrase count, as `1 of 2 on-demand pools listening`. A listener has no
-item of its own until a later part of [#239](https://github.com/axross/runners/issues/239).
+heading and the phrase count, as `1 of 2 on-demand pools listening`.
+
+A listener that is not listening for a stated cause also has one warning item in the Messages
+region, headed "`<pool>` is not listening", and a pool has at most one. The causes are the
+listener's states `rejected`, `store_error` and `another_listener`; a listener that is listening,
+backing off or stopped, or in a state this reader does not know, has none:
+
+| Cause                                                                 | Line                                                                             | Link           |
+| --------------------------------------------------------------------- | -------------------------------------------------------------------------------- | -------------- |
+| Rejected, with HTTP status 401 or 403: GitHub refused the token       | "GitHub refused its token. Replace it on Tokens."                                | Show the token |
+| Store error: the token store failed                                   | "The token store failed: `<kind>` · code `<code>`. Replace its token on Tokens." | Show the token |
+| Another listener holds the scale set                                  | "Another listener holds its scale set, for example Marshal on another computer." | none           |
+| Rejected with any other status or none: GitHub rejected the scale set | "GitHub rejected its scale set: `<detail>`."                                     | none           |
+
+A store error says what the agent's reason says: the Tokens row's words for "the token store failed"
+or "no token store" and then "Replace its token on Tokens."; "It has no token. Set it on Tokens." for
+"no token"; "Its token is stored but could not be read. Replace it on Tokens." for the token the
+agent knows is stored; and for any other reason the store's kind and code, as the table says, or
+"The token store failed." with neither. Each carries Show the token.
+
+The two statuses are the only ones `scaleset/transport.rs` maps to a refusal of the token. The
+detail of a rejected scale set is the one the card shows beside its state, as the agent words it,
+with a full stop added where it has none. The Tokens row's words for a failed store are such as
+"The token store failed: access was refused (kind access_refused, code 5).". Show the token
+selects the Tokens tab and moves focus to the action of the row of the pool's token, the
+repository's or, for an organisation pool, the organisation's. The card keeps its state word and
+detail beside the item, and the card's announcement is what says the change in the live region, so
+the item has none: it does not stand for the summary that changes with it. A stale window keeps
+the item, as it keeps the card's state. `tests/view/listener_items.rs` pins the causes, the
+words on both hosts, the links and the announcements, and
+`tests/frontend/listener-jump-page.test.mjs` the jump.
 
 The listener states are listening, another listener, rejected, store error,
 backing off and stopped. The card shows the applicable non-secret reason, HTTP
@@ -122,8 +162,8 @@ A label mismatch says
 "scale-set label mismatch", without inventing an HTTP status. Incomplete cleanup
 keeps the exact pending non-secret runner identities visible; a stopped container
 is not evidence that GitHub has removed the registration. Listener-state changes
-use the existing status announcements without moving focus. There is no new
-layout, control or view.
+use the existing status announcements without moving focus. The item adds no layout
+or control beyond the Messages region's.
 
 The listener belongs to the resident agent, not the window's display connection.
 Hiding or minimizing the window ends display collection but jobs still start.

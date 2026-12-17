@@ -119,7 +119,7 @@ pub struct ListWindow {
     /// what stands where the pools would be when there are none.
     pub pools_note: Option<String>,
     /// each image's state and rows, as the image card will draw them.
-    pub images: ImageCard,
+    pub image_card: ImageCard,
     pub tokens: TokensTab,
     pub settings: SettingsTab,
     /// whether the list is the last one heard: its words take the low-emphasis colour.
@@ -412,7 +412,7 @@ pub fn build(input: &Input<'_>) -> View {
                 region,
                 pools_note: pools_note(&context),
                 pools,
-                images,
+                image_card: images,
                 tokens,
                 settings,
                 stale: context.is_stale(),

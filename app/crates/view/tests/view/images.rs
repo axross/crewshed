@@ -6,7 +6,7 @@
 
 use marshal_cli::agent::snapshot::Snapshot;
 use marshal_view::{
-    Action, Connection, HostWords, ImageCard, ImageState, ImageTone, Input, MACOS, Pending,
+    Action, Cause, Connection, HostWords, ImageCard, ImageState, ImageTone, Input, MACOS, Pending,
     PendingKind, View, WINDOWS, build,
 };
 use serde_json::{Value, json};
@@ -165,7 +165,7 @@ fn view_of(snapshot: &Snapshot, words: HostWords) -> View {
 }
 
 fn card_of(snapshot: &Snapshot, words: HostWords) -> ImageCard {
-    list(&view_of(snapshot, words)).images.clone()
+    list(&view_of(snapshot, words)).image_card.clone()
 }
 
 /// the blocks of the card as "label · state · Term: value | …".
@@ -418,7 +418,6 @@ fn a_build_is_on_the_golden_vms_the_agent_names_and_on_no_other() {
     use ImageState::{Building, Ready};
     let on =
         |vms: &[(&str, &str)]| states(&snapshot(agent("building", vms), &["l:ok", "m:ok"]), MACOS);
-    // the golden macOS VM waits behind the Linux one, and both are on the build
     let building = snapshot(
         agent("building", &[("actions-runner:local", "building")]),
         &["l:ok", "m:ok"],
@@ -427,6 +426,7 @@ fn a_build_is_on_the_golden_vms_the_agent_names_and_on_no_other() {
         shown(&card_of(&building, MACOS))[0],
         "Golden VM · Building · Started: today 03:43 | So far: 9 min 0 s"
     );
+    // the golden macOS VM waits behind the Linux one, and both are on the build
     assert_eq!(
         on(&[
             ("actions-runner:local", "building"),
@@ -483,6 +483,21 @@ fn a_failed_golden_vm_build_is_on_the_vm_that_failed_with_the_hosts_log_folder()
         )
     );
     assert_eq!(card.images[1].state, ImageState::Ready);
+
+    // a VM can fail while the build goes on to the next: the build has not finished, so there
+    // is no time to say when it failed
+    let vms = [
+        ("actions-runner:local", "failed"),
+        ("golden macOS VM", "building"),
+    ];
+    let card = card_of(&snapshot(agent("building", &vms), &["l:ok", "m:ok"]), MACOS);
+    assert_eq!(
+        shown(&card),
+        [
+            format!("Golden VM · Build failed · Details: In the log in {MAC_LOG}"),
+            "Golden macOS VM · Building · Started: today 03:43 | So far: 9 min 0 s".to_string(),
+        ]
+    );
 }
 
 #[test]
@@ -531,7 +546,7 @@ fn in_the_gap_before_the_agent_reports_the_build_the_app_chose_only_the_first_im
     let input = Input::new(Connection::Connected, Some(&snapshot), now()).words(MACOS);
     let view = build(&input.pending(Some(pending)));
     let states: Vec<_> = list(&view)
-        .images
+        .image_card
         .images
         .iter()
         .map(|image| image.state)
@@ -654,4 +669,29 @@ fn a_build_is_on_the_images_the_host_builds_even_when_the_snapshot_lists_none() 
         card.images[1].rows[1].value,
         format!("In the log in {MAC_LOG}")
     );
+}
+
+#[test]
+fn a_stale_list_of_a_running_build_still_offers_build_image_for_an_image_that_needs_one() {
+    let lost = Connection::LostContact {
+        last_heard_ms: at(3, 51, 0),
+        cause: Cause::Dropped,
+    };
+    for (connection, token, offered) in [
+        (lost, "w:missing", true),
+        (lost, "w:mismatch", true),
+        (lost, "w:old", true),
+        (lost, "w:ok", false),
+        (Connection::Quitting, "w:missing", true),
+        (Connection::Quitting, "w:ok", false),
+    ] {
+        let snapshot = snapshot(agent("building", &[]), &[token]);
+        let view = build(&Input::new(connection, Some(&snapshot), now()));
+        let found = list(&view)
+            .header
+            .controls
+            .iter()
+            .any(|control| control.action == Action::BuildImage);
+        assert_eq!(found, offered, "{token} while {connection:?}");
+    }
 }

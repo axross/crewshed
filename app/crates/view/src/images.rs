@@ -73,15 +73,6 @@ impl ImageState {
             Self::NotBuilt | Self::NotUsed | Self::NotChecked | Self::Ready => ImageTone::Neutral,
         }
     }
-
-    /// whether the state is one that Build Image resolves, which is when the header offers it:
-    /// the image is missing, does not match, is out of date, or its latest build failed.
-    const fn calls_for_a_build(self) -> bool {
-        matches!(
-            self,
-            Self::BuildFailed | Self::DoesNotMatch | Self::NotBuilt | Self::OutOfDate
-        )
-    }
 }
 
 /// one row of an image's block: a term and its value.
@@ -109,14 +100,17 @@ pub struct ImageCard {
     pub images: Vec<ImageBlock>,
     /// what says why no image name is known, while no configuration can be used.
     pub note: Option<&'static str>,
+    /// whether an image is missing, does not match or is out of date by its check, or its latest
+    /// build failed on it, which is when the header offers Build Image. A build that runs
+    /// shows an image as Building and hides its check, so this is read before that.
+    #[serde(skip)]
+    calls_for_a_build: bool,
 }
 
 impl ImageCard {
     /// whether an image calls for a build, which the header offers.
     pub(crate) fn calls_for_a_build(&self) -> bool {
-        self.images
-            .iter()
-            .any(|image| image.state.calls_for_a_build())
+        self.calls_for_a_build
     }
 }
 
@@ -464,13 +458,20 @@ pub(crate) fn card(context: &Context<'_>) -> ImageCard {
             .map(|image| (Kind::of(image, words), image))
             .collect()
     };
+    let mut calls_for_a_build = false;
     let blocks = entries
         .into_iter()
         .enumerate()
         .map(|(index, (kind, image))| {
+            let checked = checked_state(kind, image);
             let state = build
                 .state_of(index, kind, image, !images.is_empty())
-                .unwrap_or_else(|| checked_state(kind, image));
+                .unwrap_or(checked);
+            calls_for_a_build |= state == ImageState::BuildFailed
+                || matches!(
+                    checked,
+                    ImageState::NotBuilt | ImageState::DoesNotMatch | ImageState::OutOfDate
+                );
             // Windows' one unnamed image has no row to say Marshal checks it
             let unnamed = images.is_empty() && kind == Kind::Image;
             let rows = if unnamed && state == ImageState::NotChecked {
@@ -491,6 +492,7 @@ pub(crate) fn card(context: &Context<'_>) -> ImageCard {
         title,
         images: blocks,
         note: no_name_known.then_some(note),
+        calls_for_a_build,
     }
 }
 

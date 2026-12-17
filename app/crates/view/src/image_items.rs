@@ -23,7 +23,7 @@ const STEP_OUT_OF_DATE_RUNNING: &str =
 /// the step of an image that does not match, while the runners run.
 const STEP_MISMATCH_RUNNING: &str = "Stop the runners, then choose Build Image.";
 
-/// the step while the runners are stopped, or a build runs.
+/// the step while the runners are stopped, or a build is on another image.
 const STEP_STOPPED: &str = "Choose Build Image to build it again.";
 
 /// what an item calls the image it is about.
@@ -132,11 +132,11 @@ fn mismatch_line(verdict: &str) -> String {
 }
 
 /// whether the agent was stopped, or a build ran, when it last said what it was doing, which
-/// is what the step to build again follows.
+/// is what the step to build again follows: a lost contact and a quit say nothing of it.
 fn runners_do_not_run(context: &Context<'_>) -> bool {
     let last;
     let resident = match (&context.resident, context.snapshot) {
-        (Resident::LostContact { .. }, Some(snapshot)) => {
+        (Resident::LostContact { .. } | Resident::Quitting, Some(snapshot)) => {
             last = agent_state(snapshot);
             &last
         }
@@ -226,8 +226,9 @@ fn image_item(
 }
 
 /// the image items, one for each image the snapshot lists in its order, except the one a
-/// build is on.
-fn images(context: &Context<'_>) -> Vec<Banner> {
+/// build is on. A golden VM the build has finished is still judged by the check before it,
+/// since the agent checks again only when the whole build ends.
+fn image_items(context: &Context<'_>) -> Vec<Banner> {
     let Some(snapshot) = context.snapshot else {
         return Vec::new();
     };
@@ -248,19 +249,17 @@ fn images(context: &Context<'_>) -> Vec<Banner> {
         .collect()
 }
 
-/// the golden VMs a stopped build may have replaced: those it was building when the stop came,
-/// or if none, those it had built, which the stop came after; or if none, all it covers.
+/// the golden VMs a stopped build was on, or all it covers when the agent says it was on none.
 fn golden_vms_at_the_stop(golden_vms: &[GoldenVmBuild]) -> Vec<&GoldenVmBuild> {
-    let with = |outcome: &str| -> Vec<&GoldenVmBuild> {
-        golden_vms
-            .iter()
-            .filter(|golden_vm| golden_vm.outcome == outcome)
-            .collect()
-    };
-    [with("cancelled"), with("ready")]
-        .into_iter()
-        .find(|golden_vms| !golden_vms.is_empty())
-        .unwrap_or_else(|| golden_vms.iter().collect())
+    let stopped: Vec<_> = golden_vms
+        .iter()
+        .filter(|golden_vm| golden_vm.outcome == "cancelled")
+        .collect();
+    if stopped.is_empty() {
+        golden_vms.iter().collect()
+    } else {
+        stopped
+    }
 }
 
 /// what a stopped build may have replaced, and the pronoun that stands for it.
@@ -305,7 +304,7 @@ fn stopped_build(context: &Context<'_>) -> Option<Banner> {
 
 /// the image items, then the stopped build's.
 pub(crate) fn items(context: &Context<'_>) -> Vec<Banner> {
-    let mut items = images(context);
+    let mut items = image_items(context);
     items.extend(stopped_build(context));
     items
 }

@@ -548,7 +548,7 @@ fn a_build_hides_the_item_of_the_image_it_is_on_and_no_other() {
         "an agent that does not name the golden VMs builds the first"
     );
     // a build that names them
-    let cases: [(Vms, &[&str]); 5] = [
+    let cases: [(Vms, &[&str]); 4] = [
         (
             &[(GOLDEN_VM, "building"), (GOLDEN_MACOS_VM, "building")],
             &[],
@@ -565,20 +565,13 @@ fn a_build_hides_the_item_of_the_image_it_is_on_and_no_other() {
             &[(GOLDEN_MACOS_VM, "building")],
             &["The golden VM is out of date"],
         ),
-        (
-            &[(GOLDEN_VM, "ready"), (GOLDEN_MACOS_VM, "ready")],
-            &[
-                "The golden VM is out of date",
-                "The golden macOS VM is out of date",
-            ],
-        ),
     ];
     for (vms, expected) in cases {
         let snapshot = snapshot(agent("building", vms), &["l:old", "m:old"]);
         let items = image_items(&view_of(&snapshot, MACOS));
         let shown: Vec<&str> = items.iter().map(|item| item.heading.as_str()).collect();
         assert_eq!(shown, expected, "{vms:?}");
-        // a build runs, so the other golden VM is built again after it
+        // one the build has finished keeps its item until the agent checks it again
         for item in &items {
             assert_eq!(item.lines.last().map(String::as_str), Some(STEP_STOPPED));
         }
@@ -618,12 +611,14 @@ fn a_build_that_failed_leaves_the_images_item_to_its_check() {
 }
 
 #[test]
-fn the_step_follows_what_the_runners_do_and_a_lost_contact_keeps_the_last_state_heard() {
+fn the_step_follows_what_the_runners_do_and_a_lost_contact_or_a_quit_keeps_the_last_state_heard() {
     let mut agents = Vec::new();
     for (state, step) in [
         ("running", STEP_OUT_OF_DATE),
         ("resuming", STEP_OUT_OF_DATE),
         ("stopping", STEP_OUT_OF_DATE),
+        ("quitting", STEP_OUT_OF_DATE),
+        ("hibernating", STEP_OUT_OF_DATE),
         ("stopped", STEP_STOPPED),
     ] {
         let mut agent = agent("", &[]);
@@ -645,19 +640,21 @@ fn the_step_follows_what_the_runners_do_and_a_lost_contact_keeps_the_last_state_
             Some(step),
             "{state}"
         );
-        let lost = build(&Input::new(
-            Connection::LostContact {
-                last_heard_ms: at(3, 50, 0),
-                cause: Cause::Dropped,
-            },
-            Some(&snapshot),
-            now(),
-        ));
-        assert_eq!(
-            image_items(&lost)[0].lines.last().map(String::as_str),
-            Some(step),
-            "{state}, contact lost"
-        );
+        let lost = Connection::LostContact {
+            last_heard_ms: at(3, 50, 0),
+            cause: Cause::Dropped,
+        };
+        for connection in [lost, Connection::Quitting] {
+            let named = format!("{state}, {connection:?}");
+            let view = build(&Input::new(connection, Some(&snapshot), now()));
+            let items = image_items(&view);
+            assert_eq!(items.len(), 1, "{named}");
+            assert_eq!(
+                items[0].lines.last().map(String::as_str),
+                Some(step),
+                "{named}"
+            );
+        }
     }
 }
 
@@ -958,12 +955,7 @@ fn a_stopped_build_names_the_golden_vms_it_may_have_replaced_on_the_mac() {
         mac_stopped(&[(GOLDEN_VM, "ready"), (GOLDEN_MACOS_VM, "cancelled")]),
         it("the golden macOS VM")
     );
-    // the stop came between two VMs: the one that finished is what may have been replaced
-    assert_eq!(
-        mac_stopped(&[(GOLDEN_VM, "ready"), (GOLDEN_MACOS_VM, "not_started")]),
-        it("the golden VM actions-runner:local")
-    );
-    // neither: all the build covers
+    // none said to be stopped: all the build covers
     assert_eq!(
         mac_stopped(&[(GOLDEN_VM, "not_started"), (GOLDEN_MACOS_VM, "not_started")]),
         them
@@ -971,10 +963,6 @@ fn a_stopped_build_names_the_golden_vms_it_may_have_replaced_on_the_mac() {
     // both
     assert_eq!(
         mac_stopped(&[(GOLDEN_VM, "cancelled"), (GOLDEN_MACOS_VM, "cancelled")]),
-        them
-    );
-    assert_eq!(
-        mac_stopped(&[(GOLDEN_VM, "ready"), (GOLDEN_MACOS_VM, "ready")]),
         them
     );
     // a build of the golden macOS VM alone

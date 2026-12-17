@@ -99,7 +99,8 @@ check's verdict and the warnings the agent reports for the image, and gives at m
 an image. An image that does not match Marshal is an error item, "The runner image does not match
 Marshal" ("The golden VM", "The golden macOS VM"), whose first line says what it has and what
 Marshal needs (the image contract on Windows, the golden VM version and the image contract
-for the Linux golden VM, the version for the golden macOS VM). An image whose warnings say it is
+for the Linux golden VM, the version for the golden macOS VM), or, for a verdict the view
+cannot take apart, "Its check found: " and the verdict. An image whose warnings say it is
 out of date (`image_old` or `packages_old`) is a warning item, "... is out of date". Any other
 image with a known warning is a warning item, "... may be out of date", for example a runner that
 may be newer than the one in it; a warning code the view does not know says nothing. After its
@@ -107,7 +108,7 @@ heading, each item lists the sentence of each of its warnings in the agent's ord
 the step: "Choose Build Image to build it again." while the runners are stopped or a build runs,
 "It still runs jobs. To build it again, stop the runners, then choose Build Image." for an
 out-of-date image that runs jobs, and "Stop the runners, then choose Build Image." for one that
-does not match, with the agent's last state used while contact is lost. An item that may be out of
+does not match, with the agent's last state used while contact is lost or Marshal quits. An item that may be out of
 date has no step. None has a link or a button: Build Image stays in the header and the tray menu
 as before, and the announcement is the heading and the first line, once for an image whatever
 the days in its sentences say. A build that was stopped ("The build was stopped") follows the image

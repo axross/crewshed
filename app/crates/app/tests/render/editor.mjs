@@ -436,6 +436,10 @@ const contextLineStates = {
       axpc: "Stopped after a network change since today 03:40 · the runners start again on the network they stopped on",
       axmc: "Stopped after a network change since today 03:40 · the runners start again on the network they stopped on",
     },
+    messages: {
+      state: "stopped_for_another_reason",
+      items: ["image_may_be_out_of_date"],
+    },
     twoLinesAt880: true,
   },
   // resuming too often: the cause is in the line's clause, and no resume is armed
@@ -449,6 +453,10 @@ const contextLineStates = {
       axpc: "Stopped since today 03:40 · the runners resumed too often",
       axmc: "Stopped since today 03:40 · the runners resumed too often",
     },
+    messages: {
+      state: "stopped_for_another_reason",
+      items: ["image_may_be_out_of_date"],
+    },
   },
   // a network stop on a network with no gateway hardware address, drawn on the Mac
   "stop-no-gateway": {
@@ -461,6 +469,10 @@ const contextLineStates = {
       "no_gateway",
     ],
     line: { axmc: "Stopped after a network change since today 03:40" },
+    messages: {
+      state: "stopped_for_another_reason",
+      items: ["image_may_be_out_of_date"],
+    },
   },
   // the configuration's items on a running host whose agent offers the editor: the last
   // valid configuration kept while config.toml has a problem, whose item carries Reload
@@ -685,6 +697,10 @@ const contextLineStates = {
     line: {
       axpc: "Restarting after a failure at 03:52 · running since today 03:15",
       axmc: "Restarting after a failure at 03:52 · running since today 03:15",
+    },
+    messages: {
+      state: "restarting",
+      items: ["image_may_be_out_of_date"],
     },
   },
   // the longest running line, on a host whose always-on runners are all up: a skipped

@@ -128,11 +128,6 @@ impl ImageStatus {
             _ => Self::Current,
         }
     }
-
-    /// whether the image cannot run jobs.
-    pub fn is_unusable(self) -> bool {
-        matches!(self, Self::Missing | Self::Mismatched)
-    }
 }
 
 /// whether a runner's reason for backing off is GitHub not accepting the token.
@@ -383,7 +378,7 @@ fn resident_of(input: &Input<'_>) -> Resident {
     }
 }
 
-fn agent_state(snapshot: &Snapshot) -> Resident {
+pub(crate) fn agent_state(snapshot: &Snapshot) -> Resident {
     match snapshot.agent.state.as_str() {
         "running" => Resident::Running,
         "resuming" => Resident::Resuming,

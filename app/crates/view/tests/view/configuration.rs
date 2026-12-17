@@ -60,19 +60,6 @@ fn configuration_words(view: &View) -> Vec<(&str, &[String])> {
         .collect()
 }
 
-/// no configuration warning remains in the footer, which keeps its own configuration line.
-fn assert_footer_has_no_configuration_warning(view: &View) {
-    assert!(
-        view.window
-            .footer
-            .warnings
-            .iter()
-            .all(|warning| !warning.contains("config.toml") && !warning.contains("config.json")),
-        "{:?}",
-        view.window.footer.warnings
-    );
-}
-
 #[test]
 fn the_footer_says_when_config_json_was_migrated_and_that_it_is_no_longer_read() {
     let view = view_of(&running_with(json!({
@@ -114,7 +101,6 @@ fn a_file_with_problems_warns_that_the_last_valid_configuration_runs() {
         (item.kind, item.tone),
         (BannerKind::ConfigurationLastValid, Tone::Warning)
     );
-    assert_footer_has_no_configuration_warning(&view);
     // the agent runs, so no banner says it is stopped
     assert!(
         view.banners()
@@ -158,7 +144,6 @@ fn a_missing_file_beside_config_json_warns_and_says_how_the_migration_runs() {
             BannerKind::ConfigurationPending
         ]
     );
-    assert_footer_has_no_configuration_warning(&view);
 }
 
 #[test]
@@ -188,7 +173,6 @@ fn a_migration_that_could_not_write_warns_that_config_json_runs() {
         configuration_items(&view)[0].kind,
         BannerKind::ConfigurationJson
     );
-    assert_footer_has_no_configuration_warning(&view);
 }
 
 #[test]
@@ -552,9 +536,6 @@ fn the_items_of_the_configuration_say_the_same_in_each_hosts_words() {
                 .as_slice()
             )]
         );
-        for view in [&both, &reload, &json] {
-            assert_footer_has_no_configuration_warning(view);
-        }
     }
 }
 

@@ -219,16 +219,6 @@ svg {
   background: var(--background-neutral-subtle);
 }
 
-.footer .warning {
-  display: flex;
-  gap: 8px;
-  align-items: flex-start;
-}
-
-.footer .warning svg {
-  margin-top: 0;
-}
-
 /* ---- controls */
 
 .tipwrap {

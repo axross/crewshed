@@ -116,7 +116,7 @@ impl ImageCard {
 
 /// which image a block is about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Kind {
+pub(crate) enum Kind {
     /// Windows' runner image.
     Image,
     GoldenVm,
@@ -126,7 +126,7 @@ enum Kind {
 impl Kind {
     /// the golden macOS VM is the entry that has a version line; the other entry of the Mac is
     /// the Linux golden VM.
-    fn of(image: &ImageInfo, words: &HostWords) -> Self {
+    pub(crate) fn of(image: &ImageInfo, words: &HostWords) -> Self {
         if value(&image.lines, VERSION_LINE).is_some() {
             Self::GoldenMacosVm
         } else if words.platform == Platform::Macos {
@@ -137,11 +137,20 @@ impl Kind {
     }
 
     /// what the check line names.
-    const fn subject(self) -> &'static str {
+    pub(crate) const fn subject(self) -> &'static str {
         match self {
             Self::Image => "image",
             Self::GoldenVm => "golden VM",
             Self::GoldenMacosVm => "golden macOS VM",
+        }
+    }
+
+    /// what an item's heading calls the image.
+    pub(crate) const fn heading_subject(self) -> &'static str {
+        match self {
+            Self::Image => "The runner image",
+            Self::GoldenVm => "The golden VM",
+            Self::GoldenMacosVm => "The golden macOS VM",
         }
     }
 
@@ -156,7 +165,7 @@ impl Kind {
     }
 
     /// the line the check's verdict is in: a contract, or the golden macOS VM's version.
-    const fn verdict_line(self) -> &'static str {
+    pub(crate) const fn verdict_line(self) -> &'static str {
         match self {
             Self::GoldenMacosVm => VERSION_LINE,
             Self::Image | Self::GoldenVm => CONTRACT_LINE,
@@ -172,7 +181,7 @@ fn row(term: &'static str, value: impl Into<String>) -> ImageRow {
 }
 
 /// what the latest build says of the images, read once for the card.
-struct LatestBuild<'a> {
+pub(crate) struct LatestBuild<'a> {
     info: Option<&'a BuildInfo>,
     /// whether a build runs now, by the snapshot or by the app's own Build awaiting the agent.
     running: bool,
@@ -182,7 +191,7 @@ struct LatestBuild<'a> {
 }
 
 impl<'a> LatestBuild<'a> {
-    fn of(context: &Context<'a>) -> Self {
+    pub(crate) fn of(context: &Context<'a>) -> Self {
         let info = context
             .snapshot
             .and_then(|snapshot| snapshot.agent.build.as_ref());
@@ -204,7 +213,7 @@ impl<'a> LatestBuild<'a> {
     /// and one it does not list (`listed` false) is the golden macOS VM by its name and the
     /// Linux golden VM by any other. Any other build, and one from an agent that does not name
     /// the golden VMs, is the first image's.
-    fn state_of(
+    pub(crate) fn state_of(
         &self,
         index: usize,
         kind: Kind,
@@ -260,7 +269,7 @@ impl<'a> LatestBuild<'a> {
 
 /// what the check found, when no build is on the image. `ImageStatus::of` reads the same
 /// contract words for the first image, and a test below pins that the two agree.
-fn checked_state(kind: Kind, image: &ImageInfo) -> ImageState {
+pub(crate) fn checked_state(kind: Kind, image: &ImageInfo) -> ImageState {
     let verdict = value(&image.lines, kind.verdict_line()).unwrap_or_default();
     if verdict.starts_with("mismatch") {
         ImageState::DoesNotMatch
@@ -293,9 +302,79 @@ fn built(image: &ImageInfo) -> String {
     }
 }
 
-/// "<have>, and Marshal needs <need>", when the two differ.
-fn needs(have: &str, need: &str) -> Option<String> {
-    (have != need).then(|| format!("{}, and Marshal needs {}", plain(have), plain(need)))
+/// what an image has and what Marshal needs of one thing a check compares.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Compared<'a> {
+    pub(crate) have: &'a str,
+    pub(crate) need: &'a str,
+}
+
+impl Compared<'_> {
+    /// "<have>, and Marshal needs <need>", when the two differ.
+    fn difference(self) -> Option<String> {
+        (self.have != self.need).then(|| {
+            format!(
+                "{}, and Marshal needs {}",
+                plain(self.have),
+                plain(self.need)
+            )
+        })
+    }
+}
+
+/// a check's mismatch taken apart. The agent words it as `mismatch (image 2, CLI 3)` for
+/// Windows' image, `mismatch (golden VM version 1 and image contract 2, CLI golden VM version 2
+/// and image contract 3)` for the Linux golden VM, and `mismatch (golden VM version 1, CLI 2)`
+/// for the golden macOS VM. A part the verdict does not give is none, and so are both for a
+/// verdict this reader cannot take apart.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Mismatch<'a> {
+    pub(crate) version: Option<Compared<'a>>,
+    pub(crate) contract: Option<Compared<'a>>,
+}
+
+impl<'a> Mismatch<'a> {
+    pub(crate) fn of(verdict: &'a str) -> Self {
+        const VERSION: &str = "golden VM version ";
+        const CONTRACT: &str = "image contract ";
+        let Some((have, need)) = verdict
+            .strip_prefix("mismatch (")
+            .and_then(|rest| rest.strip_suffix(')'))
+            .and_then(|rest| rest.split_once(", CLI "))
+        else {
+            return Self::default();
+        };
+        if have.contains(CONTRACT) {
+            let pair = |label| {
+                Some(Compared {
+                    have: field(have, label)?,
+                    need: field(need, label)?,
+                })
+            };
+            Self {
+                version: pair(VERSION),
+                contract: pair(CONTRACT),
+            }
+        } else if let Some(version) = have.strip_prefix(VERSION) {
+            Self {
+                version: Some(Compared {
+                    have: version,
+                    need,
+                }),
+                contract: None,
+            }
+        } else if let Some(contract) = have.strip_prefix("image ") {
+            Self {
+                version: None,
+                contract: Some(Compared {
+                    have: contract,
+                    need,
+                }),
+            }
+        } else {
+            Self::default()
+        }
+    }
 }
 
 /// the text after `label` up to the next " and ".
@@ -304,30 +383,13 @@ fn field<'a>(text: &'a str, label: &str) -> Option<&'a str> {
 }
 
 /// the version and contract of a mismatch, each as "<have>, and Marshal needs <need>" when it
-/// does not match. The agent words it as `mismatch (image 2, CLI 3)` for Windows' image,
-/// `mismatch (golden VM version 1 and image contract 2, CLI golden VM version 2 and image
-/// contract 3)` for the Linux golden VM, and `mismatch (golden VM version 1, CLI 2)` for the
-/// golden macOS VM.
+/// does not match.
 fn mismatch(verdict: &str) -> (Option<String>, Option<String>) {
-    const VERSION: &str = "golden VM version ";
-    const CONTRACT: &str = "image contract ";
-    let Some((have, need)) = verdict
-        .strip_prefix("mismatch (")
-        .and_then(|rest| rest.strip_suffix(')'))
-        .and_then(|rest| rest.split_once(", CLI "))
-    else {
-        return (None, None);
-    };
-    if have.contains(CONTRACT) {
-        let pair = |label| needs(field(have, label)?, field(need, label)?);
-        (pair(VERSION), pair(CONTRACT))
-    } else if let Some(version) = have.strip_prefix(VERSION) {
-        (needs(version, need), None)
-    } else if let Some(contract) = have.strip_prefix("image ") {
-        (None, needs(contract, need))
-    } else {
-        (None, None)
-    }
+    let Mismatch { version, contract } = Mismatch::of(verdict);
+    (
+        version.and_then(Compared::difference),
+        contract.and_then(Compared::difference),
+    )
 }
 
 /// the rows of an image that was built and checked: Ready, Out of date or Does not match.

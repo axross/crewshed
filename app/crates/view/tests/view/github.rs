@@ -11,7 +11,7 @@ use marshal_view::{
 };
 use serde_json::Value;
 
-use crate::support::{at, clock_at, list, load, load_json, now, patched};
+use crate::support::{at, calm_running, clock_at, list, load, load_json, now, patched};
 
 /// when the window opened in these tests: before the recorded check at 03:51:40.
 const OPENED: (u64, u64, u64) = (3, 50, 0);
@@ -30,7 +30,7 @@ fn live(status: &GithubStatus) -> GithubFeed<'_> {
 }
 
 fn view_with(status: &GithubStatus) -> View {
-    let snapshot = load("running");
+    let snapshot = calm_running();
     build(&Input::new(Connection::Connected, Some(&snapshot), now()).github(live(status)))
 }
 
@@ -263,7 +263,7 @@ fn runners_an_oversize_value_left_out_are_marked_not_shown_and_counted() {
     );
     // the words are the same on both hosts
     for words in [WINDOWS, MACOS] {
-        let snapshot = load("running");
+        let snapshot = calm_running();
         let view = build(
             &Input::new(Connection::Connected, Some(&snapshot), now())
                 .words(words)
@@ -516,7 +516,7 @@ fn the_summary_line_keeps_counting_running_jobs_while_the_agent_drains() {
 
 #[test]
 fn github_status_unavailable_is_a_note_of_the_region_and_no_state_shows() {
-    let snapshot = load("running");
+    let snapshot = calm_running();
     for (feed, kind, heading, lines, announcement) in [
         (
             GithubFeed::Unavailable,

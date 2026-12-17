@@ -439,8 +439,8 @@ export function poolsPanel(list, ctx) {
 }
 
 /**
- * the footer: GitHub's request budget, the image lines and warnings, the configuration
- * path, and the note.
+ * the footer: GitHub's request budget, the image lines, the configuration path, and the
+ * note.
  */
 export function footer(model, configuration = null, expanded = false) {
   return h(
@@ -451,14 +451,6 @@ export function footer(model, configuration = null, expanded = false) {
     ),
     model.image_lines.map((line) =>
       h("p", { class: "caption low", text: line }),
-    ),
-    model.warnings.map((line) =>
-      h(
-        "p",
-        { class: "caption warning" },
-        icon("warning", 16),
-        h("span", { text: line }),
-      ),
     ),
     configuration ??
       h("p", {

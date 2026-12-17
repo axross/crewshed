@@ -1,8 +1,9 @@
 // the messages region at its worst, for the render check: a state message and every kind of
 // item the design draws at once, on each host. It is built here by hand, in the view's shape
 // and with the settled headings, lines, actions and links of these messages; the listener
-// items, the update items and the configuration's item are written as the view gives them, and
-// a change that adds a kind writes its entry the same way. Imported by the render check, never
+// items, the update items, the image items and the configuration's item are written as the
+// view gives them, except that the image items carry a link the view does not give yet, and a
+// change that adds a kind writes its entry the same way. Imported by the render check, never
 // run on its own.
 
 import { TONE_WORDS } from "./checks.mjs";
@@ -56,26 +57,32 @@ const RUNNER_LINE =
   "Runner 2.330.0 was released 60 days ago and never updates itself; update Marshal to get a newer runner, then build the %IMAGE% again before GitHub stops sending jobs to it.";
 const STEP = "Stop the runners, then choose Build Image.";
 
-/** the image item that does not match, in the words of a host's image. */
-const imageDoesNotMatch = (mac) =>
-  message(
-    "image_mismatch",
+/**
+ * the image item that does not match, in the words of a host's image: the view says the
+ * heading and its first line together as the announcement
+ */
+const imageDoesNotMatch = (mac) => {
+  const heading = mac
+    ? "The golden VM does not match Marshal"
+    : "The runner image does not match Marshal";
+  const first = mac
+    ? "It has golden VM version 0 and image contract 2, and Marshal needs golden VM version 1 and image contract 3."
+    : "It has image contract 2, and Marshal needs image contract 3.";
+  return message(
+    "image_does_not_match",
     "error",
-    mac
-      ? "The golden VM does not match Marshal"
-      : "The runner image does not match Marshal",
+    heading,
     [
-      mac
-        ? "It has golden VM version 0 and image contract 2, and Marshal needs golden VM version 1 and image contract 3."
-        : "It has image contract 2, and Marshal needs image contract 3.",
+      first,
       mac
         ? "The golden VM's operating-system packages are 40 days old; build the golden VM again."
         : "The image's operating-system packages are 40 days old; build the image again.",
       RUNNER_LINE.replace("%IMAGE%", mac ? "golden VM" : "image"),
       STEP,
     ],
-    { link: "Show the image" },
+    { link: "Show the image", announcement: `${heading}. ${first}` },
   );
+};
 
 const container = (mac) =>
   message(
@@ -140,14 +147,18 @@ export function worstCaseRegion(profile) {
             false,
           ),
           message(
-            "image_may_be_old",
+            "image_may_be_out_of_date",
             "warning",
             "The golden macOS VM may be out of date",
             [
               "Runner 2.330.0 was released 60 days ago and never updates itself; update Marshal to get a newer runner, then build the golden macOS VM again before GitHub stops sending jobs to it.",
               "The golden macOS VM's macOS base was published 45 days ago; update Marshal to get a newer base, then build the golden macOS VM again.",
             ],
-            { link: "Show the image" },
+            {
+              link: "Show the image",
+              announcement:
+                "The golden macOS VM may be out of date. Runner 2.330.0 was released 60 days ago and never updates itself; update Marshal to get a newer runner, then build the golden macOS VM again before GitHub stops sending jobs to it.",
+            },
           ),
         ]
       : []),

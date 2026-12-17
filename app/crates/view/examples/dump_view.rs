@@ -21,6 +21,12 @@
 //!   host (default `windows`).
 //! - `--golden-macos-vm`: add the golden macOS VM to the snapshot's images, the second
 //!   image line a Mac shows.
+//! - `--golden-vms <name>=<outcome>,<name>=<outcome>`: the golden VMs the latest build names, each
+//!   with its outcome (`building`, `ready`, `failed`, `cancelled` or `not_started`), as an
+//!   agent that reports them does; the recorded snapshots predate it.
+//! - `--image-verdict <verdict>`: the first image's check verdict, as the agent words it, for
+//!   instance the Linux golden VM's `mismatch (golden VM version 1 and image contract 2, CLI
+//!   golden VM version 2 and image contract 3)`.
 //! - `--labels <pool>=<label,label,...>`: the labels the agent reports for an always-on
 //!   pool, which the recorded snapshots predate; repeat it for each pool, and an empty
 //!   list is `<pool>=`.
@@ -175,6 +181,45 @@ fn add_golden_macos_vm(snapshot: &mut Value) -> Result<(), Failure> {
     Ok(())
 }
 
+/// sets the golden VMs the snapshot's latest build names, from a `name=outcome,name=outcome`
+/// list.
+fn set_golden_vms(snapshot: &mut Value, golden_vms: &str) -> Result<(), Failure> {
+    let named = golden_vms
+        .split(',')
+        .map(|entry| {
+            let (name, outcome) = entry
+                .split_once('=')
+                .ok_or("golden VMs are written <name>=<outcome>,<name>=<outcome>")?;
+            Ok(serde_json::json!({ "name": name, "outcome": outcome }))
+        })
+        .collect::<Result<Vec<_>, Failure>>()?;
+    snapshot
+        .get_mut("agent")
+        .and_then(|agent| agent.get_mut("build"))
+        .and_then(Value::as_object_mut)
+        .ok_or("the snapshot's agent has no latest build")?
+        .insert("golden_vms".to_string(), Value::Array(named));
+    Ok(())
+}
+
+/// sets the check verdict of the snapshot's first image.
+fn set_image_verdict(snapshot: &mut Value, verdict: &str) -> Result<(), Failure> {
+    let line = snapshot
+        .get_mut("images")
+        .and_then(Value::as_array_mut)
+        .and_then(|images| images.first_mut())
+        .and_then(|image| image.get_mut("lines"))
+        .and_then(Value::as_array_mut)
+        .and_then(|lines| {
+            lines
+                .iter_mut()
+                .find(|line| line["name"] == "image-contract")
+        })
+        .ok_or("the snapshot's first image has no contract line")?;
+    line["value"] = verdict.into();
+    Ok(())
+}
+
 /// sets the `labels` the snapshot's pool `name` reports, from a `label,label` list.
 fn set_labels(snapshot: &mut Value, name: &str, labels: &str) -> Result<(), Failure> {
     let pool = snapshot
@@ -294,6 +339,8 @@ fn main() -> Result<(), Failure> {
                     .ok_or("labels are written <pool>=<label,label>")?;
                 set_labels(&mut snapshot, name, labels)?;
             }
+            "--golden-vms" => set_golden_vms(&mut snapshot, &value)?,
+            "--image-verdict" => set_image_verdict(&mut snapshot, &value)?,
             "--update" => updates = Some(update(&value)?),
             "--configuration" => set_configuration(&mut snapshot, &value)?,
             "--stop-reason" => {

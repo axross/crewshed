@@ -21,7 +21,7 @@ pub struct Footer {
     pub note: String,
 }
 
-fn value<'a>(lines: &'a [ImageLine], name: &str) -> Option<&'a str> {
+pub(crate) fn value<'a>(lines: &'a [ImageLine], name: &str) -> Option<&'a str> {
     lines
         .iter()
         .find(|line| line.name == name)

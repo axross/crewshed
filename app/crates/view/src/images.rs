@@ -3,18 +3,18 @@
 //! golden macOS VM. The state is the first of Building, Build failed, Does not match, Not
 //! built, Not used, Not checked, Out of date and Ready that applies.
 
-use marshal_cli::agent::snapshot::{BuildInfo, ImageInfo, ImageLine, WarningKind};
+use marshal_cli::agent::snapshot::{BuildInfo, GoldenVmBuild, ImageInfo, WarningKind};
 use serde::Serialize;
 
 use crate::banner::build_started;
 use crate::clock::elapsed;
+use crate::footer::value;
 use crate::host::{HostWords, Platform};
-use crate::state::{Context, Resident};
+use crate::state::{CONTRACT_LINE, Context, Resident};
 use crate::text::plain;
 
 /// where a golden macOS VM's check reads its version, which a Linux image reads as a contract.
 const VERSION_LINE: &str = "golden-vm-version";
-const CONTRACT_LINE: &str = "image-contract";
 
 const UNNAMED_IMAGE: &str = "Image name not known";
 
@@ -150,9 +150,9 @@ impl Kind {
         }
     }
 
-    fn label(self, image: &ImageInfo) -> String {
+    fn label(self, name: &str) -> String {
         match self {
-            Self::Image => Some(plain(&image.name))
+            Self::Image => Some(plain(name))
                 .filter(|name| !name.is_empty())
                 .unwrap_or_else(|| UNNAMED_IMAGE.to_string()),
             Self::GoldenVm => "Golden VM".to_string(),
@@ -169,13 +169,6 @@ impl Kind {
     }
 }
 
-fn value<'a>(lines: &'a [ImageLine], name: &str) -> Option<&'a str> {
-    lines
-        .iter()
-        .find(|line| line.name == name)
-        .map(|line| line.value.as_str())
-}
-
 fn row(term: &'static str, value: impl Into<String>) -> ImageRow {
     ImageRow {
         term,
@@ -183,50 +176,85 @@ fn row(term: &'static str, value: impl Into<String>) -> ImageRow {
     }
 }
 
-/// whether the snapshot says a build is running now.
-fn build_is_running(context: &Context<'_>, build: Option<&BuildInfo>) -> bool {
-    matches!(context.resident, Resident::Building { .. })
-        || build.is_some_and(|build| build.outcome == "building")
+/// what the latest build says of the images, read once for the card.
+struct LatestBuild<'a> {
+    info: Option<&'a BuildInfo>,
+    /// whether a build runs now, by the snapshot or by the app's own Build awaiting the agent.
+    running: bool,
+    /// the golden VMs an axmc build covers, once the snapshot's build is the running or the
+    /// ended one and not the build before the app's own Build.
+    named: Option<&'a [GoldenVmBuild]>,
 }
 
-/// `Building` or `BuildFailed` when the latest build is on `image`. An axmc build names the
-/// golden VMs it covers; any other build, and one from an agent that does not name them, is
-/// the first image's.
-fn build_state(context: &Context<'_>, index: usize, image: &ImageInfo) -> Option<ImageState> {
-    let build = context
-        .snapshot
-        .and_then(|snapshot| snapshot.agent.build.as_ref());
-    let running = build_is_running(context, build);
-    // while the app's own Build waits for the agent, the golden VMs listed are the last build's
-    let named = build
-        .map(|build| build.golden_vms.as_slice())
-        .filter(|golden_vms| !golden_vms.is_empty())
-        .filter(|_| !running || build.is_some_and(|build| build.outcome == "building"));
-    if let Some(golden_vms) = named {
-        return match golden_vms
-            .iter()
-            .find(|golden_vm| golden_vm.name == image.name)?
-            .outcome
-            .as_str()
-        {
-            "building" => Some(ImageState::Building),
-            "failed" => Some(ImageState::BuildFailed),
-            _ => None,
-        };
+impl<'a> LatestBuild<'a> {
+    fn of(context: &Context<'a>) -> Self {
+        let info = context
+            .snapshot
+            .and_then(|snapshot| snapshot.agent.build.as_ref());
+        let reported = info.is_some_and(|build| build.outcome == "building");
+        let running = matches!(context.resident, Resident::Building { .. }) || reported;
+        let named = info
+            .map(|build| build.golden_vms.as_slice())
+            .filter(|golden_vms| !golden_vms.is_empty())
+            .filter(|_| !running || reported);
+        Self {
+            info,
+            running,
+            named,
+        }
     }
-    if index != 0 {
-        return None;
+
+    /// `Building` or `BuildFailed` when the latest build is on `image`. An axmc build names the
+    /// golden VMs it covers; any other build, and one from an agent that does not name them, is
+    /// the first image's.
+    fn state_of(&self, index: usize, image: &ImageInfo) -> Option<ImageState> {
+        if let Some(golden_vms) = self.named {
+            return match golden_vms
+                .iter()
+                .find(|golden_vm| golden_vm.name == image.name)?
+                .outcome
+                .as_str()
+            {
+                "building" => Some(ImageState::Building),
+                "failed" => Some(ImageState::BuildFailed),
+                _ => None,
+            };
+        }
+        if index != 0 {
+            return None;
+        }
+        if self.running {
+            Some(ImageState::Building)
+        } else {
+            self.info
+                .is_some_and(|build| build.outcome == "failed")
+                .then_some(ImageState::BuildFailed)
+        }
     }
-    if running {
-        Some(ImageState::Building)
-    } else {
-        build
-            .is_some_and(|build| build.outcome == "failed")
-            .then_some(ImageState::BuildFailed)
+
+    /// the rows of an image the latest build failed on.
+    fn failed_rows(&self, context: &Context<'_>) -> Vec<ImageRow> {
+        let failed = self.info.and_then(|build| {
+            let finished = build.finished?;
+            Some(format!(
+                "{}, after {}",
+                context.input.clock.when_with_day(finished),
+                elapsed(finished.saturating_sub(build.started))
+            ))
+        });
+        failed
+            .map(|failed| row("Failed", failed))
+            .into_iter()
+            .chain([row(
+                "Details",
+                format!("In the log in {}", context.input.words.log_folder),
+            )])
+            .collect()
     }
 }
 
-/// what the check found, when no build is on the image.
+/// what the check found, when no build is on the image. The contract is classified as
+/// `ImageStatus::of` does for the first image, and the two must agree while the banners read it.
 fn checked_state(kind: Kind, image: &ImageInfo) -> ImageState {
     let verdict = value(&image.lines, kind.verdict_line()).unwrap_or_default();
     if verdict.starts_with("mismatch") {
@@ -239,7 +267,7 @@ fn checked_state(kind: Kind, image: &ImageInfo) -> ImageState {
         ImageState::NotChecked
     } else if image
         .known_warnings()
-        .any(|(kind, _)| matches!(kind, WarningKind::ImageOld | WarningKind::PackagesOld))
+        .any(|(warning, _)| matches!(warning, WarningKind::ImageOld | WarningKind::PackagesOld))
     {
         ImageState::OutOfDate
     } else {
@@ -345,30 +373,13 @@ fn checked_rows(kind: Kind, state: ImageState, image: &ImageInfo) -> Vec<ImageRo
         .collect()
 }
 
-/// the rows of an image the latest build failed on.
-fn failed_rows(context: &Context<'_>) -> Vec<ImageRow> {
-    let build = context
-        .snapshot
-        .and_then(|snapshot| snapshot.agent.build.as_ref());
-    let failed = build.and_then(|build| {
-        let finished = build.finished?;
-        Some(format!(
-            "{}, after {}",
-            context.input.clock.when_with_day(finished),
-            elapsed(finished.saturating_sub(build.started))
-        ))
-    });
-    failed
-        .map(|failed| row("Failed", failed))
-        .into_iter()
-        .chain([row(
-            "Details",
-            format!("In the log in {}", context.input.words.log_folder),
-        )])
-        .collect()
-}
-
-fn rows(context: &Context<'_>, kind: Kind, state: ImageState, image: &ImageInfo) -> Vec<ImageRow> {
+fn rows(
+    context: &Context<'_>,
+    build: &LatestBuild<'_>,
+    kind: Kind,
+    state: ImageState,
+    image: &ImageInfo,
+) -> Vec<ImageRow> {
     match state {
         ImageState::Building => {
             let started = build_started(context);
@@ -380,7 +391,7 @@ fn rows(context: &Context<'_>, kind: Kind, state: ImageState, image: &ImageInfo)
                 ),
             ]
         }
-        ImageState::BuildFailed => failed_rows(context),
+        ImageState::BuildFailed => build.failed_rows(context),
         ImageState::NotBuilt => vec![row("Build", "Build Image in the header builds it.")],
         ImageState::NotUsed => match kind {
             Kind::Image => Vec::new(),
@@ -428,11 +439,7 @@ fn unchecked(words: &HostWords) -> Vec<ImageBlock> {
                 Kind::Image => Vec::new(),
                 Kind::GoldenVm | Kind::GoldenMacosVm => vec![check_row(kind)],
             };
-            block(
-                kind.label(&ImageInfo::default()),
-                ImageState::NotChecked,
-                rows,
-            )
+            block(kind.label(""), ImageState::NotChecked, rows)
         })
         .collect()
 }
@@ -444,6 +451,7 @@ pub(crate) fn card(context: &Context<'_>) -> ImageCard {
         .snapshot
         .map(|snapshot| snapshot.images.as_slice())
         .unwrap_or_default();
+    let build = LatestBuild::of(context);
     let blocks = if images.is_empty() {
         unchecked(words)
     } else {
@@ -452,9 +460,14 @@ pub(crate) fn card(context: &Context<'_>) -> ImageCard {
             .enumerate()
             .map(|(index, image)| {
                 let kind = Kind::of(image, words);
-                let state = build_state(context, index, image)
+                let state = build
+                    .state_of(index, image)
                     .unwrap_or_else(|| checked_state(kind, image));
-                block(kind.label(image), state, rows(context, kind, state, image))
+                block(
+                    kind.label(&image.name),
+                    state,
+                    rows(context, &build, kind, state, image),
+                )
             })
             .collect()
     };

@@ -323,9 +323,23 @@ The messages region at its worst renders on both profiles in the same themes and
 message and 12 items on Windows, 14 on the Mac, with the settled headings, lines, actions and links
 of these messages. It is a stand-in (`worst-case.mjs`) laid over the running state, because some of
 those item kinds are not in the view yet, and a change that adds a kind writes its entry as the
-view gives it; its listener items, update items and configuration item mirror the view's words,
-links and action. The overflow, row height, contrast and size scale checks have to pass on it;
+view gives it; its listener items, update items, image items and configuration item mirror the
+view's words, links and action, except that its image items keep the link Show the image, which
+the view does not give yet. The overflow, row height, contrast and size scale checks have to pass on it;
 no height is asserted, and the run prints the region's height per profile and width.
+The image items render on both profiles, each in the same themes and widths, for the context line
+and the region's kinds that the view gives: an image that may be out of date (`running.json`, a
+runner that may be newer), one out of date for its packages (`packages_old.json`, which runs jobs,
+so its step says it still does), one out of date after Stop All (`image_out_of_date_stopped.json`,
+beside the state message), an image that does not match while the runners are stopped
+(`stopped_image_mismatch.json`, beside the state message that the image cannot run jobs) and while
+every runner backs off (`every_runner_backing_off_image.json`, where the state message keeps only
+the line about the rows), and a stopped build (`build_cancelled.json`). On the Mac the mismatch is
+the Linux golden VM's, which `dump_view`'s `--image-verdict` words as the agent does, and the
+stopped build names the golden macOS VM that it was on, from `--golden-vms`. Each state's region
+is asserted to hold the kinds the view gives, in its order, and each state's context line and
+count are asserted too. The render check runs only on Linux x64, so on another machine
+`dump_view` output for each state is compared with these assertions by hand.
 The restarting state (`restarting.json`) and recorded stops built
 with `dump_view`'s `--stop-reason` and `--resume` render the same way, each for its context line: a
 network stop with a resume armed, whose line takes two lines at 880 px and makes the header at least
@@ -342,7 +356,7 @@ and in the page, its icon all up, and each count of its line is held to its word
 after Stop All (`--pending stop-all`) is the longest heading that counts listeners,
 `2 of 2 on-demand pools listening`, with the line `Stopping since today 03:52` and the icon some
 not up.
-A running state with no warning in the footer, the request budget line shown and the editor offered
+A running state with the request budget line shown and the editor offered
 renders on both profiles in the same themes and widths: on Windows from `on_demand.json`
 with the recorded GitHub topic, and on the Mac from `on_demand_mac.json` with the Mac's
 words and its second image line, the golden macOS VM, which `dump_view` builds with
@@ -395,7 +409,7 @@ and corner radii of every rendered element against the scale's steps and radii, 
 dialog has to lie wholly inside its window with nothing scrolling, which the confirmation
 window's does with the longest Quit question; the rects are compared, since the
 document's scroll height does not show a dialog that the window's centring cuts off at both ends.
-At 880 px the header and the footer of the state with no warning in the footer stay within
+At 880 px the header and the footer of that state stay within
 [the bound for each host](./window.md#size-scale). The footer's buttons sit beside its text
 at 880 px and under it at 480 px, and its budget line keeps "15 s" on one line when the line
 is narrowed to wrap there, as the context line keeps each count with its word. It reports the

@@ -86,12 +86,34 @@ agent ended because Marshal was moved), workloads left behind (containers or VMs
 a list cut short, GitHub checks paused, a listener that is not listening for a stated cause
 (one item for each pool, in the pools' order, with the link Show the token when a token is
 the fix, see [On-Demand Pools in the Window](./github-status.md#on-demand-pools-in-the-window)),
-the configuration (the last valid configuration or
+the images (below), the configuration (the last valid configuration or
 `config.json` run, then a migration that waits), GitHub status (the running agent does not report
 it, the agent has no room for another subscription and asks again every 60 s, or an oversize
 report left runners out), a failed update, a missing update feed entry (both with the link Show
 Updates, see [Updates](./updates.md#updates)). Marshal moved and the GitHub status items are the neutral items, a
-note each with no action, so they show after the others. The state message leads on a band: the destructive tint for an error,
+note each with no action, so they show after the others.
+
+The images have one item each, in the snapshot's order, none while the latest build is building
+that image, and none for an image that is not built or not used. The view judges the rest by the
+check's verdict and the warnings the agent reports for the image, and gives at most one item for
+an image. An image that does not match Marshal is an error item, "The runner image does not match
+Marshal" ("The golden VM", "The golden macOS VM"), whose first line says what it has and what
+Marshal needs (the image contract on Windows, the golden VM version and the image contract
+for the Linux golden VM, the version for the golden macOS VM). An image whose warnings say it is
+out of date (`image_old` or `packages_old`) is a warning item, "... is out of date". Any other
+image with a known warning is a warning item, "... may be out of date", for example a runner that
+may be newer than the one in it; a warning code the view does not know says nothing. After its
+heading, each item lists the sentence of each of its warnings in the agent's order, and then
+the step: "Choose Build Image to build it again." while the runners are stopped or a build runs,
+"It still runs jobs. To build it again, stop the runners, then choose Build Image." for an
+out-of-date image that runs jobs, and "Stop the runners, then choose Build Image." for one that
+does not match, with the agent's last state used while contact is lost. An item that may be out of
+date has no step. None has a link or a button: Build Image stays in the header and the tray menu
+as before, and the announcement is the heading and the first line, once for an image whatever
+the days in its sentences say. A build that was stopped ("The build was stopped") follows the image
+items while the build the agent last ran was cancelled just before the stop, and says what to check, "a stopped
+build may already have replaced" the image or, on the Mac, the golden VMs the build named,
+or the golden VM it names where the agent names none. The state message leads on a band: the destructive tint for an error,
 the neutral tint for a warning or a note, so that a warning differs from a note only by its
 mark, and no colour token is added. Each item is a row of a list under a 1 px divider, with its
 16 px mark, a 13/18 medium heading, its lines at 12/16 in the low tone, and its action or link
@@ -174,8 +196,9 @@ action, an open token form, a token result, the settled count, a recorded `githu
 value or an agent without one, the app's version (`--app-version`), an update state for the Updates row and the update items (`--update`), whether the agent offers the configuration editor
 (`--agent-offers-editor`, which decides the step the window names after a fix to
 `config.toml`), and the host whose words it draws (`--host`) with the Mac's second
-image (`--golden-macos-vm`), which the example's header comment lists, so the pages can be rendered
-outside the app.
+image (`--golden-macos-vm`), the golden VMs the latest build names (`--golden-vms`) and the
+first image's check verdict (`--image-verdict`), which the example's header comment lists, so the
+pages can be rendered outside the app.
 
 ### Labels on the Card
 
@@ -269,10 +292,10 @@ Chromium computes `normal` for it, and its size is still one of the four.
   text, the configuration path and then the host-wide settings, with the Reload
   config.toml and Edit Host Settings buttons beside them. At 480 px the buttons wrap under
   the text; at 880 px they stay beside it. The editor part sits below the request budget
-  line, the image lines and the warnings, and above the note. The request budget line
+  line and the image lines, and above the note. The request budget line
   keeps its "15 s" together with a no-break space, so that it never breaks between the
   number and the unit; the announcement of the same words keeps a plain space. With the
-  editor offered, the budget line shown, no warning and nothing open, with focus where the
+  editor offered, the budget line shown, and nothing open, with focus where the
   page puts it at load, the header and the footer together take at most 212 px on Windows
   and 248 px on the Mac, at the default 880 × 680. The Mac's bound is higher because it
   shows a second image line, the golden macOS VM, and its host settings line lists more

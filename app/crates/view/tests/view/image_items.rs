@@ -706,7 +706,7 @@ fn every_image_has_at_most_one_item_on_every_state_of_the_agent() {
 }
 
 #[test]
-fn the_items_of_the_images_stand_after_the_listeners_and_before_the_configuration() {
+fn the_region_holds_nothing_but_the_items_of_the_images_when_nothing_else_is_wrong() {
     let view = view_of(&snapshot(agent("", &[]), &["l:mismatch", "m:old"]), MACOS);
     let kinds: Vec<_> = list(&view)
         .region

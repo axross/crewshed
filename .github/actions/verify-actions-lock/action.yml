@@ -1,0 +1,14 @@
+name: Verify Actions Lockfile
+description: Fail when .github/workflows/actions.lock does not match every workflow, or a locked commit no longer verifies upstream
+
+# a composite action's own `uses:` lines are covered by the lockfile only when a
+# workflow names the composite action as `$/.github/actions/<name>`; see
+# docs/security/actions-lockfile.md. the caller checks the repository out first,
+# because the verification reads the workflow files from the working tree. the
+# action takes no input, so it always verifies the whole lockfile, never one
+# workflow's part of it.
+runs:
+  using: composite
+  steps:
+    - name: Verify The Lockfile
+      uses: github/gh-actions-lock@verify/v0.5.1

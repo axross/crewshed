@@ -1,7 +1,11 @@
 version: 2
 updates:
+  # the composite actions under .github/actions/ are read as well, because their
+  # nested actions are not covered by the workflows' own entries.
   - package-ecosystem: "github-actions"
-    directory: "/"
+    directories:
+      - "/"
+      - "/.github/actions/*"
     schedule:
       interval: "monthly"
     groups:

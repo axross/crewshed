@@ -1,0 +1,9 @@
+# actionlint 1.7.12 does not know the `$/` form of a same-repository action and
+# reports it as a reference without a ref. that is the only message ignored, and
+# only in the workflows that name a composite action this way. it also stops
+# actionlint from checking the inputs such a step passes, which the composite
+# action's spec checks instead; see docs/security/actions-lockfile.md.
+paths:
+  .github/workflows/actions-merge-checks.yaml:
+    ignore:
+      - 'specifying action "\$/\.github/actions/[a-z0-9-]+" in invalid format because ref is missing'

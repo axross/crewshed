@@ -1198,7 +1198,7 @@ expect_fail "update-tool with mise's cache left out" "release.yaml update-tool: 
 expect_fail "update-tool with mise's cache on" "release.yaml update-tool: mise-action must set cache: false" \
   "$release" $'          install_args: cargo-deny\n          cache: false\n' $'          install_args: cargo-deny\n          cache: true\n'
 expect_fail "update-tool without the mise action" "release.yaml update-tool does not use jdx/mise-action" \
-  "$release" 'uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0' 'uses: other/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0'
+  "$release" 'uses: jdx/mise-action@v5' 'uses: other/mise-action@v5'
 expect_fail "update-tool with a cache action" "release.yaml update-tool uses a cache" \
   "$release" $'      - name: Build The Update Tools\n' $'      - name: Cache\n        uses: actions/cache@v4\n        with:\n          path: x\n          key: y\n      - name: Build The Update Tools\n'
 expect_fail "update-tool that does not run the script" "release.yaml update-tool does not run .github/scripts/build-update-tools.sh" \

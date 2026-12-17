@@ -180,7 +180,7 @@ fn stop_build_control(context: &Context<'_>) -> Control {
 }
 
 /// when the running build began.
-fn build_started(context: &Context<'_>) -> u64 {
+pub(crate) fn build_started(context: &Context<'_>) -> u64 {
     context
         .snapshot
         .and_then(|snapshot| snapshot.agent.build.as_ref())

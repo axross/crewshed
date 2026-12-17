@@ -16,6 +16,7 @@ mod diagnostics;
 mod github;
 mod golden_macos_image;
 mod host;
+mod images;
 mod labels;
 mod listener_items;
 mod newer_agent;

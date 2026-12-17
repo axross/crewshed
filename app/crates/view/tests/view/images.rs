@@ -1,0 +1,534 @@
+//! each image's state and rows, and the header's Build Image for any image: on Windows the
+//! runner image, on the Mac the Linux golden VM and the golden macOS VM.
+//!
+//! A case names its images by token: `w` is Windows' runner image, `l` the Mac's Linux golden
+//! VM and `m` the golden macOS VM, with the state its check found after the colon.
+
+use marshal_cli::agent::snapshot::Snapshot;
+use marshal_view::{
+    Action, Connection, HostWords, ImageCard, ImageState, ImageTone, Input, MACOS, Pending,
+    PendingKind, View, WINDOWS, build,
+};
+use serde_json::{Value, json};
+
+use crate::support::{at, list, load, now, patched};
+
+const WINDOWS_LOG: &str = "%LOCALAPPDATA%\\marshal\\logs\\";
+const MAC_LOG: &str = "~/Library/Logs/marshal/";
+const BUILT: &str = "Built: 2 days ago";
+const RUNNER: &str = "Runner: 2.338.2, released 9 days ago";
+const GOLDEN_VM: &str = "VM: marshal-golden-g1-r2.338.2-20261102000000";
+const MACOS_VM: &str = "VM: marshal-golden-macos-g1-r2.338.2-20261101000000";
+const BASE: &str = "macOS base: published 2026-09-20, 45 days ago";
+const BUILD_ROW: &str = "Build: Build Image in the header builds it.";
+
+fn lines(pairs: &[(&str, &str)]) -> Value {
+    pairs
+        .iter()
+        .map(|(name, value)| json!({"name": name, "value": value}))
+        .collect()
+}
+
+fn windows_image(contract: &str, built: &str, warning: Option<&str>) -> Value {
+    let warnings: Vec<Value> = warning
+        .map(|code| json!({"code": code, "days": 12}))
+        .into_iter()
+        .collect();
+    json!({
+        "name": "actions-runner:local",
+        "lines": lines(&[
+            ("image", "actions-runner:local"),
+            ("image-contract", contract),
+            ("image-built", built),
+            ("runner", "2.338.2, released 9 days ago"),
+        ]),
+        "warnings": warnings,
+    })
+}
+
+/// the Mac's Linux golden VM, with the contract its check found.
+fn linux_vm(contract: &str, warning: Option<&str>) -> Value {
+    let mut image = windows_image(contract, "2 days ago", warning);
+    image["name"] = json!("golden VM");
+    image["lines"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"name": "golden-vm", "value": "marshal-golden-g1-r2.338.2-20261102000000"}));
+    image
+}
+
+/// the golden macOS VM, with the version its check found and, from part 14a, its build age.
+fn macos_vm(version: &str, warning: Option<&str>) -> Value {
+    let warnings: Vec<Value> = warning
+        .map(|code| json!({"code": code, "days": 8}))
+        .into_iter()
+        .collect();
+    json!({
+        "name": "golden macOS VM",
+        "lines": lines(&[
+            ("name", "marshal-golden-macos-g1-r2.338.2-20261101000000"),
+            ("golden-vm-version", version),
+            ("image-built", "2 days ago"),
+            ("runner-version", "2.338.2, released 9 days ago"),
+            ("base-published", "2026-09-20, 45 days ago"),
+        ]),
+        "warnings": warnings,
+    })
+}
+
+/// the image a token names, as the agent lists it.
+fn image(token: &str) -> Value {
+    let (kind, state) = token.split_once(':').expect("kind:state");
+    let (verdict, warning) = match state {
+        "old" => ("3", Some("image_old")),
+        "packages" => ("3", Some("packages_old")),
+        "missing" => ("missing", None),
+        "mismatch" => ("mismatch (image 2, CLI 3)", None),
+        "unchecked" => ("not checked", None),
+        "unused" => ("not used, no Linux pool", None),
+        _ => ("3", None),
+    };
+    match kind {
+        "w" => windows_image(verdict, "2 days ago", warning),
+        "l" => linux_vm(verdict, warning),
+        _ => macos_vm(
+            match state {
+                "ok" | "old" => "1",
+                "mismatch" => "mismatch (golden VM version 0, CLI 1)",
+                "unused" => "not used, no macOS pool",
+                other => other,
+            },
+            warning,
+        ),
+    }
+}
+
+/// the agent running, or with the latest build `outcome`, which names `vms` by the outcome
+/// each has, as an agent from part 14a does and an older one does not.
+fn agent(outcome: &str, vms: &[(&str, &str)]) -> Value {
+    let mut agent = json!({"version": "0.1.0", "state": "running", "since": at(3, 40, 0)});
+    if outcome.is_empty() {
+        return agent;
+    }
+    let mut build = json!({"started": at(3, 43, 0), "outcome": outcome});
+    if !vms.is_empty() {
+        build["golden_vms"] = vms
+            .iter()
+            .map(|(name, outcome)| json!({"name": name, "outcome": outcome}))
+            .collect();
+    }
+    agent["since"] = json!(at(3, 43, 0));
+    agent["state"] = json!(if outcome == "building" {
+        "building"
+    } else {
+        "stopped"
+    });
+    match outcome {
+        "building" => {}
+        "failed" => {
+            build["finished"] = json!(at(3, 45, 41));
+            agent["reason"] = json!({"code": "image_build_failed", "message": "the build failed"});
+        }
+        _ => agent["reason"] = json!({"code": "by_you", "message": "stopped by you"}),
+    }
+    agent["build"] = build;
+    agent
+}
+
+fn snapshot(agent: Value, tokens: &[&str]) -> Snapshot {
+    patched("running", |value| {
+        value["agent"] = agent;
+        value["images"] = tokens.iter().map(|token| image(token)).collect();
+    })
+}
+
+fn view_of(snapshot: &Snapshot, words: HostWords) -> View {
+    build(&Input::new(Connection::Connected, Some(snapshot), now()).words(words))
+}
+
+fn card_of(snapshot: &Snapshot, words: HostWords) -> ImageCard {
+    list(&view_of(snapshot, words)).images.clone()
+}
+
+/// the blocks of the card as "label · state · Term: value | …".
+fn shown(card: &ImageCard) -> Vec<String> {
+    card.images
+        .iter()
+        .map(|image| {
+            assert_eq!(
+                (image.word, image.tone),
+                (image.state.word(), image.state.tone())
+            );
+            let rows: Vec<String> = image
+                .rows
+                .iter()
+                .map(|row| format!("{}: {}", row.term, row.value))
+                .collect();
+            format!("{} · {} · {}", image.label, image.word, rows.join(" | "))
+        })
+        .collect()
+}
+
+fn states(snapshot: &Snapshot, words: HostWords) -> Vec<ImageState> {
+    card_of(snapshot, words)
+        .images
+        .iter()
+        .map(|image| image.state)
+        .collect()
+}
+
+/// a host, the latest build's outcome and the golden VMs it names, the images listed, and
+/// whether the header offers Build Image.
+type HeaderCase<'a> = (
+    HostWords,
+    &'a str,
+    &'a [(&'a str, &'a str)],
+    &'a [&'a str],
+    bool,
+);
+
+fn offers_build(snapshot: &Snapshot, words: HostWords) -> bool {
+    list(&view_of(snapshot, words))
+        .header
+        .controls
+        .iter()
+        .any(|control| control.action == Action::BuildImage)
+}
+
+#[test]
+fn a_windows_image_is_in_the_first_state_that_applies() {
+    let ready = format!("Ready · {BUILT} | Contract: 3 | {RUNNER}");
+    let old = format!("Out of date · {BUILT} | Contract: 3 | {RUNNER}");
+    let mismatch =
+        format!("Does not match · {BUILT} | Contract: 2, and Marshal needs 3 | {RUNNER}");
+    let unchecked = "Not checked · Check: Marshal checks the image when the runners start.";
+    let failed = format!(
+        "Build failed · Failed: today 03:45, after 2 min 41 s | Details: In the log in {WINDOWS_LOG}"
+    );
+    let cases = [
+        ("", "w:ok", ready.clone()),
+        ("", "w:old", old.clone()),
+        ("", "w:packages", old),
+        ("", "w:mismatch", mismatch),
+        ("", "w:missing", format!("Not built · {BUILD_ROW}")),
+        ("", "w:unchecked", unchecked.to_string()),
+        (
+            "building",
+            "w:missing",
+            "Building · Started: today 03:43 | So far: 9 min 0 s".into(),
+        ),
+        ("failed", "w:mismatch", failed),
+        ("cancelled", "w:ok", ready),
+    ];
+    for (outcome, token, expected) in cases {
+        let card = card_of(&snapshot(agent(outcome, &[]), &[token]), WINDOWS);
+        assert_eq!(
+            shown(&card),
+            [format!("actions-runner:local · {expected}")],
+            "{token}"
+        );
+    }
+}
+
+#[test]
+fn the_built_row_counts_days_without_a_time_and_says_unknown_without_an_age() {
+    for (built, expected) in [
+        ("0 days ago", "today"),
+        ("1 days ago", "1 day ago"),
+        ("2 days ago", "2 days ago"),
+        ("unknown", "unknown"),
+        ("last Tuesday", "unknown"),
+    ] {
+        let image = windows_image("3", built, None);
+        let snapshot = patched("running", |value| value["images"] = json!([image]));
+        assert_eq!(
+            card_of(&snapshot, WINDOWS).images[0].rows[0].value,
+            expected,
+            "{built}"
+        );
+    }
+}
+
+#[test]
+fn the_states_have_their_words_and_tones() {
+    use ImageState::{
+        BuildFailed, Building, DoesNotMatch, NotBuilt, NotChecked, NotUsed, OutOfDate, Ready,
+    };
+    let expected = [
+        (Building, "Building", ImageTone::Busy),
+        (BuildFailed, "Build failed", ImageTone::Error),
+        (DoesNotMatch, "Does not match", ImageTone::Error),
+        (NotBuilt, "Not built", ImageTone::Neutral),
+        (NotUsed, "Not used", ImageTone::Neutral),
+        (NotChecked, "Not checked", ImageTone::Neutral),
+        (OutOfDate, "Out of date", ImageTone::Warning),
+        (Ready, "Ready", ImageTone::Neutral),
+    ];
+    for (state, word, tone) in expected {
+        assert_eq!((state.word(), state.tone()), (word, tone));
+    }
+}
+
+#[test]
+fn with_no_usable_configuration_each_host_shows_its_images_not_checked_and_says_why() {
+    let card = card_of(&load("stopped_no_configuration"), WINDOWS);
+    assert_eq!(card.title, "Runner image");
+    assert_eq!(shown(&card), ["Image name not known · Not checked · "]);
+    assert_eq!(
+        card.note,
+        Some("The image's name comes from config.toml, which Marshal cannot use now.")
+    );
+    let card = card_of(&load("stopped_invalid_configuration"), MACOS);
+    assert_eq!(card.title, "Golden VMs");
+    assert_eq!(
+        shown(&card),
+        [
+            "Golden VM · Not checked · Check: Marshal checks the golden VM when the runners start.",
+            "Golden macOS VM · Not checked · Check: Marshal checks the golden macOS VM when the runners start.",
+        ]
+    );
+    assert_eq!(
+        card.note,
+        Some(
+            "A golden VM's name comes from Marshal's version, the runner and the build time, not from config.toml."
+        )
+    );
+    // an image check that has not run lists no image either, with no configuration to blame
+    let card = card_of(&snapshot(agent("", &[]), &[]), WINDOWS);
+    assert_eq!(shown(&card), ["Image name not known · Not checked · "]);
+    assert_eq!(card.note, None);
+}
+
+#[test]
+fn the_linux_golden_vm_is_in_the_first_state_that_applies() {
+    let rows = |verdict: &str| format!("{GOLDEN_VM} | {BUILT} | {verdict} | {RUNNER}");
+    let cases = [
+        ("l:ok", format!("Ready · {}", rows("Contract: 3"))),
+        ("l:old", format!("Out of date · {}", rows("Contract: 3"))),
+        (
+            "l:mismatch",
+            format!(
+                "Does not match · {}",
+                rows("Contract: 2, and Marshal needs 3")
+            ),
+        ),
+        ("l:missing", format!("Not built · {BUILD_ROW}")),
+        (
+            "l:unchecked",
+            "Not checked · Check: Marshal checks the golden VM when the runners start.".to_string(),
+        ),
+        (
+            "l:unused",
+            "Not used · Use: No pool runs on Linux.".to_string(),
+        ),
+    ];
+    for (token, expected) in cases {
+        let card = card_of(&snapshot(agent("", &[]), &[token]), MACOS);
+        assert_eq!(shown(&card), [format!("Golden VM · {expected}")], "{token}");
+    }
+}
+
+#[test]
+fn a_golden_vm_that_mismatches_in_its_version_or_both_says_which() {
+    let both = "mismatch (golden VM version 1 and image contract 2, CLI golden VM version 2 and image contract 3)";
+    let same = "mismatch (golden VM version 2 and image contract 2, CLI golden VM version 2 and image contract 3)";
+    for (verdict, expected) in [
+        (
+            both,
+            "Version: 1, and Marshal needs 2 | Contract: 2, and Marshal needs 3",
+        ),
+        (same, "Contract: 2, and Marshal needs 3"),
+        (
+            "mismatch (golden VM version 1, CLI 2)",
+            "Version: 1, and Marshal needs 2",
+        ),
+        (
+            "mismatch (something new)",
+            "Contract: mismatch (something new)",
+        ),
+    ] {
+        let snapshot = patched("running", |value| {
+            value["images"] = json!([linux_vm(verdict, None)])
+        });
+        assert_eq!(
+            shown(&card_of(&snapshot, MACOS)),
+            [format!(
+                "Golden VM · Does not match · {GOLDEN_VM} | {BUILT} | {expected} | {RUNNER}"
+            )]
+        );
+    }
+}
+
+#[test]
+fn the_golden_macos_vm_is_in_the_first_state_that_applies() {
+    let rows =
+        |version: &str| format!("{MACOS_VM} | {BUILT} | Version: {version} | {RUNNER} | {BASE}");
+    let cases = [
+        ("m:ok", format!("Ready · {}", rows("1"))),
+        ("m:old", format!("Out of date · {}", rows("1"))),
+        (
+            "m:mismatch",
+            format!("Does not match · {}", rows("0, and Marshal needs 1")),
+        ),
+        ("m:missing", format!("Not built · {BUILD_ROW}")),
+        (
+            "m:unused",
+            "Not used · Use: No pool runs on macOS.".to_string(),
+        ),
+    ];
+    for (token, expected) in cases {
+        let card = card_of(&snapshot(agent("", &[]), &["l:ok", token]), MACOS);
+        assert_eq!(
+            shown(&card)[1],
+            format!("Golden macOS VM · {expected}"),
+            "{token}"
+        );
+    }
+}
+
+#[test]
+fn a_mac_with_linux_pools_only_or_macos_pools_only_has_the_other_golden_vm_not_used() {
+    use ImageState::{NotUsed, Ready};
+    let linux_only = snapshot(agent("", &[]), &["l:ok", "m:unused"]);
+    assert_eq!(states(&linux_only, MACOS), [Ready, NotUsed]);
+    let macos_only = snapshot(agent("", &[]), &["l:unused", "m:ok"]);
+    assert_eq!(states(&macos_only, MACOS), [NotUsed, Ready]);
+}
+
+#[test]
+fn a_build_is_on_the_golden_vms_the_agent_names_and_on_no_other() {
+    use ImageState::{Building, Ready};
+    let on =
+        |vms: &[(&str, &str)]| states(&snapshot(agent("building", vms), &["l:ok", "m:ok"]), MACOS);
+    // the golden macOS VM waits behind the Linux one, and both are on the build
+    assert_eq!(
+        on(&[("golden VM", "building"), ("golden macOS VM", "building")]),
+        [Building, Building]
+    );
+    assert_eq!(
+        on(&[("golden VM", "ready"), ("golden macOS VM", "building")]),
+        [Ready, Building]
+    );
+    assert_eq!(on(&[("golden macOS VM", "building")]), [Ready, Building]);
+    assert_eq!(
+        on(&[("golden VM", "ready"), ("golden macOS VM", "ready")]),
+        [Ready, Ready]
+    );
+    // a stop leaves the VM it ended and the one it never started in their checked states
+    assert_eq!(
+        on(&[
+            ("golden VM", "cancelled"),
+            ("golden macOS VM", "not_started")
+        ]),
+        [Ready, Ready]
+    );
+}
+
+#[test]
+fn a_failed_golden_vm_build_is_on_the_vm_that_failed_with_the_hosts_log_folder() {
+    let vms = [("golden VM", "ready"), ("golden macOS VM", "failed")];
+    let card = card_of(&snapshot(agent("failed", &vms), &["l:ok", "m:ok"]), MACOS);
+    assert_eq!(
+        shown(&card)[1],
+        format!(
+            "Golden macOS VM · Build failed · Failed: today 03:45, after 2 min 41 s | Details: In the log in {MAC_LOG}"
+        )
+    );
+    assert_eq!(card.images[0].state, ImageState::Ready);
+}
+
+#[test]
+fn an_agent_from_before_part_14a_reads_the_golden_macos_vm_as_built_unknown_and_never_out_of_date()
+{
+    let before_14a = |outcome: &str| {
+        let mut old = snapshot(agent(outcome, &[]), &["l:ok", "m:ok"]);
+        old.images[1]
+            .lines
+            .retain(|line| line.name != "image-built");
+        old
+    };
+    let card = card_of(&before_14a(""), MACOS);
+    assert_eq!(
+        shown(&card)[1],
+        format!(
+            "Golden macOS VM · Ready · {MACOS_VM} | Built: unknown | Version: 1 | {RUNNER} | {BASE}"
+        )
+    );
+    // it names no golden VMs, so the build is the first image's, as it was
+    for (outcome, first) in [
+        ("building", ImageState::Building),
+        ("failed", ImageState::BuildFailed),
+    ] {
+        assert_eq!(
+            states(&before_14a(outcome), MACOS),
+            [first, ImageState::Ready],
+            "{outcome}"
+        );
+    }
+}
+
+#[test]
+fn a_build_the_app_chose_is_on_the_first_image_until_the_agent_reports_it() {
+    let vms = [("golden VM", "ready"), ("golden macOS VM", "ready")];
+    let snapshot = snapshot(agent("ready", &vms), &["l:ok", "m:ok"]);
+    let pending = Pending {
+        kind: PendingKind::Build,
+        since_ms: at(3, 51, 0),
+    };
+    let input = Input::new(Connection::Connected, Some(&snapshot), now()).words(MACOS);
+    let view = build(&input.pending(Some(pending)));
+    let states: Vec<_> = list(&view)
+        .images
+        .images
+        .iter()
+        .map(|image| image.state)
+        .collect();
+    assert_eq!(states, [ImageState::Building, ImageState::Ready]);
+}
+
+#[test]
+fn the_header_offers_build_image_for_any_image_that_needs_one_and_for_no_other() {
+    let linux_failed = [("golden VM", "failed")];
+    let macos_failed = [("golden VM", "ready"), ("golden macOS VM", "failed")];
+    let cases: &[HeaderCase] = &[
+        (WINDOWS, "", &[], &["w:missing"], true),
+        (WINDOWS, "", &[], &["w:mismatch"], true),
+        (WINDOWS, "", &[], &["w:old"], true),
+        (WINDOWS, "", &[], &["w:packages"], true),
+        (WINDOWS, "failed", &[], &["w:ok"], true),
+        (WINDOWS, "", &[], &["w:ok"], false),
+        (WINDOWS, "", &[], &["w:unchecked"], false),
+        (WINDOWS, "", &[], &[], false),
+        (MACOS, "", &[], &["l:missing", "m:ok"], true),
+        (MACOS, "", &[], &["l:mismatch", "m:ok"], true),
+        (MACOS, "", &[], &["l:old", "m:ok"], true),
+        (MACOS, "failed", &linux_failed, &["l:ok", "m:ok"], true),
+        (MACOS, "", &[], &["l:ok", "m:ok"], false),
+        (MACOS, "", &[], &["l:unused", "m:ok"], false),
+        (MACOS, "", &[], &["l:unchecked", "m:ok"], false),
+        (MACOS, "", &[], &["l:ok", "m:missing"], true),
+        (MACOS, "", &[], &["l:ok", "m:mismatch"], true),
+        (MACOS, "", &[], &["l:ok", "m:old"], true),
+        (MACOS, "failed", &macos_failed, &["l:ok", "m:ok"], true),
+        (MACOS, "", &[], &["l:ok", "m:unused"], false),
+        (MACOS, "", &[], &[], false),
+        // a golden VM that is not used does not hide the other's need
+        (MACOS, "", &[], &["l:unused", "m:missing"], true),
+        (MACOS, "", &[], &["l:old", "m:unused"], true),
+        // a build that was stopped or finished leaves the checked states to decide
+        (WINDOWS, "cancelled", &[], &["w:ok"], false),
+        (WINDOWS, "ready", &[], &["w:ok"], false),
+        (MACOS, "cancelled", &[], &["l:ok", "m:ok"], false),
+        // while a build runs the offer is as it was
+        (WINDOWS, "building", &[], &["w:ok"], true),
+        (MACOS, "building", &[], &["l:ok", "m:ok"], true),
+    ];
+    for &(words, outcome, vms, tokens, offered) in cases {
+        let snapshot = snapshot(agent(outcome, vms), tokens);
+        assert_eq!(
+            offers_build(&snapshot, words),
+            offered,
+            "{tokens:?} after {outcome:?}"
+        );
+    }
+}

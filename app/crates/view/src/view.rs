@@ -12,12 +12,13 @@ use crate::control::{Action, Control, Look, control};
 use crate::footer::{Footer, footer};
 use crate::host::HostWords;
 use crate::icon::{IconState, shape};
+use crate::images::{self, ImageCard};
 use crate::input::{Cause, Connection, Input};
 use crate::menu::{Menu, menu};
 use crate::pools::{PoolCard, cards};
 use crate::region::Region;
 use crate::settings::{self, SettingsTab};
-use crate::state::{Context, ImageStatus, Resident, Stop};
+use crate::state::{Context, Resident, Stop};
 use crate::summary::{Summary, summary};
 use crate::tokens::{self, TokensTab};
 
@@ -98,7 +99,7 @@ pub struct FullWindow {
 pub struct Header {
     pub heading: String,
     pub line: String,
-    /// Start All, Stop All and, while the image needs building, Build Image.
+    /// Start All, Stop All and, while an image needs building, Build Image.
     pub controls: Vec<Control>,
     /// the tab the window opens on: Tokens while no repository has a token.
     pub opens_on: Tab,
@@ -117,6 +118,8 @@ pub struct ListWindow {
     pub pools: Vec<PoolCard>,
     /// what stands where the pools would be when there are none.
     pub pools_note: Option<String>,
+    /// each image's state and rows, which the Pools tab ends with.
+    pub images: ImageCard,
     pub tokens: TokensTab,
     pub settings: SettingsTab,
     /// whether the list is the last one heard: its words take the low-emphasis colour.
@@ -232,21 +235,19 @@ fn full_window(context: &Context<'_>) -> FullWindow {
     }
 }
 
-/// whether the header offers Build Image: the image is missing, being built, failed or
-/// out of date.
-fn header_offers_build(context: &Context<'_>) -> bool {
+/// whether the header offers Build Image: a build runs or has just failed, or any image is
+/// missing, does not match, is out of date or failed to build.
+fn header_offers_build(context: &Context<'_>, images: &ImageCard) -> bool {
     matches!(context.resident, Resident::Building { .. })
         || matches!(context.resident, Resident::Stopped(Stop::ImageBuildFailed))
-        || matches!(
-            context.image,
-            ImageStatus::Missing | ImageStatus::Mismatched | ImageStatus::OutOfDate
-        )
+        || images.calls_for_a_build()
 }
 
 fn header(
     context: &Context<'_>,
     summary: &Summary,
     region: &Region,
+    images: &ImageCard,
     tokens: &TokensTab,
     settings: &SettingsTab,
 ) -> Header {
@@ -270,7 +271,7 @@ fn header(
             confirmation(context, &Action::StopAll),
         ),
     ];
-    if header_offers_build(context) {
+    if header_offers_build(context, images) {
         controls.push(control(
             context,
             Action::BuildImage,
@@ -395,7 +396,8 @@ pub fn build(input: &Input<'_>) -> View {
     let region = Box::new(Region::of(&context));
     let tokens = tokens::tab(&context);
     let settings = settings::tab(&context);
-    let header = header(&context, &summary, &region, &tokens, &settings);
+    let images = images::card(&context);
+    let header = header(&context, &summary, &region, &images, &tokens, &settings);
     let pools = cards(&context);
     View {
         icon,
@@ -410,6 +412,7 @@ pub fn build(input: &Input<'_>) -> View {
                 region,
                 pools_note: pools_note(&context),
                 pools,
+                images,
                 tokens,
                 settings,
                 stale: context.is_stale(),

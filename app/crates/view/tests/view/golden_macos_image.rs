@@ -1,7 +1,7 @@
-//! the golden macOS VM's build age and its not-used entry, as the Mac's footer draws
-//! them: one warning from 7 days of build age, and nothing else new.
+//! the golden macOS VM's build age and its not-used entry, as the Mac's footer and the region's
+//! image items draw them: one item from 7 days of build age, and nothing else new.
 
-use crate::support::{load_json, now, patched};
+use crate::support::{image_item_lines, load_json, now, patched};
 use marshal_cli::agent::snapshot::Snapshot;
 use marshal_view::{Connection, Input, MACOS, build};
 use serde_json::{Value, json};
@@ -18,16 +18,21 @@ fn with_golden_entry(extra_lines: Value, warnings: Value) -> Snapshot {
     })
 }
 
-fn footer_of(snapshot: &Snapshot) -> (Vec<String>, Vec<String>) {
+/// the footer's image lines, and the heading and lines of each image item.
+type Drawn = (Vec<String>, Vec<(String, Vec<String>)>);
+
+fn footer_of(snapshot: &Snapshot) -> Drawn {
     let view = build(&Input::new(Connection::Connected, Some(snapshot), now()).words(MACOS));
-    let footer = view.window.footer;
-    (footer.image_lines, footer.warnings)
+    let items = image_item_lines(&view);
+    (view.window.footer.image_lines, items)
 }
 
-const OLD: &str = "Warning: the golden macOS VM is 7 days old and should be rebuilt.";
+const OLD: &str = "The golden macOS VM is 7 days old and should be rebuilt.";
+const STEP: &str =
+    "It still runs jobs. To build it again, stop the runners, then choose Build Image.";
 
 #[test]
-fn from_7_days_of_build_age_the_footer_adds_one_warning_and_under_7_nothing() {
+fn from_7_days_of_build_age_the_region_adds_one_item_and_under_7_nothing() {
     let (baseline_lines, baseline) = footer_of(&with_golden_entry(json!([]), json!([])));
     let built = |days: u64| json!([{"name": "image-built", "value": format!("{days} days ago")}]);
 
@@ -40,9 +45,15 @@ fn from_7_days_of_build_age_the_footer_adds_one_warning_and_under_7_nothing() {
     assert_eq!(lines, baseline_lines);
     let new: Vec<_> = warnings
         .iter()
-        .filter(|text| !baseline.contains(text))
+        .filter(|item| !baseline.contains(item))
         .collect();
-    assert_eq!(new, [OLD]);
+    assert_eq!(
+        new,
+        [&(
+            "The golden macOS VM is out of date".to_string(),
+            vec![OLD.to_string(), STEP.to_string()]
+        )]
+    );
     assert_eq!(warnings.len(), baseline.len() + 1);
 }
 
@@ -57,7 +68,7 @@ fn the_build_age_line_adds_nothing_to_the_golden_vm_image_line() {
 }
 
 #[test]
-fn a_golden_macos_vm_that_is_not_used_adds_no_image_line_and_no_warning() {
+fn a_golden_macos_vm_that_is_not_used_adds_no_image_line_and_no_item() {
     let without = patched("running", |_| {});
     let with = patched("running", |value| {
         value["images"].as_array_mut().unwrap().push(json!({

@@ -19,7 +19,6 @@ function footerOf(footer, imageLines = []) {
   return {
     github: [],
     image_lines: imageLines,
-    warnings: [],
     configuration: "config.toml",
     note: "",
     ...footer,

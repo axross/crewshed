@@ -2,9 +2,10 @@
 
 use marshal_cli::agent::snapshot::Snapshot;
 use marshal_view::{
-    Action, Banner, Body, Clock, Connection, Control, Input, ListWindow, MenuItem, View, build,
+    Action, Banner, BannerKind, Body, Clock, Connection, Control, Input, ListWindow, MenuItem,
+    View, build,
 };
-use serde_json::Value;
+use serde_json::{Value, json};
 
 /// 2026-11-04 00:00 UTC, the day the fixtures' times are on.
 const MIDNIGHT: u64 = 1_793_750_400_000;
@@ -35,6 +36,14 @@ pub fn snapshot_of(value: Value) -> Snapshot {
 
 pub fn load(name: &str) -> Snapshot {
     snapshot_of(load_json(name))
+}
+
+/// the `running` fixture without the warning its image carries, so that the region has no
+/// image item: the runner may be newer.
+pub fn calm_running() -> Snapshot {
+    patched("running", |value| {
+        value["images"][0]["warnings"] = json!([])
+    })
 }
 
 /// a fixture with a change made to its JSON first.
@@ -77,6 +86,39 @@ pub fn menu_item<'a>(view: &'a View, action: &Action) -> &'a MenuItem {
 
 pub fn first_banner(view: &View) -> &Banner {
     view.banners().first().expect("a banner leads the list")
+}
+
+/// the region's messages that say nothing about an image, for a test of the messages
+/// around it: the fixtures' runner that may be newer is an image item of its own.
+pub fn banners_but_images(view: &View) -> Vec<&Banner> {
+    view.banners()
+        .into_iter()
+        .filter(|banner| {
+            !matches!(
+                banner.kind,
+                BannerKind::ImageDoesNotMatch
+                    | BannerKind::ImageOutOfDate
+                    | BannerKind::ImageMayBeOutOfDate
+                    | BannerKind::BuildStopped
+            )
+        })
+        .collect()
+}
+
+/// the lines of the region's image items, each beside its heading, in the region's order.
+pub fn image_item_lines(view: &View) -> Vec<(String, Vec<String>)> {
+    view.banners()
+        .into_iter()
+        .filter(|banner| {
+            matches!(
+                banner.kind,
+                BannerKind::ImageDoesNotMatch
+                    | BannerKind::ImageOutOfDate
+                    | BannerKind::ImageMayBeOutOfDate
+            )
+        })
+        .map(|banner| (banner.heading.clone(), banner.lines.clone()))
+        .collect()
 }
 
 pub fn full_heading(view: &View) -> &str {

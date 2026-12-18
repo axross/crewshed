@@ -280,6 +280,8 @@ fn a_stopped_by_you_agent_with_the_fixed_file_shows_its_banner_build_and_a_usabl
     let snapshot = state("stopped_by_you", |value| {
         value["configuration"]["status"] = json!("valid");
         value["configuration"]["in_use"] = json!({ "source": "file", "read_at": at(1, 5, 0) });
+        // the image's own item is another test's
+        value["images"][0]["warnings"] = json!([]);
     });
     let view = view_with(&snapshot, true, &SettingsUi::default());
     let list = view.list().unwrap();

@@ -10,7 +10,7 @@ use marshal_view::{
 };
 use serde_json::{Value, json};
 
-use crate::support::{at, list, load, load_json, now, patched};
+use crate::support::{at, calm_running, list, load, load_json, now, patched};
 
 const LOG: &str = r"%LOCALAPPDATA%\marshal\logs\";
 
@@ -36,6 +36,22 @@ fn with_host_problems(change: impl FnOnce(&mut Value)) -> Snapshot {
         set_no_token(value);
         change(value);
     })
+}
+
+/// two images beside the first, which may be out of date for its runner: one that is out of
+/// date and one that does not match, as an extra image of a Windows host is.
+fn with_two_more_images(value: &mut Value) {
+    let images = value["images"].as_array_mut().expect("images");
+    images.push(json!({
+        "name": "extra-old",
+        "lines": [{ "name": "image-contract", "value": "3" }],
+        "warnings": [{ "code": "image_old", "days": 12 }]
+    }));
+    images.push(json!({
+        "name": "extra-new",
+        "lines": [{ "name": "image-contract", "value": "mismatch (image 2, CLI 3)" }],
+        "warnings": []
+    }));
 }
 
 fn set_no_token(value: &mut Value) {
@@ -101,7 +117,7 @@ fn input<'a>(snapshot: &'a Snapshot, status: Option<&'a GithubStatus>) -> Input<
 
 #[test]
 fn the_region_holds_the_state_message_then_every_item_in_tone_and_kind_order() {
-    let snapshot = with_host_problems(|_| {});
+    let snapshot = with_host_problems(with_two_more_images);
     let status = paused_and_oversize();
     let updates = update_trouble();
     let view = build(
@@ -123,11 +139,14 @@ fn the_region_holds_the_state_message_then_every_item_in_tone_and_kind_order() {
     assert_eq!(
         items,
         [
+            (BannerKind::ImageDoesNotMatch, Tone::Error),
             (BannerKind::ContainerLeft, Tone::Warning),
             (BannerKind::NoTokens, Tone::Warning),
             (BannerKind::Truncated, Tone::Warning),
             (BannerKind::GithubPaused, Tone::Warning),
             (BannerKind::NotListening, Tone::Warning),
+            (BannerKind::ImageMayBeOutOfDate, Tone::Warning),
+            (BannerKind::ImageOutOfDate, Tone::Warning),
             (BannerKind::ConfigurationLastValid, Tone::Warning),
             (BannerKind::ConfigurationPending, Tone::Warning),
             (BannerKind::UpdateFailed, Tone::Warning),
@@ -138,12 +157,50 @@ fn the_region_holds_the_state_message_then_every_item_in_tone_and_kind_order() {
     );
     let kinds: Vec<_> = view.banners().iter().map(|banner| banner.kind).collect();
     assert_eq!(kinds[0], BannerKind::EveryRunnerBacksOff);
-    assert_eq!(kinds.len(), 12);
+    assert_eq!(kinds.len(), 15);
+}
+
+#[test]
+fn the_stopped_builds_item_comes_after_the_images_and_before_the_configuration() {
+    // a build the user stopped ends the runners, so no leftover item stands beside it: the
+    // state message folds the leftovers in
+    let snapshot = with_host_problems(|value| {
+        with_two_more_images(value);
+        value["agent"]["state"] = "stopped".into();
+        value["agent"]["reason"] = json!({ "code": "by_you", "message": "stopped by you" });
+        value["agent"]["build"] = json!({
+            "started": at(3, 40, 0),
+            "outcome": "cancelled",
+            "finished": value["agent"]["since"].clone(),
+        });
+    });
+    let view = build(&input(&snapshot, None).after_moved(true));
+    let region = &list(&view).region;
+    assert_eq!(
+        region.state.as_ref().map(|banner| banner.kind),
+        Some(BannerKind::StoppedByYou)
+    );
+    let kinds: Vec<_> = region.items.iter().map(|banner| banner.kind).collect();
+    assert_eq!(
+        kinds,
+        [
+            BannerKind::ImageDoesNotMatch,
+            BannerKind::NoTokens,
+            BannerKind::Truncated,
+            BannerKind::NotListening,
+            BannerKind::ImageMayBeOutOfDate,
+            BannerKind::ImageOutOfDate,
+            BannerKind::BuildStopped,
+            BannerKind::ConfigurationLastValid,
+            BannerKind::ConfigurationPending,
+            BannerKind::AfterMoved,
+        ]
+    );
 }
 
 #[test]
 fn the_count_follows_the_state_message_and_every_item_by_tone() {
-    let snapshot = with_host_problems(|_| {});
+    let snapshot = with_host_problems(with_two_more_images);
     let status = paused_and_oversize();
     let updates = update_trouble();
     let view = build(
@@ -153,17 +210,17 @@ fn the_count_follows_the_state_message_and_every_item_by_tone() {
     );
     assert_eq!(
         list(&view).region.count.as_deref(),
-        Some("1 error · 9 warnings · 2 notes")
+        Some("2 errors · 11 warnings · 2 notes")
     );
     let two_tones = build(&input(&snapshot, None));
     let region = &list(&two_tones).region;
-    assert_eq!(region.items.len(), 6);
-    assert_eq!(region.count.as_deref(), Some("1 error · 6 warnings"));
+    assert_eq!(region.items.len(), 9);
+    assert_eq!(region.count.as_deref(), Some("2 errors · 8 warnings"));
 }
 
 #[test]
 fn every_message_carries_the_word_of_its_tone_that_starts_its_heading() {
-    let snapshot = with_host_problems(|_| {});
+    let snapshot = with_host_problems(with_two_more_images);
     let status = paused_and_oversize();
     let updates = update_trouble();
     let view = build(
@@ -176,7 +233,7 @@ fn every_message_carries_the_word_of_its_tone_that_starts_its_heading() {
         .iter()
         .map(|banner| (banner.tone, banner.tone_word))
         .collect();
-    assert_eq!(words.len(), 12);
+    assert_eq!(words.len(), 15);
     for (tone, word) in words {
         assert_eq!(
             word,
@@ -225,6 +282,10 @@ fn each_item_keeps_its_heading_lines_link_and_announcement() {
             ),
             // a listener's card says its item, so the item says nothing
             ("app is not listening", ""),
+            (
+                "The runner image may be out of date",
+                "The runner image may be out of date. Runner 2.338.2 was released 9 days ago, and a newer runner may exist."
+            ),
             (
                 "Marshal runs the configuration it read today 01:05",
                 "Marshal runs the configuration it read today 01:05. config.toml is not valid (line 9: pool[0].runners: must be an integer). Fix the file, then quit Marshal and launch it again."
@@ -293,33 +354,37 @@ fn each_item_keeps_its_heading_lines_link_and_announcement() {
     );
     assert_eq!(
         items[5].lines,
+        ["Runner 2.338.2 was released 9 days ago, and a newer runner may exist."]
+    );
+    assert_eq!(
+        items[6].lines,
         [
             "config.toml is not valid (line 9: pool[0].runners: must be an integer). Fix the file, then quit Marshal and launch it again."
         ]
     );
-    assert_eq!(items[6].lines, ["Quit Marshal and launch it again."]);
-    assert_eq!(items[7].lines, ["Its download's signature did not verify."]);
+    assert_eq!(items[7].lines, ["Quit Marshal and launch it again."]);
+    assert_eq!(items[8].lines, ["Its download's signature did not verify."]);
     assert_eq!(
-        items[8].lines,
+        items[9].lines,
         [
             "Marshal cannot update itself.",
             "This is a publishing error: report it at github.com/axross/runners/issues."
         ]
     );
     assert_eq!(
-        items[9].lines,
+        items[10].lines,
         [
             "Marshal was moved, renamed or replaced while it ran, so its agent stopped every runner and ended. This copy started a new agent."
         ]
     );
-    assert!(items[10].lines.is_empty());
+    assert!(items[11].lines.is_empty());
 }
 
 #[test]
 fn a_region_with_nothing_in_it_holds_no_message() {
     let view = build(&Input::new(
         Connection::Connected,
-        Some(&load("running")),
+        Some(&calm_running()),
         now(),
     ));
     let region = &list(&view).region;
@@ -557,6 +622,7 @@ fn the_region_holds_the_item_for_config_json_run_in_the_same_order() {
             (BannerKind::Truncated, Tone::Warning),
             (BannerKind::GithubPaused, Tone::Warning),
             (BannerKind::NotListening, Tone::Warning),
+            (BannerKind::ImageMayBeOutOfDate, Tone::Warning),
             (BannerKind::ConfigurationJson, Tone::Warning),
             (BannerKind::AfterMoved, Tone::Neutral),
             (BannerKind::GithubOversize, Tone::Neutral),
@@ -592,6 +658,7 @@ fn the_unavailable_items_come_after_the_configuration_in_the_neutral_tone() {
                 (BannerKind::NoTokens, Tone::Warning),
                 (BannerKind::Truncated, Tone::Warning),
                 (BannerKind::NotListening, Tone::Warning),
+                (BannerKind::ImageMayBeOutOfDate, Tone::Warning),
                 (BannerKind::ConfigurationLastValid, Tone::Warning),
                 (BannerKind::ConfigurationPending, Tone::Warning),
                 (BannerKind::AfterMoved, Tone::Neutral),

@@ -23,7 +23,15 @@ fn running_is_the_summary_the_pools_and_the_runners() {
     assert_eq!(view.menu.summary, "3 of 6 runners up");
     assert_eq!(view.icon, IconState::SomeNotUp);
     let list = list(&view);
-    assert!(view.banners().is_empty());
+    // the region holds the one item of the runner that may be newer, and no state message
+    assert!(list.region.state.is_none());
+    assert_eq!(
+        view.banners()
+            .iter()
+            .map(|banner| banner.kind)
+            .collect::<Vec<_>>(),
+        [BannerKind::ImageMayBeOutOfDate]
+    );
     assert!(!list.stale);
 
     let app = &list.pools[0];
@@ -67,8 +75,8 @@ fn running_is_the_summary_the_pools_and_the_runners() {
         ["Runner image: contract 3 · built 2 days ago · runner 2.338.2, released 9 days ago"]
     );
     assert_eq!(
-        footer.warnings,
-        ["Warning: runner 2.338.2 was released 9 days ago, and a newer runner may exist."]
+        first_banner(&view).lines,
+        ["Runner 2.338.2 was released 9 days ago, and a newer runner may exist."]
     );
     assert_eq!(
         footer.configuration,
@@ -436,20 +444,34 @@ fn a_finished_build_says_the_image_is_ready_and_a_stopped_one_names_the_image() 
     );
     let cancelled = view_of(&load("build_cancelled"));
     assert_eq!(first_banner(&cancelled).heading, "Runners stopped by you");
+    let stopped = |view: &View| {
+        view.banners()
+            .into_iter()
+            .filter(|banner| banner.kind == BannerKind::BuildStopped)
+            .map(|banner| (banner.heading.clone(), banner.lines.clone()))
+            .collect::<Vec<_>>()
+    };
     assert_eq!(
-        cancelled.window.footer.warnings,
-        [
-            "The build was stopped. Check the image actions-runner:local: a stopped build may already have replaced it."
-        ]
+        stopped(&cancelled),
+        [(
+            "The build was stopped".to_string(),
+            vec![
+                "Check the image actions-runner:local: a stopped build may already have replaced it."
+                    .to_string()
+            ]
+        )]
     );
     let unnamed = view_of(&patched("build_cancelled", |value| {
         value["images"][0]["name"] = "".into();
     }));
     assert_eq!(
-        unnamed.window.footer.warnings,
-        [
-            "The build was stopped. Check the runner image: a stopped build may already have replaced it."
-        ]
+        stopped(&unnamed),
+        [(
+            "The build was stopped".to_string(),
+            vec![
+                "Check the runner image: a stopped build may already have replaced it.".to_string()
+            ]
+        )]
     );
 }
 
@@ -463,20 +485,15 @@ fn an_image_that_is_out_of_date_while_running_says_to_stop_first() {
     assert_eq!(
         banner.lines,
         [
-            "the image is 12 days old and should be rebuilt",
+            "The image is 12 days old and should be rebuilt.",
+            "Runner 2.338.2 was released 15 days ago, and a newer runner may exist.",
             "It still runs jobs. To build it again, stop the runners, then choose Build Image."
         ]
     );
+    assert_eq!(view.banners().len(), 1, "the image has one item");
     let build = header(&view, &Action::BuildImage);
     assert_eq!(reason(build), "Unavailable: stop the runners first.");
     assert_eq!(build.look, Look::Neutral);
-    assert_eq!(
-        view.window.footer.warnings,
-        [
-            "Warning: the image is 12 days old and should be rebuilt.",
-            "Warning: runner 2.338.2 was released 15 days ago, and a newer runner may exist."
-        ]
-    );
 }
 
 #[test]
@@ -494,22 +511,21 @@ fn once_stopped_the_out_of_date_image_offers_a_tonal_build_image() {
 fn old_packages_and_an_image_not_built_by_marshal_are_worded_without_a_command() {
     let snapshot = load("packages_old");
     let view = view_of(&snapshot);
+    let item = first_banner(&view);
+    assert_eq!(item.kind, BannerKind::ImageOutOfDate);
     assert_eq!(
-        first_banner(&view).lines[0],
-        "the image's operating-system packages are 30 days old and it should be rebuilt"
-    );
-    assert_eq!(
-        view.window.footer.warnings,
+        item.lines,
         [
-            "Warning: the image's operating-system packages are 30 days old; build the image again.",
-            "Warning: runner 2.330.0 was released 40 days ago and never updates itself; update Marshal to get a newer runner, then build the image again before GitHub stops sending jobs to it.",
-            "Warning: the image was not built by Marshal, so its build age is unknown."
+            "The image's operating-system packages are 30 days old; build the image again.",
+            "Runner 2.330.0 was released 40 days ago and never updates itself; update Marshal to get a newer runner, then build the image again before GitHub stops sending jobs to it.",
+            "The image was not built by Marshal, so its build age is unknown.",
+            "It still runs jobs. To build it again, stop the runners, then choose Build Image."
         ]
     );
-    for warning in &view.window.footer.warnings {
+    for line in &item.lines {
         assert!(
-            !warning.contains("marshal build") && !warning.contains('`'),
-            "{warning}"
+            !line.contains("marshal build") && !line.contains('`'),
+            "{line}"
         );
     }
 }
@@ -619,7 +635,7 @@ fn no_pool_could_start_for_want_of_tokens_says_so() {
         "Stopped: no pool could start. Every pool was skipped because its repository has no token."
     );
     assert_eq!(
-        view.banners().len(),
+        banners_but_images(&view).len(),
         1,
         "the token banner would say it twice"
     );
@@ -683,7 +699,7 @@ fn no_pool_could_start_for_want_of_organisation_tokens_points_to_the_tokens_tab(
                 banner.announcement,
                 "Stopped: no pool could start. Every pool was skipped because it has no token."
             );
-            assert_eq!(view.banners().len(), 1);
+            assert_eq!(banners_but_images(&view).len(), 1);
         }
     }
 }
@@ -1230,7 +1246,7 @@ fn restarting_after_a_failure_says_when_and_that_no_pools_are_listed() {
 fn a_container_a_stop_could_not_remove_is_named_in_the_stopped_banner() {
     let snapshot = load("leftover");
     let view = view_of(&snapshot);
-    assert_eq!(view.banners().len(), 1);
+    assert_eq!(banners_but_images(&view).len(), 1);
     let banner = first_banner(&view);
     assert_eq!(
         banner.heading,
@@ -1251,7 +1267,7 @@ fn a_container_a_stop_could_not_remove_is_named_in_the_stopped_banner() {
 fn leftover_containers_while_running_have_a_banner_of_their_own() {
     let snapshot = load("leftover_running");
     let view = view_of(&snapshot);
-    assert_eq!(view.banners().len(), 1);
+    assert_eq!(banners_but_images(&view).len(), 1);
     let banner = first_banner(&view);
     assert_eq!(banner.kind, BannerKind::ContainerLeft);
     assert_eq!(banner.heading, "Some containers could not be removed");
@@ -1270,12 +1286,17 @@ fn every_runner_backing_off_with_the_image_replaced_says_to_build_it_again() {
     let banner = first_banner(&view);
     assert_eq!(banner.kind, BannerKind::EveryRunnerBacksOff);
     assert_eq!(banner.heading, "Every runner is backing off");
+    assert_eq!(banner.lines, ["Each runner's reason is on its row below."]);
+    // the mismatch is the image's own item, and not said twice
     assert_eq!(
-        banner.lines,
-        [
-            "Runner image: mismatch (image 2, CLI 3).",
-            "The image was replaced outside Marshal. Stop the runners, then choose Build Image."
-        ]
+        image_item_lines(&view),
+        [(
+            "The runner image does not match Marshal".to_string(),
+            vec![
+                "It has image contract 2, and Marshal needs image contract 3.".to_string(),
+                "Stop the runners, then choose Build Image.".to_string()
+            ]
+        )]
     );
     assert_eq!(list(&view).pools[0].state, "Backing off");
     assert_eq!(list(&view).pools[0].mark, Some(Mark::History));
@@ -1831,8 +1852,8 @@ fn a_banner_offers_open_log_folder_when_it_sends_the_reader_to_the_log_folder() 
             expected,
         } in banner_link_cases(words)
         {
-            let shown: Vec<(BannerKind, bool)> = view
-                .banners()
+            // the image items have no link and their own tests
+            let shown: Vec<(BannerKind, bool)> = banners_but_images(&view)
                 .iter()
                 .map(|banner| (banner.kind, banner.link.is_some()))
                 .collect();

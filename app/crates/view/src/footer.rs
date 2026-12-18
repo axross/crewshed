@@ -1,11 +1,9 @@
-//! the footer: what the image check found, its freshness warnings, where the
-//! configuration is and when it was migrated, and that closing the window keeps Marshal
-//! running.
+//! the footer: what the image check found, where the configuration is and when it was
+//! migrated, and that closing the window keeps Marshal running.
 
-use marshal_cli::agent::snapshot::{ImageInfo, ImageLine, ImageWarning, WarningKind};
+use marshal_cli::agent::snapshot::{ImageInfo, ImageLine};
 use serde::Serialize;
 
-use crate::banner::built_just_before_the_stop;
 use crate::host::HostWords;
 use crate::state::Context;
 use crate::text::plain;
@@ -16,7 +14,6 @@ pub struct Footer {
     pub github: Vec<String>,
     /// one line for each image the agent tracks.
     pub image_lines: Vec<String>,
-    pub warnings: Vec<String>,
     pub configuration: String,
     pub note: String,
 }
@@ -26,13 +23,6 @@ pub(crate) fn value<'a>(lines: &'a [ImageLine], name: &str) -> Option<&'a str> {
         .iter()
         .find(|line| line.name == name)
         .map(|line| line.value.as_str())
-}
-
-/// what the image check found of the contract, in the words of the boards:
-/// "contract 3", "missing", "not checked" or "mismatch (image 2, CLI 3)".
-pub fn contract(context: &Context<'_>) -> Option<String> {
-    let image = context.snapshot?.images.first()?;
-    value(&image.lines, "image-contract").map(contract_text)
 }
 
 fn contract_text(value: &str) -> String {
@@ -126,55 +116,6 @@ fn rest(lines: &[ImageLine], known: &[&str]) -> String {
         .join(" · ")
 }
 
-fn days(warning: &ImageWarning) -> String {
-    warning
-        .days
-        .map_or_else(|| "some".to_string(), |days| days.to_string())
-}
-
-fn version(warning: &ImageWarning) -> String {
-    warning.version.as_deref().map_or_else(
-        || "the runner".to_string(),
-        |version| format!("runner {}", plain(version)),
-    )
-}
-
-/// a freshness warning in the words of the boards, which name no command; `image` is
-/// what the warning is about, such as "golden VM" or M3's "golden macOS VM".
-fn warning(kind: &WarningKind, warning: &ImageWarning, image: &str) -> Option<String> {
-    Some(match kind {
-        WarningKind::NotBuiltByMarshal => {
-            format!("Warning: the {image} was not built by Marshal, so its build age is unknown.")
-        }
-        WarningKind::PackagesOld => format!(
-            "Warning: the {image}'s operating-system packages are {} days old; build the {image} again.",
-            days(warning)
-        ),
-        WarningKind::ImageOld => format!(
-            "Warning: the {image} is {} days old and should be rebuilt.",
-            days(warning)
-        ),
-        WarningKind::RunnerOld => format!(
-            "Warning: {} was released {} days ago and never updates itself; update Marshal to get a newer runner, then build the {image} again before GitHub stops sending jobs to it.",
-            version(warning),
-            days(warning)
-        ),
-        WarningKind::RunnerMayBeNewer => format!(
-            "Warning: {} was released {} days ago, and a newer runner may exist.",
-            version(warning),
-            days(warning)
-        ),
-        WarningKind::RunnerAgeUnknown => format!(
-            "Warning: the {image}'s runner has no known release date, so its age is unknown."
-        ),
-        WarningKind::BaseOld => format!(
-            "Warning: the {image}'s macOS base was published {} days ago; update Marshal to get a newer base, then build the {image} again.",
-            days(warning)
-        ),
-        _ => return None,
-    })
-}
-
 /// where the configuration is, and when it was migrated from `config.json` by this
 /// agent.
 fn configuration_line(context: &Context<'_>) -> String {
@@ -214,34 +155,9 @@ pub fn footer(context: &Context<'_>) -> Footer {
             .map(|(index, image)| image_line(index, image, &context.input.words))
             .collect()
     };
-    let mut warnings: Vec<String> = images
-        .iter()
-        .enumerate()
-        .flat_map(|(index, image)| {
-            let subject = if index == 0 {
-                context.input.words.image_short.to_string()
-            } else {
-                plain(&image.name)
-            };
-            image
-                .warnings
-                .iter()
-                .filter_map(move |each| warning(&each.kind(), each, &subject))
-        })
-        .collect();
-    if built_just_before_the_stop(context, "cancelled") {
-        warnings.push(format!(
-            "The build was stopped. Check {}: a stopped build may already have replaced it.",
-            context.image_name.as_deref().map_or_else(
-                || format!("the {}", context.input.words.image),
-                |name| format!("the {} {name}", context.input.words.image_short)
-            )
-        ));
-    }
     Footer {
         github: crate::github::footer_lines(context),
         image_lines,
-        warnings,
         configuration: configuration_line(context),
         note: context.input.words.close_note.to_string(),
     }

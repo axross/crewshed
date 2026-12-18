@@ -17,6 +17,7 @@ mod footer;
 mod github;
 mod host;
 mod icon;
+mod image_items;
 mod images;
 mod input;
 mod listener_items;

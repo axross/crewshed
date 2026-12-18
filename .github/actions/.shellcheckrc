@@ -1,0 +1,3 @@
+# the relock scripts write Markdown with backticks inside single-quoted printf
+# formats and echo arguments, which SC2016 reads as expansions that did not happen.
+disable=SC2016

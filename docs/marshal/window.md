@@ -236,9 +236,10 @@ state in both themes, forced colours and at 880 and 480 px, and fails a label th
 
 ### The Image Card
 
-The Pools tab ends with the image card: "Runner image" on Windows and "Golden VMs" on the Mac,
-with a heading that takes the key `image-card` and `tabindex="-1"` for the jump of the image items,
-and a block for each image the view gives. The card draws no warning and no button: what is
+The image card is the last card of the Pools tab, "Runner image" on Windows and "Golden VMs" on the Mac,
+except that the editor's review card ("Apply these changes?" and then its result) follows it while it
+shows. Its heading takes the key `image-card` and `tabindex="-1"` for the jump of the image items,
+and the card has a block for each image the view gives. It draws no warning and no button: what is
 wrong with an image is an item of the Messages region, and Build Image is in the header, which
 offers it whenever any image is missing, does not match, is out of date or failed to build, the
 golden macOS VM included. The card is part of the list, so the full window has none, and the footer

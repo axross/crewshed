@@ -130,8 +130,9 @@ test("the card is the last card of the Pools tab, named by its heading, which ho
 
 test("each image is a block, its label and state word at the head and its rows after", () => {
   const blocks = classed(cardElement(), "image-block");
-  // five images, then the leftovers
-  assert.equal(blocks.length, 6);
+  // five images, and the leftovers are a block of their own, not an image's
+  assert.equal(blocks.length, 5);
+  assert.equal(classed(cardElement(), "image-leftovers").length, 1);
   const heads = blocks.slice(0, 5).map((each) => ({
     label: text(each.find("h3")),
     word: text(classed(each, "card-state")[0]),
@@ -188,7 +189,7 @@ test("a state word carries the mark of its tone, and a neutral one has none", ()
 });
 
 test("a date is kept in one piece, and no other part of a value is", () => {
-  const dates = classed(cardElement(), "date").map(text);
+  const dates = classed(cardElement(), "image-date").map(text);
   assert.deepEqual(dates, ["2026-09-20", "2026-11-03"]);
   const base = classed(cardElement(), "image-row").find(
     (row) => text(row.find("dt")) === "macOS base",
@@ -197,7 +198,7 @@ test("a date is kept in one piece, and no other part of a value is", () => {
 });
 
 test("the leftovers list one line each under their heading, and the note stands under the title", () => {
-  const leftovers = classed(cardElement(), "image-block").at(-1);
+  const leftovers = classed(cardElement(), "image-leftovers")[0];
   assert.equal(text(leftovers.find("h3")), "Leftover VMs");
   assert.deepEqual(classed(leftovers, "image-line").map(text), [
     "app-1-20261104033907412: the next start removes it.",

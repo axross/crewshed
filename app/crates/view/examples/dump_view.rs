@@ -20,7 +20,7 @@
 //! - `--host <windows|macos>`: the words the window draws, those of a Windows or a Mac
 //!   host (default `windows`).
 //! - `--golden-macos-vm`: add the golden macOS VM to the snapshot's images, the second
-//!   image line a Mac shows.
+//!   golden VM block a Mac's image card shows.
 //! - `--golden-vms <name>=<outcome>,<name>=<outcome>`: the golden VMs the latest build names, each
 //!   with its outcome (`building`, `ready`, `failed`, `cancelled` or `not_started`), as an
 //!   agent that reports them does; the recorded snapshots predate it.

@@ -511,18 +511,24 @@ export async function bandHeights(page, bound) {
 /**
  * the image card is the page's drawing of the view's: its heading holds the key the view gives
  * it, each image is a block of the label, the state word and the rows the view gives, the
- * leftovers follow, and the card shows no button or link. A window that is not a list has no
- * card. The rows' term column is the Settings groups' 112 px, where the card is on a visible
- * tab. The view is the one the page was last handed.
+ * leftovers follow, and the card shows no button or link. A page with no list, the full window
+ * or the confirmation window, has no card, and is told from the page alone; a list that the
+ * fixture's view does not give a card for fails, so that a check cannot pass by not looking.
+ * The rows' term column is the Settings groups' 112 px, where the card is on a visible tab. The
+ * view is the one the page was last handed. The editor's review card ("Apply these changes?",
+ * then its result) is shown only while a draft is open and follows the image card, so it is the
+ * one card that the image card need not be after.
  */
 export async function imageCardIsDrawn(page) {
   const found = await page.evaluate(() => {
-    const card = window.__fixture?.view?.().window.body.image_card;
     // the confirmation window and the full window have no list, and no card
-    if (!card || !document.querySelector(".scroller")) return null;
+    if (!document.querySelector(".scroller")) return null;
+    const card = window.__fixture?.view?.().window.body.image_card;
+    if (!card) return { unseen: true };
     const element = document.querySelector(".image-card");
     const heading = element?.querySelector("h2");
     const blocks = [...(element?.querySelectorAll(".image-block") ?? [])];
+    const leftovers = element?.querySelector(".image-leftovers");
     const drawn = (block) => ({
       label: block.querySelector("h3")?.textContent,
       word: block.querySelector(".card-state")?.textContent,
@@ -559,18 +565,20 @@ export async function imageCardIsDrawn(page) {
         images: blocks.slice(0, card.images.length).map(drawn),
         leftovers: card.leftovers
           ? {
-              heading: blocks.at(-1)?.querySelector("h3")?.textContent,
-              lines: [...blocks.at(-1).querySelectorAll(".image-line")].map(
-                (line) => line.textContent,
-              ),
+              heading: leftovers?.querySelector("h3")?.textContent,
+              lines: [
+                ...(leftovers?.querySelectorAll(".image-line") ?? []),
+              ].map((line) => line.textContent),
             }
           : null,
         blocks: blocks.length,
+        leftoversBlocks: element.querySelectorAll(".image-leftovers").length,
         controls: element.querySelectorAll("button,[role=link],a,[role=button]")
           .length,
         last:
           panel?.id === "panel-pools" &&
           [...panel.children]
+            // the editor's review card follows the image card while it shows
             .filter((child) => !child.matches(".config-review"))
             .at(-1) === element,
         widths,
@@ -578,6 +586,10 @@ export async function imageCardIsDrawn(page) {
     };
   });
   if (found === null) return;
+  assert.ok(
+    !found.unseen,
+    "the page is a list, and the fixture's view gives no image card to compare it with",
+  );
   assert.ok(found.drawn, "the page draws no image card");
   const { drawn, expected, key } = found;
   assert.equal(drawn.title, expected.title, "the image card's title");
@@ -592,8 +604,13 @@ export async function imageCardIsDrawn(page) {
   );
   assert.equal(
     drawn.blocks,
-    expected.images.length + (expected.leftovers ? 1 : 0),
-    "the image card's blocks",
+    expected.images.length,
+    "the image card's blocks of images",
+  );
+  assert.equal(
+    drawn.leftoversBlocks,
+    expected.leftovers ? 1 : 0,
+    "the image card's leftovers block",
   );
   assert.equal(drawn.controls, 0, "the image card has a button or a link");
   assert.ok(drawn.last, "the image card is not the last card of Pools");
@@ -607,9 +624,9 @@ export async function imageCardIsDrawn(page) {
  */
 export async function datesStayWhole(page) {
   const found = await page.evaluate(() => {
-    const dates = [...document.querySelectorAll(".image-card .date")].filter(
-      (date) => date.getClientRects().length > 0,
-    );
+    const dates = [
+      ...document.querySelectorAll(".image-card .image-date"),
+    ].filter((date) => date.getClientRects().length > 0);
     const values = dates.map((date) => date.closest(".image-value"));
     for (const value of values) value.style.width = "1px";
     const lines = dates.map((date) => ({

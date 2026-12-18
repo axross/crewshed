@@ -1046,7 +1046,7 @@ function recordedViews(profile) {
             "crates/view/tests/fixtures/github/running.json",
           ],
           // running with the budget line and no message but the Windows fixture's listener items; the
-          // Mac draws its own words and its second image line, the golden macOS VM
+          // Mac draws its own words and its second golden VM block, the golden macOS VM
           calm: [
             "--github",
             "crates/view/tests/fixtures/github/running.json",
@@ -3247,7 +3247,7 @@ try {
     ],
     // a date of the card that may break at its hyphens, on the Mac's macOS base row
     [
-      ".date { white-space: normal !important; }",
+      ".image-date { white-space: normal !important; }",
       /the date 2026-09-20 breaks across lines/,
       "calm",
       480,
@@ -3367,6 +3367,99 @@ try {
     await context.close();
   }
 
+  // an image card that is not the view's, or not the card the page is meant to draw, fails: the
+  // heading's key, its tabindex, a button in the card, a row's value, a leftover line, a card
+  // that is not the last one, and a page whose fixture has no view to compare it with. The
+  // editor's review card after it is the one card allowed to follow it
+  for (const [scenario, profile, change, expected] of [
+    [
+      "calm",
+      "axpc",
+      () =>
+        document.querySelector(".image-card h2").removeAttribute("data-key"),
+      /the image card's heading key/,
+    ],
+    [
+      "calm",
+      "axmc",
+      () =>
+        document.querySelector(".image-card h2").removeAttribute("tabindex"),
+      /the heading takes focus/,
+    ],
+    [
+      "calm",
+      "axpc",
+      () => {
+        const button = document.createElement("button");
+        button.textContent = "Build Image";
+        document.querySelector(".image-card").append(button);
+      },
+      /the image card has a button or a link/,
+    ],
+    [
+      "calm",
+      "axmc",
+      () => {
+        document.querySelector(".image-card .image-row dd").textContent +=
+          " changed";
+      },
+      /the image card's images/,
+    ],
+    [
+      "image-card-leftovers",
+      "axpc",
+      () => document.querySelector(".image-card .image-line").remove(),
+      /the image card's leftovers/,
+    ],
+    [
+      "calm",
+      "axpc",
+      () => {
+        const card = document.createElement("section");
+        card.className = "card";
+        document.querySelector("#panel-pools").append(card);
+      },
+      /the image card is not the last card of Pools/,
+    ],
+    [
+      "calm",
+      "axmc",
+      () => {
+        window.__fixture.view = undefined;
+      },
+      /gives no image card to compare it with/,
+    ],
+  ]) {
+    const { page, context } = await open({
+      profile,
+      width: 880,
+      theme: "light",
+      forcedColors: "none",
+      scenario,
+    });
+    await imageCardIsDrawn(page);
+    await page.evaluate(change);
+    await assert.rejects(imageCardIsDrawn(page), expected);
+    await context.close();
+  }
+  // the editor's review card, which follows the image card while it shows, is not a fault
+  {
+    const { page, context } = await open({
+      profile: "axpc",
+      width: 880,
+      theme: "light",
+      forcedColors: "none",
+      scenario: "calm",
+    });
+    await page.evaluate(() => {
+      const review = document.createElement("section");
+      review.className = "card config-review";
+      document.querySelector("#panel-pools").append(review);
+    });
+    await imageCardIsDrawn(page);
+    await context.close();
+  }
+
   // a budget line whose "15 s" has a plain space breaks between them where it wraps there
   {
     const { page, context } = await open({
@@ -3410,7 +3503,7 @@ try {
     await context.close();
   }
   console.log(
-    `Chromium ${browser.version()}: ${results.length} rendered states passed; overflow, contrast, label, removed-pool heading, control height, minimum height, row height, token row height, target height and width, text pair, target hit area on labels and the Open run and Open Log Folder links, checkbox size and clearance, labels and Open run link keeping their rows, diagnostics mark size, text size, scale radius, scale spacing, dialog button height, dialog fit, Open Log Folder dialog role, description, inert page and sole button, header and footer height, missing footer part, footer button place, budget line break, context line break, label break, label tone, messages region band, divider, count, hidden tone word, hidden word in the accessibility tree, mark size, action placement, line size and tone, heading weight, message row and heading row, over-wide label, path break and Reload config.toml button name and look mutation controls failed as required.`,
+    `Chromium ${browser.version()}: ${results.length} rendered states passed; overflow, contrast, label, removed-pool heading, control height, minimum height, row height, token row height, target height and width, text pair, target hit area on labels and the Open run and Open Log Folder links, checkbox size and clearance, labels and Open run link keeping their rows, diagnostics mark size, text size, scale radius, scale spacing, dialog button height, dialog fit, Open Log Folder dialog role, description, inert page and sole button, header and footer height, missing footer part, an image line added to the footer, image row height, image line height, image term column, image date break, image card heading key, heading tabindex, button in the card, changed row value, missing leftover line, card not last, missing view, footer button place, budget line break, context line break, label break, label tone, messages region band, divider, count, hidden tone word, hidden word in the accessibility tree, mark size, action placement, line size and tone, heading weight, message row and heading row, over-wide label, path break and Reload config.toml button name and look mutation controls failed as required.`,
   );
 } finally {
   await writeFile(

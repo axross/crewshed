@@ -834,7 +834,8 @@ svg {
   padding: 0 16px 8px;
 }
 
-.image-block + .image-block {
+.image-block + .image-block,
+.image-block + .image-leftovers {
   border-top: 1px solid var(--border-neutral-subtle);
 }
 
@@ -858,11 +859,11 @@ svg {
 }
 
 /* a date breaks only where the page puts a space, never at a hyphen */
-.date {
+.image-date {
   white-space: nowrap;
 }
 
-.image-leftovers {
+.leftover-lines {
   margin: 0;
   padding: 0 0 8px;
   list-style: none;

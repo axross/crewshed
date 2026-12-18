@@ -457,7 +457,7 @@ function withDates(text) {
   return text
     .split(/(\d{4}-\d{2}-\d{2})/)
     .map((part, at) =>
-      at % 2 === 1 ? h("span", { class: "date", text: part }) : part,
+      at % 2 === 1 ? h("span", { class: "image-date", text: part }) : part,
     );
 }
 
@@ -498,7 +498,7 @@ function imageLeftovers(leftovers) {
   const headingId = nextId("image-leftovers");
   return h(
     "div",
-    { class: "image-block", role: "group", "aria-labelledby": headingId },
+    { class: "image-leftovers", role: "group", "aria-labelledby": headingId },
     h(
       "div",
       { class: "card-head" },
@@ -510,7 +510,7 @@ function imageLeftovers(leftovers) {
     ),
     h(
       "ul",
-      { class: "image-leftovers" },
+      { class: "leftover-lines" },
       leftovers.lines.map((line) =>
         h("li", { class: "image-line description wrap", text: line }),
       ),

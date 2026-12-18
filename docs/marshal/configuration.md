@@ -344,14 +344,15 @@ presses from the keyboard in the light theme at 880 px: Show the image selects P
 to the image card's heading, whose whole element is in the list's view and holds the focus ring.
 The image card is checked in every list state, in every theme and width: the heading's key and
 `tabindex`, each block's label, state word and rows, the leftovers and the note are the view's, the
-card holds no button or link and is the last card of the Pools tab, and a row's term column is 112 px.
+card holds no button or link and is the last card of the Pools tab, except that the editor's review card follows it while it shows, and a row's term column is 112 px. A page whose fixture gives no view to compare the card with fails, and mutation controls fail a heading without its key or `tabindex`, a button in the card, a changed row value, a missing leftover line, a card that is not the last, and a missing view, while the review card after it passes.
 Its rows and leftover lines are measured as rows of at least 32 px with the other rows, and a date
 that is narrowed to nothing still takes one line. Five states draw what the others do not, each on
 both profiles but the last: a running build (`building.json`), an image that is not built
 (`stopped_image_missing.json`), no usable configuration with the card's note
 (`stopped_no_configuration.json`), the containers or VMs a stop left (`leftover.json`), and on the Mac a
-VM of a pool no longer configured, whose line is the longest (`--leftover`). The Mac draws both golden VMs in
-each of them but the third.
+VM of a pool no longer configured, whose line is the longest (`--leftover`). The Mac draws its golden macOS VM beside its
+Linux golden VM in every one of them, and with no usable configuration both read Not checked, each with its
+Check row.
 The restarting state (`restarting.json`) and recorded stops built
 with `dump_view`'s `--stop-reason` and `--resume` render the same way, each for its context line: a
 network stop with a resume armed, whose line takes two lines at 880 px and makes the header at least
@@ -439,8 +440,8 @@ removal retries and failed read-back. They keep uneditable Host Settings inert
 with an explained reason. Pool heading expectations come from fixture names,
 including pools marked for removal, not from the headings already in the DOM.
 Deliberate overflow, low-contrast, broken-name, missing-heading,
-missing-reason, control-height, minimum-height, row-height, token-row-height, image-row-height and
-image-line-height, image-term-column, image-date-break (the Mac's macOS base date allowed to break at its hyphens),
+missing-reason, control-height, minimum-height, row-height, token-row-height, image-row-height,
+image-line-height, image-term-column, image-date-break (the Mac's macOS base date allowed to break at its hyphens), image-card (the heading's key or `tabindex` removed, a button added, a row value changed, a leftover line removed, the card no longer last, the fixture's view missing),
 target-height (the Open Log Folder link's padding among them), target-width, text-pair, hit-area (on the labels, the Open run link
 and the Open Log Folder link, on the full window and on a banner), checkbox-size, checkbox-clearance, kept-row (the labels, the Open run
 link and the Open Log Folder link alone in a banner), diagnostics-mark-size, text-size, scale-radius (a radius off the scale, and a pill, tab, tab list or

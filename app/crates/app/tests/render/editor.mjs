@@ -702,7 +702,7 @@ const contextLineStates = {
   // beside the state message it has: a build that runs, an image that is not built, no usable
   // configuration (the card's note, the Mac's two golden VMs not checked), the containers or
   // VMs a stop left, and on the Mac a VM of a pool no longer configured, whose line is the
-  // longest, and the golden macOS VM that no pool uses. A page that is not a list has no card
+  // longest, and the golden macOS VM or the Linux golden VM that no pool uses. A page that is not a list has no card
   "image-card-building": {
     fixture: "building",
     options: (mac) => (mac ? ["--golden-macos-vm"] : []),
@@ -750,6 +750,19 @@ const contextLineStates = {
     ready: "line",
     line: { axmc: "Stopped by you since today 03:40" },
     messages: { state: "stopped_by_you", items: ["image_may_be_out_of_date"] },
+  },
+  // and the Mac's Linux golden VM when no pool runs on Linux, beside a golden macOS VM that is used
+  "image-card-not-used-linux": {
+    fixture: "leftover",
+    profiles: ["axmc"],
+    options: () => [
+      "--golden-macos-vm",
+      "--image-verdict",
+      "not used, no Linux pool",
+    ],
+    ready: "line",
+    line: { axmc: "Stopped by you since today 03:40" },
+    messages: { state: "stopped_by_you", items: [] },
   },
   "image-card-leftover-unconfigured": {
     fixture: "leftover",

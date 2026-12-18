@@ -35,6 +35,11 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Unlocked Reference For A Negative Check
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          path: unlocked
       # cargo-deny reads the crate metadata, which needs the pinned toolchain. both
       # toolchain files name one channel, which `mise run check:app-pins` enforces.
       - name: Install Pinned Rust Toolchain

@@ -91,6 +91,19 @@ and is advisory. Run `gh actions-lock --verify` locally with the extension insta
 [Locking the actions that workflows run](../security/actions-lockfile.md#verify) says what it
 checks.
 
+Actions Relock, `.github/workflows/actions-relock.yaml`, and its three composite actions add these
+checks to `mise run check`. Their specs and shell tests sit beside the composite actions in
+`.github/actions/`, not under `.github/scripts/`, so a change to them does not start the update
+feed round trip below. [Actions Relock](../security/actions-lockfile.md#actions-relock) says what the
+workflow does.
+
+| Command                                 | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `mise run test:actions-relock-workflow` | Check the trust split of the workflow: only `relock` runs the third-party `github/gh-actions-lock`, each job holds the permissions the lockfile document tables and only `propose` reads `ACTIONS_RELOCK_GITHUB_TOKEN`, no checkout keeps a credential, the two composite actions that name `github/gh-actions-lock` name one version, and every link the relock scripts write resolves to a heading. Each way the split can break has a case that must fail |
+| `mise run test:relock-actions-lock`     | Check the `relock-actions-lock` composite action (the verify action it runs, no input, one artifact) and its scripts: the logging helper, the branch key and SHA-256 helpers, and the collection and comparison of a relocked lockfile that moved a commit, moved none, differs by more than commits, or is missing, empty or a symlink                                                                                                                      |
+| `mise run test:propose-actions-relock`  | Check the `propose-actions-relock` composite action (the optional token reaches one step) and its script against a local remote and a `gh` stand-in: a pull request opened, then updated, nothing to propose, a proposal branch per base, a lockfile that differs by more than commits, a run on a tag and a missing token                                                                                                                                   |
+| `mise run test:report-actions-relock`   | Check the `report-actions-relock` composite action (the job token reaches one step) and its script against a stateful `gh` stand-in: an issue opened, updated and closed, an existing report issue, the optional assignee variable, a lockfile that differs by more than commits, and a failed relock that writes no issue. It needs `jq`, which mise installs                                                                                               |
+
 Merge checks also run `Decide Whether The Round Trip Runs`, `Update Feed Pack The Mac Archive`,
 `Update Feed Round Trip`, `Update Feed In The App On Windows` and
 `Update Feed In The App On macOS` after Release Build Dry Run, on a push to main and on pull requests that change any of

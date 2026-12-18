@@ -21,7 +21,9 @@ API with the checkout's credential. Keep the default branch as the
 [`rust-advisories.yaml`](../../.github/workflows/rust-advisories.yaml),
 [`actions-merge-checks.yaml`](../../.github/workflows/actions-merge-checks.yaml), and
 [`release-build.yaml`](../../.github/workflows/release-build.yaml) hold only
-`contents: read`. [`release.yaml`](../../.github/workflows/release.yaml) grants write
+`contents: read`, and so does every job of
+[`actions-relock.yaml`](../../.github/workflows/actions-relock.yaml) but one.
+[`release.yaml`](../../.github/workflows/release.yaml) grants write
 scopes to its plan, attest, and release jobs; the [release record](./release-authority.md) says which
 and why.
 
@@ -32,6 +34,21 @@ Dependabot. Every action in every workflow is named by a major tag, or the one d
 full tag, and
 [`actions.lock`](../../.github/workflows/actions.lock) records its commit; [Locking the
 actions that workflows run](./actions-lockfile.md) states the rule and the check.
+
+`actions-relock.yaml` runs weekly and on dispatch, never on a pull request. Its
+`report` job is the one job here with `issues: write`, because it opens, updates and
+closes the issue that lists the moved action tags, with the job token and no secret;
+`gh issue` and the issues REST API are covered by that scope alone, and it grants no
+write access to contents, pull requests or workflows. Its `relock` job is the only
+one that runs a third-party action, `github/gh-actions-lock`, so it holds only
+`contents: read` and no secret. Its `propose` job holds `contents: read` and, as its
+one secret, the optional `ACTIONS_RELOCK_GITHUB_TOKEN`, a fine-grained token that
+the maintainer may create and that does not exist today. It runs only this
+repository's scripts, `git`, `gh` and `actions/download-artifact`. A workflow that
+a branch edits can read the secret when it is dispatched there, which
+[the lockfile document](./actions-lockfile.md#the-optional-relock-token) records
+with the token's reach. `mise run test:actions-relock-workflow` pins the split, and
+every checkout in the workflow sets `persist-credentials: false`.
 
 [`claude-review.yaml`](../../.github/workflows/claude-review.yaml) grants its job
 only `contents: read` for checkout and `id-token: write` for the

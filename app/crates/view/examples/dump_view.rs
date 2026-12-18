@@ -21,6 +21,8 @@
 //!   host (default `windows`).
 //! - `--golden-macos-vm`: add the golden macOS VM to the snapshot's images, the second
 //!   golden VM block a Mac's image card shows.
+//! - `--golden-macos-vm-not-used`: the same, as an agent says it when no pool runs on macOS,
+//!   which the card draws as Not used.
 //! - `--golden-vms <name>=<outcome>,<name>=<outcome>`: the golden VMs the latest build names, each
 //!   with its outcome (`building`, `ready`, `failed`, `cancelled` or `not_started`), as an
 //!   agent that reports them does; the recorded snapshots predate it.
@@ -172,10 +174,19 @@ fn update(name: &str) -> Result<UpdateState, Failure> {
 
 /// the image the Mac builds for macOS pools, `tests/fixtures/images/golden_macos_vm.json`,
 /// which the view's tests read too: the line a Mac shows after its Linux image's.
-fn add_golden_macos_vm(snapshot: &mut Value) -> Result<(), Failure> {
-    let image = serde_json::from_str(include_str!(
-        "../tests/fixtures/images/golden_macos_vm.json"
-    ))?;
+fn add_golden_macos_vm(snapshot: &mut Value, not_used: bool) -> Result<(), Failure> {
+    let image = if not_used {
+        // as the agent words the image when no pool runs on macOS: one line, no warning
+        serde_json::json!({
+            "name": "golden macOS VM",
+            "lines": [{"name": "golden-vm-version", "value": "not used, no macOS pool"}],
+            "warnings": []
+        })
+    } else {
+        serde_json::from_str(include_str!(
+            "../tests/fixtures/images/golden_macos_vm.json"
+        ))?
+    };
     snapshot
         .get_mut("images")
         .and_then(Value::as_array_mut)
@@ -343,8 +354,8 @@ fn main() -> Result<(), Failure> {
             agent_offers_editor = true;
             continue;
         }
-        if flag == "--golden-macos-vm" {
-            add_golden_macos_vm(&mut snapshot)?;
+        if flag == "--golden-macos-vm" || flag == "--golden-macos-vm-not-used" {
+            add_golden_macos_vm(&mut snapshot, flag == "--golden-macos-vm-not-used")?;
             continue;
         }
         let value = arguments.next().ok_or(format!("{flag} needs a value"))?;

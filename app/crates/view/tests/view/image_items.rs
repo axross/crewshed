@@ -897,7 +897,9 @@ fn two_images_items_of_a_kind_have_links_that_differ_in_their_key_alone() {
 #[test]
 fn the_link_adds_nothing_to_what_an_item_says() {
     let view = view_of(&load("packages_old"), WINDOWS);
-    for item in image_items(&view) {
+    let items = image_items(&view);
+    assert!(!items.is_empty(), "the fixture gives an image item");
+    for item in items {
         assert!(!item.announcement.contains("Show the image"), "{item:?}");
         assert!(
             item.lines

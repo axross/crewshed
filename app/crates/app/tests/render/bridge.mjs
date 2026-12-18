@@ -47,6 +47,7 @@ export function bridge({ views, scenario }) {
         "image-card-no-configuration",
         "image-card-leftovers",
         "image-card-leftover-unconfigured",
+        "image-card-not-used",
         "build-stopped",
         "restarting",
         "listener-not-listening",

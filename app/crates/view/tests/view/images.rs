@@ -322,30 +322,42 @@ fn with_no_usable_configuration_each_host_shows_its_images_not_checked_and_says_
 
 #[test]
 fn the_card_has_the_key_of_its_heading_which_the_jump_to_it_names() {
+    let mut kinds = Vec::new();
     for words in [WINDOWS, MACOS] {
-        let view = view_of(&load("running"), words);
-        let card = &list(&view).image_card;
-        assert_eq!(card.key, "image-card");
-        for banner in view.banners().iter().filter(|banner| {
-            matches!(
-                banner.kind,
-                BannerKind::ImageMayBeOutOfDate | BannerKind::BuildStopped
-            )
-        }) {
-            let link = banner.link.as_ref().expect("a link");
-            assert_eq!(
-                link.opens,
-                Destination::Jump {
-                    tab: Tab::Pools,
-                    target: card.key.to_string()
-                }
-            );
+        for fixture in ["running", "build_cancelled"] {
+            let view = view_of(&load(fixture), words);
+            let card = &list(&view).image_card;
+            assert_eq!(card.key, "image-card");
+            let banners: Vec<_> = view
+                .banners()
+                .into_iter()
+                .filter(|banner| {
+                    matches!(
+                        banner.kind,
+                        BannerKind::ImageMayBeOutOfDate | BannerKind::BuildStopped
+                    )
+                })
+                .collect();
+            for banner in banners {
+                let link = banner.link.as_ref().expect("a link");
+                assert_eq!(
+                    link.opens,
+                    Destination::Jump {
+                        tab: Tab::Pools,
+                        target: card.key.to_string()
+                    }
+                );
+                kinds.push(banner.kind);
+            }
         }
+    }
+    // each kind was met, so that the loop above checked a link of each
+    for kind in [BannerKind::ImageMayBeOutOfDate, BannerKind::BuildStopped] {
+        assert!(kinds.contains(&kind), "no {kind:?} item was met");
     }
 }
 
-/// the `leftover` fixture's container, a Windows leftover that the next start removes, and a
-/// VM of a pool no longer configured beside a VM the next start removes.
+/// a snapshot of the `running` fixture with its leftovers replaced.
 fn with_leftovers(leftovers: Value) -> Snapshot {
     patched("running", |value| value["leftovers"] = leftovers)
 }

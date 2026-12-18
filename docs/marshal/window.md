@@ -202,7 +202,7 @@ action, an open token form, a token result, the settled count, a recorded `githu
 value or an agent without one, the app's version (`--app-version`), an update state for the Updates row and the update items (`--update`), whether the agent offers the configuration editor
 (`--agent-offers-editor`, which decides the step the window names after a fix to
 `config.toml`), and the host whose words it draws (`--host`) with the Mac's second
-image (`--golden-macos-vm`), the golden VMs the latest build names (`--golden-vms`) and the
+image (`--golden-macos-vm`, or `--golden-macos-vm-not-used`), the golden VMs the latest build names (`--golden-vms`) and the
 first image's check verdict (`--image-verdict`) and a leftover of a stop (`--leftover`), which the
 example's header comment lists, so the pages can be rendered outside the app.
 
@@ -286,7 +286,7 @@ when nothing was left, and the message or item that names the leftovers keeps th
 
 `app/crates/view/tests/view/images.rs` pins the states and rows, the leftovers and the card's
 key, `app/crates/app/tests/frontend/image-card-page.test.mjs` the drawing and the jump, and the
-render check compares what the page draws with the view's card in every list state.
+render check compares what the page draws with the view's card in every rendered state that has a list, before each state's measurements are filed: the scenarios, the editor's review, token and settings flows, and the saved states, whichever tab shows. A full window has no card, and the check skips it.
 
 ### Fonts and Colours
 

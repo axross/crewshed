@@ -702,7 +702,7 @@ const contextLineStates = {
   // beside the state message it has: a build that runs, an image that is not built, no usable
   // configuration (the card's note, the Mac's two golden VMs not checked), the containers or
   // VMs a stop left, and on the Mac a VM of a pool no longer configured, whose line is the
-  // longest. A page that is not a list has no card
+  // longest, and the golden macOS VM that no pool uses. A page that is not a list has no card
   "image-card-building": {
     fixture: "building",
     options: (mac) => (mac ? ["--golden-macos-vm"] : []),
@@ -740,6 +740,15 @@ const contextLineStates = {
       axpc: "Stopped by you since today 03:40",
       axmc: "Stopped by you since today 03:40",
     },
+    messages: { state: "stopped_by_you", items: ["image_may_be_out_of_date"] },
+  },
+  // the Mac's golden macOS VM when no pool runs on macOS: Not used, with its Use row
+  "image-card-not-used": {
+    fixture: "leftover",
+    profiles: ["axmc"],
+    options: () => ["--golden-macos-vm-not-used"],
+    ready: "line",
+    line: { axmc: "Stopped by you since today 03:40" },
     messages: { state: "stopped_by_you", items: ["image_may_be_out_of_date"] },
   },
   "image-card-leftover-unconfigured": {
@@ -1458,6 +1467,7 @@ async function waitingTokenChoice(page, label) {
     await page.getByRole("tooltip").innerText(),
     checkbox.description.value,
   );
+  await imageCardIsDrawn(page);
   const geometry = await geometryAndContrast(page);
   await page.screenshot({ path: path.join(output, `${label}-waiting.png`) });
   await page.keyboard.press("Escape");
@@ -1662,6 +1672,7 @@ async function settingsWhileEditing(
     false,
   );
   await page.mouse.move(0, 0);
+  await imageCardIsDrawn(page);
   const geometry = await geometryAndContrast(page);
   const tree = await settingsAccessibility(page, rows, editingReason);
   await page.screenshot({ path: path.join(output, `${label}.png`) });
@@ -1807,6 +1818,7 @@ try {
         })),
         { writes: 1, removals: 2 },
       );
+      await imageCardIsDrawn(page);
       const geometry = await geometryAndContrast(page);
       await page.screenshot({ path: path.join(output, `${label}.png`) });
       results.push({ label, ...geometry });
@@ -1884,6 +1896,7 @@ try {
       assert.equal(await removals(), 1);
       await page.keyboard.press("Escape");
       await page.mouse.move(0, 0);
+      await imageCardIsDrawn(page);
       const geometry = await geometryAndContrast(page);
       const tree = await accessibility(page);
       await page.screenshot({ path: path.join(output, `${reusedLabel}.png`) });
@@ -1954,6 +1967,7 @@ try {
                   assert.equal(await page.getByRole("tooltip").count(), 0);
                 }
                 if (scenario === "review") await lockedTooltips(page, label);
+                await imageCardIsDrawn(page);
                 const geometry = await geometryAndContrast(page);
                 const tree = await accessibility(page);
                 assert.deepEqual(
@@ -2765,6 +2779,7 @@ try {
           );
           await page.keyboard.press("Enter");
           assert.equal(await active(page), "confirm-config");
+          await imageCardIsDrawn(page);
           const pending = await geometryAndContrast(page);
           await page.screenshot({
             path: path.join(output, `${label}-pending.png`),
@@ -2779,6 +2794,7 @@ try {
         }
         assert.equal(await active(page), "confirm-config");
         assert.equal(await key(page, "confirm-config").count(), 1);
+        await imageCardIsDrawn(page);
         const geometry = await geometryAndContrast(page);
         await page.screenshot({ path: path.join(output, `${label}.png`) });
         results.push({ label, ...geometry });

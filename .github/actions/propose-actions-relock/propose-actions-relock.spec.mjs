@@ -7,7 +7,11 @@ import {
   callsTo,
   inlinedExpressions,
   inputProblems,
+  INPUT_TOKEN,
+  JOB_TOKEN,
+  SECRETS_CONTEXT,
   listEnv,
+  mentions,
   parseBashRun,
   readAction,
   step,
@@ -65,18 +69,38 @@ describe(NAME, () => {
       "the token is optional: without it the script prints a notice",
     );
     assert.equal(
-      text.split("inputs.github-token").length - 1,
+      mentions(text, INPUT_TOKEN),
       1,
-      "inputs.github-token must appear exactly once",
+      "inputs.github-token must be read exactly once",
     );
     assert.deepEqual(
       { ...propose.env },
       { GH_TOKEN: "${{ inputs.github-token }}" },
     );
-    assert.ok(!text.includes("secrets."), "the composite references a secret");
-    assert.ok(
-      !text.includes("github.token"),
+    assert.equal(
+      mentions(text, SECRETS_CONTEXT),
+      0,
+      "the composite reads secrets",
+    );
+    assert.equal(
+      mentions(text, JOB_TOKEN),
+      0,
       "the composite uses the job token",
+    );
+  });
+
+  it("counts a read of the token however it is spelled", () => {
+    for (const spelling of [
+      "${{ inputs.github-token }}",
+      "${{ Inputs.GitHub-Token }}",
+      "${{ INPUTS['github-token'] }}",
+      '${{ inputs[ "GITHUB-TOKEN" ] }}',
+    ])
+      assert.equal(mentions(spelling, INPUT_TOKEN), 1, spelling);
+    assert.equal(mentions("${{ inputs.other }}", INPUT_TOKEN), 0);
+    assert.equal(
+      mentions("${{ Secrets.X }} ${{ SECRETS['y'] }}", SECRETS_CONTEXT),
+      2,
     );
   });
 

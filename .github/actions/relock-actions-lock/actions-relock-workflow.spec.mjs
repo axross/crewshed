@@ -3,7 +3,13 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { asList, readWorkflow } from "../../scripts/workflow-reader.mjs";
-import { ROOT, inputProblems } from "./relock-spec-support.mjs";
+import {
+  ROOT,
+  SECRETS_CONTEXT,
+  inputProblems,
+  mentions,
+  swallowedFailures,
+} from "./relock-spec-support.mjs";
 
 // guards the trust split of Actions Relock, which docs/security/actions-lockfile.md
 // states: only `relock` runs the third-party `github/gh-actions-lock`, with no
@@ -16,6 +22,9 @@ import { ROOT, inputProblems } from "./relock-spec-support.mjs";
 // only.
 const WORKFLOW = ".github/workflows/actions-relock.yaml";
 const SECRET = "ACTIONS_RELOCK_GITHUB_TOKEN";
+// the runner reads context and property names without regard to case.
+const SECRET_NAME = new RegExp(SECRET, "i");
+const SECRET_READ = new RegExp(`\\bsecrets\\s*\\.\\s*${SECRET}\\b`, "i");
 const THIRD_PARTY_PREFIX = "github/gh-actions-lock@";
 const LOCAL_ACTION = /^\$\/\.github\/actions\/([a-z0-9-]+)$/;
 const EXPECTED_PERMISSIONS = {
@@ -76,14 +85,16 @@ export function trustSplitProblems({ workflow, composites }) {
     );
   // any use of the secrets context counts, however it is spelled: secrets.NAME,
   // secrets['NAME'], toJSON(secrets) or a job's `secrets: inherit`.
-  const mentions =
-    JSON.stringify([workflow, composites]).match(/\bsecrets\b/g) ?? [];
+  const secretMentions = mentions(
+    JSON.stringify([workflow, composites]),
+    SECRETS_CONTEXT,
+  );
   if (
-    mentions.length !== 1 ||
-    !JSON.stringify(workflow.jobs.propose ?? {}).includes(`secrets.${SECRET}`)
+    secretMentions !== 1 ||
+    !SECRET_READ.test(JSON.stringify(workflow.jobs.propose ?? {}))
   )
     problems.push(
-      `the workflow and the composite actions mention secrets ${mentions.length} times, not once as secrets.${SECRET} in propose`,
+      `the workflow and the composite actions mention secrets ${secretMentions} times, not once as secrets.${SECRET} in propose`,
     );
 
   for (const [name, job] of Object.entries(workflow.jobs)) {
@@ -106,11 +117,16 @@ export function trustSplitProblems({ workflow, composites }) {
     const [first] = job.steps ?? [];
     if (!/^actions\/checkout@v\d+$/.test(first?.uses ?? ""))
       problems.push(`${where}: does not start with actions/checkout`);
-    const reads = JSON.stringify(job).includes(SECRET);
+    const reads = SECRET_NAME.test(JSON.stringify(job));
     if (reads !== (name === "propose"))
       problems.push(`${where}: ${reads ? "reads" : "does not read"} ${SECRET}`);
 
     const steps = stepsOfJob(job, composites, problems, where);
+    if (job["continue-on-error"] !== undefined)
+      problems.push(`${where}: continue-on-error lets the job fail unseen`);
+    for (const candidate of steps)
+      if (candidate["continue-on-error"] !== undefined)
+        problems.push(`${where}: a step has continue-on-error`);
     for (const candidate of steps)
       if (
         /^actions\/checkout@/.test(candidate.uses ?? "") &&
@@ -234,6 +250,11 @@ describe("Actions Relock", () => {
     );
   });
 
+  it("lets no step of any composite action swallow a failure", () => {
+    for (const [name, action] of Object.entries(composites))
+      assert.deepEqual(swallowedFailures(action), [], name);
+  });
+
   it("keeps the trust split", () => {
     assert.deepEqual(trustSplitProblems(current), []);
   });
@@ -313,6 +334,18 @@ describe("Actions Relock", () => {
         );
     });
 
+    it("a read of the token in another job, in any case", () => {
+      for (const job of ["relock", "report"])
+        refused(
+          ({ workflow: w }) => {
+            w.jobs[job].steps[1].with = {
+              "github-token": "${{ Secrets.actions_relock_github_token }}",
+            };
+          },
+          new RegExp(`job ${job}: reads`),
+        );
+    });
+
     it("a token that propose no longer reads", () => {
       refused(
         ({ workflow: w }) => (w.jobs.propose.steps[1].with = {}),
@@ -325,6 +358,8 @@ describe("Actions Relock", () => {
         "${{ secrets.OTHER }}",
         "${{ secrets['OTHER'] }}",
         "${{ toJSON(secrets) }}",
+        "${{ SECRETS.other }}",
+        "${{ Secrets.actions_relock_github_token }}",
       ];
       for (const spelling of spellings)
         refused(({ workflow: w }) => {
@@ -393,6 +428,22 @@ describe("Actions Relock", () => {
           uses: "actions/checkout@v7",
         });
       }, /job propose: a checkout keeps its credential/);
+    });
+
+    it("a step or a job that lets a failure pass", () => {
+      for (const job of ["propose", "report"])
+        refused(
+          ({ workflow: w }) => {
+            w.jobs[job].steps[1]["continue-on-error"] = "true";
+          },
+          new RegExp(`job ${job}: a step has continue-on-error`),
+        );
+      refused(({ workflow: w }) => {
+        w.jobs.propose["continue-on-error"] = "true";
+      }, /job propose: continue-on-error lets the job fail/);
+      refused(({ composites: c }) => {
+        c["propose-actions-relock"].runs.steps[0]["continue-on-error"] = "true";
+      }, /job propose: a step has continue-on-error/);
     });
 
     it("an environment", () => {

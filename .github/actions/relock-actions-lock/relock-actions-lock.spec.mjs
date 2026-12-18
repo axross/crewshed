@@ -9,10 +9,14 @@ import {
   callsTo,
   inlinedExpressions,
   inputProblems,
+  JOB_TOKEN,
+  SECRETS_CONTEXT,
   listEnv,
+  mentions,
   parseBashRun,
   readAction,
   step,
+  swallowedFailures,
 } from "./relock-spec-support.mjs";
 
 // guards the relock-actions-lock composite: it relocks with the locked
@@ -46,13 +50,6 @@ export function relockStepProblems(candidate) {
       `the step is not exactly ${JSON.stringify(expected)}: it is ${JSON.stringify(candidate)}`,
     );
   return problems;
-}
-
-// the names of the steps that let a failure pass.
-export function swallowedFailures(action) {
-  return action.runs.steps
-    .filter((candidate) => candidate["continue-on-error"] !== undefined)
-    .map((candidate) => candidate.name);
 }
 
 describe(NAME, () => {
@@ -107,12 +104,17 @@ describe(NAME, () => {
 
   it("takes no input and contains no secret and no token", () => {
     assert.equal(action.inputs, undefined);
-    assert.ok(!text.includes("secrets."), "the composite references a secret");
-    assert.ok(
-      !text.includes("github.token"),
+    assert.equal(
+      mentions(text, SECRETS_CONTEXT),
+      0,
+      "the composite reads secrets",
+    );
+    assert.equal(
+      mentions(text, JOB_TOKEN),
+      0,
       "the composite passes the job token to a step",
     );
-    assert.ok(!text.includes(SECRET));
+    assert.ok(!text.toUpperCase().includes(SECRET));
   });
 
   it("hands the relocked lockfile over as one artifact, only when something changed, and outputs whether it did", () => {

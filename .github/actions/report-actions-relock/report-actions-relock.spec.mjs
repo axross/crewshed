@@ -7,7 +7,10 @@ import {
   callsTo,
   inlinedExpressions,
   inputProblems,
+  JOB_TOKEN,
+  SECRETS_CONTEXT,
   listEnv,
+  mentions,
   parseBashRun,
   readAction,
   step,
@@ -67,12 +70,27 @@ describe(NAME, () => {
       "a token or secret input",
     );
     assert.equal(
-      text.split("github.token").length - 1,
+      mentions(text, JOB_TOKEN),
       1,
-      "github.token must appear exactly once",
+      "github.token must be read exactly once",
     );
     assert.equal(report.env.GH_TOKEN, "${{ github.token }}");
-    assert.ok(!text.includes("secrets."), "the composite references a secret");
+    assert.equal(
+      mentions(text, SECRETS_CONTEXT),
+      0,
+      "the composite reads secrets",
+    );
+  });
+
+  it("counts a read of the job token however it is spelled", () => {
+    for (const spelling of [
+      "${{ github.token }}",
+      "${{ GitHub.Token }}",
+      "${{ github['token'] }}",
+      '${{ GITHUB[ "TOKEN" ] }}',
+    ])
+      assert.equal(mentions(spelling, JOB_TOKEN), 1, spelling);
+    assert.equal(mentions("${{ github.repository }}", JOB_TOKEN), 0);
   });
 
   it("declares every variable that the report script reads, and maps each input into one", () => {

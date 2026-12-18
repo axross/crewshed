@@ -75,6 +75,26 @@ export function inputProblems(references, declared = {}) {
   return problems;
 }
 
+// the contexts a composite action may read, spelled the ways the runner accepts:
+// context names and property names are case-insensitive, and a property may be
+// written in brackets. each pattern is global, so `mentions` counts every use.
+export const SECRETS_CONTEXT = /\bsecrets\b/gi;
+export const INPUT_TOKEN =
+  /\binputs\s*(?:\.\s*github-token\b|\[\s*['"]github-token['"]\s*\])/gi;
+export const JOB_TOKEN =
+  /\bgithub\s*(?:\.\s*token\b|\[\s*['"]token['"]\s*\])/gi;
+
+export function mentions(text, pattern) {
+  return (text.match(pattern) ?? []).length;
+}
+
+// the names of the steps of a composite action that let a failure pass.
+export function swallowedFailures(action) {
+  return action.runs.steps
+    .filter((candidate) => candidate["continue-on-error"] !== undefined)
+    .map((candidate) => candidate.name);
+}
+
 // no `run:` line of the action holds an expression: an input reaches a script only through `env`.
 export function inlinedExpressions(action) {
   return action.runs.steps

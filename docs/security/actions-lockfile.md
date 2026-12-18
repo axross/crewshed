@@ -1,7 +1,7 @@
 ---
 type: Procedure
 title: "Locking the actions that workflows run"
-description: "Name an action by a major tag, record its commit in the lockfile, and add, bump, re-lock and verify it."
+description: "Name an action by a major tag, record its commit in the lockfile, and add, bump, re-lock and verify it; the document also owns the weekly relock, the optional relock token and the Require lockfile policy."
 ---
 
 # Locking the actions that workflows run
@@ -231,10 +231,12 @@ reviewer applies.
 
 ### The Optional Relock Token
 
-The baseline needs no secret: the job token cannot write the lockfile, because
-writing under `.github/workflows/` needs the `workflow` OAuth scope
+The baseline needs no secret. GitHub says writing the lockfile needs the
+`workflow` OAuth scope
 ([GitHub](https://docs.github.com/en/actions/how-tos/administer/enforce-workflow-lockfiles)),
-which is why `report` writes an issue and not a pull request. With a repository
+and the job token `GITHUB_TOKEN` is expected not to have a `workflows`
+permission, which this repository has not tried. That is why `report` writes an
+issue and not a pull request. With a repository
 secret named `ACTIONS_RELOCK_GITHUB_TOKEN`, `propose` also force-pushes
 `noissue-actions-relock` and opens or updates one pull request from it. Without
 the secret the job ends successfully and changes nothing. No token exists today,

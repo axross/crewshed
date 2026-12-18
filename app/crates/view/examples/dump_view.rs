@@ -27,6 +27,9 @@
 //! - `--image-verdict <verdict>`: the first image's check verdict, as the agent words it, for
 //!   instance the Linux golden VM's `mismatch (golden VM version 1 and image contract 2, CLI
 //!   golden VM version 2 and image contract 3)`.
+//! - `--leftover <kind>=<name>`: a leftover the stop could not remove, added to the snapshot's;
+//!   `container` and `vm` are removed by the next start, and `vm_unconfigured_pool` is a VM of a
+//!   pool no longer configured, which Marshal never deletes.
 //! - `--labels <pool>=<label,label,...>`: the labels the agent reports for an always-on
 //!   pool, which the recorded snapshots predate; repeat it for each pool, and an empty
 //!   list is `<pool>=`.
@@ -220,6 +223,20 @@ fn set_image_verdict(snapshot: &mut Value, verdict: &str) -> Result<(), Failure>
     Ok(())
 }
 
+/// adds the leftover that `kind=name` says to the snapshot's, as the agent lists what a stop could
+/// not remove.
+fn add_leftover(snapshot: &mut Value, leftover: &str) -> Result<(), Failure> {
+    let (kind, name) = leftover
+        .split_once('=')
+        .ok_or("a leftover is written <kind>=<name>")?;
+    let leftovers = snapshot
+        .get_mut("leftovers")
+        .and_then(Value::as_array_mut)
+        .ok_or("the snapshot lists no leftovers")?;
+    leftovers.push(serde_json::json!({"kind": kind, "name": name}));
+    Ok(())
+}
+
 /// sets the `labels` the snapshot's pool `name` reports, from a `label,label` list.
 fn set_labels(snapshot: &mut Value, name: &str, labels: &str) -> Result<(), Failure> {
     let pool = snapshot
@@ -341,6 +358,7 @@ fn main() -> Result<(), Failure> {
             }
             "--golden-vms" => set_golden_vms(&mut snapshot, &value)?,
             "--image-verdict" => set_image_verdict(&mut snapshot, &value)?,
+            "--leftover" => add_leftover(&mut snapshot, &value)?,
             "--update" => updates = Some(update(&value)?),
             "--configuration" => set_configuration(&mut snapshot, &value)?,
             "--stop-reason" => {

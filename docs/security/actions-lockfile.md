@@ -88,7 +88,10 @@ changes commits only. Read each changed commit through its upstream comparison, 
 
 The weekly relock moves the commit a tag points to and never raises a major
 version, so a newer major of an action that only a composite action names is
-found by nobody unless Dependabot reads it, which is unconfirmed. Check by hand
+found by nobody unless Dependabot raises it. Dependabot reads the composite action
+directories ([its first run](https://github.com/axross/runners/actions/runs/50209833402)
+updated `/.github/actions/verify-actions-lock`), but whether it raises a major
+version there is unconfirmed. Check by hand
 whenever a Dependabot pull request or a bump changes an action:
 
 ```sh
@@ -264,13 +267,17 @@ what it reaches before creating it:
 
 ### What the Run Has Shown
 
-As of the change that added it, the workflow has not run on GitHub. A probe, a
-push-triggered copy of it on a throwaway branch, runs before that change merges,
-and the first dispatched and scheduled runs are to be recorded on
-[issue 343](https://github.com/axross/runners/issues/343). Until those records
-exist, what this section says about a run is the design, not an observation. In
-particular, that the `$/` form resolves the sibling directories that the composite
-actions' scripts source is unconfirmed, and the probe is the first run to show it.
+A probe ran the workflow on GitHub before it merged. The probe was a copy that
+starts on a push to a throwaway branch, with `jdx/mise-action@v5` locked to an
+earlier release's commit
+([run](https://github.com/axross/runners/actions/runs/50219300289),
+[record](https://github.com/axross/runners/pull/353#issuecomment-7829440597)).
+Every job read the lockfile, and the `$/` composite actions sourced their sibling
+files. With no token set, `propose` proposed nothing. `report` opened one issue
+that named the moved entry, with its comparison link, and assigned it to the
+maintainer. The first dispatched and scheduled runs on `main` are to be recorded on
+[issue 343](https://github.com/axross/runners/issues/343). Until then, what this
+section says about those runs is the design, not an observation.
 
 ## The Require Lockfile Policy
 
@@ -330,7 +337,10 @@ the policy's id.
   nor verified, which is why composite actions here are named with `$/`.
 - **Enforcement at run time** rests on GitHub's
   [documentation](https://docs.github.com/en/actions/concepts/security/workflow-dependency-lockfiles),
-  which says the locked commit is what runs. A runner is expected to print "Using
-  locked action versions from the workflow's lockfile" in the job log's "Set up job"
-  step on every runner type; the first runs of this change record whether hosted
-  Linux, Windows and macOS runners do.
+  which says the locked commit is what runs. Every job of the first runs printed
+  "Using locked action versions from the workflow's lockfile" in its "Set up job"
+  step, on hosted Linux, Windows, macOS and arm64 runners
+  ([record](https://github.com/axross/runners/pull/344#issuecomment-7826105008)).
+  A reference with no entry kept its workflow from starting
+  ([record](https://github.com/axross/runners/issues/343#issuecomment-7826130075)).
+  No run here has shown what runs after a tag moves.

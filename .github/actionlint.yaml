@@ -7,3 +7,6 @@ paths:
   .github/workflows/actions-merge-checks.yaml:
     ignore:
       - 'specifying action "\$/\.github/actions/[a-z0-9-]+" in invalid format because ref is missing'
+  .github/workflows/actions-relock.yaml:
+    ignore:
+      - 'specifying action "\$/\.github/actions/[a-z0-9-]+" in invalid format because ref is missing'

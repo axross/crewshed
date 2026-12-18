@@ -101,7 +101,7 @@ test("the checkout, PR target and restored configuration must agree", () => {
 
 test("one synchronous plugin review with comments and restricted tools", () => {
   assert.equal(job.steps.length, 4);
-  assert.equal(action.uses, "anthropics/claude-code-action@v1.0.298");
+  assert.equal(action.uses, "anthropics/claude-code-action@v1");
   const { plugin_marketplaces, plugins, prompt, claude_args } = action.with;
   assert.equal(
     plugin_marketplaces,

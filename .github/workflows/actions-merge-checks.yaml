@@ -1,0 +1,41 @@
+name: Actions Merge Checks
+
+# verifies that .github/workflows/actions.lock matches every workflow and composite
+# action, so a change to an action reference without its lockfile change turns the
+# check red on the pull request. it runs only when a workflow or composite action
+# changes, uses no secret, and is advisory like the other checks. GitHub-hosted
+# runners only, because this repository is public; see
+# docs/security/actions-lockfile.md.
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/**
+      - .github/actions/**
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/**
+      - .github/actions/**
+
+# cancel superseded runs on pull requests only; every push to the default
+# branch must run to completion.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify Actions Lockfile
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Verify The Lockfile
+        uses: $/.github/actions/verify-actions-lock

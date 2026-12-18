@@ -1,7 +1,11 @@
 version: 2
 updates:
+  # the composite actions' directories are listed so that Dependabot can read their
+  # nested actions; whether it does is unconfirmed, see docs/security/actions-lockfile.md.
   - package-ecosystem: "github-actions"
-    directory: "/"
+    directories:
+      - "/"
+      - "/.github/actions/*"
     schedule:
       interval: "monthly"
     groups:

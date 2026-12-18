@@ -18,16 +18,27 @@ API with the checkout's credential. Keep the default branch as the
 [trusted working directory](#trusted-review-instructions) for `issue_comment`.
 
 [`merge-checks.yaml`](../../.github/workflows/merge-checks.yaml),
-[`rust-advisories.yaml`](../../.github/workflows/rust-advisories.yaml), and
+[`rust-advisories.yaml`](../../.github/workflows/rust-advisories.yaml),
+[`actions-merge-checks.yaml`](../../.github/workflows/actions-merge-checks.yaml), and
 [`release-build.yaml`](../../.github/workflows/release-build.yaml) hold only
 `contents: read`. [`release.yaml`](../../.github/workflows/release.yaml) grants write
 scopes to its plan, attest, and release jobs; the [release record](./release-authority.md) says which
 and why.
 
+`actions-merge-checks.yaml` runs on a pull request that changes `.github/workflows/`
+or `.github/actions/` and on a push to `main` that does. Its job reads no secret and
+keeps no checkout credential, so it also runs for a pull request from a fork or from
+Dependabot. Every action in every workflow is named by a major tag, or the one documented
+full tag, and
+[`actions.lock`](../../.github/workflows/actions.lock) records its commit; [Locking the
+actions that workflows run](./actions-lockfile.md) states the rule and the check.
+
 [`claude-review.yaml`](../../.github/workflows/claude-review.yaml) grants its job
 only `contents: read` for checkout and `id-token: write` for the
 [OpenID Connect exchange](https://github.com/anthropics/claude-code-action/blob/v1.0.298/src/github/token.ts).
-The Action receives no `github_token` override. It posts with a separate
+The source links in this document name release `v1.0.298` of the Action, the one
+read when its behaviour was recorded; the workflow names `@v1` and `actions.lock`
+records the commit it runs. The Action receives no `github_token` override. It posts with a separate
 [Claude GitHub App token](#review-tools-and-token-access). OAuth authenticates
 the model.
 

@@ -262,9 +262,14 @@ record a change to either workflow, to the build call in
   anything anew fails. The build leg installs `tauri-cli` into a fresh directory
   under `$RUNNER_TEMP`, and `npm ci` installs from `release/package-lock.json`.
 - **Context values reach a script through `env:`**, never expanded into `run:`.
-- **Pins.** `actions/checkout`, `actions/setup-node`, `actions/upload-artifact`,
-  `actions/download-artifact`, and `actions/attest` stay on major tags, under
-  [`actions/*` Stays on Major Tags](./dependency-pins.md#actions-stays-on-major-tags). `release.yaml`'s
+- **Pins.** Every action is named by a major tag, or the one documented full tag,
+  and `actions.lock` records its
+  commit; [Locking the actions that workflows run](./actions-lockfile.md) holds the
+  rule. `actions/checkout`, `actions/setup-node`, `actions/upload-artifact`,
+  `actions/download-artifact`, and `actions/attest` also stay on major tags under
+  [`actions/*` Stays on Major Tags](./dependency-pins.md#actions-stays-on-major-tags).
+  A re-lock that moves `actions/attest` or `jdx/mise-action` changes what a
+  release job runs and is read through its upstream comparison. `release.yaml`'s
   `update-tool` is the one job of the release workflows that uses a third-party
   action, below; `release-build.yaml` uses none, and the one tool the
   build fetches besides the recorded Rust toolchain and `tauri-cli` exceptions is WiX,
@@ -272,7 +277,7 @@ record a change to either workflow, to the build call in
   `jdx/mise-action` was rejected for
   Node here: by default it caches, installs every mise tool, and receives the job
   token. `release.yaml`'s `update-tool` job and the `update-feed` job of
-  `merge-checks.yaml` run `v5.4.0` (`3277a0f272901982804abc53abd93520db809be4`), only to
+  `merge-checks.yaml` run `jdx/mise-action@v5`, only to
   install `cargo-deny`, with `install_args: cargo-deny` and
   `cache: false`. The job token the action receives there is the job's `contents: read` token,
   and neither job holds the Environment or a secret.

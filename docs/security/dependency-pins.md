@@ -6,35 +6,43 @@ description: "Select a reproducible input, check its identity and review the exc
 
 # Pinning tools, actions and app dependencies
 
-Resolve inputs before a workflow executes them. Review the exceptions for
-[Claude CI](#claude-ci-dependency-exceptions), [GitHub actions](#actions-stays-on-major-tags)
-and [app dependencies](#the-apps-dependencies).
+Resolve inputs before a workflow executes them. Review the accepted risk of
+[Claude CI](#claude-ci-dependency-exceptions), the trust in
+[GitHub's own actions](#actions-stays-on-major-tags) and the policy for
+[app dependencies](#the-apps-dependencies).
 
 ## Pinning Convention
 
-Pin actions outside GitHub's `actions/` organization to the full 40-character
-commit SHA behind the latest release. Only the [Claude CI review job](#claude-ci-dependency-exceptions)
-has an exception for a third-party action. Keep the release tag in a trailing comment.
+Name every action by its major tag and record its commit in
+[`.github/workflows/actions.lock`](../../.github/workflows/actions.lock), which
+`gh actions-lock` generates and Actions Merge Checks verifies. [Locking the actions
+that workflows run](./actions-lockfile.md) holds the reference rule and the
+procedure to add, bump, re-lock and verify an action.
 
 ```yaml
-uses: owner/action@d34db33fd34db33fd34db33fd34db33fd34db33f # v1.2.3
+uses: owner/action@v1
 ```
 
 A mutable tag (`@v1`, `@v1.2.3`, `@main`) can be repointed by whoever controls it.
-A compromised maintainer account or release pipeline moves the tag, and every
-workflow that trusts it runs the new code on its next dispatch without anyone here
-changing a line. A commit SHA cannot be repointed: it names one immutable tree.
+A compromised maintainer account or release pipeline moves the tag. The lockfile
+is documented to make the runner use the commit it recorded
+([GitHub's documentation](https://docs.github.com/en/actions/concepts/security/workflow-dependency-lockfiles)),
+so new code runs here only after someone re-locks and reads the diff, which changes
+a line in `actions.lock`. [Locking the actions that workflows run](./actions-lockfile.md#what-the-lockfile-does-not-protect)
+says what that rests on.
+`mise run check:action-references` enforces the
+[reference rule](./actions-lockfile.md#action-references).
 
-The SHA MUST be resolved from a release tag with
+A commit SHA stays for a reusable workflow called from another repository, which
+the lockfile does not record. The SHA MUST be resolved from a release tag with
 `git ls-remote URL 'refs/tags/vX.Y.Z^{}'`, never guessed or copied from somewhere
 other than that resolution. The `^{}` peel matters because a release tag may be an
 annotated tag, for which `git ls-remote` returns the tag _object's_ SHA unless the
-peel is applied. Use the commit SHA in `uses:`. A SHA that was not
-resolved this way MUST NOT be written.
+peel is applied. A SHA that was not resolved this way MUST NOT be written.
 
 The same standard applies to anything else a workflow or script fetches and
-executes: a `docker://` reference, a reusable workflow, and a downloaded binary
-are pinned to an immutable identifier, and a download is verified against a
+executes that the lockfile does not record: a `docker://` reference is pinned to an
+image digest, and a downloaded binary is verified against a
 checksum before it runs. The runner image's base is pinned the same way, to a
 version and the digest of that version's image index, resolved from the registry
 and never guessed; Dependabot's `docker` entry proposes its refreshes.
@@ -47,7 +55,10 @@ checksum, and [`mise.toml`](../../mise.toml) pins every tool to an exact version
 [`mise.lock`](../../mise.lock), with the npm dependency locks it references under
 `.mise/locks/`, records each tool's download URL and checksum for `linux-x64`;
 `locked = true` is deliberately not set, so a platform the lockfile does not cover
-still installs. Dependabot's `github-actions` entry refreshes action pins monthly;
+still installs. Dependabot's `github-actions` entry refreshes the workflows' action tags monthly and,
+as GitHub documents, regenerates the matching `actions.lock` entry; whether it also
+reads the composite actions under `.github/actions/` is unconfirmed, as
+[Locking the actions that workflows run](./actions-lockfile.md#bump-an-action) says;
 the versions in `mise.toml` are refreshed by hand, looked up with `mise latest`,
 never recalled. PSScriptAnalyzer is not a mise tool: `lint:powershell` downloads
 its package from the PowerShell Gallery and refuses it unless its SHA-256 matches
@@ -211,7 +222,7 @@ signer is the exception: W4's `update-tool` job in
 other, and applies the [signer lockfile patch](../../app/tauri-cli.signer-lock.patch)
 after checking the upstream lockfile hash. The patch selects `serde_json` 1.0.157
 for the signer. The job audits that lockfile with the pinned `cargo-deny` and builds
-with `--locked`. The pinned `jdx/mise-action` selects only `cargo-deny` with
+with `--locked`. `jdx/mise-action`, locked in `actions.lock`, selects only `cargo-deny` with
 `cache: false`. The checksum moves with the pin, and a check in `mise run check`
 fails when their versions differ. The
 `cargo install` goes to `$RUNNER_TEMP`, uses no cache, and so compiles on every run: a cache
@@ -235,15 +246,16 @@ review, since it changes the supply-chain surface (see
 
 ## Claude CI dependency exceptions
 
-The maintainer accepts two risks for [Claude CI](../../.github/workflows/claude-review.yaml)
-to use Anthropic's official review plugin.
+The maintainer accepts one risk for [Claude CI](../../.github/workflows/claude-review.yaml)
+to use Anthropic's official review plugin, and records how the Action is locked.
 
-- **Action.** `anthropics/claude-code-action@v1.0.298` uses a
-  [release tag](https://github.com/anthropics/claude-code-action/releases/tag/v1.0.298)
-  that can move without a change here. This exception to inline SHA pinning
-  lasts until a separate change locks the workflow's Action references in
-  [`.github/workflows/actions.lock`](https://docs.github.com/en/actions/concepts/security/workflow-dependency-lockfiles).
-- **Plugin.** The Action installs `code-review@claude-code-plugins` at runtime.
+- **Action.** `anthropics/claude-code-action@v1` follows the rule of every action
+  here: a major tag in the workflow and its commit in `actions.lock`. It is named
+  because it holds the review's model credential and exchanges the job's OpenID
+  Connect token, so a re-lock that moves its commit is read through its upstream
+  comparison, as [REVIEW.md](../../REVIEW.md#public-repository-safety-lenses)
+  requires.
+- **Plugin (the accepted risk).** The Action installs `code-review@claude-code-plugins` at runtime.
   Anthropic's [marketplace](https://github.com/anthropics/claude-code/blob/main/.claude-plugin/marketplace.json)
   points to the [plugin on `main`](https://github.com/anthropics/claude-plugins-official/tree/main/plugins/code-review).
   Even a locked Action can fetch new instructions or tool approvals.
@@ -252,23 +264,29 @@ to use Anthropic's official review plugin.
 
 ## `actions/*` Stays on Major Tags
 
-GitHub's own `actions/` organization is excluded from the [SHA-pinning rule](./dependency-pins.md#pinning-convention)
-and kept on a plain major-version tag (`actions/checkout@v7`), across every
-workflow in this repository. This is a recorded decision, not an oversight.
+Every action here is named by a major tag, `actions/checkout@v7` included (the one
+documented full tag, the verify action's, is the exception), and
+`actions.lock` records its commit; [Pinning Convention](#pinning-convention) states
+the rule. This section records what the trust in GitHub's own `actions/`
+organization still justifies, which the lockfile does not cover.
 
 The reasoning is a joint-trust argument: GitHub itself owns both the `actions/`
 organization and the GitHub-hosted runner that executes it, so trusting
-`actions/*`'s own tag is trusting the same party this project already trusts to
-run the workflow at all, a materially different position from trusting an
-independent third-party maintainer's tag. Every job here runs on a GitHub-hosted
-runner, so the argument holds for all of them.
+`actions/*` is trusting the same party this project already trusts to run the
+workflow at all, a materially different position from trusting an independent
+third-party maintainer. Every job here runs on a GitHub-hosted runner, so the
+argument holds for all of them. It is why the Node that `actions/setup-node`
+installs in `release.yaml` is trusted without a checksum of its own, as
+[release authority](./release-authority.md#a-release-is-published-only-from-a-dispatch-on-main)
+records, and why a re-lock of an `actions/*` entry is read through its upstream
+comparison but needs no further reason to be accepted. `actions/attest` is the
+exception to that light reading, because it is on the signing path, and REVIEW.md
+names it.
 
 The argument does not hold for a job that runs on a machine the maintainer owns.
 If a workflow ever dispatches onto a self-hosted runner, this decision has to be
 revisited for that workflow on its own terms; see
 [Self-Hosted Runners Stay Out of This Repository's Own Jobs](./workflow-permissions.md#self-hosted-runners-stay-out-of-this-repositorys-own-jobs).
-A review finding this file's `actions/*` references unpinned is seeing this
-decision working as intended, not a gap.
 
 ## The App's Dependencies
 

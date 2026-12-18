@@ -189,7 +189,12 @@ database every week, on manual dispatch, and on a pull request that changes
 `cli/Cargo.lock`, `cli/deny.toml`, `app/Cargo.lock`, `app/deny.toml`, or the workflow
 itself. It needs the network and moves with the outside world, so it is not
 part of `mise run check` and is not a required check: a new advisory turns it red and
-the maintainer triages it. Codex review may:
+the maintainer triages it.
+[`actions-merge-checks.yaml`](../../.github/workflows/actions-merge-checks.yaml)
+starts on a pull request that changes `.github/workflows/` or `.github/actions/` and on
+a push to `main` that does. It verifies [`actions.lock`](../../.github/workflows/actions.lock)
+against every workflow, holds `contents: read`, reads no secret and is advisory,
+not a required check. Codex review may:
 
 - incur charges
 - read the pull request and repository content, including files outside the diff
@@ -199,8 +204,10 @@ A [Claude CI review](./claude-ci-review.md#claude-ci-review-from-claude-code) re
 
 - start the GitHub-hosted [Claude review workflow](../../.github/workflows/claude-review.yaml)
   with `contents: read` and `id-token: write`
-- run the [release-tagged Claude Code Action and install Anthropic's official code-review plugin](../security/dependency-pins.md#claude-ci-dependency-exceptions)
-  from the marketplace, including updates that arrive at runtime
+- run the Claude Code Action, named by its major tag and recorded in
+  [`actions.lock`](../../.github/workflows/actions.lock), and install Anthropic's
+  official code-review plugin from the [marketplace](../security/dependency-pins.md#claude-ci-dependency-exceptions),
+  including updates that arrive at runtime
 - let the plugin inspect pull request content under the
   [trusted merge target's rules](../security/workflow-permissions.md#trusted-review-instructions)
   with restricted shell and repository read tools

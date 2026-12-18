@@ -423,6 +423,18 @@ run = "bash .github/scripts/tests/test-verify-release.sh"
 description = "Check the Claude review workflow trigger, trusted target, permissions, isolation and plugin invocation"
 run = "node --test .github/scripts/tests/test-claude-review.mjs"
 
+[tasks."check:action-references"]
+description = "Fail unless every action a workflow or composite action runs is named by a major tag, $/ for this repository's composite actions, or the one documented full tag"
+run = "node .github/scripts/check-action-references.mjs"
+
+[tasks."test:action-references"]
+description = "Run the action reference check against scratch workflows and expect it to fail on a commit SHA, a ./.github/actions/ reference and an undocumented full tag"
+run = "node --test .github/scripts/tests/test-action-references.mjs"
+
+[tasks."test:verify-actions-lock"]
+description = "Check the lockfile verify composite action, that its callers pass only inputs it declares, the workflow that calls it and the actionlint exception for $/ references"
+run = "node --test .github/scripts/tests/test-verify-actions-lock.mjs"
+
 [tasks."test:installer-version"]
 description = "Check the script that maps a release version to the version its MSI carries"
 run = "bash .github/scripts/tests/test-installer-version.sh"
@@ -468,7 +480,7 @@ description = "Run release.yaml's verify-macos disk image and update archive che
 run = "bash .github/scripts/tests/test-signed-dmg-refusals.sh"
 
 [tasks.check]
-description = "Run every gate: format check, lint, link check, docs validators, skills lock, Amp plugin, Claude SessionStart and check-before-stop hook tests, release script tests, the update signing and feed tests, release shape check and its test, assemble test, Claude review workflow tests, the Mac app signing, update archive entry and disk image tests, installer version, WiX fetch and CPU smoke removal tests, Rust tests, Rust dependency check, the app's toolchain and tauri-cli pin checks, lockfile check, licence notices, tests, page tests and dependency check"
+description = "Run every gate: format check, lint, link check, docs validators, skills lock, Amp plugin, Claude SessionStart and check-before-stop hook tests, release script tests, the update signing and feed tests, release shape check and its test, action reference check and its test, lockfile verify action test, assemble test, Claude review workflow tests, the Mac app signing, update archive entry and disk image tests, installer version, WiX fetch and CPU smoke removal tests, Rust tests, Rust dependency check, the app's toolchain and tauri-cli pin checks, lockfile check, licence notices, tests, page tests and dependency check"
 depends = [
   "format:check",
   "lint",
@@ -485,6 +497,9 @@ depends = [
   "test:claude-review",
   "check:release-shape",
   "test:release-shape",
+  "check:action-references",
+  "test:action-references",
+  "test:verify-actions-lock",
   "test:sign-macos",
   "test:update-archive",
   "test:signed-dmg",

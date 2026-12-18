@@ -26,6 +26,7 @@ mkdir -p "$work_dir/fallback-bin" "$work_dir/empty-bin"
 ln -s "$(command -v cut)" "$work_dir/fallback-bin/cut"
 {
   echo '#!/bin/sh'
+  # shellcheck disable=SC2016 # the stand-in script expands its own arguments when it runs.
   echo '[ "$1 $2" = "-a 256" ] || { echo "unexpected arguments: $*" >&2; exit 1; }'
   if [ -n "$real_shasum" ]; then echo "exec '$real_shasum' -a 256"; else echo "exec '$real_sha256sum'"; fi
 } > "$work_dir/fallback-bin/shasum"

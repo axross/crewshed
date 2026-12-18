@@ -17,6 +17,7 @@ run_snippet() {
   : > "$work_dir/output"
   : > "$work_dir/summary"
   status=0
+  # shellcheck disable=SC2016 # the snippet's variables expand in the child shell, not here.
   "$bash_bin" -c 'set -euo pipefail; source "$1"; shift; eval "$1"' _ "$scripts_dir/ci-log.sh" "$1" > "$work_dir/stdout" 2> "$work_dir/stderr" || status=$?
 }
 
@@ -111,6 +112,7 @@ grep -qF '::error::ci_summary: cannot record the summary because GITHUB_STEP_SUM
 
 unset GITHUB_ACTIONS
 
+# shellcheck disable=SC2016 # the snippet runs in the child shell.
 run_snippet 'ci_error "an error"; ci_warning "a warning"; ci_notice "a notice"; ci_error "100% $(printf "x\ny")"'
 expect_status 0 'plain annotations'
 expect_stdout $'error: an error\nwarning: a warning\nnotice: a notice\nerror: 100% x\ny\n' 'plain annotations'

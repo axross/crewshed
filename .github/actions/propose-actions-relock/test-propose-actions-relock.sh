@@ -204,6 +204,23 @@ git --git-dir="$work_dir/origin.git" branch -D noissue-actions-relock > /dev/nul
 lockfile_text "$commit_b" > "$downloaded/actions.lock"
 reset_checkout
 
+# a hostile base name reaches neither the commit message nor the body, only its sanitized form.
+# shellcheck disable=SC2016 # the backticks are literal characters of the hostile name.
+hostile='a@mention/(x)/`tick`/<b>'
+GITHUB_REF_NAME=$hostile run_script "$downloaded"
+test "$status" -eq 0
+hostile_branch=$(git --git-dir="$work_dir/origin.git" for-each-ref --format='%(refname:short)' 'refs/heads/noissue-actions-relock-*')
+git --git-dir="$work_dir/origin.git" log -1 --format=%B "$hostile_branch" > "$work_dir/hostile-message"
+# shellcheck disable=SC2016 # the backticks are literal characters of the hostile name.
+for needle in '@mention' '`tick`' '<b>' '(x)'; do
+  refute grep -qF -e "$needle" "$GH_BODY" "$work_dir/hostile-message"
+done
+# shellcheck disable=SC2016 # the backticks are Markdown code spans in the text searched for.
+grep -qF 'on `a-mention--x---tick---b-` at' "$GH_BODY"
+grep -qF 'on a-mention--x---tick---b- at' "$work_dir/hostile-message"
+git --git-dir="$work_dir/origin.git" branch -D "$hostile_branch" > /dev/null
+reset_checkout
+
 # the default branch is read from the API, not from the run: when it is another branch, main is a base like any other, with its keyed proposal branch.
 GH_DEFAULT_BRANCH=develop run_script "$downloaded"
 test "$status" -eq 0

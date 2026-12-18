@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
+import { isDeepStrictEqual } from "node:util";
 import { DOCUMENTED_FULL_TAGS } from "../../scripts/action-references.mjs";
 import {
   ROOT,
@@ -24,6 +25,35 @@ import {
 const NAME = "relock-actions-lock";
 const COLLECT_SCRIPT = `.github/actions/${NAME}/collect-actions-relock.sh`;
 const SECRET = "ACTIONS_RELOCK_GITHUB_TOKEN";
+const RELOCK_ARGS = "--relock --no-onboard --no-narrow";
+
+// the whole relock step must be exactly the locked verify action with its arguments:
+// a `continue-on-error`, an `env` or an `if` would let a failed relock pass, and
+// the report job would then close an open drift issue.
+export function relockStepProblems(candidate) {
+  const problems = [];
+  if (!DOCUMENTED_FULL_TAGS.has(candidate.uses))
+    problems.push(`${candidate.uses} is not a documented full tag`);
+  const expected = {
+    name: "Relock Workflow Dependencies",
+    uses: candidate.uses,
+    with: { args: RELOCK_ARGS },
+  };
+  if (
+    !isDeepStrictEqual({ ...candidate, with: { ...candidate.with } }, expected)
+  )
+    problems.push(
+      `the step is not exactly ${JSON.stringify(expected)}: it is ${JSON.stringify(candidate)}`,
+    );
+  return problems;
+}
+
+// the names of the steps that let a failure pass.
+export function swallowedFailures(action) {
+  return action.runs.steps
+    .filter((candidate) => candidate["continue-on-error"] !== undefined)
+    .map((candidate) => candidate.name);
+}
 
 describe(NAME, () => {
   const text = readFileSync(
@@ -44,11 +74,34 @@ describe(NAME, () => {
       ],
     );
     const [relock] = action.runs.steps;
-    assert.ok(DOCUMENTED_FULL_TAGS.has(relock.uses), relock.uses);
     assert.match(relock.uses, /^github\/gh-actions-lock@/);
+    assert.deepEqual(relockStepProblems(relock), []);
+  });
+
+  it("lets no step swallow a failure, and refuses a relock step that does", () => {
+    assert.deepEqual(swallowedFailures(action), []);
+    const [relock] = action.runs.steps;
+    for (const extra of [
+      { "continue-on-error": "true" },
+      { env: { X: "1" } },
+      { if: "always()" },
+    ])
+      assert.notDeepEqual(relockStepProblems({ ...relock, ...extra }), []);
+    assert.notDeepEqual(
+      relockStepProblems({ ...relock, with: { args: "--verify" } }),
+      [],
+    );
+    assert.notDeepEqual(
+      relockStepProblems({ ...relock, uses: "github/gh-actions-lock@v1" }),
+      [],
+    );
     assert.deepEqual(
-      { ...relock.with },
-      { args: "--relock --no-onboard --no-narrow" },
+      swallowedFailures({
+        runs: {
+          steps: [{ name: "A", "continue-on-error": "true" }, { name: "B" }],
+        },
+      }),
+      ["A"],
     );
   });
 

@@ -202,7 +202,7 @@ local_steps() {
     echo
     echo "## Reading"
     echo
-    echo "Read the compare for each entry before the lockfile changes. The [reading guide]($blob_url/$reading_document#$reading_anchor) names the advances that need a closer reading: an action on a secret, token or signing path, such as \`anthropics/claude-code-action\`, \`jdx/mise-action\` and \`actions/attest\`, and the actions they pull in."
+    echo "Read the compare for each entry before the lockfile changes. The [reading guide]($blob_url/$reading_document#$reading_anchor) says which advances need a closer reading."
     echo
     echo "## What to do"
     echo

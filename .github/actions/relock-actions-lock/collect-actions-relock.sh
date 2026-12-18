@@ -136,10 +136,13 @@ write_changes() {
     printf '%s@%s\n' "$key" "$new_commit" >> "$work_dir/pairs.txt"
     repository=$(printf '%s' "${key%@*}" | cut -d/ -f1-2)
     if [ "$old_commit" = MISSING ]; then
+      # shellcheck disable=SC2016 # the backticks are Markdown code spans, not command substitutions.
       printf -- '- `%s` added at `%s`: https://github.com/%s/commit/%s\n' "$key" "${new_commit:0:8}" "$repository" "$new_commit"
     elif [ "$new_commit" = MISSING ]; then
+      # shellcheck disable=SC2016 # the backticks are Markdown code spans, not command substitutions.
       printf -- '- `%s` removed, was `%s`: https://github.com/%s/commit/%s\n' "$key" "${old_commit:0:8}" "$repository" "$old_commit"
     else
+      # shellcheck disable=SC2016 # the backticks are Markdown code spans, not command substitutions.
       printf -- '- `%s` `%s` to `%s`: https://github.com/%s/compare/%s...%s\n' "$key" "${old_commit:0:8}" "${new_commit:0:8}" "$repository" "$old_commit" "$new_commit"
     fi >> "$out"
   done < "$work_dir/joined.tsv"

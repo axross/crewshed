@@ -102,6 +102,9 @@ else
   proposal_branch="$default_proposal_branch-$(relock_base_key "$base_branch")"
 fi
 
+# only the sanitized base reaches the commit message and the body, as in the report issue.
+base_label=$(relock_sanitized_base "$base_branch")
+
 git config user.name "github-actions[bot]"
 git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 git switch -C "$proposal_branch"
@@ -112,7 +115,7 @@ if git diff --cached --quiet; then
   ci_set_output outcome nothing
   exit 0
 fi
-git commit --quiet -m "$title" -m "Relocked with gh actions-lock --relock --no-onboard --no-narrow on ${base_branch} at ${source_commit}."
+git commit --quiet -m "$title" -m "Relocked with gh actions-lock --relock --no-onboard --no-narrow on ${base_label} at ${source_commit}."
 
 # the token goes through gh's credential helper, which reads GH_TOKEN. the empty
 # helper first clears any other helper the runner configured.
@@ -122,7 +125,7 @@ git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
 {
   echo "## Summary"
   echo
-  echo "The [Actions Relock]($server/$repository/actions/workflows/actions-relock.yaml) workflow ran \`gh actions-lock --relock --no-onboard --no-narrow\` on \`${base_branch}\` at \`${source_commit}\`. Each floating reference that moved upstream now resolves to a different commit in \`.github/workflows/actions.lock\`, and that commit is what the workflows run after this merges."
+  echo "The [Actions Relock]($server/$repository/actions/workflows/actions-relock.yaml) workflow ran \`gh actions-lock --relock --no-onboard --no-narrow\` on \`${base_label}\` at \`${source_commit}\`. Each floating reference that moved upstream now resolves to a different commit in \`.github/workflows/actions.lock\`, and that commit is what the workflows run after this merges."
   echo
   echo "## Changed entries"
   echo
@@ -130,7 +133,7 @@ git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
   echo
   echo "## Before merging"
   echo
-  echo "- Read the compare for each entry. The [reading guide]($server/$repository/blob/$source_commit/$reading_document#$reading_anchor) names the advances that need a closer reading: an action on a secret, token or signing path, such as \`anthropics/claude-code-action\`, \`jdx/mise-action\` and \`actions/attest\`, and the actions they pull in."
+  echo "- Read the compare for each entry. The [reading guide]($server/$repository/blob/$source_commit/$reading_document#$reading_anchor) says which advances need a closer reading."
   echo "- Actions Merge Checks runs on this pull request and verifies the lockfile against the workflows."
   echo "- The workflow force-pushes \`${proposal_branch}\` on every run, so the next run replaces this branch and updates this pull request."
 } > "$work_dir/body.md"

@@ -3,7 +3,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { asList, readWorkflow } from "../../scripts/workflow-reader.mjs";
-import { ROOT, inputProblems, readAction } from "./relock-spec-support.mjs";
+import { ROOT, inputProblems } from "./relock-spec-support.mjs";
 
 // guards the trust split of Actions Relock, which docs/security/actions-lockfile.md
 // states: only `relock` runs the third-party `github/gh-actions-lock`, with no
@@ -40,30 +40,29 @@ function readComposites(root) {
   );
 }
 
-// the `uses:` of a job's steps, and of the steps of each composite action they name.
-function usesOfJob(job, composites, problems, where) {
-  const used = [];
-  const visit = (steps, owner) => {
-    for (const { uses } of steps ?? []) {
-      if (typeof uses !== "string") continue;
-      used.push(uses);
-      const local = LOCAL_ACTION.exec(uses);
+// the steps of a job, and of each composite action they name, nested ones included.
+function stepsOfJob(job, composites, problems, where) {
+  const steps = [];
+  const visit = (list, owner) => {
+    for (const candidate of list ?? []) {
+      steps.push(candidate);
+      if (typeof candidate.uses !== "string") continue;
+      const local = LOCAL_ACTION.exec(candidate.uses);
       if (!local) continue;
       if (composites[local[1]])
         visit(composites[local[1]].runs?.steps, local[1]);
       else
         problems.push(
-          `${where}: ${owner} names ${uses}, which is not a composite action`,
+          `${where}: ${owner} names ${candidate.uses}, which is not a composite action`,
         );
     }
   };
   visit(job.steps, "the job");
-  return used;
+  return steps;
 }
 
-// every way the workflow departs from the trust split, one message each. `text` is
-// the workflow's source, which holds the expressions the reader keeps as strings.
-export function trustSplitProblems({ workflow, text, composites }) {
+// every way the workflow departs from the trust split, one message each.
+export function trustSplitProblems({ workflow, composites }) {
   const problems = [];
   const same = (actual, expected) =>
     JSON.stringify(actual) === JSON.stringify(expected);
@@ -75,10 +74,16 @@ export function trustSplitProblems({ workflow, text, composites }) {
     problems.push(
       `the jobs are ${Object.keys(workflow.jobs)}, not relock, propose and report`,
     );
-  const secretReads = text.match(/secrets\.[A-Za-z0-9_]+/g) ?? [];
-  if (!same(secretReads, [`secrets.${SECRET}`]))
+  // any use of the secrets context counts, however it is spelled: secrets.NAME,
+  // secrets['NAME'], toJSON(secrets) or a job's `secrets: inherit`.
+  const mentions =
+    JSON.stringify([workflow, composites]).match(/\bsecrets\b/g) ?? [];
+  if (
+    mentions.length !== 1 ||
+    !JSON.stringify(workflow.jobs.propose ?? {}).includes(`secrets.${SECRET}`)
+  )
     problems.push(
-      `the workflow reads ${secretReads.join(", ") || "no secret"}, not only secrets.${SECRET}`,
+      `the workflow and the composite actions mention secrets ${mentions.length} times, not once as secrets.${SECRET} in propose`,
     );
 
   for (const [name, job] of Object.entries(workflow.jobs)) {
@@ -101,17 +106,20 @@ export function trustSplitProblems({ workflow, text, composites }) {
     const [first] = job.steps ?? [];
     if (!/^actions\/checkout@v\d+$/.test(first?.uses ?? ""))
       problems.push(`${where}: does not start with actions/checkout`);
-    for (const candidate of job.steps ?? [])
+    const reads = JSON.stringify(job).includes(SECRET);
+    if (reads !== (name === "propose"))
+      problems.push(`${where}: ${reads ? "reads" : "does not read"} ${SECRET}`);
+
+    const steps = stepsOfJob(job, composites, problems, where);
+    for (const candidate of steps)
       if (
         /^actions\/checkout@/.test(candidate.uses ?? "") &&
         candidate.with?.["persist-credentials"] !== "false"
       )
         problems.push(`${where}: a checkout keeps its credential`);
-    const reads = JSON.stringify(job).includes(SECRET);
-    if (reads !== (name === "propose"))
-      problems.push(`${where}: ${reads ? "reads" : "does not read"} ${SECRET}`);
-
-    const used = usesOfJob(job, composites, problems, where);
+    const used = steps.flatMap((candidate) =>
+      typeof candidate.uses === "string" ? [candidate.uses] : [],
+    );
     const thirdParty = used.filter(
       (uses) => !uses.startsWith("actions/") && !LOCAL_ACTION.test(uses),
     );
@@ -190,9 +198,8 @@ const readRepositoryFile = (path) =>
 
 describe("Actions Relock", () => {
   const workflow = readWorkflow(join(ROOT, WORKFLOW));
-  const text = readFileSync(join(ROOT, WORKFLOW), "utf8");
   const composites = readComposites(ROOT);
-  const current = { workflow, text, composites };
+  const current = { workflow, composites };
   // a copy that a test may change without touching the files.
   const copy = () => ({
     ...current,
@@ -231,35 +238,18 @@ describe("Actions Relock", () => {
     assert.deepEqual(trustSplitProblems(current), []);
   });
 
-  it("calls only composite actions that exist and only inputs they declare", () => {
-    const callers = Object.entries(workflow.jobs).flatMap(([jobName, job]) =>
-      (job.steps ?? []).flatMap((candidate, index) => {
+  it("calls exactly the three relock composite actions", () => {
+    const named = Object.values(workflow.jobs).flatMap((job) =>
+      (job.steps ?? []).flatMap((candidate) => {
         const local = LOCAL_ACTION.exec(candidate.uses ?? "");
-        return local
-          ? [
-              {
-                name: local[1],
-                file: WORKFLOW,
-                where: `job ${jobName}, step ${index + 1}`,
-                with: candidate.with ?? {},
-              },
-            ]
-          : [];
+        return local ? [local[1]] : [];
       }),
     );
-    assert.deepEqual(
-      [...new Set(callers.map((caller) => caller.name))].sort(),
-      [
-        "propose-actions-relock",
-        "relock-actions-lock",
-        "report-actions-relock",
-      ],
-    );
-    for (const caller of callers)
-      assert.deepEqual(
-        inputProblems([caller], readAction(caller.name).inputs),
-        [],
-      );
+    assert.deepEqual(named.sort(), [
+      "propose-actions-relock",
+      "relock-actions-lock",
+      "report-actions-relock",
+    ]);
   });
 
   it("refuses a missing or undeclared input, which actionlint no longer checks", () => {
@@ -330,11 +320,23 @@ describe("Actions Relock", () => {
       );
     });
 
-    it("a secret other than the optional token", () => {
-      refused(
-        (altered) => (altered.text += "\n# ${{ secrets.OTHER }}"),
-        /reads secrets\./,
-      );
+    it("a secret other than the optional token, however it is spelled", () => {
+      const spellings = [
+        "${{ secrets.OTHER }}",
+        "${{ secrets['OTHER'] }}",
+        "${{ toJSON(secrets) }}",
+      ];
+      for (const spelling of spellings)
+        refused(({ workflow: w }) => {
+          w.jobs.report.steps[1].with.assignee = spelling;
+        }, /mention secrets 2 times/);
+      refused(({ workflow: w }) => {
+        w.jobs.report.secrets = "inherit";
+      }, /mention secrets 2 times/);
+      refused(({ composites: c }) => {
+        c["report-actions-relock"].runs.steps[1].env.OTHER =
+          "${{ secrets.OTHER }}";
+      }, /mention secrets 2 times/);
     });
 
     it("a third-party action added to propose or report", () => {
@@ -357,7 +359,7 @@ describe("Actions Relock", () => {
       refused(
         ({ composites: c }) =>
           c["report-actions-relock"].runs.steps.push({
-            uses: "github/gh-actions-lock@verify/v0.5.1",
+            uses: c["relock-actions-lock"].runs.steps[0].uses,
           }),
         /job report: runs github\/gh-actions-lock@/,
       );
@@ -379,6 +381,20 @@ describe("Actions Relock", () => {
       );
     });
 
+    it("a checkout inside a composite action that keeps its credential", () => {
+      refused(({ composites: c }) => {
+        c["report-actions-relock"].runs.steps.unshift({
+          uses: "actions/checkout@v7",
+          with: { "persist-credentials": "true" },
+        });
+      }, /job report: a checkout keeps its credential/);
+      refused(({ composites: c }) => {
+        c["propose-actions-relock"].runs.steps.unshift({
+          uses: "actions/checkout@v7",
+        });
+      }, /job propose: a checkout keeps its credential/);
+    });
+
     it("an environment", () => {
       refused(
         ({ workflow: w }) => (w.jobs.propose.environment = "release"),
@@ -390,7 +406,7 @@ describe("Actions Relock", () => {
       refused(
         ({ composites: c }) =>
           (c["relock-actions-lock"].runs.steps[0].uses =
-            "github/gh-actions-lock@verify/v0.5.2"),
+            "github/gh-actions-lock@verify/v0.0.0"),
         /2 versions of github\/gh-actions-lock/,
       );
     });

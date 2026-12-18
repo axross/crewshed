@@ -221,11 +221,10 @@ hand run that follows a report issue.
   dependencies. A tag that stays the same is not a reason to skip it.
 - Read the direction of each comparison too: a tag moved back to an older commit
   appears as an ordinary change, and `--verify` does not flag it.
-- Call out an action on a secret, token or signing path by name in the review:
-  `anthropics/claude-code-action`, `jdx/mise-action` and `actions/attest`, and
-  every action they pull in, which the lockfile lists as a transitive entry
-  (`oven-sh/setup-bun` under the Claude action). A change to how one of them
-  handles a secret, token or signature goes to the maintainer before it merges.
+- Call out by name in the review each action that REVIEW.md's supply-chain rule
+  names, and every action it pulls in, which the lockfile lists as a transitive
+  entry. A change to how one of them handles a secret, token or signature goes to
+  the maintainer before it merges.
 
 [REVIEW.md](../../REVIEW.md#public-repository-safety-lenses) holds the rule a
 reviewer applies.

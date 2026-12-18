@@ -32,7 +32,7 @@ new_filter=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 setup_bun=cccccccccccccccccccccccccccccccccccccccc
 other_bun=dddddddddddddddddddddddddddddddddddddddd
 
-# writes a lockfile with the given commits for actions/checkout and dorny/paths-filter.
+# writes a lockfile with the given commits for actions/checkout and actions/upload-artifact.
 write_lockfile() {
   local version=$1 checkout=$2 filter=$3 extra=${4:-}
   cat > .github/workflows/actions.lock <<LOCK
@@ -47,11 +47,11 @@ dependencies:
         commit: 'sha1-$checkout'
         owner_id: 44036562
         repo_id: 197814629
-    'dorny/paths-filter@v4':
-        ref: 'v4'
+    'actions/upload-artifact@v7':
+        ref: 'v7'
         commit: 'sha1-$filter'
-        owner_id: 1588572
-        repo_id: 265601040
+        owner_id: 44036562
+        repo_id: 1
         uses:
             - 'oven-sh/setup-bun@$setup_bun'
 $extra
@@ -97,7 +97,7 @@ grep -qxF 'changed=true' "$GITHUB_OUTPUT"
 cmp -s .github/workflows/actions.lock "$out/relock/actions.lock"
 cat > "$work_dir/expected" <<TXT
 - \`actions/checkout@v7\` \`11111111\` to \`22222222\`: https://github.com/actions/checkout/compare/$old_checkout...$new_checkout
-- \`dorny/paths-filter@v4\` \`aaaaaaaa\` to \`bbbbbbbb\`: https://github.com/dorny/paths-filter/compare/$old_filter...$new_filter
+- \`actions/upload-artifact@v7\` \`aaaaaaaa\` to \`bbbbbbbb\`: https://github.com/actions/upload-artifact/compare/$old_filter...$new_filter
 TXT
 tail -n +2 "$GITHUB_STEP_SUMMARY" > "$work_dir/summary-list"
 cmp -s "$work_dir/expected" "$work_dir/summary-list" || { diff "$work_dir/expected" "$work_dir/summary-list" >&2; exit 1; }
@@ -181,7 +181,7 @@ run_script --compare "$work_dir/old.lock" "$work_dir/new.lock" "$work_dir/change
 test "$status" -eq 0
 cat > "$work_dir/expected" <<TXT
 - \`actions/checkout@v7\` \`11111111\` to \`22222222\`: https://github.com/actions/checkout/compare/$old_checkout...$new_checkout
-- \`dorny/paths-filter@v4\` \`aaaaaaaa\` to \`bbbbbbbb\`: https://github.com/dorny/paths-filter/compare/$old_filter...$new_filter
+- \`actions/upload-artifact@v7\` \`aaaaaaaa\` to \`bbbbbbbb\`: https://github.com/actions/upload-artifact/compare/$old_filter...$new_filter
 TXT
 cmp -s "$work_dir/expected" "$work_dir/changes.md" || { diff "$work_dir/expected" "$work_dir/changes.md" >&2; exit 1; }
 
@@ -190,7 +190,7 @@ run_script --compare "$work_dir/old.lock" "$work_dir/new.lock" "$work_dir/change
 test "$status" -eq 0
 cat > "$work_dir/expected" <<TXT
 actions/checkout@v7@$new_checkout
-dorny/paths-filter@v4@$new_filter
+actions/upload-artifact@v7@$new_filter
 TXT
 cmp -s "$work_dir/expected" "$work_dir/pairs.txt" || { diff "$work_dir/expected" "$work_dir/pairs.txt" >&2; exit 1; }
 # the pairs are sorted bytewise as whole lines, which is not the order of the keys: '.' sorts before '@', so the pair of a/b@v1.1 comes before that of a/b@v1, and the entries sit out of order in both lockfiles.

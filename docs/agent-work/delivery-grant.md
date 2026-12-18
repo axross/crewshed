@@ -194,7 +194,11 @@ the maintainer triages it.
 starts on a pull request that changes `.github/workflows/` or `.github/actions/` and on
 a push to `main` that does. It verifies [`actions.lock`](../../.github/workflows/actions.lock)
 against every workflow, holds `contents: read`, reads no secret and is advisory,
-not a required check. Codex review may:
+not a required check. [`actions-relock.yaml`](../../.github/workflows/actions-relock.yaml)
+has no pull request trigger, so a draft pull request does not start it; it runs
+weekly and on dispatch only.
+
+Codex review may:
 
 - incur charges
 - read the pull request and repository content, including files outside the diff

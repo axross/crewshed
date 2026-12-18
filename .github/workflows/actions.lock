@@ -6,6 +6,11 @@ workflows:
     '.github/workflows/actions-merge-checks.yaml':
         - 'actions/checkout@v7'
         - 'github/gh-actions-lock@verify/v0.5.1'
+    '.github/workflows/actions-relock.yaml':
+        - 'actions/checkout@v7'
+        - 'actions/download-artifact@v8'
+        - 'actions/upload-artifact@v7'
+        - 'github/gh-actions-lock@verify/v0.5.1'
     '.github/workflows/claude-review.yaml':
         - 'actions/checkout@v7'
         - 'anthropics/claude-code-action@v1'

@@ -50,7 +50,11 @@ e-mail address of any other kind, or anywhere else, is still a finding.
 token files, and private keys so that a local working file cannot be committed by
 accident; it is a backstop, not the control. The workflows read one repository
 secret, `CLAUDE_CODE_OAUTH_TOKEN`, used by `claude-review.yaml` and added by the
-maintainer. The `release` Environment keeps six Apple Environment secrets, five of
+maintainer, and one optional repository secret, `ACTIONS_RELOCK_GITHUB_TOKEN`, which
+the `propose` job of `actions-relock.yaml` alone reads and which does not exist until
+the maintainer creates it; [the lockfile document](./actions-lockfile.md#the-optional-relock-token)
+says what scope it takes and what it reaches. The same workflow reads the optional
+repository variable `ACTIONS_RELOCK_ASSIGNEE`, a login that is not secret. The `release` Environment keeps six Apple Environment secrets, five of
 them read by `sign-macos` alone and `APPLE_INSTALLER_P12_BASE64` by no job:
 `APPLE_APPLICATION_P12_BASE64`, `APPLE_INSTALLER_P12_BASE64`, `APPLE_P12_PASSWORD`,
 `APPLE_NOTARY_KEY_P8`, `APPLE_NOTARY_TEAM_KEY_ID` and `APPLE_NOTARY_ISSUER_ID`, and one

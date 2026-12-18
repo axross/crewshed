@@ -15,7 +15,8 @@ shellcheck = "0.11.0"
 hadolint = "2.15.1"
 actionlint = "1.7.12"
 powershell = "7.6.6"
-# the install block suites apply the blocks' --jq expressions with it in the gh stand-in.
+# the install block suites apply the blocks' --jq expressions with it in the gh stand-in,
+# and the relock report test's stand-in does the same for the report script's filters.
 jq = "1.8.2"
 cargo-deny = "0.20.2"
 # generates the app's THIRD-PARTY-NOTICES files (app/notices/generate.sh). The pinned release
@@ -435,6 +436,39 @@ run = "node --test .github/scripts/tests/test-action-references.mjs"
 description = "Check the lockfile verify composite action, that its callers pass only inputs it declares, the workflow that calls it and the actionlint exception for $/ references"
 run = "node --test .github/scripts/tests/test-verify-actions-lock.mjs"
 
+[tasks."test:actions-relock-workflow"]
+description = "Check the trust split of Actions Relock: that only relock runs the third-party gh-actions-lock action, what each job may hold and read, that no checkout keeps a credential, that the composite actions name one gh-actions-lock version, and that every link the relock scripts write resolves to a heading, with a case for each way it can fail"
+run = "node --test .github/actions/relock-actions-lock/actions-relock-workflow.spec.mjs"
+
+[tasks."test:relock-actions-lock"]
+description = "Check the relock-actions-lock composite action and its scripts: the action's spec, the logging helper, the branch key and SHA-256 helpers, and the result collection and comparison against lockfiles that moved a commit, changed more than commits or were not regular files"
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+node --test .github/actions/relock-actions-lock/relock-actions-lock.spec.mjs
+bash .github/actions/relock-actions-lock/test-ci-log.sh
+bash .github/actions/relock-actions-lock/test-actions-relock-lib.sh
+bash .github/actions/relock-actions-lock/test-collect-actions-relock.sh
+'''
+
+[tasks."test:propose-actions-relock"]
+description = "Check the propose-actions-relock composite action and its script against a local remote and a gh stand-in: the pull request it opens or updates, the proposal branch per base, a lockfile that changed by more than commits, a run on a tag and a missing optional token"
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+node --test .github/actions/propose-actions-relock/propose-actions-relock.spec.mjs
+bash .github/actions/propose-actions-relock/test-propose-actions-relock.sh
+'''
+
+[tasks."test:report-actions-relock"]
+description = "Check the report-actions-relock composite action and its script against a stateful gh stand-in: the issue it opens, updates and closes, an existing report issue, the optional assignee variable, a lockfile that changed by more than commits and a failed relock that writes no issue"
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+node --test .github/actions/report-actions-relock/report-actions-relock.spec.mjs
+bash .github/actions/report-actions-relock/test-report-actions-relock.sh
+'''
+
 [tasks."test:installer-version"]
 description = "Check the script that maps a release version to the version its MSI carries"
 run = "bash .github/scripts/tests/test-installer-version.sh"
@@ -480,7 +514,7 @@ description = "Run release.yaml's verify-macos disk image and update archive che
 run = "bash .github/scripts/tests/test-signed-dmg-refusals.sh"
 
 [tasks.check]
-description = "Run every gate: format check, lint, link check, docs validators, skills lock, Amp plugin, Claude SessionStart and check-before-stop hook tests, release script tests, the update signing and feed tests, release shape check and its test, action reference check and its test, lockfile verify action test, assemble test, Claude review workflow tests, the Mac app signing, update archive entry and disk image tests, installer version, WiX fetch and CPU smoke removal tests, Rust tests, Rust dependency check, the app's toolchain and tauri-cli pin checks, lockfile check, licence notices, tests, page tests and dependency check"
+description = "Run every gate: format check, lint, link check, docs validators, skills lock, Amp plugin, Claude SessionStart and check-before-stop hook tests, release script tests, the update signing and feed tests, release shape check and its test, action reference check and its test, lockfile verify action test, Actions Relock workflow, composite action and script tests, assemble test, Claude review workflow tests, the Mac app signing, update archive entry and disk image tests, installer version, WiX fetch and CPU smoke removal tests, Rust tests, Rust dependency check, the app's toolchain and tauri-cli pin checks, lockfile check, licence notices, tests, page tests and dependency check"
 depends = [
   "format:check",
   "lint",
@@ -500,6 +534,10 @@ depends = [
   "check:action-references",
   "test:action-references",
   "test:verify-actions-lock",
+  "test:actions-relock-workflow",
+  "test:relock-actions-lock",
+  "test:propose-actions-relock",
+  "test:report-actions-relock",
   "test:sign-macos",
   "test:update-archive",
   "test:signed-dmg",

@@ -14,7 +14,9 @@ import {
   budgetLineKeepsItsInterval,
   contextLineKeepsItsCounts,
   footerButtonsPlace,
+  datesStayWhole,
   geometryAndContrast,
+  imageCardIsDrawn,
   labelsLeadIsLow,
   labelsLineLines,
   labelsStayWhole,
@@ -183,12 +185,14 @@ const listStartsAtItsPanels = (page) =>
 // names; the page follows the jump and decides nothing. Show Updates leads to the Updates row,
 // a `tabindex=-1` block, which then holds a focus ring that is drawn inside its own box; Show
 // the token leads to a token's action, a pill, which holds the ring every button does, at a 2 px
-// offset. The state after the jump is measured with the ring, at the top of the list as the
+// offset; Show the image leads to the image card's heading, a `tabindex=-1` heading, which holds
+// the same ring. The state after the jump is measured with the ring, at the top of the list as the
 // other focused states are
 async function itemAndJump(page, failures, item, label) {
-  // the item with a link, among the others the region holds
+  // the item with a link of its kind, among the others the region holds, which may have links
+  // of their own
   const box = messagesRegions(page)
-    .locator(".banner")
+    .locator(`.banner[data-kind="${item.kind}"]`)
     .filter({ has: page.locator("[role=link]") });
   assert.equal(
     await box.locator(".label").textContent(),
@@ -573,7 +577,7 @@ const contextLineStates = {
       state: null,
       items: ["image_may_be_out_of_date", "update_failed"],
     },
-    jump: true,
+    jump: "update_failed",
   },
   "update-cannot-replace": {
     fixture: "running",
@@ -588,7 +592,7 @@ const contextLineStates = {
       state: null,
       items: ["image_may_be_out_of_date", "update_failed"],
     },
-    jump: true,
+    jump: "update_failed",
   },
   "update-not-opened": {
     fixture: "running",
@@ -599,7 +603,7 @@ const contextLineStates = {
       state: null,
       items: ["image_may_be_out_of_date", "update_failed"],
     },
-    jump: true,
+    jump: "update_failed",
   },
   // the listeners that are not listening for a cause, on the Windows fixture of six on-demand
   // pools: another listener, a rejected scale set and a failed token store, each a warning of
@@ -619,10 +623,11 @@ const contextLineStates = {
       state: null,
       items: ["not_listening", "not_listening", "not_listening"],
     },
-    jump: true,
+    jump: "not_listening",
   },
-  // the items about the images, each a state of the region drawn on both hosts, each without
-  // a link or a button: an image that may be out of date, for a runner that may be newer
+  // the items about the images, each a state of the region drawn on both hosts, each with the
+  // link Show the image that jumps to the image card's heading (`jump`, checked on the page):
+  // an image that may be out of date, for a runner that may be newer
   // (the recorded running state's); an image out of date for its packages, whose runner is a
   // long sentence of its own, with the step for running runners; one out of date after Stop
   // All, with the step for stopped runners beside the state message; an image that does not
@@ -634,11 +639,13 @@ const contextLineStates = {
     fixture: "running",
     line: { axpc: runningLine, axmc: runningLine },
     messages: { state: null, items: ["image_may_be_out_of_date"] },
+    jump: "image_may_be_out_of_date",
   },
   "image-out-of-date": {
     fixture: "packages_old",
     line: { axpc: runningLine, axmc: runningLine },
     messages: { state: null, items: ["image_out_of_date"] },
+    jump: "image_out_of_date",
   },
   "image-out-of-date-stopped": {
     fixture: "image_out_of_date_stopped",
@@ -647,6 +654,7 @@ const contextLineStates = {
       axmc: "Stopped by you since today 03:40",
     },
     messages: { state: "stopped_by_you", items: ["image_out_of_date"] },
+    jump: "image_out_of_date",
   },
   "image-mismatch": {
     fixture: "stopped_image_mismatch",
@@ -659,6 +667,7 @@ const contextLineStates = {
       state: "image_cannot_run_jobs",
       items: ["image_does_not_match"],
     },
+    jump: "image_does_not_match",
   },
   "image-mismatch-backing-off": {
     fixture: "every_runner_backing_off_image",
@@ -687,6 +696,63 @@ const contextLineStates = {
       axmc: "Stopped by you since today 03:45",
     },
     messages: { state: "stopped_by_you", items: ["build_stopped"] },
+    jump: "build_stopped",
+  },
+  // the image card in the states of its blocks that the scenarios above do not draw, each
+  // beside the state message it has: a build that runs, an image that is not built, no usable
+  // configuration (the card's note, the Mac's two golden VMs not checked), the containers or
+  // VMs a stop left, and on the Mac a VM of a pool no longer configured, whose line is the
+  // longest. A page that is not a list has no card
+  "image-card-building": {
+    fixture: "building",
+    options: (mac) => (mac ? ["--golden-macos-vm"] : []),
+    ready: "line",
+    line: {
+      axpc: "Building the runner image since today 03:43",
+      axmc: "Building the golden VM since today 03:43",
+    },
+    messages: { state: "building", items: [] },
+  },
+  "image-card-missing": {
+    fixture: "stopped_image_missing",
+    options: (mac) => (mac ? ["--golden-macos-vm"] : []),
+    ready: "line",
+    line: {
+      axpc: "Stopped since today 03:41 \u00b7 the runner image cannot run jobs",
+      axmc: "Stopped since today 03:41 \u00b7 the golden VM cannot run jobs",
+    },
+    messages: { state: "image_cannot_run_jobs", items: [] },
+  },
+  "image-card-no-configuration": {
+    fixture: "stopped_no_configuration",
+    ready: "line",
+    line: {
+      axpc: "Stopped since today 03:41 \u00b7 there is no configuration",
+      axmc: "Stopped since today 03:41 \u00b7 there is no configuration",
+    },
+    messages: { state: "no_configuration", items: [] },
+  },
+  "image-card-leftovers": {
+    fixture: "leftover",
+    options: (mac) => (mac ? ["--golden-macos-vm"] : []),
+    ready: "line",
+    line: {
+      axpc: "Stopped by you since today 03:40",
+      axmc: "Stopped by you since today 03:40",
+    },
+    messages: { state: "stopped_by_you", items: ["image_may_be_out_of_date"] },
+  },
+  "image-card-leftover-unconfigured": {
+    fixture: "leftover",
+    profiles: ["axmc"],
+    options: () => [
+      "--golden-macos-vm",
+      "--leftover",
+      "vm_unconfigured_pool=old-1-20261103020000000",
+    ],
+    ready: "line",
+    line: { axmc: "Stopped by you since today 03:40" },
+    messages: { state: "stopped_by_you", items: ["image_may_be_out_of_date"] },
   },
   // the runtime core restarting: the time of the restart, then the line a running state has
   restarting: {
@@ -868,10 +934,10 @@ const scenarios = [
 ];
 const editingReason =
   "Settings cannot be changed while the configuration is open for editing. Apply, discard or close your changes first.";
-// the header and the footer together, at the default size, on each host
-const bandBounds = { axpc: 212, axmc: 248 };
-// the image lines the calm state's footer draws: the Mac adds the golden macOS VM's
-const calmImageLines = { axpc: 1, axmc: 2 };
+// the header and the footer together, at the default size, on each host. The footer has no
+// image line: the image card says what the image check found, and the Mac's bound is higher
+// because its host settings line lists more settings and wraps to two lines at that width
+const bandBounds = { axpc: 192, axmc: 208 };
 // the calm state's context line, read from the view's dump with the state's options. The
 // Windows fixture has six on-demand pools and none runs, and five of their listeners do
 // not listen, which its line counts; the Mac's has one on-demand runner running. Each count
@@ -1170,6 +1236,8 @@ async function inState(label, options, steps) {
 
 /** screenshots the state, files its measurements under `label` and checks the page raised nothing. */
 async function record(page, failures, label, measured) {
+  // the card on every list window is the view's, whichever state the page is in
+  await imageCardIsDrawn(page);
   await page.screenshot({ path: path.join(output, `${label}.png`) });
   results.push({ label, ...measured });
   assert.deepEqual(failures, [], `${label}: page or policy failure`);
@@ -1209,7 +1277,13 @@ async function reach(page, scenario) {
       banners,
     );
     assert.equal(await page.locator(".banner").count(), banners);
-    assert.equal(await page.locator(".banner-actions .log-link").count(), 1);
+    // the one link that opens the log folder, whatever other links the items beside it have
+    assert.equal(
+      await page
+        .locator('.banner-actions .log-link[data-key$=":log_folder"]')
+        .count(),
+      1,
+    );
     assert.equal(
       await page.locator(".banner-actions .button").count(),
       scenario === "build-failed" ? 1 : 0,
@@ -2138,10 +2212,10 @@ try {
                     spec.githubLines,
                     `${label}: the page's footer GitHub lines`,
                   );
-                  // a note about GitHub status has no button or link
+                  // a note about GitHub status has no button or link, whatever the other items have
                   assert.equal(
                     await messagesRegions(page)
-                      .locator(".banner-actions")
+                      .locator('.banner[data-kind^="github_"] .banner-actions')
                       .count(),
                     0,
                     `${label}: the page's buttons and links of the notes`,
@@ -2204,7 +2278,7 @@ try {
                     page,
                     failures,
                     views[profile][scenario].window.body.region.items.find(
-                      (item) => item.link,
+                      (item) => item.kind === spec.jump && item.link,
                     ),
                     label,
                   );
@@ -2520,7 +2594,11 @@ try {
   for (const profile of ["axpc", "axmc"]) {
     const { footer } = views[profile].calm.window;
     assert.equal(footer.github.length, 1);
-    assert.equal(footer.image_lines.length, calmImageLines[profile]);
+    assert.deepEqual(Object.keys(footer).sort(), [
+      "configuration",
+      "github",
+      "note",
+    ]);
     assert.equal(
       views[profile].calm.window.body.region.items.length,
       calmItems[profile],
@@ -2561,6 +2639,12 @@ try {
                 );
               const geometry = await geometryAndContrast(page);
               await budgetLineKeepsItsInterval(page);
+              // the Mac's golden macOS VM has the date of its macOS base to keep whole
+              assert.equal(
+                await datesStayWhole(page),
+                profile === "axmc" ? 1 : 0,
+                `${label}: the dates of the image card`,
+              );
               assert.equal(
                 await page.locator(".header .summary .description").innerText(),
                 calmLine[profile],
@@ -2570,11 +2654,7 @@ try {
               await footerButtonsPlace(page, width === 480);
               const bands =
                 width === 880
-                  ? await bandHeights(
-                      page,
-                      bandBounds[profile],
-                      calmImageLines[profile],
-                    )
+                  ? await bandHeights(page, bandBounds[profile])
                   : null;
               await record(page, failures, label, { ...geometry, bands });
             },
@@ -3144,6 +3224,36 @@ try {
       "labels-running",
       480,
     ],
+    // the image card's rows and leftover lines are rows of at least 32 px, with the Settings
+    // groups' 112 px term column
+    [
+      ".image-row { min-height: 0 !important; padding-block: 0 !important; }",
+      /row height 18, 32 required: image-row/,
+      "calm",
+      880,
+    ],
+    [
+      ".image-line { min-height: 0 !important; padding-block: 0 !important; }",
+      /row height 18, 32 required: image-line/,
+      "image-card-leftovers",
+      880,
+    ],
+    [
+      ".image-row { grid-template-columns: 96px minmax(0, 1fr) !important; }",
+      /the image rows' term column is not 112 px/,
+      "calm",
+      880,
+      "card",
+    ],
+    // a date of the card that may break at its hyphens, on the Mac's macOS base row
+    [
+      ".date { white-space: normal !important; }",
+      /the date 2026-09-20 breaks across lines/,
+      "calm",
+      480,
+      "dates",
+      "axmc",
+    ],
     // the header and the footer together take more than the host's bound
     [
       ".footer { padding-block: 24px !important; }",
@@ -3189,10 +3299,11 @@ try {
         expected,
       );
     else if (measure === "bands")
-      await assert.rejects(
-        bandHeights(page, bandBounds[profile], calmImageLines[profile]),
-        expected,
-      );
+      await assert.rejects(bandHeights(page, bandBounds[profile]), expected);
+    else if (measure === "card")
+      await assert.rejects(imageCardIsDrawn(page), expected);
+    else if (measure === "dates")
+      await assert.rejects(datesStayWhole(page), expected);
     else if (measure === "alert") {
       await key(page, logFolderStates[scenario].link).focus();
       await pressWhileFailing(page, logFolderMissing("%LOCALAPPDATA%"));
@@ -3208,17 +3319,13 @@ try {
     await context.close();
   }
 
-  // a footer without the editor's part, either of its two lines, the budget line or an image
-  // line is not the page the bound is about
-  for (const profile of ["axpc", "axmc"])
+  // a footer without the editor's part, either of its two lines or the budget line, or with an
+  // image line, is not the page the bound is about
+  for (const profile of ["axpc", "axmc"]) {
     for (const [selector, part] of [
       [".config-footer", ".footer .config-footer"],
       [".config-texts > p:last-child", ".footer .config-texts > p"],
       [".github-line", ".footer .github-line"],
-      [
-        ".footer > .caption.low:not(.wrap)",
-        ".footer > .caption.low:not(.wrap)",
-      ],
     ]) {
       const { page, context } = await open({
         profile,
@@ -3227,20 +3334,38 @@ try {
         forcedColors: "none",
         scenario: "calm",
       });
-      const imageLines = calmImageLines[profile];
-      await bandHeights(page, bandBounds[profile], imageLines);
+      await bandHeights(page, bandBounds[profile]);
       await page
         .locator(selector)
         .first()
         .evaluate((element) => element.remove());
       await assert.rejects(
-        bandHeights(page, bandBounds[profile], imageLines),
+        bandHeights(page, bandBounds[profile]),
         new RegExp(
           `the footer has \\d+ of ${part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}, \\d+ expected`,
         ),
       );
       await context.close();
     }
+    const { page, context } = await open({
+      profile,
+      width: 880,
+      theme: "light",
+      forcedColors: "none",
+      scenario: "calm",
+    });
+    await page.locator(".footer").evaluate((element) => {
+      const line = document.createElement("p");
+      line.className = "caption low";
+      line.textContent = "Runner image: contract 3";
+      element.prepend(line);
+    });
+    await assert.rejects(
+      bandHeights(page, bandBounds[profile]),
+      /the footer has 1 of \.footer > \.caption\.low:not\(\.wrap\), 0 expected/,
+    );
+    await context.close();
+  }
 
   // a budget line whose "15 s" has a plain space breaks between them where it wraps there
   {

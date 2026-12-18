@@ -356,7 +356,11 @@ export async function geometryAndContrast(page) {
             `diagnostic mark ${column} px wide, ${iconSize} required: ${name}`,
           );
       }
-      if (element.matches(".row,.set-row,.token-row,.region-head,.banner")) {
+      if (
+        element.matches(
+          ".row,.set-row,.token-row,.region-head,.banner,.image-row,.image-line",
+        )
+      ) {
         shortestRow = Math.min(shortestRow, rect.height);
         if (rect.height < minimumRow - tolerance)
           issues.push(
@@ -474,16 +478,16 @@ export async function geometryAndContrast(page) {
 /**
  * the heights of the header and the footer, which together must stay within `bound`; the
  * window is at its default size, with the editor offered and nothing open, and focus where
- * the page puts it at load. `imageLines` is how many image lines the footer draws.
+ * the page puts it at load.
  */
-export async function bandHeights(page, bound, imageLines) {
-  // the bound is about a footer that holds the editor's part with both of its lines, the
-  // budget line and the image lines
+export async function bandHeights(page, bound) {
+  // the bound is about a footer that holds the editor's part with both of its lines and the
+  // budget line, and no image line: what the image check found is the image card's
   for (const [selector, expected] of [
     [".footer .config-footer", 1],
     [".footer .config-texts > p", 2],
     [".footer .github-line", 1],
-    [".footer > .caption.low:not(.wrap)", imageLines],
+    [".footer > .caption.low:not(.wrap)", 0],
   ]) {
     const found = await page.locator(selector).count();
     assert.equal(
@@ -502,6 +506,122 @@ export async function bandHeights(page, bound, imageLines) {
     `header and footer take ${total} px (${heights.header} and ${heights.footer}), at most ${bound} allowed`,
   );
   return { ...heights, total };
+}
+
+/**
+ * the image card is the page's drawing of the view's: its heading holds the key the view gives
+ * it, each image is a block of the label, the state word and the rows the view gives, the
+ * leftovers follow, and the card shows no button or link. A window that is not a list has no
+ * card. The rows' term column is the Settings groups' 112 px, where the card is on a visible
+ * tab. The view is the one the page was last handed.
+ */
+export async function imageCardIsDrawn(page) {
+  const found = await page.evaluate(() => {
+    const card = window.__fixture?.view?.().window.body.image_card;
+    // the confirmation window and the full window have no list, and no card
+    if (!card || !document.querySelector(".scroller")) return null;
+    const element = document.querySelector(".image-card");
+    const heading = element?.querySelector("h2");
+    const blocks = [...(element?.querySelectorAll(".image-block") ?? [])];
+    const drawn = (block) => ({
+      label: block.querySelector("h3")?.textContent,
+      word: block.querySelector(".card-state")?.textContent,
+      rows: [...block.querySelectorAll(".image-row")].map((row) => [
+        row.querySelector("dt").textContent,
+        row.querySelector("dd").textContent,
+      ]),
+    });
+    const panel = element?.closest("[role=tabpanel]");
+    const widths = [...(element?.querySelectorAll(".image-row dt") ?? [])]
+      .map((term) => term.getBoundingClientRect())
+      .filter((rect) => rect.width > 0)
+      .map((rect) => rect.width);
+    return {
+      key: card.key,
+      expected: {
+        title: card.title,
+        note: card.note,
+        images: card.images.map((image) => ({
+          label: image.label,
+          word: image.word,
+          rows: image.rows.map((row) => [row.term, row.value]),
+        })),
+        leftovers: card.leftovers && {
+          heading: card.leftovers.heading,
+          lines: card.leftovers.lines,
+        },
+      },
+      drawn: element && {
+        title: heading?.textContent,
+        headingKey: heading?.dataset.key,
+        headingTabindex: heading?.getAttribute("tabindex"),
+        note: element.querySelector(".image-note")?.textContent ?? null,
+        images: blocks.slice(0, card.images.length).map(drawn),
+        leftovers: card.leftovers
+          ? {
+              heading: blocks.at(-1)?.querySelector("h3")?.textContent,
+              lines: [...blocks.at(-1).querySelectorAll(".image-line")].map(
+                (line) => line.textContent,
+              ),
+            }
+          : null,
+        blocks: blocks.length,
+        controls: element.querySelectorAll("button,[role=link],a,[role=button]")
+          .length,
+        last:
+          panel?.id === "panel-pools" &&
+          [...panel.children]
+            .filter((child) => !child.matches(".config-review"))
+            .at(-1) === element,
+        widths,
+      },
+    };
+  });
+  if (found === null) return;
+  assert.ok(found.drawn, "the page draws no image card");
+  const { drawn, expected, key } = found;
+  assert.equal(drawn.title, expected.title, "the image card's title");
+  assert.equal(drawn.headingKey, key, "the image card's heading key");
+  assert.equal(drawn.headingTabindex, "-1", "the heading takes focus");
+  assert.equal(drawn.note, expected.note, "the image card's note");
+  assert.deepEqual(drawn.images, expected.images, "the image card's images");
+  assert.deepEqual(
+    drawn.leftovers,
+    expected.leftovers,
+    "the image card's leftovers",
+  );
+  assert.equal(
+    drawn.blocks,
+    expected.images.length + (expected.leftovers ? 1 : 0),
+    "the image card's blocks",
+  );
+  assert.equal(drawn.controls, 0, "the image card has a button or a link");
+  assert.ok(drawn.last, "the image card is not the last card of Pools");
+  for (const width of drawn.widths)
+    assert.equal(width, 112, "the image rows' term column is not 112 px");
+}
+
+/**
+ * a date of the image card is one piece: with the line narrowed to nothing, so that it wraps
+ * wherever it may, each date still takes one line.
+ */
+export async function datesStayWhole(page) {
+  const found = await page.evaluate(() => {
+    const dates = [...document.querySelectorAll(".image-card .date")].filter(
+      (date) => date.getClientRects().length > 0,
+    );
+    const values = dates.map((date) => date.closest(".image-value"));
+    for (const value of values) value.style.width = "1px";
+    const lines = dates.map((date) => ({
+      date: date.textContent,
+      lines: new Set([...date.getClientRects()].map((rect) => rect.top)).size,
+    }));
+    for (const value of values) value.style.width = "";
+    return lines;
+  });
+  for (const { date, lines } of found)
+    assert.equal(lines, 1, `the date ${date} breaks across lines`);
+  return found.length;
 }
 
 /**

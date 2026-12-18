@@ -25,6 +25,15 @@ trap 'rm -rf -- "$work_dir"' EXIT
 export GITHUB_ACTIONS=true
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 
+# a failing top-level command names its line: a bare error alone does not say which step broke.
+trap 'echo "test-report-actions-relock.sh: line $LINENO failed: $BASH_COMMAND" >&2' ERR
+
+# a runner sets these for the job that runs the checks, with its own values for the pull request ref and the token. the
+# cases below start from the plain branch run and set whatever they vary themselves.
+unset GH_TOKEN GITHUB_TOKEN ASSIGNEE CHANGED PROPOSE_RESULT PROPOSE_OUTCOME PROPOSE_PULL_REQUEST
+unset GH_ASSIGN_TAKES GH_ASSIGNABLE GH_ASSIGNEE_FAILURE GH_COMMENT_FAILURE GH_DEFAULT_BRANCH GH_RESPONSE_LOGIN
+export GITHUB_REF_NAME=main GITHUB_REF_TYPE=branch
+
 # fails the test when the command succeeds. a leading `!` would not stop the script under errexit.
 refute() {
   if "$@"; then

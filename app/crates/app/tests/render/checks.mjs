@@ -886,7 +886,8 @@ export async function settingsAccessibility(page, rows, reason) {
 
 /**
  * checks Chromium's tree for the link of a message that names the log folder: the page
- * has the one link, under `linkKey`, and it is named by its visible text.
+ * has the one link, under `linkKey`, and it is named by its visible text, with no second link
+ * of that name.
  */
 export async function messageLink(page, linkKey, text) {
   const session = await page.context().newCDPSession(page);
@@ -908,8 +909,13 @@ export async function messageLink(page, linkKey, text) {
       (entry) => entry.backendDOMNodeId === node.backendNodeId,
     );
     assert.ok(accessible, "the Open Log Folder link is not a link in the tree");
-    assert.equal(links.length, 1, "the page has another link");
     assert.equal(accessible.name?.value, text, "the link's accessible name");
+    // a state may show the image items' jump links beside it, which are other links
+    assert.equal(
+      links.filter((entry) => entry.name?.value === text).length,
+      1,
+      "the page has another link of that name",
+    );
     return { link: accessible.name.value };
   } finally {
     await session.detach();

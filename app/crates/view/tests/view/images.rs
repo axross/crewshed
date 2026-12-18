@@ -30,7 +30,7 @@ fn lines(pairs: &[(&str, &str)]) -> Value {
         .collect()
 }
 
-fn windows_image(contract: &str, built: &str, warning: Option<&str>) -> Value {
+pub fn windows_image(contract: &str, built: &str, warning: Option<&str>) -> Value {
     let warnings: Vec<Value> = warning
         .map(|code| json!({"code": code, "days": 12}))
         .into_iter()
@@ -48,7 +48,7 @@ fn windows_image(contract: &str, built: &str, warning: Option<&str>) -> Value {
 }
 
 /// the Mac's Linux golden VM, with the contract its check found.
-fn linux_vm(contract: &str, warning: Option<&str>) -> Value {
+pub fn linux_vm(contract: &str, warning: Option<&str>) -> Value {
     let mut image = windows_image(contract, "2 days ago", warning);
     image["lines"]
         .as_array_mut()
@@ -58,7 +58,7 @@ fn linux_vm(contract: &str, warning: Option<&str>) -> Value {
 }
 
 /// the golden macOS VM, with the version its check found and its build age, which an older agent does not report.
-fn macos_vm(version: &str, warning: Option<&str>) -> Value {
+pub fn macos_vm(version: &str, warning: Option<&str>) -> Value {
     let warnings: Vec<Value> = warning
         .map(|code| json!({"code": code, "days": 8}))
         .into_iter()
@@ -77,7 +77,7 @@ fn macos_vm(version: &str, warning: Option<&str>) -> Value {
 }
 
 /// the image a token names, as the agent lists it.
-fn image(token: &str) -> Value {
+pub fn image(token: &str) -> Value {
     let (kind, state) = token.split_once(':').expect("kind:state");
     // a check that finds a problem still ages the image, so "+old" adds the age warning
     let (state, aged) = state
@@ -112,7 +112,7 @@ fn image(token: &str) -> Value {
 
 /// the agent running, or with the latest build `outcome`, which names `vms` by the outcome
 /// each has, as an agent that names the golden VMs does and an older one does not.
-fn agent(outcome: &str, vms: &[(&str, &str)]) -> Value {
+pub fn agent(outcome: &str, vms: &[(&str, &str)]) -> Value {
     // "failed/running" is an agent that was started again, and "failed/by_you" one stopped, with
     // the failed build still the latest
     let (outcome, then) = outcome.split_once('/').unwrap_or((outcome, ""));
@@ -153,7 +153,7 @@ fn agent(outcome: &str, vms: &[(&str, &str)]) -> Value {
     agent
 }
 
-fn snapshot(agent: Value, tokens: &[&str]) -> Snapshot {
+pub fn snapshot(agent: Value, tokens: &[&str]) -> Snapshot {
     patched("running", |value| {
         value["agent"] = agent;
         value["images"] = tokens.iter().map(|token| image(token)).collect();

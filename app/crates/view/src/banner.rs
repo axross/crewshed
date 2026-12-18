@@ -3,7 +3,6 @@
 //! and the items, one for each problem of the host as a whole.
 
 use marshal_cli::agent::machine::{NOT_STARTED_AT_LAUNCH, RESUME_NO_GATEWAY, RESUME_WAITING};
-use marshal_cli::agent::snapshot::WarningKind;
 use serde::Serialize;
 
 use crate::clock::elapsed;
@@ -12,7 +11,7 @@ use crate::control::{Action, Control, Look, control};
 use crate::host::HostWords;
 use crate::input::Cause;
 use crate::next_step::{NextStep, json_refused};
-use crate::state::{Context, ImageStatus, Resident, Stop};
+use crate::state::{Context, Resident, Stop};
 use crate::text::{MIGRATES_ON_NEXT_START, counted, plain};
 use crate::tokens;
 use crate::view::MessageLink;
@@ -35,7 +34,6 @@ pub enum BannerKind {
     Restarting,
     WaitingForDocker,
     LostContact,
-    ImageOutOfDate,
     EveryRunnerBacksOff,
     ContainerLeft,
     NoTokens,
@@ -44,6 +42,10 @@ pub enum BannerKind {
     UnknownState,
     GithubPaused,
     NotListening,
+    ImageDoesNotMatch,
+    ImageOutOfDate,
+    ImageMayBeOutOfDate,
+    BuildStopped,
     ConfigurationLastValid,
     ConfigurationJson,
     ConfigurationPending,
@@ -57,10 +59,11 @@ pub enum BannerKind {
 
 impl BannerKind {
     /// whether a message of this kind stands in for a summary that changes in the same
-    /// update, so that the summary is not said as well. The three GitHub status notes and the
-    /// two update items are about GitHub status and Marshal's own update, not the runners, so
-    /// a summary that changes with one is said after it. A message with no announcement, as a
-    /// listener's item, is never said, so it never reaches this.
+    /// update, so that the summary is not said as well. The three GitHub status notes, the
+    /// two update items and the four image items are about GitHub status, Marshal's own update
+    /// and the images, not the runners, so a summary that changes with one is said after it. A
+    /// message with no announcement, as a listener's item, is never said, so it never reaches
+    /// this.
     #[must_use]
     pub(crate) const fn stands_for_the_summary(self) -> bool {
         !matches!(
@@ -70,6 +73,10 @@ impl BannerKind {
                 | Self::GithubOversize
                 | Self::UpdateFailed
                 | Self::FeedMissing
+                | Self::ImageDoesNotMatch
+                | Self::ImageOutOfDate
+                | Self::ImageMayBeOutOfDate
+                | Self::BuildStopped
         )
     }
 }
@@ -729,11 +736,11 @@ fn running(context: &Context<'_>) -> Option<Banner> {
     }
     if context.every_runner_backs_off() {
         let heading = "Every runner is backing off";
-        let lines = if context.image.is_unusable() {
-            let contract = crate::footer::contract(context).unwrap_or_default();
+        // a mismatched image has an item that says so; one that is missing has none
+        let lines = if context.image_missing {
             vec![
                 format!(
-                    "{}: {contract}.",
+                    "{}: missing.",
                     crate::text::capitalised(context.input.words.image)
                 ),
                 format!(
@@ -753,51 +760,7 @@ fn running(context: &Context<'_>) -> Option<Banner> {
             spoken(heading, &lead),
         ));
     }
-    out_of_date(context)
-}
-
-/// the banner for an image that runs jobs but should be built again.
-fn out_of_date(context: &Context<'_>) -> Option<Banner> {
-    if context.image != ImageStatus::OutOfDate {
-        return None;
-    }
-    let image = context.snapshot?.images.first()?;
-    let (kind, days) = image.known_warnings().find_map(|(kind, warning)| {
-        matches!(kind, WarningKind::ImageOld | WarningKind::PackagesOld)
-            .then_some((kind, warning.days))
-    })?;
-    let age = days.map_or_else(String::new, |days| {
-        if kind == WarningKind::PackagesOld {
-            format!(
-                "the {}'s operating-system packages are {} old and it should be rebuilt",
-                context.input.words.image_short,
-                counted(u32::try_from(days).unwrap_or(u32::MAX), "day", "days")
-            )
-        } else {
-            format!(
-                "the {} is {} old and should be rebuilt",
-                context.input.words.image_short,
-                counted(u32::try_from(days).unwrap_or(u32::MAX), "day", "days")
-            )
-        }
-    });
-    let heading = &format!("The {} is out of date", context.input.words.image);
-    let mut lines = Vec::new();
-    if !age.is_empty() {
-        lines.push(age);
-    }
-    lines.push(
-        "It still runs jobs. To build it again, stop the runners, then choose Build Image."
-            .to_string(),
-    );
-    let lead = lines.first().cloned().unwrap_or_default();
-    Some(banner(
-        BannerKind::ImageOutOfDate,
-        Tone::Warning,
-        heading,
-        lines,
-        spoken(heading, &lead),
-    ))
+    None
 }
 
 fn unknown_state(state: &str) -> Banner {
@@ -930,6 +893,7 @@ pub(crate) fn host_problems(context: &Context<'_>) -> Vec<Banner> {
         .chain(truncated(context))
         .chain(crate::github::paused_banner(context))
         .chain(crate::listener_items::items(context))
+        .chain(crate::image_items::items(context))
         .chain(crate::configuration::items(context))
         .chain(crate::github::status_item(context))
         .chain(crate::update_items::items(context))
@@ -943,4 +907,31 @@ fn linked(context: &Context<'_>, mut banner: Banner) -> Banner {
         banner.link = MessageLink::for_lines(&banner.lines, &context.input.words);
     }
     banner
+}
+
+#[cfg(test)]
+mod tests {
+    use super::BannerKind;
+
+    #[test]
+    fn a_message_about_the_images_or_the_update_stands_for_no_summary_and_one_about_the_runners_does()
+     {
+        for kind in [
+            BannerKind::ImageDoesNotMatch,
+            BannerKind::ImageOutOfDate,
+            BannerKind::ImageMayBeOutOfDate,
+            BannerKind::BuildStopped,
+            BannerKind::UpdateFailed,
+            BannerKind::FeedMissing,
+        ] {
+            assert!(!kind.stands_for_the_summary(), "{kind:?}");
+        }
+        for kind in [
+            BannerKind::StoppedByYou,
+            BannerKind::EveryRunnerBacksOff,
+            BannerKind::ContainerLeft,
+        ] {
+            assert!(kind.stands_for_the_summary(), "{kind:?}");
+        }
+    }
 }

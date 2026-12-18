@@ -348,7 +348,7 @@ fn an_item_shows_only_while_the_row_shows_the_same() {
 
 #[test]
 fn no_item_shows_while_the_app_knows_nothing_of_its_update() {
-    let snapshot = agent(false);
+    let snapshot = crate::support::calm_running();
     let view = build(&Input::new(Connection::Connected, Some(&snapshot), now()));
     assert!(list(&view).region.items.is_empty());
 }

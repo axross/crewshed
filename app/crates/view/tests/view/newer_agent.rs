@@ -50,8 +50,13 @@ fn fields_topics_and_warnings_the_app_does_not_know_are_ignored() {
     let view = view_of(&load("newer_agent"));
     assert_eq!(view.summary.heading, "2 of 6 runners up");
     assert_eq!(
-        view.window.footer.warnings,
-        ["Warning: runner 2.338.2 was released 9 days ago, and a newer runner may exist."],
+        image_item_lines(&view),
+        [(
+            "The runner image may be out of date".to_string(),
+            vec![
+                "Runner 2.338.2 was released 9 days ago, and a newer runner may exist.".to_string()
+            ]
+        )],
         "the warning code the app does not know says nothing"
     );
 }

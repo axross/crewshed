@@ -3,12 +3,11 @@
 
 use marshal_cli::agent::StopReason;
 use marshal_cli::agent::machine::RESUME_WAITING;
-use marshal_cli::agent::snapshot::{
-    ImageInfo, PoolInfo, Reason, RunnerState, Snapshot, WarningKind,
-};
+use marshal_cli::agent::snapshot::{PoolInfo, Reason, RunnerState, Snapshot};
 use marshal_cli::agent::tokens::NO_TOKEN;
 use marshal_cli::runtime::registration::REJECTED_MARK;
 
+use crate::footer::value;
 use crate::input::{Cause, Connection, Input, PendingKind};
 use crate::text::plain;
 use crate::tokens::skip_cause;
@@ -93,47 +92,7 @@ pub enum Resident {
     Unknown(String),
 }
 
-/// what the image check last found, and whether the image should be built again.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ImageStatus {
-    Missing,
-    Mismatched,
-    OutOfDate,
-    Current,
-    Unchecked,
-}
-
 pub(crate) const CONTRACT_LINE: &str = "image-contract";
-
-impl ImageStatus {
-    pub(crate) fn of(image: Option<&ImageInfo>) -> Self {
-        let Some(image) = image else {
-            return Self::Unchecked;
-        };
-        let contract = image
-            .lines
-            .iter()
-            .find(|line| line.name == CONTRACT_LINE)
-            .map_or("", |line| line.value.as_str());
-        match contract {
-            "missing" => Self::Missing,
-            "not checked" | "" => Self::Unchecked,
-            word if word.starts_with("mismatch") => Self::Mismatched,
-            _ if image.known_warnings().any(|(kind, _)| {
-                matches!(kind, WarningKind::ImageOld | WarningKind::PackagesOld)
-            }) =>
-            {
-                Self::OutOfDate
-            }
-            _ => Self::Current,
-        }
-    }
-
-    /// whether the image cannot run jobs.
-    pub fn is_unusable(self) -> bool {
-        matches!(self, Self::Missing | Self::Mismatched)
-    }
-}
 
 /// whether a runner's reason for backing off is GitHub not accepting the token.
 pub fn is_rejection(reason: &str) -> bool {
@@ -182,7 +141,8 @@ pub struct Context<'a> {
     /// the pools the icon, tooltip, menu and announcement show as not listening.
     pub not_listening_settled: Vec<String>,
     pub configuration_path: String,
-    pub image: ImageStatus,
+    /// whether the first image's check says that image is missing.
+    pub image_missing: bool,
     pub image_name: Option<String>,
     pub restart_due: Option<u64>,
     pub pools: &'a [PoolInfo],
@@ -271,7 +231,8 @@ impl<'a> Context<'a> {
                 .map(|snapshot| plain(&snapshot.configuration.path))
                 .filter(|path| !path.is_empty())
                 .unwrap_or_else(|| input.words.default_configuration.to_string()),
-            image: ImageStatus::of(image_info),
+            image_missing: image_info
+                .is_some_and(|image| value(&image.lines, CONTRACT_LINE) == Some("missing")),
             image_name: image_info
                 .map(|image| plain(&image.name))
                 .filter(|name| !name.is_empty()),
@@ -383,7 +344,7 @@ fn resident_of(input: &Input<'_>) -> Resident {
     }
 }
 
-fn agent_state(snapshot: &Snapshot) -> Resident {
+pub(crate) fn agent_state(snapshot: &Snapshot) -> Resident {
     match snapshot.agent.state.as_str() {
         "running" => Resident::Running,
         "resuming" => Resident::Resuming,

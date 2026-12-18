@@ -74,8 +74,9 @@ For the order of registration, container startup and cleanup behind each reporte
   runner-name prefixes with each entry's `name` and `slots` to identify the affected
   pool; see Recovery.
 - **Marshal:** the window shows the runners running, every pool running, and no
-  image problem. A pool that did not start shows its reason. A footer warning about
-  the image is a freshness warning; see
+  image problem. A pool that did not start shows its reason. A message in the
+  window's Messages region saying the image is out of date or may be is a freshness
+  warning; one saying it does not match Marshal is an error. See
   [Rebuilding the Image](./windows-image.md#rebuilding-the-image-for-operating-system-updates).
 - **Always-on pools on the machine:** `docker ps` shows `slots` running containers per entry, named
   `<name>-<index>-<timestamp>`, whether idle or busy, since an idle container is

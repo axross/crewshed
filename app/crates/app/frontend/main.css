@@ -194,7 +194,10 @@ svg {
   color: var(--text-destructive-low);
 }
 
+/* positioned, so that it clips the text only assistive technology reads: out of its reach,
+   that text in a row past the fold makes the page taller than its window */
 .scroller {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-x: hidden;
@@ -217,16 +220,6 @@ svg {
   gap: 4px;
   padding: 8px 24px 8px;
   background: var(--background-neutral-subtle);
-}
-
-.footer .warning {
-  display: flex;
-  gap: 8px;
-  align-items: flex-start;
-}
-
-.footer .warning svg {
-  margin-top: 0;
 }
 
 /* ---- controls */

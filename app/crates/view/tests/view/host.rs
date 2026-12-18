@@ -1,7 +1,7 @@
 //! the Mac's words: the same snapshots drawn with `MACOS` name Tart, the golden VM,
 //! VMs and the login keychain, and nothing of Windows or Docker the view adds itself.
 
-use crate::support::{at, list, load, load_json, now, patched};
+use crate::support::{at, image_item_lines, list, load, load_json, now, patched};
 use marshal_cli::agent::snapshot::Snapshot;
 use marshal_cli::github_status::GithubStatus;
 use marshal_view::{Connection, GithubFeed, Input, MACOS, View, build};
@@ -64,8 +64,17 @@ fn set_image_line(image: &mut Value, name: &str, value: &str) {
     line["value"] = json!(value);
 }
 
-fn footer_warnings(snapshot: &Snapshot) -> String {
-    mac_view_of(snapshot).window.footer.warnings.join("\n")
+/// every line of the Mac's image items, one to a line.
+fn image_item_lines_of(snapshot: &Snapshot) -> String {
+    image_lines_of(&mac_view_of(snapshot))
+}
+
+fn image_lines_of(view: &View) -> String {
+    image_item_lines(view)
+        .into_iter()
+        .flat_map(|(_, lines)| lines)
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 fn strings(value: &Value, out: &mut Vec<String>) {
@@ -431,9 +440,9 @@ fn the_golden_macos_vm_follows_the_linux_one_with_its_own_warnings() {
         view.window.footer.image_lines[1],
         "Golden macOS VM: marshal-golden-macos-g1-r2.338.2-20261101000000 · version 1 · runner 2.338.2 · base published 2026-09-20"
     );
-    let warnings = view.window.footer.warnings.join("\n");
+    let warnings = image_lines_of(&view);
     assert!(
-        warnings.contains("Warning: the golden macOS VM's macOS base was published 45 days ago; update Marshal to get a newer base, then build the golden macOS VM again."),
+        warnings.contains("The golden macOS VM's macOS base was published 45 days ago; update Marshal to get a newer base, then build the golden macOS VM again."),
         "{warnings}"
     );
     // the Linux golden VM's warning keeps naming the golden VM
@@ -442,29 +451,29 @@ fn the_golden_macos_vm_follows_the_linux_one_with_its_own_warnings() {
 
 #[test]
 fn a_golden_macos_vm_runner_of_unknown_age_says_so() {
-    let warnings = footer_warnings(&with_golden_macos_vm(
+    let warnings = image_item_lines_of(&with_golden_macos_vm(
         "2.338.2",
         json!([{"code": "runner_age_unknown"}, {"code": "base_old", "days": 45}]),
     ));
     assert!(
-        warnings.contains("Warning: the golden macOS VM's runner has no known release date, so its age is unknown."),
+        warnings.contains(
+            "The golden macOS VM's runner has no known release date, so its age is unknown."
+        ),
         "{warnings}"
     );
 }
 
 #[test]
 fn a_golden_macos_vm_runner_released_10_days_ago_may_have_a_newer_one() {
-    let warnings = footer_warnings(&with_golden_macos_vm(
+    let warnings = image_item_lines_of(&with_golden_macos_vm(
         "2.337.0",
         json!([{"code": "runner_may_be_newer", "days": 10, "version": "2.337.0"}]),
     ));
-    let line = "Warning: runner 2.337.0 was released 10 days ago, and a newer runner may exist.";
+    let line = "Runner 2.337.0 was released 10 days ago, and a newer runner may exist.";
     assert_eq!(warnings.matches(line).count(), 1, "{warnings}");
     // beside the Linux golden VM's own may-be-newer warning, for another runner
     assert!(
-        warnings.contains(
-            "Warning: runner 2.338.2 was released 9 days ago, and a newer runner may exist."
-        ),
+        warnings.contains("Runner 2.338.2 was released 9 days ago, and a newer runner may exist."),
         "{warnings}"
     );
     assert!(!warnings.contains("never updates itself"), "{warnings}");
@@ -472,12 +481,12 @@ fn a_golden_macos_vm_runner_released_10_days_ago_may_have_a_newer_one() {
 
 #[test]
 fn a_golden_macos_vm_runner_released_21_days_ago_never_updates_itself() {
-    let warnings = footer_warnings(&with_golden_macos_vm(
+    let warnings = image_item_lines_of(&with_golden_macos_vm(
         "2.337.0",
         json!([{"code": "runner_old", "days": 21, "version": "2.337.0"}]),
     ));
     assert!(
-        warnings.contains("Warning: runner 2.337.0 was released 21 days ago and never updates itself; update Marshal to get a newer runner, then build the golden macOS VM again before GitHub stops sending jobs to it."),
+        warnings.contains("Runner 2.337.0 was released 21 days ago and never updates itself; update Marshal to get a newer runner, then build the golden macOS VM again before GitHub stops sending jobs to it."),
         "{warnings}"
     );
 }

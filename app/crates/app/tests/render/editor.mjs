@@ -351,7 +351,9 @@ async function reloadNamesAreChecked(page, { item }, label) {
 }
 // the states whose message names the log folder, each with the link the page draws on it,
 // where it says so, and whether its window has a header, which decides the pool names the
-// accessibility check expects
+// accessibility check expects. `banners` is how many messages the list's region holds when it
+// is not the one: the restart limit's fixture also has the image item of its runner that may
+// be newer
 const logFolderStates = {
   "no-agent": {
     link: "link:log_folder",
@@ -362,7 +364,7 @@ const logFolderStates = {
   "build-failed": {
     banner: "build_failed",
     link: "banner-link:build_failed:log_folder",
-    saysIn: ".banner",
+    saysIn: ".region > .banner",
     says: (folder) => `output is in the log in ${folder}.`,
     header: true,
     line: {
@@ -373,7 +375,8 @@ const logFolderStates = {
   "restart-limit": {
     banner: "restart_limit",
     link: "banner-link:restart_limit:log_folder",
-    saysIn: ".banner",
+    saysIn: ".region > .banner",
+    banners: 2,
     says: (folder) => `The log in ${folder} says why.`,
     header: true,
     line: {
@@ -384,6 +387,9 @@ const logFolderStates = {
     counts: 1,
   },
 };
+// the Linux golden VM's verdict for an image that does not match, as the agent words it
+const tartMismatch =
+  "mismatch (golden VM version 1 and image contract 2, CLI golden VM version 2 and image contract 3)";
 // the context line of the recorded running state, on each host
 const runningLine =
   "Running since today 03:15 \u00b7 3\u00a0pools, 1\u00a0skipped";
@@ -398,7 +404,10 @@ const contextLineStates = {
       axmc: "Waiting for Tart · running since today 03:15 · 3\u00a0pools",
     },
     // a warning state message, which takes the neutral band
-    messages: { state: "waiting_for_docker", items: [] },
+    messages: {
+      state: "waiting_for_docker",
+      items: ["image_may_be_out_of_date"],
+    },
   },
   // the first launch: the state message of the image that cannot run jobs, and one item, no
   // token, in the region's list, so that the items' structure and spacing are measured
@@ -427,6 +436,10 @@ const contextLineStates = {
       axpc: "Stopped after a network change since today 03:40 · the runners start again on the network they stopped on",
       axmc: "Stopped after a network change since today 03:40 · the runners start again on the network they stopped on",
     },
+    messages: {
+      state: "stopped_for_another_reason",
+      items: ["image_may_be_out_of_date"],
+    },
     twoLinesAt880: true,
   },
   // resuming too often: the cause is in the line's clause, and no resume is armed
@@ -440,6 +453,10 @@ const contextLineStates = {
       axpc: "Stopped since today 03:40 · the runners resumed too often",
       axmc: "Stopped since today 03:40 · the runners resumed too often",
     },
+    messages: {
+      state: "stopped_for_another_reason",
+      items: ["image_may_be_out_of_date"],
+    },
   },
   // a network stop on a network with no gateway hardware address, drawn on the Mac
   "stop-no-gateway": {
@@ -452,6 +469,10 @@ const contextLineStates = {
       "no_gateway",
     ],
     line: { axmc: "Stopped after a network change since today 03:40" },
+    messages: {
+      state: "stopped_for_another_reason",
+      items: ["image_may_be_out_of_date"],
+    },
   },
   // the configuration's items on a running host whose agent offers the editor: the last
   // valid configuration kept while config.toml has a problem, whose item carries Reload
@@ -461,7 +482,10 @@ const contextLineStates = {
     fixture: "running",
     options: () => ["--agent-offers-editor", "--configuration", "last-valid"],
     line: { axpc: runningLine, axmc: runningLine },
-    messages: { state: null, items: ["configuration_last_valid"] },
+    messages: {
+      state: null,
+      items: ["image_may_be_out_of_date", "configuration_last_valid"],
+    },
     reload: { item: true },
   },
   "configuration-pending": {
@@ -474,7 +498,11 @@ const contextLineStates = {
     line: { axpc: runningLine, axmc: runningLine },
     messages: {
       state: null,
-      items: ["configuration_last_valid", "configuration_pending"],
+      items: [
+        "image_may_be_out_of_date",
+        "configuration_last_valid",
+        "configuration_pending",
+      ],
     },
     reload: { item: false },
   },
@@ -482,7 +510,10 @@ const contextLineStates = {
     fixture: "running",
     options: () => ["--agent-offers-editor", "--configuration", "json"],
     line: { axpc: runningLine, axmc: runningLine },
-    messages: { state: null, items: ["configuration_json"] },
+    messages: {
+      state: null,
+      items: ["image_may_be_out_of_date", "configuration_json"],
+    },
     reload: { item: false },
   },
   // the notes about GitHub status on a running host: the agent does not report it, the agent
@@ -494,14 +525,20 @@ const contextLineStates = {
     fixture: "running",
     options: () => ["--agent-offers-editor", "--github-feed", "unavailable"],
     line: { axpc: runningLine, axmc: runningLine },
-    messages: { state: null, items: ["github_unavailable"] },
+    messages: {
+      state: null,
+      items: ["image_may_be_out_of_date", "github_unavailable"],
+    },
     githubLines: 0,
   },
   "github-for-now": {
     fixture: "running",
     options: () => ["--agent-offers-editor", "--github-feed", "for-now"],
     line: { axpc: runningLine, axmc: runningLine },
-    messages: { state: null, items: ["github_unavailable_for_now"] },
+    messages: {
+      state: null,
+      items: ["image_may_be_out_of_date", "github_unavailable_for_now"],
+    },
     githubLines: 0,
   },
   "github-oversize": {
@@ -517,7 +554,10 @@ const contextLineStates = {
       axpc: `${runningLine} \u00b7 2\u00a0running jobs`,
       axmc: `${runningLine} \u00b7 2\u00a0running jobs`,
     },
-    messages: { state: null, items: ["github_oversize"] },
+    messages: {
+      state: null,
+      items: ["image_may_be_out_of_date", "github_oversize"],
+    },
     githubLines: 1,
   },
   // an update that did not install, each a warning of the region with the link Show Updates
@@ -529,7 +569,10 @@ const contextLineStates = {
     profiles: ["axpc"],
     options: () => ["--agent-offers-editor", "--update", "failed-signature"],
     line: { axpc: runningLine },
-    messages: { state: null, items: ["update_failed"] },
+    messages: {
+      state: null,
+      items: ["image_may_be_out_of_date", "update_failed"],
+    },
     jump: true,
   },
   "update-cannot-replace": {
@@ -541,7 +584,10 @@ const contextLineStates = {
       "failed-cannot-replace",
     ],
     line: { axmc: runningLine },
-    messages: { state: null, items: ["update_failed"] },
+    messages: {
+      state: null,
+      items: ["image_may_be_out_of_date", "update_failed"],
+    },
     jump: true,
   },
   "update-not-opened": {
@@ -549,7 +595,10 @@ const contextLineStates = {
     profiles: ["axmc"],
     options: () => ["--agent-offers-editor", "--update", "failed-not-opened"],
     line: { axmc: runningLine },
-    messages: { state: null, items: ["update_failed"] },
+    messages: {
+      state: null,
+      items: ["image_may_be_out_of_date", "update_failed"],
+    },
     jump: true,
   },
   // the listeners that are not listening for a cause, on the Windows fixture of six on-demand
@@ -572,6 +621,73 @@ const contextLineStates = {
     },
     jump: true,
   },
+  // the items about the images, each a state of the region drawn on both hosts, each without
+  // a link or a button: an image that may be out of date, for a runner that may be newer
+  // (the recorded running state's); an image out of date for its packages, whose runner is a
+  // long sentence of its own, with the step for running runners; one out of date after Stop
+  // All, with the step for stopped runners beside the state message; an image that does not
+  // match, whose stop gives it a state message too; one that does not match while every runner
+  // backs off, where the state message keeps only its rows' line; and a build that was
+  // stopped, on the Mac naming the golden macOS VM it was on. The Mac draws the Linux golden
+  // VM's longer mismatch line
+  "image-may-be-out-of-date": {
+    fixture: "running",
+    line: { axpc: runningLine, axmc: runningLine },
+    messages: { state: null, items: ["image_may_be_out_of_date"] },
+  },
+  "image-out-of-date": {
+    fixture: "packages_old",
+    line: { axpc: runningLine, axmc: runningLine },
+    messages: { state: null, items: ["image_out_of_date"] },
+  },
+  "image-out-of-date-stopped": {
+    fixture: "image_out_of_date_stopped",
+    line: {
+      axpc: "Stopped by you since today 03:40",
+      axmc: "Stopped by you since today 03:40",
+    },
+    messages: { state: "stopped_by_you", items: ["image_out_of_date"] },
+  },
+  "image-mismatch": {
+    fixture: "stopped_image_mismatch",
+    options: (mac) => (mac ? ["--image-verdict", tartMismatch] : []),
+    line: {
+      axpc: "Stopped since today 03:41 \u00b7 the runner image cannot run jobs",
+      axmc: "Stopped since today 03:41 \u00b7 the golden VM cannot run jobs",
+    },
+    messages: {
+      state: "image_cannot_run_jobs",
+      items: ["image_does_not_match"],
+    },
+  },
+  "image-mismatch-backing-off": {
+    fixture: "every_runner_backing_off_image",
+    options: (mac) => (mac ? ["--image-verdict", tartMismatch] : []),
+    line: {
+      axpc: "Running since today 03:15 \u00b7 1\u00a0pool",
+      axmc: "Running since today 03:15 \u00b7 1\u00a0pool",
+    },
+    messages: {
+      state: "every_runner_backs_off",
+      items: ["image_does_not_match"],
+    },
+  },
+  "build-stopped": {
+    fixture: "build_cancelled",
+    options: (mac) =>
+      mac
+        ? [
+            "--golden-macos-vm",
+            "--golden-vms",
+            "actions-runner:local=ready,golden macOS VM=cancelled",
+          ]
+        : [],
+    line: {
+      axpc: "Stopped by you since today 03:45",
+      axmc: "Stopped by you since today 03:45",
+    },
+    messages: { state: "stopped_by_you", items: ["build_stopped"] },
+  },
   // the runtime core restarting: the time of the restart, then the line a running state has
   restarting: {
     fixture: "restarting",
@@ -581,6 +697,10 @@ const contextLineStates = {
     line: {
       axpc: "Restarting after a failure at 03:52 · running since today 03:15",
       axmc: "Restarting after a failure at 03:52 · running since today 03:15",
+    },
+    messages: {
+      state: "restarting",
+      items: ["image_may_be_out_of_date"],
     },
   },
   // the longest running line, on a host whose always-on runners are all up: a skipped
@@ -1082,9 +1202,13 @@ async function reach(page, scenario) {
     assert.equal(await page.locator(".full-actions .button").count(), 1);
     assert.equal(await page.locator(".full-actions .log-link").count(), 1);
   } else if (logFolderStates[scenario]?.banner) {
+    const banners = logFolderStates[scenario].banners ?? 1;
     assert.equal(await messagesRegions(page).count(), 1);
-    assert.equal(await messagesRegions(page).locator(".banner").count(), 1);
-    assert.equal(await page.locator(".banner").count(), 1);
+    assert.equal(
+      await messagesRegions(page).locator(".banner").count(),
+      banners,
+    );
+    assert.equal(await page.locator(".banner").count(), banners);
     assert.equal(await page.locator(".banner-actions .log-link").count(), 1);
     assert.equal(
       await page.locator(".banner-actions .button").count(),
@@ -2388,18 +2512,13 @@ try {
           }
     }
 
-  // a running state with no warning in the footer, the budget line shown and the editor offered, on
-  // each host: the header and the footer together stay within the host's bound at the default size.
+  // a running state with the budget line shown and the editor offered, on each host: the
+  // header and the footer together stay within the host's bound at the default size.
   // the page lists the bridge's editor document's pools first, a draft card for each one the
   // snapshot lacks, and then the snapshot's pools the document lacks; this state is for the
   // header, the footer and the scale, not for its pool list
   for (const profile of ["axpc", "axmc"]) {
     const { footer } = views[profile].calm.window;
-    assert.deepEqual(
-      footer.warnings,
-      [],
-      `${profile}: the calm state has a warning`,
-    );
     assert.equal(footer.github.length, 1);
     assert.equal(footer.image_lines.length, calmImageLines[profile]);
     assert.equal(

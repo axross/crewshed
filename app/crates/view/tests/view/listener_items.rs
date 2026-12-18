@@ -375,6 +375,7 @@ fn an_item_comes_after_a_list_cut_short_and_before_the_configuration() {
         [
             BannerKind::Truncated,
             BannerKind::NotListening,
+            BannerKind::ImageMayBeOutOfDate,
             BannerKind::ConfigurationLastValid
         ]
     );

@@ -342,9 +342,9 @@ count are asserted too. The render check runs only on Linux x64, so on another m
 The link of each of those image items, and of the stopped build's, is a jump that the check
 presses from the keyboard in the light theme at 880 px: Show the image selects Pools and moves focus
 to the image card's heading, whose whole element is in the list's view and holds the focus ring.
-The image card is checked in every list state, in every theme and width: the heading's key and
+The image card is checked in each state the check files, in every theme and width, and in the editor's review flows, with the review card shown: the heading's key and
 `tabindex`, each block's label, state word and rows, the leftovers and the note are the view's, the
-card holds no button or link and is the last card of the Pools tab, except that the editor's review card follows it while it shows, and a row's term column is 112 px. A page whose fixture gives no view to compare the card with fails, and mutation controls fail a heading without its key or `tabindex`, a button in the card, a changed row value, a missing leftover line, a card that is not the last, and a missing view, while the review card after it passes.
+card holds no button or link and is the last card of the Pools tab, and only the editor's review card follows it while it shows (a review card before it fails), and a row's term column is 112 px. A page whose fixture gives no view to compare the card with fails, and mutation controls fail a heading without its key or `tabindex`, a button in the card, a changed row value, a missing leftover line, a card that is not the last, and a missing view, while the review card after it passes.
 Its rows and leftover lines are measured as rows of at least 32 px with the other rows, and a date
 that is narrowed to nothing still takes one line. Five states draw what the others do not, each on
 both profiles but the last: a running build (`building.json`), an image that is not built

@@ -3,7 +3,9 @@
 //! golden macOS VM. The state is the first of Building, Build failed, Does not match, Not
 //! built, Not used, Not checked, Out of date and Ready that applies.
 
-use marshal_cli::agent::snapshot::{BuildInfo, GoldenVmBuild, ImageInfo, ImageLine, WarningKind};
+use marshal_cli::agent::snapshot::{
+    BuildInfo, GoldenVmBuild, ImageInfo, ImageLine, Leftover, WarningKind,
+};
 use marshal_cli::image::macos_golden::IMAGE_NAME;
 use serde::Serialize;
 
@@ -529,6 +531,13 @@ fn unlisted(words: &HostWords) -> &'static [Kind] {
     }
 }
 
+/// whether a leftover is a VM of a pool no longer configured, which Marshal never deletes. The
+/// message of the leftovers and the card's lines tell it from one the next start removes by
+/// this alone, so a new kind of leftover is placed once.
+pub(crate) fn is_unconfigured_pool_vm(left: &Leftover) -> bool {
+    left.kind == "vm_unconfigured_pool"
+}
+
 /// the leftovers of a snapshot as lines of the card, in the snapshot's order: a container or a
 /// VM that the next start removes, or a VM of a pool no longer configured, which Marshal never
 /// deletes and the host's document says how to delete.
@@ -539,7 +548,7 @@ fn leftovers(context: &Context<'_>) -> Option<ImageLeftovers> {
         .leftovers
         .iter()
         .map(|left| {
-            let rest = if left.kind == "vm_unconfigured_pool" {
+            let rest = if is_unconfigured_pool_vm(left) {
                 format!(
                     "from a pool no longer configured; {} says how to delete it.",
                     words.host_document

@@ -320,12 +320,12 @@ Both windows share one scale for sizes, set as tokens in `tokens.css` and used b
 2 px offset, the 880 × 680 default size and the 480 px minimum width; the scale
 changes sizes, not structure.
 
-| Text role  | Size and line height | Taken by                                                                                          |
-| ---------- | -------------------- | ------------------------------------------------------------------------------------------------- |
-| Body       | 13/18                | The page, descriptions, buttons, tabs, fields, the diagnostics heading (semibold) and dialog text |
-| Small      | 12/16                | Captions, pills, the balloon and the editor's chips                                               |
-| Card title | 14/20, semibold      | A pool card's title, a token row's repository and a Settings group's title                        |
-| Heading    | 17/22, semibold      | The status heading, the full-window headings and a dialog's title                                 |
+| Text role  | Size and line height | Taken by                                                                                                               |
+| ---------- | -------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Body       | 13/18                | The page, descriptions, buttons, tabs, fields, the diagnostics heading (semibold) and dialog text                      |
+| Small      | 12/16                | Captions, pills, the balloon and the editor's chips                                                                    |
+| Card title | 14/20, semibold      | A pool card's title, a token row's repository, a Settings group's title, the image card's title and each image's label |
+| Heading    | 17/22, semibold      | The status heading, the full-window headings and a dialog's title                                                      |
 
 No text is smaller than 12/16. These are the only size and line-height pairs; a
 select box is the one element whose line height the page cannot set, because
@@ -335,7 +335,8 @@ Chromium computes `normal` for it, and its size is still one of the four.
   pills are 24 px, dialog buttons are 32 px, and a checkbox is 16 × 16 px. Icons and
   glyphs in these controls are 16 px.
 - **Rows.** A runner row, a Settings row, a token row, the messages region's heading
-  row and each of its messages are at least 32 px high.
+  row and each of its messages, and a row or a leftover line of the image card, are at
+  least 32 px high.
 - **Heights are minimums.** The heights of buttons, tabs, text fields, pills, dialog
   buttons and the runner row are `min-height` values, so text that wraps, or that a
   person spaces more widely, grows them and is never cut off. A Settings row and a

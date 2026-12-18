@@ -517,7 +517,7 @@ export async function bandHeights(page, bound) {
  * The rows' term column is the Settings groups' 112 px, where the card is on a visible tab. The
  * view is the one the page was last handed. The editor's review card ("Apply these changes?",
  * then its result) is shown only while a draft is open and follows the image card, so it is the
- * one card that the image card need not be after.
+ * one card that may come after it, and the only one.
  */
 export async function imageCardIsDrawn(page) {
   const found = await page.evaluate(() => {
@@ -575,12 +575,15 @@ export async function imageCardIsDrawn(page) {
         leftoversBlocks: element.querySelectorAll(".image-leftovers").length,
         controls: element.querySelectorAll("button,[role=link],a,[role=button]")
           .length,
+        // the card, then at most the editor's review card, which only follows it while it shows
         last:
           panel?.id === "panel-pools" &&
           [...panel.children]
-            // the editor's review card follows the image card while it shows
-            .filter((child) => !child.matches(".config-review"))
-            .at(-1) === element,
+            .slice([...panel.children].indexOf(element) + 1)
+            .every((child) => child.matches(".config-review")) &&
+          [...panel.children]
+            .slice(0, [...panel.children].indexOf(element))
+            .every((child) => !child.matches(".config-review")),
         widths,
       },
     };
@@ -903,8 +906,8 @@ export async function settingsAccessibility(page, rows, reason) {
 
 /**
  * checks Chromium's tree for the link of a message that names the log folder: the page
- * has the one link, under `linkKey`, and it is named by its visible text, with no second link
- * of that name.
+ * has the one link, under `linkKey`, and it is named by its visible text, with no other link
+ * but the image items' "Show the image".
  */
 export async function messageLink(page, linkKey, text) {
   const session = await page.context().newCDPSession(page);
@@ -927,11 +930,14 @@ export async function messageLink(page, linkKey, text) {
     );
     assert.ok(accessible, "the Open Log Folder link is not a link in the tree");
     assert.equal(accessible.name?.value, text, "the link's accessible name");
-    // a state may show the image items' jump links beside it, which are other links
-    assert.equal(
-      links.filter((entry) => entry.name?.value === text).length,
-      1,
-      "the page has another link of that name",
+    // a state may show the image items' jump links beside it, which are the only other links
+    const others = links.filter(
+      (entry) => entry !== accessible && entry.name?.value !== "Show the image",
+    );
+    assert.deepEqual(
+      others.map((entry) => entry.name?.value),
+      [],
+      "the page has another link",
     );
     return { link: accessible.name.value };
   } finally {

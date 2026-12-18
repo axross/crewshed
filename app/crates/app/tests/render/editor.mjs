@@ -1236,7 +1236,8 @@ async function inState(label, options, steps) {
 
 /** screenshots the state, files its measurements under `label` and checks the page raised nothing. */
 async function record(page, failures, label, measured) {
-  // the card on every list window is the view's, whichever state the page is in
+  // the card on every list window a state is filed for is the view's, whichever state the page
+  // is in; the editor's review flows below check it with the review card shown
   await imageCardIsDrawn(page);
   await page.screenshot({ path: path.join(output, `${label}.png`) });
   results.push({ label, ...measured });
@@ -1725,6 +1726,8 @@ try {
               await key(page, "confirm-config").focus();
             }
           }
+          // the review card shows, and the image card is still the view's and before it
+          await imageCardIsDrawn(page);
           const geometry = await geometryAndContrast(page);
           const tree = await accessibility(page);
           await page.screenshot({ path: path.join(output, `${label}.png`) });
@@ -2846,6 +2849,7 @@ try {
       await page.locator(".config-review").innerText(),
       /next Start All/,
     );
+    await imageCardIsDrawn(page);
     assert.doesNotMatch(
       await page.locator(".config-review").innerText(),
       /jobs? .*fails/,
@@ -2863,6 +2867,7 @@ try {
       await page.locator(".config-review").innerText(),
       /job running on them fails/,
     );
+    await imageCardIsDrawn(page);
     await page.mouse.move(0, 0);
     await page.keyboard.press("Escape");
     assert.equal(await active(page), "check-config");
@@ -3423,6 +3428,18 @@ try {
     ],
     [
       "calm",
+      "axpc",
+      () => {
+        const review = document.createElement("section");
+        review.className = "card config-review";
+        document
+          .querySelector("#panel-pools")
+          .insertBefore(review, document.querySelector(".image-card"));
+      },
+      /the image card is not the last card of Pools/,
+    ],
+    [
+      "calm",
       "axmc",
       () => {
         window.__fixture.view = undefined;
@@ -3503,7 +3520,7 @@ try {
     await context.close();
   }
   console.log(
-    `Chromium ${browser.version()}: ${results.length} rendered states passed; overflow, contrast, label, removed-pool heading, control height, minimum height, row height, token row height, target height and width, text pair, target hit area on labels and the Open run and Open Log Folder links, checkbox size and clearance, labels and Open run link keeping their rows, diagnostics mark size, text size, scale radius, scale spacing, dialog button height, dialog fit, Open Log Folder dialog role, description, inert page and sole button, header and footer height, missing footer part, an image line added to the footer, image row height, image line height, image term column, image date break, image card heading key, heading tabindex, button in the card, changed row value, missing leftover line, card not last, missing view, footer button place, budget line break, context line break, label break, label tone, messages region band, divider, count, hidden tone word, hidden word in the accessibility tree, mark size, action placement, line size and tone, heading weight, message row and heading row, over-wide label, path break and Reload config.toml button name and look mutation controls failed as required.`,
+    `Chromium ${browser.version()}: ${results.length} rendered states passed; overflow, contrast, label, removed-pool heading, control height, minimum height, row height, token row height, target height and width, text pair, target hit area on labels and the Open run and Open Log Folder links, checkbox size and clearance, labels and Open run link keeping their rows, diagnostics mark size, text size, scale radius, scale spacing, dialog button height, dialog fit, Open Log Folder dialog role, description, inert page and sole button, header and footer height, missing footer part, an image line added to the footer, image row height, image line height, image term column, image date break, image card heading key, heading tabindex, button in the card, changed row value, missing leftover line, card not last, review card before it, missing view, footer button place, budget line break, context line break, label break, label tone, messages region band, divider, count, hidden tone word, hidden word in the accessibility tree, mark size, action placement, line size and tone, heading weight, message row and heading row, over-wide label, path break and Reload config.toml button name and look mutation controls failed as required.`,
   );
 } finally {
   await writeFile(

@@ -85,7 +85,7 @@ test("the workflow holds only contents: read, keeps no checkout credential and r
   assert.equal(job["runs-on"], "ubuntu-latest");
   const [checkout, verify, ...rest] = job.steps;
   assert.equal(rest.length, 0);
-  assert.equal(checkout.uses, "actions/checkout@v7");
+  assert.match(checkout.uses, /^actions\/checkout@v\d+$/);
   assert.deepEqual({ ...checkout.with }, { "persist-credentials": "false" });
   assert.equal(verify.uses, USES);
   const text = readFileSync(

@@ -104,7 +104,9 @@ form is not confirmed, so the bump is by hand.
 `gh actions-lock --verify` checks every workflow against the lockfile without
 writing, and exits non-zero when a reference has no entry or a different one, an
 entry is unused, or a locked commit no longer verifies upstream. Run it unscoped,
-with no workflow named. A tag that has moved to a newer commit does not fail it.
+with no workflow named. A tag that has moved to a newer commit does not fail it,
+except the one full tag, the verify action's: if that tag moved, `--verify` fails
+until a re-lock, as the tool's documentation says; this has not been tested here.
 
 **Actions Merge Checks**
 ([`actions-merge-checks.yaml`](../../.github/workflows/actions-merge-checks.yaml))
@@ -133,8 +135,8 @@ from Dependabot. It is advisory, like every check here.
 - **A local `./` action** is not followed. Its nested actions are neither locked
   nor verified, which is why composite actions here are named with `$/`.
 - **Enforcement at run time** rests on GitHub's
-  [documentation](https://docs.github.com/en/actions/how-tos/secure-your-work/lock-workflow-dependencies),
-  which says the locked commit runs. The job log's "Set up job" step has printed
-  "Using locked action versions from the workflow's lockfile" on self-hosted runners
-  elsewhere and is expected to on GitHub-hosted ones; the first runs of this change
-  record whether it does, on Linux, Windows and macOS.
+  [documentation](https://docs.github.com/en/actions/concepts/security/workflow-dependency-lockfiles),
+  which says the locked commit is what runs. A runner is expected to print "Using
+  locked action versions from the workflow's lockfile" in the job log's "Set up job"
+  step on every runner type; the first runs of this change record whether hosted
+  Linux, Windows and macOS runners do.

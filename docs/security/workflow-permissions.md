@@ -28,7 +28,8 @@ and why.
 `actions-merge-checks.yaml` runs on a pull request that changes `.github/workflows/`
 or `.github/actions/` and on a push to `main` that does. Its job reads no secret and
 keeps no checkout credential, so it also runs for a pull request from a fork or from
-Dependabot. Every action in every workflow is named by a major tag, and
+Dependabot. Every action in every workflow is named by a major tag, or the one documented
+full tag, and
 [`actions.lock`](../../.github/workflows/actions.lock) records its commit; [Locking the
 actions that workflows run](./actions-lockfile.md) states the rule and the check.
 

@@ -6,9 +6,10 @@ description: "Select a reproducible input, check its identity and review the exc
 
 # Pinning tools, actions and app dependencies
 
-Resolve inputs before a workflow executes them. Review the exceptions for
-[Claude CI](#claude-ci-dependency-exceptions), [GitHub actions](#actions-stays-on-major-tags)
-and [app dependencies](#the-apps-dependencies).
+Resolve inputs before a workflow executes them. Review the accepted risk of
+[Claude CI](#claude-ci-dependency-exceptions), the trust in
+[GitHub's own actions](#actions-stays-on-major-tags) and the policy for
+[app dependencies](#the-apps-dependencies).
 
 ## Pinning Convention
 
@@ -25,13 +26,12 @@ uses: owner/action@v1
 A mutable tag (`@v1`, `@v1.2.3`, `@main`) can be repointed by whoever controls it.
 A compromised maintainer account or release pipeline moves the tag. The lockfile
 is documented to make the runner use the commit it recorded
-([GitHub's documentation](https://docs.github.com/en/actions/how-tos/secure-your-work/lock-workflow-dependencies)),
+([GitHub's documentation](https://docs.github.com/en/actions/concepts/security/workflow-dependency-lockfiles)),
 so new code runs here only after someone re-locks and reads the diff, which changes
 a line in `actions.lock`. [Locking the actions that workflows run](./actions-lockfile.md#what-the-lockfile-does-not-protect)
 says what that rests on.
-`mise run check:action-references` fails on a commit SHA, a full version tag other
-than the documented one, and a `./.github/actions/` reference in an action's
-`uses:` line.
+`mise run check:action-references` enforces the
+[reference rule](./actions-lockfile.md#action-references).
 
 A commit SHA stays for a reusable workflow called from another repository, which
 the lockfile does not record. The SHA MUST be resolved from a release tag with
@@ -264,7 +264,8 @@ to use Anthropic's official review plugin, and records how the Action is locked.
 
 ## `actions/*` Stays on Major Tags
 
-Every action here is named by a major tag, `actions/checkout@v7` included, and
+Every action here is named by a major tag, `actions/checkout@v7` included (the one
+documented full tag, the verify action's, is the exception), and
 `actions.lock` records its commit; [Pinning Convention](#pinning-convention) states
 the rule. This section records what the trust in GitHub's own `actions/`
 organization still justifies, which the lockfile does not cover.

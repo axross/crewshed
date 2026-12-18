@@ -262,7 +262,8 @@ record a change to either workflow, to the build call in
   anything anew fails. The build leg installs `tauri-cli` into a fresh directory
   under `$RUNNER_TEMP`, and `npm ci` installs from `release/package-lock.json`.
 - **Context values reach a script through `env:`**, never expanded into `run:`.
-- **Pins.** Every action is named by a major tag and `actions.lock` records its
+- **Pins.** Every action is named by a major tag, or the one documented full tag,
+  and `actions.lock` records its
   commit; [Locking the actions that workflows run](./actions-lockfile.md) holds the
   rule. `actions/checkout`, `actions/setup-node`, `actions/upload-artifact`,
   `actions/download-artifact`, and `actions/attest` also stay on major tags under

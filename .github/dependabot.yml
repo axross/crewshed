@@ -1,7 +1,7 @@
 version: 2
 updates:
-  # the composite actions under .github/actions/ are read as well, because their
-  # nested actions are not covered by the workflows' own entries.
+  # the composite actions' directories are listed so that Dependabot can read their
+  # nested actions; whether it does is unconfirmed, see docs/security/actions-lockfile.md.
   - package-ecosystem: "github-actions"
     directories:
       - "/"

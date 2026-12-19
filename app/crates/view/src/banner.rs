@@ -12,8 +12,9 @@ use crate::host::HostWords;
 use crate::images::is_unconfigured_pool_vm;
 use crate::input::Cause;
 use crate::next_step::{NextStep, json_refused};
+use crate::setup::{self, SetupStep};
 use crate::state::{Context, Resident, Stop};
-use crate::text::{MIGRATES_ON_NEXT_START, counted, plain};
+use crate::text::{counted, plain};
 use crate::tokens;
 use crate::view::MessageLink;
 
@@ -25,7 +26,7 @@ pub enum BannerKind {
     Starting,
     Building,
     StoppingBuild,
-    NoConfiguration,
+    SetUp,
     InvalidConfiguration,
     ImageCannotRunJobs,
     BuildFailed,
@@ -109,6 +110,10 @@ pub struct Banner {
     /// the tone's word, which the page puts before the heading, visually hidden.
     pub tone_word: &'static str,
     pub heading: String,
+    /// the steps of the setup list, which the page draws as an ordered list under the heading;
+    /// none for any other message.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub steps: Vec<SetupStep>,
     /// the lines under the heading, each on its own.
     pub lines: Vec<String>,
     /// the one action that resolves it: solid on the state message, never on an item.
@@ -143,6 +148,7 @@ pub(crate) fn banner(
         tone,
         tone_word: tone.word(),
         heading: heading.to_string(),
+        steps: Vec::new(),
         lines,
         action: None,
         link: None,
@@ -172,11 +178,11 @@ fn agent_words(message: &str) -> String {
     crate::text::capitalised(&plain(message).replace("this CLI needs", "Marshal needs"))
 }
 
-fn build_control(context: &Context<'_>, label: &str) -> Control {
+pub(crate) fn build_control(context: &Context<'_>, label: &str) -> Control {
     control(context, Action::BuildImage, label, Look::Solid, None)
 }
 
-fn stop_build_control(context: &Context<'_>) -> Control {
+pub(crate) fn stop_build_control(context: &Context<'_>) -> Control {
     let confirmation = confirmation(context, &Action::StopBuild);
     control(
         context,
@@ -340,7 +346,8 @@ fn after_moved(context: &Context<'_>) -> Option<Banner> {
 }
 
 fn leftover_banner(context: &Context<'_>) -> Option<Banner> {
-    if matches!(context.resident, Resident::Stopped(Stop::ByYou)) {
+    // "Runners stopped by you" folds the leftovers in, unless the setup list replaces it
+    if matches!(context.resident, Resident::Stopped(Stop::ByYou)) && !setup::shows(context) {
         return None;
     }
     let (headline, lines) = leftovers(context)?;
@@ -354,36 +361,18 @@ fn leftover_banner(context: &Context<'_>) -> Option<Banner> {
     ))
 }
 
-fn stopped(context: &Context<'_>, stop: &Stop) -> Banner {
+/// the message of a stop, or none for the stop whose message is the setup list, which
+/// [`state_message`] takes first.
+fn stopped(context: &Context<'_>, stop: &Stop) -> Option<Banner> {
     let path = &context.configuration_path;
     let message = context
         .snapshot
         .and_then(|snapshot| snapshot.agent.reason.as_ref())
         .map(|reason| reason.message.as_str())
         .unwrap_or_default();
-    match stop {
+    Some(match stop {
         Stop::ByYou => stopped_by_you(context),
-        Stop::NoConfiguration => {
-            let heading = "Stopped: there is no configuration";
-            let lead = format!("{path} does not exist");
-            let next = match NextStep::of(context) {
-                NextStep::QuitAndLaunch => format!(
-                    "{MIGRATES_ON_NEXT_START}: {}.",
-                    NextStep::QuitAndLaunch.choose()
-                ),
-                step => format!(
-                    "Create it as Marshal's operations document describes, then {}.",
-                    step.choose()
-                ),
-            };
-            banner(
-                BannerKind::NoConfiguration,
-                Tone::Error,
-                heading,
-                vec![lead.clone(), next],
-                spoken(heading, &lead),
-            )
-        }
+        Stop::NoConfiguration => return None,
         Stop::InvalidConfiguration => {
             // config.json was refused at its migration, so no config.toml was written
             let json = json_refused(context);
@@ -544,7 +533,7 @@ fn stopped(context: &Context<'_>, stop: &Stop) -> Banner {
                 announcement,
             )
         }
-    }
+    })
 }
 
 fn build_failed(context: &Context<'_>) -> Banner {
@@ -779,6 +768,10 @@ fn unknown_state(state: &str) -> Banner {
 }
 
 fn no_tokens(context: &Context<'_>) -> Option<Banner> {
+    // the setup list's Tokens step says it
+    if setup::shows(context) {
+        return None;
+    }
     let repositories = tokens::token_owners(context);
     if repositories.is_empty() || repositories.iter().any(|repository| repository.has_token) {
         return None;
@@ -857,6 +850,10 @@ fn truncated(context: &Context<'_>) -> Option<Banner> {
 
 /// the one message that says what the agent is doing, when it has something to say.
 pub(crate) fn state_message(context: &Context<'_>) -> Option<Banner> {
+    // the setup list takes the place of the message of the states it is shown for
+    if let Some(list) = setup::state_message(context) {
+        return Some(linked(context, list));
+    }
     let state = match &context.resident {
         Resident::Running => running(context),
         Resident::Resuming => Some(banner(
@@ -868,7 +865,7 @@ pub(crate) fn state_message(context: &Context<'_>) -> Option<Banner> {
         )),
         Resident::Stopping => Some(stopping(context)),
         Resident::Building { stopping } => Some(building(context, *stopping)),
-        Resident::Stopped(stop) => Some(stopped(context, stop)),
+        Resident::Stopped(stop) => stopped(context, stop),
         Resident::Quitting => Some(quitting(context)),
         Resident::LostContact {
             last_heard_ms,
@@ -927,10 +924,12 @@ mod tests {
         ] {
             assert!(!kind.stands_for_the_summary(), "{kind:?}");
         }
+        // the setup list is the state message of a first run, and says what the summary does
         for kind in [
             BannerKind::StoppedByYou,
             BannerKind::EveryRunnerBacksOff,
             BannerKind::ContainerLeft,
+            BannerKind::SetUp,
         ] {
             assert!(kind.stands_for_the_summary(), "{kind:?}");
         }

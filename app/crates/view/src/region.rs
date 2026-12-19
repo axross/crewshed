@@ -3,7 +3,7 @@
 
 use serde::Serialize;
 
-use crate::banner::{Banner, Tone, host_problems, state_message};
+use crate::banner::{Banner, BannerKind, Tone, host_problems, state_message};
 use crate::state::Context;
 use crate::text::counted;
 
@@ -49,7 +49,13 @@ impl Region {
         let state = state_message(context);
         Self {
             heading: HEADING.to_string(),
-            count: count(state.iter().chain(&items)),
+            // the setup list is a list of steps and not a problem, so the count leaves it out
+            count: count(
+                state
+                    .iter()
+                    .filter(|message| message.kind != BannerKind::SetUp)
+                    .chain(&items),
+            ),
             state,
             items,
         }
@@ -84,7 +90,7 @@ fn count<'a>(messages: impl Iterator<Item = &'a Banner>) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::banner::{BannerKind, banner};
+    use crate::banner::banner;
 
     fn messages(tones: &[(Tone, usize)]) -> Vec<Banner> {
         tones

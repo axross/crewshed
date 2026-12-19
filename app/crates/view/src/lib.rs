@@ -27,6 +27,7 @@ mod pools;
 mod region;
 mod settings;
 mod settled;
+mod setup;
 mod state;
 mod summary;
 mod text;
@@ -60,6 +61,7 @@ pub use settings::{
     SettingNote, SettingRow, SettingsTab, label as setting_label,
 };
 pub use settled::{FALL_DELAY_MS, Settled};
+pub use setup::{SetupStep, StepProgress};
 pub use summary::Summary;
 pub use text::plain;
 pub use tokens::{

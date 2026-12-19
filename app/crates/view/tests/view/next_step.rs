@@ -75,6 +75,10 @@ fn texts(view: &View) -> Vec<(String, String)> {
         }
     }
     for banner in view.banners() {
+        // the setup list's Configuration step says the next step as the stop message did
+        for step in &banner.steps {
+            found.push(("banner".into(), step.state.clone()));
+        }
         if banner.heading.starts_with("Stopped") {
             for line in &banner.lines {
                 found.push(("banner".into(), line.clone()));

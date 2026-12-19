@@ -8,6 +8,7 @@ use marshal_cli::agent::snapshot::{
 };
 use marshal_cli::image::macos_golden::IMAGE_NAME;
 use serde::Serialize;
+use std::sync::LazyLock;
 
 use crate::banner::build_started;
 use crate::clock::elapsed;
@@ -237,6 +238,18 @@ impl<'a> LatestBuild<'a> {
         }
     }
 
+    /// whether a build runs now, by the snapshot or by the app's own Build awaiting the agent.
+    pub(crate) fn runs(&self) -> bool {
+        self.running
+    }
+
+    /// whether the build that runs names no golden VM it covers: an older agent's, or the app's
+    /// own Build before the agent has answered it. Such a build covers every golden VM that is
+    /// missing.
+    pub(crate) fn names_no_golden_vm(&self) -> bool {
+        self.running && self.named.is_none()
+    }
+
     /// `Building` or `BuildFailed` when the latest build is on the image at `index`. An axmc
     /// build names the golden VMs it covers: an image the snapshot lists is joined by its name,
     /// and one it does not list (`listed` false) is the golden macOS VM by its name and the
@@ -317,17 +330,27 @@ pub(crate) fn checked_state(kind: Kind, image: &ImageInfo) -> ImageState {
     }
 }
 
-/// the build age as the card words it: "today", "1 day ago", "3 days ago", or "unknown".
-fn built(image: &ImageInfo) -> String {
-    let days = value(&image.lines, "image-built")
+/// the build age in days, as the agent's `image-built` line counts them, or none when the
+/// agent reports no age.
+pub(crate) fn built_days(image: &ImageInfo) -> Option<u64> {
+    value(&image.lines, "image-built")
         .and_then(|built| built.strip_suffix(" days ago"))
-        .and_then(|days| days.parse::<u64>().ok());
+        .and_then(|days| days.parse::<u64>().ok())
+}
+
+/// a build age of `days` as the card words it: "today", "1 day ago", "3 days ago", or
+/// "unknown".
+pub(crate) fn age_words(days: Option<u64>) -> String {
     match days {
         Some(0) => "today".to_string(),
         Some(1) => "1 day ago".to_string(),
         Some(days) => format!("{days} days ago"),
         None => "unknown".to_string(),
     }
+}
+
+fn built(image: &ImageInfo) -> String {
+    age_words(built_days(image))
 }
 
 /// what an image has and what Marshal needs of one thing a check compares.
@@ -565,55 +588,114 @@ fn leftovers(context: &Context<'_>) -> Option<ImageLeftovers> {
     })
 }
 
-/// the image card of the list.
-pub(crate) fn card(context: &Context<'_>) -> ImageCard {
+/// an image the host builds, with what its check found and how it stands.
+pub(crate) struct Tracked<'a> {
+    pub(crate) kind: Kind,
+    pub(crate) image: &'a ImageInfo,
+    /// what the check found, which a build in progress hides from `state`.
+    pub(crate) checked: ImageState,
+    pub(crate) state: ImageState,
+}
+
+/// the images of a snapshot with their states, read once for the image card and for the setup
+/// list, so that the two cannot read an image differently.
+pub(crate) struct Images<'a> {
+    pub(crate) build: LatestBuild<'a>,
+    pub(crate) tracked: Vec<Tracked<'a>>,
+    /// whether the snapshot lists its images; one that lists none stands for the check not having
+    /// run, or no usable configuration.
+    pub(crate) listed: bool,
+}
+
+/// stands for each image of a snapshot that lists none.
+static UNLISTED: LazyLock<ImageInfo> = LazyLock::new(ImageInfo::default);
+
+pub(crate) fn tracked<'a>(context: &Context<'a>) -> Images<'a> {
     let words = &context.input.words;
     let images = context
         .snapshot
         .map(|snapshot| snapshot.images.as_slice())
         .unwrap_or_default();
     let build = LatestBuild::of(context);
-    let none = ImageInfo::default();
-    let entries: Vec<(Kind, &ImageInfo)> = if images.is_empty() {
-        unlisted(words).iter().map(|&kind| (kind, &none)).collect()
-    } else {
+    let listed = !images.is_empty();
+    let entries: Vec<(Kind, &ImageInfo)> = if listed {
         images
             .iter()
             .map(|image| (Kind::of(image, words), image))
             .collect()
+    } else {
+        unlisted(words)
+            .iter()
+            .map(|&kind| (kind, &*UNLISTED))
+            .collect()
     };
-    let mut calls_for_a_build = false;
-    let blocks = entries
+    let tracked = entries
         .into_iter()
         .enumerate()
         .map(|(index, (kind, image))| {
             let checked = checked_state(kind, image);
             let state = build
-                .state_of(index, kind, image, !images.is_empty())
+                .state_of(index, kind, image, listed)
                 .unwrap_or(checked);
-            calls_for_a_build |= state == ImageState::BuildFailed
-                || matches!(
-                    checked,
-                    ImageState::NotBuilt | ImageState::DoesNotMatch | ImageState::OutOfDate
-                );
-            // Windows' one unnamed image has no row to say Marshal checks it
-            let unnamed = images.is_empty() && kind == Kind::Image;
-            let rows = if unnamed && state == ImageState::NotChecked {
-                Vec::new()
-            } else {
-                rows(context, &build, kind, state, image)
-            };
-            block(kind.label(&image.name), state, rows)
+            Tracked {
+                kind,
+                image,
+                checked,
+                state,
+            }
         })
         .collect();
-    let no_name_known = images.is_empty()
+    Images {
+        build,
+        tracked,
+        listed,
+    }
+}
+
+/// the title of the image card, which the setup list's image step takes for its name.
+pub(crate) const fn title(words: &HostWords) -> &'static str {
+    match words.platform {
+        Platform::Windows => "Runner image",
+        Platform::Macos => "Golden VMs",
+    }
+}
+
+/// the image card of the list.
+pub(crate) fn card(context: &Context<'_>) -> ImageCard {
+    let words = &context.input.words;
+    let Images {
+        build,
+        tracked,
+        listed,
+    } = tracked(context);
+    let calls_for_a_build = tracked.iter().any(|each| {
+        each.state == ImageState::BuildFailed
+            || matches!(
+                each.checked,
+                ImageState::NotBuilt | ImageState::DoesNotMatch | ImageState::OutOfDate
+            )
+    });
+    let blocks = tracked
+        .iter()
+        .map(|each| {
+            // Windows' one unnamed image has no row to say Marshal checks it
+            let unnamed = !listed && each.kind == Kind::Image;
+            let rows = if unnamed && each.state == ImageState::NotChecked {
+                Vec::new()
+            } else {
+                rows(context, &build, each.kind, each.state, each.image)
+            };
+            block(each.kind.label(&each.image.name), each.state, rows)
+        })
+        .collect();
+    let no_name_known = !listed
         && matches!(&context.resident, Resident::Stopped(stop) if stop.lacks_configuration());
-    let (title, note) = match words.platform {
-        Platform::Windows => ("Runner image", NO_CONFIGURATION_NOTE_WINDOWS),
-        Platform::Macos => ("Golden VMs", NO_CONFIGURATION_NOTE_MACOS),
+    let note = match words.platform {
+        Platform::Windows => NO_CONFIGURATION_NOTE_WINDOWS,
+        Platform::Macos => NO_CONFIGURATION_NOTE_MACOS,
     };
     ImageCard {
-        title,
+        title: title(words),
         key: IMAGE_CARD,
         images: blocks,
         leftovers: leftovers(context),

@@ -144,3 +144,12 @@ pub fn assert_one_phrase(view: &View, phrase: &str) {
     assert_eq!(view.summary.menu_line, capitalised);
     assert_eq!(view.summary.spoken, capitalised);
 }
+
+/// a setup list's steps as the page reads them: the hidden word, the name and the state of each.
+pub fn steps_of(banner: &Banner) -> Vec<(&'static str, &'static str, String)> {
+    banner
+        .steps
+        .iter()
+        .map(|step| (step.progress_word, step.name, step.state.clone()))
+        .collect()
+}

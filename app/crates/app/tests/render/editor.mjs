@@ -413,8 +413,8 @@ const contextLineStates = {
       items: ["image_may_be_out_of_date"],
     },
   },
-  // the first launch: the state message of the image that cannot run jobs, and one item, no
-  // token, in the region's list, so that the items' structure and spacing are measured
+  // the first launch: the setup list as the state message, its configuration read, its runner
+  // image the next step and its tokens still to set, with no item and no count beside it
   "first-launch": {
     fixture: "first_launch",
     // the window opens on the Tokens tab, so the Pools tab's key the page is otherwise ready
@@ -424,7 +424,61 @@ const contextLineStates = {
       axpc: "Stopped since today 03:41 · the runner image cannot run jobs",
       axmc: "Stopped since today 03:41 · the golden VM cannot run jobs",
     },
-    messages: { state: "image_cannot_run_jobs", items: ["no_tokens"] },
+    messages: { state: "set_up", items: [] },
+  },
+  // the list beside an item it leaves standing: a container a stop could not remove, which the
+  // list does not fold in, with the count of that one warning and none for the list
+  "setup-leftover": {
+    fixture: "stopped_image_missing",
+    options: (mac) => [
+      ...(mac ? ["--golden-macos-vm"] : []),
+      "--leftover",
+      `${mac ? "vm" : "container"}=app-1-20261104031522114`,
+    ],
+    ready: "line",
+    line: {
+      axpc: "Stopped since today 03:41 \u00b7 the runner image cannot run jobs",
+      axmc: "Stopped since today 03:41 \u00b7 the golden VM cannot run jobs",
+    },
+    messages: { state: "set_up", items: ["container_left"] },
+  },
+  // the Mac's step that names its two golden VMs when neither is built
+  "setup-golden-vms-missing": {
+    fixture: "stopped_image_missing",
+    profiles: ["axmc"],
+    options: () => ["--golden-macos-vm-missing"],
+    ready: "line",
+    line: {
+      axmc: "Stopped since today 03:41 \u00b7 the golden VM cannot run jobs",
+    },
+    messages: { state: "set_up", items: [] },
+  },
+  // a configuration the list does not take over: a file with no pool in it, and one that could
+  // not be read, keep their own message for what is wrong with the file
+  "setup-no-pools": {
+    fixture: "stopped_invalid_configuration",
+    options: () => ["--problem", "line 1: pool: required key is missing"],
+    ready: "line",
+    line: {
+      axpc: "Stopped since today 03:41 \u00b7 the configuration is not valid",
+      axmc: "Stopped since today 03:41 \u00b7 the configuration is not valid",
+    },
+    messages: { state: "invalid_configuration", items: [] },
+  },
+  "setup-unreadable": {
+    fixture: "stopped_invalid_configuration",
+    options: () => [
+      "--problem",
+      "",
+      "--stop-reason",
+      "invalid_configuration=config.toml could not be read: permission denied",
+    ],
+    ready: "line",
+    line: {
+      axpc: "Stopped since today 03:41 \u00b7 the configuration is not valid",
+      axmc: "Stopped since today 03:41 \u00b7 the configuration is not valid",
+    },
+    messages: { state: "invalid_configuration", items: [] },
   },
   // a network stop with a resume armed: its line takes two lines at 880 px, and the header
   // grows from 104 to 122 px with it
@@ -695,7 +749,7 @@ const contextLineStates = {
       axpc: "Stopped by you since today 03:45",
       axmc: "Stopped by you since today 03:45",
     },
-    messages: { state: "stopped_by_you", items: ["build_stopped"] },
+    messages: { state: "set_up", items: ["build_stopped"] },
     jump: "build_stopped",
   },
   // the image card in the states of its blocks that the scenarios above do not draw, each
@@ -711,7 +765,7 @@ const contextLineStates = {
       axpc: "Building the runner image since today 03:43",
       axmc: "Building the golden VM since today 03:43",
     },
-    messages: { state: "building", items: [] },
+    messages: { state: "set_up", items: [] },
   },
   "image-card-missing": {
     fixture: "stopped_image_missing",
@@ -721,7 +775,7 @@ const contextLineStates = {
       axpc: "Stopped since today 03:41 \u00b7 the runner image cannot run jobs",
       axmc: "Stopped since today 03:41 \u00b7 the golden VM cannot run jobs",
     },
-    messages: { state: "image_cannot_run_jobs", items: [] },
+    messages: { state: "set_up", items: [] },
   },
   "image-card-no-configuration": {
     fixture: "stopped_no_configuration",
@@ -730,7 +784,7 @@ const contextLineStates = {
       axpc: "Stopped since today 03:41 \u00b7 there is no configuration",
       axmc: "Stopped since today 03:41 \u00b7 there is no configuration",
     },
-    messages: { state: "no_configuration", items: [] },
+    messages: { state: "set_up", items: [] },
   },
   "image-card-leftovers": {
     fixture: "leftover",
@@ -3047,7 +3101,7 @@ try {
     [
       ".region > .banner { background: var(--component-neutral-rest) !important; }",
       /the error band's tint/,
-      "first-launch",
+      "image-mismatch",
       880,
       "region",
     ],
@@ -3062,21 +3116,21 @@ try {
     [
       ".region-items > li { border-top-width: 0 !important; }",
       /item with a 0px divider/,
-      "first-launch",
+      "image-mismatch",
       880,
       "region",
     ],
     [
       ".region-head p { display: none !important; }",
-      /the count is not 1 error · 1 warning/,
-      "first-launch",
+      /the count is not 2 errors/,
+      "image-mismatch",
       880,
       "region",
     ],
     [
       ".vh { position: static !important; width: auto !important; height: auto !important; clip: auto !important; }",
       /no hidden Error: word/,
-      "first-launch",
+      "image-mismatch",
       880,
       "region",
     ],
@@ -3084,7 +3138,7 @@ try {
     [
       ".vh { display: none !important; }",
       /tone word Error: not exposed to assistive technology/,
-      "first-launch",
+      "image-mismatch",
       880,
       "region",
     ],
@@ -3092,34 +3146,115 @@ try {
     [
       ".banner-body { flex-direction: column-reverse !important; }",
       /the action or link is not under the lines of: error image_cannot_run_jobs/,
-      "first-launch",
+      "image-mismatch",
       880,
       "region",
     ],
     [
       ".banner > svg, .flag { width: 20px !important; height: 20px !important; }",
       /mark 20 x 20, 16 x 16 required/,
-      "first-launch",
+      "image-mismatch",
       880,
       "region",
     ],
     [
       ".banner-body > p.caption { font-size: var(--font-size-body) !important; line-height: var(--line-height-body) !important; }",
       /a line of error image_cannot_run_jobs is 13px\/18px, 12px\/16px required/,
-      "first-launch",
+      "image-mismatch",
       880,
       "region",
     ],
     [
       ".banner-body > p.caption { color: var(--text-neutral-high) !important; }",
       /a line of error image_cannot_run_jobs is not in the low tone/,
-      "first-launch",
+      "image-mismatch",
       880,
       "region",
     ],
     [
       ".label { font-weight: 400 !important; }",
       /the heading of error image_cannot_run_jobs is 13px\/18px weight 400, 13px\/18px weight 500 required/,
+      "image-mismatch",
+      880,
+      "region",
+    ],
+    // the setup list: its steps are one column of marks, a 104 px column of names and their
+    // states beside them, 13/18 each, with the next step told from the later ones by its weight
+    // and its filled mark, and each hidden progress word; the control that follows the list's own
+    // count is the region with no count, which the list alone leaves out
+    [
+      ".step { grid-template-columns: 16px 140px 1fr !important; }",
+      /the name column of step 1 is 140 px, 104 required/,
+      "first-launch",
+      880,
+      "region",
+    ],
+    [
+      ".step { column-gap: 8px !important; }",
+      /the name of step 1 is 8 px from its mark, 12 required/,
+      "first-launch",
+      880,
+      "region",
+    ],
+    [
+      ".step-state { grid-column: 3 !important; }",
+      /the state of step 1 is not under its name/,
+      "first-launch",
+      480,
+      "region",
+    ],
+    [
+      ".step-mark { width: 20px !important; height: 20px !important; }",
+      /the mark of step 1 is 20 x 20, 16 x 16 required/,
+      "first-launch",
+      880,
+      "region",
+    ],
+    [
+      ".steps { margin-left: 8px !important; }",
+      /the mark of step 1 is not at the heading's left edge/,
+      "first-launch",
+      880,
+      "region",
+    ],
+    [
+      ".step { font-size: var(--font-size-small) !important; line-height: var(--line-height-small) !important; }",
+      /the name of step 1 is 12px\/16px, 13px\/18px required/,
+      "first-launch",
+      880,
+      "region",
+    ],
+    [
+      '.step[data-progress="later"] { color: var(--text-neutral-high) !important; }',
+      /the name of step 3 is not in the low tone/,
+      "first-launch",
+      880,
+      "region",
+    ],
+    [
+      '.step[data-progress="next"] .step-name { font-weight: 500 !important; }',
+      /the next step's name looks like a later one's/,
+      "first-launch",
+      880,
+      "region",
+    ],
+    [
+      '.step[data-progress="next"] .step-mark.number { background: transparent !important; border-color: var(--border-neutral-unselected-control) !important; color: inherit !important; }',
+      /the next step's mark looks like a later one's/,
+      "first-launch",
+      880,
+      "region",
+    ],
+    [
+      ".step .vh { position: static !important; width: auto !important; height: auto !important; clip: auto !important; }",
+      /no hidden Done: word at the start of step 1/,
+      "first-launch",
+      880,
+      "region",
+    ],
+    [
+      ".step .vh { display: none !important; }",
+      /the hidden Done: word of step 1 is taken out of the accessibility tree/,
       "first-launch",
       880,
       "region",
@@ -3135,7 +3270,7 @@ try {
     [
       ".region-head { padding-block: 0 !important; }",
       /row height 18, 32 required: region-head/,
-      "first-launch",
+      "image-mismatch",
       880,
     ],
     // a diagnostics mark has to fit the 16 px column the text is aligned to

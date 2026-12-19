@@ -637,11 +637,13 @@ svg {
   justify-content: center;
   width: var(--icon-size);
   height: var(--icon-size);
-  margin-top: 1px;
+  /* the mark sits on the first line's centre: one pixel lower than the 18 px line puts it */
+  position: relative;
+  top: 1px;
   border-radius: var(--radius-full);
   font-size: var(--font-size-small);
   font-weight: 600;
-  line-height: 1;
+  line-height: var(--line-height-small);
 }
 
 .step-mark.check {

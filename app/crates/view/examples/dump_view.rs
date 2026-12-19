@@ -23,6 +23,10 @@
 //!   golden VM block a Mac's image card shows.
 //! - `--golden-macos-vm-not-used`: the same, as an agent says it when no pool runs on macOS,
 //!   which the card draws as Not used.
+//! - `--golden-macos-vm-missing`: the same, as an agent says it before the golden macOS VM is
+//!   built, which the card draws as Not built.
+//! - `--problem <line>`: the one problem the configuration reports, in place of the fixture's;
+//!   an empty line leaves none, as an agent reports a file it could not read.
 //! - `--golden-vms <name>=<outcome>,<name>=<outcome>`: the golden VMs the latest build names, each
 //!   with its outcome (`building`, `ready`, `failed`, `cancelled` or `not_started`), as an
 //!   agent that reports them does; the recorded snapshots predate it.
@@ -174,14 +178,19 @@ fn update(name: &str) -> Result<UpdateState, Failure> {
 
 /// the image the Mac builds for macOS pools, `tests/fixtures/images/golden_macos_vm.json`,
 /// which the view's tests read too: the line a Mac shows after its Linux image's.
-fn add_golden_macos_vm(snapshot: &mut Value, not_used: bool) -> Result<(), Failure> {
-    let image = if not_used {
-        // as the agent words the image when no pool runs on macOS: one line, no warning
+fn add_golden_macos_vm(snapshot: &mut Value, state: &str) -> Result<(), Failure> {
+    // as the agent words the image when it is not used or not built: one line, no warning
+    let one_line = |verdict: &str| {
         serde_json::json!({
             "name": "golden macOS VM",
-            "lines": [{"name": "golden-vm-version", "value": "not used, no macOS pool"}],
+            "lines": [{"name": "golden-vm-version", "value": verdict}],
             "warnings": []
         })
+    };
+    let image = if state == "-not-used" {
+        one_line("not used, no macOS pool")
+    } else if state == "-missing" {
+        one_line("missing")
     } else {
         serde_json::from_str(include_str!(
             "../tests/fixtures/images/golden_macos_vm.json"
@@ -354,8 +363,11 @@ fn main() -> Result<(), Failure> {
             agent_offers_editor = true;
             continue;
         }
-        if flag == "--golden-macos-vm" || flag == "--golden-macos-vm-not-used" {
-            add_golden_macos_vm(&mut snapshot, flag == "--golden-macos-vm-not-used")?;
+        if let Some(state) = flag
+            .strip_prefix("--golden-macos-vm")
+            .filter(|state| ["", "-not-used", "-missing"].contains(state))
+        {
+            add_golden_macos_vm(&mut snapshot, state)?;
             continue;
         }
         let value = arguments.next().ok_or(format!("{flag} needs a value"))?;
@@ -370,6 +382,16 @@ fn main() -> Result<(), Failure> {
             "--golden-vms" => set_golden_vms(&mut snapshot, &value)?,
             "--image-verdict" => set_image_verdict(&mut snapshot, &value)?,
             "--leftover" => add_leftover(&mut snapshot, &value)?,
+            "--problem" => set_field(
+                &mut snapshot,
+                Some("configuration"),
+                "problems",
+                if value.is_empty() {
+                    serde_json::json!([])
+                } else {
+                    serde_json::json!([value])
+                },
+            )?,
             "--update" => updates = Some(update(&value)?),
             "--configuration" => set_configuration(&mut snapshot, &value)?,
             "--stop-reason" => {

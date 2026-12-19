@@ -1037,11 +1037,13 @@ export const TONE_WORDS = {
  * region's height.
  */
 export async function regionLook(page, { count, forcedColors }) {
-  assert.match(
-    count,
-    /^\d+ (?:errors?|warnings?|notes?)(?: · \d+ (?:errors?|warnings?|notes?))*$/,
-    "the view's count",
-  );
+  // the setup list alone leaves the count out, and the region is still drawn with its heading
+  if (count !== null)
+    assert.match(
+      count,
+      /^\d+ (?:errors?|warnings?|notes?)(?: · \d+ (?:errors?|warnings?|notes?))*$/,
+      "the view's count",
+    );
   const result = await page.evaluate(
     ({ count: expected, forced, words }) => {
       const issues = [];
@@ -1084,7 +1086,10 @@ export async function regionLook(page, { count, forcedColors }) {
         issues.push("the heading Messages is not visible");
       textIs(heading, ["13px", "18px"], "the heading Messages", "500");
       isLow(heading, "the heading Messages", false);
-      if (
+      if (expected === null) {
+        if (counts.length)
+          issues.push("a count is drawn where the view has none");
+      } else if (
         counts.length !== 1 ||
         counts[0].textContent !== expected ||
         !seen(counts[0])
@@ -1181,6 +1186,130 @@ export async function regionLook(page, { count, forcedColors }) {
         for (const [other, others] of marks)
           if (tone < other && shapes.some((shape) => others.includes(shape)))
             issues.push(`the ${tone} and the ${other} messages share a mark`);
+      // the setup list: an ordered list of steps, each a 16 px mark, the name behind its hidden
+      // progress word in a 104 px column and the state beside it (under the name in a narrow
+      // window), both 13/18; the mark aligns with the heading, and the next step is told from
+      // the later ones by more than colour
+      for (const list of region.querySelectorAll(".banner .steps")) {
+        const progress = { done: "Done: ", next: "Next: ", later: "Later: " };
+        const rows = [...list.children];
+        const head = list.parentElement
+          .querySelector(".label")
+          .getBoundingClientRect();
+        const narrow = innerWidth <= 720;
+        if (list.tagName !== "OL")
+          issues.push("the steps are not an ordered list");
+        if (rows.filter((row) => row.dataset.progress === "next").length > 1)
+          issues.push("more than one step is next");
+        rows.forEach((row, at) => {
+          const what = `step ${at + 1}`;
+          const word = progress[row.dataset.progress];
+          const [mark, name, state] = row.children;
+          if (row.tagName !== "LI" || !word || !state) {
+            issues.push(
+              `${what} is not a list item with its progress and state`,
+            );
+            return;
+          }
+          const m = mark.getBoundingClientRect();
+          const n = name.getBoundingClientRect();
+          const s = state.getBoundingClientRect();
+          if (Math.abs(m.width - 16) > 0.01 || Math.abs(m.height - 16) > 0.01)
+            issues.push(
+              `the mark of ${what} is ${m.width} x ${m.height}, 16 x 16 required`,
+            );
+          if (mark.getAttribute("aria-hidden") !== "true")
+            issues.push(
+              `the mark of ${what} is not hidden from assistive technology`,
+            );
+          if (
+            row.dataset.progress !== "done" &&
+            mark.textContent !== String(at + 1)
+          )
+            issues.push(`the mark of ${what} does not hold its number`);
+          if (Math.abs(m.left - head.left) > 0.5)
+            issues.push(
+              `the mark of ${what} is not at the heading's left edge`,
+            );
+          const hidden = name.firstElementChild;
+          if (
+            !hidden?.matches(".vh") ||
+            hidden.textContent !== word ||
+            seen(hidden)
+          )
+            issues.push(
+              `no hidden ${word.trim()} word at the start of ${what}`,
+            );
+          else if (
+            getComputedStyle(hidden).display === "none" ||
+            getComputedStyle(hidden).visibility === "hidden"
+          )
+            issues.push(
+              `the hidden ${word.trim()} word of ${what} is taken out of the accessibility tree`,
+            );
+          textIs(name, ["13px", "18px"], `the name of ${what}`);
+          textIs(state, ["13px", "18px"], `the state of ${what}`);
+          const next = row.dataset.progress === "next";
+          isLow(name, `the name of ${what}`, !next);
+          isLow(state, `the state of ${what}`, !next);
+          if (Math.abs(n.left - m.right - 12) > 0.5)
+            issues.push(
+              `the name of ${what} is ${n.left - m.right} px from its mark, 12 required`,
+            );
+          if (narrow) {
+            if (Math.abs(s.left - n.left) > 0.5 || s.top < n.bottom - 0.5)
+              issues.push(`the state of ${what} is not under its name`);
+          } else {
+            if (Math.abs(n.width - 104) > 0.5)
+              issues.push(
+                `the name column of ${what} is ${n.width} px, 104 required`,
+              );
+            if (
+              Math.abs(s.left - n.right - 12) > 0.5 ||
+              Math.abs(s.top - n.top) > 0.5
+            )
+              issues.push(
+                `the state of ${what} is not beside its name, 12 px away`,
+              );
+          }
+          if (name.scrollWidth > name.clientWidth + 0.5)
+            issues.push(`the name of ${what} is cut off`);
+          if (forced) {
+            const drawn = [mark, ...mark.querySelectorAll("*")].some((part) => {
+              const style = getComputedStyle(part);
+              return (
+                (part.matches("svg") &&
+                  style.stroke !== "none" &&
+                  style.stroke !== card) ||
+                (parseFloat(style.borderTopWidth) > 0 &&
+                  alpha(style.borderTopColor) > 0 &&
+                  style.borderTopColor !== card)
+              );
+            });
+            if (!drawn)
+              issues.push(
+                `the mark of ${what} is not drawn in a colour other than the card's`,
+              );
+          }
+        });
+        const next = rows.find((row) => row.dataset.progress === "next");
+        const later = rows.find((row) => row.dataset.progress === "later");
+        if (next && later) {
+          const [nextMark, nextName] = next.children;
+          const [laterMark, laterName] = later.children;
+          const own = (element, property) =>
+            getComputedStyle(element)[property];
+          if (own(nextName, "fontWeight") === own(laterName, "fontWeight"))
+            issues.push("the next step's name looks like a later one's");
+          const drawnApart = forced
+            ? own(nextMark, "borderTopWidth") !==
+              own(laterMark, "borderTopWidth")
+            : own(nextMark, "backgroundColor") !==
+              own(laterMark, "backgroundColor");
+          if (!drawnApart)
+            issues.push("the next step's mark looks like a later one's");
+        }
+      }
       const band = region.querySelector(":scope > .banner");
       if (band && !forced) {
         const style = getComputedStyle(band);

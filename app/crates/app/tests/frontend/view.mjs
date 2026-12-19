@@ -137,3 +137,27 @@ export function banner(
     announcement: `Banner ${kind}. One line.`,
   };
 }
+
+/**
+ * the setup list as the state message: its steps as (progress, name, state), the progress being
+ * done, next or later, with the hidden word the view gives each, and the action and the line
+ * that follow the list while the first build runs.
+ */
+export function setupList(
+  steps,
+  { action = null, actionName, look, lines = [], link } = {},
+) {
+  const words = { done: "Done: ", next: "Next: ", later: "Later: " };
+  return {
+    ...banner("set_up", { action, actionName, look, tone: "neutral", link }),
+    heading: "Set up Marshal",
+    steps: steps.map(([progress, name, state]) => ({
+      name,
+      progress,
+      progress_word: words[progress],
+      state,
+    })),
+    lines,
+    announcement: "Set up Marshal.",
+  };
+}

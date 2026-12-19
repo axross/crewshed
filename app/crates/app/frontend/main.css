@@ -30,12 +30,14 @@ h1,
 h2,
 h3,
 p,
-ul {
+ul,
+ol {
   margin: 0;
   padding: 0;
 }
 
-ul {
+ul,
+ol {
   list-style: none;
 }
 
@@ -591,6 +593,79 @@ svg {
   width: var(--icon-size);
   height: var(--icon-size);
   margin-top: 1px;
+}
+
+/* the setup list's steps: a mark, the name in a 104 px column and the state; from 720 px down
+   the state goes under the name */
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.step {
+  display: grid;
+  grid-template-columns: var(--icon-size) 104px minmax(0, 1fr);
+  column-gap: var(--space-x12);
+  align-items: start;
+  color: var(--text-neutral-low);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+}
+
+.step-name {
+  font-weight: 500;
+}
+
+.step-state {
+  overflow-wrap: anywhere;
+}
+
+.step[data-progress="next"] {
+  color: var(--text-neutral-high);
+}
+
+.step[data-progress="next"] .step-name {
+  font-weight: 600;
+}
+
+.step-mark {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--icon-size);
+  height: var(--icon-size);
+  margin-top: 1px;
+  border-radius: var(--radius-full);
+  font-size: var(--font-size-small);
+  font-weight: 600;
+  line-height: 1;
+}
+
+.step-mark.check {
+  color: var(--text-accent-brand);
+}
+
+.step-mark.number {
+  border: 1px solid var(--border-neutral-unselected-control);
+}
+
+.step[data-progress="next"] .step-mark.number {
+  border-color: var(--solid-accent-rest);
+  background: var(--solid-accent-rest);
+  color: var(--text-accent-on-solid);
+}
+
+@media (max-width: 720px) {
+  .step {
+    grid-template-columns: var(--icon-size) minmax(0, 1fr);
+  }
+
+  .step-state {
+    grid-column: 2;
+  }
 }
 
 /* the box of an error state message's lines, on the card's fill */
@@ -1528,6 +1603,17 @@ textarea.config-input {
     background: ButtonFace;
     border: 1px solid ButtonText;
     color: ButtonText;
+  }
+
+  /* the fills drop out, so the next step's mark takes a heavier border in the selection colour
+     and its name stays heavier than the later steps' */
+  .step-mark.number {
+    border-color: CanvasText;
+  }
+
+  .step[data-progress="next"] .step-mark.number {
+    border-width: 2px;
+    border-color: Highlight;
   }
 
   .check[aria-disabled="true"] {

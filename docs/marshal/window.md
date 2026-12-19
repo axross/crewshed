@@ -80,7 +80,7 @@ names it, and the view's count of its messages by tone sits beside the heading, 
 outside the heading that names the region: "2 errors · 9 warnings · 2 notes", "1 error",
 "1 warning" or "1 note", errors first, a tone with none left out, and no count when the region
 holds no message. It holds at most one state message, which says what the agent is doing or why it
-is stopped, then one item for each problem of the host as a whole. The items go error, then
+is stopped (the setup list, below, while the first run is not finished), then one item for each problem of the host as a whole. The items go error, then
 warning, then neutral, and within a tone in the order of their kinds: Marshal moved (the last
 agent ended because Marshal was moved), workloads left behind (containers or VMs), no tokens,
 a list cut short, GitHub checks paused, a listener that is not listening for a stated cause
@@ -135,6 +135,35 @@ and is not announced, and the tone word is not part of the announcement. `tests/
 pins the order, the words, the count, the tone words, the empty region and the announcements, and
 `tests/frontend/region-page.test.mjs` pins how the page draws the region.
 
+While Marshal has no configuration, or has one and no image exists, the state message is the
+setup list in place of the stop's own message: "Set up Marshal", a note whose steps are an
+ordered list, **Configuration**, **Runner image** (**Golden VMs** on the Mac), **Tokens** and
+**Start All**, each with its state in words. The list is the state message of a stop for
+`no_configuration`, a stop by you or for an unusable image while no image exists, and a build
+that runs while none exists, so it stays through the first build and after it is stopped. It replaces the stop's message, "Runners
+stopped by you" with the containers or VMs a stop left (an item of its own, "A container could
+not be removed", stands beside it), and the no-token item, since the Tokens step says the
+same. It never replaces a stop for an invalid configuration (a file with no pool in it, one that
+cannot be read), an image that exists but does not match (the item and its message keep
+Build Image), a failed build, or any stop with its own cause. The first step that is not done
+is the next one, and Start All is never next, so it is the last step while it waits. A step
+whose state depends on one before it ("Not known until the configuration is read") is a later
+step, however early it stands.
+
+The page draws each step as an item of an `ol` in the band: a 16 px mark (a check once done, its
+number in a ring while later, and in a filled circle while next), the name in a 104 px column at
+the default width, and its state beside it, both 13/18, the name medium and the next step's name
+semibold; at a window width of 720 px or less the state goes under the name. Each step starts with a
+visually hidden word, "Done: ", "Next: " or "Later: ", which the view gives it, so no step is told
+by its mark alone, and in forced colours the next step's mark has a heavier border. The action
+is under the list, with the line that names the log folder's output and Open Log Folder while a
+build runs: Build Image while the image is the next step and is not built, and Stop the Build while it builds.
+The list is not counted in the region's count, so a region that holds only the list has no count,
+and the announcement is "Set up Marshal. Next: <step>, <its state>", said again only when the next step
+changes. `tests/view/setup.rs` pins the table of states on both hosts' words,
+`tests/frontend/setup-list-page.test.mjs` pins how the page draws the list, and the render check
+measures it (see [Configuration](./configuration.md)).
+
 A message that names the host's log folder also offers Open Log Folder: a link that a click
 or Enter activates, and that calls `open_log_folder` (see
 [Webview Commands](./webview-commands.md)). The view decides it by one rule for every
@@ -145,7 +174,7 @@ to the message's announcement. On both hosts' words the messages that have it ar
 full-window message that says the agent did not start or did not come back, and these
 banners: the image build failed, the runtime core's restart limit, lost contact after a failed
 restart (not after a drop or a busy agent), restarting, containers or VMs left behind that
-Marshal's next start removes, on their own or folded into Runners stopped by you, and
+Marshal's next start removes, on their own or folded into Runners stopped by you (never folded into the setup list), and
 building the image (not stopping it). A banner that names only VMs of pools no longer
 configured names the host's document and not the log folder, so it has no link.
 `tests/view/states.rs` pins this set on both hosts' words.

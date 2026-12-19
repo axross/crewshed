@@ -1250,7 +1250,8 @@ export async function regionLook(page, { count, forcedColors }) {
           textIs(name, ["13px", "18px"], `the name of ${what}`);
           textIs(state, ["13px", "18px"], `the state of ${what}`);
           const next = row.dataset.progress === "next";
-          isLow(name, `the name of ${what}`, !next);
+          const later = row.dataset.progress === "later";
+          isLow(name, `the name of ${what}`, later);
           isLow(state, `the state of ${what}`, !next);
           if (Math.abs(n.left - m.right - 12) > 0.5)
             issues.push(

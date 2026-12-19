@@ -823,8 +823,9 @@ fn a_configuration_with_no_pools_is_refused_with_the_agents_line_under_the_not_v
 #[test]
 fn an_unreadable_configuration_file_keeps_the_not_valid_heading_with_the_agents_line() {
     let mut value = snapshot("stopped", "invalid_configuration", vec![linux("missing")]);
-    value["agent"]["reason"]["message"] = json!("config.toml could not be read: permission denied");
     value["configuration"]["status"] = json!("unreadable");
+    value["configuration"]["problems"] =
+        json!(["config.toml could not be read: permission denied"]);
     let view = on(WINDOWS, value);
     let banner = first_banner(&view);
     assert_eq!(banner.heading, "Stopped: the configuration is not valid");

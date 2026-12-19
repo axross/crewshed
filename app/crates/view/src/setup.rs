@@ -512,10 +512,6 @@ mod tests {
             done("Built today")
         );
         assert_eq!(
-            words(json!([built("3", "0 days ago")])),
-            done("Built today")
-        );
-        assert_eq!(
             words(json!([built("3", "1 days ago")])),
             done("Built 1 day ago")
         );

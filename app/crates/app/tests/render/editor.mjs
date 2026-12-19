@@ -469,9 +469,7 @@ const contextLineStates = {
     fixture: "stopped_invalid_configuration",
     options: () => [
       "--problem",
-      "",
-      "--stop-reason",
-      "invalid_configuration=config.toml could not be read: permission denied",
+      "config.toml could not be read: permission denied",
     ],
     ready: "line",
     line: {
@@ -3232,6 +3230,13 @@ try {
       "region",
     ],
     [
+      '.step[data-progress="done"] .step-name { color: var(--text-neutral-low) !important; }',
+      /the name of step 1 is in the low tone/,
+      "first-launch",
+      880,
+      "region",
+    ],
+    [
       '.step[data-progress="next"] .step-name { font-weight: 500 !important; }',
       /the next step's name looks like a later one's/,
       "first-launch",
@@ -3684,7 +3689,7 @@ try {
     await context.close();
   }
   console.log(
-    `Chromium ${browser.version()}: ${results.length} rendered states passed; overflow, contrast, label, removed-pool heading, control height, minimum height, row height, token row height, target height and width, text pair, target hit area on labels and the Open run and Open Log Folder links, checkbox size and clearance, labels and Open run link keeping their rows, diagnostics mark size, text size, scale radius, scale spacing, dialog button height, dialog fit, Open Log Folder dialog role, description, inert page and sole button, header and footer height, missing footer part, an image line added to the footer, image row height, image line height, image term column, image date break, image card heading key, heading tabindex, button in the card, changed row value, missing leftover line, card not last, review card before it, missing view, footer button place, budget line break, context line break, label break, label tone, messages region band, divider, count, hidden tone word, hidden word in the accessibility tree, mark size, action placement, line size and tone, heading weight, message row and heading row, over-wide label, path break and Reload config.toml button name and look mutation controls failed as required.`,
+    `Chromium ${browser.version()}: ${results.length} rendered states passed; overflow, contrast, label, removed-pool heading, control height, minimum height, row height, token row height, target height and width, text pair, target hit area on labels and the Open run and Open Log Folder links, checkbox size and clearance, labels and Open run link keeping their rows, diagnostics mark size, text size, scale radius, scale spacing, dialog button height, dialog fit, Open Log Folder dialog role, description, inert page and sole button, header and footer height, missing footer part, an image line added to the footer, image row height, image line height, image term column, image date break, image card heading key, heading tabindex, button in the card, changed row value, missing leftover line, card not last, review card before it, missing view, footer button place, budget line break, context line break, label break, label tone, messages region band, divider, count, hidden tone word, hidden word in the accessibility tree, mark size, action placement, line size and tone, heading weight, message row and heading row, setup list columns, gap, stacking, mark, text, next step and hidden words, over-wide label, path break and Reload config.toml button name and look mutation controls failed as required.`,
   );
 } finally {
   await writeFile(

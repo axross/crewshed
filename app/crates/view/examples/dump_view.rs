@@ -25,8 +25,7 @@
 //!   which the card draws as Not used.
 //! - `--golden-macos-vm-missing`: the same, as an agent says it before the golden macOS VM is
 //!   built, which the card draws as Not built.
-//! - `--problem <line>`: the one problem the configuration reports, in place of the fixture's;
-//!   an empty line leaves none, as an agent reports a file it could not read.
+//! - `--problem <line>`: the one problem the configuration reports, in place of the fixture's.
 //! - `--golden-vms <name>=<outcome>,<name>=<outcome>`: the golden VMs the latest build names, each
 //!   with its outcome (`building`, `ready`, `failed`, `cancelled` or `not_started`), as an
 //!   agent that reports them does; the recorded snapshots predate it.
@@ -386,11 +385,7 @@ fn main() -> Result<(), Failure> {
                 &mut snapshot,
                 Some("configuration"),
                 "problems",
-                if value.is_empty() {
-                    serde_json::json!([])
-                } else {
-                    serde_json::json!([value])
-                },
+                serde_json::json!([value]),
             )?,
             "--update" => updates = Some(update(&value)?),
             "--configuration" => set_configuration(&mut snapshot, &value)?,

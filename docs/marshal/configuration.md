@@ -313,7 +313,7 @@ The setup list is measured with the region wherever it is the state message, on 
 both widths in both themes and in forced colours: the first launch, no configuration, a first
 build that runs or was stopped, an image that is not built, a container a stop left beside the list
 (`--leftover`), and on the Mac the two golden VMs that are not built (`--golden-macos-vm-missing`).
-A file with no pool (`--problem`) and a file that cannot be read (`--stop-reason`) render the
+A file with no pool and a file that cannot be read (both `--problem`) render the
 invalid configuration message the list leaves alone. It has to be an ordered list of items that
 each hold a 16 px mark, the name behind its hidden progress word in a 104 px column (under it, with
 the state, at 720 px or less) and the state in 13/18 at 12 px from it; the mark has to sit at the
@@ -362,7 +362,7 @@ The image card is checked in every rendered state that has a list, in every them
 `tabindex`, each block's label, state word and rows, the leftovers and the note are the view's, the
 card holds no button or link and is the last card of the Pools tab, and only the editor's review card follows it while it shows (a review card before it fails), and a row's term column is 112 px. A page whose fixture gives no view to compare the card with fails, and mutation controls fail a heading without its key or `tabindex`, a button in the card, a changed row value, a missing leftover line, a card that is not the last, and a missing view, while the review card after it passes.
 Its rows and leftover lines are measured as rows of at least 32 px with the other rows, and a date
-that is narrowed to nothing still takes one line. Seven states draw what the others do not, each beside the setup list as its state message: a running build (`building.json`), an image
+that is narrowed to nothing still takes one line. Seven states draw what the others do not: a running build (`building.json`), an image
 that is not built (`stopped_image_missing.json`), no usable configuration with the card's note
 (`stopped_no_configuration.json`), the containers or VMs a stop left (`leftover.json`), and, on the
 Mac profile only, a VM of a pool no longer configured, whose line is the longest (`--leftover`), the

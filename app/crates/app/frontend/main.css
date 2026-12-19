@@ -622,7 +622,8 @@ svg {
   overflow-wrap: anywhere;
 }
 
-.step[data-progress="next"] {
+.step[data-progress="next"],
+.step[data-progress="done"] .step-name {
   color: var(--text-neutral-high);
 }
 
@@ -642,7 +643,7 @@ svg {
   top: 1px;
   border-radius: var(--radius-full);
   font-size: var(--font-size-small);
-  font-weight: 600;
+  font-weight: 500;
   line-height: var(--line-height-small);
 }
 
@@ -658,6 +659,7 @@ svg {
   border-color: var(--solid-accent-rest);
   background: var(--solid-accent-rest);
   color: var(--text-accent-on-solid);
+  font-weight: 600;
 }
 
 @media (max-width: 720px) {

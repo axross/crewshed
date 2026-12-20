@@ -171,8 +171,7 @@ failure change no setting in effect. On a Mac, keep-awake and the resume follow 
 settings and the app's login item follows `start_at_login`. When the written change
 was made on an agent stopped because `config.toml` was missing or invalid, the agent
 becomes stopped by you, as after a successful Build: the window drops its
-configuration message for the stopped-by-you one, or, while no image exists, for the
-[setup list](./window.md) with its Configuration step done. Build is available and the
+setup list or its configuration banner for the stopped-by-you one, Build is available and the
 Settings tab follows the file. The runners stay stopped until Start All. A `config.json`
 rejected at its migration keeps its stop, because the agent refuses Reload and Edit
 then. After a written or applied Edit or Reload the window also removes the refusal,
@@ -286,16 +285,14 @@ pool waits for the container engine (`waiting_for_docker.json`) renders on both 
 same themes and widths, for its line, `Waiting for Docker · running since today 03:15 · 3 pools`
 (`Waiting for Tart` on the Mac). The first launch (`first_launch.json`) renders on both profiles in
 the same themes and widths for the messages region's structure as well as its context line: the
-region named Messages has to lead the list and hold, in order, its heading row and the setup list
-as the state message, with no item and no count. The recorded image mismatch
-(`stopped_image_mismatch.json`) holds an error state message and one item, with a count of
-`2 errors`, which the region's mutation controls use. The check also measures the region's look on
-the first launch, the state in which every pool waits for the
+region named Messages has to lead the list and hold, in order, its heading row, the state banner for
+the runner image that cannot run jobs, and a list with exactly one item, the no-token banner. The
+check also measures the region's look on the first launch, the state in which every pool waits for the
 container engine (whose warning state message takes the neutral band), the build failed and restart limit
 banners and the worst case below; the restarting state and the recorded stops built with
 `--stop-reason` do not run it. In every theme it asserts that the heading Messages is visible and
-13/18 medium; that the view's count (`2 errors` on the image mismatch) sits beside it on one
-line, is 12/16 and is outside the heading, and that a region the view gives no count has none; that each message's heading is 13/18 medium and starts
+13/18 medium; that the view's count (`1 error · 1 warning` on the first launch) sits beside it on one
+line, is 12/16 and is outside the heading; that each message's heading is 13/18 medium and starts
 with its tone's hidden word, which Chromium's accessibility tree has to expose, so a word hidden by
 `display` or `visibility` fails, and its lines outside an error state message's details box are
 12/16; that each action or link is under its message's lines, at their left edge; that each mark is 16 px and no two tones share a mark; and that each item has a 1 px divider.
@@ -310,20 +307,20 @@ of the lines and the heading's weight, two more cover the 32 px row rule, one on
 heading row and one on a message that holds only its heading, and one more covers an action or link
 above its lines. The forced-colours
 assertions have no mutation control.
-The setup list is measured with the region wherever it is the state message, on both profiles at
-both widths in both themes and in forced colours: the first launch, no configuration, a first
-build that runs or was stopped, an image that is not built, a container a stop left beside the list
-(`--leftover`), and on the Mac the two golden VMs that are not built (`--golden-macos-vm-missing`).
-A file with no pool and a file that cannot be read (both `--problem`) render the
-invalid configuration message the list leaves alone. It has to be an ordered list of items that
-each hold a 16 px mark, the name behind its hidden progress word in a 104 px column (under it, with
-the state, at 720 px or less) and the state in 13/18 at 12 px from it; the mark has to sit at the
-heading's left edge and hold its number until the step is done; the next step's name has to differ in
-weight from a later one's and its mark in fill, or in border width in forced colours; and no
-hidden word may be taken out of the accessibility tree. Mutation controls fail the name column, the
-gap, the state that stays beside the name when narrow, the mark's size and place, the size and the
-tone of the text, the next step's weight and its mark, and the hidden word in the document and
-out of the tree.
+The setup list is measured with the region wherever it is the state message: with no configuration
+(`stopped_no_configuration.json`), on both profiles at both widths in both themes and in forced
+colours. A file with no pool and a file that cannot be read (`stopped_invalid_configuration.json`
+with `--problem`) render the invalid configuration message, which the list leaves alone. The list has
+to be an ordered list of items that each hold a 16 px mark, the name behind its hidden progress word
+in a 104 px column (under it, with the state, at 720 px or less) and the state in 13/18 at 12 px
+from it; the mark has to sit at the heading's left edge and hold its number until the step is done;
+the next step's name has to differ in weight from a later one's and its mark in fill, or in border
+width in forced colours; no hidden word may be taken out of the accessibility tree; and a region
+whose view gives no count draws none beside its heading. Mutation controls, which run on the state
+with no configuration, fail the name column, the gap, the state that stays beside the name when
+narrow, the mark's size and place, the size and the tone of the text, the next step's weight and its
+mark, and the hidden word in the document and out of the tree. Only the page test draws a done
+step, as no state shows one.
 The configuration's items render on both profiles in the same themes and widths over
 `running.json` with `--agent-offers-editor` and `--configuration` (`last-valid`,
 `last-valid-pending` or `json`), which sets the configuration part the agent reports: the last

@@ -336,7 +336,7 @@ fn an_invalid_configuration_with_no_problems_gives_the_agents_reason() {
 }
 
 #[test]
-fn a_missing_image_shows_the_setup_list_with_build_image_as_the_one_solid_action() {
+fn a_missing_image_offers_build_image_as_the_one_solid_action() {
     let snapshot = load("stopped_image_missing");
     let view = view_of(&snapshot);
     assert_eq!(
@@ -345,24 +345,13 @@ fn a_missing_image_shows_the_setup_list_with_build_image_as_the_one_solid_action
     );
     assert_eq!(view.icon, IconState::StoppedByError);
     let banner = first_banner(&view);
-    assert_eq!(banner.kind, BannerKind::SetUp);
-    assert_eq!(banner.heading, "Set up Marshal");
-    assert!(banner.lines.is_empty());
+    assert_eq!(banner.kind, BannerKind::ImageCannotRunJobs);
+    assert_eq!(banner.heading, "Stopped: the runner image cannot run jobs");
     assert_eq!(
-        steps_of(banner),
+        banner.lines,
         [
-            ("Done: ", "Configuration", "Read".to_string()),
-            (
-                "Next: ",
-                "Runner image",
-                "Not built yet. Choose Build Image.".to_string()
-            ),
-            (
-                "Done: ",
-                "Tokens",
-                "Every repository has a token".to_string()
-            ),
-            ("Later: ", "Start All", "Not started yet".to_string()),
+            "The image actions-runner:local is missing; Marshal needs one with image contract 3",
+            "Build the runner image, then choose Start All."
         ]
     );
     let build = banner.action.as_ref().expect("Build Image");
@@ -381,36 +370,6 @@ fn a_missing_image_shows_the_setup_list_with_build_image_as_the_one_solid_action
     assert_eq!(header_build.look, Look::Tonal);
     assert_eq!(list(&view).header.controls.len(), 3);
     assert_eq!(list(&view).image_card.images[0].state, ImageState::NotBuilt);
-}
-
-#[test]
-fn an_image_that_does_not_match_keeps_the_stop_message_with_build_image_as_its_solid_action() {
-    let snapshot = load("stopped_image_mismatch");
-    let view = view_of(&snapshot);
-    assert_eq!(
-        view.tooltip,
-        "Marshal: stopped, the runner image cannot run jobs"
-    );
-    assert_eq!(view.icon, IconState::StoppedByError);
-    let banner = first_banner(&view);
-    assert_eq!(banner.kind, BannerKind::ImageCannotRunJobs);
-    assert_eq!(banner.heading, "Stopped: the runner image cannot run jobs");
-    assert_eq!(
-        banner.lines,
-        [
-            "The image actions-runner:local has image contract 2, but Marshal needs image contract 3",
-            "Build the runner image, then choose Start All."
-        ]
-    );
-    let build = banner.action.as_ref().expect("Build Image");
-    assert_eq!(
-        (build.action.clone(), build.label.as_str()),
-        (Action::BuildImage, "Build Image")
-    );
-    assert!(build.available);
-    assert_eq!(build.look, Look::Solid);
-    assert_eq!(header(&view, &Action::StartAll).look, Look::Neutral);
-    assert_eq!(header(&view, &Action::BuildImage).look, Look::Tonal);
 }
 
 #[test]
@@ -438,65 +397,8 @@ fn an_image_of_another_contract_gives_the_agents_reason() {
 }
 
 #[test]
-fn the_first_build_shows_the_setup_list_with_its_elapsed_time_and_stop_the_build() {
+fn a_build_in_progress_shows_its_elapsed_time_and_stop_the_build() {
     let snapshot = load("building");
-    let view = build(&Input::new(
-        Connection::Connected,
-        Some(&snapshot),
-        clock_at(3, 44, 42),
-    ));
-    assert_eq!(
-        view.summary.line,
-        "Building the runner image since today 03:43"
-    );
-    assert_eq!(view.tooltip, "Marshal: building the runner image");
-    assert_eq!(view.icon, IconState::Stopped);
-    let banner = first_banner(&view);
-    assert_eq!(banner.kind, BannerKind::SetUp);
-    assert_eq!(
-        steps_of(banner),
-        [
-            ("Done: ", "Configuration", "Read".to_string()),
-            (
-                "Next: ",
-                "Runner image",
-                "Building: 1 min 42 s so far.".to_string()
-            ),
-            (
-                "Done: ",
-                "Tokens",
-                "Every repository has a token".to_string()
-            ),
-            ("Later: ", "Start All", "Not started yet".to_string()),
-        ]
-    );
-    assert_eq!(
-        banner.lines,
-        [format!("Docker's output goes to the log in {LOG}.")]
-    );
-    assert_eq!(
-        banner.announcement,
-        "Set up Marshal. Next: Runner image, Building: 1 min 42 s so far."
-    );
-    let stop = banner.action.as_ref().expect("Stop the Build");
-    assert_eq!(
-        (stop.action.clone(), stop.label.as_str()),
-        (Action::StopBuild, "Stop the Build")
-    );
-    assert!(stop.available);
-    let question = stop.confirmation.as_ref().expect("a question");
-    assert_eq!(question.title, "Stop the build?");
-    let link = banner.link.as_ref().expect("Open Log Folder");
-    assert_eq!(link.opens, Destination::LogFolder);
-    assert_eq!(link.label, "Open Log Folder");
-}
-
-#[test]
-fn a_rebuild_shows_its_elapsed_time_and_stop_the_build() {
-    // an image that exists is rebuilt, so the first build's setup list does not show
-    let snapshot = patched("building", |value| {
-        value["images"][0]["lines"][1]["value"] = "3".into();
-    });
     let view = build(&Input::new(
         Connection::Connected,
         Some(&snapshot),
@@ -572,9 +474,7 @@ fn a_finished_build_says_the_image_is_ready_and_a_stopped_one_names_the_image() 
         ]
     );
     let cancelled = view_of(&load("build_cancelled"));
-    // a first build stopped before it finished leaves no image: the setup list, with the
-    // stopped build beside it
-    assert_eq!(first_banner(&cancelled).heading, "Set up Marshal");
+    assert_eq!(first_banner(&cancelled).heading, "Runners stopped by you");
     let stopped = |view: &View| {
         view.banners()
             .into_iter()
@@ -1013,7 +913,7 @@ fn a_restart_due_line_keeps_the_pools() {
 
 #[test]
 fn a_reason_starts_a_message_line_with_a_capital_and_keeps_its_case_after_a_colon() {
-    let snapshot = patched("stopped_image_mismatch", |value| {
+    let snapshot = patched("stopped_image_missing", |value| {
         value["agent"]["reason"]["message"] =
             "the image is missing: docker says no such image, see docker-run: failed".into();
     });
@@ -1764,26 +1664,6 @@ fn an_action_not_yet_in_the_snapshot_shows_its_transition_at_once() {
     assert_eq!(view.tooltip, "Marshal: building the runner image");
     assert!(first_banner(&view).lines[0].contains("7 s so far"));
 
-    // a rebuild of an image that exists
-    let rebuilding = patched("building", |value| {
-        value["images"][0]["lines"][1]["value"] = "3".into();
-    });
-    let pending = Pending {
-        kind: PendingKind::StopBuild,
-        since_ms: at(3, 52, 1),
-    };
-    let view =
-        build(&Input::new(Connection::Connected, Some(&rebuilding), now()).pending(Some(pending)));
-    assert_eq!(view.tooltip, "Marshal: stopping the build");
-    let banner = first_banner(&view);
-    assert_eq!(banner.heading, "Stopping the build");
-    assert_eq!(banner.lines, ["Up to 30 s."]);
-    let stop = banner.action.as_ref().expect("Stop the Build");
-    assert_eq!(reason(stop), "Unavailable: the build is stopping.");
-}
-
-#[test]
-fn the_setup_list_stays_while_the_first_build_is_stopped_and_says_so_in_the_image_step() {
     let building = load("building");
     let pending = Pending {
         kind: PendingKind::StopBuild,
@@ -1793,21 +1673,8 @@ fn the_setup_list_stays_while_the_first_build_is_stopped_and_says_so_in_the_imag
         build(&Input::new(Connection::Connected, Some(&building), now()).pending(Some(pending)));
     assert_eq!(view.tooltip, "Marshal: stopping the build");
     let banner = first_banner(&view);
-    assert_eq!(banner.kind, BannerKind::SetUp);
-    assert_eq!(
-        steps_of(banner)[1],
-        (
-            "Next: ",
-            "Runner image",
-            "Stopping the build. Up to 30 s.".to_string()
-        )
-    );
-    assert_eq!(
-        banner.announcement,
-        "Set up Marshal. Next: Runner image, Stopping the build. Up to 30 s."
-    );
-    // the build is being stopped, so no line sends the reader to the build's log
-    assert!(banner.lines.is_empty());
+    assert_eq!(banner.heading, "Stopping the build");
+    assert_eq!(banner.lines, ["Up to 30 s."]);
     let stop = banner.action.as_ref().expect("Stop the Build");
     assert_eq!(reason(stop), "Unavailable: the build is stopping.");
 }
@@ -1845,30 +1712,24 @@ fn the_view_serialises_for_the_page() {
 }
 
 #[test]
-fn a_fresh_install_shows_the_setup_list_in_place_of_the_image_and_token_messages() {
+fn a_fresh_install_has_the_image_banner_first_and_the_token_banner_after_it() {
     let view = view_of(&load("first_launch"));
     let kinds: Vec<_> = view.banners().iter().map(|banner| banner.kind).collect();
-    assert_eq!(kinds, [BannerKind::SetUp]);
-    let banner = first_banner(&view);
     assert_eq!(
-        steps_of(banner),
-        [
-            ("Done: ", "Configuration", "Read".to_string()),
-            (
-                "Next: ",
-                "Runner image",
-                "Not built yet. Choose Build Image.".to_string()
-            ),
-            (
-                "Later: ",
-                "Tokens",
-                "3 repositories have no token. Set them on Tokens.".to_string()
-            ),
-            ("Later: ", "Start All", "Not started yet".to_string()),
-        ]
+        kinds,
+        [BannerKind::ImageCannotRunJobs, BannerKind::NoTokens]
     );
+    let token = &view.banners()[1];
+    assert_eq!(token.heading, "No repository has a token yet");
     assert_eq!(
-        banner.action.as_ref().map(|action| action.look),
+        token.lines,
+        ["Set a token for each repository, then choose Start All."]
+    );
+    assert!(token.action.is_none(), "the token banner has no button");
+    assert_eq!(token.tone, Tone::Warning);
+    let image = &view.banners()[0];
+    assert_eq!(
+        image.action.as_ref().map(|action| action.look),
         Some(Look::Solid)
     );
     let list = list(&view);
@@ -1884,42 +1745,6 @@ fn a_fresh_install_shows_the_setup_list_in_place_of_the_image_and_token_messages
         "Unavailable: the runners are already stopped."
     );
     assert_eq!(list.image_card.images[0].state, ImageState::NotBuilt);
-}
-
-#[test]
-fn a_host_with_an_image_and_no_token_keeps_the_token_message() {
-    // the image exists, so the setup list does not show and the stop by the user keeps its own
-    // message with the item that says no repository has a token
-    let snapshot = patched("stopped_by_you", |value| {
-        for repository in value["repositories"].as_array_mut().expect("repositories") {
-            repository["has_token"] = false.into();
-        }
-        for pool in value["pools"].as_array_mut().expect("pools") {
-            pool["has_token"] = false.into();
-        }
-    });
-    let view = view_of(&snapshot);
-    let kinds: Vec<_> = view.banners().iter().map(|banner| banner.kind).collect();
-    assert_eq!(
-        kinds,
-        [
-            BannerKind::StoppedByYou,
-            BannerKind::NoTokens,
-            BannerKind::ImageMayBeOutOfDate
-        ]
-    );
-    let token = view
-        .banners()
-        .into_iter()
-        .find(|banner| banner.kind == BannerKind::NoTokens)
-        .expect("the token item");
-    assert_eq!(token.heading, "No repository has a token yet");
-    assert_eq!(
-        token.lines,
-        ["Set a token for each repository, then choose Start All."]
-    );
-    assert!(token.action.is_none(), "the token banner has no button");
-    assert_eq!(token.tone, Tone::Warning);
 }
 
 #[test]
@@ -1946,19 +1771,15 @@ struct LinkCase {
 
 fn banner_link_cases(words: HostWords) -> Vec<LinkCase> {
     use BannerKind::*;
-    let of = |snapshot: &marshal_cli::agent::snapshot::Snapshot, connection, pending| {
+    let on = |name: &str, connection, pending| {
+        let snapshot = load(name);
         build(
-            &Input::new(connection, Some(snapshot), now())
+            &Input::new(connection, Some(&snapshot), now())
                 .words(words)
                 .pending(pending),
         )
     };
-    let on = |name: &str, connection, pending| of(&load(name), connection, pending);
     let connected = |name: &str| on(name, Connection::Connected, None);
-    // an image that exists is built again, so the first build's setup list does not show
-    let rebuilding = patched("building", |value| {
-        value["images"][0]["lines"][1]["value"] = "3".into();
-    });
     let lost = |cause| {
         on(
             "running",
@@ -1985,33 +1806,18 @@ fn banner_link_cases(words: HostWords) -> Vec<LinkCase> {
             expected: vec![(BuildFailed, true)],
         },
         LinkCase {
-            name: "the first build",
+            name: "building",
             view: connected("building"),
-            expected: vec![(SetUp, true)],
-        },
-        LinkCase {
-            name: "stopping the first build",
-            view: on("building", Connection::Connected, Some(stopping_build)),
-            expected: vec![(SetUp, false)],
-        },
-        LinkCase {
-            name: "building again",
-            view: of(&rebuilding, Connection::Connected, None),
             expected: vec![(Building, true)],
         },
         LinkCase {
-            name: "stopping a build of an image that exists",
-            view: of(&rebuilding, Connection::Connected, Some(stopping_build)),
+            name: "stopping the build",
+            view: on("building", Connection::Connected, Some(stopping_build)),
             expected: vec![(StoppingBuild, false)],
         },
         LinkCase {
             name: "no configuration",
             view: connected("stopped_no_configuration"),
-            expected: vec![(SetUp, false)],
-        },
-        LinkCase {
-            name: "a missing image",
-            view: connected("stopped_image_missing"),
             expected: vec![(SetUp, false)],
         },
         LinkCase {

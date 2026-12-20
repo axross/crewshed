@@ -162,13 +162,11 @@ fn the_region_holds_the_state_message_then_every_item_in_tone_and_kind_order() {
 
 #[test]
 fn the_setup_list_leads_the_items_that_can_stand_beside_it_and_the_count_leaves_it_out() {
-    // no image exists and the runners are stopped by the user: the list is the state message, and
-    // it takes the place of the no-token item and of the stop message that folds the leftovers in
+    // the configuration is missing, so the list is the state message
     let snapshot = with_host_problems(|value| {
         value["agent"]["state"] = "stopped".into();
-        value["agent"]["reason"] = json!({ "code": "by_you", "message": "stopped by you" });
-        value["images"][0]["lines"] = json!([{ "name": "image-contract", "value": "missing" }]);
-        value["images"][0]["warnings"] = json!([]);
+        value["agent"]["reason"] =
+            json!({ "code": "no_configuration", "message": "no_configuration" });
     });
     let status = paused_and_oversize();
     let updates = update_trouble();
@@ -191,9 +189,11 @@ fn the_setup_list_leads_the_items_that_can_stand_beside_it_and_the_count_leaves_
         items,
         [
             (BannerKind::ContainerLeft, Tone::Warning),
+            (BannerKind::NoTokens, Tone::Warning),
             (BannerKind::Truncated, Tone::Warning),
             (BannerKind::GithubPaused, Tone::Warning),
             (BannerKind::NotListening, Tone::Warning),
+            (BannerKind::ImageMayBeOutOfDate, Tone::Warning),
             (BannerKind::ConfigurationLastValid, Tone::Warning),
             (BannerKind::ConfigurationPending, Tone::Warning),
             (BannerKind::UpdateFailed, Tone::Warning),
@@ -202,8 +202,8 @@ fn the_setup_list_leads_the_items_that_can_stand_beside_it_and_the_count_leaves_
             (BannerKind::GithubOversize, Tone::Neutral),
         ]
     );
-    // eight warnings and two notes, and not the list
-    assert_eq!(region.count.as_deref(), Some("8 warnings · 2 notes"));
+    // ten warnings and two notes, and not the list
+    assert_eq!(region.count.as_deref(), Some("10 warnings · 2 notes"));
 }
 
 #[test]

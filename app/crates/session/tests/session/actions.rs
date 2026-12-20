@@ -93,15 +93,8 @@ async fn stopping_the_build_is_the_agents_stop_all_and_shows_the_build_stopping(
     let call = tokio::spawn(async move { handle.act(Act::StopBuild).await });
     session.settle().await;
     assert_eq!(agent.calls(), [Called::StopAll]);
-    // the fixture's build is the first one, so the setup list says it is being stopped
-    let view = session.screen.view();
-    let banner = &view.banners()[0];
-    assert_eq!(banner.heading, "Set up Marshal");
-    let image = banner.steps.iter().find(|step| step.name == "Runner image");
-    assert_eq!(
-        image.map(|step| step.state.as_str()),
-        Some("Stopping the build. Up to 30 s.")
-    );
+    let banner = session.screen.view().banners()[0].heading.clone();
+    assert_eq!(banner, "Stopping the build");
     gate.notify_one();
     call.await.unwrap().unwrap();
 }

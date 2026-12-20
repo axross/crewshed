@@ -1,6 +1,6 @@
 //! the setup list of a first run: when it shows, its steps in each state they can be read in,
-//! what the region's count leaves out, what it is announced as, and the two messages round 2's
-//! decisions 6 and 8 keep.
+//! what the region's count leaves out, what it is announced as, and the messages of a file with
+//! no pool and of a file that cannot be read, which it does not replace.
 
 use marshal_cli::agent::snapshot::Snapshot;
 use marshal_view::{
@@ -128,9 +128,8 @@ const fn row(
     }
 }
 
-/// the settled table's "When the list shows" for the rows that part 15a carries, by stop code
-/// and by the images' states, on both hosts. With every token set, a stop by the user or with
-/// no pool started and an image that exists keeps its own message.
+/// when the list shows, by stop code and by the images' states, on both hosts, with every token
+/// set.
 #[rustfmt::skip]
 fn table() -> Vec<Row> {
     let (m, none, skip) = (["missing", "missing"], ["none", "none"], "skip");
@@ -676,6 +675,23 @@ fn leftovers_stand_as_their_own_item_while_the_list_replaces_the_stop_message() 
         first_banner(&view).heading,
         "Runners stopped by you; some containers could not be removed"
     );
+}
+
+#[test]
+fn a_golden_vm_that_does_not_match_keeps_the_stop_message_with_the_leftovers_folded_in_once() {
+    let mut value = snapshot(
+        "stopped",
+        "by_you",
+        vec![linux("mismatch"), macos("missing")],
+    );
+    value["leftovers"] = json!([{"kind": "vm", "name": "app-1-20261104031522114"}]);
+    let kinds: Vec<_> = on(MACOS, value)
+        .banners()
+        .iter()
+        .map(|banner| banner.kind)
+        .collect();
+    assert_eq!(kinds[0], BannerKind::StoppedByYou);
+    assert!(!kinds.contains(&BannerKind::ContainerLeft), "{kinds:?}");
 }
 
 #[test]

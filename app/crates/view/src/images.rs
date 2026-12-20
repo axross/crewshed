@@ -238,7 +238,6 @@ impl<'a> LatestBuild<'a> {
         }
     }
 
-    /// whether a build runs now, by the snapshot or by the app's own Build awaiting the agent.
     pub(crate) fn runs(&self) -> bool {
         self.running
     }

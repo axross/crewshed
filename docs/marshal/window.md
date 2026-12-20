@@ -175,7 +175,7 @@ full-window message that says the agent did not start or did not come back, and 
 banners: the image build failed, the runtime core's restart limit, lost contact after a failed
 restart (not after a drop or a busy agent), restarting, containers or VMs left behind that
 Marshal's next start removes, on their own or folded into Runners stopped by you (never folded into the setup list), and
-building the image (not stopping it). A banner that names only VMs of pools no longer
+building the image (not stopping it), which for a first build is the setup list. A banner that names only VMs of pools no longer
 configured names the host's document and not the log folder, so it has no link.
 `tests/view/states.rs` pins this set on both hosts' words.
 

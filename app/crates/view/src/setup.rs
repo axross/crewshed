@@ -100,24 +100,31 @@ enum ImageStep {
     Built(String),
 }
 
-/// whether the host has no image yet: an image the configuration needs is missing by its check,
-/// and none of them does not match or failed to build, which keep their own messages. An image
-/// the snapshot does not list is not missing, it is not checked.
-fn no_image_exists(images: &Images<'_>) -> bool {
-    let mut needed = images
+/// the images the configuration needs, or none when one of them does not match or failed to
+/// build: those keep their own messages, and the list has no words for them.
+fn needed<'a, 'b>(images: &'b Images<'a>) -> Option<Vec<&'b Tracked<'a>>> {
+    let needed: Vec<_> = images
         .tracked
         .iter()
-        .filter(|each| each.checked != ImageState::NotUsed);
-    let missing = needed
-        .clone()
-        .any(|each| each.checked == ImageState::NotBuilt);
-    missing
-        && !needed.any(|each| {
-            matches!(
-                each.state,
-                ImageState::DoesNotMatch | ImageState::BuildFailed
-            )
-        })
+        .filter(|each| each.checked != ImageState::NotUsed)
+        .collect();
+    let own_message = needed.iter().any(|each| {
+        matches!(
+            each.state,
+            ImageState::DoesNotMatch | ImageState::BuildFailed
+        )
+    });
+    (!own_message).then_some(needed)
+}
+
+/// whether the host has no image yet: an image the configuration needs is missing by its check.
+/// An image the snapshot does not list is not missing, it is not checked.
+fn no_image_exists(images: &Images<'_>) -> bool {
+    needed(images).is_some_and(|needed| {
+        needed
+            .iter()
+            .any(|each| each.checked == ImageState::NotBuilt)
+    })
 }
 
 /// whether the setup list is the state message. It is for a configuration that is missing, and
@@ -176,7 +183,7 @@ fn so_far(context: &Context<'_>) -> String {
     )
 }
 
-/// the golden VMs a build that runs is on, named as the settled words name them.
+/// the golden VMs a running build is on.
 fn building_the(kinds: &[Kind]) -> &'static str {
     match kinds {
         [Kind::GoldenVm] => "the Linux golden VM",
@@ -209,19 +216,8 @@ fn built_words(needed: &[&Tracked<'_>]) -> String {
 /// the image step, or none when an image does not match or failed to build, for which the list
 /// has no words and does not show.
 fn image_step(context: &Context<'_>, images: &Images<'_>) -> Option<ImageStep> {
-    let needed: Vec<&Tracked<'_>> = images
-        .tracked
-        .iter()
-        .filter(|each| each.checked != ImageState::NotUsed)
-        .collect();
-    if needed.is_empty()
-        || needed.iter().any(|each| {
-            matches!(
-                each.state,
-                ImageState::DoesNotMatch | ImageState::BuildFailed
-            )
-        })
-    {
+    let needed = needed(images)?;
+    if needed.is_empty() {
         return None;
     }
     if matches!(context.resident, Resident::Building { stopping: true }) {
@@ -454,7 +450,7 @@ mod tests {
     const MIDNIGHT: u64 = 1_793_750_400_000;
 
     /// the list of a host stopped by the user, with these images and repositories, whether or
-    /// not the list shows there: the states a stop reaches only when part 15b extends it.
+    /// not the list shows there.
     fn list_of(words: HostWords, images: &Value, repositories: &Value) -> Option<Banner> {
         let snapshot: Snapshot = serde_json::from_value(json!({
             "agent": {"state": "stopped", "reason": {"code": "by_you", "message": "by_you"}},
@@ -540,6 +536,15 @@ mod tests {
             ),
             None
         );
+    }
+
+    #[test]
+    fn a_tokens_step_with_nothing_to_read_is_never_the_next_one() {
+        let list =
+            list_of(WINDOWS, &json!([built("3", "0 days ago")]), &json!([])).expect("a list");
+        assert_eq!(list.steps[2].state, NOT_KNOWN);
+        assert_eq!(list.steps[2].progress, StepProgress::Later);
+        assert_eq!(list.announcement, "Set up Marshal");
     }
 
     #[test]

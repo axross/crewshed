@@ -156,8 +156,8 @@ semibold; at a window width of 720 px or less the state goes under the name. Eac
 visually hidden word, "Done: ", "Next: " or "Later: ", which the view gives it, so no step is told
 by its mark alone, and in forced colours the next step's mark has a heavier border. The list is
 not counted in the region's count, so a region that holds only the list has no count, and the
-announcement is "Set up Marshal. Next: Configuration, <its state>", said once while the list
-shows, also when the words of the step change. `tests/view/setup.rs` pins which states show the list on both hosts' words,
+announcement is "Set up Marshal. Next: Configuration, `<its state>`", said once while the list
+shows, and not again when the words of the step change. `tests/view/setup.rs` pins which states show the list on both hosts' words,
 `tests/frontend/setup-list-page.test.mjs` pins how the page draws the list, and the render check
 measures it (see [Configuration](./configuration.md)).
 

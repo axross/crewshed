@@ -66,6 +66,7 @@ test("each step reads its hidden word, its name and its state, after a mark assi
     assert.ok(label.children[0].classList.contains("vh"));
     assert.equal(text(label), `${word}${name}`);
     assert.equal(words.textContent, state);
+    assert.ok(words.classList.contains("wrap"), "a long path can break");
   }
 });
 

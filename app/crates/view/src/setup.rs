@@ -96,3 +96,20 @@ pub(crate) fn list(context: &Context<'_>) -> Banner {
     ];
     list
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_progress_has_its_hidden_word_and_the_name_the_page_reads() {
+        for (progress, word, name) in [
+            (StepProgress::Done, "Done: ", "done"),
+            (StepProgress::Next, "Next: ", "next"),
+            (StepProgress::Later, "Later: ", "later"),
+        ] {
+            assert_eq!(progress.word(), word);
+            assert_eq!(serde_json::json!(progress), name);
+        }
+    }
+}

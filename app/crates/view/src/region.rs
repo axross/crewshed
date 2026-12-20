@@ -14,7 +14,7 @@ const HEADING: &str = "Messages";
 pub struct Region {
     pub heading: String,
     /// how many messages of each tone the region holds, errors first and a tone with none
-    /// left out; none when it holds no message.
+    /// left out; none when it holds no message or only the setup list.
     pub count: Option<String>,
     /// what the agent is doing or why it is stopped.
     pub state: Option<Banner>,

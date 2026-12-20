@@ -79,9 +79,10 @@ Otherwise one region, "Messages", leads every tab's list, drawn as one card. Its
 names it, and the view's count of its messages by tone sits beside the heading, in the low tone,
 outside the heading that names the region: "2 errors · 9 warnings · 2 notes", "1 error",
 "1 warning" or "1 note", errors first, a tone with none left out, and no count when the region
-holds no message. It holds at most one state message, which says what the agent is doing or why it
-is stopped (the setup list, below, while there is no configuration), then one item for each problem of the host as a whole. The items go error, then
-warning, then neutral, and within a tone in the order of their kinds: Marshal moved (the last
+holds no message or only the setup list. It holds at most one state message, which says what the
+agent is doing or why it is stopped (the setup list, below, while there is no configuration), then
+one item for each problem of the host as a whole. The items go error, then warning, then neutral,
+and within a tone in the order of their kinds: Marshal moved (the last
 agent ended because Marshal was moved), workloads left behind (containers or VMs), no tokens,
 a list cut short, GitHub checks paused, a listener that is not listening for a stated cause
 (one item for each pool, in the pools' order, with the link Show the token when a token is
@@ -156,7 +157,7 @@ visually hidden word, "Done: ", "Next: " or "Later: ", which the view gives it, 
 by its mark alone, and in forced colours the next step's mark has a heavier border. The list is
 not counted in the region's count, so a region that holds only the list has no count, and the
 announcement is "Set up Marshal. Next: Configuration, <its state>", said once while the list
-shows. `tests/view/setup.rs` pins which states show the list on both hosts' words,
+shows, also when the words of the step change. `tests/view/setup.rs` pins which states show the list on both hosts' words,
 `tests/frontend/setup-list-page.test.mjs` pins how the page draws the list, and the render check
 measures it (see [Configuration](./configuration.md)).
 

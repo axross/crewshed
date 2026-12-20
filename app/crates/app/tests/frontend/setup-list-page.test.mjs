@@ -52,7 +52,7 @@ test("each step reads its hidden word, its name and its state, after a mark assi
     // a check once done, else the step's place in the order
     if (progress === "done") {
       assert.equal(mark.tag, "svg");
-      assert.ok(mark.classList.contains("check"));
+      assert.ok(mark.classList.contains("done"));
     } else {
       assert.equal(mark.textContent, String(at + 1));
       assert.ok(mark.classList.contains("number"));

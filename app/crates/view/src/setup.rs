@@ -35,7 +35,6 @@ impl StepProgress {
     }
 }
 
-/// one step of the setup list.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct SetupStep {
     pub name: &'static str,
@@ -83,6 +82,8 @@ pub(crate) fn list(context: &Context<'_>) -> Banner {
         Vec::new(),
         announcement,
     );
+    // the list is said again for another next step, and not for other words of the same one
+    list.announce_key = Some("configuration".to_string());
     list.steps = vec![
         step("Configuration", StepProgress::Next, &configuration),
         step(

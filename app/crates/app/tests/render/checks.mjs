@@ -1024,8 +1024,8 @@ export const TONE_WORDS = {
 };
 
 /**
- * checks the messages region's look against the view's `count`, which every region the page draws
- * has to give. In every theme: the heading is visible and 13/18 medium, the count sits beside it
+ * checks the messages region's look against the view's `count`, which is null for a region that
+ * holds only the setup list and has to be absent from the page then. In every theme: the heading is visible and 13/18 medium, the count sits beside it
  * on one line and is 12/16; each message's heading is 13/18 medium and starts with its tone's
  * hidden word, which the accessibility tree exposes, its lines outside the details box are 12/16,
  * its action or link is under its lines, and its mark is 16 px; each item has a 1 px divider;
@@ -1033,8 +1033,9 @@ export const TONE_WORDS = {
  * destructive tint for an error and the neutral tint otherwise, an item has no tint, the dividers
  * are the subtle border, the count and the lines are the low text token, and the headings are not.
  * In forced colours the tints drop out, so it checks instead that the card has a border and that
- * each mark is visible and drawn in a colour other than the card's background. Returns the
- * region's height.
+ * each mark is visible and drawn in a colour other than the card's background. The setup list's
+ * steps are checked for their columns, marks, words and text, and the next step for a look of its
+ * own. Returns the region's height.
  */
 export async function regionLook(page, { count, forcedColors }) {
   // the setup list alone leaves the count out, and the region is still drawn with its heading

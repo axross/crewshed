@@ -76,7 +76,7 @@ function bannerLinkKey(banner, link) {
  */
 function stepMark(step, index) {
   return step.progress === "done"
-    ? icon("check", 16, "step-mark check")
+    ? icon("check", 16, "step-mark done")
     : h("span", {
         class: "step-mark number",
         "aria-hidden": "true",
@@ -103,7 +103,7 @@ function setupSteps(steps) {
           h("span", { class: "vh", text: step.progress_word }),
           step.name,
         ),
-        h("span", { class: "step-state", text: step.state }),
+        h("span", { class: "step-state wrap", text: step.state }),
       ),
     ),
   );

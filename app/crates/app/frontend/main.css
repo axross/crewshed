@@ -618,10 +618,6 @@ svg {
   font-weight: 500;
 }
 
-.step-state {
-  overflow-wrap: anywhere;
-}
-
 .step[data-progress="next"],
 .step[data-progress="done"] .step-name {
   color: var(--text-neutral-high);
@@ -647,7 +643,7 @@ svg {
   line-height: var(--line-height-small);
 }
 
-.step-mark.check {
+.step-mark.done {
   color: var(--text-accent-brand);
 }
 

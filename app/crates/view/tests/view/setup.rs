@@ -9,48 +9,11 @@ use marshal_view::{
 };
 use serde_json::{Value, json};
 
+use crate::images::image;
 use crate::support::*;
 
 const PATH: &str = r"C:\Users\<user>\AppData\Local\marshal\config.toml";
 const NOT_KNOWN: &str = "Not known until the configuration is read";
-
-/// the Linux golden VM's entry on the Mac, which is also Windows' runner image, by a check's
-/// outcome: `missing`, `ready`, `old`, `mismatch`, `unused` or `unchecked`.
-fn linux(outcome: &str) -> Value {
-    let verdict = match outcome {
-        "missing" => "missing",
-        "mismatch" => "mismatch (image 2, CLI 3)",
-        "unused" => "not used, no Linux pool",
-        "unchecked" => "not checked",
-        _ => "3",
-    };
-    let mut lines = vec![json!({"name": "image-contract", "value": verdict})];
-    if matches!(outcome, "ready" | "old") {
-        lines.push(json!({"name": "image-built", "value": "2 days ago"}));
-    }
-    let warnings = if outcome == "old" {
-        json!([{"code": "image_old", "days": 9}])
-    } else {
-        json!([])
-    };
-    json!({"name": "actions-runner:local", "lines": lines, "warnings": warnings})
-}
-
-/// the golden macOS VM's entry, by the same outcomes.
-fn macos(outcome: &str) -> Value {
-    let verdict = match outcome {
-        "missing" => "missing",
-        "mismatch" => "mismatch (golden VM version 0, CLI 1)",
-        "unused" => "not used, no macOS pool",
-        "unchecked" => "not checked",
-        _ => "1",
-    };
-    let mut lines = vec![json!({"name": "golden-vm-version", "value": verdict})];
-    if outcome == "ready" {
-        lines.push(json!({"name": "image-built", "value": "today"}));
-    }
-    json!({"name": "golden macOS VM", "lines": lines, "warnings": []})
-}
 
 /// a snapshot of an agent in `state`, stopped for `code` unless it is empty, with `images`, and
 /// one repository whose token is stored.
@@ -90,17 +53,16 @@ fn setup(view: &View) -> Option<&Banner> {
 /// what a host's images are in a row of the table below: Windows has the runner image, the Mac
 /// the Linux golden VM and the golden macOS VM. "none" is no image listed at all.
 fn images(words: &HostWords, windows: &str, mac: [&str; 2]) -> Vec<Value> {
-    if words.log_folder == WINDOWS.log_folder {
-        return if windows == "none" {
-            Vec::new()
-        } else {
-            vec![linux(windows)]
-        };
-    }
-    if mac[0] == "none" {
-        return Vec::new();
-    }
-    vec![linux(mac[0]), macos(mac[1])]
+    let listed = if *words == WINDOWS {
+        vec![("w", windows)]
+    } else {
+        vec![("l", mac[0]), ("m", mac[1])]
+    };
+    listed
+        .into_iter()
+        .filter(|(_, state)| *state != "none")
+        .map(|(kind, state)| image(&format!("{kind}:{state}")))
+        .collect()
 }
 
 /// one row of the table: a stop and the images' outcomes on each host, and the message that
@@ -147,19 +109,19 @@ fn table() -> Vec<Row> {
     let state = |name, state| (name, state, "");
     vec![
         row(stopped("no configuration", "no_configuration"), "none", none, Some(SetUp)),
-        row(stopped("no configuration, an image listed", "no_configuration"), "ready", ["ready", "ready"], Some(SetUp)),
+        row(stopped("no configuration, an image listed", "no_configuration"), "ok", ["ok", "ok"], Some(SetUp)),
         row(stopped("no configuration, the image missing", "no_configuration"), "missing", m, Some(SetUp)),
         row(unusable("cannot run jobs, none built"), "missing", m, Some(ImageCannotRunJobs)),
         row(by_you("stopped by you, none built"), "missing", m, Some(StoppedByYou)),
         row(state("the first build", "building"), "missing", m, Some(Building)),
         row(by_you("stopped by you, does not match"), "mismatch", ["mismatch", "mismatch"], Some(StoppedByYou)),
-        row(unusable("an image that does not match"), "mismatch", ["mismatch", "ready"], Some(ImageCannotRunJobs)),
-        row(unusable("cannot run jobs, one built"), "ready", ["ready", "ready"], Some(ImageCannotRunJobs)),
-        row(by_you("stopped by you, out of date"), "old", ["old", "ready"], Some(StoppedByYou)),
-        row(by_you("stopped by you, built"), "ready", ["ready", "ready"], Some(StoppedByYou)),
+        row(unusable("an image that does not match"), "mismatch", ["mismatch", "ok"], Some(ImageCannotRunJobs)),
+        row(unusable("cannot run jobs, one built"), "ok", ["ok", "ok"], Some(ImageCannotRunJobs)),
+        row(by_you("stopped by you, out of date"), "old", ["old", "ok"], Some(StoppedByYou)),
+        row(by_you("stopped by you, built"), "ok", ["ok", "ok"], Some(StoppedByYou)),
         row(by_you("stopped by you, not checked"), "unchecked", ["unchecked", "unchecked"], Some(StoppedByYou)),
         row(by_you("stopped by you, none listed"), "none", none, Some(StoppedByYou)),
-        row(state("a rebuild of one that is built", "building"), "ready", ["ready", "ready"], Some(Building)),
+        row(state("a rebuild of one that is built", "building"), "ok", ["ok", "ok"], Some(Building)),
         row(stopped("a build failed", "image_build_failed"), "missing", m, Some(BuildFailed)),
         row(stopped("the runtime core failed too often", "restart_limit"), "missing", m, Some(RestartLimit)),
         row(stopped("a sleep", "slept"), "missing", m, Some(StoppedForAnotherReason)),
@@ -256,14 +218,14 @@ fn the_steps_are_four_in_order_and_the_configuration_is_next_whatever_the_images
         "{PATH} does not exist. Create it as Marshal's operations document describes, then \
          choose Start All."
     );
-    for (words, image) in [(WINDOWS, "Runner image"), (MACOS, "Golden VMs")] {
-        for listed in [Vec::new(), vec![linux("ready"), macos("ready")]] {
+    for (words, image_step) in [(WINDOWS, "Runner image"), (MACOS, "Golden VMs")] {
+        for listed in [Vec::new(), vec![image("l:ok"), image("m:ok")]] {
             let view = on(words, snapshot("stopped", "no_configuration", listed));
             assert_eq!(
                 steps(&view),
                 [
                     ("Next: ", "Configuration", first_step.clone()),
-                    ("Later: ", image, NOT_KNOWN.to_string()),
+                    ("Later: ", image_step, NOT_KNOWN.to_string()),
                     ("Later: ", "Tokens", NOT_KNOWN.to_string()),
                     ("Later: ", "Start All", "Not started yet".to_string()),
                 ]
@@ -339,8 +301,15 @@ fn announced(values: Vec<Value>) -> Vec<Vec<String>> {
 
 #[test]
 fn the_list_is_announced_with_its_next_step_once_and_stands_for_the_summary() {
-    let running = snapshot("running", "", vec![linux("ready")]);
-    let said = announced(vec![running, no_configuration(), no_configuration()]);
+    let mut migration_waits = no_configuration();
+    migration_waits["configuration"]["status"] = json!("missing");
+    migration_waits["configuration"]["migration"] = json!({"state": "pending"});
+    let said = announced(vec![
+        load_json("running"),
+        no_configuration(),
+        no_configuration(),
+        migration_waits,
+    ]);
     assert_eq!(
         said[0],
         Vec::<String>::new(),
@@ -359,11 +328,16 @@ fn the_list_is_announced_with_its_next_step_once_and_stands_for_the_summary() {
         "not again while it shows: {:?}",
         said[2]
     );
+    assert!(
+        said[3].is_empty(),
+        "not again for other words of the same next step: {:?}",
+        said[3]
+    );
 }
 
 #[test]
 fn a_configuration_with_no_pools_is_refused_with_the_agents_line_under_the_not_valid_heading() {
-    let mut value = snapshot("stopped", "invalid_configuration", vec![linux("missing")]);
+    let mut value = snapshot("stopped", "invalid_configuration", vec![image("w:missing")]);
     value["configuration"]["status"] = json!("invalid");
     value["configuration"]["problems"] = json!(["line 1: pool: required key is missing"]);
     let view = on(WINDOWS, value);
@@ -381,7 +355,7 @@ fn a_configuration_with_no_pools_is_refused_with_the_agents_line_under_the_not_v
 
 #[test]
 fn an_unreadable_configuration_file_keeps_the_not_valid_heading_with_the_agents_line() {
-    let mut value = snapshot("stopped", "invalid_configuration", vec![linux("missing")]);
+    let mut value = snapshot("stopped", "invalid_configuration", vec![image("w:missing")]);
     value["configuration"]["status"] = json!("unreadable");
     value["configuration"]["problems"] =
         json!(["config.toml could not be read: permission denied"]);
@@ -417,7 +391,7 @@ fn the_list_serialises_its_steps_and_no_other_message_does() {
             "state": NOT_KNOWN
         })
     );
-    let calm = on(WINDOWS, snapshot("stopped", "by_you", vec![linux("ready")]));
+    let calm = on(WINDOWS, snapshot("stopped", "by_you", vec![image("w:ok")]));
     let json = serde_json::to_value(&calm).expect("the view serialises");
     assert!(
         json["window"]["body"]["region"]["state"]

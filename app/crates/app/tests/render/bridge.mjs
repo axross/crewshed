@@ -21,8 +21,6 @@ export function bridge({ views, scenario }) {
         "build-failed",
         "restart-limit",
         "first-launch",
-        "setup-leftover",
-        "setup-golden-vms-missing",
         "setup-no-pools",
         "setup-unreadable",
         "region-worst-case",

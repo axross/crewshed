@@ -140,8 +140,8 @@ export function banner(
 
 /**
  * the setup list as the state message: its steps as (progress, name, state), the progress being
- * done, next or later, with the hidden word the view gives each, and the action and the line
- * that follow the list while the first build runs.
+ * done, next or later, with the hidden word the view gives each, and the action, the line and
+ * the link that may follow the list.
  */
 export function setupList(
   steps,

@@ -120,7 +120,7 @@ as [Cutting a Release](../releases/publish.md#cutting-a-release) says.
    already running when Marshal stopped them have ended; the next ones start on the
    new image.
 
-Merge runner bumps promptly, then release, install and build the image soon after.
+Once releases resume, merge runner bumps promptly, then release, install and build the image soon after.
 The runner in the image never updates itself: Marshal registers every runner through
 GitHub's JIT configuration, which disables automatic updates, so the runner stays at
 the version the image was built with. GitHub stops assigning jobs to a runner that is

@@ -354,7 +354,7 @@ The maintainer manages the key as follows:
 - **A leak.** Rotate at once, as above. While releases are on hold, a leaked key is
   not rotated: the hold comes first. Shipping code to installed apps takes the key
   and the right to publish a release here, so the key alone ships nothing
-  ([App Trust](../security/app-trust.md)).
+  ([App Trust](../security/app-trust.md#updates-come-only-from-the-signed-feed)).
 
 A rotation and a recovery each take a release, and
 [no release is dispatched](../releases/publish.md#cutting-a-release) before the first

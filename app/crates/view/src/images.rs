@@ -565,6 +565,14 @@ fn leftovers(context: &Context<'_>) -> Option<ImageLeftovers> {
     })
 }
 
+/// the title of the image card, which the setup list's image step takes for its name.
+pub(crate) const fn title(words: &HostWords) -> &'static str {
+    match words.platform {
+        Platform::Windows => "Runner image",
+        Platform::Macos => "Golden VMs",
+    }
+}
+
 /// the image card of the list.
 pub(crate) fn card(context: &Context<'_>) -> ImageCard {
     let words = &context.input.words;
@@ -608,12 +616,12 @@ pub(crate) fn card(context: &Context<'_>) -> ImageCard {
         .collect();
     let no_name_known = images.is_empty()
         && matches!(&context.resident, Resident::Stopped(stop) if stop.lacks_configuration());
-    let (title, note) = match words.platform {
-        Platform::Windows => ("Runner image", NO_CONFIGURATION_NOTE_WINDOWS),
-        Platform::Macos => ("Golden VMs", NO_CONFIGURATION_NOTE_MACOS),
+    let note = match words.platform {
+        Platform::Windows => NO_CONFIGURATION_NOTE_WINDOWS,
+        Platform::Macos => NO_CONFIGURATION_NOTE_MACOS,
     };
     ImageCard {
-        title,
+        title: title(words),
         key: IMAGE_CARD,
         images: blocks,
         leftovers: leftovers(context),

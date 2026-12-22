@@ -21,6 +21,8 @@ export function bridge({ views, scenario }) {
         "build-failed",
         "restart-limit",
         "first-launch",
+        "setup-no-pools",
+        "setup-unreadable",
         "region-worst-case",
         "waiting-for-docker",
         "stop-armed",

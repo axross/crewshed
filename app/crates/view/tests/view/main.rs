@@ -25,6 +25,7 @@ mod next_step;
 mod privacy;
 mod region;
 mod settings;
+mod setup;
 mod states;
 mod support;
 mod time;

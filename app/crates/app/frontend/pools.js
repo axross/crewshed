@@ -69,6 +69,46 @@ function bannerLinkKey(banner, link) {
   return `banner-link:${banner.kind}:${own}${destinationKey(link.opens)}`;
 }
 
+/**
+ * a step's mark: a check once it is done, else its place in the order, in a filled circle for the
+ * next step and an outlined one for a later step. Assistive technology reads the step's own
+ * word instead.
+ */
+function stepMark(step, index) {
+  return step.progress === "done"
+    ? icon("check", 16, "step-mark done")
+    : h("span", {
+        class: "step-mark number",
+        "aria-hidden": "true",
+        text: String(index + 1),
+      });
+}
+
+/**
+ * the setup list's steps, an ordered list: each has its mark, its name behind the hidden word
+ * that says whether it is done, next or later, and its state.
+ */
+function setupSteps(steps) {
+  return h(
+    "ol",
+    { class: "steps" },
+    steps.map((step, index) =>
+      h(
+        "li",
+        { class: "step", "data-progress": step.progress },
+        stepMark(step, index),
+        h(
+          "span",
+          { class: "step-name" },
+          h("span", { class: "vh", text: step.progress_word }),
+          step.name,
+        ),
+        h("span", { class: "step-state wrap", text: step.state }),
+      ),
+    ),
+  );
+}
+
 function bannerBody(banner, ctx, { state }) {
   const lines = banner.lines;
   const boxed = state && banner.tone === "error" && lines.length > 1;
@@ -83,6 +123,7 @@ function bannerBody(banner, ctx, { state }) {
       h("span", { class: "vh", text: banner.tone_word }),
       banner.heading,
     ),
+    banner.steps ? setupSteps(banner.steps) : null,
     details.length > 0
       ? h(
           "ul",

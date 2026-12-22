@@ -187,19 +187,24 @@ fn no_configuration_names_the_file_and_lists_no_pools() {
     assert_eq!(view.tooltip, "Marshal: stopped, there is no configuration");
     assert_eq!(view.icon, IconState::StoppedByError);
     let banner = first_banner(&view);
-    assert_eq!(banner.heading, "Stopped: there is no configuration");
+    assert_eq!(banner.kind, BannerKind::SetUp);
+    assert_eq!(banner.heading, "Set up Marshal");
+    assert_eq!(banner.tone, Tone::Neutral);
+    assert_eq!(banner.tone_word, "Note: ");
+    assert!(banner.lines.is_empty());
     assert_eq!(
-        banner.lines,
-        [
-            r"C:\Users\<user>\AppData\Local\marshal\config.toml does not exist",
-            "Create it as Marshal's operations document describes, then choose Start All."
-        ]
+        steps_of(banner)[0],
+        (
+            "Next: ",
+            "Configuration",
+            r"C:\Users\<user>\AppData\Local\marshal\config.toml does not exist. Create it as Marshal's operations document describes, then choose Start All."
+                .to_string()
+        )
     );
     assert_eq!(
         banner.announcement,
-        r"Stopped: there is no configuration. C:\Users\<user>\AppData\Local\marshal\config.toml does not exist"
+        r"Set up Marshal. Next: Configuration, C:\Users\<user>\AppData\Local\marshal\config.toml does not exist. Create it as Marshal's operations document describes, then choose Start All."
     );
-    assert_eq!(banner.tone, Tone::Error);
     let list = list(&view);
     assert_eq!(
         list.pools_note.as_deref(),
@@ -218,9 +223,10 @@ fn a_missing_configuration_without_a_path_names_the_default_location() {
         value["configuration"]["path"] = "".into();
     });
     let view = view_of(&snapshot);
-    assert_eq!(
-        first_banner(&view).lines[0],
-        r"%LOCALAPPDATA%\marshal\config.toml does not exist"
+    assert!(
+        steps_of(first_banner(&view))[0]
+            .2
+            .starts_with(r"%LOCALAPPDATA%\marshal\config.toml does not exist. ")
     );
 }
 
@@ -230,9 +236,10 @@ fn the_mac_names_its_own_default_configuration_when_the_agent_gives_none() {
         value["configuration"]["path"] = "".into();
     });
     let view = build(&Input::new(Connection::Connected, Some(&snapshot), now()).words(MACOS));
-    assert_eq!(
-        first_banner(&view).lines[0],
-        "~/Library/Application Support/marshal/config.toml does not exist"
+    assert!(
+        steps_of(first_banner(&view))[0]
+            .2
+            .starts_with("~/Library/Application Support/marshal/config.toml does not exist. ")
     );
 }
 
@@ -1807,6 +1814,11 @@ fn banner_link_cases(words: HostWords) -> Vec<LinkCase> {
             name: "stopping the build",
             view: on("building", Connection::Connected, Some(stopping_build)),
             expected: vec![(StoppingBuild, false)],
+        },
+        LinkCase {
+            name: "no configuration",
+            view: connected("stopped_no_configuration"),
+            expected: vec![(SetUp, false)],
         },
         LinkCase {
             name: "restart limit",

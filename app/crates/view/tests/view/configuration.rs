@@ -258,10 +258,10 @@ fn no_configuration_with_a_pending_migration_says_to_launch_marshal_again() {
     });
     let view = view_of(&snapshot);
     let banner = first_banner(&view);
-    assert_eq!(banner.heading, "Stopped: there is no configuration");
+    assert_eq!(banner.heading, "Set up Marshal");
     assert_eq!(
-        banner.lines[1],
-        "Marshal migrates config.json when it next starts: quit Marshal and launch it again."
+        steps_of(banner)[0].2,
+        r"C:\Users\<user>\AppData\Local\marshal\config.toml does not exist. Marshal migrates config.json when it next starts: quit Marshal and launch it again."
     );
 }
 

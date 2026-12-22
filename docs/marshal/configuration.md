@@ -71,9 +71,9 @@ them. It adds no state; the wording lives in the `marshal-view` crate.
   configuration warning" and the footer's is "Reload config.toml on the configuration line". The
   last valid item's heading holds the day the configuration was read, so the live region keys it
   on the configuration and its line, and does not say it again when "today" becomes "yesterday".
-- **The stopped banners** keep their roles. With no configuration the banner names
-  `config.toml`, and says to launch Marshal again when `config.json` waits to be
-  migrated. When `config.json` broke the rules at its migration, the invalid
+- **The stopped banners** keep their roles. With no configuration the first step of the
+  [setup list](./window.md) names `config.toml`, and says to launch Marshal again when
+  `config.json` waits to be migrated. When `config.json` broke the rules at its migration, the invalid
   configuration banner names `config.json`, its problems in the JSON wording, and that
   a fix takes effect when Marshal starts again. The other banners for a stop for the
   file end with the next step below.
@@ -171,8 +171,8 @@ failure change no setting in effect. On a Mac, keep-awake and the resume follow 
 settings and the app's login item follows `start_at_login`. When the written change
 was made on an agent stopped because `config.toml` was missing or invalid, the agent
 becomes stopped by you, as after a successful Build: the window drops its
-configuration banner for the stopped-by-you one, Build is available and the Settings
-tab follows the file. The runners stay stopped until Start All. A `config.json`
+setup list or its configuration banner for the stopped-by-you one, Build is available and the
+Settings tab follows the file. The runners stay stopped until Start All. A `config.json`
 rejected at its migration keeps its stop, because the agent refuses Reload and Edit
 then. After a written or applied Edit or Reload the window also removes the refusal,
 lost-contact and unanswered notes under the settings, which that read has made
@@ -307,6 +307,20 @@ of the lines and the heading's weight, two more cover the 32 px row rule, one on
 heading row and one on a message that holds only its heading, and one more covers an action or link
 above its lines. The forced-colours
 assertions have no mutation control.
+The setup list is measured with the region wherever it is the state message: with no configuration
+(`stopped_no_configuration.json`), on both profiles at both widths in both themes and in forced
+colours. A file with no pool and a file that cannot be read (`stopped_invalid_configuration.json`
+with `--problem`) render the invalid configuration message, which the list leaves alone. The list has
+to be an ordered list of items that each hold a 16 px mark, the name behind its hidden progress word
+in a 104 px column (under it, with the state, at 720 px or less) and the state in 13/18 at 12 px
+from it; the mark has to sit at the heading's left edge and hold its number until the step is done;
+the next step's name has to differ in weight from a later one's and its mark in fill, or in border
+width in forced colours; no hidden word may be taken out of the accessibility tree; and a region
+whose view gives no count draws none beside its heading. Mutation controls, which run on the state
+with no configuration, fail the name column, the gap, the state that stays beside the name when
+narrow, the mark's size and place, the size and the tone of the text, the next step's weight and its
+mark, and the hidden word in the document and out of the tree. Only the page test draws a done
+step, as no state shows one.
 The configuration's items render on both profiles in the same themes and widths over
 `running.json` with `--agent-offers-editor` and `--configuration` (`last-valid`,
 `last-valid-pending` or `json`), which sets the configuration part the agent reports: the last

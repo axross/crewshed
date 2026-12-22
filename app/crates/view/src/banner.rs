@@ -12,8 +12,9 @@ use crate::host::HostWords;
 use crate::images::is_unconfigured_pool_vm;
 use crate::input::Cause;
 use crate::next_step::{NextStep, json_refused};
+use crate::setup;
 use crate::state::{Context, Resident, Stop};
-use crate::text::{MIGRATES_ON_NEXT_START, counted, plain};
+use crate::text::{counted, plain};
 use crate::tokens;
 use crate::view::MessageLink;
 
@@ -25,7 +26,7 @@ pub enum BannerKind {
     Starting,
     Building,
     StoppingBuild,
-    NoConfiguration,
+    SetUp,
     InvalidConfiguration,
     ImageCannotRunJobs,
     BuildFailed,
@@ -109,6 +110,10 @@ pub struct Banner {
     /// the tone's word, which the page puts before the heading, visually hidden.
     pub tone_word: &'static str,
     pub heading: String,
+    /// the steps of the setup list, which the page draws as an ordered list under the heading;
+    /// none for any other message.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub steps: Vec<setup::SetupStep>,
     /// the lines under the heading, each on its own.
     pub lines: Vec<String>,
     /// the one action that resolves it: solid on the state message, never on an item.
@@ -143,6 +148,7 @@ pub(crate) fn banner(
         tone,
         tone_word: tone.word(),
         heading: heading.to_string(),
+        steps: Vec::new(),
         lines,
         action: None,
         link: None,
@@ -363,27 +369,7 @@ fn stopped(context: &Context<'_>, stop: &Stop) -> Banner {
         .unwrap_or_default();
     match stop {
         Stop::ByYou => stopped_by_you(context),
-        Stop::NoConfiguration => {
-            let heading = "Stopped: there is no configuration";
-            let lead = format!("{path} does not exist");
-            let next = match NextStep::of(context) {
-                NextStep::QuitAndLaunch => format!(
-                    "{MIGRATES_ON_NEXT_START}: {}.",
-                    NextStep::QuitAndLaunch.choose()
-                ),
-                step => format!(
-                    "Create it as Marshal's operations document describes, then {}.",
-                    step.choose()
-                ),
-            };
-            banner(
-                BannerKind::NoConfiguration,
-                Tone::Error,
-                heading,
-                vec![lead.clone(), next],
-                spoken(heading, &lead),
-            )
-        }
+        Stop::NoConfiguration => setup::list(context),
         Stop::InvalidConfiguration => {
             // config.json was refused at its migration, so no config.toml was written
             let json = json_refused(context);
@@ -927,10 +913,12 @@ mod tests {
         ] {
             assert!(!kind.stands_for_the_summary(), "{kind:?}");
         }
+        // the setup list is the state message of a first run, and says what the summary does
         for kind in [
             BannerKind::StoppedByYou,
             BannerKind::EveryRunnerBacksOff,
             BannerKind::ContainerLeft,
+            BannerKind::SetUp,
         ] {
             assert!(kind.stands_for_the_summary(), "{kind:?}");
         }

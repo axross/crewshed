@@ -23,6 +23,7 @@
 //!   golden VM block a Mac's image card shows.
 //! - `--golden-macos-vm-not-used`: the same, as an agent says it when no pool runs on macOS,
 //!   which the card draws as Not used.
+//! - `--problem <line>`: the one problem the configuration reports, in place of the fixture's.
 //! - `--golden-vms <name>=<outcome>,<name>=<outcome>`: the golden VMs the latest build names, each
 //!   with its outcome (`building`, `ready`, `failed`, `cancelled` or `not_started`), as an
 //!   agent that reports them does; the recorded snapshots predate it.
@@ -370,6 +371,12 @@ fn main() -> Result<(), Failure> {
             "--golden-vms" => set_golden_vms(&mut snapshot, &value)?,
             "--image-verdict" => set_image_verdict(&mut snapshot, &value)?,
             "--leftover" => add_leftover(&mut snapshot, &value)?,
+            "--problem" => set_field(
+                &mut snapshot,
+                Some("configuration"),
+                "problems",
+                serde_json::json!([value]),
+            )?,
             "--update" => updates = Some(update(&value)?),
             "--configuration" => set_configuration(&mut snapshot, &value)?,
             "--stop-reason" => {

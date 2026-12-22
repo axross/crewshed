@@ -161,6 +161,52 @@ fn the_region_holds_the_state_message_then_every_item_in_tone_and_kind_order() {
 }
 
 #[test]
+fn the_setup_list_leads_the_items_that_can_stand_beside_it_and_the_count_leaves_it_out() {
+    // the configuration is missing, so the list is the state message
+    let snapshot = with_host_problems(|value| {
+        value["agent"]["state"] = "stopped".into();
+        value["agent"]["reason"] =
+            json!({ "code": "no_configuration", "message": "no_configuration" });
+    });
+    let status = paused_and_oversize();
+    let updates = update_trouble();
+    let view = build(
+        &input(&snapshot, Some(&status))
+            .after_moved(true)
+            .updates(&updates),
+    );
+    let region = &list(&view).region;
+    assert_eq!(
+        region.state.as_ref().map(|banner| banner.kind),
+        Some(BannerKind::SetUp)
+    );
+    let items: Vec<_> = region
+        .items
+        .iter()
+        .map(|banner| (banner.kind, banner.tone))
+        .collect();
+    assert_eq!(
+        items,
+        [
+            (BannerKind::ContainerLeft, Tone::Warning),
+            (BannerKind::NoTokens, Tone::Warning),
+            (BannerKind::Truncated, Tone::Warning),
+            (BannerKind::GithubPaused, Tone::Warning),
+            (BannerKind::NotListening, Tone::Warning),
+            (BannerKind::ImageMayBeOutOfDate, Tone::Warning),
+            (BannerKind::ConfigurationLastValid, Tone::Warning),
+            (BannerKind::ConfigurationPending, Tone::Warning),
+            (BannerKind::UpdateFailed, Tone::Warning),
+            (BannerKind::FeedMissing, Tone::Warning),
+            (BannerKind::AfterMoved, Tone::Neutral),
+            (BannerKind::GithubOversize, Tone::Neutral),
+        ]
+    );
+    // ten warnings and two notes, and not the list
+    assert_eq!(region.count.as_deref(), Some("10 warnings · 2 notes"));
+}
+
+#[test]
 fn the_stopped_builds_item_comes_after_the_images_and_before_the_configuration() {
     // a build the user stopped ends the runners, so no leftover item stands beside it: the
     // state message folds the leftovers in

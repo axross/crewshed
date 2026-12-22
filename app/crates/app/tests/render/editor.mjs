@@ -426,6 +426,31 @@ const contextLineStates = {
     },
     messages: { state: "image_cannot_run_jobs", items: ["no_tokens"] },
   },
+  // a configuration the list does not take over: a file with no pool in it, and one that could
+  // not be read, keep their own message for what is wrong with the file
+  "setup-no-pools": {
+    fixture: "stopped_invalid_configuration",
+    options: () => ["--problem", "line 1: pool: required key is missing"],
+    ready: "line",
+    line: {
+      axpc: "Stopped since today 03:41 \u00b7 the configuration is not valid",
+      axmc: "Stopped since today 03:41 \u00b7 the configuration is not valid",
+    },
+    messages: { state: "invalid_configuration", items: [] },
+  },
+  "setup-unreadable": {
+    fixture: "stopped_invalid_configuration",
+    options: () => [
+      "--problem",
+      "config.toml could not be read: permission denied",
+    ],
+    ready: "line",
+    line: {
+      axpc: "Stopped since today 03:41 \u00b7 the configuration is not valid",
+      axmc: "Stopped since today 03:41 \u00b7 the configuration is not valid",
+    },
+    messages: { state: "invalid_configuration", items: [] },
+  },
   // a network stop with a resume armed: its line takes two lines at 880 px, and the header
   // grows from 104 to 122 px with it
   "stop-armed": {
@@ -730,7 +755,7 @@ const contextLineStates = {
       axpc: "Stopped since today 03:41 \u00b7 there is no configuration",
       axmc: "Stopped since today 03:41 \u00b7 there is no configuration",
     },
-    messages: { state: "no_configuration", items: [] },
+    messages: { state: "set_up", items: [] },
   },
   "image-card-leftovers": {
     fixture: "leftover",
@@ -3124,6 +3149,87 @@ try {
       880,
       "region",
     ],
+    // the setup list: its steps are one column of marks, a 104 px column of names and their
+    // states beside them, 13/18 each, with the next step told from the later ones by its weight
+    // and its filled mark, and each hidden progress word; they run on the state with no
+    // configuration, where the first step is next and the others are later
+    [
+      ".step { grid-template-columns: 16px 140px 1fr !important; }",
+      /the name column of step 1 is 140 px, 104 required/,
+      "image-card-no-configuration",
+      880,
+      "region",
+    ],
+    [
+      ".step { column-gap: 8px !important; }",
+      /the name of step 1 is 8 px from its mark, 12 required/,
+      "image-card-no-configuration",
+      880,
+      "region",
+    ],
+    [
+      ".step-state { grid-column: 3 !important; }",
+      /the state of step 1 is not under its name/,
+      "image-card-no-configuration",
+      480,
+      "region",
+    ],
+    [
+      ".step-mark { width: 20px !important; height: 20px !important; }",
+      /the mark of step 1 is 20 x 20, 16 x 16 required/,
+      "image-card-no-configuration",
+      880,
+      "region",
+    ],
+    [
+      ".steps { margin-left: 8px !important; }",
+      /the mark of step 1 is not at the heading's left edge/,
+      "image-card-no-configuration",
+      880,
+      "region",
+    ],
+    [
+      ".step { font-size: var(--font-size-small) !important; line-height: var(--line-height-small) !important; }",
+      /the name of step 1 is 12px\/16px, 13px\/18px required/,
+      "image-card-no-configuration",
+      880,
+      "region",
+    ],
+    [
+      '.step[data-progress="later"] { color: var(--text-neutral-high) !important; }',
+      /the name of step 3 is not in the low tone/,
+      "image-card-no-configuration",
+      880,
+      "region",
+    ],
+    [
+      '.step[data-progress="next"] .step-name { font-weight: 500 !important; }',
+      /the next step's name looks like a later one's/,
+      "image-card-no-configuration",
+      880,
+      "region",
+    ],
+    [
+      '.step[data-progress="next"] .step-mark.number { background: transparent !important; border-color: var(--border-neutral-unselected-control) !important; color: inherit !important; }',
+      /the next step's mark looks like a later one's/,
+      "image-card-no-configuration",
+      880,
+      "region",
+    ],
+    [
+      ".step .vh { position: static !important; width: auto !important; height: auto !important; clip: auto !important; }",
+      /no hidden Next: word at the start of step 1/,
+      "image-card-no-configuration",
+      880,
+      "region",
+    ],
+    [
+      ".step .vh { display: none !important; }",
+      /the hidden Next: word of step 1 is taken out of the accessibility tree/,
+      "image-card-no-configuration",
+      880,
+      "region",
+    ],
     // a message that holds only its heading is a row, and a row is at least 32 px
     [
       ".banner { padding-block: 0 !important; }",
@@ -3549,7 +3655,7 @@ try {
     await context.close();
   }
   console.log(
-    `Chromium ${browser.version()}: ${results.length} rendered states passed; overflow, contrast, label, removed-pool heading, control height, minimum height, row height, token row height, target height and width, text pair, target hit area on labels and the Open run and Open Log Folder links, checkbox size and clearance, labels and Open run link keeping their rows, diagnostics mark size, text size, scale radius, scale spacing, dialog button height, dialog fit, Open Log Folder dialog role, description, inert page and sole button, header and footer height, missing footer part, an image line added to the footer, image row height, image line height, image term column, image date break, image card heading key, heading tabindex, button in the card, changed row value, missing leftover line, card not last, review card before it, missing view, footer button place, budget line break, context line break, label break, label tone, messages region band, divider, count, hidden tone word, hidden word in the accessibility tree, mark size, action placement, line size and tone, heading weight, message row and heading row, over-wide label, path break and Reload config.toml button name and look mutation controls failed as required.`,
+    `Chromium ${browser.version()}: ${results.length} rendered states passed; overflow, contrast, label, removed-pool heading, control height, minimum height, row height, token row height, target height and width, text pair, target hit area on labels and the Open run and Open Log Folder links, checkbox size and clearance, labels and Open run link keeping their rows, diagnostics mark size, text size, scale radius, scale spacing, dialog button height, dialog fit, Open Log Folder dialog role, description, inert page and sole button, header and footer height, missing footer part, an image line added to the footer, image row height, image line height, image term column, image date break, image card heading key, heading tabindex, button in the card, changed row value, missing leftover line, card not last, review card before it, missing view, footer button place, budget line break, context line break, label break, label tone, messages region band, divider, count, hidden tone word, hidden word in the accessibility tree, mark size, action placement, line size and tone, heading weight, message row and heading row, setup list columns, gap, stacking, mark, text, next step and hidden words, over-wide label, path break and Reload config.toml button name and look mutation controls failed as required.`,
   );
 } finally {
   await writeFile(

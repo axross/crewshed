@@ -1024,24 +1024,27 @@ export const TONE_WORDS = {
 };
 
 /**
- * checks the messages region's look against the view's `count`, which every region the page draws
- * has to give. In every theme: the heading is visible and 13/18 medium, the count sits beside it
- * on one line and is 12/16; each message's heading is 13/18 medium and starts with its tone's
- * hidden word, which the accessibility tree exposes, its lines outside the details box are 12/16,
- * its action or link is under its lines, and its mark is 16 px; each item has a 1 px divider;
- * and no two tones share a mark. Outside forced colours the state message's band is the
- * destructive tint for an error and the neutral tint otherwise, an item has no tint, the dividers
- * are the subtle border, the count and the lines are the low text token, and the headings are not.
- * In forced colours the tints drop out, so it checks instead that the card has a border and that
- * each mark is visible and drawn in a colour other than the card's background. Returns the
- * region's height.
+ * checks the messages region's look against the view's `count`, which is null for a region that
+ * holds only the setup list and has to be absent from the page then. In every theme: the heading is
+ * visible and 13/18 medium, the count sits beside it on one line and is 12/16; each message's
+ * heading is 13/18 medium and starts with its tone's hidden word, which the accessibility tree
+ * exposes, its lines outside the details box are 12/16, its action or link is under its lines, and
+ * its mark is 16 px; each item has a 1 px divider; and no two tones share a mark. Outside forced
+ * colours the state message's band is the destructive tint for an error and the neutral tint
+ * otherwise, an item has no tint, the dividers are the subtle border, the count and the lines are
+ * the low text token, and the headings are not. In forced colours the tints drop out, so it checks
+ * instead that the card has a border and that each mark is visible and drawn in a colour other than
+ * the card's background. The setup list's steps are checked for their columns, marks, words and
+ * text, and the next step for a look of its own. Returns the region's height.
  */
 export async function regionLook(page, { count, forcedColors }) {
-  assert.match(
-    count,
-    /^\d+ (?:errors?|warnings?|notes?)(?: · \d+ (?:errors?|warnings?|notes?))*$/,
-    "the view's count",
-  );
+  // the setup list alone leaves the count out, and the region is still drawn with its heading
+  if (count !== null)
+    assert.match(
+      count,
+      /^\d+ (?:errors?|warnings?|notes?)(?: · \d+ (?:errors?|warnings?|notes?))*$/,
+      "the view's count",
+    );
   const result = await page.evaluate(
     ({ count: expected, forced, words }) => {
       const issues = [];
@@ -1084,7 +1087,10 @@ export async function regionLook(page, { count, forcedColors }) {
         issues.push("the heading Messages is not visible");
       textIs(heading, ["13px", "18px"], "the heading Messages", "500");
       isLow(heading, "the heading Messages", false);
-      if (
+      if (expected === null) {
+        if (counts.length)
+          issues.push("a count is drawn where the view has none");
+      } else if (
         counts.length !== 1 ||
         counts[0].textContent !== expected ||
         !seen(counts[0])
@@ -1181,6 +1187,131 @@ export async function regionLook(page, { count, forcedColors }) {
         for (const [other, others] of marks)
           if (tone < other && shapes.some((shape) => others.includes(shape)))
             issues.push(`the ${tone} and the ${other} messages share a mark`);
+      // the setup list: an ordered list of steps, each a 16 px mark, the name behind its hidden
+      // progress word in a 104 px column and the state beside it (under the name in a narrow
+      // window), both 13/18; the mark aligns with the heading, and the next step is told from
+      // the later ones by more than colour
+      for (const list of region.querySelectorAll(".banner .steps")) {
+        const progress = { done: "Done: ", next: "Next: ", later: "Later: " };
+        const rows = [...list.children];
+        const head = list.parentElement
+          .querySelector(".label")
+          .getBoundingClientRect();
+        const narrow = innerWidth <= 720;
+        if (list.tagName !== "OL")
+          issues.push("the steps are not an ordered list");
+        if (rows.filter((row) => row.dataset.progress === "next").length > 1)
+          issues.push("more than one step is next");
+        rows.forEach((row, at) => {
+          const what = `step ${at + 1}`;
+          const word = progress[row.dataset.progress];
+          const [mark, name, state] = row.children;
+          if (row.tagName !== "LI" || !word || !state) {
+            issues.push(
+              `${what} is not a list item with its progress and state`,
+            );
+            return;
+          }
+          const m = mark.getBoundingClientRect();
+          const n = name.getBoundingClientRect();
+          const s = state.getBoundingClientRect();
+          if (Math.abs(m.width - 16) > 0.01 || Math.abs(m.height - 16) > 0.01)
+            issues.push(
+              `the mark of ${what} is ${m.width} x ${m.height}, 16 x 16 required`,
+            );
+          if (mark.getAttribute("aria-hidden") !== "true")
+            issues.push(
+              `the mark of ${what} is not hidden from assistive technology`,
+            );
+          if (
+            row.dataset.progress !== "done" &&
+            mark.textContent !== String(at + 1)
+          )
+            issues.push(`the mark of ${what} does not hold its number`);
+          if (Math.abs(m.left - head.left) > 0.5)
+            issues.push(
+              `the mark of ${what} is not at the heading's left edge`,
+            );
+          const hidden = name.firstElementChild;
+          if (
+            !hidden?.matches(".vh") ||
+            hidden.textContent !== word ||
+            seen(hidden)
+          )
+            issues.push(
+              `no hidden ${word.trim()} word at the start of ${what}`,
+            );
+          else if (
+            getComputedStyle(hidden).display === "none" ||
+            getComputedStyle(hidden).visibility === "hidden"
+          )
+            issues.push(
+              `the hidden ${word.trim()} word of ${what} is taken out of the accessibility tree`,
+            );
+          textIs(name, ["13px", "18px"], `the name of ${what}`);
+          textIs(state, ["13px", "18px"], `the state of ${what}`);
+          const next = row.dataset.progress === "next";
+          const later = row.dataset.progress === "later";
+          isLow(name, `the name of ${what}`, later);
+          isLow(state, `the state of ${what}`, !next);
+          if (Math.abs(n.left - m.right - 12) > 0.5)
+            issues.push(
+              `the name of ${what} is ${n.left - m.right} px from its mark, 12 required`,
+            );
+          if (narrow) {
+            if (Math.abs(s.left - n.left) > 0.5 || s.top < n.bottom - 0.5)
+              issues.push(`the state of ${what} is not under its name`);
+          } else {
+            if (Math.abs(n.width - 104) > 0.5)
+              issues.push(
+                `the name column of ${what} is ${n.width} px, 104 required`,
+              );
+            if (
+              Math.abs(s.left - n.right - 12) > 0.5 ||
+              Math.abs(s.top - n.top) > 0.5
+            )
+              issues.push(
+                `the state of ${what} is not beside its name, 12 px away`,
+              );
+          }
+          if (name.scrollWidth > name.clientWidth + 0.5)
+            issues.push(`the name of ${what} is cut off`);
+          if (forced) {
+            const drawn = [mark, ...mark.querySelectorAll("*")].some((part) => {
+              const style = getComputedStyle(part);
+              return (
+                (part.matches("svg") &&
+                  style.stroke !== "none" &&
+                  style.stroke !== card) ||
+                (parseFloat(style.borderTopWidth) > 0 &&
+                  alpha(style.borderTopColor) > 0 &&
+                  style.borderTopColor !== card)
+              );
+            });
+            if (!drawn)
+              issues.push(
+                `the mark of ${what} is not drawn in a colour other than the card's`,
+              );
+          }
+        });
+        const next = rows.find((row) => row.dataset.progress === "next");
+        const later = rows.find((row) => row.dataset.progress === "later");
+        if (next && later) {
+          const [nextMark, nextName] = next.children;
+          const [laterMark, laterName] = later.children;
+          const own = (element, property) =>
+            getComputedStyle(element)[property];
+          if (own(nextName, "fontWeight") === own(laterName, "fontWeight"))
+            issues.push("the next step's name looks like a later one's");
+          const drawnApart = forced
+            ? own(nextMark, "borderTopWidth") !==
+              own(laterMark, "borderTopWidth")
+            : own(nextMark, "backgroundColor") !==
+              own(laterMark, "backgroundColor");
+          if (!drawnApart)
+            issues.push("the next step's mark looks like a later one's");
+        }
+      }
       const band = region.querySelector(":scope > .banner");
       if (band && !forced) {
         const style = getComputedStyle(band);

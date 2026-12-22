@@ -266,7 +266,10 @@ fn a_banner_whose_words_change_with_time_is_still_one_banner() {
     let mut announcer = Announcer::new();
     let stopped = load("stopped_by_you");
     announce(&mut announcer, &stopped, 0, 0);
-    let building = load("building");
+    // an image that exists is built again
+    let building = patched("building", |value| {
+        value["images"][0]["lines"][1]["value"] = "3".into();
+    });
     let first = announce(&mut announcer, &building, 0, 1);
     assert_eq!(first.messages, ["Building the runner image"]);
     let later = announce(&mut announcer, &building, 0, 11);

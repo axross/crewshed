@@ -178,17 +178,17 @@ fn agent_words(message: &str) -> String {
     crate::text::capitalised(&plain(message).replace("this CLI needs", "Marshal needs"))
 }
 
-fn build_control(context: &Context<'_>, label: &str) -> Control {
+pub(crate) fn build_control(context: &Context<'_>, label: &str) -> Control {
     control(context, Action::BuildImage, label, Look::Solid, None)
 }
 
-fn stop_build_control(context: &Context<'_>) -> Control {
+pub(crate) fn stop_build_control(context: &Context<'_>, look: Look) -> Control {
     let confirmation = confirmation(context, &Action::StopBuild);
     control(
         context,
         Action::StopBuild,
         "Stop the Build",
-        Look::Destructive,
+        look,
         confirmation,
     )
 }
@@ -346,7 +346,8 @@ fn after_moved(context: &Context<'_>) -> Option<Banner> {
 }
 
 fn leftover_banner(context: &Context<'_>) -> Option<Banner> {
-    if matches!(context.resident, Resident::Stopped(Stop::ByYou)) {
+    // "Runners stopped by you" folds the leftovers in, unless the setup list replaces it
+    if matches!(context.resident, Resident::Stopped(Stop::ByYou)) && !setup::shows(context) {
         return None;
     }
     let (headline, lines) = leftovers(context)?;
@@ -576,7 +577,7 @@ fn building(context: &Context<'_>, stopping: bool) -> Banner {
                 vec!["Up to 30 s.".to_string()],
                 heading.to_string(),
             ),
-            Some(stop_build_control(context)),
+            Some(stop_build_control(context, Look::Destructive)),
         );
     }
     let heading = &format!("Building the {}", context.input.words.image);
@@ -604,7 +605,7 @@ fn building(context: &Context<'_>, stopping: bool) -> Banner {
             vec![line],
             heading.to_string(),
         ),
-        Some(stop_build_control(context)),
+        Some(stop_build_control(context, Look::Destructive)),
     )
 }
 
@@ -765,6 +766,10 @@ fn unknown_state(state: &str) -> Banner {
 }
 
 fn no_tokens(context: &Context<'_>) -> Option<Banner> {
+    // the setup list's Tokens step says it
+    if setup::shows(context) {
+        return None;
+    }
     let repositories = tokens::token_owners(context);
     if repositories.is_empty() || repositories.iter().any(|repository| repository.has_token) {
         return None;
@@ -844,6 +849,8 @@ fn truncated(context: &Context<'_>) -> Option<Banner> {
 /// the one message that says what the agent is doing, when it has something to say.
 pub(crate) fn state_message(context: &Context<'_>) -> Option<Banner> {
     let state = match &context.resident {
+        // the setup list takes the place of the message of every state it shows for
+        _ if setup::shows(context) => Some(setup::list(context)),
         Resident::Running => running(context),
         Resident::Resuming => Some(banner(
             BannerKind::Starting,

@@ -203,8 +203,13 @@ impl Board {
     /// forgets the golden macOS VM and the leftover job VMs, for a run with no macOS
     /// pool.
     pub fn forget_macos(&self) {
-        self.macos_golden.replace(None);
+        self.forget_macos_golden();
         self.vm_leftovers.borrow_mut().clear();
+    }
+
+    /// forgets the golden macOS VM a check found, and keeps the counted leftover job VMs.
+    pub fn forget_macos_golden(&self) {
+        self.macos_golden.replace(None);
     }
 
     /// records the newest golden macOS VM a check found, or that it found none.

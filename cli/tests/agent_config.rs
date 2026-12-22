@@ -937,7 +937,11 @@ async fn on_a_stopped_agent_an_image_is_written_unchecked_and_build_uses_it() {
         .drive(Launch::Stopped, |conn| async move {
             let applied = set(&conn, "image_name", json!("other:2")).await.unwrap();
             assert_eq!(applied["applies"], false);
-            assert!(rig.backend.state.borrow().image_checks.is_empty());
+            // the write checks nothing; the stopped agent checks the new image after it
+            conn.eventually("the check of the new image", || {
+                rig.backend.state.borrow().image_checks == ["actions-runner:local", "other:2"]
+            })
+            .await;
             conn.ok("build").await;
             conn.eventually("the build", || !rig.builder.images.borrow().is_empty())
                 .await;
@@ -1573,6 +1577,15 @@ async fn a_fixed_file_ends_its_stop(file: Option<&str>, stopped_for: &str, edit:
         );
         assert_eq!(snapshot.configuration.status, "valid");
         assert_eq!(snapshot.configuration.in_use.unwrap().source, "file");
+        // the file has no stop to end until it is usable, so only now is its image checked
+        let checked = conn
+            .until("the check", |snapshot| !snapshot.images.is_empty())
+            .await;
+        assert_eq!(checked.images[0].name, "actions-runner:local");
+        assert_eq!(
+            rig.backend.state.borrow().image_checks,
+            ["actions-runner:local"]
+        );
         assert!(
             !rig.backend
                 .calls()

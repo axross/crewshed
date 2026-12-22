@@ -114,6 +114,24 @@ comes within about that time and the pools are admitted after it. A client that
 needs a sooner answer bounds its own call and watches the `state` topic for the
 rest.
 
+### The Check of a Stopped Agent
+
+While it is stopped with a configuration in use whose images no check has answered for, the
+agent checks them once, as `start_all` does, and changes nothing else: the stop keeps its
+reason, and neither Docker nor Tart is started. This is what puts `images` in the snapshot of an
+agent started stopped, a `launch` that leaves the runners stopped, and an Edit or Reload that
+ends a stop for the file. Calls are answered while it runs. One that ends the stop, or brings
+another configuration into use, drops it, and nothing it would have found is recorded. An
+engine that does not answer leaves the images `not checked`, and the agent does not ask again
+until another configuration is in use. A check counts for a configuration with its image name
+and the same kinds of pool: on a Mac, adding a macOS pool, adding the first Linux pool or
+removing the last one calls for a new check, and removing the last macOS pool drops the golden
+macOS VM from `images`.
+
+Every one of these checks tells the backend the configuration's pools first, so on a Mac with
+macOS pools only no Linux golden VM is looked for, and records what it finds of the golden
+macOS VM before it refuses anything.
+
 After a `build` that succeeds the agent checks the image once more, as part of the
 build's own outcome: the check refreshes the snapshot's `images` entry with the new
 image's labels and warnings, and it does not change the `outcome`, which is the

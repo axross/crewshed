@@ -171,9 +171,12 @@ failure change no setting in effect. On a Mac, keep-awake and the resume follow 
 settings and the app's login item follows `start_at_login`. When the written change
 was made on an agent stopped because `config.toml` was missing or invalid, the agent
 becomes stopped by you, as after a successful Build: the window drops its
-configuration message for the stopped-by-you one, or, while no image exists, for the
-[setup list](./window.md), Build is available and the Settings tab follows the file. The runners
-stay stopped until Start All. A `config.json`
+configuration message for the stopped-by-you one, Build is available and the Settings tab
+follows the file. The agent then
+[checks the images](../marshal-cli/resident-agent.md#the-check-of-a-stopped-agent), and once that
+check finds that no image exists, the [setup list](./window.md) takes the stopped-by-you message's
+place; an image the agent has not checked does not count as missing. The runners stay stopped until
+Start All. A `config.json`
 rejected at its migration keeps its stop, because the agent refuses Reload and Edit
 then. After a written or applied Edit or Reload the window also removes the refusal,
 lost-contact and unanswered notes under the settings, which that read has made

@@ -140,7 +140,10 @@ While Marshal has no configuration, or no image exists yet, the state message is
 place of the stop's own message: "Set up Marshal", a note whose steps are an ordered list,
 **Configuration**, **Runner image** (**Golden VMs** on the Mac), **Tokens** and **Start All**, each
 with its state in words. No image exists when an image the configuration needs is not built by the
-agent's check: on the Mac one golden VM is enough, and a golden VM no pool uses is not needed. The
+agent's check: on the Mac one golden VM is enough, and a golden VM no pool uses is not needed. An
+image the agent has not checked does not count as missing, so the list waits for the check, which a
+stopped agent makes [once for the configuration in use](../marshal-cli/resident-agent.md#the-check-of-a-stopped-agent);
+where the engine does not answer it, the stop keeps its own message. The
 list is the state message of a stop for `no_configuration`, whatever the images are, and, while no
 image exists, of a stop by you or for an unusable image, and of a build. Every other state and stop
 keeps its own message, a failed build and a stop for an invalid configuration (a file with no pool

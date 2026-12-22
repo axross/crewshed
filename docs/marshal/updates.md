@@ -351,7 +351,10 @@ The maintainer manages the key as follows:
   2. Commit its public key in both the app and release-verification sources.
   3. Release with the new signing key.
   4. Reinstall each host from that release's MSI.
-- **A leak.** Rotate at once, as above.
+- **A leak.** Rotate at once, as above. While releases are on hold, a leaked key is
+  not rotated: the hold comes first. Shipping code to installed apps takes the key
+  and the right to publish a release here, so the key alone ships nothing
+  ([App Trust](../security/app-trust.md)).
 
 A rotation and a recovery each take a release, and
 [no release is dispatched](../releases/publish.md#cutting-a-release) before the first

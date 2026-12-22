@@ -9,7 +9,8 @@ description: Prepare signing, check the planned release version, dispatch from m
 ## Cutting a Release
 
 Releases are on hold: no release is dispatched before the first Crewshed CLI
-release.
+release. Crewshed is what Marshal becomes under
+[Epic #376](https://github.com/axross/runners/issues/376).
 
 The maintainer releases the app by dispatching
 [`release.yaml`](../../.github/workflows/release.yaml) on main. semantic-release
@@ -110,6 +111,8 @@ Do these once, before the first dispatch:
 
 ### Each Release
 
+While [releases are on hold](#cutting-a-release), do not dispatch.
+
 1. Before dispatching, check that every commit on main since the last release
    came from a merged pull request:
 
@@ -175,8 +178,8 @@ Do these once, before the first dispatch:
    after the plan job, the release job logs the same line and ends without a tag or
    a release. Either way, run step 1 again and dispatch again.
 
-The MSI and the app are not signed, and nothing checks a downloaded installer before
-it runs on a host, as
+The MSI and the app are not signed, and nothing checks a hand-downloaded installer
+before it runs on a host, as
 [Security](../security/release-authority.md#a-release-is-published-only-from-a-dispatch-on-main)
 records. The WiX pin is recorded under
 [Pinning Convention](../security/dependency-pins.md#pinning-convention).

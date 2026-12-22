@@ -468,15 +468,16 @@ Residual risks, accepted:
   prints, which the maintainer compares with the one
   [Version Rules](../releases/versions.md#version-rules) expects. Version Rules
   also says how to check such a bump before a dispatch.
-- **Nothing checks the installer before it runs.** The maintainer chose opening the
+- **Nothing checks a hand-downloaded installer before it runs.** The maintainer chose opening the
   installer as the whole install procedure, with no check of the download. The
   release job's npm tree can replace published files (the first risk above), and the
   operator opens whatever the release page then holds, so a replaced installer would
   run as the operator with nothing having checked it. The branch guard on release
   dispatch is advisory, and nothing documented would detect a release made from
   another branch. Attestations are still produced, but no documented procedure reads
-  them. Signing the MSI, or documenting a required check of the download, is the
-  remedy in a later change.
+  them. The installed app's own update still verifies the feed signature before it
+  starts the installer ([Updates](../marshal/updates.md#updates)). Signing the MSI,
+  or documenting a required check of the download, is the remedy in a later change.
 - **A replaced installer can run code.** A replaced MSI could carry a custom action
   that runs code as the user, or ask for elevation behind a prompt the procedure
   has taught operators to pass. The genuine MSI's only custom actions that run code

@@ -849,8 +849,13 @@ fn truncated(context: &Context<'_>) -> Option<Banner> {
 /// the one message that says what the agent is doing, when it has something to say.
 pub(crate) fn state_message(context: &Context<'_>) -> Option<Banner> {
     let state = match &context.resident {
-        // the setup list takes the place of the message of every state it shows for
-        _ if setup::shows(context) => Some(setup::list(context)),
+        // the setup list takes the place of these states' messages while no image exists;
+        // without a configuration it is `stopped`'s own message for the stop
+        Resident::Building { .. } | Resident::Stopped(Stop::ImageUnusable | Stop::ByYou)
+            if setup::shows(context) =>
+        {
+            Some(setup::list(context))
+        }
         Resident::Running => running(context),
         Resident::Resuming => Some(banner(
             BannerKind::Starting,

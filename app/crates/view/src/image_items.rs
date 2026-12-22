@@ -2,10 +2,10 @@
 //! Marshal, is out of date or may be, and one after a stopped build for what it may have
 //! replaced. Each warning the agent gives an image is a sentence of its item.
 //!
-//! An image that a build is on has no item: the building state message stands in for it. Any
-//! other state, a failed build included, is judged by the image's check and warnings. An item
-//! links to the image card, and says its step in words: the header's Build Image is where it
-//! is done.
+//! An image that a build is on has no item: the state message stands in for it, the building
+//! one or, during a first build, the setup list. Any other state, a failed build included, is
+//! judged by the image's check and warnings. An item links to the image card, and says its
+//! step in words: the header's Build Image is where it is done.
 
 use marshal_cli::agent::snapshot::{GoldenVmBuild, ImageInfo, ImageWarning, WarningKind};
 use marshal_cli::image::macos_golden::IMAGE_NAME;

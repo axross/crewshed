@@ -8,6 +8,9 @@ description: Prepare signing, check the planned release version, dispatch from m
 
 ## Cutting a Release
 
+Releases are on hold: no release is dispatched before the first Crewshed CLI
+release.
+
 The maintainer releases the app by dispatching
 [`release.yaml`](../../.github/workflows/release.yaml) on main. semantic-release
 works out the version from the commits, as [Version Rules](./versions.md#version-rules) describes.

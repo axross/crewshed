@@ -352,3 +352,7 @@ The maintainer manages the key as follows:
   3. Release with the new signing key.
   4. Reinstall each host from that release's MSI.
 - **A leak.** Rotate at once, as above.
+
+A rotation and a recovery each take a release, and
+[no release is dispatched](../releases/publish.md#cutting-a-release) before the first
+Crewshed CLI release.

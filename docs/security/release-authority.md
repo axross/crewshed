@@ -319,6 +319,11 @@ What protects a release is outside the workflow files:
 - Immutable releases are turned on for the repository before the first dispatch,
   so a published release's assets cannot be replaced and its tag cannot be moved
   or deleted.
+- No repository may take the name `axross/runners`, whether new, forked, renamed
+  or transferred. GitHub redirects a renamed repository's old name to its new one
+  only until another repository takes the old name, and whatever still uses
+  `axross/runners` once this repository is renamed, such as a link, a clone or an
+  installed app, reaches it only through that redirect.
 
 Immutable releases are a repository setting, not a file here;
 [Cutting a Release](../releases/publish.md#cutting-a-release) gives

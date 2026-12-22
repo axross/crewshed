@@ -23,6 +23,7 @@ import {
   logFolderDialog,
   messageLink,
   regionLook,
+  bandButtonStandsOut,
   settingsAccessibility,
 } from "./checks.mjs";
 import { worstCaseRegion } from "./worst-case.mjs";
@@ -774,6 +775,7 @@ const contextLineStates = {
       axmc: "Building the golden VM since today 03:43",
     },
     messages: { state: "set_up", items: [] },
+    bandButton: true,
     next: {
       axpc: [
         "Building: 9 min 0 s so far.",
@@ -2318,6 +2320,7 @@ try {
                     forcedColors,
                   });
                 }
+                if (spec.bandButton) await bandButtonStandsOut(page);
                 // the next step's words, then the action and the link under the list
                 if (spec.next)
                   assert.deepEqual(
@@ -3461,6 +3464,14 @@ try {
       880,
       "card",
     ],
+    // Stop the Build with no border on the band, whose fill is its own
+    [
+      ".region > .banner .button.neutral { border-color: transparent !important; }",
+      /the band's neutral button does not show/,
+      "image-card-building",
+      880,
+      "button",
+    ],
     // a date of the card that may break at its hyphens, on the Mac's macOS base row
     [
       ".image-date { white-space: normal !important; }",
@@ -3518,6 +3529,8 @@ try {
       await assert.rejects(bandHeights(page, bandBounds[profile]), expected);
     else if (measure === "card")
       await assert.rejects(imageCardIsDrawn(page), expected);
+    else if (measure === "button")
+      await assert.rejects(bandButtonStandsOut(page), expected);
     else if (measure === "dates")
       await assert.rejects(datesStayWhole(page), expected);
     else if (measure === "alert") {
@@ -3731,7 +3744,7 @@ try {
     await context.close();
   }
   console.log(
-    `Chromium ${browser.version()}: ${results.length} rendered states passed; overflow, contrast, label, removed-pool heading, control height, minimum height, row height, token row height, target height and width, text pair, target hit area on labels and the Open run and Open Log Folder links, checkbox size and clearance, labels and Open run link keeping their rows, diagnostics mark size, text size, scale radius, scale spacing, dialog button height, dialog fit, Open Log Folder dialog role, description, inert page and sole button, header and footer height, missing footer part, an image line added to the footer, image row height, image line height, image term column, image date break, image card heading key, heading tabindex, button in the card, changed row value, missing leftover line, card not last, review card before it, missing view, footer button place, budget line break, context line break, label break, label tone, messages region band, divider, count, hidden tone word, hidden word in the accessibility tree, mark size, action placement, line size and tone, heading weight, message row and heading row, setup list columns, gap, stacking, mark, text, next step and hidden words, over-wide label, path break and Reload config.toml button name and look mutation controls failed as required.`,
+    `Chromium ${browser.version()}: ${results.length} rendered states passed; overflow, contrast, label, removed-pool heading, control height, minimum height, row height, token row height, target height and width, text pair, target hit area on labels and the Open run and Open Log Folder links, checkbox size and clearance, labels and Open run link keeping their rows, diagnostics mark size, text size, scale radius, scale spacing, dialog button height, dialog fit, Open Log Folder dialog role, description, inert page and sole button, header and footer height, missing footer part, an image line added to the footer, image row height, image line height, image term column, image date break, image card heading key, heading tabindex, button in the card, changed row value, missing leftover line, card not last, review card before it, missing view, footer button place, budget line break, context line break, label break, label tone, messages region band, divider, count, hidden tone word, hidden word in the accessibility tree, mark size, action placement, line size and tone, heading weight, message row and heading row, setup list columns, gap, stacking, mark, text, next step and hidden words, band button, over-wide label, path break and Reload config.toml button name and look mutation controls failed as required.`,
   );
 } finally {
   await writeFile(

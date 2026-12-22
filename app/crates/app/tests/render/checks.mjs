@@ -1023,6 +1023,26 @@ export const TONE_WORDS = {
   neutral: "Note: ",
 };
 
+/** the state message's neutral button shows against its band, by a border or a fill of its own. */
+export async function bandButtonStandsOut(page) {
+  const found = await page
+    .locator(".region > .banner .button.neutral")
+    .evaluateAll((buttons) =>
+      buttons.map((button) => {
+        const style = getComputedStyle(button);
+        const band = getComputedStyle(button.closest(".banner"));
+        const drawn = (colour) =>
+          Number(colour.match(/[\d.]+/g)[3] ?? 1) > 0 &&
+          colour !== band.backgroundColor;
+        return (
+          drawn(style.backgroundColor) ||
+          (parseFloat(style.borderTopWidth) > 0 && drawn(style.borderTopColor))
+        );
+      }),
+    );
+  assert.deepEqual(found, [true], "the band's neutral button does not show");
+}
+
 /**
  * checks the messages region's look against the view's `count`, which is null for a region that
  * holds only the setup list and has to be absent from the page then. In every theme: the heading is

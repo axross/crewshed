@@ -329,7 +329,8 @@ whose view gives no count draws none beside its heading. Mutation controls, whic
 with no configuration, fail the name column, the gap, the state that stays beside the name when
 narrow, the mark's size and place, the size and the tone of the text, the next step's weight and its
 mark, and the hidden word in the document and out of the tree, and one on the first launch fails a
-done step's name in the low tone.
+done step's name in the low tone. On `building.json` the list's Stop the Build has to differ from
+the band by its border or fill, and a mutation control that clears its border fails that.
 The configuration's items render on both profiles in the same themes and widths over
 `running.json` with `--agent-offers-editor` and `--configuration` (`last-valid`,
 `last-valid-pending` or `json`), which sets the configuration part the agent reports: the last

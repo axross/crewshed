@@ -8,9 +8,10 @@ description: "Which lock, channel and log names identify the same host across re
 
 ## Renaming the CLI
 
-The name `marshal` is fixed. It was provisionally `runners`, the repository's name,
-until it was renamed before any release. The command-line binary that carried it is
-no longer built, but the per-host names derive from it, and the agent keeps them:
+The name `marshal` is fixed. It was provisionally `runners`, the repository's name
+then, until it was renamed before any release. The command-line binary that carried
+it is no longer built, but the per-host names derive from it, and the agent keeps
+them:
 
 - the instance lock, `\\.\pipe\marshal-instance` on Windows and
   `/Users/Shared/.marshal-instance.lock` on macOS;
@@ -27,8 +28,8 @@ channel; and the logs would land in a new directory, away from the earlier ones.
 The app's executable is `marshal-app.exe`, a name of its own, so Task Manager tells it
 from a leftover `marshal.exe`; the names above do not derive from it.
 
-The `runners` names still in the repository are the repository's name, not the
-binary's: the image labels `com.github.axross.runners.*`, the container labels
+The `runners` names still in the repository were taken from the repository name, not
+the binary's: the image labels `com.github.axross.runners.*`, the container labels
 `runners.diagnostic-lifecycle` and `runners.cpu-probe`, the `.cache/runners`
 directory, the CI image tag `runners-docker-test:ci`, the login-profile markers in
 `.agents/setup`, the `repository=runners` telemetry attribute in

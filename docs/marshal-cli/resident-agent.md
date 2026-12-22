@@ -116,17 +116,22 @@ rest.
 
 ### The Check of a Stopped Agent
 
-While it is stopped with a configuration in use whose images no check has answered for, the
-agent checks them once, as `start_all` does, and changes nothing else: the stop keeps its
-reason, and neither Docker nor Tart is started. This is what puts `images` in the snapshot of an
-agent started stopped, a `launch` that leaves the runners stopped, and an Edit or Reload that
-ends a stop for the file. Calls are answered while it runs. One that ends the stop, or brings
-another configuration into use, drops it, and nothing it would have found is recorded. An
-engine that does not answer leaves the images `not checked`, and the agent does not ask again
-until another configuration is in use. A check counts for a configuration with its image name
-and the same kinds of pool: on a Mac, adding a macOS pool, adding the first Linux pool or
-removing the last one calls for a new check, and removing the last macOS pool drops the golden
-macOS VM from `images`.
+While it is stopped with a configuration in use whose images no check has answered for, or
+after a build that ran no check of its own, the agent checks them once, as `start_all` does,
+and changes nothing else: the stop keeps its reason, and neither Docker nor Tart is started.
+This is what puts `images` in the snapshot of an agent started stopped, a `launch` that
+leaves the runners stopped, and an Edit or Reload that ends a stop for the file. Calls are
+answered while it runs. One that ends the stop, or brings another configuration into use,
+drops it, and nothing it would have found is recorded. An engine that does not answer leaves
+the images `not checked`, and the agent does not ask again until another configuration is in
+use. A check counts for a configuration with its image name and the same kinds of pool: on a
+Mac, adding a macOS pool, adding the first Linux pool or removing the last one calls for a
+new check. After the last macOS pool is removed, the golden macOS VM's entry reads `not
+used, no macOS pool`.
+
+A stopped or failed `build` may still have replaced an image, so the stopped agent checks once
+more. The earlier answer stays in `images` until the new one comes, and stays if the engine does
+not answer, as the latest thing it said.
 
 Every one of these checks tells the backend the configuration's pools first, so on a Mac with
 macOS pools only no Linux golden VM is looked for, and records what it finds of the golden
@@ -140,8 +145,9 @@ finds, so that entry is refreshed too; [macOS Status](./macos-pools.md#macos-sta
 says what it holds. The check runs while the agent is still `building` and answering:
 `status` shows the build, `start_all` and `build` are `busy`, and a `stop_all` or a
 `quit` taken during the build or during the check skips or abandons the check, which
-leaves the `images` entries as they were; a build that still commits after the stop
-stays `ready`.
+leaves the `images` entries as they were until
+[the stopped agent's check](#the-check-of-a-stopped-agent); a build that still commits after the
+stop stays `ready`.
 A `build` that succeeds and is not cancelled leaves the agent stopped by you
 (`by_you`), whatever it was stopped for before; the build reads no file, so the
 snapshot's problems and pools are those of the file's latest read, at the start, a `start_all`, a
@@ -250,10 +256,7 @@ core's restarts: the `restart_due` window with its empty pool list, and the stop
 a `config.json` that is not migrated, the last valid configuration at `start_all`
 with the file's problems, a pending migration, and a `build` that uses the
 configuration in use. It covers [the check of a stopped agent](#the-check-of-a-stopped-agent)
-too: after a launch that leaves the runners stopped, with calls answered while it runs,
-with an engine that does not answer, for a configuration replaced meanwhile, not for an
-image already checked, and for each golden VM of a Mac missing; two of those tests run the
-agent on the Tart backend with a fake `tart`, which is the one that needs the pools first.
+too, on the fake backend and, for what a Tart backend needs first, with a fake `tart`.
 The restart waits are the fake clock's, with a real pause of 400 ms
 each so the script can look at the window.
 `tests/agent_config.rs` covers the configuration methods: `config_read` with a

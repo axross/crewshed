@@ -274,6 +274,8 @@ pub struct Agent<'a, B, K, R, D, M = NoMonitor> {
     /// the configuration the latest check of a stopped agent ran for, answered or not, so
     /// that each gets one check and no more.
     checked: RefCell<Option<Plan>>,
+    /// a build ended and no check has seen what it left, so the record may no longer hold.
+    outdated: Cell<bool>,
     scale_set_client: Result<crate::scaleset::Client, crate::scaleset::Error>,
     listeners: watch::Sender<BTreeMap<String, ListenerView>>,
     session_recovery: RefCell<SessionRecovery>,
@@ -400,6 +402,7 @@ impl<'a, B: Backend, K: Clock, R: Registrar, D: ImageBuilder, M: Monitor> Agent<
             checking_image: Cell::new(false),
             board: Board::default(),
             checked: RefCell::new(None),
+            outdated: Cell::new(false),
             scale_set_client: crate::scaleset::Client::new(
                 seams.registrar.base_override(),
                 HttpLimits::default(),
@@ -916,18 +919,19 @@ impl<'a, B: Backend, K: Clock, R: Registrar, D: ImageBuilder, M: Monitor> Agent<
     /// the configuration in use, when a stopped agent has yet to check its images: none
     /// while no configuration is usable, once a check has answered for what it runs, and
     /// once this agent's own check of it has ended, whether or not the engine answered.
+    /// A build that ran no check of its own calls for one more.
     fn plan_to_check(&self) -> Option<Plan> {
         let plan = self.inner.borrow().plan().cloned()?;
-        if self.checked.borrow().as_ref() == Some(&plan) {
+        if self.checked.borrow().as_ref() == Some(&plan) && !self.outdated.get() {
             return None;
         }
-        // another configuration came into use, so an earlier one's check counts no more
+        // another configuration or a build came after the last check, which counts no more
         self.checked.replace(None);
         if !has_macos_pool(&plan) && self.board.macos_golden().is_some() {
             self.board.forget_macos_golden();
             self.publish();
         }
-        (!self.images_checked(&plan)).then_some(plan)
+        (self.outdated.get() || !self.images_checked(&plan)).then_some(plan)
     }
 
     /// whether a check has answered for every image `plan` runs.
@@ -948,7 +952,10 @@ impl<'a, B: Backend, K: Clock, R: Registrar, D: ImageBuilder, M: Monitor> Agent<
     /// looks for a Linux one that no pool runs.
     async fn check_images_of(&self, plan: &Plan) -> ImageCheck {
         self.backend.use_plan(plan);
-        check_images(self.backend, &self.board, image_name(plan)).await
+        let check = check_images(self.backend, &self.board, image_name(plan)).await;
+        // answered or not, this was the one check a build's end calls for
+        self.outdated.set(false);
+        check
     }
 
     /// reads the configuration again and checks the image, answering `reply` with
@@ -1711,6 +1718,8 @@ impl<'a, B: Backend, K: Clock, R: Registrar, D: ImageBuilder, M: Monitor> Agent<
                 }
             }
         };
+        // the record stays until a check answers: the one below, or the stopped agent's
+        self.outdated.set(true);
         let built = self.inner.borrow().plan().cloned();
         if end == BuildEnd::Ready
             && !cancelled

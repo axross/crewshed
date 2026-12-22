@@ -1011,14 +1011,12 @@ async fn stop_all_skips_the_image_check_when_a_build_commits_after_the_stop() {
             assert_eq!(snapshot.agent.state, "stopped");
             assert_eq!(snapshot.agent.reason.unwrap().code, "by_you");
             assert_eq!(snapshot.agent.build.unwrap().outcome, "ready");
+            // the build ran no check of its own, so the stopped agent makes one
+            conn.eventually("that check", || checks(rig).len() == 2)
+                .await;
             conn.ok("quit").await;
         })
         .await;
-    assert_eq!(
-        rig.backend.state.borrow().image_checks.len(),
-        1,
-        "only the check the agent made as it started"
-    );
 }
 
 /// what a successful build leaves, whatever the agent was stopped for before it.
@@ -1808,9 +1806,107 @@ async fn a_configuration_with_other_pools_is_checked_for_what_it_newly_runs() {
             .await;
             settle().await;
             assert_eq!(checks(rig).len(), 2);
+
+            // and back to macOS pools only, from an answer that was given for a Linux one
+            answer_next(rig, ImageCheck::Golden(GoldenCheck::Missing));
+            rig.write_toml(&mac_config(&[Os::Linux, Os::Macos]));
+            conn.reload_config(false).await.unwrap();
+            until_listed(&conn, &[(local, "missing"), (GOLDEN_MACOS, "missing")]).await;
+            answer_next(rig, ImageCheck::NoLinuxPool);
+            rig.write_toml(&mac_config(&[Os::Macos]));
+            conn.reload_config(false).await.unwrap();
+            until_listed(
+                &conn,
+                &[
+                    (local, "not used, no Linux pool"),
+                    (GOLDEN_MACOS, "missing"),
+                ],
+            )
+            .await;
             conn.ok("quit").await;
         })
         .await;
+}
+
+/// a build on `rig`, which lists `before`, that ends as `outcome`. One check follows, its
+/// own or the stopped agent's, and finds `after`: until then `before` stays listed.
+async fn one_check_follows_a_build(
+    rig: Rig,
+    outcome: &str,
+    after: ImageCheck,
+    before: &[(&str, &str)],
+    listed_after: &[(&str, &str)],
+) {
+    let gate = hold_checks(&rig);
+    gate.notify_one();
+    let rig = &rig;
+    let (_, ()) = rig
+        .drive(Launch::Stopped, |conn| async move {
+            until_listed(&conn, before).await;
+            answer_next(rig, after);
+            let failed = outcome == "failed";
+            conn.ok("build").await;
+            if rig.builder.hold.get() {
+                conn.ok("stop_all").await;
+            }
+            conn.eventually("the check", || checks(rig).len() == 2)
+                .await;
+            assert_eq!(listed(&conn.status().await), before, "{outcome}");
+            gate.notify_one();
+            conn.until_state("stopped").await;
+            until_listed(&conn, listed_after).await;
+            settle().await;
+            assert_eq!(checks(rig).len(), 2, "{outcome}");
+            let snapshot = conn.status().await;
+            let reason = snapshot.agent.reason.unwrap().code;
+            assert_eq!(reason == "image_build_failed", failed, "{reason}");
+            assert_eq!(snapshot.agent.build.unwrap().outcome, outcome);
+            conn.ok("quit").await;
+        })
+        .await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_build_is_followed_by_one_check_and_the_earlier_answer_stays_until_it_comes() {
+    let matching = || ImageCheck::Matching(matching_labels());
+    let unanswered = || ImageCheck::Unavailable("no engine".to_string());
+    let (local, contract) = ("actions-runner:local", contract());
+    let missing = [(local, "missing")];
+
+    // stopped once the Linux golden VM was built, before the macOS one
+    let linux = ImageCheck::Golden(GoldenCheck::Missing);
+    let mac = golden_rig(&[Os::Linux, Os::Macos], linux, None);
+    mac.builder.hold.set(true);
+    one_check_follows_a_build(
+        mac,
+        "cancelled",
+        matching(),
+        &[(local, "missing"), (GOLDEN_MACOS, "missing")],
+        &[(local, &contract), (GOLDEN_MACOS, "missing")],
+    )
+    .await;
+
+    for (outcome, stopped, committed, after, listed_after) in [
+        (
+            "ready",
+            true,
+            true,
+            matching(),
+            [(local, contract.as_str())],
+        ),
+        ("failed", false, false, unanswered(), missing),
+        ("ready", false, false, unanswered(), missing),
+    ] {
+        let rig = Rig::new(ONE_POOL);
+        answer_next(&rig, ImageCheck::Missing);
+        rig.builder.hold.set(stopped);
+        rig.builder.ok_after_stop.set(committed);
+        if outcome == "failed" {
+            let failure = Err("the step failed".to_string());
+            rig.builder.results.borrow_mut().push_back(failure);
+        }
+        one_check_follows_a_build(rig, outcome, after, &missing, &listed_after).await;
+    }
 }
 
 /// the agent on the Tart backend, which looks at a golden macOS VM, and leaves out the

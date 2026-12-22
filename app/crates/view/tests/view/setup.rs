@@ -74,6 +74,8 @@ struct Row {
     code: &'static str,
     /// how the latest build ended, when it is not the one that runs.
     build: Option<&'static str>,
+    /// the golden VMs the build that runs names, with how each stands.
+    golden_vms: &'static [(&'static str, &'static str)],
     windows: &'static str,
     mac: [&'static str; 2],
     /// the kind of the state message, or none for a state with no message at all.
@@ -91,6 +93,7 @@ const fn row(
         state,
         code,
         build: None,
+        golden_vms: &[],
         windows,
         mac,
         leads,
@@ -150,6 +153,8 @@ fn table() -> Vec<Row> {
         row(state("quitting", "quitting"), "missing", m, Some(Quitting)),
         row(state("a state this reader does not know", "an_unknown_state"), "missing", m, Some(UnknownState)),
         Row { build: Some("failed"), ..row(by_you("stopped by you, the latest build failed"), "missing", m, Some(StoppedByYou)) },
+        // an image the build failed on keeps the list away while it still runs on the other
+        Row { golden_vms: &[(LINUX_VM, "failed"), (MACOS_VM, "building")], ..row(state("a build whose Linux golden VM failed", "building"), "mismatch", m, Some(Building)) },
         Row { build: Some("cancelled"), ..row(by_you("stopped by you, the build stopped"), "missing", m, Some(SetUp)) },
     ]
 }
@@ -164,6 +169,12 @@ fn the_list_shows_by_stop_code_and_by_whether_an_image_exists_and_the_rest_keep_
                 value["agent"]["build"] = json!({
                     "started": at(3, 43, 0), "outcome": outcome, "finished": at(3, 45, 0)
                 });
+            }
+            if !row.golden_vms.is_empty() {
+                let golden_vms = row.golden_vms.iter();
+                value["agent"]["build"]["golden_vms"] = golden_vms
+                    .map(|(name, outcome)| json!({"name": name, "outcome": outcome}))
+                    .collect();
             }
             let view = on(words, value);
             let kinds: Vec<_> = view.banners().iter().map(|banner| banner.kind).collect();

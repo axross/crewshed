@@ -148,7 +148,8 @@ list is the state message of a stop for `no_configuration`, whatever the images 
 image exists, of a stop by you or for an unusable image, and of a build. Every other state and stop
 keeps its own message, a failed build and a stop for an invalid configuration (a file with no pool
 in it, one that cannot be read) included, and so does one with an image that does not match, also
-while a build replaces it, or one the latest build failed on. While the list shows there is no
+while a build replaces it, or one the latest build failed on: such an image keeps the list away,
+and while that build runs on the other golden VM the building message stands. While the list shows there is no
 no-token item, and the containers or VMs that "Runners stopped by you" would fold in stand as their
 own item.
 

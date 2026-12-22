@@ -274,6 +274,11 @@ svg {
   background: var(--component-neutral-hovered);
 }
 
+/* the band has this button's fill; :where() keeps the disabled and high contrast borders */
+:where(.region > .banner) .button.neutral {
+  border-color: var(--border-neutral-interactive);
+}
+
 .button.destructive {
   background: var(--component-destructive-rest);
   color: var(--text-destructive-low);

@@ -16,7 +16,7 @@ use crate::profile::Os;
 use crate::runtime::backend::Backend;
 use crate::runtime::board::Board;
 use crate::runtime::clock::Clock;
-use crate::runtime::image::check_image;
+use crate::runtime::image::check_images;
 use crate::runtime::log::Log;
 use crate::runtime::pool::{
     NoPoolStartable, PoolSpec, admit_pools, image_name, pools_from_plan, prepare_admitted,
@@ -86,7 +86,7 @@ pub(crate) async fn verify_image<B: Backend, K: Clock>(
     image: &str,
 ) -> Result<(), CoreFailure> {
     loop {
-        let check = check_image(backend, board, image).await;
+        let check = check_images(backend, board, image).await;
         if let Some(refusal) = check
             .refusal(image)
             .or_else(|| backend.golden_macos_refusal())
@@ -103,7 +103,6 @@ pub(crate) async fn verify_image<B: Backend, K: Clock>(
                 for (_, warning) in fields.iter().filter(|(field, _)| *field == "warning") {
                     log.warn(&format!("Golden macOS VM freshness: {warning}."));
                 }
-                board.record_macos_golden(golden);
             }
             return Ok(());
         };
@@ -186,7 +185,7 @@ impl<B: Backend, K: Clock, R: Registrar> Core for RuntimeCore<'_, B, K, R> {
 
     async fn check_image(&self, plan: &Plan) -> Result<(), String> {
         let image = image_name(plan);
-        let check = check_image(self.backend, &self.board, image).await;
+        let check = check_images(self.backend, &self.board, image).await;
         if let ImageCheck::Unavailable(reason) = &check {
             self.log.warn(&format!(
                 "{reason}, so the image {image} is checked once Docker answers."
@@ -225,5 +224,29 @@ impl<B: Backend, K: Clock, R: Registrar> Core for RuntimeCore<'_, B, K, R> {
                 .map(|warning| ("warning", warning)),
         );
         fields
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::runtime::fake::{FakeBackend, FakeClock, MemoryLog};
+
+    use super::*;
+
+    #[tokio::test]
+    async fn a_refused_check_has_recorded_the_golden_macos_vm_it_found_missing() {
+        let backend = FakeBackend::default();
+        backend.state.borrow_mut().golden_macos = Some(None);
+        backend
+            .state
+            .borrow_mut()
+            .image_answers
+            .push_back(ImageCheck::Missing);
+        let board = Board::default();
+        let clock = FakeClock::at(0);
+        let log = MemoryLog::default();
+        let refused = verify_image(&backend, &clock, &log, &board, "image").await;
+        assert!(refused.is_err());
+        assert_eq!(board.macos_golden(), Some(None));
     }
 }

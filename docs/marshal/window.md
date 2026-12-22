@@ -80,7 +80,7 @@ names it, and the view's count of its messages by tone sits beside the heading, 
 outside the heading that names the region: "2 errors · 9 warnings · 2 notes", "1 error",
 "1 warning" or "1 note", errors first, a tone with none left out, and no count when the region
 holds no message or only the setup list. It holds at most one state message, which says what the
-agent is doing or why it is stopped (the setup list, below, while there is no configuration), then
+agent is doing or why it is stopped (the setup list, below, during a first run), then
 one item for each problem of the host as a whole. The items go error, then warning, then neutral,
 and within a tone in the order of their kinds: Marshal moved (the last
 agent ended because Marshal was moved), workloads left behind (containers or VMs), no tokens,
@@ -136,18 +136,32 @@ and is not announced, and the tone word is not part of the announcement. `tests/
 pins the order, the words, the count, the tone words, the empty region and the announcements, and
 `tests/frontend/region-page.test.mjs` pins how the page draws the region.
 
-While Marshal has no configuration, the state message is the setup list in place of the stop's own
-message: "Set up Marshal", a note whose steps are an ordered list, **Configuration**, **Runner
-image** (**Golden VMs** on the Mac), **Tokens** and **Start All**, each with its state in words.
-The list is the state message of a stop for `no_configuration`, whatever the images are, and of no
-other state: a stop with a configuration keeps its own message, a stop for an invalid
-configuration (a file with no pool in it, one that cannot be read) included, and so do a stop by
-you or for an unusable image with no image built, and a first build. Configuration is the next
-step: it says where the file should be and what to do about it, or, when `config.json` waits to be
-migrated, to quit Marshal and launch it again, and it has no action, because the app does not
-create the file. The image step and Tokens have nothing to read until the file is read, so each
-says "Not known until the configuration is read", and Start All says "Not started yet"; all three
-are later steps, and Start All is never the next step.
+While Marshal has no configuration, or no image exists yet, the state message is the setup list in
+place of the stop's own message: "Set up Marshal", a note whose steps are an ordered list,
+**Configuration**, **Runner image** (**Golden VMs** on the Mac), **Tokens** and **Start All**, each
+with its state in words. No image exists when an image the configuration needs is not built by the
+agent's check: on the Mac one golden VM is enough, and a golden VM no pool uses is not needed. An
+image the agent has not checked does not count as missing, so the list waits for the check, which a
+stopped agent makes [once for the configuration in use](../marshal-cli/resident-agent.md#the-check-of-a-stopped-agent);
+where the engine does not answer it, the stop keeps its own message. The
+list is the state message of a stop for `no_configuration`, whatever the images are, and, while no
+image exists, of a stop by you or for an unusable image, and of a build. Every other state and stop
+keeps its own message, a failed build and a stop for an invalid configuration (a file with no pool
+in it, one that cannot be read) included, and so does one with an image that does not match, also
+while a build replaces it, or one the latest build failed on: such an image keeps the list away,
+and while that build runs on the other golden VM the building message stands. While the list shows there is no
+no-token item, and the containers or VMs that "Runners stopped by you" would fold in stand as their
+own item.
+
+The first step that is not done is the next one, and Start All is never the next step. While the
+file is missing, Configuration is next: it says where the file should be and what to do about it,
+or, when `config.json` waits to be migrated, to quit Marshal and launch it again, and it has no
+action, because the app does not create the file. The image step and Tokens then say "Not known
+until the configuration is read". Once the file is read, Configuration says when ("Read today
+03:15"), and the image step is next. It says that the image, or which golden VM, is not built, with
+Build Image; that it is building and for how long, with Stop the Build, the line that names the log
+folder and Open Log Folder; or that the build is stopping. Tokens says which repositories and
+organisations have no token, or that every one has one. Start All says "Not started yet".
 
 The page draws each step as an item of an `ol` in the band: a 16 px mark (a check once done, its
 number in a ring while later, and in a filled circle while next), the name in a 104 px column at
@@ -156,8 +170,10 @@ semibold; at a window width of 720 px or less the state goes under the name. Eac
 visually hidden word, "Done: ", "Next: " or "Later: ", which the view gives it, so no step is told
 by its mark alone, and in forced colours the next step's mark has a heavier border. The list is
 not counted in the region's count, so a region that holds only the list has no count, and the
-announcement is "Set up Marshal. Next: Configuration, `<its state>`", said once while the list
-shows, and not again when the words of the step change. `tests/view/setup.rs` pins which states show the list on both hosts' words,
+announcement is "Set up Marshal. Next: `<step>`, `<its state>`", said when the list appears and
+again when the next step changes, not when only the words of the step change. The next step's
+action stands under the list, where Stop the Build is drawn neutral. `tests/view/setup.rs` pins
+which states show the list on both hosts' words,
 `tests/frontend/setup-list-page.test.mjs` pins how the page draws the list, and the render check
 measures it (see [Configuration](./configuration.md)).
 
@@ -172,8 +188,8 @@ full-window message that says the agent did not start or did not come back, and 
 banners: the image build failed, the runtime core's restart limit, lost contact after a failed
 restart (not after a drop or a busy agent), restarting, containers or VMs left behind that
 Marshal's next start removes, on their own or folded into Runners stopped by you, and
-building the image (not stopping it). A banner that names only VMs of pools no longer
-configured names the host's document and not the log folder, so it has no link.
+building the image (not stopping it), in the setup list too. A banner that names only VMs of
+pools no longer configured names the host's document and not the log folder, so it has no link.
 `tests/view/states.rs` pins this set on both hosts' words.
 
 A link can also be a jump: the view gives its label and a destination that names a tab and the

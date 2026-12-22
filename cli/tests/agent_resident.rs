@@ -12,12 +12,15 @@ use std::future::Future;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use marshal_cli::agent::machine::{EXECUTABLE_CHANGED, Launch, QUIT};
+use marshal_cli::agent::machine::{EXECUTABLE_CHANGED, Launch, NOT_STARTED_AT_LAUNCH, QUIT};
+use marshal_cli::agent::snapshot::Snapshot;
 use marshal_cli::agent::{AgentOptions, run};
 use marshal_cli::build::{GoldenVmOutcome, GoldenVmProgress};
+use marshal_cli::image::check::{GoldenCheck, ImageCheck};
+use marshal_cli::image::contract::CONTRACT_VERSION;
 use marshal_cli::instance::lifecycle::StopTimes;
 use marshal_cli::profile::{Os, Profile};
-use marshal_cli::runtime::fake::Call;
+use marshal_cli::runtime::fake::{Call, matching_labels};
 use serde_json::{Value, json};
 use support::agent::{Conn, ONE_POOL, ONE_POOL_TOML, Raw, Rig, TOKEN, TWO_POOLS};
 use tokio::sync::Notify;
@@ -844,11 +847,14 @@ async fn on_axmc_build_is_given_the_linux_and_the_macos_pools() {
 }
 
 /// a rig whose build ends ready once released, and whose image check after it waits
-/// for a permit that no test gives.
+/// for a permit that no test gives; the check the stopped agent makes as it starts has
+/// the one permit.
 fn image_check_after_a_build_rig() -> Rig {
     let rig = Rig::new(ONE_POOL);
     rig.builder.hold.set(true);
-    rig.backend.state.borrow_mut().image_gate = Some(Rc::new(Notify::new()));
+    let gate = Rc::new(Notify::new());
+    gate.notify_one();
+    rig.backend.state.borrow_mut().image_gate = Some(gate);
     rig
 }
 
@@ -858,7 +864,8 @@ async fn until_the_image_check_after_a_build_waits(conn: &Conn, rig: &Rig) {
     conn.ok("build").await;
     rig.builder.release.notify_one();
     let started = Instant::now();
-    while rig.backend.state.borrow().image_checks.is_empty() {
+    // the first check is the start's
+    while rig.backend.state.borrow().image_checks.len() < 2 {
         assert!(
             started.elapsed() < Duration::from_secs(5),
             "the image was not checked after the build"
@@ -982,7 +989,11 @@ async fn quit_ends_the_agent_within_a_second_when_a_build_commits_after_the_stop
         ended_in < Duration::from_secs(1),
         "the agent ended {ended_in:?} after quit was sent"
     );
-    assert!(rig.backend.state.borrow().image_checks.is_empty());
+    assert_eq!(
+        rig.backend.state.borrow().image_checks.len(),
+        1,
+        "only the check the agent made as it started"
+    );
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -1000,10 +1011,12 @@ async fn stop_all_skips_the_image_check_when_a_build_commits_after_the_stop() {
             assert_eq!(snapshot.agent.state, "stopped");
             assert_eq!(snapshot.agent.reason.unwrap().code, "by_you");
             assert_eq!(snapshot.agent.build.unwrap().outcome, "ready");
+            // the build ran no check of its own, so the stopped agent makes one
+            conn.eventually("that check", || checks(rig).len() == 2)
+                .await;
             conn.ok("quit").await;
         })
         .await;
-    assert!(rig.backend.state.borrow().image_checks.is_empty());
 }
 
 /// what a successful build leaves, whatever the agent was stopped for before it.
@@ -1516,4 +1529,458 @@ async fn a_pool_without_a_token_is_skipped_while_the_other_runs() {
             conn.ok("quit").await;
         })
         .await;
+}
+
+/// the image contract version a matching image is listed with.
+fn contract() -> String {
+    CONTRACT_VERSION.to_string()
+}
+
+/// the images the snapshot lists, each with what its check found of it.
+fn listed(snapshot: &Snapshot) -> Vec<(&str, &str)> {
+    snapshot
+        .images
+        .iter()
+        .map(|image| {
+            let verdict = image
+                .lines
+                .iter()
+                .find(|line| ["image-contract", "golden-vm-version"].contains(&line.name.as_str()))
+                .map_or("", |line| line.value.as_str());
+            (image.name.as_str(), verdict)
+        })
+        .collect()
+}
+
+/// waits until the snapshot lists exactly `images`.
+async fn until_listed(conn: &Conn, images: &[(&str, &str)]) -> Snapshot {
+    conn.until("the checked images", |snapshot| listed(snapshot) == images)
+        .await
+}
+
+fn checks(rig: &Rig) -> Vec<String> {
+    rig.backend.state.borrow().image_checks.clone()
+}
+
+fn answer_next(rig: &Rig, check: ImageCheck) {
+    rig.backend
+        .state
+        .borrow_mut()
+        .image_answers
+        .push_back(check);
+}
+
+/// holds each image check until a permit is given.
+fn hold_checks(rig: &Rig) -> Rc<Notify> {
+    let gate = Rc::new(Notify::new());
+    rig.backend.state.borrow_mut().image_gate = Some(Rc::clone(&gate));
+    gate
+}
+
+async fn set_image_name(conn: &Conn, name: &str) {
+    let params = json!({
+        "revision": conn.config_revision().await,
+        "edits": [{"op": "set", "path": "image_name", "value": name}],
+    });
+    conn.call("config_edit", params).await.unwrap();
+}
+
+/// time enough for an agent to start a check it should not start.
+async fn settle() {
+    tokio::time::sleep(Duration::from_millis(100)).await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_start_that_leaves_the_runners_stopped_answers_while_it_checks_the_images_once() {
+    let rig = Rig::new(ONE_POOL);
+    rig.write_toml(&format!(
+        "{ONE_POOL_TOML}\n[lifecycle]\nstart_runners_on_launch = false\n"
+    ));
+    answer_next(&rig, ImageCheck::Missing);
+    let gate = hold_checks(&rig);
+    let rig = &rig;
+    let (_, ()) = rig
+        .drive(Launch::Stopped, |conn| async move {
+            let answer = answered_within_a_second("launch", conn.ok("launch")).await;
+            assert_eq!(answer["state"], "stopped");
+            let pending = answered_within_a_second("status", conn.status()).await;
+            assert_eq!(listed(&pending), []);
+            assert_eq!(checks(rig), ["actions-runner:local"]);
+
+            gate.notify_one();
+            let snapshot = until_listed(&conn, &[("actions-runner:local", "missing")]).await;
+            let reason = snapshot.agent.reason.unwrap();
+            assert_eq!(
+                (reason.code.as_str(), reason.message.as_str()),
+                ("by_you", NOT_STARTED_AT_LAUNCH)
+            );
+            settle().await;
+            assert_eq!(checks(rig), ["actions-runner:local"]);
+            conn.ok("quit").await;
+        })
+        .await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn an_engine_that_does_not_answer_is_asked_once_until_another_configuration_is_used() {
+    let rig = Rig::new(ONE_POOL);
+    rig.write_toml(ONE_POOL_TOML);
+    answer_next(&rig, ImageCheck::Unavailable("no engine".to_string()));
+    let rig = &rig;
+    let (_, ()) = rig
+        .drive(Launch::Stopped, |conn| async move {
+            let unchecked = [("actions-runner:local", "not checked")];
+            until_listed(&conn, &unchecked).await;
+            // the same file read again is the same configuration
+            conn.reload_config(false).await.unwrap();
+            settle().await;
+            assert_eq!(checks(rig), ["actions-runner:local"]);
+            let snapshot = conn.status().await;
+            assert_eq!(listed(&snapshot), unchecked);
+            assert_eq!(snapshot.agent.reason.unwrap().message, "stopped by you");
+            // nothing waits for the engine, which would be asked again and again
+            assert!(!rig.backend.calls().contains(&Call::WaitUntilAvailable));
+
+            set_image_name(&conn, "other:2").await;
+            until_listed(&conn, &[("other:2", &contract())]).await;
+            assert_eq!(checks(rig), ["actions-runner:local", "other:2"]);
+            conn.ok("quit").await;
+        })
+        .await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_configuration_replaced_during_its_check_gets_its_own_check() {
+    let rig = Rig::new(ONE_POOL);
+    rig.write_toml(ONE_POOL_TOML);
+    let gate = hold_checks(&rig);
+    let rig = &rig;
+    let (_, ()) = rig
+        .drive(Launch::Stopped, |conn| async move {
+            conn.eventually("the first check", || checks(rig).len() == 1)
+                .await;
+            set_image_name(&conn, "other:2").await;
+            conn.eventually("the check of the new image", || checks(rig).len() == 2)
+                .await;
+            // one permit and one answer, which the check of the replaced configuration
+            // would take if it were still waiting
+            answer_next(rig, ImageCheck::Missing);
+            gate.notify_one();
+            until_listed(&conn, &[("other:2", "missing")]).await;
+            assert_eq!(checks(rig), ["actions-runner:local", "other:2"]);
+            conn.ok("quit").await;
+        })
+        .await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn an_image_already_checked_is_not_checked_again_once_stopped() {
+    let refused = Rig::new(ONE_POOL);
+    answer_next(&refused, ImageCheck::Missing);
+    for rig in [running_rig(), refused] {
+        let rig = &rig;
+        let runs = rig.backend.state.borrow().image_answers.is_empty();
+        let (_, ()) = rig
+            .drive(Launch::Running, |conn| async move {
+                if runs {
+                    conn.until_runner_runs().await;
+                    rig.mark_running();
+                } else {
+                    conn.until_state("stopped").await;
+                }
+                let before = checks(rig).len();
+                conn.ok("stop_all").await;
+                conn.reload_config(false).await.unwrap();
+                settle().await;
+                assert_eq!(checks(rig).len(), before, "runs: {runs}");
+                conn.ok("quit").await;
+            })
+            .await;
+    }
+}
+
+const GOLDEN_MACOS: &str = "golden macOS VM";
+
+/// an axmc configuration with a pool of each of `pools`.
+fn mac_config(pools: &[Os]) -> String {
+    let mut config = "schema_version = 1\nrouting_label = \"axmc\"\n\n[budget]\ncpus = 8\n\
+                      memory_gb = 32\ndisk_gb = 240\n"
+        .to_string();
+    for os in pools {
+        config.push_str(match os {
+            Os::Linux => {
+                "\n[[pool]]\nname = \"r\"\nrepository = \"o/r\"\nrunners = 1\nos = \"linux\"\n\
+                 disk_gb = 40\n"
+            }
+            Os::Macos => {
+                "\n[[pool]]\nname = \"m\"\nrepository = \"o/m\"\nrunners = 1\nos = \"macos\"\n\
+                 cpus = 4\nmemory_gb = 16\ndisk_gb = 60\n"
+            }
+        });
+    }
+    config
+}
+
+/// a rig on axmc whose next check finds `linux` of the Linux golden VM, and whose Tart
+/// holds `golden` as its golden macOS VM.
+fn golden_rig(pools: &[Os], linux: ImageCheck, golden: Option<&str>) -> Rig {
+    let rig = Rig::new(ONE_POOL);
+    rig.remove("config.json");
+    rig.profile.set(Profile::Axmc);
+    rig.write_toml(&mac_config(pools));
+    answer_next(&rig, linux);
+    rig.backend.state.borrow_mut().golden_macos = Some(golden.map(str::to_string));
+    rig
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_golden_macos_vm_is_listed_whether_the_agent_starts_the_runners_or_stays_stopped() {
+    let present = "marshal-golden-macos-g1-r2.337.0-20260101000000";
+    let missing_linux = || ImageCheck::Golden(GoldenCheck::Missing);
+    let matching = || ImageCheck::Matching(matching_labels());
+    let both = [Os::Linux, Os::Macos];
+    let contract = contract();
+    let cases = [
+        (
+            &[Os::Macos][..],
+            ImageCheck::NoLinuxPool,
+            None,
+            ["not used, no Linux pool", "missing"],
+        ),
+        (&both, matching(), None, [contract.as_str(), "missing"]),
+        (&both, missing_linux(), Some(present), ["missing", "1"]),
+        (&both, missing_linux(), None, ["missing", "missing"]),
+    ];
+    for launch in [Launch::Running, Launch::Stopped] {
+        for (pools, linux, golden, [linux_verdict, macos_verdict]) in &cases {
+            let rig = golden_rig(pools, linux.clone(), *golden);
+            let (_, ()) = rig
+                .drive(launch, |conn| async move {
+                    until_listed(
+                        &conn,
+                        &[
+                            ("actions-runner:local", linux_verdict),
+                            (GOLDEN_MACOS, macos_verdict),
+                        ],
+                    )
+                    .await;
+                    conn.ok("quit").await;
+                })
+                .await;
+        }
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_configuration_with_other_pools_is_checked_for_what_it_newly_runs() {
+    let rig = golden_rig(&[Os::Macos], ImageCheck::NoLinuxPool, None);
+    let rig = &rig;
+    let (_, ()) = rig
+        .drive(Launch::Stopped, |conn| async move {
+            let local = "actions-runner:local";
+            until_listed(
+                &conn,
+                &[
+                    (local, "not used, no Linux pool"),
+                    (GOLDEN_MACOS, "missing"),
+                ],
+            )
+            .await;
+
+            // a Linux pool is added, whose golden VM no check has looked at
+            answer_next(rig, ImageCheck::Golden(GoldenCheck::Missing));
+            rig.write_toml(&mac_config(&[Os::Linux, Os::Macos]));
+            conn.reload_config(false).await.unwrap();
+            until_listed(&conn, &[(local, "missing"), (GOLDEN_MACOS, "missing")]).await;
+
+            // the macOS pool is removed, which leaves nothing to check
+            rig.write_toml(&mac_config(&[Os::Linux]));
+            conn.reload_config(false).await.unwrap();
+            until_listed(
+                &conn,
+                &[
+                    (local, "missing"),
+                    (GOLDEN_MACOS, "not used, no macOS pool"),
+                ],
+            )
+            .await;
+            settle().await;
+            assert_eq!(checks(rig).len(), 2);
+
+            // and back to macOS pools only, from an answer that was given for a Linux one
+            answer_next(rig, ImageCheck::Golden(GoldenCheck::Missing));
+            rig.write_toml(&mac_config(&[Os::Linux, Os::Macos]));
+            conn.reload_config(false).await.unwrap();
+            until_listed(&conn, &[(local, "missing"), (GOLDEN_MACOS, "missing")]).await;
+            answer_next(rig, ImageCheck::NoLinuxPool);
+            rig.write_toml(&mac_config(&[Os::Macos]));
+            conn.reload_config(false).await.unwrap();
+            until_listed(
+                &conn,
+                &[
+                    (local, "not used, no Linux pool"),
+                    (GOLDEN_MACOS, "missing"),
+                ],
+            )
+            .await;
+            conn.ok("quit").await;
+        })
+        .await;
+}
+
+/// a build on `rig`, which lists `before`, that ends as `outcome`. One check follows, its
+/// own or the stopped agent's, and finds `after`: until then `before` stays listed.
+async fn one_check_follows_a_build(
+    rig: Rig,
+    outcome: &str,
+    after: ImageCheck,
+    before: &[(&str, &str)],
+    listed_after: &[(&str, &str)],
+) {
+    let gate = hold_checks(&rig);
+    gate.notify_one();
+    let rig = &rig;
+    let (_, ()) = rig
+        .drive(Launch::Stopped, |conn| async move {
+            until_listed(&conn, before).await;
+            answer_next(rig, after);
+            let failed = outcome == "failed";
+            conn.ok("build").await;
+            if rig.builder.hold.get() {
+                conn.ok("stop_all").await;
+            }
+            conn.eventually("the check", || checks(rig).len() == 2)
+                .await;
+            assert_eq!(listed(&conn.status().await), before, "{outcome}");
+            gate.notify_one();
+            conn.until_state("stopped").await;
+            until_listed(&conn, listed_after).await;
+            settle().await;
+            assert_eq!(checks(rig).len(), 2, "{outcome}");
+            let snapshot = conn.status().await;
+            let reason = snapshot.agent.reason.unwrap().code;
+            assert_eq!(reason == "image_build_failed", failed, "{reason}");
+            assert_eq!(snapshot.agent.build.unwrap().outcome, outcome);
+            conn.ok("quit").await;
+        })
+        .await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_build_is_followed_by_one_check_and_the_earlier_answer_stays_until_it_comes() {
+    let matching = || ImageCheck::Matching(matching_labels());
+    let unanswered = || ImageCheck::Unavailable("no engine".to_string());
+    let (local, contract) = ("actions-runner:local", contract());
+    let missing = [(local, "missing")];
+
+    // stopped once the Linux golden VM was built, before the macOS one
+    let linux = ImageCheck::Golden(GoldenCheck::Missing);
+    let mac = golden_rig(&[Os::Linux, Os::Macos], linux, None);
+    mac.builder.hold.set(true);
+    one_check_follows_a_build(
+        mac,
+        "cancelled",
+        matching(),
+        &[(local, "missing"), (GOLDEN_MACOS, "missing")],
+        &[(local, &contract), (GOLDEN_MACOS, "missing")],
+    )
+    .await;
+
+    for (outcome, stopped, committed, after, listed_after) in [
+        (
+            "ready",
+            true,
+            true,
+            matching(),
+            [(local, contract.as_str())],
+        ),
+        ("failed", false, false, unanswered(), missing),
+        ("ready", false, false, unanswered(), missing),
+    ] {
+        let rig = Rig::new(ONE_POOL);
+        answer_next(&rig, ImageCheck::Missing);
+        rig.builder.hold.set(stopped);
+        rig.builder.ok_after_stop.set(committed);
+        if outcome == "failed" {
+            let failure = Err("the step failed".to_string());
+            rig.builder.results.borrow_mut().push_back(failure);
+        }
+        one_check_follows_a_build(rig, outcome, after, &missing, &listed_after).await;
+    }
+}
+
+/// the agent on the Tart backend, which looks at a golden macOS VM, and leaves out the
+/// Linux one, only once it has been told the pools of the configuration.
+#[cfg(unix)]
+mod on_tart {
+    use super::*;
+    use support::rig::Rig as Vms;
+
+    /// runs `test` in a thread with the 8 MiB stack of a main thread, which a debug build
+    /// of the agent on the Tart backend needs.
+    fn on_a_large_stack<F: Future<Output = ()>>(test: impl FnOnce() -> F + Send + 'static) {
+        let finished = std::thread::Builder::new()
+            .stack_size(8 << 20)
+            .spawn(move || {
+                tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .unwrap()
+                    .block_on(test());
+            })
+            .unwrap()
+            .join();
+        if let Err(panic) = finished {
+            std::panic::resume_unwind(panic);
+        }
+    }
+
+    /// a rig on axmc with macOS pools only, and a Tart that holds no golden VM.
+    fn without_golden_vms() -> (Rig, Vms) {
+        let rig = Rig::new(ONE_POOL);
+        rig.remove("config.json");
+        rig.profile.set(Profile::Axmc);
+        rig.write_toml(&mac_config(&[Os::Macos]));
+        rig.store_token("o", "m", TOKEN);
+        let vms = Vms::new();
+        vms.fake.seed(&[]);
+        (rig, vms)
+    }
+
+    const NEITHER: [(&str, &str); 2] = [
+        ("actions-runner:local", "not used, no Linux pool"),
+        (GOLDEN_MACOS, "missing"),
+    ];
+
+    #[test]
+    fn a_stopped_agent_lists_the_missing_golden_macos_vm_of_macos_pools() {
+        on_a_large_stack(|| async {
+            let (rig, vms) = without_golden_vms();
+            let (rig, vms) = (&rig, &vms);
+            let (_, ()) = rig
+                .drive_on(&vms.backend, Launch::Stopped, |conn| async move {
+                    until_listed(&conn, &NEITHER).await;
+                    conn.ok("quit").await;
+                })
+                .await;
+        });
+    }
+
+    #[test]
+    fn a_start_with_macos_pools_only_is_refused_for_the_golden_macos_vm_alone() {
+        on_a_large_stack(|| async {
+            let (rig, vms) = without_golden_vms();
+            let (rig, vms) = (&rig, &vms);
+            let (_, ()) = rig
+                .drive_on(&vms.backend, Launch::Running, |conn| async move {
+                    let snapshot = conn.until_state("stopped").await;
+                    let reason = snapshot.agent.reason.as_ref().unwrap();
+                    assert_eq!(reason.code, "image_unusable");
+                    assert!(reason.message.contains("macOS"), "{}", reason.message);
+                    assert_eq!(listed(&snapshot), NEITHER);
+                    conn.ok("quit").await;
+                })
+                .await;
+        });
+    }
 }

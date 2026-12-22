@@ -1,10 +1,11 @@
-//! the setup list of a first run: when it shows, its steps, what the region's count leaves out,
-//! what it is announced as, and the messages of a file with no pool and of a file that cannot
-//! be read, which it does not replace.
+//! the setup list of a first run: when it shows, its steps, what it takes the place of, what
+//! the region's count leaves out, what it is announced as, and the messages of a file with no
+//! pool and of a file that cannot be read, which it does not replace.
 
+use marshal_cli::agent::machine::NOT_STARTED_AT_LAUNCH;
 use marshal_cli::agent::snapshot::Snapshot;
 use marshal_view::{
-    Action, Announcer, Banner, BannerKind, Connection, HostWords, Input, MACOS, Pending,
+    Action, Announcer, Banner, BannerKind, Connection, HostWords, Input, Look, MACOS, Pending,
     PendingKind, Tone, View, WINDOWS, build,
 };
 use serde_json::{Value, json};
@@ -73,6 +74,8 @@ struct Row {
     code: &'static str,
     /// how the latest build ended, when it is not the one that runs.
     build: Option<&'static str>,
+    /// the golden VMs the build that runs names, with how each stands.
+    golden_vms: &'static [(&'static str, &'static str)],
     windows: &'static str,
     mac: [&'static str; 2],
     /// the kind of the state message, or none for a state with no message at all.
@@ -90,6 +93,7 @@ const fn row(
         state,
         code,
         build: None,
+        golden_vms: &[],
         windows,
         mac,
         leads,
@@ -97,8 +101,9 @@ const fn row(
 }
 
 /// which message leads the region, by stop code and by the images' states, on both hosts, with
-/// every token set. Only a missing configuration shows the setup list: whatever the images are,
-/// every other stop keeps its own message.
+/// every token set. A missing configuration shows the setup list whatever the images are; a stop
+/// by the user, one for an image that cannot run jobs and a build show it while no image exists;
+/// every other state keeps its own message.
 #[rustfmt::skip]
 fn table() -> Vec<Row> {
     use BannerKind::*;
@@ -111,9 +116,19 @@ fn table() -> Vec<Row> {
         row(stopped("no configuration", "no_configuration"), "none", none, Some(SetUp)),
         row(stopped("no configuration, an image listed", "no_configuration"), "ok", ["ok", "ok"], Some(SetUp)),
         row(stopped("no configuration, the image missing", "no_configuration"), "missing", m, Some(SetUp)),
-        row(unusable("cannot run jobs, none built"), "missing", m, Some(ImageCannotRunJobs)),
-        row(by_you("stopped by you, none built"), "missing", m, Some(StoppedByYou)),
-        row(state("the first build", "building"), "missing", m, Some(Building)),
+        row(unusable("cannot run jobs, none built"), "missing", m, Some(SetUp)),
+        row(by_you("stopped by you, none built"), "missing", m, Some(SetUp)),
+        row(state("the first build", "building"), "missing", m, Some(SetUp)),
+        // on the Mac one golden VM the configuration needs is enough to be without an image, and
+        // a golden VM no pool uses is not needed; Windows' image stands beside each as missing
+        row(by_you("the golden macOS VM not built"), "missing", ["ok", "missing"], Some(SetUp)),
+        row(by_you("the Linux golden VM not built"), "missing", ["missing", "ok"], Some(SetUp)),
+        row(by_you("macOS pools only, not built"), "missing", ["unused", "missing"], Some(SetUp)),
+        row(by_you("Linux pools only, not built"), "missing", ["missing", "unused"], Some(SetUp)),
+        row(by_you("none needed"), "unused", ["unused", "unused"], Some(StoppedByYou)),
+        row(by_you("one mismatched, one missing"), "mismatch", ["mismatch", "missing"], Some(StoppedByYou)),
+        row(unusable("one missing, one mismatched"), "mismatch", ["missing", "mismatch"], Some(ImageCannotRunJobs)),
+        row(state("a rebuild of one that does not match", "building"), "mismatch", ["mismatch", "missing"], Some(Building)),
         row(by_you("stopped by you, does not match"), "mismatch", ["mismatch", "mismatch"], Some(StoppedByYou)),
         row(unusable("an image that does not match"), "mismatch", ["mismatch", "ok"], Some(ImageCannotRunJobs)),
         row(unusable("cannot run jobs, one built"), "ok", ["ok", "ok"], Some(ImageCannotRunJobs)),
@@ -138,12 +153,14 @@ fn table() -> Vec<Row> {
         row(state("quitting", "quitting"), "missing", m, Some(Quitting)),
         row(state("a state this reader does not know", "an_unknown_state"), "missing", m, Some(UnknownState)),
         Row { build: Some("failed"), ..row(by_you("stopped by you, the latest build failed"), "missing", m, Some(StoppedByYou)) },
-        Row { build: Some("cancelled"), ..row(by_you("stopped by you, the build stopped"), "missing", m, Some(StoppedByYou)) },
+        // an image the build failed on keeps the list away while it still runs on the other
+        Row { golden_vms: &[(LINUX_VM, "failed"), (MACOS_VM, "building")], ..row(state("a build whose Linux golden VM failed", "building"), "mismatch", m, Some(Building)) },
+        Row { build: Some("cancelled"), ..row(by_you("stopped by you, the build stopped"), "missing", m, Some(SetUp)) },
     ]
 }
 
 #[test]
-fn the_list_shows_for_a_missing_configuration_only_and_every_other_state_keeps_its_message() {
+fn the_list_shows_by_stop_code_and_by_whether_an_image_exists_and_the_rest_keep_their_messages() {
     let mut mismatches = Vec::new();
     for words in [WINDOWS, MACOS] {
         for row in table() {
@@ -152,6 +169,12 @@ fn the_list_shows_for_a_missing_configuration_only_and_every_other_state_keeps_i
                 value["agent"]["build"] = json!({
                     "started": at(3, 43, 0), "outcome": outcome, "finished": at(3, 45, 0)
                 });
+            }
+            if !row.golden_vms.is_empty() {
+                let golden_vms = row.golden_vms.iter();
+                value["agent"]["build"]["golden_vms"] = golden_vms
+                    .map(|(name, outcome)| json!({"name": name, "outcome": outcome}))
+                    .collect();
             }
             let view = on(words, value);
             let kinds: Vec<_> = view.banners().iter().map(|banner| banner.kind).collect();
@@ -231,6 +254,299 @@ fn the_steps_are_four_in_order_and_the_configuration_is_next_whatever_the_images
                 ]
             );
         }
+    }
+}
+
+fn step(view: &View, name: &str) -> (&'static str, String) {
+    let (word, _, state) = steps(view)
+        .into_iter()
+        .find(|(_, step, _)| *step == name)
+        .expect("a step of that name");
+    (word, state)
+}
+
+/// a first run stopped by the user, with these images.
+fn stopped_with(images: &[&str]) -> Value {
+    let images = images.iter().map(|token| image(token)).collect();
+    snapshot("stopped", "by_you", images)
+}
+
+/// a first run whose build started at 03:43, naming `golden_vms` by the outcome each has.
+fn building_with(images: &[&str], golden_vms: &[(&str, &str)]) -> Value {
+    let images = images.iter().map(|token| image(token)).collect();
+    let mut value = snapshot("building", "", images);
+    if !golden_vms.is_empty() {
+        value["agent"]["build"]["golden_vms"] = golden_vms
+            .iter()
+            .map(|(name, outcome)| json!({"name": name, "outcome": outcome}))
+            .collect();
+    }
+    value
+}
+
+const LINUX_VM: &str = "actions-runner:local";
+const MACOS_VM: &str = "golden macOS VM";
+
+#[test]
+fn once_the_file_is_read_the_runner_image_is_next_with_build_image() {
+    let mut value = stopped_with(&["w:missing"]);
+    assert_eq!(
+        step(&on(WINDOWS, value.clone()), "Configuration"),
+        ("Done: ", "Read".to_string()),
+        "a snapshot that names no configuration in use, as the recorded fixtures do, gives the \
+         step no time to say"
+    );
+    value["configuration"]["in_use"] = json!({"source": "file", "read_at": at(3, 15, 0)});
+    let view = on(WINDOWS, value);
+    assert_eq!(
+        steps(&view),
+        [
+            ("Done: ", "Configuration", "Read today 03:15".to_string()),
+            (
+                "Next: ",
+                "Runner image",
+                "Not built yet. Choose Build Image.".to_string()
+            ),
+            (
+                "Done: ",
+                "Tokens",
+                "Every repository has a token".to_string()
+            ),
+            ("Later: ", "Start All", "Not started yet".to_string()),
+        ]
+    );
+    let banner = setup(&view).expect("the list");
+    let action = banner.action.as_ref().expect("Build Image");
+    assert_eq!(
+        (&action.action, action.label.as_str(), action.look),
+        (&Action::BuildImage, "Build Image", Look::Solid)
+    );
+    assert!(banner.lines.is_empty() && banner.link.is_none());
+    assert_eq!(header(&view, &Action::StartAll).look, Look::Neutral);
+}
+
+#[test]
+fn the_first_build_carries_a_neutral_stop_the_build_and_the_log_folder() {
+    for (words, images, engine) in [
+        (WINDOWS, vec!["w:missing"], "Docker"),
+        (MACOS, vec!["l:missing", "m:unused"], "Tart"),
+    ] {
+        let view = on(words, building_with(&images, &[]));
+        let banner = setup(&view).expect("the list");
+        assert_eq!(steps(&view)[1].2, "Building: 9 min 0 s so far.");
+        let stop = banner.action.as_ref().expect("Stop the Build");
+        assert_eq!(
+            (&stop.action, stop.label.as_str(), stop.look),
+            (&Action::StopBuild, "Stop the Build", Look::Neutral)
+        );
+        assert!(stop.available && stop.confirmation.is_some());
+        let folder = words.log_folder;
+        assert_eq!(
+            banner.lines,
+            [format!("{engine}'s output goes to the log in {folder}.")]
+        );
+        assert_eq!(
+            banner.link.as_ref().map(|link| link.label.as_str()),
+            Some("Open Log Folder")
+        );
+    }
+}
+
+#[test]
+fn the_golden_vms_step_names_the_one_not_built_or_says_neither_is() {
+    for (images, words) in [
+        (["l:missing", "m:missing"], "Neither golden VM is built yet"),
+        (
+            ["l:ok", "m:missing"],
+            "The golden macOS VM is not built yet",
+        ),
+        (
+            ["l:missing", "m:ok"],
+            "The Linux golden VM is not built yet",
+        ),
+        // a golden VM no pool uses is not counted, so the one in use has the plain words
+        (["l:unused", "m:missing"], "Not built yet"),
+        (["l:missing", "m:unused"], "Not built yet"),
+    ] {
+        assert_eq!(
+            step(&on(MACOS, stopped_with(&images)), "Golden VMs"),
+            ("Next: ", format!("{words}. Choose Build Image.")),
+            "{images:?}"
+        );
+    }
+}
+
+#[test]
+fn a_build_in_progress_names_the_golden_vms_it_is_on() {
+    let of = |golden_vms: &[(&str, &str)]| {
+        let value = building_with(&["l:missing", "m:missing"], golden_vms);
+        step(&on(MACOS, value), "Golden VMs").1
+    };
+    let building = |what: &str| format!("Building {what}: 9 min 0 s so far.");
+    // a golden VM that is built may still be missing by its check, which the agent reads again
+    // once the build ends
+    assert_eq!(
+        of(&[(LINUX_VM, "ready"), (MACOS_VM, "building")]),
+        building("the golden macOS VM")
+    );
+    assert_eq!(
+        of(&[(LINUX_VM, "building"), (MACOS_VM, "not_started")]),
+        building("the Linux golden VM")
+    );
+    // the agent reports the golden VM that waits behind the other as building too
+    assert_eq!(
+        of(&[(LINUX_VM, "building"), (MACOS_VM, "building")]),
+        building("the golden VMs")
+    );
+    // a build that names none covers every golden VM that is missing: an older agent's, or
+    // the app's own Build before the agent has answered
+    assert_eq!(of(&[]), building("the golden VMs"));
+    // a macOS pool added by a write, whose golden VM no check has answered for when the
+    // build begins, is built while the snapshot lists the Linux one alone
+    let unlisted = building_with(
+        &["l:missing"],
+        &[(LINUX_VM, "ready"), (MACOS_VM, "building")],
+    );
+    assert_eq!(
+        step(&on(MACOS, unlisted), "Golden VMs").1,
+        "Building: 9 min 0 s so far."
+    );
+    let stopped = snapshot_of(stopped_with(&["l:missing", "m:missing"]));
+    let pending = Pending {
+        kind: PendingKind::Build,
+        since_ms: at(3, 51, 30),
+    };
+    let view = build(
+        &Input::new(Connection::Connected, Some(&stopped), now())
+            .words(MACOS)
+            .pending(Some(pending)),
+    );
+    assert_eq!(
+        step(&view, "Golden VMs").1,
+        "Building the golden VMs: 30 s so far."
+    );
+}
+
+#[test]
+fn a_first_build_that_is_being_stopped_says_so_in_the_image_step() {
+    let value = snapshot_of(building_with(&["w:missing"], &[]));
+    let pending = Pending {
+        kind: PendingKind::StopBuild,
+        since_ms: at(3, 52, 0),
+    };
+    let view =
+        build(&Input::new(Connection::Connected, Some(&value), now()).pending(Some(pending)));
+    assert_eq!(
+        step(&view, "Runner image"),
+        ("Next: ", "Stopping the build. Up to 30 s.".to_string())
+    );
+    let banner = setup(&view).expect("the list");
+    let stop = banner.action.as_ref().expect("Stop the Build");
+    assert_eq!(reason(stop), "Unavailable: the build is stopping.");
+    assert_eq!(stop.look, Look::Neutral);
+    assert!(banner.lines.is_empty() && banner.link.is_none());
+}
+
+#[test]
+fn the_tokens_step_counts_the_owners_with_no_token_or_says_who_has_one() {
+    let of = |repositories: &[bool], organisations: &[bool]| {
+        let owners = |key: &str, tokens: &[bool]| -> Value {
+            tokens
+                .iter()
+                .enumerate()
+                .map(|(at, has)| json!({key: format!("owner{at}"), "has_token": has}))
+                .collect()
+        };
+        let mut value = stopped_with(&["w:missing"]);
+        value["repositories"] = owners("repository", repositories);
+        value["organizations"] = owners("organization", organisations);
+        step(&on(WINDOWS, value), "Tokens")
+    };
+    let (set, unset) = (true, false);
+    // the image step is next, so the Tokens step is later whatever it says
+    let missing = |words: &str| ("Later: ", words.to_string());
+    assert_eq!(
+        of(&[unset, set], &[]),
+        missing("1 repository has no token. Set it on Tokens.")
+    );
+    assert_eq!(
+        of(&[unset, unset, unset], &[]),
+        missing("3 repositories have no token. Set them on Tokens.")
+    );
+    assert_eq!(
+        of(&[], &[unset]),
+        missing("1 organisation has no token. Set it on Tokens.")
+    );
+    assert_eq!(
+        of(&[unset, unset], &[unset]),
+        missing("2 repositories and 1 organisation have no token. Set them on Tokens.")
+    );
+    let done = |who: &str| ("Done: ", format!("Every {who} has a token"));
+    assert_eq!(of(&[set, set], &[]), done("repository"));
+    assert_eq!(of(&[], &[set]), done("organisation"));
+    assert_eq!(of(&[set], &[set]), done("repository and organisation"));
+}
+
+#[test]
+fn the_list_takes_the_place_of_the_not_started_line_and_of_the_no_token_item() {
+    let mut value = stopped_with(&["w:missing"]);
+    value["agent"]["reason"]["message"] = json!(NOT_STARTED_AT_LAUNCH);
+    value["repositories"][0]["has_token"] = json!(false);
+    let view = on(WINDOWS, value.clone());
+    let kinds: Vec<_> = view.banners().iter().map(|banner| banner.kind).collect();
+    assert_eq!(kinds, [BannerKind::SetUp]);
+    assert!(setup(&view).expect("the list").lines.is_empty());
+    // with an image, the stop's own message and the item are back
+    value["images"] = json!([image("w:ok")]);
+    let view = on(WINDOWS, value);
+    let kinds: Vec<_> = view.banners().iter().map(|banner| banner.kind).collect();
+    assert_eq!(kinds, [BannerKind::StoppedByYou, BannerKind::NoTokens]);
+}
+
+#[test]
+fn what_the_stop_left_stands_as_its_own_item_while_the_list_replaces_the_stop_message() {
+    for (words, images, leftovers, heading) in [
+        (
+            WINDOWS,
+            vec!["w:missing"],
+            json!([{"kind": "container", "name": "app-1"}]),
+            "A container could not be removed",
+        ),
+        (
+            MACOS,
+            vec!["l:ok", "m:missing"],
+            json!([{"kind": "vm", "name": "app-1"}, {"kind": "vm", "name": "app-2"}]),
+            "Some VMs could not be removed",
+        ),
+        (
+            MACOS,
+            vec!["l:missing", "m:unused"],
+            json!([
+                {"kind": "vm_unconfigured_pool", "name": "old-1"},
+                {"kind": "vm_unconfigured_pool", "name": "old-2"},
+            ]),
+            "Some VMs of pools no longer configured remain",
+        ),
+    ] {
+        let mut value = stopped_with(&images);
+        value["leftovers"] = leftovers;
+        let view = on(words, value.clone());
+        let kinds: Vec<_> = view.banners().iter().map(|banner| banner.kind).collect();
+        assert_eq!(kinds, [BannerKind::SetUp, BannerKind::ContainerLeft]);
+        let item = view.banners()[1];
+        assert_eq!((item.heading.as_str(), item.tone), (heading, Tone::Warning));
+        assert_eq!(list(&view).region.count.as_deref(), Some("1 warning"));
+        // an image that does not match keeps the stop's message, which folds them in once
+        let mismatched = [image("w:mismatch"), image("l:mismatch"), image("m:missing")];
+        value["images"] = if words == WINDOWS {
+            json!([mismatched[0]])
+        } else {
+            json!([mismatched[1], mismatched[2]])
+        };
+        let view = on(words, value);
+        let kinds: Vec<_> = view.banners().iter().map(|banner| banner.kind).collect();
+        assert!(kinds.contains(&BannerKind::StoppedByYou), "{kinds:?}");
+        assert!(!kinds.contains(&BannerKind::ContainerLeft), "{kinds:?}");
     }
 }
 
@@ -332,6 +648,43 @@ fn the_list_is_announced_with_its_next_step_once_and_stands_for_the_summary() {
         said[3].is_empty(),
         "not again for other words of the same next step: {:?}",
         said[3]
+    );
+}
+
+#[test]
+fn the_list_is_announced_again_only_when_the_next_step_changes() {
+    let said = announced(vec![
+        no_configuration(),
+        stopped_with(&["w:missing"]),
+        building_with(&["w:missing"], &[]),
+        building_with(&["w:missing"], &[]),
+    ]);
+    assert_eq!(
+        said[1],
+        ["Set up Marshal. Next: Runner image, Not built yet. Choose Build Image."]
+    );
+    // the build keeps the same next step, so neither its start nor the time it has run says the
+    // list again
+    assert!(said[2].is_empty() && said[3].is_empty(), "{said:?}");
+}
+
+#[test]
+fn a_summary_that_changes_while_the_list_stays_is_still_said() {
+    let mut announcer = Announcer::new();
+    let mut update = |value: Value, second: u64| {
+        let snapshot = snapshot_of(value);
+        let at_ms = at(3, 52, second);
+        let view = build(&Input::new(
+            Connection::Connected,
+            Some(&snapshot),
+            marshal_view::Clock::new(at_ms, 0),
+        ));
+        announcer.update(&view, at_ms).messages
+    };
+    update(stopped_with(&["w:missing"]), 0);
+    assert_eq!(
+        update(building_with(&["w:missing"], &[]), 10),
+        ["Building the runner image"]
     );
 }
 

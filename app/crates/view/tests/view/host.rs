@@ -199,7 +199,7 @@ fn the_macs_context_line_names_the_golden_vm_and_tart() {
 /// a reason the Mac's agent words starts a message line with a capital.
 #[test]
 fn a_reason_the_macs_agent_wrote_starts_with_a_capital() {
-    let snapshot = patched("stopped_image_missing", |value| {
+    let snapshot = patched("stopped_image_mismatch", |value| {
         value["agent"]["reason"]["message"] = "the golden VM is missing".into();
     });
     let view = mac_view_of(&snapshot);

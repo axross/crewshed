@@ -22,6 +22,7 @@ use crate::host_config::{
     FileStatus, Loaded, Migration, MigrationFailure, Origin, StandardChecks, load_at_start,
     load_at_start_all,
 };
+use crate::image::check::ImageCheck;
 use crate::instance::lifecycle::{
     CatchPanic, CoreFailure, Ending, Monitor, NoMonitor, StopReason as SignalStop, StopTimes,
 };
@@ -31,11 +32,11 @@ use crate::instance::steps::{self, Steps};
 use crate::lifecycle_settings::Current;
 use crate::macos::count::ConfiguredPool;
 use crate::macos::network::NetworkReading;
-use crate::profile::Profile;
+use crate::profile::{Os, Profile};
 use crate::runtime::backend::Backend;
 use crate::runtime::board::{Board, PoolState, SlotState};
 use crate::runtime::clock::Clock;
-use crate::runtime::image::check_image;
+use crate::runtime::image::check_images;
 use crate::runtime::log::Log;
 use crate::runtime::pool::image_name;
 use crate::runtime::registration::{HttpLimits, Registrar};
@@ -117,6 +118,9 @@ pub struct Ended {
 
 type Requests = mpsc::UnboundedReceiver<Call>;
 type Reply = oneshot::Sender<ApiResult>;
+
+/// the check a stopped agent has under way, with the configuration it is of.
+type StoppedCheck<'a> = (Plan, Pin<Box<dyn Future<Output = ()> + 'a>>);
 
 enum Next {
     Resume(Option<Reply>),
@@ -228,6 +232,16 @@ fn settle_golden_vms(golden_vms: &mut [GoldenVmBuild], end: BuildEnd, message: O
     }
 }
 
+/// whether `plan` has a macOS pool, which runs in a golden VM of its own.
+fn has_macos_pool(plan: &Plan) -> bool {
+    plan.entries.iter().any(|entry| entry.os == Some(Os::Macos))
+}
+
+/// whether every pool of `plan` is a macOS one, so that nothing runs the image it names.
+fn has_only_macos_pools(plan: &Plan) -> bool {
+    !plan.entries.is_empty() && plan.entries.iter().all(|entry| entry.os == Some(Os::Macos))
+}
+
 fn refused(message: impl Into<String>) -> ApiResult {
     Err(ApiError::new(ErrorCode::Refused, message))
 }
@@ -257,6 +271,11 @@ pub struct Agent<'a, B, K, R, D, M = NoMonitor> {
     /// `lifecycle_set` is refused as busy.
     checking_image: Cell<bool>,
     board: Board,
+    /// the configuration the latest check of a stopped agent ran for, answered or not: it is
+    /// not checked again while it stays the one in use, unless a build ran.
+    checked: RefCell<Option<Plan>>,
+    /// a build ended and no check has seen what it left, so the record may no longer hold.
+    outdated: Cell<bool>,
     scale_set_client: Result<crate::scaleset::Client, crate::scaleset::Error>,
     listeners: watch::Sender<BTreeMap<String, ListenerView>>,
     session_recovery: RefCell<SessionRecovery>,
@@ -382,6 +401,8 @@ impl<'a, B: Backend, K: Clock, R: Registrar, D: ImageBuilder, M: Monitor> Agent<
             read_revision: RefCell::new(None),
             checking_image: Cell::new(false),
             board: Board::default(),
+            checked: RefCell::new(None),
+            outdated: Cell::new(false),
             scale_set_client: crate::scaleset::Client::new(
                 seams.registrar.base_override(),
                 HttpLimits::default(),
@@ -810,11 +831,25 @@ impl<'a, B: Backend, K: Clock, R: Registrar, D: ImageBuilder, M: Monitor> Agent<
         // the network check a pending resume waits on, kept across calls so a call does
         // not put the check off
         let mut reading: Option<Pin<Box<dyn Future<Output = NetworkReading> + '_>>> = None;
+        // the check of images none has answered for, with the configuration it is of; it is
+        // kept across calls, and dropped unrecorded when a call replaces the configuration
+        // or ends the stop
+        let mut checking: Option<StoppedCheck<'_>> = None;
         loop {
             if !self.resume_pending() {
                 reading = None;
             } else if reading.is_none() {
                 reading = Some(Box::pin(self.monitor.next_reading()));
+            }
+            let unchecked = self.plan_to_check();
+            if checking.as_ref().map(|(plan, _)| plan) != unchecked.as_ref() {
+                checking = unchecked.map(|plan| {
+                    let check = plan.clone();
+                    let check = async move {
+                        self.check_images_of(&check).await;
+                    };
+                    (plan, Box::pin(check) as _)
+                });
             }
             tokio::select! {
                 biased;
@@ -866,8 +901,61 @@ impl<'a, B: Backend, K: Clock, R: Registrar, D: ImageBuilder, M: Monitor> Agent<
                         return Next::Resume(None);
                     }
                 }
+                () = async {
+                    match checking.as_mut() {
+                        Some((_, check)) => check.await,
+                        None => pending().await,
+                    }
+                } => {
+                    if let Some((plan, _)) = checking.take() {
+                        *self.checked.borrow_mut() = Some(plan);
+                        self.publish();
+                    }
+                }
             }
         }
+    }
+
+    /// the configuration in use, when a stopped agent has yet to check its images: none
+    /// while no configuration is usable, once a check has answered for what it runs, and
+    /// once this agent's own check of it has ended, whether or not the engine answered.
+    /// A build that ran no check of its own calls for one more.
+    fn plan_to_check(&self) -> Option<Plan> {
+        let plan = self.inner.borrow().plan().cloned()?;
+        if self.checked.borrow().as_ref() == Some(&plan) && !self.outdated.get() {
+            return None;
+        }
+        // another configuration or a build came after the last check, which counts no more
+        self.checked.replace(None);
+        if !has_macos_pool(&plan) && self.board.macos_golden().is_some() {
+            self.board.forget_macos_golden();
+            self.publish();
+        }
+        (self.outdated.get() || !self.images_checked(&plan)).then_some(plan)
+    }
+
+    /// whether a check has answered for every image `plan` runs.
+    fn images_checked(&self, plan: &Plan) -> bool {
+        let image_checked = self.board.image_record().is_some_and(|(name, check)| {
+            name == image_name(plan)
+                && check.is_some_and(|check| {
+                    // an answer given while no pool ran Linux, or while some did, is not
+                    // one for a configuration that says otherwise
+                    matches!(check, ImageCheck::NoLinuxPool) == has_only_macos_pools(plan)
+                })
+        });
+        image_checked && (!has_macos_pool(plan) || self.board.macos_golden().is_some())
+    }
+
+    /// checks the images of `plan` and records what was found. The backend is told the
+    /// pools first: without them a Tart backend does not look at the golden macOS VM, and
+    /// looks for a Linux one that no pool runs.
+    async fn check_images_of(&self, plan: &Plan) -> ImageCheck {
+        self.backend.use_plan(plan);
+        let check = check_images(self.backend, &self.board, image_name(plan)).await;
+        // answered or not, this was the one check a build's end calls for
+        self.outdated.set(false);
+        check
     }
 
     /// reads the configuration again and checks the image, answering `reply` with
@@ -902,7 +990,7 @@ impl<'a, B: Backend, K: Clock, R: Registrar, D: ImageBuilder, M: Monitor> Agent<
             Err(reason) => return Reloaded::Stopped(reason),
         };
         let image = image_name(&plan);
-        let check = check_image(self.backend, &self.board, image).await;
+        let check = self.check_images_of(&plan).await;
         match check.refusal(image) {
             Some(refusal) => Reloaded::Stopped(Reason::new(Reason::IMAGE_UNUSABLE, refusal)),
             None => Reloaded::Run(plan),
@@ -1562,7 +1650,7 @@ impl<'a, B: Backend, K: Clock, R: Registrar, D: ImageBuilder, M: Monitor> Agent<
                 },
             }
         };
-        let reason = self.build_ended(requests, &image, outcome, cancelled).await;
+        let reason = self.build_ended(requests, outcome, cancelled).await;
         let next = self.after_stop(reason);
         for reply in waiting {
             let _ = reply.send(Ok(self.state_result()));
@@ -1610,7 +1698,6 @@ impl<'a, B: Backend, K: Clock, R: Registrar, D: ImageBuilder, M: Monitor> Agent<
     async fn build_ended(
         &self,
         requests: &mut Requests,
-        image: &str,
         outcome: Result<(), String>,
         cancelled: bool,
     ) -> Reason {
@@ -1631,14 +1718,15 @@ impl<'a, B: Backend, K: Clock, R: Registrar, D: ImageBuilder, M: Monitor> Agent<
                 }
             }
         };
-        if end == BuildEnd::Ready && !cancelled {
-            // the build may have replaced the golden macOS VM too, so its record follows
-            // the check, as `start`'s check records it
+        // the record stays until a check answers: the one below, or the stopped agent's
+        self.outdated.set(true);
+        let built = self.inner.borrow().plan().cloned();
+        if end == BuildEnd::Ready
+            && !cancelled
+            && let Some(plan) = built
+        {
             let check = async {
-                check_image(self.backend, &self.board, image).await;
-                if let Some(golden) = self.backend.golden_macos() {
-                    self.board.record_macos_golden(golden);
-                }
+                self.check_images_of(&plan).await;
             };
             self.serve(requests, true, check).await;
         }

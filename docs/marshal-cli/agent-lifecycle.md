@@ -21,7 +21,7 @@ there.
 | Setting                   | When on                                                                                                                                                                    | Default |
 | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
 | `start_at_login`          | On axpc the agent keeps the sign-in item registered, so the app starts at sign-in with `--sign-in`; off, it removes the item. On axmc the app keeps its login item instead | off     |
-| `start_runners_on_launch` | `launch` starts the runners; off, `launch` leaves the agent stopped by you, with the banner's "not started at launch" line                                                 | on      |
+| `start_runners_on_launch` | `launch` starts the runners; off, `launch` leaves the agent stopped by you, with the banner's "not started at launch" line once an image exists, the setup list until then | on      |
 | `keep_awake`              | The computer is kept from idle sleep while the agent is `running`, `resuming`, `building` or `stopping`                                                                    | on      |
 | `stop_on_network_change`  | A change of the primary network stops every runner with `network_changed`                                                                                                  | on      |
 | `resume_after_stop`       | After a sleep or network-change stop, the agent starts the runners again once it is back on the recorded network                                                           | off     |

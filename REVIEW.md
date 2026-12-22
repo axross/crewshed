@@ -357,11 +357,9 @@ Apply the lens for each kind of file in the diff.
   `install_args: cargo-deny` and `cache: false` (recorded under Security's release
   authority), or the Node that
   `actions/setup-node` installs (recorded under Security's Pinning Convention), or a departure from the record that
-  the change does not also make to the record, is a finding. Install-time
-  verification is optional for the installer, so a document or comment that presents
-  the check block as required of an operator is a finding, and so is a change that
-  weakens a pin, drops one of the check block's four checks, or drops the build
-  leg's product-version check or its failing run. An `environment:` in any
+  the change does not also make to the record, is a finding. A change that drops
+  the build leg's product-version check or its failing run is a finding. An
+  `environment:` in any
   job but `release.yaml`'s `sign-update` and `sign-macos`, or in a step, a `.yml`
   workflow or a workflow a pull request runs, a signing secret read by any job or
   step but `sign-update`'s sign step, which reads the two update-feed secrets, and

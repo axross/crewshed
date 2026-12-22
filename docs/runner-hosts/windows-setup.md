@@ -41,8 +41,6 @@ diagnostics, and its own run on axpc is recorded on
   waits in the queue until GitHub cancels it.
 - **Docker Desktop** with the WSL 2 backend. This procedure does not use the
   Hyper-V backend or a Docker Engine inside a WSL distribution.
-- **GitHub CLI (`gh`) 2.102 or later, signed in** (`gh auth status`), which the
-  optional check of the installer uses.
 - **Windows PowerShell 5.1** (shipped with Windows) or PowerShell 7, for the
   diagnostics sink's access control step and the install procedure.
 
@@ -109,11 +107,9 @@ Install Marshal from a release by opening its MSI, with the Windows procedure in
 host. Download `marshal-<version>-windows-x64.msi` from the release page. The last
 command-line release's MSI has the same name pattern but is the command-line product,
 not the app: it installs `marshal.exe` and adds its directory to the user `Path`. Install
-the app from a release after it. If you choose, run the optional check block on the
-file first; that block refuses a file whose
-checksum, commit on main, or attestation from `release.yaml` on main does not
-verify, or whose `marshal-app.exe` does not match the release's `SHA256SUMS` line
-for the app, and installs nothing. On a host that runs the command line, first
+the app from a release after it.
+[Nothing checks the downloaded file](../marshal-cli/install-on-windows.md#checking-the-download)
+before it runs. On a host that runs the command line, first
 uninstall it with the last command-line release's procedure, as
 [The Last Command-Line Release](../marshal-cli/release-artifacts.md#the-last-command-line-release) describes;
 otherwise quit a running Marshal. Then open the MSI. It installs
@@ -126,14 +122,12 @@ Uninstall from **Settings, Apps** or with the uninstall block, which keeps the
 configuration, the stored tokens, any old token files, the logs under
 `%LOCALAPPDATA%\marshal\logs\` and the web view's data folder. Remove the tokens in
 the window and quit Marshal first, as that procedure says. No run on axpc of a
-release's MSI, of the check block or of the uninstall block is recorded. W1's
+release's MSI or of the uninstall block is recorded. W1's
 out-of-tree run installed dry-run MSIs on axpc with a silent `msiexec` from a shell
 that was not elevated, upgraded one in place and uninstalled it
-([#73 comment](https://github.com/axross/runners/issues/73#issuecomment-6869617476)). The maintainer ran the
-check block on 0.3.0's MSI on a Windows host the record does not name
-([Cutting a Release](../releases/publish.md#cutting-a-release)). CI runs the MSI
-install, the check block and the uninstall block against the release dry run's MSI
-in its `Install Blocks` job.
+([#73 comment](https://github.com/axross/runners/issues/73#issuecomment-6869617476)). CI runs the MSI
+install and the uninstall block against the release dry run's MSI in its
+`Install Blocks` job.
 
 The same procedure updates Marshal with a newer MSI and rolls it back by
 uninstalling and installing the older one, as [Rolling Back](./windows-recovery.md#rolling-back) describes; quit Marshal first. After an update, rebuild the image and start again,
@@ -186,14 +180,12 @@ Not yet verified on axpc, each for the reason given:
   stop/restart, crash cleanup and the window's added listener states; the earlier
   scale-set probe establishes protocol feasibility, not product validation, and
   WSL checks do not establish native-Windows behavior;
-- a release's MSI install, the optional check block with its extraction, the
-  uninstall block, and the prompts an unsigned MSI from a browser download raises,
-  for which no run on axpc is recorded; W1's out-of-tree run installed, upgraded in
-  place and uninstalled dry-run MSIs on axpc silently, so it did not observe the
-  prompts of an interactive or browser-downloaded install
-  ([#73 comment](https://github.com/axross/runners/issues/73#issuecomment-6869617476)); the maintainer ran the
-  check block on 0.3.0's MSI on a Windows host the record does not name
-  ([Cutting a Release](../releases/publish.md#cutting-a-release)). CI runs the blocks against the release dry run's MSI in
+- a release's MSI install, the uninstall block, and the prompts an unsigned MSI from
+  a browser download raises, for which no run on axpc is recorded; W1's out-of-tree
+  run installed, upgraded in place and uninstalled dry-run MSIs on axpc silently, so
+  it did not observe the prompts of an interactive or browser-downloaded install
+  ([#73 comment](https://github.com/axross/runners/issues/73#issuecomment-6869617476)).
+  CI runs the MSI install and the uninstall block against the release dry run's MSI in
   its `Install Blocks` job. No interactive install of an app release's MSI is
   recorded, so until one is, this document describes the prompts as expected;
 - the command line's MSI install, migration block and check block, and its

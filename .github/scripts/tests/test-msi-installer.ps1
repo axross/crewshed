@@ -532,7 +532,7 @@ try {
     Assert-NothingInstalled -Label 'after the uninstall without a Run value'
     Assert-That ($null -eq (Get-RunValue -Name 'Marshal')) 'the HKCU Run value Marshal is still absent'
 
-    Write-Output '== the extraction the optional check relies on =='
+    Write-Output '== the administrative extraction of the release MSI =='
     $extract = Join-Path $work 'extract'
     $result = Invoke-Msi -Arguments @('/a', "`"$ReleaseMsi`"", "TARGETDIR=`"$extract`"") -LogName 'release-extract'
     Assert-ExitCode -Result $result -Label 'msiexec /a extracts the release MSI'

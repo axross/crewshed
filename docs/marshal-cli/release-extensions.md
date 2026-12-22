@@ -153,14 +153,11 @@ tree, and add a case refusing any job that declares an Environment. A removed
 required check is a request to the maintainer to change branch settings, never
 permission for an agent to change them.
 
-The optional Windows check block MUST keep the checksum, tag-commit and
-attestation checks, but stop running the binary. It compares the SHA-256 of
-`marshal-app.exe`, extracted from the MSI without elevation, with the executable's
-line in `SHA256SUMS`. W1 owns the wording and choice of install, update, uninstall
-and rollback procedures, provided every documented block keeps a test, the
-standard-user Windows test continues for W1's MSI, and the documents point to the
-last command-line release's tag for both operating systems' old procedures and
-the migration from command line to app.
+W1 owns the wording and choice of install, update, uninstall and rollback procedures,
+provided every documented block keeps a test, the standard-user Windows test
+continues for W1's MSI, and the documents point to the last command-line release's
+tag for both operating systems' old procedures and the migration from command line to
+app.
 
 W1 MUST update the CLI document's Releases and Installers sections, Security's
 release record, Development Workflow's Each Release section, REVIEW.md, the

@@ -536,10 +536,10 @@ jobs:
           MARSHAL_UPDATE_FEED_DIR: ${{ runner.temp }}/round-trip
         run: cargo test --locked --package marshal-app --test update_feed -- --ignored
 
-  # the install, check, and uninstall blocks of docs/marshal-cli/install-on-windows.md, extracted
-  # from the document: first against stand-ins, then against the dry run's real
-  # MSI with only gh stubbed. it downloads the dry run's artifact and holds
-  # contents: read; nothing is attested or published.
+  # the uninstall block of docs/marshal-cli/install-on-windows.md, extracted from
+  # the document: first against stand-ins, then against the dry run's real MSI,
+  # which a standard user also installs. it downloads the dry run's artifact and
+  # holds contents: read; nothing is attested or published.
   install-blocks:
     name: Install Blocks On windows-latest
     needs: release-build
@@ -559,21 +559,21 @@ jobs:
         with:
           name: ${{ needs.release-build.outputs.artifact }}
           path: ${{ runner.temp }}/release
-      - name: Run The Windows Blocks Against Stand-Ins Under Windows PowerShell 5.1
+      - name: Run The Windows Block Against Stand-Ins Under Windows PowerShell 5.1
         timeout-minutes: 8
         shell: powershell
         run: .\.github\scripts\tests\test-install-blocks.ps1
-      - name: Run The Windows Blocks Against Stand-Ins Under PowerShell 7
+      - name: Run The Windows Block Against Stand-Ins Under PowerShell 7
         timeout-minutes: 8
         shell: pwsh
         run: ./.github/scripts/tests/test-install-blocks.ps1
-      - name: Run The Windows Blocks Against The Dry Run MSI
+      - name: Run The Windows Block Against The Dry Run MSI
         timeout-minutes: 10
         shell: powershell
         run: .\.github\scripts\tests\test-install-blocks-real.ps1 -ReleaseDirectory (Join-Path $env:RUNNER_TEMP 'release') -Version $env:RELEASE_VERSION -LogDirectory (Join-Path $env:RUNNER_TEMP 'install-block-logs')
-      # the hosted runner is elevated, so a standard local user runs the check
-      # block's extraction and the install, and the outcome is a MEASURED line.
-      - name: Run The Check Block And The Install As A Standard User
+      # the hosted runner is elevated, so a standard local user runs the install
+      # and the uninstall block, and the outcome is a MEASURED line.
+      - name: Run The Install And Uninstall As A Standard User
         timeout-minutes: 12
         shell: powershell
         run: .\.github\scripts\tests\test-msi-standard-user.ps1 -ReleaseDirectory (Join-Path $env:RUNNER_TEMP 'release') -Version $env:RELEASE_VERSION

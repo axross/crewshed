@@ -1,19 +1,18 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    runs the check block's extraction and the MSI install as a standard user.
+    installs and uninstalls the MSI as a standard user.
 
 .DESCRIPTION
     the hosted Windows runner runs elevated, so a plain step cannot show whether
-    the documented check block or the MSI needs administrator rights. this script
+    the MSI or the documented uninstall block needs administrator rights. this script
     creates a local user outside the Administrators group and starts a PowerShell
     process as that user through a secondary logon (Start-Process -Credential),
     which is an interactive logon with the user's profile loaded, as a person's
     logon is. that process refuses to run as an administrator or without the
-    INTERACTIVE group in its token, runs the documented check block from
-    docs/marshal-cli/install-on-windows.md against the dry run's real MSI, with only gh stubbed,
-    then installs the MSI with msiexec /i, checks the installed app's hash, and runs the
-    documented uninstall block. the outcome is printed on lines that start with
+    INTERACTIVE group in its token, installs the dry run's real MSI with msiexec /i,
+    checks the installed app's hash, and runs the documented uninstall block from
+    docs/marshal-cli/install-on-windows.md. the outcome is printed on lines that start with
     MEASURED, and the script throws unless every step succeeded. the hosted
     Windows Server image blocks a non-elevated per-user install (msiexec exits
     1625), so the script prints the Windows Installer policy as found, sets the
@@ -33,11 +32,6 @@ $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or
     $env:RUNNER_OS -ne 'Windows' -or [Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) {
     [Console]::Error.WriteLine('error: this test creates a local user and a folder under Public and temporarily changes Windows Installer policy, so it requires a disposable GitHub-hosted Windows runner (GITHUB_ACTIONS=true, RUNNER_ENVIRONMENT=github-hosted, RUNNER_OS=Windows).')
-    exit 2
-}
-
-if ($null -eq (Get-Command -Name jq -CommandType Application -ErrorAction SilentlyContinue)) {
-    [Console]::Error.WriteLine('error: jq is required on PATH for the gh stand-in; install it (for example winget install jqlang.jq, apt install jq or brew install jq).')
     exit 2
 }
 
@@ -168,18 +162,16 @@ function Write-FailureDiagnostic {
     Write-AncestryDiagnostic
 }
 
-# copies the installer logs out of the staging folder, which the cleanup deletes, to the directory the job uploads.
+# copies the installer log out of the staging folder, which the cleanup deletes, to the directory the job uploads.
 function Save-InstallerLog {
     param([Parameter(Mandatory = $true)][string]$Source, [Parameter(Mandatory = $true)][string]$Destination)
     try {
-        foreach ($name in 'install.log', 'probe.log') {
-            $path = Join-Path $Source $name
-            if (-not (Test-Path -LiteralPath $path)) { continue }
-            New-Item -ItemType Directory -Force -Path $Destination | Out-Null
-            Copy-Item -LiteralPath $path -Destination (Join-Path $Destination "standard-user-$name") -Force
-        }
+        $path = Join-Path $Source 'install.log'
+        if (-not (Test-Path -LiteralPath $path)) { return }
+        New-Item -ItemType Directory -Force -Path $Destination | Out-Null
+        Copy-Item -LiteralPath $path -Destination (Join-Path $Destination 'standard-user-install.log') -Force
     } catch {
-        Write-Output "(could not save the installer logs: $($_.Exception.Message))"
+        Write-Output "(could not save the installer log: $($_.Exception.Message))"
     }
 }
 
@@ -254,39 +246,6 @@ function Write-ProfileEnvironment {
     }
 }
 
-function Invoke-ComMethod {
-    param($Target, [string]$Name, [string]$Kind = 'InvokeMethod', $Arguments = $null)
-    return $Target.GetType().InvokeMember($Name, $Kind, $null, $Target, $Arguments)
-}
-
-# after a failed check block: whether the installer service is needed to read the MSI, and what msiexec /a logs.
-function Write-InstallerProbe {
-    param([string]$Msi, [string]$Directory)
-    try {
-        $installer = New-Object -ComObject WindowsInstaller.Installer
-        $database = Invoke-ComMethod -Target $installer -Name 'OpenDatabase' -Arguments @($Msi, 0)
-        $view = Invoke-ComMethod -Target $database -Name 'OpenView' -Arguments @('SELECT `Value` FROM `Property` WHERE `Property`=''ProductVersion''')
-        $null = Invoke-ComMethod -Target $view -Name 'Execute'
-        $record = Invoke-ComMethod -Target $view -Name 'Fetch'
-        Write-Step "probe: ProductVersion read from the MSI file: $(Invoke-ComMethod -Target $record -Name 'StringData' -Kind 'GetProperty' -Arguments @(1))"
-    } catch {
-        Write-Step "probe: reading ProductVersion from the MSI file failed: $($_.Exception.Message)"
-    }
-    try {
-        $probeLog = Join-Path $Directory 'probe.log'
-        $arguments = @('/a', "`"$Msi`"", '/qn', "TARGETDIR=`"$(Join-Path $Directory 'probe')`"", '/l*v', "`"$probeLog`"")
-        $process = Start-Process -FilePath msiexec.exe -ArgumentList $arguments -Wait -PassThru -NoNewWindow
-        $null = $process.Handle
-        Write-Step "probe: msiexec /a exit code: $($process.ExitCode)"
-        if (Test-Path -LiteralPath $probeLog) {
-            Get-Content -LiteralPath $probeLog | Where-Object { $_ -match 'Error|Failed|System error|server|returning|1601|access' } |
-                Select-Object -First 40 | ForEach-Object { Write-Step "probe.log: $_" }
-        }
-    } catch {
-        Write-Step "probe: msiexec /a failed: $($_.Exception.Message)"
-    }
-}
-
 try {
     Write-ProfileEnvironment -Heading 'environment as passed in'
     $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
@@ -306,13 +265,6 @@ try {
     $version = (Get-Content -LiteralPath (Join-Path $here 'version.txt') -TotalCount 1).Trim()
     $script:Document = Join-Path $here 'cli.md'
     . (Join-Path $here 'install-block-helpers.ps1')
-    $script:Calls = New-Object System.Collections.Generic.List[string]
-    $script:Scenario = @{
-        Release = $here; DownloadFail = $false; TagFail = $false; TagType = 'commit'
-        TagSha = '0123456789abcdef0123456789abcdef01234567'; AnnotatedFail = $false
-        AnnotatedSha = '0123456789abcdef0123456789abcdef01234567'; CompareFail = $false
-        Compare = 'identical'; AttestFail = $false
-    }
     $principal = [Security.Principal.WindowsPrincipal]$identity
     Write-Step "user: $($principal.Identity.Name)"
     Write-Step "administrator: $($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator))"
@@ -325,19 +277,6 @@ try {
 
     $msiName = "marshal-$version-windows-x64.msi"
     $msi = Join-Path $here $msiName
-    $block = Get-InstallBlock -Document $script:Document -Id 'windows-check'
-    $block = Edit-BlockLine -Block $block -Prefix '$version =' -Line "`$version = '$version'"
-    $block = Edit-BlockLine -Block $block -Prefix '$file =' -Line "`$file = '$msi'"
-    try {
-        $output = @(& ([scriptblock]::Create($block)) *>&1 | ForEach-Object { "$_" })
-        Write-Step "check block: $($output -join ' | ')"
-        if (-not ($output -join "`n").Contains('Passed:')) { throw 'the check block did not pass' }
-    } catch {
-        $checkFailure = $_
-        Write-InstallerProbe -Msi $msi -Directory $here
-        throw $checkFailure
-    }
-
     $installDirectory = Join-Path $env:LOCALAPPDATA 'Programs\marshal'
     $installed = Join-Path $installDirectory 'marshal-app.exe'
     $logFile = Join-Path $here 'install.log'
@@ -433,8 +372,8 @@ try {
     Write-Output "process exit code: $exitCode"
     Write-LogonTypeDiagnostic -Account $UserName -Since $testStart
     $ok = ($null -eq $failure) -and $logText.Contains('RESULT: ok')
-    Write-Measured "a standard local user without administrator rights ($UserName, secondary logon with the interactive logon type, not elevated, with DisableMSI set to 0) $(if ($ok) { 'ran the check block, installed the MSI with msiexec /i, found the installed app matching its SHA256SUMS line, and ran the uninstall block' } else { 'did not complete the check block, the install, and the uninstall' }); process exit code $exitCode"
-    if ($null -eq $failure -and -not $ok) { $failure = 'the standard user run failed; the check block or the install needs more than a standard user, or the run could not be set up' }
+    Write-Measured "a standard local user without administrator rights ($UserName, secondary logon with the interactive logon type, not elevated, with DisableMSI set to 0) $(if ($ok) { 'installed the MSI with msiexec /i, found the installed app matching its SHA256SUMS line, and ran the uninstall block' } else { 'did not complete the install and the uninstall' }); process exit code $exitCode"
+    if ($null -eq $failure -and -not $ok) { $failure = 'the standard user run failed; the install or the uninstall needs more than a standard user, or the run could not be set up' }
     if ($null -ne $failure) {
         Write-FailureDiagnostic -Account $UserName -Since $testStart
         throw $failure

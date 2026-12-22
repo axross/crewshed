@@ -36,8 +36,8 @@ record a change to either workflow, to the build call in
 - **The branch guard is advisory.** Every job in `release.yaml` has
   `if: github.ref == 'refs/heads/main'`. A dispatch on another branch runs that
   branch's own copy of the file, which could drop the guard, so it binds only the
-  copy on main. The controls are the optional check's `--source-ref refs/heads/main`
-  and its compare-API check that the commit is on main, for an operator who runs it.
+  copy on main, and nothing documented would detect a release made from another
+  branch.
 - **The build is split from the release.** The build is a reusable workflow that
   `merge-checks.yaml` calls on every pull request as the dry run, with the version
   `0.0.0-dryrun.<run number>`, and `release.yaml` calls with the version its plan
@@ -65,10 +65,9 @@ record a change to either workflow, to the build call in
 
   A job that runs the npm tree can push tags and edit releases, and its token can
   fast-forward main, but it cannot mint an attestation, so a file it substitutes
-  fails `gh attestation verify` for an operator who runs the optional check before
-  opening it. An operator who skips the check opens the substituted file, as the
-  residual risks below say. A change it pushes to main is another matter, as they
-  also say. One release job with all three scopes
+  fails `gh attestation verify`. No documented procedure runs that, so an operator
+  opens the substituted file, as the residual risks below say. A change it pushes
+  to main is another matter, as they also say. One release job with all three scopes
   was rejected: any package in the npm tree could then attest any file as
   `release.yaml` on `refs/heads/main`. No job needs `artifact-metadata: write`,
   which is for storage records in a registry. `@semantic-release/github`'s comments
@@ -230,14 +229,14 @@ record a change to either workflow, to the build call in
     tool that moves on a new runner image should fail a pull request and not a
     release. Its `tauri-cli` install is the recorded exception under the
     [Pinning Convention](./dependency-pins.md#pinning-convention).
-- **The documented install blocks run against the dry run's installer on a hosted
+- **The documented uninstall block runs against the dry run's installer on a hosted
   runner.** The `Install Blocks` job in
   [`merge-checks.yaml`](../../.github/workflows/merge-checks.yaml) needs the dry run,
-  downloads its artifact, and holds `contents: read`. It stubs `gh` and runs the
-  blocks of [CLI](../marshal-cli/install-on-windows.md#installing-updating-and-rolling-back) with
+  downloads its artifact, and holds `contents: read`. It runs the uninstall block of
+  [CLI](../marshal-cli/install-on-windows.md#installing-updating-and-rolling-back) with
   the real MSI, so it installs and removes the dry run's own MSI on a
   `windows-latest` runner that is discarded afterwards. It also creates a local user
-  outside the Administrators group, runs the check block and the install as that
+  outside the Administrators group, runs the install and the uninstall block as that
   user through a secondary logon with its profile loaded, and removes the user at
   the end. Nothing changes a user right. The test sets the Windows Installer
   policy `DisableMSI` to 0 for the run, because the GitHub-hosted Windows Server
@@ -317,17 +316,6 @@ What protects a release is outside the workflow files:
 - Only accounts with write access can dispatch a workflow or push a tag here. On
   this user-owned repository that is the maintainer, and the agents that share the
   maintainer's identity.
-- Install-time verification is optional. Opening the installer is the main install
-  procedure, and the check block that goes with it is recommended, not required, so
-  nothing stops an operator who skips it from opening a file that nothing has
-  checked. The block pins `--signer-workflow` to `release.yaml`, `--source-ref` to
-  `refs/heads/main`, and `--source-digest` to the tag's commit, denies self-hosted
-  runners, and refuses a commit the compare API does not place on main, a checksum
-  that `SHA256SUMS` does not list, and an installer whose `marshal-app.exe` does not
-  match the version's `SHA256SUMS` line for the app. An attestation from any other workflow, branch, or commit is refused
-  there; see
-  [CLI](../marshal-cli/install-on-windows.md#installing-updating-and-rolling-back). The
-  attestation's role is to make that check possible.
 - Immutable releases are turned on for the repository before the first dispatch,
   so a published release's assets cannot be replaced and its tag cannot be moved
   or deleted.
@@ -355,10 +343,10 @@ Residual risks, accepted:
 - **The npm tree runs with `contents: write`.** A compromised package in the plan
   or release job can push, move, or delete tags; create, edit, or delete draft and
   published releases; and push to any branch that no rule protects. It cannot mint
-  an attestation, so a file it substitutes fails `gh attestation verify` for an
-  operator who runs the optional check. An operator who skips it opens the
-  substituted installer, which the next risk below describes. It can deny a
-  release, or publish one whose files operators who check them then refuse.
+  an attestation, so a file it substitutes fails `gh attestation verify`, but no
+  documented procedure runs that: an operator opens the substituted installer, as
+  the unchecked-installer risk below describes. It can deny a release, or publish
+  one with substituted files.
 - **The npm tree can push to main.** The ruleset on main blocks only deleting the
   branch and pushes that are not fast-forwards. The plan and release jobs'
   `GITHUB_TOKEN` can therefore fast-forward main with a source change that touches
@@ -440,18 +428,6 @@ Residual risks, accepted:
   The maintainer cancels a run whose plan prints a version
   [Version Rules](../releases/versions.md#version-rules) does not expect, which
   catches a move that lowers the bump when the run is cancelled before its release job. A move or deletion that changes only the commit range leaves that version as expected, so only the release notes show it. Immutable releases lock only the tags of published releases.
-- **A weaker install pin.** `--source-ref refs/heads/main` proves that the build
-  ran from main, not from a particular tag. `--source-digest` and the reachability
-  check still tie the file to one commit on main, but no longer to a version. The
-  optional check therefore extracts `marshal-app.exe` from the downloaded installer
-  without running it and refuses unless it matches the version's `SHA256SUMS` line
-  for the app, so an installer that holds another build of the app is refused by an
-  operator who runs the check. It no longer runs the program, so it no longer reads
-  a version from it; the build leg's product-version check ties the app to the
-  version before it is attested. CI runs the check block's refusals against
-  stand-ins and the dry run's installer. No run of the block on axpc is
-  recorded. The maintainer ran it on 0.3.0's MSI on a Windows host the record
-  does not name ([Cutting a Release](../releases/publish.md#cutting-a-release)).
 - **A green run can release nothing.** If main moves after the dispatch, the
   release job logs that the local branch is behind the remote one and ends without
   a tag or a release, after the files are attested.
@@ -487,27 +463,27 @@ Residual risks, accepted:
   prints, which the maintainer compares with the one
   [Version Rules](../releases/versions.md#version-rules) expects. Version Rules
   also says how to check such a bump before a dispatch.
-- **An installer opened without the check runs before anything has checked it.**
-  The maintainer chose opening the installer as the main install procedure and the
-  check as optional. The release job's npm tree can replace published files (the
-  first risk above), and an operator who skips the check opens whatever the release
-  page then holds. That is a file nothing has checked. Signing the MSI, or making the check required again, is the remedy in a later
-  change.
+- **Nothing checks the installer before it runs.** The maintainer chose opening the
+  installer as the whole install procedure, with no check of the download. The
+  release job's npm tree can replace published files (the first risk above), and the
+  operator opens whatever the release page then holds, so a replaced installer would
+  run as the operator with nothing having checked it. The branch guard on release
+  dispatch is advisory, and nothing documented would detect a release made from
+  another branch. Attestations are still produced, but no documented procedure reads
+  them. Signing the MSI, or documenting a required check of the download, is the
+  remedy in a later change.
 - **A replaced installer can run code.** A replaced MSI could carry a custom action
   that runs code as the user, or ask for elevation behind a prompt the procedure
-  has taught operators to pass. An operator who runs the optional check block
-  verifies the attestation, which ties the file to `release.yaml`'s build on `main`.
-  The genuine MSI's only custom actions that run code are the start of the installed
-  app with `AUTOLAUNCHAPP=True` and the deletion of the one Run value at an
-  uninstall, and the build leg tests that it has no other.
+  has taught operators to pass. The genuine MSI's only custom actions that run code
+  are the start of the installed app with `AUTOLAUNCHAPP=True` and the deletion of
+  the one Run value at an uninstall, and the build leg tests that it has no other.
 - **On axpc, code running as the operator can read what the operator can**,
   including the tokens Marshal stores in Credential Manager and any old token files.
   A replaced installer runs as the operator, so it can read them; the per-file access control step in
   [command-line token file permissions](../runner-hosts/registration.md#token-files-of-the-command-line) restricts those files
   to other accounts, not to this one.
 - **The MSI refuses a lower version.** That stops an older genuine MSI under a newer
-  name from replacing a newer installed version even when the operator skips the
-  check.
+  name from replacing a newer installed version.
 - **The Windows procedure asks operators to pass prompts for unsigned files.** The
   MSI and the app are not code-signed, so Windows SmartScreen and the
   browser warn or block, and the procedure tells the operator to choose "Run anyway"

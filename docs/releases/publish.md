@@ -172,18 +172,11 @@ Do these once, before the first dispatch:
    after the plan job, the release job logs the same line and ends without a tag or
    a release. Either way, run step 1 again and dispatch again.
 
-6. Check the release with the optional check block in
-   [Checking and installing the Windows app MSI](../marshal-cli/install-on-windows.md#installing-updating-and-rolling-back) before opening its
-   installer on a host. This is the maintainer's release verification, not a step
-   an operator must take. 0.3.0, the first release of the app, was the first release the check block ran against: the maintainer ran it on
-   0.3.0's MSI on a Windows host before opening it, and it passed
-   ([#236 comment](https://github.com/axross/runners/issues/236#issuecomment-7402303754)).
-   The record does not say that host was axpc. A failure of the block is a release
-   defect, and it leaves the check unusable for that release. The WiX pin is
-   recorded under [Pinning Convention](../security/dependency-pins.md#pinning-convention).
-   The MSI and the app are not signed, as
-   [Security](../security/release-authority.md#a-release-is-published-only-from-a-dispatch-on-main)
-   records.
+The MSI and the app are not signed, and nothing checks a downloaded installer before
+it runs on a host, as
+[Security](../security/release-authority.md#a-release-is-published-only-from-a-dispatch-on-main)
+records. The WiX pin is recorded under
+[Pinning Convention](../security/dependency-pins.md#pinning-convention).
 
 ### Cleaning Up a Partial Release
 

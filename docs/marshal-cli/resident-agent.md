@@ -249,7 +249,12 @@ core's restarts: the `restart_due` window with its empty pool list, and the stop
 `restart_limit`. It also covers the configuration: the migration at the first start,
 a `config.json` that is not migrated, the last valid configuration at `start_all`
 with the file's problems, a pending migration, and a `build` that uses the
-configuration in use. The restart waits are the fake clock's, with a real pause of 400 ms
+configuration in use. It covers [the check of a stopped agent](#the-check-of-a-stopped-agent)
+too: after a launch that leaves the runners stopped, with calls answered while it runs,
+with an engine that does not answer, for a configuration replaced meanwhile, not for an
+image already checked, and for each golden VM of a Mac missing; two of those tests run the
+agent on the Tart backend with a fake `tart`, which is the one that needs the pools first.
+The restart waits are the fake clock's, with a real pause of 400 ms
 each so the script can look at the window.
 `tests/agent_config.rs` covers the configuration methods: `config_read` with a
 wrong-typed value and an undefined key, raising `runners` (the new slot starts, the

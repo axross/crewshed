@@ -282,7 +282,8 @@ fn once_the_file_is_read_the_runner_image_is_next_with_build_image() {
     assert_eq!(
         step(&on(WINDOWS, value.clone()), "Configuration"),
         ("Done: ", "Read".to_string()),
-        "an agent that reports no configuration in use"
+        "a snapshot that names no configuration in use, as the recorded fixtures do, gives the \
+         step no time to say"
     );
     value["configuration"]["in_use"] = json!({"source": "file", "read_at": at(3, 15, 0)});
     let view = on(WINDOWS, value);
@@ -389,6 +390,16 @@ fn a_build_in_progress_names_the_golden_vms_it_is_on() {
     // a build that names none covers every golden VM that is missing: an older agent's, or
     // the app's own Build before the agent has answered
     assert_eq!(of(&[]), building("the golden VMs"));
+    // a macOS pool added by a write, whose golden VM no check has answered for when the
+    // build begins, is built while the snapshot lists the Linux one alone
+    let unlisted = building_with(
+        &["l:missing"],
+        &[(LINUX_VM, "ready"), (MACOS_VM, "building")],
+    );
+    assert_eq!(
+        step(&on(MACOS, unlisted), "Golden VMs").1,
+        "Building: 9 min 0 s so far."
+    );
     let stopped = snapshot_of(stopped_with(&["l:missing", "m:missing"]));
     let pending = Pending {
         kind: PendingKind::Build,

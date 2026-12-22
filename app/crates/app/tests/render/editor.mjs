@@ -438,13 +438,23 @@ const contextLineStates = {
       ...(mac ? ["--golden-macos-vm"] : []),
       "--leftover",
       `${mac ? "vm" : "container"}=app-1-20261104031522114`,
+      // a stop by you, whose own message would take these leftovers in
+      "--stop-reason",
+      "by_you=stopped by you",
     ],
     ready: "line",
     line: {
-      axpc: "Stopped since today 03:41 \u00b7 the runner image cannot run jobs",
-      axmc: "Stopped since today 03:41 \u00b7 the golden VM cannot run jobs",
+      axpc: "Stopped by you since today 03:41",
+      axmc: "Stopped by you since today 03:41",
     },
     messages: { state: "set_up", items: ["container_left"] },
+    next: {
+      axpc: ["Not built yet. Choose Build Image.", "Build Image"],
+      axmc: [
+        "The Linux golden VM is not built yet. Choose Build Image.",
+        "Build Image",
+      ],
+    },
   },
   // a configuration the list does not take over: a file with no pool in it, and one that could
   // not be read, keep their own message for what is wrong with the file

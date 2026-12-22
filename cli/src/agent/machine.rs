@@ -271,8 +271,8 @@ pub struct Agent<'a, B, K, R, D, M = NoMonitor> {
     /// `lifecycle_set` is refused as busy.
     checking_image: Cell<bool>,
     board: Board,
-    /// the configuration the latest check of a stopped agent ran for, answered or not, so
-    /// that each gets one check and no more.
+    /// the configuration the latest check of a stopped agent ran for, answered or not: it is
+    /// not checked again while it stays the one in use, unless a build ran.
     checked: RefCell<Option<Plan>>,
     /// a build ended and no check has seen what it left, so the record may no longer hold.
     outdated: Cell<bool>,

@@ -164,11 +164,11 @@ Other pools keep running:
 
 ## Retained Scale Sets and Label Mismatch
 
-Marshal retains sets when a pool stops, is removed or changes its scale-set name, so
-jobs queued while stopped can wait for the listener to return. Marshal never
+Crewshed retains sets when a pool stops, is removed or changes its scale-set name, so
+jobs queued while stopped can wait for the listener to return. Crewshed never
 changes or deletes the incompatible set automatically.
 
 To resolve a `scale-set label mismatch`, choose an unused valid scale-set name, or
 stop workflows using the incompatible set and delete it manually before Start All
-lets Marshal recreate it. The operator steps for the manual deletion are in
+lets Crewshed recreate it. The operator steps for the manual deletion are in
 [Removing an Unwanted Scale Set](../runner-hosts/windows-pools.md#removing-an-unwanted-scale-set).

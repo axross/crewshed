@@ -21,7 +21,7 @@ and so does `runs-on: self-hosted`.
 
 ## The Fine-Grained Token
 
-Marshal asks GitHub for a single-use runner registration through
+Crewshed asks GitHub for a single-use runner registration through
 [`POST /repos/{owner}/{repo}/actions/runners/generate-jitconfig`](https://docs.github.com/en/rest/actions/self-hosted-runners),
 which needs the **Administration** repository permission set to **Read and
 write**. Create one **fine-grained personal access token per target repository**,
@@ -56,8 +56,8 @@ failure means the token's value is wrong. GitHub's
 and [organisation token policies](https://docs.github.com/en/organizations/managing-programmatic-access-to-your-organization/setting-a-personal-access-token-policy-for-your-organization)
 describe those controls.
 
-Enter each token in Marshal's window: **Open Crewshed**, the **Tokens** tab, then
-**Set Token** on the repository's row, paste the token and **Save**. Marshal keeps it
+Enter each token in Crewshed's window: **Open Crewshed**, the **Tokens** tab, then
+**Set Token** on the repository's row, paste the token and **Save**. Crewshed keeps it
 in the Windows Credential Manager, one entry per repository, and never shows it
 again; the pools of that repository share it. See how [the agent stores and reads tokens](../security/local-agent.md#the-agent-keeps-tokens-in-the-operating-systems-store)
 and [which repository pools may share them](../security/pool-isolation.md#per-repository-isolation-on-a-runner-host).
@@ -86,7 +86,7 @@ Create the token while signed in as an owner of the organisation:
    Add no repository permissions.
 5. Choose an expiration within the organisation's lifetime policy and generate
    the token.
-6. Open Marshal's **Tokens** tab and find the organisation under
+6. Open Crewshed's **Tokens** tab and find the organisation under
    **Organisations**. Choose **Set Token**, paste the token and choose **Save**.
 
 Every organisation pool with that login uses this token. Saving it starts pools
@@ -103,12 +103,12 @@ Credential Manager entry `app.axross.crewshed:github.com/<org>`.
 
 If GitHub refuses registration, the pool's runners show "Backing off" with
 GitHub's scrubbed answer. Check the token's resource owner and permission, then
-the organisation's token policy; Marshal cannot distinguish every policy refusal
+the organisation's token policy; Crewshed cannot distinguish every policy refusal
 from a permission failure.
 
 ### Adding Actions: read for Job Names
 
-Marshal's window names the job each busy runner runs, and links to it, only when the
+Crewshed's window names the job each busy runner runs, and links to it, only when the
 repository's token also has **Actions**, **Read-only**. Without it the window still
 shows the runner as running a job, and the pool says "Job names hidden". To add it, on
 GitHub open **Settings, Developer settings, Fine-grained personal access tokens**,
@@ -125,7 +125,7 @@ names that cost. Leave it off to keep the token to Administration alone.
 ### Token Files of the Command Line
 
 The command line read each token from a file at the pool's `tokenPath`, which its
-own access control step restricted. Marshal reads no token file and imports none:
+own access control step restricted. Crewshed reads no token file and imports none:
 enter each repository's token in the window once, as [The Fine-Grained Token](#the-fine-grained-token) describes. Keep the old token files
 until the app's runners work, because rolling back to the command line reads them,
 then delete them. The last command-line release's [program tree](https://github.com/axross/runners/blob/dc8e1ebcc0722997206487f3dcca2ae7e519cf02/docs/operations/windows-runner-host.md#restricting-a-token-file) gives the access-control steps for those files.

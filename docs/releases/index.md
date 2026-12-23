@@ -1,4 +1,4 @@
-# Releasing runners and Marshal
+# Releasing Crewshed
 
 Change the version of a runner image, publish a release or maintain the credentials used to sign it.
 

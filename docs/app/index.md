@@ -1,10 +1,10 @@
-# Marshal
+# Crewshed
 
 The desktop app starts a resident agent and presents its pools, configuration and updates. The [library](../core/index.md) owns agent behavior. For running a host, use the [Windows host guide](../runner-hosts/index.md#windows-with-docker-desktop) or the [macOS host guide](../runner-hosts/index.md#macos-with-tart).
 
-## Run Marshal
+## Run Crewshed
 
-- [Which parts of Marshal exist, and what has been tested on a host?](./availability.md)
+- [Which parts of Crewshed exist, and what has been tested on a host?](./availability.md)
 - [Which process owns the agent, how does the app connect, and where can I find logs?](./session.md)
 - [How do token entry, file diagnostics and applying or discarding a pool edit work?](./configuration.md)
 - [Which controls can the operator change and when do they take effect?](./settings.md)
@@ -28,4 +28,4 @@ The desktop app starts a resident agent and presents its pools, configuration an
 - [What do the window, menu icons, fonts, colours and sizes show, what does a click on the icon do, and how does the window meet a larger text size?](./window.md)
 - [Which build, manifest and tool pin produce the app on each platform?](./building.md)
 - [How are the platform notices produced and verified before packaging?](./notices.md)
-- [Which roadmap child owns a change to a Marshal capability?](./roadmap.md)
+- [Which roadmap child owns a change to a Crewshed capability?](./roadmap.md)

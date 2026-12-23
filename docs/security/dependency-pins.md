@@ -354,7 +354,7 @@ app is built for, `x86_64-pc-windows-msvc` and `aarch64-apple-darwin`.
   both trees share is the app's own and falls under this class rule: features the
   app's other dependencies turn on in `futures-util`, `reqwest` and `tracing` add `futures-macro`,
   `tracing-attributes`, `tokio-util`, `futures-io`, `futures-sink` and `syn` 2 that way.
-- **Marshal's own crates forbid `unsafe_code`.** Tauri's macros expand into the app's
+- **Crewshed's own crates forbid `unsafe_code`.** Tauri's macros expand into the app's
   crates under that lint, and they build, so the macros emit none; Tauri's and the
   platform crates' own code is outside the claim.
 - **Features are named.** Tauri's default features are off and the manifest lists each
@@ -435,7 +435,7 @@ app is built for, `x86_64-pc-windows-msvc` and `aarch64-apple-darwin`.
   ownership check use the standard library, `/bin/sh`, `/usr/bin/open` and `/bin/ps`. The token store's crates come through the library, and
   [CLI](../core/dependencies.md#dependencies) lists them. A new direct dependency of an
   app crate MUST be added here with its reason, and needs the maintainer's review.
-- **No crate sends telemetry or a crash report.** Marshal sends none. The app's only
+- **No crate sends telemetry or a crash report.** Crewshed sends none. The app's only
   network requests are the update check and the update's download, both over HTTPS
   to `github.com`; a dependency or a feature that makes any other is a finding.
 - **Refreshes.** Dependabot's `cargo` entry for `/app` proposes the crate refreshes,

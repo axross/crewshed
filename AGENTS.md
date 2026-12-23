@@ -2,8 +2,8 @@
 
 ## Project Overview
 
-- **runners** holds generic GitHub Actions self-hosted runner images, the
-  `crewshed-core` library under `cli/` that runs them, and Marshal, the app under
+- **Crewshed** holds generic GitHub Actions self-hosted runner images, the
+  `crewshed-core` library under `cli/` that runs them, and the Crewshed app under
   `app/` that runs that library's resident agent. It is being extracted from the
   runner setup of a private application repository, in steps.
   [README.md](./README.md) introduces the project and its current status, and
@@ -66,13 +66,13 @@ distinguishes, so a session does not have to open the index for one of these.
 | Where a file goes, or what a technology is                              | [docs/conventions/directory-structure.md](./docs/conventions/directory-structure.md)                                                     |
 | A trust boundary, a secret, or the dependency surface                   | [docs/security/index.md](./docs/security/index.md)                                                                                       |
 | The `crewshed-core` library or its resident agent                       | [docs/core/index.md](./docs/core/index.md)                                                                                               |
-| The Marshal app                                                         | [docs/app/index.md](./docs/app/index.md)                                                                                                 |
+| The Crewshed app                                                        | [docs/app/index.md](./docs/app/index.md)                                                                                                 |
 | A runner host                                                           | [docs/runner-hosts/index.md](./docs/runner-hosts/index.md)                                                                               |
 | A release                                                               | [docs/releases/index.md](./docs/releases/index.md)                                                                                       |
 
 ## Response Approach
 
-For a code or documentation change, enter the intended runners checkout and read
+For a code or documentation change, enter the intended Crewshed checkout and read
 its scoped AGENTS.md before planning, delegating, or editing, including when the
 request names a skill or asks to continue an issue. For launch examples, see
 [Agent Sessions](./docs/agent-work/session-setup.md#starting-codex-in-the-intended-checkout).

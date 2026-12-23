@@ -402,4 +402,4 @@ description: "Published section names and their current pages in the crewshed-co
 
 ## Renaming the CLI
 
-[Marshal host names](../core/host-names.md#renaming-the-cli)
+[Crewshed host names](../core/host-names.md#renaming-the-cli)

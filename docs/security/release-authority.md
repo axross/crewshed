@@ -484,7 +484,7 @@ Residual risks, accepted:
   are the start of the installed app with `AUTOLAUNCHAPP=True` and the deletion of
   the one Run value at an uninstall, and the build leg tests that it has no other.
 - **On axpc, code running as the operator can read what the operator can**,
-  including the tokens Marshal stores in Credential Manager and any old token files.
+  including the tokens Crewshed stores in Credential Manager and any old token files.
   A replaced installer runs as the operator, so it can read them; the per-file access control step in
   [command-line token file permissions](../runner-hosts/registration.md#token-files-of-the-command-line) restricts those files
   to other accounts, not to this one.

@@ -1,10 +1,12 @@
-# runners
+# Crewshed
 
-Generic GitHub Actions self-hosted runner images and Marshal, the Windows app that
-runs them.
+Generic GitHub Actions self-hosted runner images and Crewshed, the app that runs
+them. The app's installer, bundle and executable still carry its former name,
+Marshal; [Crewshed host names](./docs/core/host-names.md#where-the-old-names-remain)
+says where else that name remains.
 
 The repository holds one runner image, the Rust library `crewshed-core` that runs it
-for several repositories, and Marshal, a Windows notification-area app whose
+for several repositories, and Crewshed, a Windows notification-area app whose
 resident agent runs that library from a Windows machine with Docker Desktop. Each
 release after the CLI recovery release ships Marshal with a per-user MSI. There is no command line: the `marshal`
 command line ended with the

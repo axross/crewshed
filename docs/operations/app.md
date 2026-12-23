@@ -1,32 +1,32 @@
 ---
 type: Guide
-title: "Marshal documentation routes"
-description: "Published section names and their current pages in the Marshal documentation."
+title: "Crewshed documentation routes"
+description: "Published section names and their current pages in the Crewshed documentation."
 ---
 
 # App
 
-[Marshal documentation](../app/index.md)
+[Crewshed documentation](../app/index.md)
 
 ## What Exists
 
-[Marshal availability and verification](../app/availability.md#what-exists)
+[Crewshed availability and verification](../app/availability.md#what-exists)
 
 ## The Executable and Its Modes
 
-[Marshal executable and agent session](../app/session.md#the-executable-and-its-modes)
+[Crewshed executable and agent session](../app/session.md#the-executable-and-its-modes)
 
 ### The Debug-Only Test Variables
 
-[Marshal executable and agent session](../app/session.md#the-debug-only-test-variables)
+[Crewshed executable and agent session](../app/session.md#the-debug-only-test-variables)
 
 ## The Agent and the App's Session
 
-[Marshal executable and agent session](../app/session.md#the-agent-and-the-apps-session)
+[Crewshed executable and agent session](../app/session.md#the-agent-and-the-apps-session)
 
 ## Logs
 
-[Marshal executable and agent session](../app/session.md#logs)
+[Crewshed executable and agent session](../app/session.md#logs)
 
 ## Commands and Events
 
@@ -50,27 +50,27 @@ description: "Published section names and their current pages in the Marshal doc
 
 ## Building the App
 
-[Building Marshal](../app/building.md#building-the-app)
+[Building Crewshed](../app/building.md#building-the-app)
 
 ### The Build Script and the Test Manifest
 
-[Building Marshal](../app/building.md#the-build-script-and-the-test-manifest)
+[Building Crewshed](../app/building.md#the-build-script-and-the-test-manifest)
 
 ### The `tauri-cli` Pin
 
-[Building Marshal](../app/building.md#the-tauri-cli-pin)
+[Building Crewshed](../app/building.md#the-tauri-cli-pin)
 
 ## Configuration and Tokens
 
-[Marshal configuration and pool editor](../app/configuration.md#configuration-and-tokens)
+[Crewshed configuration and pool editor](../app/configuration.md#configuration-and-tokens)
 
 ## The Configuration File
 
-[Marshal configuration and pool editor](../app/configuration.md#the-configuration-file)
+[Crewshed configuration and pool editor](../app/configuration.md#the-configuration-file)
 
 ## The Configuration Editor
 
-[Marshal configuration and pool editor](../app/configuration.md#the-configuration-editor)
+[Crewshed configuration and pool editor](../app/configuration.md#the-configuration-editor)
 
 ## Install Layout
 
@@ -82,7 +82,7 @@ description: "Published section names and their current pages in the Marshal doc
 
 ## Verification Status
 
-[Marshal availability and verification](../app/availability.md#verification-status)
+[Crewshed availability and verification](../app/availability.md#verification-status)
 
 ## Updates
 
@@ -98,15 +98,15 @@ description: "Published section names and their current pages in the Marshal doc
 
 ## Sections Other Children Add
 
-[Marshal roadmap responsibilities](../app/roadmap.md#capability-owners)
+[Crewshed roadmap responsibilities](../app/roadmap.md#capability-owners)
 
 ## The Mac App
 
-[Marshal on macOS](../app/mac-app.md#the-mac-app)
+[Crewshed on macOS](../app/mac-app.md#the-mac-app)
 
 ### The Bundle and the Disk Image
 
-[Marshal on macOS](../app/mac-app.md#the-bundle-and-the-disk-image)
+[Crewshed on macOS](../app/mac-app.md#the-bundle-and-the-disk-image)
 
 ### Installing, Upgrading and Uninstalling
 
@@ -114,8 +114,8 @@ description: "Published section names and their current pages in the Marshal doc
 
 ### Tokens and a Locked Keychain
 
-[Marshal on macOS](../app/mac-app.md#tokens-and-a-locked-keychain)
+[Crewshed on macOS](../app/mac-app.md#tokens-and-a-locked-keychain)
 
 ### The Mac's Words and States
 
-[Marshal on macOS](../app/mac-app.md#the-macs-words-and-states)
+[Crewshed on macOS](../app/mac-app.md#the-macs-words-and-states)

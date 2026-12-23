@@ -78,11 +78,11 @@ Use the [security boundaries index](../security/index.md) to choose a control by
 
 ## The App Surface
 
-[Marshal app and update trust](../security/app-trust.md#the-app-surface).
+[Crewshed app and update trust](../security/app-trust.md#the-app-surface).
 
 ## Updates Come Only From the Signed Feed
 
-[Marshal app and update trust](../security/app-trust.md#updates-come-only-from-the-signed-feed).
+[Crewshed app and update trust](../security/app-trust.md#updates-come-only-from-the-signed-feed).
 
 ## Tokens Stay Out of the Log, and Job Clients End With `start`
 

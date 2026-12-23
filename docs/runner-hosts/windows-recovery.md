@@ -29,9 +29,9 @@ This page describes `main`. For an installed Marshal `v0.3.0`, use
   running: each slot's next attempt fails into its backoff while Docker does not
   answer, remeasures affinity, and resumes by itself when Docker is back.
 - **The pools are down after a reboot or a sign-out:** unless `start_at_login`
-  is on in `[lifecycle]`, nothing starts Marshal at sign-in. Start it from the Start menu once Docker Desktop is up, or straight
+  is on in `[lifecycle]`, nothing starts Crewshed at sign-in. Start it from the Start menu once Docker Desktop is up, or straight
   away, since the runners wait for Docker.
-- **Marshal does not answer, or a stop does not end:** the window says the agent is
+- **Crewshed does not answer, or a stop does not end:** the window says the agent is
   not answering, or keeps saying it is stopping. End `marshal-app.exe` in Task
   Manager; the next start removes the containers it left.
 - **One pool's entry will not start:** a missing token, a
@@ -49,7 +49,7 @@ This page describes `main`. For an installed Marshal `v0.3.0`, use
 - **A rejected configuration:** the window names every offending key and keeps the
   last valid configuration in use, or stays stopped when there is none. Fix the
   file, then take [the next step](../app/configuration.md#the-configuration-file)
-  the window names. When Marshal stopped for a missing or invalid file, a Reload or
+  the window names. When Crewshed stopped for a missing or invalid file, a Reload or
   an edit that finds the file fixed leaves it stopped by you, so **Start all runners**
   is still the step that starts the runners.
 - **An image that cannot run jobs** (missing, or with another contract): the
@@ -78,7 +78,7 @@ This page describes `main`. For an installed Marshal `v0.3.0`, use
   token still lacks the permission for that repository; check the token's
   **Repository access** and **Actions** setting as
   [Adding Actions: read for Job Names](./registration.md#adding-actions-read-for-job-names) describes.
-  Marshal asks again when a runner next becomes busy, at most once a minute.
+  Crewshed asks again when a runner next becomes busy, at most once a minute.
 - **The window says GitHub status is unavailable:** the running agent is an older one
   without GitHub status, or, for now, has no room for another subscription and the
   window asks again every 60 s. Runner states on this computer are unaffected.

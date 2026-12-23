@@ -22,7 +22,7 @@ Collect private evidence as follows:
 1. Pre-create a directory on a local Windows filesystem, outside any checkout of
    this repository.
    Restrict its owner and all allowed access rules to the account that runs
-   Marshal. Marshal MUST NOT create the sink, relax permissions, or
+   Crewshed. Crewshed MUST NOT create the sink, relax permissions, or
    repair its access controls, and on Windows it does not check them, so this step
    is the only protection the evidence has. For a new, empty example directory,
    review the path before running these commands as that account:
@@ -65,7 +65,7 @@ Collect private evidence as follows:
    does not exclude a killed child. Correlate time samples and process PIDs with
    separately authorized host kernel/WSL evidence; the container cannot read
    enclosing-host kill records.
-5. Keep all raw records private. Marshal never shows or logs them.
+5. Keep all raw records private. Crewshed never shows or logs them.
    Retained contents are untrusted operator evidence, MUST NOT become build
    inputs, and MUST NOT be published without human sanitization. Public
    summaries MUST omit credentials, registrations, private paths and

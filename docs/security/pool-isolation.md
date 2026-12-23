@@ -178,7 +178,7 @@ own the operator procedure.
   configurations, and listing, reconciling and deleting runner registrations MUST
   stay within that pool's repository. Cleanup authority does
   not extend to all runners that the token could delete.
-- The scale-set name MUST be the set's only label. Marshal MUST check the sole
+- The scale-set name MUST be the set's only label. Crewshed MUST check the sole
   label on both lookup and creation, ignoring case, before opening any session,
   including a recreated session. An empty, extra or different label rejects
   startup without changing or deleting the set. Adding `self-hosted`, the host
@@ -248,7 +248,7 @@ own the operator procedure.
 ## A Token Carries Only Its Pool Kind's Permissions
 
 What a token may do is set when the operator creates it, and GitHub cannot report a
-token's permissions to Marshal, so limiting each token to its pool kind's permissions
+token's permissions to Crewshed, so limiting each token to its pool kind's permissions
 is an operator rule and a review rule, not a check.
 
 - A repository pool's token, whoever owns the repository, has that repository as
@@ -259,7 +259,7 @@ is an operator rule and a review rule, not a check.
   runs, their logs and their artifacts. Without it the window still shows whether
   each runner is busy.
 - A 403 from the workflow-runs endpoint, or from a run's jobs, that is not a
-  rate-limit response means Actions: read is missing; Marshal hides job names for
+  rate-limit response means Actions: read is missing; Crewshed hides job names for
   that repository rather than failing, and logs GitHub's message and its
   `X-Accepted-GitHub-Permissions` header.
 - An organisation pool's token is created by an owner of the organisation, has the
@@ -286,12 +286,12 @@ is an operator rule and a review rule, not a check.
 
 An organisation pool's isolation boundary is its named runner group, not one
 repository. Every repository the group admits can run jobs on those runners.
-Repositories in one group are one trust domain; Marshal does not isolate them
+Repositories in one group are one trust domain; Crewshed does not isolate them
 from each other. The organisation token's permissions and cost if leaked are
 stated in [pool token permissions](#a-token-carries-only-its-pool-kinds-permissions).
 
 - The group MUST admit selected repositories only and MUST forbid public
-  repositories. Marshal refuses the default group, inherited groups, `all` and
+  repositories. Crewshed refuses the default group, inherited groups, `all` and
   `private` visibility, and `allows_public_repositories: true`. It checks every
   required page before each registration; a failed read never reuses a previous
   permission. A conditional page counts only after an authorised `304`.
@@ -301,7 +301,7 @@ stated in [pool token permissions](#a-token-carries-only-its-pool-kinds-permissi
   rules in Diagnostic Evidence Stays Private.
 - The operator MUST disable fork pull request workflows in private repositories,
   or require their approval, for every private repository the group admits.
-  Marshal changes no group, repository or organisation policy.
+  Crewshed changes no group, repository or organisation policy.
 - An organisation pool and another pool for that organisation or one of its
   repositories MUST NOT share a custom label when their OS labels match.
   An on-demand pool's only label is its scale-set name, so it shares a label with
@@ -311,7 +311,7 @@ stated in [pool token permissions](#a-token-carries-only-its-pool-kinds-permissi
   knows another host's configuration.
 - A registered idle runner may wait indefinitely for a job. The group can be
   opened, or the runner moved to another group, after a successful check and
-  before that job arrives. Marshal neither deletes such runners nor polls group
+  before that job arrives. Crewshed neither deletes such runners nor polls group
   settings outside registration. The risk is acceptable only while the people who
   can change a group are trusted: the organisation's owners, members holding the
   CI/CD admin role or a role that manages runners, and holders of the organisation
@@ -354,7 +354,7 @@ The operator procedure tells operators to run the host only on a network they
 would trust the listed repositories' workflows with. Revisit the exception when a
 blocking mechanism is verified.
 
-Marshal's agent on Windows keeps that rule when the machine moves
+Crewshed's agent on Windows keeps that rule when the machine moves
 ([#82](https://github.com/axross/runners/issues/82)):
 
 - A change of the primary network on two checks in a row stops every runner, unless

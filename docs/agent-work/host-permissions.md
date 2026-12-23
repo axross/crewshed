@@ -10,8 +10,7 @@ description: Check operation grants and host permissions, and identify missing r
 
 Plan approval, an operation grant, a capability and a tool permission are four
 different things. An **operation grant** records a person's authorization for
-one or more concrete effects. Policy text alone, plan approval, an available
-tool or an earlier action never implies one.
+one or more concrete effects.
 
 Local investigation, private plan review, approved implementation,
 verification, in-scope fixes and private pre-push review need no separate
@@ -20,6 +19,8 @@ local command.
 
 **Guidelines:**
 
+- MUST NOT infer an operation grant from policy text alone, plan approval, an
+  available tool or an earlier action.
 - MUST check each effect separately against global, project, maintainer, runtime
   and tool restrictions.
 - MUST record each grant's target, permitted operations, where the person's
@@ -27,7 +28,9 @@ local command.
   credentials. MUST name an automation trigger's downstream effects, such as
   billed execution or publication, before treating them as covered.
 - MUST look ahead at intake and on resume through the delivery, review and
-  waiting routes, recover matching grants and name the gaps for the plan gate.
+  waiting routes, recover matching grants, applying any narrower maintainer
+  instruction and the host's explicit-request conditions, and name the gaps for
+  the plan gate.
 - MUST compare each effect with the grant's target, operation, route, lifetime,
   limits and exclusions. Carry a matching grant across phases and sessions, and
   reuse an explicit request while it still satisfies the host.
@@ -36,9 +39,10 @@ local command.
   a prohibition or refusal, or for an unavailable tool, use a permitted fallback
   or report the gap. Continue independent work.
 - MUST NOT infer setup, secrets, settings, production enablement, release,
-  deployment, force-push or a default-branch push from a grant that does not name
-  it. No grant authorizes merge. A grant is not bound to an exact revision unless
-  the maintainer said so.
+  deployment, force-push or a default-branch push from a grant that does not
+  name it. No grant widens the default-branch push prohibition or a stated
+  branch prohibition, and no grant authorizes merge. A grant is not bound to an
+  exact revision unless the maintainer said so.
 - MUST NOT ask for a grant for the ready transition or for releasing recorded
   local resources. [The ready gate](./independent-review.md#ready-gate) and
   [the release rules](./run-state.md#release-local-resources) warrant them.

@@ -18,14 +18,14 @@ question is [framed](#present-a-decision), [routed](#choose-the-route),
 [returned](#return-a-question-you-cannot-ask) on every host.
 
 In Claude Code the mechanism is `AskUserQuestion`. The maintainer owns every
-decision that [`AGENTS.md`](../../AGENTS.md),
-and [Development Workflow](./change-delivery.md#the-change-loop) leave to the
-maintainer, among them scope, product behavior, an architecture choice, a
-finding's disposition such as dismissing a Critical or Major pre-push finding,
-a [decision at a review limit](./change-delivery.md#when-review-reaches-its-limit)
-or plan approval. In plan mode, `ExitPlanMode` carries plan approval as its
-live contract states. Check separately for
-[missing host requests](./host-permissions.md#confirming-delivery-at-the-plan-gate-in-claude-code).
+decision that [`AGENTS.md`](../../AGENTS.md) and [Development
+Workflow](./change-delivery.md#the-change-loop) leave to the maintainer, among
+them scope, product behavior, an architecture choice, a finding's disposition
+such as dismissing a Critical or Major pre-push finding, a [decision at a review
+limit](./change-delivery.md#when-review-reaches-its-limit) or plan approval. In
+plan mode, `ExitPlanMode` carries plan approval as its live contract states.
+Check separately for [missing host
+requests](./host-permissions.md#confirming-delivery-at-the-plan-gate-in-claude-code).
 
 **Guidelines:**
 
@@ -60,11 +60,12 @@ being put to them.
   room for another answer.
 - MUST NOT supply the answer, not even as a disclosed assumption.
 - MUST ask a question that depends on another's answer in a later round, and ask
-  independent questions together. A project may adopt a conditional prompt, as
-  [the plan-gate confirmation](./host-permissions.md#the-confirmation) does. It
-  shows which questions apply on each branch, reads the prerequisite first,
-  discards answers on branches that do not apply, and never lets a later answer
-  supply a missing prerequisite.
+  independent questions together, split only where a delivery limit requires it.
+  A project may adopt a conditional prompt, as [the plan-gate
+  confirmation](./host-permissions.md#the-confirmation) does. It shows which
+  questions apply on each branch, reads the prerequisite first, discards answers
+  on branches that do not apply, and never lets a later answer supply a missing
+  prerequisite. A missing or conflicting answer leaves its effect pending.
 
 ### Choose the route
 
@@ -74,7 +75,8 @@ being put to them.
   permits the question.
 - MUST otherwise ask in the turn output, where the host permits, and hold the
   dependent work until the maintainer answers. A question there is answerable on
-  its own.
+  its own, with the same options in their order, their labels and consequences.
+  Where only a plain question is possible, ask it whole and accept free text.
 - SHOULD prefer a more interruptive channel than the turn output for that
   fallback, where the session permits one.
 
@@ -85,7 +87,7 @@ A receipt confirms that a question was accepted. It is not an answer.
 **Guidelines:**
 
 - MUST NOT resend an accepted question only because no reply has arrived.
-  Continue independent work.
+  Continue independent work, and hold the work that needs the answer.
 - MUST put the outstanding question in the turn output at handoff, unless the
   maintainer is known to be able to answer it afterwards.
 - MUST report a receipt, a report that the question was seen or missed, and a
@@ -98,12 +100,14 @@ A receipt confirms that a question was accepted. It is not an answer.
 **Guidelines:**
 
 - MUST first apply the answers already received, then ask again only the open
-  questions whose prerequisites are settled, in plain text first and then through
-  an eligible mechanism, keeping their options and order.
-- MUST keep the dependent work blocked and report the limitation when delivery
-  keeps failing.
-- MUST match a later bare reply, such as an option number, to the open decision,
-  and resolve it once.
+  questions whose prerequisites are settled, in plain text first and then
+  through an eligible mechanism, keeping their options and order unless an
+  answer changed what they mean or whether they apply.
+- MUST use the turn-output fallback when permitted delivery keeps failing,
+  report the limitation and keep dependent work blocked. A closed stream alone
+  does not show that the run is headless.
+- MUST match a later bare reply, such as an option number, label or free text,
+  to the open decision, resolve it once and keep the earlier answers.
 
 ### Return a question you cannot ask
 
@@ -114,6 +118,8 @@ A receipt confirms that a question was accepted. It is not an answer.
 - MUST, as the caller, ask the maintainer. A worker's recommendation is not an
   answer.
 - MUST NOT fabricate an answer or treat silence or failed delivery as approval.
+- MUST keep dependent work blocked when delivery fails, is unavailable or has an
+  unknown outcome.
 - MUST NOT ask about an effect that a valid
   [operation grant](./host-permissions.md#operation-grants) already covers.
 

@@ -27,11 +27,15 @@ creation. If a source or execution-plan issue is created later for a
 `noissue-` change, work MUST use `issue-<issue number>-<short description>`
 from that point, including when recovery creates a tracking issue.
 
-Work happens on a topic branch.
-
 **Guidelines:**
 
+- MUST work on a topic branch.
 - MUST NOT push to the default branch.
+- MUST NOT require a delegated actor to share a checkout, use a separate
+  worktree or follow another branch prefix unless a project document or the
+  assignment requires it. Commits are delivered as the [delegation
+  matrix](./delegate.md#delegation-matrix) says unless the assignment says
+  otherwise.
 - MUST leave merging to the maintainer. No gate, grant or ready state authorizes
   a merge.
 
@@ -51,8 +55,8 @@ reports delivery as blocked.
 
 When the base branch moves and a topic branch conflicts, merge the current base
 into the topic branch and record any resolution in a new commit. Do not rebase,
-amend, reset away, or force-push published history as conflict recovery. The
-pull request must be mergeable before it is ready.
+amend, reset away, or force-push published history as conflict recovery. The run
+MUST restore mergeability this way before the pull request is ready.
 
 **Guidelines:**
 
@@ -65,6 +69,6 @@ pull request must be mergeable before it is ready.
   a [fresh post-push review](./independent-review.md#the-post-push-review). No
   earlier review covered those edits.
 - MUST treat a clean base merge, or one resolved only by regenerating files such
-  as a lockfile, as needing the checks again but no review round. A concurrent
-  base update that the selected provider and project accept does not by itself
-  invalidate a review or a grant.
+  as a lockfile, as needing the checks again but no review round.
+- MUST NOT read these rules as requiring an exact head: a concurrent base update
+  that the selected provider and project accept invalidates no review or grant.

@@ -13,6 +13,8 @@ recorded state under [Retrieve state on resume](./run-state.md#retrieve-state-on
 
 **Guidelines:**
 
+- MUST identify the change target and the documents that apply before planning,
+  and rebuild an existing delivery's state instead of starting it again.
 - MUST find or create the tracking issue before planning or editing, and record
   the plan there before asking for approval. A private plan-mode file does not
   satisfy this gate.
@@ -87,7 +89,8 @@ look.
 - MUST record the approved option against the plan as the design source of
   truth, and link it from the pull request. MUST keep it as an image, because a
   prose description is not the approved design.
-- SHOULD publish each round as an artifact the maintainer can view.
+- SHOULD publish each round as an artifact the maintainer can view, and follow
+  any wireframe or high-fidelity design practice that this project adopts.
 
 A plan with no visual change needs plan approval only.
 
@@ -104,8 +107,9 @@ outside it. The plan's revision is derived from that content.
 - MUST decode HTML character references before comparing. MUST NOT apply any
   other normalization, such as to whitespace, line endings or case, and MUST NOT
   use an issue's update time as the revision.
-- MUST compare against a byte-faithful read of the stored body. A degraded read
-  is not evidence that a plan or approval changed or disappeared.
+- MUST read the stored body byte-faithfully before comparing or rewriting it. A
+  degraded read is not evidence that a plan or approval changed or disappeared,
+  so distinguish changed content from degraded transport first.
 - MUST obtain [plan review](./review-gates.md#plan-review) before presenting a
   new or revised plan. MUST then stop and get the maintainer's approval before
   implementation. A later gate never supplies a missing approval.
@@ -115,7 +119,8 @@ outside it. The plan's revision is derived from that content.
   revision, as stale when the canonical content changes, and stop before editing
   on a mismatch.
 - MUST name the revision that a pull request's copy of the acceptance criteria
-  came from, and copy the criteria again when the plan changes.
+  came from, and copy the criteria again when the plan changes. A copy that
+  names a superseded revision is stale, not evidence of what was approved.
 
 ### A bare continuation
 
@@ -128,8 +133,8 @@ records `awaiting plan approval` for that exact revision.
   with no human decision in between, as a resume signal that approves nothing.
 - MUST present the current plan again when the approved revision or the source
   of an approval is uncertain.
-- MUST NOT attribute an approval or instruction to a person without an actual
-  decision that they wrote.
+- MUST NOT attribute a statement, instruction or approval to a person unless
+  they actually wrote it.
 
 ## Changes after approval
 
@@ -143,6 +148,8 @@ Anything else is a plan revision.
   edits.
 - MUST pause affected work on a plan revision, collect its actual partial state,
   revise the plan, get fresh approval and issue a fresh assignment.
+- MUST read the new approved revision and audit the existing changes before
+  implementing it directly.
 - MUST NOT use results produced for a superseded plan as current results. Audit
   any work to be reused against the new revision.
 - MUST commit only work that stays valid whatever an open decision turns out to

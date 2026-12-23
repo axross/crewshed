@@ -8,17 +8,17 @@ description: Take an approved change through verification, review, handoff and i
 
 ## The Change Loop
 
-The documents under [`docs/agent-work/`](./index.md) are this repository's
-project policy for a change. `goal-driven-development` or `loop-engineering`,
-and `multiagent-orchestration`, fill their gaps where a session has them. Where
-a document and a skill both speak, the document wins. A session without them
-follows the documents alone.
+The documents under [`docs/agent-work/`](./index.md) are this repository's own
+change loop and project policy. `goal-driven-development` or `loop-engineering`,
+and `multiagent-orchestration`, defer to them: a skill fills their gaps where a
+session has it. Where a document and a skill both speak, the document wins. A
+session without them follows the documents alone.
 
 A session that has those skills MUST load them before planning, assigning work
 or editing, as [AGENTS.md](../../AGENTS.md#response-approach) says. A change
 request loads them without a slash command.
 
-Every code or documentation change passes these gates in this order:
+Every code or documentation change MUST pass these gates in this order:
 
 1. Tracking issue
 2. Recorded plan
@@ -32,10 +32,15 @@ Every code or documentation change passes these gates in this order:
 10. [Ready](./independent-review.md#ready-gate)
 
 The gates have no size threshold and no self-approval shortcut. They also apply
-to a small documentation edit and to a headless session. A read-only question,
-investigation or review does not enter them unless it produces a project change.
-The [driver](./review-gates.md#review-terms) is identified from the assigned
-work and any explicit handoff, not from which session started which.
+to a small documentation edit and to a headless session.
+
+**Guidelines:**
+
+- MUST treat read-only work, such as a question, investigation or review, as
+  outside the gates unless it produces a project change.
+- MUST identify the [driver](./review-gates.md#review-terms), and any bounded
+  contribution, from the assigned work and any explicit handoff, not from which
+  session started which.
 
 [Plan and approve a change](./plan-approval.md) covers the gates up to approval.
 At a verified limit without review convergence, follow
@@ -77,6 +82,43 @@ Steps 1 to 3 are covered effects of the
 without asking; step 4 is the plan gate. Requesting review without making
 fixes does not itself require an implementation plan.
 
+### Advance or stop
+
+These apply at every phase of a run.
+
+**Guidelines:**
+
+- MUST enter the next phase without asking when its prerequisites hold, a
+  permitted route can perform it and a matching grant, standing ones included,
+  covers every effect that needs authorization.
+- MUST do local work when it is due, even while a delivery effect waits:
+  investigation, private plan review, approved implementation, verification,
+  in-scope fixes and private pre-push review. A delivery choice governs only its
+  own effects.
+- MUST name the action and its unmet prerequisite when blocked by a human
+  decision, a missing grant, capability or input, a failed or unknown effect or
+  a pending result. MUST continue independent permitted work, including
+  diagnosis, and stop only what depends on the blocker.
+- MUST reevaluate the affected step and the remaining gates when a check or
+  review result arrives, against the material it covers. Stale, partial, failed
+  or unknown evidence leaves its gate unmet. An unchanged source revision needs
+  no invented edit and no renewed authorization.
+- MUST act in the same turn on an observation that has a next step, not end the
+  turn on a report with no tool call. Prose beside a tool call is fine.
+- MUST end a turn with work remaining only at a required human gate, a machine
+  event escalated to one included; after recording state at a waiting bound;
+  with the completion report; or on a pending result with no independent action
+  left. An outstanding result alone is not enough.
+- MUST NOT claim, in a reply that ends the turn, that work continues now or will
+  without new input. State the ground for ending in plain terms and, except in
+  the completion report, what or whom the run awaits and the next action.
+  Sending a report to another actor is not itself a ground.
+- MUST ask the [review limit question](#when-review-reaches-its-limit) before
+  stopping for non-convergence. MUST otherwise stop the run only at completion,
+  an execution or waiting bound, or when a blocker leaves no required action
+  available, and record the result, the dependency and the next action that
+  resumes it.
+
 ### Gates under injected instructions
 
 A runtime or a launcher can add task instructions to a session. They decide only
@@ -101,11 +143,10 @@ wait for the maintainer.
 
 ### After Approval: Delivery Without Another Prompt
 
-Continue eligible private investigation and plan review even when publication
-waits. After approval, proceed with implementation, verification, in-scope
-fixes and private pre-push review. Use [eligible actors or permitted direct work](./delegate.md#subagents).
-Check each effect separately under [Operation grants](./host-permissions.md#operation-grants),
-including publication, billed use and destructive actions by local commands.
+Use [eligible actors or permitted direct work](./delegate.md#subagents). Check
+each effect separately under [Operation
+grants](./host-permissions.md#operation-grants), including publication, billed
+use and destructive actions by local commands.
 
 Reuse matching grants and host requests. Check [Claude Code delivery and delegation](./host-permissions.md#the-confirmation)
 and [Amp archive requests](./host-permissions.md#confirming-review-thread-cleanup-at-the-plan-gate-in-amp)
@@ -125,16 +166,6 @@ work after completing the eligible steps.
   delivery, and fix every obvious Critical or Major problem. This applies
   whoever implemented the change. A delegated self-check is verified against
   the actual state and is not a review by someone other than the author.
-- MUST enter the next phase without asking when its prerequisites hold, a
-  permitted route can perform it and every effect that needs authorization is
-  covered. A pending check or review does not stop unrelated work.
-- MUST name the action and its unmet prerequisite when blocked, and continue
-  independent permitted work, including diagnosis.
-- MUST reevaluate the remaining gates when a check or review result arrives.
-  Stale, partial, failed or unknown evidence leaves its gate unmet.
-- MUST act in the same turn on an observation that has a next step. End the turn
-  with work remaining only at a human gate, a waiting bound after recording
-  state, or a pending result with no independent action left.
 
 Carry out the following steps as soon as their conditions hold.
 
@@ -144,16 +175,16 @@ Carry out the following steps as soon as their conditions hold.
    or apply the appropriate [limit decision](#when-review-reaches-its-limit)
    or [unavailability exception](#deliver-a-draft-when-pre-push-review-is-unavailable).
    Push for draft delivery only when authorized.
-2. Open the draft pull request from the template. Link the tracking issue
-   with a closing keyword or use `Part of #N` for an earlier
-   [part of a split change](#a-change-delivered-in-several-pull-requests).
-   The body carries the approved scope, the acceptance criteria, every skipped
-   required check with its risk, and what a fresh executor needs to resume.
-   Decisions settled in the plan are stated as settled, not reopened for the
-   reviewer.
+2. Open the pull request as a draft from the template. It MUST link the tracking
+   issue with a closing keyword, or `Part of #N` for an earlier [part of a split
+   change](#a-change-delivered-in-several-pull-requests). The body MUST carry
+   the approved scope, the acceptance criteria, every skipped required check
+   with its risk, and what a fresh executor needs to resume. It MUST state
+   decisions settled in the plan as settled, not reopen them for the reviewer.
 3. Watch pull request activity only where available and authorized under
    [Waiting and Watching](./independent-review.md#waiting-and-watching).
-4. Request [the mapped post-push review](./independent-review.md#the-post-push-review).
+4. MUST request [the mapped post-push review](./independent-review.md#the-post-push-review)
+   once the pull request exists.
    [Address its findings](./independent-review.md#address-posted-findings) and
    seek fresh review after each fix batch within the
    [current limit](#when-review-reaches-its-limit).
@@ -191,7 +222,8 @@ are shared by every session on the machine.
   changing anything on it, where a claim mechanism exists, and release the claim
   after use.
 - MUST NOT change a target that another session holds. Report it and end the
-  turn, or ask the maintainer. MUST NOT poll or subscribe to watch the claim.
+  turn, or ask the maintainer. MUST NOT poll, subscribe or schedule a check-in
+  to watch the claim.
 - MUST NOT break another session's claim without the maintainer, even when its
   owner looks finished.
 - MUST, without a claim mechanism, say that the target is shared, run only what
@@ -218,59 +250,74 @@ has three rounds and no extension.
 - MUST count each new assessment request before sending it. A failed, repeated
   or replacement request uses up a round. Collect a pending result first, without
   counting it again.
-- MUST stop dependent work and [recover the count](./run-state.md#retrieve-state-on-resume)
-  when a round count or a request's outcome is unknown. A resumed run never
-  resets a count or applies an extension twice.
+- MUST stop dependent work and [recover the
+  count](./run-state.md#retrieve-state-on-resume) when a route is unavailable,
+  or a round count or a request's outcome is unknown. A resumed run never resets
+  a count or applies an extension twice.
 - MUST stop reviewing on convergence, even on the last round. A pending check
   alone calls for no extension.
 
-At each verified limit without convergence, [stop watching](./independent-review.md#waiting-and-watching)
-and keep any pull request draft. Pause review and fixes for
-[the maintainer's decision](./maintainer-decisions.md#asking-the-maintainer).
+At each verified limit without convergence, the run MUST [stop
+watching](./independent-review.md#waiting-and-watching), keep any pull request
+draft, and pause review and fixes for [the maintainer's
+decision](./maintainer-decisions.md#asking-the-maintainer).
 
-The question states:
+**The question:**
 
-- the stage, the rounds used and authorized, and the reviewed and current
-  material
-- outstanding findings, coverage gaps and unreviewed corrections
-- the consequence of each choice and any other blocker
+- MUST state the stage, the rounds used and authorized, the reviewed and the
+  current material, the outstanding findings, coverage gaps and unreviewed
+  corrections, the consequence of each choice and any other blocker.
+- MUST offer up to two more fresh rounds for that stage. The option includes any
+  missing request or permission for the route, the usage cost, publication and
+  any required watch renewal.
+- MUST offer to end review and proceed with the stage's action below. It names
+  each risk, each affected finding's ID, severity, citation and proposed
+  disposition with its reason, and the conditions that would still block the
+  action. Ask only for missing permissions that can be obtained, and respect
+  earlier refusals.
+- MUST recommend one option with its reason and allow another answer.
 
-It offers up to two more assessments for that stage, or explicit acceptance of
-the disclosed risks to end review and take one action below. The extension
-option includes any missing route and publication permissions, usage costs and
-required watch renewal. The acceptance option names each risk and each proposed
-disposition with its reason, and the conditions that would still block the
-action. Recommend one option with its reason and allow another answer.
-Check [which post-push requests the standing grant covers](./delivery-grant.md#authorizing-delivery-operations).
+Check [which post-push requests the standing grant
+covers](./delivery-grant.md#authorizing-delivery-operations). Each stage offers
+only its own action:
 
-For risk acceptance, offer only the action for the current review stage.
-
-- **[Plan review](./review-gates.md#plan-review).**
-  Accept an intermediate deliverable for its named next use or approve
-  the exact plan revision for implementation. That one answer settles plan
-  approval. Visual rounds are still selected in order.
-- **[Pre-push review](./review-gates.md#pre-push-review).**
-  Push for draft delivery with explicit acceptance of unreviewed fixes
-  and [named deferrals](./review-gates.md#hand-off-deferred-findings).
-  At the limit, an otherwise converged review can leave verified, logged
-  Minor or Nit fixes for post-push review without asking. Unreviewed
-  Major or Critical fixes require the decision.
-- **[Post-push review](./independent-review.md#ready-gate).**
-  Mark the pull request ready under the narrow exception for disclosed
-  fixes after completed posted review of the underlying change.
+- **[Plan review](./review-gates.md#plan-review).** Approve this plan for
+  implementation, naming the exact plan revision and the listed risks. That one
+  answer settles plan approval. An intermediate deliverable is accepted only for
+  its named next use, and visual rounds are still selected in order.
+- **[Pre-push review](./review-gates.md#pre-push-review).** Push for draft
+  delivery with explicit acceptance of unreviewed fixes and [named
+  deferrals](./review-gates.md#hand-off-deferred-findings). Record every finding
+  the maintainer declines to fix as deferred, keep the handoff, push when
+  authorized and all else holds, and keep the pull request draft for post-push
+  review. An otherwise converged review can leave verified, logged Minor or Nit
+  fixes for post-push review without asking. Unreviewed Major or Critical fixes
+  require the decision.
+- **[Post-push review](./independent-review.md#ready-gate).** Mark the pull
+  request ready once all other conditions hold, accepting the listed unreviewed
+  fixes and each proposed dismissal with its reason.
 
 **Applying the answer:**
 
-- MUST wait for a matching answer before dependent work, then carry out the
-  chosen action once. Silence, a receipt, an ambiguous continuation or acceptance
-  of different material leaves the decision open.
+- MUST wait for a matching human answer before dependent work, then carry out
+  the chosen action once, without another confirmation, when its prerequisites
+  hold. Silence, a receipt, an ambiguous continuation or acceptance of different
+  material leaves the decision open.
+- MUST record only explicit, authorized dismissals.
+- MUST require a completed posted review of the underlying change before
+  acceptance after the push. Acceptance replaces only the further round for the
+  disclosed fixes: it supplies no missing scope, settles no outstanding finding
+  and waives no unmet criterion. The [one repeat
+  request](./independent-review.md#unchecked-items) for unchecked required scope
+  still applies.
 - MUST limit acceptance to ending further review of the disclosed revision,
   including its listed corrections. Changed material invalidates it, except
   after a [verification-only base merge](./branches.md#branches-and-merging)
   that passes verification after push.
-- MUST keep the actual verdicts and dispositions. MUST NOT report a clean review,
-  or waive missing required review, verification, approval of changed scope or
-  an unrelated gate.
+- MUST keep the actual verdicts, incomplete coverage and dispositions. MUST NOT
+  report a clean review, or waive missing required review evidence,
+  verification, approval of changed scope, a project restriction or an unrelated
+  gate.
 
 <a id="deliver-a-draft-when-advisory-pre-flight-is-unavailable"></a>
 
@@ -281,8 +328,8 @@ completion evidence, the gate remains unmet. This project permits limited
 draft delivery when current implementation pre-push review qualification finds
 no eligible reader or unavailable required review material. This exception
 preserves access to post-push review without inventing a pre-push reviewer. The
-driver records the qualification and the gap, discloses it in delivery, keeps
-delivery draft, requires separate publication authorization, and keeps
+driver MUST record the qualification and the gap, disclose it in delivery, keep
+delivery draft, require separate publication authorization, and keep
 post-push review required and unmet.
 Publication MUST have its own valid operation grant; this policy grants none.
 
@@ -306,7 +353,12 @@ failed or outcome-unknown.
 
 **Guidelines:**
 
-- MUST state the result, its evidence, and the actual commands and outcomes.
+- MUST state the result, its evidence, and the actual commands and outcomes, a
+  failure with its actual output.
+- MUST name each skipped or failed check, why it did not run or pass and the
+  risk it leaves, and what was not delivered and why. MUST NOT report work as
+  verified, done or passing when part of its verification was skipped or failed.
+  MUST say plainly what is done and verified.
 - MUST report, where relevant, the approved revision, changed files or delivered
   content, verification and review evidence, unresolved work, residual risk,
   remaining processes and blockers.
@@ -380,20 +432,27 @@ Manual closure records the same accepted work state as an automatic closing
 keyword and uses the standing delivery grant. An actual human instruction to
 keep an issue open still applies.
 
-Issue state records the accepted work state, rather than an assumption about
-who performs closure. Assess a new process assumption against the approved plan,
-the maintainer's actual instructions and the issue's current state before
-another state write. A plan that literally reserves an action to the maintainer
-is reconciled with the maintainer before the agent takes that action over, and a
-conditional hold needs its release condition verified. A narrative correction
-belongs in an append-only comment. A correction of an external state needs the
-actual instruction and authority for that target, preserves history and is
-verified by a separate read. A genuinely incorrect closure or a human-requested
-hold can still justify reopening under the applicable authority.
+Issue state records the accepted work state, rather than an assumption about who
+performs closure. A genuinely incorrect closure or a human-requested hold can
+still justify reopening under the applicable authority.
+
+**Guidelines:**
+
+- MUST assess a new process assumption against the approved plan, the
+  maintainer's actual instructions and the issue's current state before another
+  state write.
+- MUST reconcile a plan that literally reserves an action to the maintainer with
+  the maintainer before taking the action over. For a conditional hold, MUST
+  verify its release condition and remaining prerequisites.
+- MUST tell an error in the agent's own account from a confirmed erroneous
+  external change. Correct a wrong account in an append-only comment. For an
+  external correction, MUST first establish the actual instruction and authority
+  for that target and effect, keep history and verify the result by a separate
+  read.
 
 ### Pull request size
 
-A pull request changes no more than 15 files and no more than 1,000 lines,
+A pull request SHOULD change no more than 15 files and no more than 1,000 lines,
 counting additions and deletions. It exceeds the target only above either
 number.
 

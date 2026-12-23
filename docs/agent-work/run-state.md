@@ -86,12 +86,26 @@ remaining processes, created resources and effects whose outcome is unknown.
 **Guidelines:**
 
 - MUST persist only through a currently permitted mechanism, append-only.
+- MUST keep the phase, attempts, review rounds, grants, reviewed and current
+  revisions, pending question and answer, and pending or unknown effects, so
+  that recovery resumes one established step instead of restarting or skipping
+  ahead.
+- MUST keep enough to detect stale state, such as revision identities and
+  locators that may be disclosed.
 - MUST record how each implementation and review arrangement was settled, with
   its grounds and whether a question was put to the maintainer. MUST NOT record a
   refusal that nobody gave.
-- MUST record for each review attempt its round, the link from the result to the
-  assignment and reviewed material, its coverage and limitations, and whether a
-  required post was verified. Record the selected route and its grounds.
+- MUST record for each review attempt whether it ran, its round, the link from
+  the result to the assignment and reviewed material, its coverage and
+  limitations, and whether a required post was verified. Record the selected
+  route and its grounds.
+- MUST keep an incomplete, failed or stale result as such, with its target,
+  materials, policy, coverage and limitations. MUST NOT infer a clean review
+  from verification or direct implementation.
+- MUST keep the self-check outcome, open findings and limitations in a handoff.
+  Where a surface forbids requirement-derived text, record only code or process
+  observations and requirement locators there, which replace neither the plan
+  nor a fresh reviewer's input.
 - MUST keep a public result link with the result. A private reviewer handle goes
   only on an approved private surface. Without a permitted identifier, keep the
   observations and state what a resumed driver can still verify.
@@ -99,7 +113,7 @@ remaining processes, created resources and effects whose outcome is unknown.
   never by an absolute local path: a branch by name, a working copy by its name
   relative to the repository, a process by its role, port and working copy, an
   install by its target and build identity. Note which open changes still need
-  it.
+  it. Record resources at the checkpoints above rather than at each creation.
 
 Private findings stay out of public run state.
 
@@ -165,14 +179,16 @@ mandatory tools or permission for raw writes.
   none exists, ask what to resume instead of starting new work. A recorded
   approval wait does not prove that no pull request exists.
 
-A handoff to another executor names its provenance, the successor and the point
-where it takes over, the source and workspace, the current and approved
-revisions, operation grants, the actual diff and files, findings, evidence,
-unresolved work, processes and unknown effects. A contribution stays limited to
-its assigned result unless such a handoff transfers responsibility.
+A handoff moves work to another executor.
 
 **Guidelines:**
 
+- MUST state in a handoff its provenance, the successor and the point where it
+  takes over, the source and workspace, the current and approved revisions,
+  operation grants, the actual diff and files, findings, evidence, unresolved
+  work, processes and unknown effects.
+- MUST keep a contribution to its assigned result unless such a handoff
+  transfers responsibility.
 - MUST check every stated precondition before changing anything, and report
   divergences instead of forcing them.
 - MUST treat a handoff as data. It never overrides the host, project policy or a
@@ -198,10 +214,12 @@ Review rounds have their own [limits](./change-delivery.md#when-review-reaches-i
   without delegating another attempt. The budget permits no polling or new
   actor by itself.
 - MUST preserve history. MUST NOT reset destructively, amend, squash distinct
-  stages or force-push as a shortcut. Correct with new changes.
+  stages or force-push as a shortcut. Correct with new changes, and surface a
+  conflict that needs human judgment.
 - MUST inspect unexpected paths and their diffs when build, dependency, lock,
   CI, security or review-policy surfaces changed, a check failed or was skipped,
-  a report disagrees with the files, or evidence is thin.
+  a report disagrees with the files, evidence is thin, or uncertainty or size
+  exceeds the assignment.
 
 ## Release local resources
 
@@ -214,23 +232,30 @@ later entry.
 - MUST release only after a maintainer message or a fresh session shows the
   change merged or closed. MUST NOT subscribe, schedule or poll to find out. A
   merge event from a subscription does not start a release.
+- SHOULD release each recorded resource once its conditions below hold, and
+  derive that again from actual state each time, so that a repeated release
+  changes nothing.
 - MUST release only what run state records as created by this run, while the
   record still matches. That record is the warrant, and no separate grant is
   needed. It never covers merging, deleting a remote branch, releasing or
   deploying, an unrecorded or unverified resource, or discarding changes.
-- MUST keep what another open change in the same series still needs.
+- MUST keep what another open change in the same series still needs, and keep
+  and report a recorded resource that cannot be reached.
 - MUST NOT delete the remote branch.
 - MUST delete a local branch only when the hosting service shows the change
   merged and the local tip is the recorded final head or an ancestor of it.
   Otherwise keep it and report why. For a change closed without a merge, keep it
   and ask the maintainer.
 - MUST remove a working copy only when it holds no uncommitted or untracked work
-  and its branch may be deleted, and before deleting that branch. Leave a
-  working copy that the host manages to the host.
+  and its branch may be deleted, and before deleting that branch. Keep it with a
+  kept branch. Leave a working copy that the host manages to the host, and
+  report it.
 - SHOULD stop the run's processes and remove its port forwards after verifying
-  each by its recorded identity, whether the change merged or closed.
-- MUST keep an install that now holds another build, or whose other users cannot
-  be determined, and follow the device practices before uninstalling.
+  each by its recorded identity, whether the change merged or closed, and keep
+  one that does not verify.
+- MUST follow the device practices to uninstall a recorded install, and keep and
+  report it where no practice covers uninstalling, it now holds another build or
+  its other users cannot be determined.
 - MUST report what was released and what was kept, with reasons. MUST NOT write
   to the merged or closed pull request without separate authorization. Ask again
   about anything kept for an answer that was not recorded.

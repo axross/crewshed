@@ -53,7 +53,8 @@ feature and `fix` for a user-facing bug fix.
 | `test`     | Adding or correcting tests                                |
 | `revert`   | Reverting an earlier commit                               |
 
-Dependabot writes `build(deps)`, `ci(deps)` or `chore(deps-dev)` under
+Dependabot writes `build(deps)`, `build(deps-dev)`, `ci(deps)` or
+`chore(deps-dev)` under
 [`.github/dependabot.yml`](../../.github/dependabot.yml).
 
 ## Breaking changes

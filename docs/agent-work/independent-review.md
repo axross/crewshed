@@ -101,7 +101,9 @@ a fresh request after a fix batch. The review has a
 
 ### Review coverage evidence
 
-A posted result completes post-push review.
+A posted result, not a service's status label, establishes that a review is
+complete. It must match the reviewed material and satisfy the adopted
+[review arrangement](../../REVIEW.md#adopted-review-arrangements).
 
 For every round, the author MUST compare the reviewer-origin result with
 [`REVIEW.md`](../../REVIEW.md)'s Reporting section. In recoverable run state,

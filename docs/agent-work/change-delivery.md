@@ -8,10 +8,10 @@ description: Take an approved change through verification, review, handoff and i
 
 ## The Change Loop
 
-The documents under [`docs/agent-work/`](./index.md) are this repository's own
-change loop and project policy. `goal-driven-development` or `loop-engineering`,
-and `multiagent-orchestration`, defer to them: a skill fills their gaps where a
-session has it. Where a document and a skill both speak, the document wins. A
+The documents under [`docs/agent-work/`](./index.md) are this repository's
+project policy, not a separate change loop that replaces the skills'.
+`goal-driven-development` or `loop-engineering`, and `multiagent-orchestration`,
+fill their gaps where a session has those skills. Where a document and a skill both speak, the document wins. A
 session without them follows the documents alone.
 
 A session that has those skills MUST load them before planning, assigning work

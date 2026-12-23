@@ -232,9 +232,9 @@ later entry.
 - MUST release only after a maintainer message or a fresh session shows the
   change merged or closed. MUST NOT subscribe, schedule or poll to find out. A
   merge event from a subscription does not start a release.
-- SHOULD release each recorded resource once its conditions below hold, and
-  derive that again from actual state each time, so that a repeated release
-  changes nothing.
+- SHOULD release each recorded resource once its conditions below hold.
+- MUST derive what to release again from actual state each time, so that a
+  repeated release changes nothing.
 - MUST release only what run state records as created by this run, while the
   record still matches. That record is the warrant, and no separate grant is
   needed. It never covers merging, deleting a remote branch, releasing or

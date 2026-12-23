@@ -194,12 +194,12 @@ also keeps Ctrl+Break from it is unverified.
 
 ### The Log
 
-Each `start` writes one file, `marshal-<yyyyMMddHHmmssfff>-<pid>.log` in UTC, in a
+Each `start` writes one file, `crewshed-<yyyyMMddHHmmssfff>-<pid>.log` in UTC, in a
 private per-user directory:
 
-- **Windows.** `%LOCALAPPDATA%\marshal\logs\`, created when missing. Its access
+- **Windows.** `%LOCALAPPDATA%\crewshed\logs\`, created when missing. Its access
   control list is not checked, because no safe call reads it.
-- **macOS.** `~/Library/Logs/marshal/`, created `0700` when missing and refused
+- **macOS.** `~/Library/Logs/crewshed/`, created `0700` when missing and refused
   when it is not a directory owned by the user with that mode. A file is created
   new, set to `0600` whatever the umask, and checked.
 

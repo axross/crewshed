@@ -19,7 +19,7 @@ repositories, names and token paths, and keep the files outside any checkout. It
 the JSON form the last command-line release reads.
 [`hosts/macos/config.example.toml`](../../hosts/macos/config.example.toml) is the
 same configuration in the TOML form the resident agent reads from
-`~/Library/Application Support/marshal/config.toml`, as
+`~/Library/Application Support/crewshed/config.toml`, as
 [The Agent's Configuration](../marshal-cli/resident-agent.md#the-agents-configuration) describes. Each
 entry is a pool of `slots` runners for one repository:
 
@@ -75,7 +75,7 @@ does yet: the last command-line release's program tree predates on-demand pools
 and it reads only the JSON form, so these pools need a Marshal release that
 includes them.
 
-In `~/Library/Application Support/marshal/config.toml`, add `scale_set` to the
+In `~/Library/Application Support/crewshed/config.toml`, add `scale_set` to the
 intended Linux pool and leave `labels` absent or empty. The scale-set name starts
 with the host's `routing_label` and a hyphen. With `routing_label = "axmc"`, a Linux
 pool is written:
@@ -158,7 +158,7 @@ names only `self-hosted`, can land on axmc. Search each repository's workflows f
 
 With the last command-line release, the golden VM is built once and the pools are
 started from a terminal of the signed-in session, using the [build and start commands in its program tree](https://github.com/axross/runners/blob/dc8e1ebcc0722997206487f3dcca2ae7e519cf02/docs/operations/macos-runner-host.md#starting-watching-and-stopping). `start` validates the configuration, opens its log under
-`~/Library/Logs/marshal/`, checks Tart and Softnet, checks the golden VM of each
+`~/Library/Logs/crewshed/`, checks Tart and Softnet, checks the golden VM of each
 configured OS, prepares every pool, and runs every slot until it is stopped. It also holds off idle
 sleep and watches for a sleep or a network change; see
 [Sleep, Wake, and Network Changes](./mac-resume.md#sleep-wake-and-network-changes). It refuses when
@@ -207,7 +207,7 @@ instance.
 - **The machine:** `tart list --source local` shows the golden VM and, for each slot,
   one running `crewshed-job-<pool>-<slot>-<time>` VM, which is an idle runner or one
   with a job. A VM left after a stop is a leftover.
-- **The log:** `~/Library/Logs/marshal/marshal-<time>-<pid>.log` keeps the newest ten
+- **The log:** `~/Library/Logs/crewshed/crewshed-<time>-<pid>.log` keeps the newest ten
   runs. `Using Tart <v> and Softnet <v>.` records the versions in use.
 - **A stuck Linux runner:** see
   [Observe a Linux job VM whose network overlaps Docker's bridge](./mac-overlap-observation.md)

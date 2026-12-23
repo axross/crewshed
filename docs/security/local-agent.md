@@ -63,8 +63,8 @@ control channel. [CLI](../marshal-cli/token-store.md#the-token-store) owns how t
 named and used.
 
 - On Windows a token is a generic credential in the user's Credential Manager,
-  named `app.axross.marshal:github.com/<owner>/<name>` for a repository or
-  `app.axross.marshal:github.com/<org>` for an organization, with **local** persistence.
+  named `app.axross.crewshed:github.com/<owner>/<name>` for a repository or
+  `app.axross.crewshed:github.com/<org>` for an organization, with **local** persistence.
   The crate's default persistence is the enterprise one, which roams with the user's
   profile and so would carry a repository's token to other machines of a domain
   account; the store asks for the local one, and a test on Windows reads the
@@ -72,9 +72,9 @@ named and used.
   can read a token file the user owns: the Credential Manager is not a boundary
   against the user's other programs.
 - On macOS a token is a generic password in the user's login keychain, with the
-  service `app.axross.marshal` and the account `github.com/<owner>/<name>` for a
+  service `app.axross.crewshed` and the account `github.com/<owner>/<name>` for a
   repository or `github.com/<org>` for an organization; its label, which Keychain
-  Access shows, is `Marshal: <owner>/<name>` or `Marshal: <org> (organisation)`. The
+  Access shows, is `Crewshed: <owner>/<name>` or `Crewshed: <org> (organisation)`. The
   agent is its only writer and reader. It adds each item with no access object of its
   own, so macOS trusts the adding program by its designated requirement and its
   team's partition, `teamid:<team>`. The requirement names the identifier

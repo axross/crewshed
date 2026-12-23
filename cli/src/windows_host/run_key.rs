@@ -8,12 +8,12 @@ use std::path::Path;
 /// the argument that starts the app with its icon and without its window.
 pub const SIGN_IN_ARGUMENT: &str = "--sign-in";
 
-/// the value's name: `Marshal` in a release build, and a test name in a debug build,
+/// the value's name: `Crewshed` in a release build, and a test name in a debug build,
 /// so a test never touches the installed copy's value.
 pub const VALUE_NAME: &str = if cfg!(debug_assertions) {
-    "MarshalTest"
+    "CrewshedTest"
 } else {
-    "Marshal"
+    "Crewshed"
 };
 
 /// the longest command line a Run value may hold, in UTF-16 code units.
@@ -280,7 +280,7 @@ mod tests {
 
     #[test]
     fn a_debug_build_never_names_the_installed_value() {
-        assert_ne!(VALUE_NAME, "Marshal");
+        assert_eq!(VALUE_NAME, "CrewshedTest");
     }
 
     #[cfg(windows)]

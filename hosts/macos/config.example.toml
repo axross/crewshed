@@ -1,5 +1,5 @@
 # An example config.toml for an axmc host. The agent reads it from
-# ~/Library/Application Support/marshal/config.toml. Copy it there and
+# ~/Library/Application Support/crewshed/config.toml. Copy it there and
 # replace every value. Tokens are not kept here.
 schema_version = 1
 # added to the runners of a pool that lists no labels

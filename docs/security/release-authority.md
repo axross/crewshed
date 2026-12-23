@@ -86,7 +86,7 @@ record a change to either workflow, to the build call in
   that the build leg packs the release app into unchanged and tests; it is not
   signed. Its only custom actions that run code are the start of the installed app,
   only when the `msiexec` line sets `AUTOLAUNCHAPP=True`, and at an uninstall the
-  `reg.exe` deletion of the HKCU Run value `Marshal`; both run as the installing user,
+  `reg.exe` deletion of the HKCU Run value `Crewshed`; both run as the installing user,
   and the build leg's test fails on any other. One script,
   [`assemble-release.sh`](../../.github/scripts/assemble-release.sh), writes every
   `SHA256SUMS`. The gate checks against the version semantic-release worked out in

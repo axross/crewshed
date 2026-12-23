@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use crate::images::image;
 use crate::support::*;
 
-const PATH: &str = r"C:\Users\<user>\AppData\Local\marshal\config.toml";
+const PATH: &str = r"C:\Users\<user>\AppData\Local\crewshed\config.toml";
 const NOT_KNOWN: &str = "Not known until the configuration is read";
 
 /// a snapshot of an agent in `state`, stopped for `code` unless it is empty, with `images`, and

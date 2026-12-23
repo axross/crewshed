@@ -21,7 +21,7 @@ const ROW = {
 };
 
 const NOTICES = "%LOCALAPPDATA%\\Programs\\marshal\\THIRD-PARTY-NOTICES.txt";
-const LOGS = "%LOCALAPPDATA%\\marshal\\logs\\";
+const LOGS = "%LOCALAPPDATA%\\crewshed\\logs\\";
 
 const MARSHAL = {
   title: "Marshal",

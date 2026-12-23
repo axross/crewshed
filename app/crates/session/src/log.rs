@@ -1,6 +1,6 @@
 //! the app's log: a file in the agent's log folder under the app's own name, continued in
 //! a new file when it would pass 10 MiB, with the newest ten kept. It is not the agent's
-//! log: the agent's files are named `marshal-<time>-<pid>.log` and the agent prunes
+//! log: the agent's files are named `crewshed-<time>-<pid>.log` and the agent prunes
 //! only those, so the two never take each other's place. Every line goes through
 //! [`plain`], which replaces a word shaped like a GitHub token, in case one ever reached
 //! it; the app never holds a token it could log.

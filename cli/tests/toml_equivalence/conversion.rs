@@ -222,9 +222,9 @@ fn the_line_ending_follows_the_host_and_not_the_machine_the_test_runs_on() {
 fn the_opening_comment_names_the_file_and_never_its_path() {
     for source in [
         "config.json",
-        "/Users/me/Library/Application Support/marshal/config.json",
-        "C:\\Users\\me\\AppData\\Local\\marshal\\config.json",
-        "C:\\Users\\me\\AppData\\Local\\marshal\\config.json",
+        "/Users/me/Library/Application Support/crewshed/config.json",
+        "C:\\Users\\me\\AppData\\Local\\crewshed\\config.json",
+        "C:\\Users\\me\\AppData\\Local\\crewshed\\config.json",
     ] {
         let text = convert_to_toml(
             WINDOWS_FILE.as_bytes(),

@@ -278,7 +278,7 @@ fn at_most_ten_log_files_are_kept() {
         fs::set_permissions(&logs, fs::Permissions::from_mode(0o700)).unwrap();
     }
     for index in 0..10 {
-        fs::write(logs.join(format!("marshal-{index:017}-1.log")), b"old").unwrap();
+        fs::write(logs.join(format!("crewshed-{index:017}-1.log")), b"old").unwrap();
     }
     let stub = Stub::start(vec![registered()]);
     let started = start_with_held_job_container(&host, &stub);
@@ -289,7 +289,7 @@ fn at_most_ten_log_files_are_kept() {
     assert!(
         !kept
             .iter()
-            .any(|path| path.ends_with("marshal-00000000000000000-1.log"))
+            .any(|path| path.ends_with("crewshed-00000000000000000-1.log"))
     );
 }
 

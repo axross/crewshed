@@ -100,7 +100,7 @@ each setting's `on` and `defaulted`, the sign-in item (`registered`,
 while the program supplied no request, or `off`), and after a signal stop with
 `resume_after_stop` on, `resume` (`waiting`, or `no_gateway`) with `resume_cause`,
 the stop's code. The agent keeps the sign-in item, the current user's Run key value
-`Marshal` (`MarshalTest` in a debug build), in step with `start_at_login` at each
+`Crewshed` (`CrewshedTest` in a debug build), in step with `start_at_login` at each
 configuration it reads and at each
 `lifecycle_set` of that key; it holds the quoted path of the program it runs from
 and `--sign-in`, at most 260 characters.

@@ -43,7 +43,7 @@ fn the_macos_roots_are_the_shared_lock_file_and_a_directory_in_the_library() {
     let roots = Roots::resolve(None).unwrap();
     let channel_directory = std::env::home_dir()
         .unwrap()
-        .join("Library/Application Support/marshal");
+        .join("Library/Application Support/crewshed");
     assert_eq!(
         roots.lock_file(),
         std::path::Path::new("/Users/Shared/.marshal-instance.lock")
@@ -52,7 +52,7 @@ fn the_macos_roots_are_the_shared_lock_file_and_a_directory_in_the_library() {
     assert_eq!(roots.socket_path(), channel_directory.join("control.sock"));
     assert_eq!(
         roots.log_directory(),
-        std::env::home_dir().unwrap().join("Library/Logs/marshal")
+        std::env::home_dir().unwrap().join("Library/Logs/crewshed")
     );
     assert_eq!(Roots::of_this_host(), Ok(roots));
 }
@@ -69,7 +69,7 @@ fn the_windows_roots_are_the_pipe_names_without_a_suffix() {
     assert_eq!(
         roots.log_directory(),
         std::path::Path::new(&std::env::var_os("LOCALAPPDATA").unwrap())
-            .join("marshal")
+            .join("crewshed")
             .join("logs")
     );
     assert_eq!(Roots::of_this_host(), Ok(roots));

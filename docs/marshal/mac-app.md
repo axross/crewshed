@@ -91,17 +91,17 @@ to unlock at sign-in. The VMs need the unlocked keychain too, as
 
 For an item another build stored, enter the token again: Marshal deletes the old item
 and adds one this build may read. If the delete is refused, the window gives the one
-command it shows, `security delete-generic-password -s app.axross.marshal -a
-github.com/<owner>/<name>`, or delete the item labelled `Marshal: <owner>/<name>` in
+command it shows, `security delete-generic-password -s app.axross.crewshed -a
+github.com/<owner>/<name>`, or delete the item labelled `Crewshed: <owner>/<name>` in
 Keychain Access, then enter the token again. An organisation's item has the account
-`github.com/<org>` and the label `Marshal: <org> (organisation)`.
+`github.com/<org>` and the label `Crewshed: <org> (organisation)`.
 
 ### The Mac's Words and States
 
 The window draws W1's states in the Mac's words: the login keychain for the store,
 the menu bar, Activity Monitor, the golden VM and VMs for the image and the
-containers, "Waiting for Tart" where W1 waits for Docker, `~/Library/Logs/marshal/` for
-the log folder, and `~/Library/Application Support/marshal/config.toml` for the
+containers, "Waiting for Tart" where W1 waits for Docker, `~/Library/Logs/crewshed/` for
+the log folder, and `~/Library/Application Support/crewshed/config.toml` for the
 configuration when the agent names none. `marshal_view::HOST`
 picks the set at compile time; the view takes it from its input, so either set is
 drawn and tested on any operating system. Each set also names its platform, which is

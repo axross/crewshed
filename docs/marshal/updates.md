@@ -125,7 +125,7 @@ the app logs that the agent's process cannot be watched and installs nothing. To
 exchanges `Marshal.app` in place, and the app starts a `/bin/sh`, in its own process
 group, that waits for the app's process to end and then opens the new bundle at the same
 path with `/usr/bin/open`; the app then ends. The record is in
-`~/Library/Application Support/marshal/` and applies as on Windows. A bundle is replaced
+`~/Library/Application Support/crewshed/` and applies as on Windows. A bundle is replaced
 only when the check passes that it can do so without an administrator's password; the app
 makes it before a download and again before the exchange, as the next paragraph says. A
 copy that runs from outside `/Applications` and `~/Applications`, which the location guard refuses
@@ -241,8 +241,8 @@ the runners stay stopped if the last state it heard keeps them stopped, as the
 restart after a drop reads it. When nothing installs, the agent is started again
 stopped or running as `ending`, or that last state, said.
 
-**The record.** `update-stopped-by-you.json` in `%LOCALAPPDATA%\marshal\` (on the Mac,
-`~/Library/Application Support/marshal/`) names the
+**The record.** `update-stopped-by-you.json` in `%LOCALAPPDATA%\crewshed\` (on the Mac,
+`~/Library/Application Support/crewshed/`) names the
 update's version, when it was written, and `running`, whether the runners were
 running; a record without `running` is one written before it was added, and keeps
 them stopped. A launch of that version within 30 minutes of it starts the agent

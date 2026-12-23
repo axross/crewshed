@@ -6,13 +6,16 @@ description: "Control pools from Marshal and recognize a healthy host in GitHub,
 
 # Start and monitor Windows runners
 
+This page describes `main`. For an installed Marshal `v0.3.0`, use
+[this page at that tag](https://github.com/axross/crewshed/blob/v0.3.0/docs/runner-hosts/windows-running.md).
+
 ## Running the Host
 
 Start Marshal from the Start menu entry Marshal. A launch starts its agent, which runs
 the pools, and the notification-area icon shows their state; the agent keeps running
 when the window or the app closes. The agent checks the configuration as
 [The Host Configuration](./windows-pools.md#the-host-configuration) describes, writes its log under
-`%LOCALAPPDATA%\marshal\logs\`, waits for Docker, checks the image, prepares every
+`%LOCALAPPDATA%\crewshed\logs\`, waits for Docker, checks the image, prepares every
 pool, and then runs every slot until it is stopped. With a configuration that cannot
 be used, an image that cannot run jobs, or no pool able to start, it stays running
 and stopped, and the window names the problem. Unless

@@ -57,8 +57,8 @@ pub struct HostWords {
 pub const WINDOWS: HostWords = HostWords {
     platform: Platform::Windows,
     store: "Windows Credential Manager",
-    log_folder: "%LOCALAPPDATA%\\marshal\\logs\\",
-    default_configuration: "%LOCALAPPDATA%\\marshal\\config.toml",
+    log_folder: "%LOCALAPPDATA%\\crewshed\\logs\\",
+    default_configuration: "%LOCALAPPDATA%\\crewshed\\config.toml",
     notices: "%LOCALAPPDATA%\\Programs\\marshal\\THIRD-PARTY-NOTICES.txt",
     notices_note: None,
     close_note: "Closing this window keeps Marshal running in the notification area.",
@@ -84,8 +84,8 @@ pub const WINDOWS: HostWords = HostWords {
 pub const MACOS: HostWords = HostWords {
     platform: Platform::Macos,
     store: "the login keychain",
-    log_folder: "~/Library/Logs/marshal/",
-    default_configuration: "~/Library/Application Support/marshal/config.toml",
+    log_folder: "~/Library/Logs/crewshed/",
+    default_configuration: "~/Library/Application Support/crewshed/config.toml",
     notices: "/Applications/Marshal.app/Contents/Resources/THIRD-PARTY-NOTICES.txt",
     notices_note: Some("In Finder, Control-click Marshal and choose Show Package Contents."),
     close_note: "Closing this window keeps Marshal running in the menu bar.",

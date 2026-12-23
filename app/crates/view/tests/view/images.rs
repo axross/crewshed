@@ -13,8 +13,8 @@ use serde_json::{Value, json};
 
 use crate::support::{at, list, load, now, patched};
 
-const WINDOWS_LOG: &str = "%LOCALAPPDATA%\\marshal\\logs\\";
-const MAC_LOG: &str = "~/Library/Logs/marshal/";
+const WINDOWS_LOG: &str = "%LOCALAPPDATA%\\crewshed\\logs\\";
+const MAC_LOG: &str = "~/Library/Logs/crewshed/";
 const BUILT: &str = "Built: 2 days ago";
 const RUNNER: &str = "Runner: 2.338.2, released 9 days ago";
 const GOLDEN_VM: &str = "VM: crewshed-golden-g1-r2.338.2-20261102000000";

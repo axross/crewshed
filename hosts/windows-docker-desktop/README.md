@@ -1,5 +1,8 @@
 # Windows with Docker Desktop
 
+This page describes `main`. For an installed Marshal `v0.3.0`, use
+[this page at that tag](https://github.com/axross/crewshed/blob/v0.3.0/hosts/windows-docker-desktop/README.md).
+
 The host configuration for running ephemeral GitHub Actions runners for several
 repositories or organisations from one Windows machine with Docker Desktop.
 Marshal's agent reads a machine-local host configuration and keeps each pool's slots
@@ -51,7 +54,7 @@ The image, resource limits, slots, mounts, and diagnostic settings do not change
 ## The agent's configuration
 
 The resident agent does not take `--config`. It reads `config.toml` in
-`%LOCALAPPDATA%\marshal\`, the TOML form of the same configuration, with
+`%LOCALAPPDATA%\crewshed\`, the TOML form of the same configuration, with
 snake_case keys, `repository = "owner/name"` in place of `owner` and `repository`,
 `runners` in place of `slots`, a required `routing_label`, and no `tokenPath`: it
 reads each pool's token from the Credential Manager.

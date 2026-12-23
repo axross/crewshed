@@ -189,7 +189,7 @@ it.
   is the accepted cost of squatting a name on a single-user host.
 - **Unix.** The socket `control.sock` is in a directory that must be a directory,
   not a link, owned by the current user, with mode `0700`: on macOS
-  `~/Library/Application Support/marshal/`, and on Linux only a debug build's test
+  `~/Library/Application Support/crewshed/`, and on Linux only a debug build's test
   root. The server creates the directory with that mode when it is missing and
   refuses one that is not private, without changing it. It removes a leftover
   socket of the current user and refuses anything else at the path. It sets the

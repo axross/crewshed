@@ -56,9 +56,9 @@ impl Roots {
         let home = std::env::home_dir().ok_or(RootsError::NoHomeDirectory)?;
         Ok(Self {
             lock_file: PathBuf::from("/Users/Shared/.marshal-instance.lock"),
-            config_directory: home.join("Library/Application Support/marshal"),
-            channel_directory: home.join("Library/Application Support/marshal"),
-            log_directory: home.join("Library/Logs/marshal"),
+            config_directory: home.join("Library/Application Support/crewshed"),
+            channel_directory: home.join("Library/Application Support/crewshed"),
+            log_directory: home.join("Library/Logs/crewshed"),
         })
     }
 
@@ -72,7 +72,7 @@ impl Roots {
         let local = std::env::var_os("LOCALAPPDATA")
             .filter(|value| !value.is_empty())
             .ok_or(RootsError::NoLocalAppData)?;
-        let directory = PathBuf::from(local).join("marshal");
+        let directory = PathBuf::from(local).join("crewshed");
         Ok(Self {
             pipe_suffix: String::new(),
             log_directory: directory.join("logs"),
@@ -127,7 +127,7 @@ impl Roots {
     }
 
     /// the folder of the agent's host configuration, `config.toml`, and of the
-    /// `config.json` it migrates: the `marshal` folder of `%LOCALAPPDATA%` on Windows,
+    /// `config.json` it migrates: the `crewshed` folder of `%LOCALAPPDATA%` on Windows,
     /// and the socket's folder on macOS; a test root is the folder.
     #[must_use]
     pub fn config_directory(&self) -> &std::path::Path {

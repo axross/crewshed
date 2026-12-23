@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 
 use crate::support::{at, calm_running, list, load, load_json, now, patched};
 
-const LOG: &str = r"%LOCALAPPDATA%\marshal\logs\";
+const LOG: &str = r"%LOCALAPPDATA%\crewshed\logs\";
 
 /// the fixture of a running window whose every runner backs off, with the problems of the
 /// host as a whole in it: a container left, no token, a list cut short, a listener whose token

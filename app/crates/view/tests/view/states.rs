@@ -8,7 +8,7 @@ use marshal_view::{
 
 use crate::support::*;
 
-const LOG: &str = r"%LOCALAPPDATA%\marshal\logs\";
+const LOG: &str = r"%LOCALAPPDATA%\crewshed\logs\";
 
 #[test]
 fn running_is_the_summary_the_pools_and_the_runners() {
@@ -93,7 +93,7 @@ fn running_is_the_summary_the_pools_and_the_runners() {
     );
     assert_eq!(
         footer.configuration,
-        r"Configuration: C:\Users\<user>\AppData\Local\marshal\config.toml"
+        r"Configuration: C:\Users\<user>\AppData\Local\crewshed\config.toml"
     );
     assert_eq!(
         footer.note,
@@ -197,13 +197,13 @@ fn no_configuration_names_the_file_and_lists_no_pools() {
         (
             "Next: ",
             "Configuration",
-            r"C:\Users\<user>\AppData\Local\marshal\config.toml does not exist. Create it as Marshal's operations document describes, then choose Start All."
+            r"C:\Users\<user>\AppData\Local\crewshed\config.toml does not exist. Create it as Marshal's operations document describes, then choose Start All."
                 .to_string()
         )
     );
     assert_eq!(
         banner.announcement,
-        r"Set up Marshal. Next: Configuration, C:\Users\<user>\AppData\Local\marshal\config.toml does not exist. Create it as Marshal's operations document describes, then choose Start All."
+        r"Set up Marshal. Next: Configuration, C:\Users\<user>\AppData\Local\crewshed\config.toml does not exist. Create it as Marshal's operations document describes, then choose Start All."
     );
     let list = list(&view);
     assert_eq!(
@@ -226,7 +226,7 @@ fn a_missing_configuration_without_a_path_names_the_default_location() {
     assert!(
         steps_of(first_banner(&view))[0]
             .2
-            .starts_with(r"%LOCALAPPDATA%\marshal\config.toml does not exist. ")
+            .starts_with(r"%LOCALAPPDATA%\crewshed\config.toml does not exist. ")
     );
 }
 
@@ -239,13 +239,13 @@ fn the_mac_names_its_own_default_configuration_when_the_agent_gives_none() {
     assert!(
         steps_of(first_banner(&view))[0]
             .2
-            .starts_with("~/Library/Application Support/marshal/config.toml does not exist. ")
+            .starts_with("~/Library/Application Support/crewshed/config.toml does not exist. ")
     );
 }
 
 #[test]
 fn the_mac_names_its_own_log_folder_and_no_windows_path() {
-    let mac_log = "~/Library/Logs/marshal/";
+    let mac_log = "~/Library/Logs/crewshed/";
     let in_banners = |name: &str| {
         let snapshot = load(name);
         let view = build(&Input::new(Connection::Connected, Some(&snapshot), now()).words(MACOS));
@@ -312,7 +312,7 @@ fn an_invalid_configuration_lists_each_problem_on_its_own_line() {
         [
             "repositories[1].slots: must be an integer from 1 to 16",
             "repositories[2].owner: must not be empty",
-            r"Fix C:\Users\<user>\AppData\Local\marshal\config.toml, then choose Start All."
+            r"Fix C:\Users\<user>\AppData\Local\crewshed\config.toml, then choose Start All."
         ]
     );
     assert_eq!(

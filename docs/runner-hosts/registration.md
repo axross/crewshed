@@ -6,6 +6,9 @@ description: "Choose a repository or organisation token, restrict the jobs that 
 
 # Register a pool with GitHub
 
+This page describes `main`. For an installed Marshal `v0.3.0`, use
+[this page at that tag](https://github.com/axross/crewshed/blob/v0.3.0/docs/runner-hosts/registration.md).
+
 ## Repository Settings (Set by Hand)
 
 For each target repository, under **Settings, Actions, General, Fork pull
@@ -96,7 +99,7 @@ keep their separate tokens.
 Removing an organisation's last pool does not remove its token, and the window then
 shows no row to remove it from. Before removing the last pool for a login, choose
 **Remove Token** on the organisation's row. If the pool is already gone, delete the
-Credential Manager entry `app.axross.marshal:github.com/<org>`.
+Credential Manager entry `app.axross.crewshed:github.com/<org>`.
 
 If GitHub refuses registration, the pool's runners show "Backing off" with
 GitHub's scrubbed answer. Check the token's resource owner and permission, then

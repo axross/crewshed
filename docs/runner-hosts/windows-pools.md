@@ -11,7 +11,7 @@ This page describes `main`. For an installed Marshal `v0.3.0`, use
 
 ## The Host Configuration
 
-Marshal reads its configuration from `%LOCALAPPDATA%\marshal\config.toml`, which its
+Marshal reads its configuration from `%LOCALAPPDATA%\crewshed\config.toml`, which its
 first start migrates from a `config.json` in that folder, the command line's JSON
 form. Start from
 [`config.example.toml`](../../hosts/windows-docker-desktop/config.example.toml), and
@@ -89,7 +89,7 @@ builds a program tree that predates on-demand pools
 so these pools need a Marshal release that includes them. Build the runner image and meet the same Docker
 Desktop prerequisites before starting these pools.
 
-In `%LOCALAPPDATA%\marshal\config.toml`, add `scale_set` to the intended pool and
+In `%LOCALAPPDATA%\crewshed\config.toml`, add `scale_set` to the intended pool and
 leave `labels` absent or empty. For example, with `routing_label = "axpc"`, a pool
 without cache volumes can be written as:
 

@@ -32,7 +32,7 @@ credential. Another is the maintainer's update-feed public key, committed in
 the publication check need these public values in their builds, and a public key lets
 no one sign or sign in. The two may differ during a rotation. This exception permits
 only those public sources and their pinning tests, never a private key or a password;
-the key's custody is in [Updates](../marshal/updates.md#the-update-feed-key).
+the key's custody is in [Updates](../app/updates.md#the-update-feed-key).
 
 The checked-in licence notices under `app/notices/` reproduce third-party licence
 texts and copyright notices verbatim, as those licences require, including the names
@@ -42,7 +42,7 @@ only verbatim licence and copyright text that `app/notices/generate.sh` produces
 that the repository's licence copies hold (`app/notices/licences/` and the licence
 files beside the window's bundled fonts and colours). It also covers the published
 repository URL that `generate.sh` writes into the notices for each crate, and a
-reference in `docs/marshal/notices.md` to a third-party crate's public repository,
+reference in `docs/app/notices.md` to a third-party crate's public repository,
 today `wravery/webview2-rs` and `madsmtm/objc2`; an account name, personal name or
 e-mail address of any other kind, or anywhere else, is still a finding.
 

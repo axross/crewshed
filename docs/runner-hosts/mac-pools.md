@@ -20,7 +20,7 @@ the JSON form the last command-line release reads.
 [`hosts/macos/config.example.toml`](../../hosts/macos/config.example.toml) is the
 same configuration in the TOML form the resident agent reads from
 `~/Library/Application Support/crewshed/config.toml`, as
-[The Agent's Configuration](../marshal-cli/resident-agent.md#the-agents-configuration) describes. Each
+[The Agent's Configuration](../core/resident-agent.md#the-agents-configuration) describes. Each
 entry is a pool of `slots` runners for one repository:
 
 - `os` is `linux` or `macos`, and `diskGb` is the per-VM disk cap. A VM has whole
@@ -35,7 +35,7 @@ entry is a pool of `slots` runners for one repository:
 - `tokenPath` names a file that holds one repository's token, for the command line;
   the TOML form has none, since the Mac app's agent keeps each token in the login
   keychain, entered in the main window's Tokens tab; see
-  [Tokens and a Locked Keychain](../marshal/mac-app.md#tokens-and-a-locked-keychain). Create the token as
+  [Tokens and a Locked Keychain](../app/mac-app.md#tokens-and-a-locked-keychain). Create the token as
   [Windows Runner Host](./registration.md#the-fine-grained-token) describes,
   one fine-grained token per repository with the Administration permission. On macOS
   the file must be a regular file owned by you with mode `0600`: `chmod 600 <file>`.
@@ -46,11 +46,11 @@ entry is a pool of `slots` runners for one repository:
   of 4 vCPUs, 8 GB and 40 GB and its macOS pool with only the required fields, one
   slot of 4 vCPUs, 8 GB and 50 GB, fit its budget of 12 CPUs, 24 GB and 270 GB
   exactly.
-  [CLI](../marshal-cli/json-validation.md#profiles) has every rule, its message, and the migration from the
+  [CLI](../core/json-validation.md#profiles) has every rule, its message, and the migration from the
   earlier rules.
 
 For an organisation-owned repository, the token's resource owner is the
-organisation, as [The Fine-Grained Token](./registration.md#the-fine-grained-token) describes. [The Token Store](../marshal-cli/token-store.md#the-token-store) names the token's Keychain item. Unlocking the keychain does not
+organisation, as [The Fine-Grained Token](./registration.md#the-fine-grained-token) describes. [The Token Store](../core/token-store.md#the-token-store) names the token's Keychain item. Unlocking the keychain does not
 resolve a refusal from GitHub; check [the token on GitHub](./registration.md#the-fine-grained-token).
 
 The last command-line release's `validate --profile axmc` checks a JSON file on any
@@ -71,7 +71,7 @@ configuration check rejects `scale_set` on an `os = "macos"` pool and reports it
 `pool[<i>].scale_set`. On-demand pools run in the resident agent
 of a Marshal that contains them, from its TOML configuration. No published release
 does yet: the last command-line release's program tree predates on-demand pools
-([The Last Command-Line Release](../marshal-cli/release-artifacts.md#the-last-command-line-release)),
+([The Last Command-Line Release](../core/release-artifacts.md#the-last-command-line-release)),
 and it reads only the JSON form, so these pools need a Marshal release that
 includes them.
 
@@ -99,7 +99,7 @@ pool's logical identity; the pool's VMs are named from it, not from `scale_set`.
 The rest of the entry, including its VM's CPUs, memory and disk, keeps its meaning.
 The Mac budget still counts the pool's full `runners` capacity, whether or not it is
 idle, so an on-demand pool needs the same room in `budget` as an always-on one.
-[TOML configuration](../marshal-cli/toml-configuration.md#schema-version-1) owns the
+[TOML configuration](../core/toml-configuration.md#schema-version-1) owns the
 rules for the key.
 
 1. Enter the repository-scoped fine-grained token in the Mac app's **Tokens** tab,
@@ -109,7 +109,7 @@ rules for the key.
 2. Arrange a quiet window and use **Stop All Runners** before editing a running agent's
    file. Save the configuration, then use **Start All Runners**, which reads it after
    the stop, or use a client's `config_edit` or `config_reload` method, which applies the change to only the affected pool as
-   [the configuration editing protocol](../marshal-cli/config-protocol.md#editing-the-configuration)
+   [the configuration editing protocol](../core/config-protocol.md#editing-the-configuration)
    describes; changing `scale_set` stops that pool's jobs. Invalid settings leave
    the last valid configuration in use.
 3. Check the pool card for its scale-set name and listener state. A listening pool
@@ -126,21 +126,21 @@ A job's VM boots after GitHub reports the demand, so the first step of a job sta
 later than on an always-on pool, whose runner is already waiting. Switching an
 existing pool to `scale_set` deletes that pool's always-on job VMs when the agent
 next starts it, and switching back leaves the pool's on-demand VMs to the same
-cleanup. [On-demand pools](../marshal-cli/on-demand-pools.md#pool-local-failures)
+cleanup. [On-demand pools](../core/on-demand-pools.md#pool-local-failures)
 explains listener errors and recovery. Stopping the pool closes the listener and
 deletes its job VMs without deleting the scale set, so a job queued meanwhile can
 wait for **Start All Runners**.
 
 For `another_listener`, leave Marshal to retry with back-off; a crashed session can
 take time to expire. For `scale-set label mismatch`, follow
-[Retained Scale Sets and Label Mismatch](../marshal-cli/on-demand-pools.md#retained-scale-sets-and-label-mismatch).
+[Retained Scale Sets and Label Mismatch](../core/on-demand-pools.md#retained-scale-sets-and-label-mismatch).
 
 ### Organisation Pools
 
 For a pool configured with `organization`, create its token using the [organisation pool token procedure](./registration.md#organisation-pools). The GitHub steps
 are the same on either host. On the Mac, enter the token in the organisation's row
 under **Organisations** in the **Tokens** tab. The token stays in the login
-keychain, separate from the tokens in repository rows. [Tokens and a Locked Keychain](../marshal/mac-app.md#tokens-and-a-locked-keychain) covers a store failure; a GitHub refusal is a
+keychain, separate from the tokens in repository rows. [Tokens and a Locked Keychain](../app/mac-app.md#tokens-and-a-locked-keychain) covers a store failure; a GitHub refusal is a
 registration failure, not evidence that the keychain is locked.
 
 Removing an organisation's last pool does not remove its token. Before removing it,
@@ -169,7 +169,7 @@ Its clients `status`, `restart`, `stop` and `diagnostics` report the state, each
 and slot, the golden VM and its age, any warning and a stop reason; stop every job,
 delete its VM and read the configuration again; stop the instance within 30 s and end
 every VM; and finalise the diagnostic VMs still retained.
-[CLI](../marshal-cli/foreground-commands.md#running-a-host) gives each one's fields and waits. In the status, a
+[CLI](../core/foreground-commands.md#running-a-host) gives each one's fields and waits. In the status, a
 slot is `registering` while its VM is cloned, booted and probed,
 `running container <name>` while it holds a job (`running VM <name>` for a macOS
 slot, whose job runs in its VM with no container), `backing off` after a failure, and
@@ -203,7 +203,7 @@ restart a pool is refused, each with a message that says Marshal is running. Qui
 Marshal `v0.3.0`, then try again; a pool that was refused while other pools run
 starts by itself within a minute after Marshal ends. Do not start Marshal `v0.3.0`
 while the runners of a build of `main` run, since that build cannot stop it:
-[The check for Marshal](../marshal-cli/foreground-instance.md#the-check-for-marshal)
+[The check for Marshal](../core/foreground-instance.md#the-check-for-marshal)
 says what it can remove.
 
 ### Health checks

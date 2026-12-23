@@ -3,9 +3,9 @@
 //! rule, the job and its Open run, the pool notices, the budget, the pause, the summary's
 //! running jobs, and the announcements, queued and said once each.
 
-use marshal_cli::agent::snapshot::Snapshot;
-use marshal_cli::github_status::GithubStatus;
-use marshal_view::{
+use crewshed_core::agent::snapshot::Snapshot;
+use crewshed_core::github_status::GithubStatus;
+use crewshed_view::{
     BannerKind, Connection, GithubFeed, HIDDEN_NAMES, Input, MACOS, Tone, Tracker, View, WINDOWS,
     build, job_page,
 };
@@ -568,7 +568,7 @@ fn after_contact_is_lost_the_states_stay_and_open_run_is_not_offered() {
         &Input::new(
             Connection::LostContact {
                 last_heard_ms: at(3, 51, 50),
-                cause: marshal_view::Cause::Dropped,
+                cause: crewshed_view::Cause::Dropped,
             },
             Some(&snapshot),
             now(),
@@ -805,7 +805,7 @@ fn organisation_freshness_and_held_values_follow_the_window_and_runner_state() {
         &Input::new(
             Connection::LostContact {
                 last_heard_ms: at(3, 51, 50),
-                cause: marshal_view::Cause::Dropped,
+                cause: crewshed_view::Cause::Dropped,
             },
             Some(&snapshot),
             now(),
@@ -1116,7 +1116,7 @@ fn assigned_count_requires_subscription_contact_and_all_three_identity_fields() 
         &Input::new(
             Connection::LostContact {
                 last_heard_ms: at(3, 51, 50),
-                cause: marshal_view::Cause::Dropped,
+                cause: crewshed_view::Cause::Dropped,
             },
             Some(&snapshot),
             now(),

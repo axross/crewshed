@@ -118,8 +118,8 @@ impl Host {
         command
             .args(args)
             .current_dir(self.root.path())
-            .env("MARSHAL_TEST_ROOT", self.state())
-            .env("MARSHAL_TEST_DOCKER", FAKE_DOCKER)
+            .env("CREWSHED_TEST_ROOT", self.state())
+            .env("CREWSHED_TEST_DOCKER", FAKE_DOCKER)
             .env("FAKE_DOCKER_DIR", self.docker())
             .stdin(Stdio::null());
         command
@@ -136,7 +136,7 @@ impl Host {
         command
             .arg("--config")
             .arg(config)
-            .env("MARSHAL_TEST_GITHUB_API", &stub.address)
+            .env("CREWSHED_TEST_GITHUB_API", &stub.address)
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         Started::spawn(command)
@@ -156,7 +156,7 @@ impl Host {
         command
             .arg("--config")
             .arg(&self.config)
-            .env("MARSHAL_TEST_GITHUB_API", &stub.address)
+            .env("CREWSHED_TEST_GITHUB_API", &stub.address)
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .process_group(0);

@@ -24,16 +24,16 @@ the pools stay down until you start it again.
 
 From the notification-area icon's menu:
 
-| Item                  | What it does                                                                                                                                                                                                                                                        |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Open Marshal**      | Opens the window: the agent's state, each pool's state, runners and diagnostics, the image and its freshness warnings, and tokens                                                                                                                                   |
-| **Start all runners** | Reads the configuration file again, `[lifecycle]` included, checks the image, and runs the pools; after an edit by hand, take [the one step the window names](../marshal/configuration.md#the-configuration-file), which is this item while the runners are stopped |
-| **Stop all runners**  | Stops every runner with the stop sequence, within 30 s, and leaves the agent running and stopped                                                                                                                                                                    |
-| **Build image**       | Builds the runner image while the runners are stopped; see [Building the Runner Image](./windows-image.md#building-the-runner-image)                                                                                                                                |
-| **Quit Marshal**      | Stops every runner as Stop all runners does, cancelling a build first, then ends the agent and the app                                                                                                                                                              |
+| Item                  | What it does                                                                                                                                                                                                                                                    |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Open Marshal**      | Opens the window: the agent's state, each pool's state, runners and diagnostics, the image and its freshness warnings, and tokens                                                                                                                               |
+| **Start all runners** | Reads the configuration file again, `[lifecycle]` included, checks the image, and runs the pools; after an edit by hand, take [the one step the window names](../app/configuration.md#the-configuration-file), which is this item while the runners are stopped |
+| **Stop all runners**  | Stops every runner with the stop sequence, within 30 s, and leaves the agent running and stopped                                                                                                                                                                |
+| **Build image**       | Builds the runner image while the runners are stopped; see [Building the Runner Image](./windows-image.md#building-the-runner-image)                                                                                                                            |
+| **Quit Marshal**      | Stops every runner as Stop all runners does, cancelling a build first, then ends the agent and the app                                                                                                                                                          |
 
-See the [window and notification-area presentation](../marshal/window.md#the-windows-page) and the [commands and events](../marshal/webview-commands.md#commands-and-events) that connect operator actions to the agent.
-The agent's states, waits and reasons are in [Agent State](../marshal-cli/resident-agent.md#agent-state).
+See the [window and notification-area presentation](../app/window.md#the-windows-page) and the [commands and events](../app/webview-commands.md#commands-and-events) that connect operator actions to the agent.
+The agent's states, waits and reasons are in [Agent State](../core/resident-agent.md#agent-state).
 
 Stop the host with **Stop all runners**, or with **Quit Marshal**. A stop gives the
 ordinary containers their grace period, and finalises each diagnostic container, as
@@ -78,7 +78,7 @@ by itself within a minute after Marshal ends.
 Do not start Marshal `v0.3.0` while the runners of a build of `main` run. That build
 cannot stop it, and its start removes their job containers and the retained
 diagnostic containers.
-[The check for Marshal](../marshal-cli/foreground-instance.md#the-check-for-marshal)
+[The check for Marshal](../core/foreground-instance.md#the-check-for-marshal)
 says what else it can remove and what the check covers.
 
 ## Health Checks

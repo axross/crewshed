@@ -16,7 +16,7 @@ cli_manifest='[workspace]
 members = ["."]
 
 [package]
-name = "marshal-cli"
+name = "crewshed-core"
 version = "0.0.0-dev"
 edition = "2024"
 
@@ -35,7 +35,7 @@ version = "0.0.0-dev"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 
 [[package]]
-name = "marshal-cli"
+name = "crewshed-core"
 version = "0.0.0-dev"
 dependencies = [
  "example",
@@ -64,12 +64,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 name = "marshal-app"
 version = "0.0.0-dev"
 dependencies = [
- "marshal-cli",
- "marshal-modes",
+ "crewshed-core",
+ "crewshed-modes",
 ]
 
 [[package]]
-name = "marshal-cli"
+name = "crewshed-core"
 version = "0.0.0-dev"
 
 [[package]]
@@ -78,7 +78,7 @@ version = "0.0.0-dev"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 
 [[package]]
-name = "marshal-modes"
+name = "crewshed-modes"
 version = "0.0.0-dev"
 '
 
@@ -195,12 +195,12 @@ refuse "an app Cargo.toml without the placeholder" "holds 0.1.0 as [workspace.pa
 refuse "an app Cargo.toml without a workspace version" "has 0 [workspace.package] version lines, not exactly one" \
   "$cli_manifest" "$cli_lockfile" "${app_manifest/version = \"0.0.0-dev\"
 edition/edition}" "$app_lockfile"
-refuse "an app Cargo.lock with an app crate at another version" "holds marshal-modes=0.1.0 as path package version" \
+refuse "an app Cargo.lock with an app crate at another version" "holds crewshed-modes=0.1.0 as path package version" \
   "$cli_manifest" "$cli_lockfile" "$app_manifest" "$(stamped "$app_lockfile" 0.1.0 28)"
 refuse "an app Cargo.lock without marshal-app" "has no path package version line for marshal-app" \
   "$cli_manifest" "$cli_lockfile" "$app_manifest" "${app_lockfile/name = \"marshal-app\"/name = \"other-app\"}"
-refuse "a CLI Cargo.lock without marshal-cli" "has no path package version line for marshal-cli" \
-  "$cli_manifest" "${cli_lockfile/name = \"marshal-cli\"/name = \"marshal-other\"}" "$app_manifest" "$app_lockfile"
+refuse "a CLI Cargo.lock without crewshed-core" "has no path package version line for crewshed-core" \
+  "$cli_manifest" "${cli_lockfile/name = \"crewshed-core\"/name = \"marshal-other\"}" "$app_manifest" "$app_lockfile"
 
 crlf() { printf '%s' "$1" | sed 's/$/\r/'; }
 case_dir="${work}/crlf"

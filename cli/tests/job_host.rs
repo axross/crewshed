@@ -12,16 +12,16 @@ mod support;
 
 use std::time::Duration;
 
-use marshal_cli::runtime::backend::{
+use crewshed_core::runtime::backend::{
     BackendError, DiagnosticRecord, HostPreparation, HostRequest, JobHost, RELEASE_WITHIN,
 };
-use marshal_cli::runtime::board::Board;
-use marshal_cli::runtime::fake::{
+use crewshed_core::runtime::board::Board;
+use crewshed_core::runtime::fake::{
     Call, FakeBackend, FakeClock, FakeRegistrar, HostCall, MemoryLog,
 };
-use marshal_cli::runtime::pool::SlotSpec;
-use marshal_cli::runtime::registration::RegistrationError;
-use marshal_cli::runtime::worker::{run_slot, stop_channel};
+use crewshed_core::runtime::pool::SlotSpec;
+use crewshed_core::runtime::registration::RegistrationError;
+use crewshed_core::runtime::worker::{run_slot, stop_channel};
 use support::{TempDir, slot_spec};
 
 const START: u64 = 1_709_618_828_009;

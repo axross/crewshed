@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use marshal_feed::{release_address, sha256_hex};
+use crewshed_feed::{release_address, sha256_hex};
 
 const MSI: &str = "marshal-1.4.0-windows-x64.msi";
 
@@ -52,7 +52,7 @@ fn build(root: &Path) -> Output {
             "build",
             "--offline",
             "--package",
-            "marshal-feed",
+            "crewshed-feed",
             "--bin",
             "marshal-feed-check",
         ])

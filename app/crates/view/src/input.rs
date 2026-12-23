@@ -3,8 +3,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use marshal_cli::agent::snapshot::Snapshot;
-use marshal_cli::github_status::GithubStatus;
+use crewshed_core::agent::snapshot::Snapshot;
+use crewshed_core::github_status::GithubStatus;
 
 use crate::clock::Clock;
 use crate::host::{HostWords, WINDOWS};

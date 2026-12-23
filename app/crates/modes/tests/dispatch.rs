@@ -1,8 +1,8 @@
 use std::ffi::OsString;
 use std::path::PathBuf;
 
-use marshal_cli::agent::Launch;
-use marshal_modes::{
+use crewshed_core::agent::Launch;
+use crewshed_modes::{
     LaunchEvent, Mode, Overrides, agent_arguments, describe_launch_event, is_sign_in, run,
 };
 
@@ -140,9 +140,9 @@ fn lookup(pairs: &'static [(&'static str, &'static str)]) -> impl Fn(&str) -> Op
 #[test]
 fn the_agent_overrides_are_read_from_the_library_test_variables() {
     let overrides = Overrides::from_lookup(lookup(&[
-        ("MARSHAL_TEST_ROOT", "scratch"),
-        ("MARSHAL_TEST_DOCKER", "fake-docker"),
-        ("MARSHAL_TEST_GITHUB_API", "http://127.0.0.1:1"),
+        ("CREWSHED_TEST_ROOT", "scratch"),
+        ("CREWSHED_TEST_DOCKER", "fake-docker"),
+        ("CREWSHED_TEST_GITHUB_API", "http://127.0.0.1:1"),
     ]));
     assert_eq!(overrides.root, Some(PathBuf::from("scratch")));
     assert_eq!(overrides.docker, Some(OsString::from("fake-docker")));
@@ -152,7 +152,7 @@ fn the_agent_overrides_are_read_from_the_library_test_variables() {
 #[test]
 fn the_profile_is_the_one_ci_asked_for() {
     let debug_profile = cfg!(debug_assertions);
-    match std::env::var("MARSHAL_EXPECT_RELEASE").as_deref() {
+    match std::env::var("CREWSHED_EXPECT_RELEASE").as_deref() {
         Ok("1") => assert!(!debug_profile, "this test was built in the debug profile"),
         Ok("0") => assert!(debug_profile, "this test was built in the release profile"),
         _ => {}
@@ -168,11 +168,11 @@ fn no_variable_means_no_override() {
 #[test]
 fn a_release_build_ignores_the_variables() {
     // CI's release step sets all three, so the test fails if a release build reads them
-    if std::env::var("MARSHAL_EXPECT_RELEASE").as_deref() == Ok("1") {
+    if std::env::var("CREWSHED_EXPECT_RELEASE").as_deref() == Ok("1") {
         for name in [
-            marshal_modes::TEST_ROOT_VARIABLE,
-            marshal_modes::TEST_DOCKER_VARIABLE,
-            marshal_modes::TEST_GITHUB_API_VARIABLE,
+            crewshed_modes::TEST_ROOT_VARIABLE,
+            crewshed_modes::TEST_DOCKER_VARIABLE,
+            crewshed_modes::TEST_GITHUB_API_VARIABLE,
         ] {
             assert!(
                 std::env::var_os(name).is_some(),

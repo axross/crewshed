@@ -4,7 +4,7 @@
 //! start. The last valid and the pending items name their step as the Settings tab does,
 //! from [`NextStep`].
 
-use marshal_cli::agent::snapshot::ConfigurationInfo;
+use crewshed_core::agent::snapshot::ConfigurationInfo;
 
 use crate::banner::{Banner, BannerKind, Tone, banner, spoken};
 use crate::control::{Action, Look, control};

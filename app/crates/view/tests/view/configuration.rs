@@ -2,7 +2,7 @@
 //! last valid configuration while `config.toml` cannot be used, a migration that
 //! failed, and one that waits for the next start.
 
-use marshal_view::{
+use crewshed_view::{
     Action, Announcer, Banner, BannerKind, Connection, HostWords, Input, Look, MACOS, Tone, View,
     WINDOWS, build,
 };
@@ -13,7 +13,7 @@ use crate::support::*;
 const PATH: &str = r"C:\Users\<user>\AppData\Local\crewshed\config.toml";
 
 /// `running` with its configuration part replaced.
-fn running_with(configuration: serde_json::Value) -> marshal_cli::agent::snapshot::Snapshot {
+fn running_with(configuration: serde_json::Value) -> crewshed_core::agent::snapshot::Snapshot {
     patched("running", |value| {
         let mut configuration = configuration;
         configuration["path"] = PATH.into();
@@ -24,7 +24,7 @@ fn running_with(configuration: serde_json::Value) -> marshal_cli::agent::snapsho
 /// the view of `snapshot` in the words of a host, with or without the agent offering the
 /// editor.
 fn view_with(
-    snapshot: &marshal_cli::agent::snapshot::Snapshot,
+    snapshot: &crewshed_core::agent::snapshot::Snapshot,
     words: HostWords,
     editor: bool,
 ) -> View {
@@ -331,8 +331,8 @@ fn editing_is_offered_only_with_the_methods_and_reports_transition_and_migration
 
 #[test]
 fn the_editor_fields_follow_each_hosts_schema_without_tokens_or_lifecycle() {
-    use marshal_cli::profile::Profile;
-    use marshal_view::{Connection, editor_access};
+    use crewshed_core::profile::Profile;
+    use crewshed_view::{Connection, editor_access};
     let running = load("running");
     let windows = editor_access(Profile::Axpc, Connection::Connected, Some(&running));
     let mac = editor_access(Profile::Axmc, Connection::Connected, Some(&running));
@@ -369,8 +369,8 @@ fn the_editor_fields_follow_each_hosts_schema_without_tokens_or_lifecycle() {
 
 #[test]
 fn an_unset_pool_value_says_what_the_agent_reads_it_as_on_each_host() {
-    use marshal_cli::profile::Profile;
-    use marshal_view::{Connection, EditorField, editor_access};
+    use crewshed_core::profile::Profile;
+    use crewshed_view::{Connection, EditorField, editor_access};
     let running = load("running");
     let absent = |profile, key: &str| {
         let access = editor_access(profile, Connection::Connected, Some(&running));
@@ -410,7 +410,7 @@ fn an_unset_pool_value_says_what_the_agent_reads_it_as_on_each_host() {
 
 /// `running_with` the last valid configuration kept for a file with a problem, with the
 /// pending migration of `config.json` when `pending`.
-fn last_valid(snapshot: &str, pending: bool) -> marshal_cli::agent::snapshot::Snapshot {
+fn last_valid(snapshot: &str, pending: bool) -> crewshed_core::agent::snapshot::Snapshot {
     patched(snapshot, |value| {
         value["configuration"] = json!({
             "path": PATH,

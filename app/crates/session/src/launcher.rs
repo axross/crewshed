@@ -9,8 +9,8 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use marshal_cli::agent::Launch;
-use marshal_cli::agent::executable::{Executable, Look};
+use crewshed_core::agent::Launch;
+use crewshed_core::agent::executable::{Executable, Look};
 
 use crate::seam::{Launcher, Log, Process};
 
@@ -143,7 +143,7 @@ impl OwnExecutable {
         #[cfg(target_os = "macos")]
         command.env("PATH", AGENT_PATH);
         command
-            .args(marshal_modes::agent_arguments(launch))
+            .args(crewshed_modes::agent_arguments(launch))
             .envs(self.environment.iter().map(|(name, value)| (name, value)))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -223,7 +223,7 @@ mod tests {
     use std::path::PathBuf;
     use std::sync::Arc;
 
-    use marshal_cli::agent::Launch;
+    use crewshed_core::agent::Launch;
 
     use super::{OwnExecutable, applied};
     use crate::seam::Log;

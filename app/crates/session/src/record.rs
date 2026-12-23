@@ -6,7 +6,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use marshal_cli::agent::Launch;
+use crewshed_core::agent::Launch;
 use serde::{Deserialize, Serialize};
 
 use crate::seam::Record;

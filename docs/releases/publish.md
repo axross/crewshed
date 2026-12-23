@@ -15,7 +15,7 @@ release. Crewshed is what Marshal becomes under
 The maintainer releases the app by dispatching
 [`release.yaml`](../../.github/workflows/release.yaml) on main. semantic-release
 works out the version from the commits, as [Version Rules](./versions.md#version-rules) describes.
-[Release artifacts and workflow boundaries](../marshal-cli/release-artifacts.md#releases) describes what the workflow builds, and the
+[Release artifacts and workflow boundaries](../core/release-artifacts.md#releases) describes what the workflow builds, and the
 [release policy](../security/release-authority.md#a-release-is-published-only-from-a-dispatch-on-main)
 records why each control is there. The maintainer takes every step in this
 section. The [standing delivery grant](../agent-work/delivery-grant.md#authorizing-delivery-operations) lets an explicit human instruction cover release,
@@ -41,7 +41,7 @@ Do these once, before the first dispatch:
    and variable. Do this before the first dispatch: a dispatch that finds no `release`
    Environment makes GitHub create one with no protection rules and no secrets, and
    a signing job then refuses on the empty secrets. Set it as
-   [CLI](../marshal-cli/signing.md#the-signing-contracts) and
+   [CLI](../core/signing.md#the-signing-contracts) and
    [Security](../security/release-authority.md#a-release-is-published-only-from-a-dispatch-on-main)
    record it:
    - **Deployment branches:** selected branches, `main` only, no tags.
@@ -70,7 +70,7 @@ Do these once, before the first dispatch:
 
    The update-feed key is the private half of the `tauri-cli` signer key pair whose
    public half, `app/crates/feed/release-public-key.txt`, is committed.
-   [Updates](../marshal/updates.md#the-update-feed-key) describes the key, its
+   [Updates](../app/updates.md#the-update-feed-key) describes the key, its
    rotation and its offline backup.
 
    Never write a secret value into a file, an issue, a pull request or a session.

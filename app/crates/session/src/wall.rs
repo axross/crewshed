@@ -2,7 +2,7 @@
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use marshal_view::Clock;
+use crewshed_view::Clock;
 
 use crate::seam::TimeSource;
 

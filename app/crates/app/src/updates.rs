@@ -16,7 +16,7 @@ mod windows;
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 
-use marshal_session::{
+use crewshed_session::{
     CheckFailureReason, Checked, Children, InstallError, Later, Log, Processes, Updater, Verified,
 };
 use tauri::{AppHandle, Runtime};

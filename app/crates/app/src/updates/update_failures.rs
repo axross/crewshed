@@ -6,7 +6,7 @@
 
 use std::sync::Arc;
 
-use marshal_session::{CheckFailureReason, Checked, Log, Verified};
+use crewshed_session::{CheckFailureReason, Checked, Log, Verified};
 use tauri::Url;
 use tauri::test::MockRuntime;
 use tokio::net::TcpListener;

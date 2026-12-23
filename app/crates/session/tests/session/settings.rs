@@ -2,8 +2,8 @@
 //! settings wait until it is answered, and what came of it is shown under the setting
 //! and announced.
 
-use marshal_cli::agent::config::{ConfigChange, ConfigRead, Problem};
-use marshal_session::{ConfigAnswer, ConfigRequest, Failure};
+use crewshed_core::agent::config::{ConfigChange, ConfigRead, Problem};
+use crewshed_session::{ConfigAnswer, ConfigRequest, Failure};
 use serde_json::json;
 
 use crate::support::{
@@ -28,7 +28,7 @@ async fn connected() -> (Agent, Running) {
     (agent, session)
 }
 
-fn settings(session: &Running) -> marshal_view::SettingsTab {
+fn settings(session: &Running) -> crewshed_view::SettingsTab {
     session.screen.view().list().unwrap().settings.clone()
 }
 
@@ -166,7 +166,7 @@ async fn a_refusal_stands_until_the_lifecycle_part_changes_or_start_all_reads_th
     assert!(note(&session, "keep_awake").is_some());
     session
         .handle
-        .act(marshal_session::Act::StartAll)
+        .act(crewshed_session::Act::StartAll)
         .await
         .ok();
     session.settle().await;
@@ -430,10 +430,10 @@ async fn a_read_and_a_token_removal_remove_no_note() {
 /// starts a session on an agent that reports `snapshot` and offers the editor or not, has its
 /// `keep_awake` change refused as `config_changed`, and returns what the screen announced and logged.
 async fn refused_with_the_agent(
-    snapshot: marshal_cli::agent::snapshot::Snapshot,
+    snapshot: crewshed_core::agent::snapshot::Snapshot,
     edits: bool,
 ) -> (Vec<String>, Vec<String>) {
-    let (agent, link) = Agent::reporting(marshal_session::AgentInfo {
+    let (agent, link) = Agent::reporting(crewshed_session::AgentInfo {
         version: "1.4.0".into(),
         drains: true,
         edits,
@@ -461,7 +461,7 @@ async fn refused_with_the_agent(
 }
 
 /// the fixture snapshot `name` with a valid configuration and a lifecycle part holding `keep_awake`.
-fn with_settings(name: &str) -> marshal_cli::agent::snapshot::Snapshot {
+fn with_settings(name: &str) -> crewshed_core::agent::snapshot::Snapshot {
     patched(name, |value| {
         value["configuration"]["status"] = json!("valid");
         value["lifecycle"] = json!({

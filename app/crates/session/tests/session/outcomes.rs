@@ -3,8 +3,8 @@
 //! a signature that does not verify among them, and the failed update that stays until an
 //! update installs or a check finds this version current.
 
-use marshal_cli::agent::Launch;
-use marshal_session::{
+use crewshed_core::agent::Launch;
+use crewshed_session::{
     AgentInfo, CHECK_EVERY, CheckFailureReason, EXIT_WITHIN, Ended, FailedUpdate,
     UpdateFailureReason, UpdateOutcome, UpdateStatus,
 };

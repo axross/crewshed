@@ -2,7 +2,7 @@
 //! any view state, whatever the agent was sent. The token-shaped words are built here
 //! from pieces, so no token-shaped literal is in any file.
 
-use marshal_view::{
+use crewshed_view::{
     Cause, Connection, Input, NotSaved, TokenResult, TokenUi, Tracker, plain, pools_started_by,
 };
 use serde_json::Value;
@@ -267,7 +267,7 @@ fn no_token_is_in_any_view_state_whatever_text_the_agent_sends() {
     let announcements: Vec<String> = ui
         .results
         .iter()
-        .map(|(repository, result)| result.announcement(repository, &marshal_view::WINDOWS))
+        .map(|(repository, result)| result.announcement(repository, &crewshed_view::WINDOWS))
         .collect();
     let (mut form_error, mut refused_status, mut confirming) = (false, false, false);
     let (mut rejected, mut started) = (false, Vec::new());

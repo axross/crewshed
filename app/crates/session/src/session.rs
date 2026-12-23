@@ -23,13 +23,13 @@ use std::future::pending;
 use std::sync::Arc;
 use std::time::Duration;
 
-use marshal_cli::agent::config::Problem;
-use marshal_cli::agent::snapshot::Snapshot;
-use marshal_cli::agent::wire::ENDING_UPDATE;
-use marshal_cli::agent::{EXECUTABLE_CHANGED, Launch, QUIT, StopReason};
-use marshal_cli::github_status::GithubStatus;
-use marshal_cli::token_store::{TokenKey, TokenRefusal, accepted_token};
-use marshal_view::{
+use crewshed_core::agent::config::Problem;
+use crewshed_core::agent::snapshot::Snapshot;
+use crewshed_core::agent::wire::ENDING_UPDATE;
+use crewshed_core::agent::{EXECUTABLE_CHANGED, Launch, QUIT, StopReason};
+use crewshed_core::github_status::GithubStatus;
+use crewshed_core::token_store::{TokenKey, TokenRefusal, accepted_token};
+use crewshed_view::{
     Cause, Connection, GithubFeed, HostWords, Input, NextStep, NotSaved, Pending, PendingKind,
     SettingResult, SettingsUi, TokenResult, TokenUi, Tracker, Update, View, job_page,
     pools_started_by, setting_label,
@@ -475,7 +475,7 @@ pub struct Seams<D> {
     /// the runners as `start_runners_on_launch` says.
     pub fresh: bool,
     /// the words that name the operating system, which also choose the settings the
-    /// window draws: [`marshal_view::HOST`] in the app.
+    /// window draws: [`crewshed_view::HOST`] in the app.
     pub words: HostWords,
     /// the login item kept in step with `start_at_login`; `None` where the agent keeps
     /// the sign-in item itself.
@@ -1109,7 +1109,7 @@ impl<D: Dial> Session<D> {
             && old != new
         {
             self.announce
-                .push(marshal_view::discarded_announcement(old, false));
+                .push(crewshed_view::discarded_announcement(old, false));
         }
         self.tokens.editing = forms.editing;
         self.tokens.removing = forms.removing;
@@ -1306,7 +1306,7 @@ impl<D: Dial> Session<D> {
         let Some(label) = setting_label(&key, self.words.platform) else {
             let _ = reply.send(Err(format!(
                 "{} is not a setting.",
-                marshal_view::plain(&key)
+                crewshed_view::plain(&key)
             )));
             return;
         };
@@ -1352,7 +1352,7 @@ impl<D: Dial> Session<D> {
         let input = Input::new(self.connection, self.snapshot.as_ref(), self.time.clock())
             .pending(self.pending)
             .editor(self.agent.edits);
-        marshal_view::next_step(&input)
+        crewshed_view::next_step(&input)
     }
 
     /// removes the notes an edit or a reload has made obsolete; a saved value keeps

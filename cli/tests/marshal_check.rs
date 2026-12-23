@@ -14,20 +14,20 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 
-use marshal_cli::image::check::ImageCheck;
-use marshal_cli::instance::fake::{CoreStep, FakeSource};
-use marshal_cli::instance::lifecycle::{Core, CoreFailure, Ending, Instance, StopTimes};
-use marshal_cli::instance::marshal::{MarshalState, Remedy};
-use marshal_cli::instance::protocol::{Outcome, Request};
-use marshal_cli::instance::runtime_core::RuntimeCore;
-use marshal_cli::profile::Profile;
-use marshal_cli::runtime::backend::{Backend, BackendError};
-use marshal_cli::runtime::board::Board;
-use marshal_cli::runtime::fake::{
+use crewshed_core::image::check::ImageCheck;
+use crewshed_core::instance::fake::{CoreStep, FakeSource};
+use crewshed_core::instance::lifecycle::{Core, CoreFailure, Ending, Instance, StopTimes};
+use crewshed_core::instance::marshal::{MarshalState, Remedy};
+use crewshed_core::instance::protocol::{Outcome, Request};
+use crewshed_core::instance::runtime_core::RuntimeCore;
+use crewshed_core::profile::Profile;
+use crewshed_core::runtime::backend::{Backend, BackendError};
+use crewshed_core::runtime::board::Board;
+use crewshed_core::runtime::fake::{
     Call, FakeBackend, FakeClock, FakeContainer, FakeRegistrar, MemoryLog,
 };
-use marshal_cli::runtime::pool::{pools_from_plan, prepare_admitted};
-use marshal_cli::validate::{Plan, validate};
+use crewshed_core::runtime::pool::{pools_from_plan, prepare_admitted};
+use crewshed_core::validate::{Plan, validate};
 use support::TempDir;
 use support::agent::PacedClock;
 use support::instance::{Rig, drive};
@@ -811,7 +811,7 @@ async fn a_resume_reports_marshal_ahead_of_an_unusable_image() {
 async fn a_core_restart_refused_for_marshal_stops_the_instance() {
     let rig = Rig::new();
     rig.core
-        .push(marshal_cli::instance::fake::FakeCore::failure(
+        .push(crewshed_core::instance::fake::FakeCore::failure(
             "the core broke",
         ));
     rig.core

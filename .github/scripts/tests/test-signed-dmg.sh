@@ -33,7 +33,7 @@
 #     with the same strict signature, team, hardened runtime and designated requirement.
 # every tool is called through SYSTEM_BIN and SYSTEM_SBIN, whose defaults are the
 # macOS paths. macOS ships bash 3.2, so this uses nothing newer. see
-# docs/marshal/mac-app.md.
+# docs/app/mac-app.md.
 set -euo pipefail
 
 if [[ $# -ne 7 ]]; then

@@ -1,6 +1,6 @@
 //! the signals on the axmc profile as real processes: the commands helper's `start`
 //! against the fake `tart`, the fake `softnet`, the fake `docker` in the VMs and a loopback GitHub stub,
-//! with the scripted signal source (`MARSHAL_TEST_SIGNALS`) driving the sleep, the
+//! with the scripted signal source (`CREWSHED_TEST_SIGNALS`) driving the sleep, the
 //! primary network and the keep-awake hold from outside. The scripted source runs the
 //! real cadence at a fiftieth of its time, so one network check is 100 ms. The tests
 //! cover what stops the instance, how a resume starts afresh, the gate that holds back
@@ -18,10 +18,10 @@ mod support;
 
 use std::time::Duration;
 
-use marshal_cli::agent::Push;
-use marshal_cli::agent::machine::UPDATE;
-use marshal_cli::agent::snapshot::Snapshot;
-use marshal_cli::agent::wire::UpdateEnding;
+use crewshed_core::agent::Push;
+use crewshed_core::agent::machine::UPDATE;
+use crewshed_core::agent::snapshot::Snapshot;
+use crewshed_core::agent::wire::UpdateEnding;
 use serde_json::json;
 
 use support::agent::{AgentProcess, Conn};

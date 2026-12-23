@@ -6,8 +6,8 @@ use std::ffi::OsString;
 use std::sync::Arc;
 use std::time::Duration;
 
-use marshal_cli::agent::{AgentOptions, Launch};
-use marshal_cli::token_store::{MemoryTokenStore, TokenKey, TokenStore};
+use crewshed_core::agent::{AgentOptions, Launch};
+use crewshed_core::token_store::{MemoryTokenStore, TokenKey, TokenStore};
 
 use crate::support::{FAKE_DOCKER, NoLauncher, ONE_POOL, Scratch, run_session};
 
@@ -29,7 +29,7 @@ async fn a_token_entered_in_the_window_reaches_the_agents_store_and_nothing_else
             options.docker = Some(std::ffi::OsStr::new(FAKE_DOCKER));
             options.docker_environment = vec![(OsString::from("FAKE_DOCKER_DIR"), engine)];
             options.store = Some(store);
-            marshal_cli::agent::run(options, &mut std::io::stderr())
+            crewshed_core::agent::run(options, &mut std::io::stderr())
         })
     };
 

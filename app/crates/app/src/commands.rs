@@ -5,9 +5,9 @@ use std::fmt::Display;
 use std::io;
 use std::path::Path;
 
-use marshal_cli::agent::config::Problem;
-use marshal_session::{Act, ConfigAnswer, ConfigRequest, Failure, Forms, Shown, Then};
-use marshal_view::Confirmation;
+use crewshed_core::agent::config::Problem;
+use crewshed_session::{Act, ConfigAnswer, ConfigRequest, Failure, Forms, Shown, Then};
+use crewshed_view::Confirmation;
 use tauri::ipc::Invoke;
 use tauri::{AppHandle, Runtime, State, Window};
 use tauri_plugin_opener::OpenerExt;
@@ -35,8 +35,8 @@ pub struct ConfigurationFailure {
 /// `problem` with every token-shaped word of its path and message replaced, as the
 /// configuration's item words the same problems.
 fn plain_problem(mut problem: Problem) -> Problem {
-    problem.path = problem.path.map(|path| marshal_view::plain(&path));
-    problem.message = marshal_view::plain(&problem.message);
+    problem.path = problem.path.map(|path| crewshed_view::plain(&path));
+    problem.message = crewshed_view::plain(&problem.message);
     problem
 }
 
@@ -65,7 +65,7 @@ pub async fn configuration(
                 problems,
             } => ConfigurationFailure {
                 code,
-                message: marshal_view::plain(&message),
+                message: crewshed_view::plain(&message),
                 problems: problems.into_iter().map(plain_problem).collect(),
             },
             Failure::Store { detail } => ConfigurationFailure {
@@ -232,7 +232,7 @@ pub fn open_with_opener(folder: &Path) -> Result<(), tauri_plugin_opener::Error>
 pub fn open_log_folder(state: State<'_, AppState>) -> Result<(), String> {
     open_log_folder_with(
         &state.log_folder,
-        marshal_view::HOST.log_folder,
+        crewshed_view::HOST.log_folder,
         open_with_opener,
     )
 }

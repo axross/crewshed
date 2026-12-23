@@ -2,8 +2,8 @@
 //! as it was made, its answer and its failure come back whole, and under lost contact
 //! nothing is sent.
 
-use marshal_cli::agent::config::{ConfigRead, Problem};
-use marshal_session::{AgentInfo, ConfigAnswer, ConfigRequest, Failure};
+use crewshed_core::agent::config::{ConfigRead, Problem};
+use crewshed_session::{AgentInfo, ConfigAnswer, ConfigRequest, Failure};
 
 use crate::support::{Agent, Answer, Called, World, fixture, secs, start};
 

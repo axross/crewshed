@@ -3,10 +3,10 @@
 //! golden macOS VM. The state is the first of Building, Build failed, Does not match, Not
 //! built, Not used, Not checked, Out of date and Ready that applies.
 
-use marshal_cli::agent::snapshot::{
+use crewshed_core::agent::snapshot::{
     BuildInfo, GoldenVmBuild, ImageInfo, ImageLine, Leftover, WarningKind,
 };
-use marshal_cli::image::macos_golden::IMAGE_NAME;
+use crewshed_core::image::macos_golden::IMAGE_NAME;
 use serde::Serialize;
 use std::sync::LazyLock;
 

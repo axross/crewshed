@@ -3,8 +3,8 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use marshal_session::{Log, Present, Shown};
-use marshal_tray::{Surface, Watch};
+use crewshed_session::{Log, Present, Shown};
+use crewshed_tray::{Surface, Watch};
 use tauri::{AppHandle, Emitter};
 
 use crate::app::MAIN_WINDOW;

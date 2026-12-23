@@ -4,9 +4,9 @@
 //! named or counted after it, and settles over 30 s as the count does. A host with only
 //! on-demand pools counts its listeners instead.
 
-use marshal_cli::agent::snapshot::Snapshot;
-use marshal_cli::github_status::GithubStatus;
-use marshal_view::{
+use crewshed_core::agent::snapshot::Snapshot;
+use crewshed_core::github_status::GithubStatus;
+use crewshed_view::{
     Action, BannerKind, Cause, Clock, Connection, GithubFeed, IconState, Input, MACOS, Tracker,
     Update, View, build,
 };

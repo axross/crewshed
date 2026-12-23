@@ -2,8 +2,8 @@
 //! first line and the tooltip say what the drain waits for, the live region hears it, and
 //! Start All and Build stay unavailable.
 
-use marshal_cli::agent::snapshot::Snapshot;
-use marshal_view::{Action, Connection, Input, Pending, PendingKind, Tracker, build};
+use crewshed_core::agent::snapshot::Snapshot;
+use crewshed_view::{Action, Connection, Input, Pending, PendingKind, Tracker, build};
 use serde_json::json;
 
 use crate::support::*;

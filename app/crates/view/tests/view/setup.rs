@@ -2,9 +2,9 @@
 //! the region's count leaves out, what it is announced as, and the messages of a file with no
 //! pool and of a file that cannot be read, which it does not replace.
 
-use marshal_cli::agent::machine::NOT_STARTED_AT_LAUNCH;
-use marshal_cli::agent::snapshot::Snapshot;
-use marshal_view::{
+use crewshed_core::agent::machine::NOT_STARTED_AT_LAUNCH;
+use crewshed_core::agent::snapshot::Snapshot;
+use crewshed_view::{
     Action, Announcer, Banner, BannerKind, Connection, HostWords, Input, Look, MACOS, Pending,
     PendingKind, Tone, View, WINDOWS, build,
 };
@@ -202,7 +202,7 @@ fn the_list_never_shows_while_contact_is_lost_or_no_agent_answers() {
     for connection in [
         Connection::LostContact {
             last_heard_ms: at(3, 51, 0),
-            cause: marshal_view::Cause::Dropped,
+            cause: crewshed_view::Cause::Dropped,
         },
         Connection::StartingMarshal,
         Connection::NoAgent,
@@ -564,7 +564,7 @@ fn start_all_is_never_next_and_the_configuration_step_has_no_action() {
     // the header's own Start All stays the solid action
     assert_eq!(
         header(&view, &Action::StartAll).look,
-        marshal_view::Look::Solid
+        crewshed_view::Look::Solid
     );
 }
 
@@ -609,7 +609,7 @@ fn announced(values: Vec<Value>) -> Vec<Vec<String>> {
             let view = build(&Input::new(
                 Connection::Connected,
                 Some(&snapshot),
-                marshal_view::Clock::new(at_ms, 0),
+                crewshed_view::Clock::new(at_ms, 0),
             ));
             announcer.update(&view, at_ms).messages
         })
@@ -678,7 +678,7 @@ fn a_summary_that_changes_while_the_list_stays_is_still_said() {
         let view = build(&Input::new(
             Connection::Connected,
             Some(&snapshot),
-            marshal_view::Clock::new(at_ms, 0),
+            crewshed_view::Clock::new(at_ms, 0),
         ));
         announcer.update(&view, at_ms).messages
     };

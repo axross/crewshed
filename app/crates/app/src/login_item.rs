@@ -1,8 +1,8 @@
 //! the login item on macOS: `SMAppService`'s main-app item, the app's own bundle, which
 //! macOS opens at login.
 
-use marshal_modes::{LAUNCH_MARK_PARAMETER, LaunchEvent};
-use marshal_session::{LoginItemError, LoginItemService, LoginStatus};
+use crewshed_modes::{LAUNCH_MARK_PARAMETER, LaunchEvent};
+use crewshed_session::{LoginItemError, LoginItemService, LoginStatus};
 use objc2_foundation::NSAppleEventManager;
 use smappservice_rs::{AppService, ServiceManagementError, ServiceStatus, ServiceType};
 

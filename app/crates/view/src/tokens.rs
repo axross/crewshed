@@ -2,9 +2,9 @@
 //! never holds a token: it knows whether the store has one, what the agent says of a
 //! registration GitHub refused, and what the last save came to.
 
-use marshal_cli::agent::snapshot::{PoolInfo, RunnerState, Snapshot};
-use marshal_cli::agent::tokens::{NO_TOKEN, NO_TOKEN_STORE, STORE_FAILED, STORED_UNREADABLE};
-use marshal_cli::runtime::registration::REJECTED_MARK;
+use crewshed_core::agent::snapshot::{PoolInfo, RunnerState, Snapshot};
+use crewshed_core::agent::tokens::{NO_TOKEN, NO_TOKEN_STORE, STORE_FAILED, STORED_UNREADABLE};
+use crewshed_core::runtime::registration::REJECTED_MARK;
 use serde::Serialize;
 
 use crate::control::{Action, Confirmation, Control, Look, control};

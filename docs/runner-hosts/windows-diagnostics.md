@@ -86,7 +86,7 @@ is a diagnostic gap, logged as
 failure. A removal that fails leaves the container retained for the next
 finalisation, at the next stop or start of the runners. The window's Diagnostics
 section of each pool shows its bundles written, the room left of 10, and each
-container it still keeps. [CLI](../marshal-cli/diagnostics.md#diagnostics) owns the timeline, the
+container it still keeps. [CLI](../core/diagnostics.md#diagnostics) owns the timeline, the
 exporter, and the startup finalisation.
 
 Each diagnostic container carries only the immutable

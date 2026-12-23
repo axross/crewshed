@@ -1,7 +1,7 @@
 //! the summary: the heading and the line under it, the menu's first line and the icon's
 //! tooltip, which say what the runners are doing in the same words.
 
-use marshal_cli::agent::StopReason;
+use crewshed_core::agent::StopReason;
 use serde::Serialize;
 
 use crate::github;

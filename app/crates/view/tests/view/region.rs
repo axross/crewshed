@@ -2,9 +2,9 @@
 //! and kind order, each with its words, nothing drawn when it holds nothing, none in
 //! the full window, and each message announced once.
 
-use marshal_cli::agent::snapshot::Snapshot;
-use marshal_cli::github_status::GithubStatus;
-use marshal_view::{
+use crewshed_core::agent::snapshot::Snapshot;
+use crewshed_core::github_status::GithubStatus;
+use crewshed_view::{
     Announcer, BannerKind, Connection, Destination, FailedUpdate, GithubFeed, Input, Tab, Tone,
     UpdateFailureReason, UpdateOutcome, UpdateState, View, build,
 };

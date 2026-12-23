@@ -1,5 +1,5 @@
 //! the signal source a debug build reads from a directory named by
-//! `MARSHAL_TEST_SIGNALS`, so a test can drive a running process from outside:
+//! `CREWSHED_TEST_SIGNALS`, so a test can drive a running process from outside:
 //!
 //! - `sleep`: while the file exists, the next sample reports a sleep and removes it;
 //! - `network`: `none` or a missing file is no default route, else lines

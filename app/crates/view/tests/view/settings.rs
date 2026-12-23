@@ -2,7 +2,7 @@
 //! agent's state and a change's result put under a setting, the chip, and when no
 //! setting can be changed.
 
-use marshal_view::{
+use crewshed_view::{
     Cause, Connection, HostWords, Input, LoginItemState, MACOS, MarshalGroup, MarshalRow,
     NEEDS_ATTENTION, NoteTone, OPEN_LOGIN_ITEMS, Platform, SettingResult, SettingRow, SettingsTab,
     SettingsUi, WINDOWS, build, setting_label,
@@ -14,7 +14,7 @@ use crate::support::{list, now, patched, view_in, view_of};
 /// `running.json` with a `lifecycle` part: sign-in set on (its default is off),
 /// keep-awake at its default, the network stop set off (its default is on), the resume
 /// set off, which is its default, and the launch setting left at its default.
-fn with_lifecycle(change: impl FnOnce(&mut Value)) -> marshal_cli::agent::snapshot::Snapshot {
+fn with_lifecycle(change: impl FnOnce(&mut Value)) -> crewshed_core::agent::snapshot::Snapshot {
     patched("running", |value| {
         value["configuration"]["status"] = json!("valid");
         value["lifecycle"] = json!({
@@ -32,7 +32,7 @@ fn with_lifecycle(change: impl FnOnce(&mut Value)) -> marshal_cli::agent::snapsh
     })
 }
 
-fn settings(view: &marshal_view::View) -> &SettingsTab {
+fn settings(view: &crewshed_view::View) -> &SettingsTab {
     &list(view).settings
 }
 
@@ -45,9 +45,9 @@ fn row<'a>(tab: &'a SettingsTab, key: &str) -> &'a SettingRow {
 }
 
 fn view_with(
-    snapshot: &marshal_cli::agent::snapshot::Snapshot,
+    snapshot: &crewshed_core::agent::snapshot::Snapshot,
     ui: &SettingsUi,
-) -> marshal_view::View {
+) -> crewshed_view::View {
     build(&Input::new(Connection::Connected, Some(snapshot), now()).settings(ui))
 }
 
@@ -233,7 +233,7 @@ fn a_change_refused_because_the_file_changed_stays_under_its_setting_and_needs_a
     assert_eq!(
         refused.announcement(
             "Keep the computer awake while runners run",
-            marshal_view::NextStep::StopAndStart
+            crewshed_view::NextStep::StopAndStart
         ),
         note.text
     );
@@ -287,7 +287,7 @@ fn a_saved_change_shows_no_note_holds_its_value_and_is_announced_with_its_label(
     assert_eq!(
         saved.announcement(
             "Keep the computer awake while runners run",
-            marshal_view::NextStep::StartAll
+            crewshed_view::NextStep::StartAll
         ),
         "Saved: \"Keep the computer awake while runners run\" is off."
     );
@@ -459,9 +459,9 @@ fn a_mac_snapshot_without_settings_leaves_every_setting_unavailable_without_the_
 }
 
 fn mac_view(
-    snapshot: &marshal_cli::agent::snapshot::Snapshot,
+    snapshot: &crewshed_core::agent::snapshot::Snapshot,
     login: Option<LoginItemState>,
-) -> marshal_view::View {
+) -> crewshed_view::View {
     build(
         &Input::new(Connection::Connected, Some(snapshot), now())
             .words(MACOS)
@@ -713,7 +713,7 @@ const FINDER: &str = "In Finder, Control-click Marshal and choose Show Package C
 
 /// the "Marshal" group of the running Settings tab, for an app of version `app` on `words`.
 fn group_of(
-    snapshot: &marshal_cli::agent::snapshot::Snapshot,
+    snapshot: &crewshed_core::agent::snapshot::Snapshot,
     app: &str,
     words: HostWords,
 ) -> MarshalGroup {

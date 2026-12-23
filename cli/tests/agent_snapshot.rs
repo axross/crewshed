@@ -10,11 +10,11 @@ mod support;
 
 use std::time::Duration;
 
-use marshal_cli::agent::Push;
-use marshal_cli::agent::machine::Launch;
-use marshal_cli::agent::server::Limits;
-use marshal_cli::agent::snapshot::MAX_SNAPSHOT_BYTES;
-use marshal_cli::agent::wire::MAX_AGENT_MESSAGE_BYTES;
+use crewshed_core::agent::Push;
+use crewshed_core::agent::machine::Launch;
+use crewshed_core::agent::server::Limits;
+use crewshed_core::agent::snapshot::MAX_SNAPSHOT_BYTES;
+use crewshed_core::agent::wire::MAX_AGENT_MESSAGE_BYTES;
 use serde_json::json;
 use support::agent::{JIT, ONE_POOL, Raw, Rig, TOKEN, many_pools};
 
@@ -84,7 +84,7 @@ async fn an_always_on_pool_reports_its_labels_running_skipped_and_stopped() {
     let rig = &rig;
     let (_, ()) = rig
         .drive(Launch::Running, |conn| async move {
-            let labels_of = |snapshot: &marshal_cli::agent::snapshot::Snapshot| {
+            let labels_of = |snapshot: &crewshed_core::agent::snapshot::Snapshot| {
                 snapshot
                     .pools
                     .iter()
@@ -155,7 +155,7 @@ async fn a_stop_that_cannot_remove_a_container_lists_it_as_left() {
             conn.until_runner_runs().await;
             rig.mark_running();
             rig.backend.state.borrow_mut().remove_error = Some(
-                marshal_cli::runtime::backend::BackendError::new("the engine refused"),
+                crewshed_core::runtime::backend::BackendError::new("the engine refused"),
             );
             conn.ok("stop_all").await;
             let snapshot = conn.status().await;
@@ -169,7 +169,7 @@ async fn a_stop_that_cannot_remove_a_container_lists_it_as_left() {
 
 #[tokio::test(flavor = "current_thread")]
 async fn a_start_that_never_reaches_the_pools_keeps_the_leftovers_and_one_that_does_clears_them() {
-    use marshal_cli::image::check::ImageCheck;
+    use crewshed_core::image::check::ImageCheck;
     let rig = Rig::new(ONE_POOL);
     rig.store_token("o", "r", TOKEN);
     rig.hold_jobs();
@@ -179,7 +179,7 @@ async fn a_start_that_never_reaches_the_pools_keeps_the_leftovers_and_one_that_d
             conn.until_runner_runs().await;
             rig.mark_running();
             rig.backend.state.borrow_mut().remove_error = Some(
-                marshal_cli::runtime::backend::BackendError::new("the engine refused"),
+                crewshed_core::runtime::backend::BackendError::new("the engine refused"),
             );
             conn.ok("stop_all").await;
             assert!(!conn.status().await.leftovers.is_empty());
@@ -390,7 +390,7 @@ async fn a_pool_with_diagnostics_lists_its_containers_and_what_the_exports_found
                 .state
                 .borrow_mut()
                 .export_results
-                .push_back(marshal_cli::runtime::backend::ExportOutcome::Gap);
+                .push_back(crewshed_core::runtime::backend::ExportOutcome::Gap);
             rig.mark_running();
             conn.ok("stop_all").await;
             let stopped = conn.status().await;

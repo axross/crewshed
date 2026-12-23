@@ -16,11 +16,11 @@ use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::time::Duration;
 
-use marshal_cli::diagnostics::ExportRequest;
-use marshal_cli::diagnostics::exporter::COMPLETE_TEXT;
-use marshal_cli::diagnostics::identity::IDENTITY_HEADER;
-use marshal_cli::runtime::backend::{Backend, Deadlines, ExportOutcome, Finalized};
-use marshal_cli::runtime::diagnostic;
+use crewshed_core::diagnostics::ExportRequest;
+use crewshed_core::diagnostics::exporter::COMPLETE_TEXT;
+use crewshed_core::diagnostics::identity::IDENTITY_HEADER;
+use crewshed_core::runtime::backend::{Backend, Deadlines, ExportOutcome, Finalized};
+use crewshed_core::runtime::diagnostic;
 use support::diagnostic::{
     LABEL, NAME, bundles, call_number, fake_holds_ended_diagnostic_containers, finalize,
     private_sink, record, set_mode,
@@ -450,18 +450,18 @@ fn an_exporter_whose_pipe_closes_ends_with_its_clients() {
 }
 
 /// pool `d`, with diagnostics on into `sink`, and its token in `scratch`.
-fn diagnostic_pool(scratch: &TempDir, sink: &Path) -> marshal_cli::runtime::pool::PoolSpec {
+fn diagnostic_pool(scratch: &TempDir, sink: &Path) -> crewshed_core::runtime::pool::PoolSpec {
     let config = r#"{"imageName":"actions-runner:local","repositories":[{"owner":"o",
         "repository":"d","name":"d","slots":1,"tokenPath":"C:\\d.token","volumes":[],
         "diagnostics":true,"diagnosticDirectory":"C:\\evidence"}]}"#;
-    let plan = marshal_cli::validate::validate(
+    let plan = crewshed_core::validate::validate(
         config.as_bytes(),
-        marshal_cli::profile::Profile::Axpc,
+        crewshed_core::profile::Profile::Axpc,
         None,
     )
     .outcome
     .unwrap();
-    let mut pool = marshal_cli::runtime::pool::pools_from_plan(&plan)
+    let mut pool = crewshed_core::runtime::pool::pools_from_plan(&plan)
         .unwrap()
         .remove(0);
     pool.token_path = Some(scratch.write_token("d.token", b"ghp_diagnostictoken\n"));
@@ -480,7 +480,7 @@ async fn at_startup_a_labelled_container_of_a_diagnostics_pool_is_stopped_export
         &fake.backend,
         vec![pool],
         &*fake.log,
-        &marshal_cli::runtime::board::Board::default(),
+        &crewshed_core::runtime::board::Board::default(),
     )
     .await
     .unwrap();

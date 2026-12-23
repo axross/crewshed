@@ -15,15 +15,15 @@ use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-use marshal_cli::build::golden::{GoldenBuild, GoldenTimings};
-use marshal_cli::golden::pins::RETIRED_BASE_PINS;
-use marshal_cli::image::contract::{CONTRACT_VERSION, RUNNER_VERSION_LABEL};
-use marshal_cli::image::definition::declared_label;
-use marshal_cli::macos::softnet::OwnerMode;
-use marshal_cli::runtime::fake::MemoryLog;
-use marshal_cli::runtime::tart::VmLauncher;
-use marshal_cli::runtime::tart::boot::AgentWait;
-use marshal_cli::runtime::tart::names::{GOLDEN_VM_VERSION, GoldenVmName};
+use crewshed_core::build::golden::{GoldenBuild, GoldenTimings};
+use crewshed_core::golden::pins::RETIRED_BASE_PINS;
+use crewshed_core::image::contract::{CONTRACT_VERSION, RUNNER_VERSION_LABEL};
+use crewshed_core::image::definition::declared_label;
+use crewshed_core::macos::softnet::OwnerMode;
+use crewshed_core::runtime::fake::MemoryLog;
+use crewshed_core::runtime::tart::VmLauncher;
+use crewshed_core::runtime::tart::boot::AgentWait;
+use crewshed_core::runtime::tart::names::{GOLDEN_VM_VERSION, GoldenVmName};
 
 use super::docker::FAKE_DOCKER;
 use super::softnet::Host as SoftnetHost;
@@ -264,10 +264,10 @@ impl Rig {
         command
             .args(args)
             .current_dir(self.root.path())
-            .env("MARSHAL_TEST_ROOT", self.state())
-            .env("MARSHAL_TEST_TART", FAKE_TART)
+            .env("CREWSHED_TEST_ROOT", self.state())
+            .env("CREWSHED_TEST_TART", FAKE_TART)
             .env("FAKE_TART_DIR", self.fake.dir.path())
-            .env("MARSHAL_TEST_SOFTNET_OWNER_MODE", OWNER_MODE)
+            .env("CREWSHED_TEST_SOFTNET_OWNER_MODE", OWNER_MODE)
             .env("PATH", &self.path)
             .stdin(Stdio::null());
         command

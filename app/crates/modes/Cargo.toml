@@ -1,12 +1,12 @@
 [package]
-name = "marshal-modes"
+name = "crewshed-modes"
 description = "The modes the one Marshal executable runs in, decided before the app starts"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-marshal-cli = { path = "../../../cli" }
+crewshed-core = { path = "../../../cli" }
 
 # keeps Windows awake for the agent, which the library's policy does not admit.
 [target.'cfg(windows)'.dependencies]

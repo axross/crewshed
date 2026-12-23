@@ -3,11 +3,11 @@
 //! the pause, and the job page Open run opens. Workflow and job names come from GitHub
 //! and are shown only as plain text.
 
-use marshal_cli::agent::snapshot::{PoolInfo, RunnerInfo, Snapshot};
-use marshal_cli::github_status::{
+use crewshed_core::agent::snapshot::{PoolInfo, RunnerInfo, Snapshot};
+use crewshed_core::github_status::{
     GithubStatus, OrganizationStatus, RepositoryStatus, RunnerStatus, clean,
 };
-use marshal_cli::token_store::TokenKey;
+use crewshed_core::token_store::TokenKey;
 use serde::Serialize;
 
 use crate::banner::{Banner, BannerKind, Tone, banner, spoken};

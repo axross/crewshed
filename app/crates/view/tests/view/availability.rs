@@ -1,7 +1,7 @@
 //! every row of the plan's availability table, for the header buttons, the banner's
 //! action and the menu.
 
-use marshal_view::{
+use crewshed_view::{
     Action, Cause, Connection, Control, Input, Look, Pending, PendingKind, View, build,
 };
 
@@ -465,8 +465,8 @@ fn try_again_is_offered_only_where_the_table_gives_it() {
     ] {
         let view = view_in(connection, Some(&running));
         let action = match view.window.body {
-            marshal_view::Body::Full(ref full) => full.action.clone(),
-            marshal_view::Body::List(ref list) => list
+            crewshed_view::Body::Full(ref full) => full.action.clone(),
+            crewshed_view::Body::List(ref list) => list
                 .region
                 .messages()
                 .next()

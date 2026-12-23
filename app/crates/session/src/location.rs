@@ -7,7 +7,7 @@ use std::path::Path;
 
 /// the variable that lets a debug build run from anywhere, for the tests; a release
 /// build ignores it.
-pub const ANY_LOCATION_VARIABLE: &str = "MARSHAL_TEST_ANY_LOCATION";
+pub const ANY_LOCATION_VARIABLE: &str = "CREWSHED_TEST_ANY_LOCATION";
 
 const NOTICES: &str = "Contents/Resources/THIRD-PARTY-NOTICES.txt";
 
@@ -70,7 +70,7 @@ mod tests {
     #[test]
     fn the_profile_is_the_one_ci_asked_for() {
         let debug_profile = cfg!(debug_assertions);
-        match std::env::var("MARSHAL_EXPECT_RELEASE").as_deref() {
+        match std::env::var("CREWSHED_EXPECT_RELEASE").as_deref() {
             Ok("1") => assert!(!debug_profile, "this test was built in the debug profile"),
             Ok("0") => assert!(debug_profile, "this test was built in the release profile"),
             _ => {}
@@ -83,7 +83,7 @@ mod tests {
         use super::{ANY_LOCATION_VARIABLE, may_control_agent};
 
         // CI's release step sets it, so the test fails if a release build reads it
-        if std::env::var("MARSHAL_EXPECT_RELEASE").as_deref() == Ok("1") {
+        if std::env::var("CREWSHED_EXPECT_RELEASE").as_deref() == Ok("1") {
             assert!(
                 std::env::var_os(ANY_LOCATION_VARIABLE).is_some(),
                 "the release step sets {ANY_LOCATION_VARIABLE}"

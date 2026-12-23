@@ -1,8 +1,8 @@
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 
-use marshal_session::{Present, Shown, Then};
-use marshal_view::{Confirmation, View};
+use crewshed_session::{Present, Shown, Then};
+use crewshed_view::{Confirmation, View};
 use tokio::sync::mpsc;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -123,7 +123,7 @@ impl Inbox {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use marshal_view::{Clock, Connection, Input};
+    use crewshed_view::{Clock, Connection, Input};
 
     fn shown(revision: u64, announcements: &[&str]) -> Shown {
         Shown {
@@ -132,7 +132,7 @@ mod tests {
                 .iter()
                 .map(|message| (*message).to_owned())
                 .collect(),
-            view: marshal_view::build(&Input::new(
+            view: crewshed_view::build(&Input::new(
                 Connection::StartingMarshal,
                 None,
                 Clock::new(0, 0),
@@ -161,7 +161,7 @@ mod tests {
         latest.view.tooltip = "latest".into();
         bridge.present(&latest);
         bridge.send(Effect::ClearSecrets);
-        bridge.send(question(Then::Act(marshal_session::Act::StopAll)));
+        bridge.send(question(Then::Act(crewshed_session::Act::StopAll)));
         bridge.present(&shown(2, &["late announcement"]));
         bridge.send(Effect::WindowShown);
         bridge.send(Effect::Shutdown);
@@ -180,7 +180,7 @@ mod tests {
                 Delivery::Snapshot(Box::new(latest.view)),
                 Delivery::Effect(Effect::Announce("three".into())),
                 Delivery::Effect(Effect::ClearSecrets),
-                Delivery::Effect(question(Then::Act(marshal_session::Act::StopAll))),
+                Delivery::Effect(question(Then::Act(crewshed_session::Act::StopAll))),
                 Delivery::Effect(Effect::Announce("late announcement".into())),
                 Delivery::Effect(Effect::WindowShown),
                 Delivery::Effect(Effect::Shutdown),

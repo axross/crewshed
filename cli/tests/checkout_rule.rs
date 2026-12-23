@@ -1,5 +1,5 @@
 //! the rule that `diagnosticDirectory` lies outside the project checkout, which
-//! `docs/marshal-cli/json-validation.md` describes.
+//! `docs/core/json-validation.md` describes.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -11,8 +11,8 @@ mod support;
 
 use std::path::Path;
 
-use marshal_cli::command::{checkout_rule_note, load_plan};
-use marshal_cli::profile::Profile;
+use crewshed_core::command::{checkout_rule_note, load_plan};
+use crewshed_core::profile::Profile;
 use support::TempDir;
 
 /// what reading a file gives: whether it was accepted, the plan's summary, and the
@@ -32,7 +32,7 @@ fn check(config: &Path, profile: Profile) -> Checked {
     match loaded.outcome {
         Ok(plan) => Checked {
             accepted: true,
-            summary: marshal_cli::summary::plan_summary(&plan).join("\n"),
+            summary: crewshed_core::summary::plan_summary(&plan).join("\n"),
             messages,
         },
         Err(error) => {

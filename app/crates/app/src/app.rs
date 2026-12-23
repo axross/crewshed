@@ -1,9 +1,9 @@
 use std::process::ExitCode;
 use std::sync::{Arc, Mutex};
 
-use marshal_session::{Children, Log, Processes, Updater};
-use marshal_tray::{Look, SIZES, Watch};
-use marshal_view::{GlyphColour, IconState};
+use crewshed_session::{Children, Log, Processes, Updater};
+use crewshed_tray::{Look, SIZES, Watch};
+use crewshed_view::{GlyphColour, IconState};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, Runtime, Window, WindowEvent};
 
 use crate::confirmation::CONFIRMATION_WINDOW;
@@ -132,7 +132,7 @@ fn update_seams(
     _children: Arc<Children>,
     _in_place: bool,
 ) -> (Option<Arc<dyn Updater>>, Arc<dyn Processes>) {
-    (None, Arc::new(marshal_session::NoUpdates))
+    (None, Arc::new(crewshed_session::NoUpdates))
 }
 
 /// connects the session to the agent and shows it on the icon and in the window; the

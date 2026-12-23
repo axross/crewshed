@@ -5,9 +5,9 @@
 
 use std::sync::OnceLock;
 
-use marshal_cli::runtime::secret::Secret;
-use marshal_cli::token_store::macos::KeychainTokenStore;
-use marshal_cli::token_store::{TokenKey, TokenStore};
+use crewshed_core::runtime::secret::Secret;
+use crewshed_core::token_store::macos::KeychainTokenStore;
+use crewshed_core::token_store::{TokenKey, TokenStore};
 
 const SERVICE: &str = "app.axross.crewshed.test-keychain-store";
 

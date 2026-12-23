@@ -1,7 +1,7 @@
 //! loading the recorded snapshots and reading a view.
 
-use marshal_cli::agent::snapshot::Snapshot;
-use marshal_view::{
+use crewshed_core::agent::snapshot::Snapshot;
+use crewshed_view::{
     Action, Banner, BannerKind, Body, Clock, Connection, Control, Input, ListWindow, MenuItem,
     View, build,
 };

@@ -1,11 +1,11 @@
 //! where Marshal is, as one value the rest of the view reads: the agent's state from
 //! the snapshot, the app's own connection, and an action not yet in the snapshot.
 
-use marshal_cli::agent::StopReason;
-use marshal_cli::agent::machine::RESUME_WAITING;
-use marshal_cli::agent::snapshot::{PoolInfo, Reason, RunnerState, Snapshot};
-use marshal_cli::agent::tokens::NO_TOKEN;
-use marshal_cli::runtime::registration::REJECTED_MARK;
+use crewshed_core::agent::StopReason;
+use crewshed_core::agent::machine::RESUME_WAITING;
+use crewshed_core::agent::snapshot::{PoolInfo, Reason, RunnerState, Snapshot};
+use crewshed_core::agent::tokens::NO_TOKEN;
+use crewshed_core::runtime::registration::REJECTED_MARK;
 
 use crate::images::value;
 use crate::input::{Cause, Connection, Input, PendingKind};

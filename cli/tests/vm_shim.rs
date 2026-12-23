@@ -16,11 +16,11 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 #[cfg(debug_assertions)]
-use marshal_cli::instance::lock::InstanceLock;
+use crewshed_core::instance::lock::InstanceLock;
 #[cfg(debug_assertions)]
-use marshal_cli::instance::roots::Roots;
-use marshal_cli::runtime::tart::{HeldVm, VmLauncher};
-use marshal_cli::vm_shim::{DIAGNOSTIC_POOL_OPTION, VM_SHIM_COMMAND, cleanup_budget};
+use crewshed_core::instance::roots::Roots;
+use crewshed_core::runtime::tart::{HeldVm, VmLauncher};
+use crewshed_core::vm_shim::{DIAGNOSTIC_POOL_OPTION, VM_SHIM_COMMAND, cleanup_budget};
 use support::COMMANDS_HELPER;
 #[cfg(debug_assertions)]
 use support::TempDir;

@@ -7,8 +7,8 @@
 //! judged by the image's check and warnings. An item links to the image card, and says its
 //! step in words: the header's Build Image is where it is done.
 
-use marshal_cli::agent::snapshot::{GoldenVmBuild, ImageInfo, ImageWarning, WarningKind};
-use marshal_cli::image::macos_golden::IMAGE_NAME;
+use crewshed_core::agent::snapshot::{GoldenVmBuild, ImageInfo, ImageWarning, WarningKind};
+use crewshed_core::image::macos_golden::IMAGE_NAME;
 
 use crate::banner::{Banner, BannerKind, Tone, banner, built_just_before_the_stop, spoken};
 use crate::images::{IMAGE_CARD, ImageState, Kind, LatestBuild, Mismatch, checked_state, value};

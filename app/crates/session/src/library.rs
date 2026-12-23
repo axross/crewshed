@@ -1,9 +1,9 @@
-//! the connection to the agent through the `marshal-cli` library's client: its handshake,
+//! the connection to the agent through the `crewshed-core` library's client: its handshake,
 //! its subscription and its calls, read into the session's own types.
 
-use marshal_cli::agent::wire::ClientInfo;
-use marshal_cli::agent::{CallError, Client, ConnectError, Push, connect};
-use marshal_cli::instance::roots::Roots;
+use crewshed_core::agent::wire::ClientInfo;
+use crewshed_core::agent::{CallError, Client, ConnectError, Push, connect};
+use crewshed_core::instance::roots::Roots;
 use tokio::sync::mpsc;
 
 use crate::seam::{
@@ -242,7 +242,7 @@ fn offers_editing(methods: &[String]) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use marshal_cli::agent::wire::ErrorBody;
+    use crewshed_core::agent::wire::ErrorBody;
 
     use super::{CONFIG_METHODS, CallError, Failure, failure, offers_editing};
 

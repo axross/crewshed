@@ -12,17 +12,17 @@ mod support;
 
 use std::time::Duration;
 
-use marshal_cli::instance::channel::{
+use crewshed_core::instance::channel::{
     ChannelServer, ClientError, MAX_CONNECTIONS_FOR_TESTS, exchange,
 };
-use marshal_cli::instance::fake::FakeCore;
-use marshal_cli::instance::lifecycle::{Instance, Settings, Source};
-use marshal_cli::instance::lock::InstanceLock;
-use marshal_cli::instance::protocol::{Incoming, Outcome, Request, Response};
-use marshal_cli::instance::roots::Roots;
-use marshal_cli::instance::source::FileSource;
-use marshal_cli::profile::Profile;
-use marshal_cli::runtime::fake::{FakeBackend, FakeClock, MemoryLog};
+use crewshed_core::instance::fake::FakeCore;
+use crewshed_core::instance::lifecycle::{Instance, Settings, Source};
+use crewshed_core::instance::lock::InstanceLock;
+use crewshed_core::instance::protocol::{Incoming, Outcome, Request, Response};
+use crewshed_core::instance::roots::Roots;
+use crewshed_core::instance::source::FileSource;
+use crewshed_core::profile::Profile;
+use crewshed_core::runtime::fake::{FakeBackend, FakeClock, MemoryLog};
 use support::TempDir;
 use support::instance::{CONFIG, START};
 use tokio::sync::mpsc;
@@ -395,9 +395,9 @@ mod socket {
     use std::path::Path;
     use std::process::{Command, Stdio};
 
-    use marshal_cli::instance::channel::ChannelError;
-    use marshal_cli::instance::protocol::MAX_REQUEST_BYTES;
-    use marshal_cli::private::{PrivateError, current_uid};
+    use crewshed_core::instance::channel::ChannelError;
+    use crewshed_core::instance::protocol::MAX_REQUEST_BYTES;
+    use crewshed_core::private::{PrivateError, current_uid};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::UnixStream;
 

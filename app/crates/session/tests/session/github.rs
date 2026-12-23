@@ -3,9 +3,9 @@
 //! every 60 s when the agent has no room, and none at all from an agent without the
 //! topic; and Open run's address, or a job that has ended.
 
-use marshal_cli::github_status::GithubStatus;
-use marshal_session::{Failure, GITHUB_ASK_AGAIN, RENEW_EVERY};
-use marshal_view::{BannerKind, View};
+use crewshed_core::github_status::GithubStatus;
+use crewshed_session::{Failure, GITHUB_ASK_AGAIN, RENEW_EVERY};
+use crewshed_view::{BannerKind, View};
 
 use crate::support::{Agent, Answer, Called, NOW_MS, Running, World, fixture, secs, start};
 

@@ -5,12 +5,12 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use marshal_cli::agent::server::Limits;
-use marshal_cli::agent::snapshot::Snapshot;
-use marshal_cli::agent::wire::ClientInfo;
-use marshal_cli::agent::{AgentChannel, HANDSHAKE_TIMEOUT, connect};
-use marshal_cli::instance::lock::InstanceLock;
-use marshal_session::Ended;
+use crewshed_core::agent::server::Limits;
+use crewshed_core::agent::snapshot::Snapshot;
+use crewshed_core::agent::wire::ClientInfo;
+use crewshed_core::agent::{AgentChannel, HANDSHAKE_TIMEOUT, connect};
+use crewshed_core::instance::lock::InstanceLock;
+use crewshed_session::Ended;
 use tokio::sync::{mpsc, watch};
 
 use crate::squatter::{Behaviour, squat};
@@ -149,9 +149,9 @@ async fn gpui_sign_in_session_survives_a_second_launch_and_exits_when_the_agent_
     let receivers_before_launch = published.receiver_count();
 
     let mut app = tokio::process::Command::new(crate::support::APP)
-        .arg(marshal_modes::SIGN_IN_ARGUMENT)
+        .arg(crewshed_modes::SIGN_IN_ARGUMENT)
         .envs(scratch.agent_environment())
-        .env(marshal_session::ANY_LOCATION_VARIABLE, "1")
+        .env(crewshed_session::ANY_LOCATION_VARIABLE, "1")
         .kill_on_drop(true)
         .spawn()
         .unwrap();
@@ -173,7 +173,7 @@ async fn gpui_sign_in_session_survives_a_second_launch_and_exits_when_the_agent_
     let subscriptions = published.receiver_count();
     let mut secondary = tokio::process::Command::new(crate::support::APP)
         .envs(scratch.agent_environment())
-        .env(marshal_session::ANY_LOCATION_VARIABLE, "1")
+        .env(crewshed_session::ANY_LOCATION_VARIABLE, "1")
         .kill_on_drop(true)
         .spawn()
         .unwrap();

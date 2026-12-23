@@ -3,7 +3,7 @@
 //! did. Setting them again costs a redraw and closes an open menu, so nothing is set
 //! that did not change.
 
-use marshal_view::{Action, Menu};
+use crewshed_view::{Action, Menu};
 
 /// the id of a menu item, which the menu event carries back; `None` for an action the
 /// menu does not offer.

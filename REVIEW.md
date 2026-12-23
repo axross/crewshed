@@ -152,7 +152,7 @@ Each lens is a hard project rule.
   [Security](./docs/security/disclosure.md#nothing-identifying-or-secret-is-committed)).
   Verbatim third-party licence and copyright text in the notices under
   `app/notices/` and the licence copies they draw on, the crates' published
-  repository URLs in those notices, and `docs/marshal/notices.md`'s references to a
+  repository URLs in those notices, and `docs/app/notices.md`'s references to a
   third-party crate's public repository are the exception Security records for
   personal names, account names and email addresses, so they are not reported; such
   a name or address anywhere else still is.
@@ -300,7 +300,7 @@ and the sections after it.
   installation of macOS updates off, checks the runner archive's SHA-256 against the
   runner record before it unpacks anything, keeps the JIT configuration on the
   launcher's standard input and off every command line, and keeps
-  `MARSHAL_TEST_RUNNER` out of release builds. A change that weakens any of these is
+  `CREWSHED_TEST_RUNNER` out of release builds. A change that weakens any of these is
   a finding.
 - **The macOS VM limit holds.** A macOS slot counts under `PlaceLock` before every
   clone, and `build` before it creates a macOS build VM, and a count that is
@@ -399,7 +399,7 @@ Apply the lens for each kind of file in the diff.
   of the archive in `sign-macos` whose flags differ from the merge checks' pack job's;
   a change to
   `app/crates/feed/release-public-key.txt` without the rotation record and procedure
-  that The Update-Feed Key in [Updates](./docs/marshal/updates.md#the-update-feed-key)
+  that The Update-Feed Key in [Updates](./docs/app/updates.md#the-update-feed-key)
   describes; an accepted advisory added to `app/tauri-cli.deny.toml` without the
   maintainer's review; and a `tauri-cli` pin move without the checksum in
   `app/tauri-cli.crate.sha256`, or an `update-tool` that builds a crate archive it has
@@ -420,9 +420,9 @@ Apply the lens for each kind of file in the diff.
 - **Rust.** The CLI under `cli/` and the app's crates under `app/` have no
   `unsafe` and no panic on an input path (`unwrap`, `expect`, `panic!`,
   indexing). The CLI collects every error in the order
-  [Validation rules](./docs/marshal-cli/json-validation.md#validation-rules) specifies rather than returning
+  [Validation rules](./docs/core/json-validation.md#validation-rules) specifies rather than returning
   the first. A new CLI crate has an
-  entry in [Library dependencies](./docs/marshal-cli/dependencies.md) and passes `cli/deny.toml`; a new direct
+  entry in [Library dependencies](./docs/core/dependencies.md) and passes `cli/deny.toml`; a new direct
   dependency of an app crate is recorded in [Security](./docs/security/dependency-pins.md#the-apps-dependencies)
   and passes `app/deny.toml`. A new
   procedural-macro crate, such as one a derive feature brings, is flagged for the
@@ -467,14 +467,14 @@ Apply the lens for each kind of file in the diff.
   cases: a second SIGINT, a `start` that ends while it still holds the VM (the VM
   shim), and a leftover at the next `start`, each reporting the diagnostic gap. A
   fourth export-less deletion of a VM, or any of the three that reports no gap, is a
-  finding (see [CLI](./docs/marshal-cli/tart-backend.md#tart-backend), the paragraph "Evidence a
+  finding (see [CLI](./docs/core/tart-backend.md#tart-backend), the paragraph "Evidence a
   VM loses"). The sink checks refuse and never create, repair, or relax, and a new
   log line, warning, or channel answer names only the pool, the container, and the
   gap, never bundle contents. The exporter child and each of its clients, the
   `docker` clients on axpc and the `tart exec` clients on axmc, end by their
   deadline and with `start`; a new wait in that path that has no bound,
   or that polls for liveness instead of a closed pipe or a process handle, is a
-  finding (see [CLI](./docs/marshal-cli/diagnostics.md#diagnostics) and
+  finding (see [CLI](./docs/core/diagnostics.md#diagnostics) and
   [Security](./docs/security/local-agent.md#diagnostic-evidence-stays-private)).
 - **Image contract.** A change to the run contract, which is the argument lists,
   the launcher, and the labels the CLI reads, or to what the runner image must
@@ -490,7 +490,7 @@ Apply the lens for each kind of file in the diff.
   `cli/src/image/runner.rs`. The
   tests that depend on the declared values read them from the Dockerfiles or the
   CLI's contract version, so neither change edits any other test; see
-  [CLI](./docs/marshal-cli/runner-images.md#the-image-contract).
+  [CLI](./docs/core/runner-images.md#the-image-contract).
 - **Documentation.** A claim about runner behavior is either verified or
   described as planned. A document that describes a file, image, or script
   that does not exist yet says so.

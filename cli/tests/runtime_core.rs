@@ -10,14 +10,14 @@ mod support;
 
 use std::time::Duration;
 
-use marshal_cli::image::check::ImageCheck;
-use marshal_cli::image::contract::CONTRACT_VERSION;
-use marshal_cli::instance::lifecycle::{Core, Ending};
-use marshal_cli::instance::runtime_core::RuntimeCore;
-use marshal_cli::profile::Profile;
-use marshal_cli::runtime::fake::{Call, FakeBackend, FakeClock, FakeRegistrar, MemoryLog};
-use marshal_cli::runtime::worker::stop_channel;
-use marshal_cli::validate::{Plan, validate};
+use crewshed_core::image::check::ImageCheck;
+use crewshed_core::image::contract::CONTRACT_VERSION;
+use crewshed_core::instance::lifecycle::{Core, Ending};
+use crewshed_core::instance::runtime_core::RuntimeCore;
+use crewshed_core::profile::Profile;
+use crewshed_core::runtime::fake::{Call, FakeBackend, FakeClock, FakeRegistrar, MemoryLog};
+use crewshed_core::runtime::worker::stop_channel;
+use crewshed_core::validate::{Plan, validate};
 use support::TempDir;
 
 const START: u64 = 1_709_618_828_009;

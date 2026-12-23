@@ -12,13 +12,13 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use marshal_app::state::{AppState, Asking, Latest};
-use marshal_app::{HIDDEN_EVENT, commands, on_window_event, opener};
-use marshal_session::{
+use crewshed_session::{
     Act, AgentInfo, ConfigAnswer, ConfigRequest, Connected, Dial, DialError, Failure, Launcher,
     Link, Log, Method, NoUpdates, Present, Pushed, Seams, Session, Shown, Then, WallClock,
 };
-use marshal_view::Confirmation;
+use crewshed_view::Confirmation;
+use marshal_app::state::{AppState, Asking, Latest};
+use marshal_app::{HIDDEN_EVENT, commands, on_window_event, opener};
 use serde_json::json;
 use tauri::ipc::{CallbackFn, InvokeBody};
 use tauri::test::{INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder};
@@ -63,7 +63,7 @@ impl Dial for NoOne {
 struct Refuse;
 
 impl Launcher for Refuse {
-    fn start_agent(&self, _launch: marshal_cli::agent::Launch) -> Result<(), String> {
+    fn start_agent(&self, _launch: crewshed_core::agent::Launch) -> Result<(), String> {
         Err("this test starts nothing".to_string())
     }
 }
@@ -137,9 +137,9 @@ fn app_asking(then: Then, log: Arc<dyn Log>) -> App<MockRuntime> {
         updater: None,
         processes: Arc::new(NoUpdates),
         record: Arc::new(NoUpdates),
-        launch: marshal_cli::agent::Launch::Running,
+        launch: crewshed_core::agent::Launch::Running,
         fresh: false,
-        words: marshal_view::HOST,
+        words: crewshed_view::HOST,
         login_item: None,
     });
     tauri::async_runtime::spawn(async move {
@@ -372,9 +372,9 @@ fn closing_the_main_window_tells_the_page_and_hides_it_instead() {
         updater: None,
         processes: Arc::new(NoUpdates),
         record: Arc::new(NoUpdates),
-        launch: marshal_cli::agent::Launch::Running,
+        launch: crewshed_core::agent::Launch::Running,
         fresh: false,
-        words: marshal_view::HOST,
+        words: crewshed_view::HOST,
         login_item: None,
     });
     tauri::async_runtime::spawn(async move {
@@ -449,7 +449,7 @@ fn a_log_folder_that_does_not_exist_is_named_as_the_window_names_it() {
     let result = call(&main, "open_log_folder", arguments("open_log_folder"));
     let sentence = format!(
         "The log folder {} does not exist.",
-        marshal_view::HOST.log_folder
+        crewshed_view::HOST.log_folder
     );
     assert_eq!(result, Err(json!(sentence).to_string()));
 }
@@ -621,9 +621,9 @@ fn showing_the_main_window_opens_the_github_subscription_and_hiding_it_ends_it()
         updater: None,
         processes: Arc::new(NoUpdates),
         record: Arc::new(NoUpdates),
-        launch: marshal_cli::agent::Launch::Running,
+        launch: crewshed_core::agent::Launch::Running,
         fresh: false,
-        words: marshal_view::HOST,
+        words: crewshed_view::HOST,
         login_item: None,
     });
     tauri::async_runtime::spawn(async move {

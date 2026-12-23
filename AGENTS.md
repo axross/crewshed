@@ -3,7 +3,7 @@
 ## Project Overview
 
 - **runners** holds generic GitHub Actions self-hosted runner images, the
-  `marshal-cli` library under `cli/` that runs them, and Marshal, the app under
+  `crewshed-core` library under `cli/` that runs them, and Marshal, the app under
   `app/` that runs that library's resident agent. It is being extracted from the
   runner setup of a private application repository, in steps.
   [README.md](./README.md) introduces the project and its current status, and
@@ -65,8 +65,8 @@ distinguishes, so a session does not have to open the index for one of these.
 | Adding, renaming, or correcting a document under `docs/`                | [docs/conventions/documentation.md](./docs/conventions/documentation.md)                                                                 |
 | Where a file goes, or what a technology is                              | [docs/conventions/directory-structure.md](./docs/conventions/directory-structure.md)                                                     |
 | A trust boundary, a secret, or the dependency surface                   | [docs/security/index.md](./docs/security/index.md)                                                                                       |
-| The `marshal-cli` library or its resident agent                         | [docs/marshal-cli/index.md](./docs/marshal-cli/index.md)                                                                                 |
-| The Marshal app                                                         | [docs/marshal/index.md](./docs/marshal/index.md)                                                                                         |
+| The `crewshed-core` library or its resident agent                       | [docs/core/index.md](./docs/core/index.md)                                                                                               |
+| The Marshal app                                                         | [docs/app/index.md](./docs/app/index.md)                                                                                                 |
 | A runner host                                                           | [docs/runner-hosts/index.md](./docs/runner-hosts/index.md)                                                                               |
 | A release                                                               | [docs/releases/index.md](./docs/releases/index.md)                                                                                       |
 

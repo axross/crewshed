@@ -117,7 +117,7 @@ match `app/Cargo.lock`, a check
 that both Rust toolchain files name one channel and that `app/tauri-cli.version`
 holds one exact version, the test of the script that reads that version
 (`test:tauri-cli-version`), and `check:app-lock`, which fails when the app's
-lockfile resolves a crate `marshal-cli` builds with to another version than the
+lockfile resolves a crate `crewshed-core` builds with to another version than the
 CLI's. Before that run, the job prepares the editor rendering gate with
 `mise run prepare:app-render` and installs Chromium's OS libraries on its disposable
 runner. After it, the job runs `mise run test:app-render`, which `check` does not
@@ -152,7 +152,7 @@ left a file that is neither tracked nor ignored, and keeps the built
 holds `contents: read` and lints and tests every crate of the workspace with the
 `fake-engine` feature. None of the app jobs uses a cache action, so `tauri-cli`
 compiles on every run, and the `app` job's timeout is 45 minutes;
-[App](../marshal/building.md#building-the-app) records how it was set.
+[App](../app/building.md#building-the-app) records how it was set.
 The workflow also builds the
 runner image for linux/arm64 on the hosted `ubuntu-24.04-arm` runner, in a job of its
 own that builds the image, runs the same smoke test, which expects no Android toolchain
@@ -174,10 +174,10 @@ bundle's layout, and builds an unsigned disk image with `hdiutil`. It keeps the 
 unsigned set, and hands the archive's SHA-256 over as the workflow output
 `app_sha256`. The dry run signs nothing and references no Environment, and no
 job of any workflow but `release.yaml`'s `sign-update` and `sign-macos` declares one. It holds
-`contents: read`, and nothing is attested or published; [CLI](../marshal-cli/release-artifacts.md#releases)
+`contents: read`, and nothing is attested or published; [CLI](../core/release-artifacts.md#releases)
 describes the build. Its `Install Blocks` job runs on Windows, needs that dry run,
 and holds `contents: read`. It downloads the dry run's artifact and runs the
-uninstall block that [CLI](../marshal-cli/install-on-windows.md#installing-updating-and-rolling-back) documents:
+uninstall block that [CLI](../core/install-on-windows.md#installing-updating-and-rolling-back) documents:
 against stand-ins, under Windows PowerShell 5.1 and PowerShell 7, and then against
 the dry run's real MSI. A standard local user without administrator rights also
 installs the MSI and runs the uninstall block. A pull request from a fork runs without

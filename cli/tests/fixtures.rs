@@ -13,12 +13,12 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
-use marshal_cli::command::invalid_message;
-use marshal_cli::de::Deserializer;
-use marshal_cli::json;
-use marshal_cli::profile::Profile;
-use marshal_cli::summary::plan_summary;
-use marshal_cli::validate::{Failure, validate};
+use crewshed_core::command::invalid_message;
+use crewshed_core::de::Deserializer;
+use crewshed_core::json;
+use crewshed_core::profile::Profile;
+use crewshed_core::summary::plan_summary;
+use crewshed_core::validate::{Failure, validate};
 
 /// one entry of `expectations.json`; an unknown key fails the read, so a typo cannot
 /// silently turn a check off.

@@ -3,14 +3,14 @@ resolver = "3"
 members = ["."]
 
 [package]
-name = "marshal-cli"
+name = "crewshed-core"
 version = "0.0.0-dev"
 edition = "2024"
 description = "The library behind Marshal, the app that runs the self-hosted runner hosts in this repository"
 publish = false
 
 [lib]
-name = "marshal_cli"
+name = "crewshed_core"
 path = "src/lib.rs"
 
 # a stand-in for the `docker` client, so the tests can run the container backend as

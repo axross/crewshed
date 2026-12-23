@@ -2,7 +2,7 @@
 //! computed from the agent's latest snapshot and the app's own state. The page sets the
 //! text of every field as text and never as markup.
 
-use marshal_cli::agent::snapshot::Snapshot;
+use crewshed_core::agent::snapshot::Snapshot;
 use serde::Serialize;
 
 use crate::banner::Banner;
@@ -365,9 +365,9 @@ pub fn build(input: &Input<'_>) -> View {
     let editor = input.editor.then(|| {
         crate::editor_access(
             if cfg!(target_os = "macos") {
-                marshal_cli::profile::Profile::Axmc
+                crewshed_core::profile::Profile::Axmc
             } else {
-                marshal_cli::profile::Profile::Axpc
+                crewshed_core::profile::Profile::Axpc
             },
             input.connection,
             input.snapshot,

@@ -17,11 +17,11 @@ mod support;
 use std::process::Command;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use marshal_cli::agent::CallError;
-use marshal_cli::agent::machine::Launch;
-use marshal_cli::runtime::secret::Secret;
-use marshal_cli::token_store::windows::{credential_manager, target_name};
-use marshal_cli::token_store::{MAX_TOKEN_UTF16_UNITS, TokenKey, TokenStore, accepted_token};
+use crewshed_core::agent::CallError;
+use crewshed_core::agent::machine::Launch;
+use crewshed_core::runtime::secret::Secret;
+use crewshed_core::token_store::windows::{credential_manager, target_name};
+use crewshed_core::token_store::{MAX_TOKEN_UTF16_UNITS, TokenKey, TokenStore, accepted_token};
 use support::agent::Rig;
 
 const FAKE: &str = "fake-token-windows-4444";

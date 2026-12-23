@@ -1,7 +1,7 @@
 //! the rehearsal build, the `rehearsal` feature: the feed address, the public key and the
 //! accepted download prefix of a local test feed, given as environment variables when the
 //! build is made, replace the committed ones, and the feed may be read over plain HTTP. No
-//! workflow or task enables it; see docs/marshal/updates.md.
+//! workflow or task enables it; see docs/app/updates.md.
 
 #[cfg(target_os = "macos")]
 use serde_json::{Value, json};

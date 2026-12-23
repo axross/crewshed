@@ -2,8 +2,8 @@
 //! found, and the failed update that stays until an update installs or a check finds
 //! this version current.
 
-use marshal_view::UpdateState;
-pub use marshal_view::{FailedUpdate, UpdateFailureReason, UpdateOutcome};
+use crewshed_view::UpdateState;
+pub use crewshed_view::{FailedUpdate, UpdateFailureReason, UpdateOutcome};
 
 use crate::seam::Checked;
 

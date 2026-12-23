@@ -12,17 +12,17 @@ mod support;
 
 use std::time::{Duration, Instant};
 
-use marshal_cli::json::{self, Value};
-use marshal_cli::profile::Profile;
-use marshal_cli::runtime::board::Board;
-use marshal_cli::runtime::fake::{Call, FakeBackend, FakeClock, MemoryLog};
-use marshal_cli::runtime::pool::pools_from_plan;
-use marshal_cli::runtime::registration::{
+use crewshed_core::json::{self, Value};
+use crewshed_core::profile::Profile;
+use crewshed_core::runtime::board::Board;
+use crewshed_core::runtime::fake::{Call, FakeBackend, FakeClock, MemoryLog};
+use crewshed_core::runtime::pool::pools_from_plan;
+use crewshed_core::runtime::registration::{
     GitHubRegistrar, HttpLimits, JitRequest, REJECTED_MARK, Registrar,
 };
-use marshal_cli::runtime::secret::Secret;
-use marshal_cli::runtime::worker::{run_slot, stop_channel};
-use marshal_cli::validate::{PoolTarget, validate_toml};
+use crewshed_core::runtime::secret::Secret;
+use crewshed_core::runtime::worker::{run_slot, stop_channel};
+use crewshed_core::validate::{PoolTarget, validate_toml};
 use support::stub::{Reply, Stub};
 use support::{TempDir, slot_spec};
 
@@ -39,7 +39,7 @@ async fn register(
     stub: &Stub,
     limits: HttpLimits,
     token: &str,
-) -> Result<Secret, marshal_cli::runtime::registration::RegistrationError> {
+) -> Result<Secret, crewshed_core::runtime::registration::RegistrationError> {
     let registrar = GitHubRegistrar::new(Some(&stub.address), limits).unwrap();
     let labels = vec!["self-hosted".to_string(), "axpc".to_string()];
     let token = Secret::new(token.to_string());
@@ -469,7 +469,7 @@ async fn register_organization(
     registrar: &GitHubRegistrar,
     group: &str,
     token: &str,
-) -> Result<Secret, marshal_cli::runtime::registration::RegistrationError> {
+) -> Result<Secret, crewshed_core::runtime::registration::RegistrationError> {
     registrar
         .request_jit(&JitRequest {
             target: &PoolTarget::Organization {

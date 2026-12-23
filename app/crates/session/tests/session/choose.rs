@@ -1,7 +1,7 @@
 //! what choosing a menu item does.
 
-use marshal_session::{Act, Chosen, Confirmable, Then, choose};
-use marshal_view::{Action, Confirmation, MenuItem};
+use crewshed_session::{Act, Chosen, Confirmable, Then, choose};
+use crewshed_view::{Action, Confirmation, MenuItem};
 
 fn question() -> Confirmation {
     Confirmation {

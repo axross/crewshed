@@ -16,7 +16,7 @@ mod support;
 
 use std::time::Duration;
 
-use marshal_cli::runtime::backend::{Backend, ExportOutcome};
+use crewshed_core::runtime::backend::{Backend, ExportOutcome};
 use support::TempDir;
 use support::diagnostic::{
     NAME, bundles, call_number, fake_holds_ended_diagnostic_containers, finalize, private_sink,

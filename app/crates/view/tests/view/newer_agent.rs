@@ -3,7 +3,7 @@
 //! ignores what it does not know, shows an unknown runner state by the runner's reason
 //! and takes an unknown stop code for a stop that is not an error.
 
-use marshal_view::{Action, BannerKind, Connection, IconState, ImageState, Mark, Tone};
+use crewshed_view::{Action, BannerKind, Connection, IconState, ImageState, Mark, Tone};
 
 use crate::support::*;
 
@@ -182,7 +182,7 @@ fn quitting_in_an_unknown_agent_state_asks_about_the_agent_it_still_reaches() {
 
 #[test]
 fn the_reason_codes_the_view_reads_are_the_ones_the_agent_writes() {
-    use marshal_cli::agent::StopReason;
+    use crewshed_core::agent::StopReason;
     assert_eq!(
         [
             StopReason::BY_YOU,

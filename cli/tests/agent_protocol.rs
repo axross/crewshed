@@ -10,9 +10,9 @@ mod support;
 
 use std::time::Duration;
 
-use marshal_cli::agent::Push;
-use marshal_cli::agent::machine::Launch;
-use marshal_cli::agent::server::Limits;
+use crewshed_core::agent::Push;
+use crewshed_core::agent::machine::Launch;
+use crewshed_core::agent::server::Limits;
 use serde_json::{Value, json};
 use support::agent::{ONE_POOL, Raw, Rig, TOKEN};
 use support::stub::{Reply, Stub};

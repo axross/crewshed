@@ -39,13 +39,13 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 #[cfg(debug_assertions)]
-use marshal_cli::instance::channel::ChannelServer;
+use crewshed_core::instance::channel::ChannelServer;
 #[cfg(debug_assertions)]
-use marshal_cli::instance::lock::{InstanceLock, LockError};
+use crewshed_core::instance::lock::{InstanceLock, LockError};
 #[cfg(debug_assertions)]
-use marshal_cli::instance::protocol::Response;
+use crewshed_core::instance::protocol::Response;
 #[cfg(debug_assertions)]
-use marshal_cli::instance::roots::Roots;
+use crewshed_core::instance::roots::Roots;
 
 /// the exit codes, which the tests and CI read.
 #[cfg(debug_assertions)]
@@ -133,9 +133,9 @@ fn serve(lock: &InstanceLock, roots: &Roots, mute: bool) -> ExitCode {
 /// request that reaches the agent with a refusal, until end of input.
 #[cfg(debug_assertions)]
 fn serve_agent(lock: &InstanceLock, roots: &Roots) -> ExitCode {
-    use marshal_cli::agent::AgentChannel;
-    use marshal_cli::agent::server::Limits;
-    use marshal_cli::agent::snapshot::Snapshot;
+    use crewshed_core::agent::AgentChannel;
+    use crewshed_core::agent::server::Limits;
+    use crewshed_core::agent::snapshot::Snapshot;
     let runtime = match tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -212,7 +212,7 @@ fn main() -> ExitCode {
             }
         }
         "agent" => run_agent(&args),
-        _ => marshal_cli::command::run(
+        _ => crewshed_core::command::run(
             std::env::args_os(),
             &mut std::io::stdout(),
             &mut std::io::stderr(),
@@ -234,10 +234,10 @@ fn run_agent(args: &[String]) -> ExitCode {
     use std::ffi::OsString;
     use std::sync::Arc;
 
-    use marshal_cli::agent::machine::Launch;
-    use marshal_cli::agent::{AgentOptions, run};
-    use marshal_cli::runtime::secret::Secret;
-    use marshal_cli::token_store::{MemoryTokenStore, TokenKey, TokenStore};
+    use crewshed_core::agent::machine::Launch;
+    use crewshed_core::agent::{AgentOptions, run};
+    use crewshed_core::runtime::secret::Secret;
+    use crewshed_core::token_store::{MemoryTokenStore, TokenKey, TokenStore};
 
     let Some(root) = value_of(args, "--root") else {
         eprintln!("--root DIR is required");
@@ -276,9 +276,9 @@ fn run_agent(args: &[String]) -> ExitCode {
     // the tests' configurations are axpc's on every host unless a test asks for axmc,
     // which runs the pools on the `tart` and the signals the environment names
     options.profile = Some(if value_of(args, "--profile") == Some("axmc") {
-        marshal_cli::profile::Profile::Axmc
+        crewshed_core::profile::Profile::Axmc
     } else {
-        marshal_cli::profile::Profile::Axpc
+        crewshed_core::profile::Profile::Axpc
     });
     options.max_log_bytes = value_of(args, "--max-log-bytes").and_then(|bytes| bytes.parse().ok());
     ExitCode::from(run(options, &mut std::io::stderr()))

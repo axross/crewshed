@@ -12,7 +12,7 @@
 
 use std::path::PathBuf;
 
-use marshal_cli::image::definition::{Definition, resolve_definition};
+use crewshed_core::image::definition::{Definition, resolve_definition};
 
 fn test_definition() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/build-definition")
@@ -21,7 +21,7 @@ fn test_definition() -> PathBuf {
 #[test]
 fn the_profile_is_the_one_ci_asked_for() {
     let debug_profile = cfg!(debug_assertions);
-    match std::env::var("MARSHAL_EXPECT_RELEASE").as_deref() {
+    match std::env::var("CREWSHED_EXPECT_RELEASE").as_deref() {
         Ok("1") => assert!(!debug_profile, "this test was built in the debug profile"),
         Ok("0") => assert!(debug_profile, "this test was built in the release profile"),
         _ => {}
@@ -71,9 +71,9 @@ fn a_release_build_on_linux_does_not_build_even_with_a_test_root() {
     let output = std::process::Command::new(env!("CARGO_BIN_EXE_commands-helper"))
         .args(["build", "--profile", "axpc", "--config"])
         .arg(&config)
-        .env("MARSHAL_TEST_ROOT", &root)
-        .env("MARSHAL_TEST_DOCKER", root.join("no-docker"))
-        .env("MARSHAL_TEST_BUILD_DEFINITION", test_definition())
+        .env("CREWSHED_TEST_ROOT", &root)
+        .env("CREWSHED_TEST_DOCKER", root.join("no-docker"))
+        .env("CREWSHED_TEST_BUILD_DEFINITION", test_definition())
         .output()
         .unwrap();
     let stderr = String::from_utf8_lossy(&output.stderr);

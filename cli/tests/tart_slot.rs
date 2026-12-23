@@ -16,19 +16,19 @@ use std::cell::{Cell, RefCell};
 use std::future::Future;
 use std::time::{Duration, Instant};
 
-use marshal_cli::instance::lifecycle::StopTimes;
-use marshal_cli::instance::steps::{Steps, container_steps};
-use marshal_cli::runtime::backend::Backend;
-use marshal_cli::runtime::board::Board;
-use marshal_cli::runtime::clock::Clock;
-use marshal_cli::runtime::fake::FakeClock;
-use marshal_cli::runtime::job_marks::Activity;
-use marshal_cli::runtime::name::job_container_name;
-use marshal_cli::runtime::pool::SlotSpec;
-use marshal_cli::runtime::registration::{JitRequest, Registrar, RegistrationError};
-use marshal_cli::runtime::secret::Secret;
-use marshal_cli::runtime::token::TokenFiles;
-use marshal_cli::runtime::worker::{Services, run_slot, run_slot_with, stop_channel};
+use crewshed_core::instance::lifecycle::StopTimes;
+use crewshed_core::instance::steps::{Steps, container_steps};
+use crewshed_core::runtime::backend::Backend;
+use crewshed_core::runtime::board::Board;
+use crewshed_core::runtime::clock::Clock;
+use crewshed_core::runtime::fake::FakeClock;
+use crewshed_core::runtime::job_marks::Activity;
+use crewshed_core::runtime::name::job_container_name;
+use crewshed_core::runtime::pool::SlotSpec;
+use crewshed_core::runtime::registration::{JitRequest, Registrar, RegistrationError};
+use crewshed_core::runtime::secret::Secret;
+use crewshed_core::runtime::token::TokenFiles;
+use crewshed_core::runtime::worker::{Services, run_slot, run_slot_with, stop_channel};
 use support::rig::{
     POOL, Rig, SLOT, SOFTNET_ENDED_EARLY, START_MILLIS, TestClock, golden_name, job_vm,
 };

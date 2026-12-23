@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use marshal_view::{
+use crewshed_view::{
     Action, Cause, Connection, Input, Look, NotSaved, Tab, TokenResult, TokenState, TokenUi, build,
     discarded_announcement, pools_started_by,
 };
@@ -20,7 +20,7 @@ fn ui(editing: Option<&str>, removing: Option<&str>, results: &[(&str, TokenResu
     }
 }
 
-fn with_ui(name: &str, ui: &TokenUi) -> marshal_view::View {
+fn with_ui(name: &str, ui: &TokenUi) -> crewshed_view::View {
     let snapshot = load(name);
     build(&Input::new(Connection::Connected, Some(&snapshot), now()).tokens(ui))
 }
@@ -115,7 +115,7 @@ fn a_skipped_pool_says_why_and_offers_set_token_where_the_chip_counts_one() {
     }
 }
 
-fn assert_skipped_for_no_token(view: &marshal_view::View) {
+fn assert_skipped_for_no_token(view: &crewshed_view::View) {
     let list = list(view);
     assert_eq!(
         list.header.tokens_chip.as_deref(),
@@ -143,7 +143,7 @@ fn assert_skipped_for_no_token(view: &marshal_view::View) {
 fn a_pool_skipped_for_a_stored_token_the_agent_could_not_read_is_started_by_a_save() {
     let reason = format!(
         "pool[2]: {}.",
-        marshal_cli::agent::tokens::STORED_UNREADABLE
+        crewshed_core::agent::tokens::STORED_UNREADABLE
     );
     let snapshot = patched("running", |value| {
         value["repositories"][2]["has_token"] = true.into();
@@ -197,9 +197,9 @@ fn pools_on_one_repository_share_one_row_and_one_state() {
 }
 
 fn removal_question_of(
-    snapshot: &marshal_cli::agent::snapshot::Snapshot,
+    snapshot: &crewshed_core::agent::snapshot::Snapshot,
     repository: &str,
-) -> Option<marshal_view::Confirmation> {
+) -> Option<crewshed_view::Confirmation> {
     let view = view_of(snapshot);
     list(&view)
         .tokens
@@ -393,33 +393,33 @@ fn a_save_that_started_pools_says_which() {
         started: vec!["docs".into()],
     };
     assert_eq!(
-        saved.status_line("owner/docs", &marshal_view::WINDOWS),
+        saved.status_line("owner/docs", &crewshed_view::WINDOWS),
         "Token for owner/docs saved. Starting pool docs."
     );
     assert_eq!(
-        saved.announcement("owner/docs", &marshal_view::WINDOWS),
+        saved.announcement("owner/docs", &crewshed_view::WINDOWS),
         "Token for owner/docs saved. Starting pool docs."
     );
     let two = TokenResult::Saved {
         started: vec!["docs".into(), "docs-arm".into()],
     };
     assert_eq!(
-        two.status_line("owner/docs", &marshal_view::WINDOWS),
+        two.status_line("owner/docs", &crewshed_view::WINDOWS),
         "Token for owner/docs saved. Starting pools docs and docs-arm."
     );
     let none = TokenResult::Saved {
         started: Vec::new(),
     };
     assert_eq!(
-        none.status_line("owner/docs", &marshal_view::WINDOWS),
+        none.status_line("owner/docs", &crewshed_view::WINDOWS),
         "Token for owner/docs saved."
     );
     assert_eq!(
-        TokenResult::Removed.status_line("owner/app", &marshal_view::WINDOWS),
+        TokenResult::Removed.status_line("owner/app", &crewshed_view::WINDOWS),
         "Token for owner/app removed."
     );
     assert_eq!(
-        TokenResult::Removed.announcement("owner/app", &marshal_view::WINDOWS),
+        TokenResult::Removed.announcement("owner/app", &crewshed_view::WINDOWS),
         "Token for owner/app removed."
     );
 }
@@ -466,7 +466,7 @@ fn a_save_that_failed_says_so_in_the_field_and_in_the_announcement() {
         assert_eq!(form.error.as_deref(), Some(field));
         assert!(row.status.is_none(), "the error is in the form, not twice");
         assert_eq!(
-            result.announcement("owner/docs", &marshal_view::WINDOWS),
+            result.announcement("owner/docs", &crewshed_view::WINDOWS),
             announced
         );
     }
@@ -478,16 +478,16 @@ fn the_macs_announcement_of_a_refused_save_starts_its_sentence_with_a_capital() 
         detail: Some("User interaction is not allowed".into()),
     };
     assert_eq!(
-        refused.message(&marshal_view::MACOS),
+        refused.message(&crewshed_view::MACOS),
         "Not saved: the login keychain refused the token (User interaction is not allowed). The field is empty; enter the token again."
     );
     assert_eq!(
-        TokenResult::NotSaved(refused).announcement("owner/docs", &marshal_view::MACOS),
+        TokenResult::NotSaved(refused).announcement("owner/docs", &crewshed_view::MACOS),
         "Token for owner/docs not saved. The login keychain refused the token: User interaction is not allowed. The field is empty; enter the token again."
     );
     assert_eq!(
         TokenResult::NotSaved(NotSaved::Store { detail: None })
-            .announcement("owner/docs", &marshal_view::MACOS),
+            .announcement("owner/docs", &crewshed_view::MACOS),
         "Token for owner/docs not saved. The login keychain refused the token. The field is empty; enter the token again."
     );
 }
@@ -518,11 +518,11 @@ fn a_removal_that_failed_says_the_token_is_still_stored() {
     let failed = TokenResult::NotRemoved(format!("Access is denied {token}"));
     let expected = "Token for owner/app not removed. Access is denied <token>. It is still stored.";
     assert_eq!(
-        failed.status_line("owner/app", &marshal_view::WINDOWS),
+        failed.status_line("owner/app", &crewshed_view::WINDOWS),
         expected
     );
     assert_eq!(
-        failed.announcement("owner/app", &marshal_view::WINDOWS),
+        failed.announcement("owner/app", &crewshed_view::WINDOWS),
         expected
     );
     let view = with_ui("running", &ui(None, None, &[("owner/app", failed)]));
@@ -544,7 +544,7 @@ fn a_call_the_agent_has_not_answered_says_so_and_leaves_the_token_to_the_snapsho
             "The agent has not answered yet about {verb} the token for owner/app. It may still do it; this row shows where the token stands."
         );
         assert_eq!(
-            unanswered.announcement("owner/app", &marshal_view::WINDOWS),
+            unanswered.announcement("owner/app", &crewshed_view::WINDOWS),
             expected
         );
         let view = with_ui(
@@ -597,11 +597,11 @@ fn a_field_closed_without_a_save_is_announced() {
     );
     let lost = TokenResult::NotSaved(NotSaved::LostContact);
     assert_eq!(
-        lost.announcement("owner/docs", &marshal_view::WINDOWS),
+        lost.announcement("owner/docs", &crewshed_view::WINDOWS),
         "The token for owner/docs was not saved. Marshal has lost contact with the agent."
     );
     assert_eq!(
-        lost.status_line("owner/docs", &marshal_view::WINDOWS),
+        lost.status_line("owner/docs", &crewshed_view::WINDOWS),
         "Not saved: Marshal has lost contact with the agent. The field is empty; enter the token again."
     );
 }
@@ -707,7 +707,7 @@ fn organisation_tokens_have_their_own_row_forms_and_pool_actions() {
         }
     });
     let ui = ui(Some("owner"), None, &[]);
-    for words in [marshal_view::WINDOWS, marshal_view::MACOS] {
+    for words in [crewshed_view::WINDOWS, crewshed_view::MACOS] {
         let view = build(
             &Input::new(Connection::Connected, Some(&snapshot), now())
                 .tokens(&ui)
@@ -743,12 +743,12 @@ fn organisation_tokens_have_their_own_row_forms_and_pool_actions() {
         }
     }
     let mut stored = snapshot;
-    let mut organization = marshal_cli::agent::snapshot::OrganizationInfo::default();
+    let mut organization = crewshed_core::agent::snapshot::OrganizationInfo::default();
     organization.organization = "owner".into();
     organization.has_token = true;
     organization.pools = vec!["app".into(), "docs".into()];
     stored.organizations.push(organization);
-    let ui = marshal_view::TokenUi {
+    let ui = crewshed_view::TokenUi {
         removing: Some("owner".into()),
         ..Default::default()
     };

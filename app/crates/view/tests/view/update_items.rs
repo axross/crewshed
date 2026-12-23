@@ -2,9 +2,9 @@
 //! reason, and a feed with no entry for this computer. Each is a warning that links to the
 //! "Updates" row, shows while that row shows the same, and is announced once.
 
-use marshal_cli::agent::snapshot::Snapshot;
-use marshal_cli::github_status::GithubStatus;
-use marshal_view::{
+use crewshed_core::agent::snapshot::Snapshot;
+use crewshed_core::github_status::GithubStatus;
+use crewshed_view::{
     Announcer, Banner, BannerKind, Connection, Destination, FailedUpdate, GithubFeed, HostWords,
     Input, MACOS, Tab, Tone, UpdateFailureReason as Reason, UpdateOutcome as Outcome, UpdateState,
     View, WINDOWS, build,

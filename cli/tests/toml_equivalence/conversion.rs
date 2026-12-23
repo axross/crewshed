@@ -3,11 +3,11 @@
 
 use std::path::Path;
 
-use marshal_cli::convert::{ConversionFailure, convert_to_toml, first_difference};
-use marshal_cli::json::{self, Value};
-use marshal_cli::profile::Profile;
-use marshal_cli::runtime::fake::FakeClock;
-use marshal_cli::validate::{CheckoutRule, Failure, validate, validate_toml};
+use crewshed_core::convert::{ConversionFailure, convert_to_toml, first_difference};
+use crewshed_core::json::{self, Value};
+use crewshed_core::profile::Profile;
+use crewshed_core::runtime::fake::FakeClock;
+use crewshed_core::validate::{CheckoutRule, Failure, validate, validate_toml};
 
 use crate::{Fixture, counterpart, fixtures};
 

@@ -2,7 +2,7 @@
 //! instance lock is looked at and never created or held, and a lock that cannot be
 //! looked at counts as held. both products name job containers after the pool, so
 //! nothing here starts runners or cleans up a pool while Marshal runs;
-//! `docs/marshal-cli/foreground-instance.md` describes the check and its limits.
+//! `docs/core/foreground-instance.md` describes the check and its limits.
 
 #[cfg(any(windows, test))]
 use std::ffi::OsString;

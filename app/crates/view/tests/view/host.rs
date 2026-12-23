@@ -2,9 +2,9 @@
 //! VMs and the login keychain, and nothing of Windows or Docker the view adds itself.
 
 use crate::support::{at, image_item_lines, list, load, load_json, now, patched};
-use marshal_cli::agent::snapshot::Snapshot;
-use marshal_cli::github_status::GithubStatus;
-use marshal_view::{Connection, GithubFeed, Input, MACOS, View, build};
+use crewshed_core::agent::snapshot::Snapshot;
+use crewshed_core::github_status::GithubStatus;
+use crewshed_view::{Connection, GithubFeed, Input, MACOS, View, build};
 use serde_json::{Value, json};
 
 fn mac_view(name: &str) -> View {

@@ -15,19 +15,19 @@ mod support;
 use std::cell::RefCell;
 use std::time::{Duration, Instant};
 
-use marshal_cli::profile::Profile;
-use marshal_cli::runtime::backend::{
+use crewshed_core::profile::Profile;
+use crewshed_core::runtime::backend::{
     Backend, ContainerSpec, HostPreparation, HostRequest, JobHost, StopRequest,
 };
-use marshal_cli::runtime::board::Board;
-use marshal_cli::runtime::clock::Clock;
-use marshal_cli::runtime::fake::FakeClock;
-use marshal_cli::runtime::name::job_container_name;
-use marshal_cli::runtime::pool::{PoolSpec, SlotSpec, pools_from_plan};
-use marshal_cli::runtime::registration::{JitRequest, Registrar, RegistrationError};
-use marshal_cli::runtime::secret::Secret;
-use marshal_cli::runtime::worker::{run_slot, stop_channel};
-use marshal_cli::validate::{Plan, validate_toml};
+use crewshed_core::runtime::board::Board;
+use crewshed_core::runtime::clock::Clock;
+use crewshed_core::runtime::fake::FakeClock;
+use crewshed_core::runtime::name::job_container_name;
+use crewshed_core::runtime::pool::{PoolSpec, SlotSpec, pools_from_plan};
+use crewshed_core::runtime::registration::{JitRequest, Registrar, RegistrationError};
+use crewshed_core::runtime::secret::Secret;
+use crewshed_core::runtime::worker::{run_slot, stop_channel};
+use crewshed_core::validate::{Plan, validate_toml};
 use support::rig::{Rig, START_MILLIS, TestClock, golden_name};
 use support::{TempDir, slot_spec, write_token_file};
 
@@ -88,7 +88,7 @@ fn request(pool: &str, slot: u32) -> HostRequest {
 }
 
 fn job_vm_of(pool: &str, slot: u32) -> String {
-    marshal_cli::runtime::tart::names::job_vm_name(pool, slot, TestClock.now())
+    crewshed_core::runtime::tart::names::job_vm_name(pool, slot, TestClock.now())
 }
 
 fn runner_name(scale_set: &str, slot: u32) -> String {
@@ -123,7 +123,7 @@ async fn while_running<A: std::future::Future>(
     name: &str,
     act: A,
 ) -> (
-    Result<i32, marshal_cli::runtime::backend::BackendError>,
+    Result<i32, crewshed_core::runtime::backend::BackendError>,
     A::Output,
 ) {
     let spec = spec(name);

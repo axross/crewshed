@@ -1,8 +1,8 @@
 //! the "Updates" row of the "Marshal" group: each update state in plain words, the
 //! failed update beside a later outcome, and the rule that the row raises no chip.
 
-use marshal_cli::agent::snapshot::Snapshot;
-use marshal_view::{
+use crewshed_core::agent::snapshot::Snapshot;
+use crewshed_view::{
     Cause, CheckFailureReason as Check, Clock, Connection, FailedUpdate, Input, MarshalRow,
     UpdateFailureReason as Reason, UpdateOutcome as Outcome, UpdateState, build,
 };

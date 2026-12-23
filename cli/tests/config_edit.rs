@@ -13,12 +13,12 @@ mod support;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use marshal_cli::edit::{
+use crewshed_core::edit::{
     ConfigFile, Edit, EditError, Operation, Value, edit_config, remove_leftover_temporary_files,
     rewrite,
 };
-use marshal_cli::profile::Profile;
-use marshal_cli::validate::{Failure, Key, KeyPath, validate_toml};
+use crewshed_core::profile::Profile;
+use crewshed_core::validate::{Failure, Key, KeyPath, validate_toml};
 use support::TempDir;
 
 const SAMPLE: &str = "\

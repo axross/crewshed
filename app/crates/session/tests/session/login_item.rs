@@ -3,9 +3,9 @@
 //! leaves the maintainer's choice alone, where it changes nothing, when it tries again
 //! after a failure, and how showing the window reads its state again.
 
-use marshal_cli::agent::snapshot::Snapshot;
-use marshal_session::{Act, LoginItemRecord, LoginStatus, MarkerFile};
-use marshal_view::SettingRow;
+use crewshed_core::agent::snapshot::Snapshot;
+use crewshed_session::{Act, LoginItemRecord, LoginStatus, MarkerFile};
+use crewshed_view::SettingRow;
 use serde_json::json;
 
 use crate::support::{

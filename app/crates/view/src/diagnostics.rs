@@ -1,7 +1,7 @@
 //! a pool's Diagnostics section: its kept containers, finalisations under way, bundles
 //! saved against the limit, and containers left for the manual recovery.
 
-use marshal_cli::agent::snapshot::{
+use crewshed_core::agent::snapshot::{
     DiagnosticContainer, DiagnosticFinding, DiagnosticsInfo, PoolInfo,
 };
 use serde::Serialize;

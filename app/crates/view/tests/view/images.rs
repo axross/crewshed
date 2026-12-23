@@ -4,8 +4,8 @@
 //! A case names its images by token: `w` is Windows' runner image, `l` the Mac's Linux golden
 //! VM and `m` the golden macOS VM, with the state its check found after the colon.
 
-use marshal_cli::agent::snapshot::Snapshot;
-use marshal_view::{
+use crewshed_core::agent::snapshot::Snapshot;
+use crewshed_view::{
     Action, BannerKind, Cause, Connection, Destination, HostWords, ImageCard, ImageState,
     ImageTone, Input, MACOS, Pending, PendingKind, Tab, View, WINDOWS, build,
 };

@@ -14,7 +14,7 @@ The maintainer controls release dispatch and Environment approval. Use the recor
 semantic-release, and
 [`release-build.yaml`](../../.github/workflows/release-build.yaml) builds the app
 executable and its MSI, and the unsigned Mac app, which `sign-macos` signs into its
-own disk image; [CLI](../marshal-cli/release-artifacts.md#releases) owns the steps. This is the
+own disk image; [CLI](../core/release-artifacts.md#releases) owns the steps. This is the
 record a change to either workflow, to the build call in
 [`merge-checks.yaml`](../../.github/workflows/merge-checks.yaml), to
 [`release/`](../../release), or to the scripts under
@@ -101,7 +101,7 @@ record a change to either workflow, to the build call in
   update archive under it, and M2's disk-image pull request 3 brought back
   `sign-macos` and `verify-macos`.
   The Signing in the Release Run section of
-  [CLI](../marshal-cli/signing.md#signing-in-the-release-run) says what they do, and its
+  [CLI](../core/signing.md#signing-in-the-release-run) says what they do, and its
   Signing Contracts are in force. The record below covers both:
   - **The Environment `release`** is created and maintained by the maintainer.
     Deployment branches are selected branches, `main` only and no tags. Required
@@ -137,17 +137,17 @@ record a change to either workflow, to the build call in
     Environment other than `release.yaml`'s `sign-update` and `sign-macos` jobs, or
     reads a signing secret other than in those jobs' own steps, so a signing job that
     joins changes it in the same pull request.
-    The What the Release Tests Cover section of [CLI](../marshal-cli/release-artifacts.md#what-the-release-tests-cover)
+    The What the Release Tests Cover section of [CLI](../core/release-artifacts.md#what-the-release-tests-cover)
     lists its rules. A pull
     request can edit it, so it guards against mistakes, not against a hostile pull
-    request, and [CLI](../marshal-cli/release-extensions.md#extending-the-release-workflows) names
+    request, and [CLI](../core/release-extensions.md#extending-the-release-workflows) names
     what it does not read. What keeps pull requests away is the branch rule on the
     Environment and that `release.yaml` runs only on a dispatch. The feed round trip's
     jobs of `merge-checks.yaml` hold `contents: read`, reach no Environment and read no
     secret, and no pull-request run reaches one; they pack the dry run's Mac update
     archive on macOS and run `sign-update`'s own scripts, extracted from `release.yaml`,
     on it and the MSI
-    ([CLI](../marshal-cli/release-artifacts.md#the-round-trip-in-the-merge-checks)), with
+    ([CLI](../core/release-artifacts.md#the-round-trip-in-the-merge-checks)), with
     a throwaway key made for the run.
   - **No secret is printed.** In a signing job, secret values reach the scripts through `env:` and
     files written with mode 0600 under the runner's temporary directory, and each
@@ -179,7 +179,7 @@ record a change to either workflow, to the build call in
     build's exact-pin `cargo install --locked` use of `tauri-cli` is an exception
     under the Pinning Convention, with no cache and Cargo's checks against the
     crates.io index checksums.
-    [CLI](../marshal-cli/release-extensions.md#extending-the-release-workflows) owns the release
+    [CLI](../core/release-extensions.md#extending-the-release-workflows) owns the release
     sets, job dependencies, restoration point and each extension's obligations.
 - **M2's Mac app signing jobs are in the release run.** M2's pull request 3 moved
   `sign-macos` and `verify-macos`, rewritten for the app and the disk image, into
@@ -187,7 +187,7 @@ record a change to either workflow, to the build call in
   pull request 2 added the update archive, and `sign-update` then needs `sign-macos`). The
   shape check and `actionlint` read them, and the rules for them are in the
   What the Release Tests Cover section of
-  [CLI](../marshal-cli/release-artifacts.md#what-the-release-tests-cover). Its
+  [CLI](../core/release-artifacts.md#what-the-release-tests-cover). Its
   stand-in tests run the scripts against recording tools, with no credential. The
   record the jobs are written to:
   - **`sign-macos` holds `contents: read`**, checks nothing out, runs no repository
@@ -233,7 +233,7 @@ record a change to either workflow, to the build call in
   runner.** The `Install Blocks` job in
   [`merge-checks.yaml`](../../.github/workflows/merge-checks.yaml) needs the dry run,
   downloads its artifact, and holds `contents: read`. It runs the uninstall block of
-  [CLI](../marshal-cli/install-on-windows.md#installing-updating-and-rolling-back) with
+  [CLI](../core/install-on-windows.md#installing-updating-and-rolling-back) with
   the real MSI, so it installs and removes the dry run's own MSI on a
   `windows-latest` runner that is discarded afterwards. It also creates a local user
   outside the Administrators group, runs the install and the uninstall block as that
@@ -476,7 +476,7 @@ Residual risks, accepted:
   dispatch is advisory, and nothing documented would detect a release made from
   another branch. Attestations are still produced, but no documented procedure reads
   them. The installed app's own update still verifies the feed signature before it
-  starts the installer ([Updates](../marshal/updates.md#updates)). Signing the MSI,
+  starts the installer ([Updates](../app/updates.md#updates)). Signing the MSI,
   or documenting a required check of the download, is the remedy in a later change.
 - **A replaced installer can run code.** A replaced MSI could carry a custom action
   that runs code as the user, or ask for elevation behind a prompt the procedure

@@ -12,9 +12,9 @@
 
 use std::path::PathBuf;
 
-use marshal_cli::instance::roots::Roots;
+use crewshed_core::instance::roots::Roots;
 #[cfg(target_os = "linux")]
-use marshal_cli::instance::roots::RootsError;
+use crewshed_core::instance::roots::RootsError;
 
 fn test_root() -> PathBuf {
     std::env::temp_dir().join("marshal-instance-roots-test")
@@ -23,7 +23,7 @@ fn test_root() -> PathBuf {
 #[test]
 fn the_profile_is_the_one_ci_asked_for() {
     let debug_profile = cfg!(debug_assertions);
-    match std::env::var("MARSHAL_EXPECT_RELEASE").as_deref() {
+    match std::env::var("CREWSHED_EXPECT_RELEASE").as_deref() {
         Ok("1") => assert!(!debug_profile, "this test was built in the debug profile"),
         Ok("0") => assert!(debug_profile, "this test was built in the release profile"),
         _ => {}
@@ -141,7 +141,7 @@ fn a_release_build_on_linux_does_not_start_even_with_a_test_root() {
     let output = std::process::Command::new(env!("CARGO_BIN_EXE_commands-helper"))
         .args(["start", "--profile", "axpc", "--config"])
         .arg(&config)
-        .env("MARSHAL_TEST_ROOT", &root)
+        .env("CREWSHED_TEST_ROOT", &root)
         .output()
         .unwrap();
     let stderr = String::from_utf8_lossy(&output.stderr);

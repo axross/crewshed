@@ -29,7 +29,7 @@ place. After a successful build `build` removes the earlier images it built that
 build left untagged: the prune is limited to images carrying the label `com.github.axross.crewshed.image=actions-runner`,
 so it does not touch other dangling images or images built by hand. It does not
 reclaim installation stages, build caches, or tagged rollback images. A failed prune
-is a warning, not a failed build. See the [build specification](../marshal-cli/build-images.md#build) for each step and [the resident agent’s logging rules](../marshal-cli/resident-agent.md#the-agents-configuration) for how it records build output.
+is a warning, not a failed build. See the [build specification](../core/build-images.md#build) for each step and [the resident agent’s logging rules](../core/resident-agent.md#the-agents-configuration) for how it records build output.
 
 While it builds, the window says the image is building, and **Stop the Build** or
 **Stop all runners** aborts it within 30 s; an abort before the retag leaves the
@@ -44,7 +44,7 @@ Docker socket into a job container, so the client reaches no engine here; the im
 has it for the axmc host, whose job VMs mount their own. The image contract version
 is 4, so an image built before the release that carries contract 4, among them every
 image that Marshal 0.3.0 built, is refused until the image is built once;
-[CLI](../marshal-cli/runner-images.md#the-image-contract) has the check and says what
+[CLI](../core/runner-images.md#the-image-contract) has the check and says what
 contracts 3 and 4 changed, the GitHub CLI among it.
 
 The GitHub CLI, Android NDK contract, Java/SDK/Gradle inputs, and Build sections of the
@@ -63,7 +63,7 @@ For an authorized image update, rollback, or fixed-image comparison:
    the image ID actually used. Existing containers finish on their original image;
    subsequent containers use the retagged or rebuilt one. The image check before
    each job accepts the retagged image only when its contract label matches the
-   installed Marshal; see [CLI](../marshal-cli/runner-images.md#the-image-check).
+   installed Marshal; see [CLI](../core/runner-images.md#the-image-check).
 4. A retag alone lasts only until the next image build, which builds the
    definition the installed release embeds. Install the release intended for
    subsequent builds before resuming the routine rebuild.
@@ -117,7 +117,7 @@ as [Cutting a Release](../releases/publish.md#cutting-a-release) says.
 2. The maintainer dispatches `release.yaml` on main, as
    [Each Release](../releases/publish.md#each-release) describes.
 3. Quit Marshal from its menu, which stops its runners, then install that release
-   with the procedure in [CLI](../marshal-cli/install-on-windows.md#installing-updating-and-rolling-back). A
+   with the procedure in [CLI](../core/install-on-windows.md#installing-updating-and-rolling-back). A
    host that still runs the command line moves to the app first, as
    [Installing Marshal](./windows-setup.md#installing-marshal) describes.
 4. Start Marshal, build the image from its menu, then start the runners. Containers

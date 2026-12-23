@@ -13,7 +13,7 @@ use std::path::Path;
 use std::sync::mpsc;
 use std::time::Duration;
 
-use marshal_cli::runtime::tart::{TartClient, TartConfig};
+use crewshed_core::runtime::tart::{TartClient, TartConfig};
 
 use super::TempDir;
 

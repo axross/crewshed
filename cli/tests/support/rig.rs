@@ -15,14 +15,14 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use marshal_cli::macos::count::ConfiguredPool;
-use marshal_cli::macos::gate::NetworkGate;
-use marshal_cli::macos::softnet::OwnerMode;
-use marshal_cli::runtime::backend::{HostRequest, JobHost};
-use marshal_cli::runtime::clock::Clock;
-use marshal_cli::runtime::fake::MemoryLog;
-use marshal_cli::runtime::tart::names::{GoldenVmName, job_vm_name};
-use marshal_cli::runtime::tart::{TartBackend, TartTimings, VmLauncher};
+use crewshed_core::macos::count::ConfiguredPool;
+use crewshed_core::macos::gate::NetworkGate;
+use crewshed_core::macos::softnet::OwnerMode;
+use crewshed_core::runtime::backend::{HostRequest, JobHost};
+use crewshed_core::runtime::clock::Clock;
+use crewshed_core::runtime::fake::MemoryLog;
+use crewshed_core::runtime::tart::names::{GoldenVmName, job_vm_name};
+use crewshed_core::runtime::tart::{TartBackend, TartTimings, VmLauncher};
 
 use super::COMMANDS_HELPER;
 use super::docker::{FAKE_DOCKER, Invocation as DockerInvocation, invocations as docker_calls};

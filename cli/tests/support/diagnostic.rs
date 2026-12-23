@@ -11,8 +11,8 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use marshal_cli::runtime::backend::{Backend, Deadlines, DiagnosticRecord, Finalized};
-use marshal_cli::runtime::diagnostic;
+use crewshed_core::runtime::backend::{Backend, Deadlines, DiagnosticRecord, Finalized};
+use crewshed_core::runtime::diagnostic;
 use tokio::time::Instant;
 
 use super::TempDir;

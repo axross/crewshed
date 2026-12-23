@@ -1,7 +1,7 @@
 //! helpers for the plain text the view shows. Text from the configuration, Docker or
 //! the agent is data: the view never marks it up, and the page sets it as text.
 
-use marshal_cli::instance::restart::{DELAYS, STOPPING_FAILURE, WINDOW};
+use crewshed_core::instance::restart::{DELAYS, STOPPING_FAILURE, WINDOW};
 
 /// what a pending migration of `config.json` waits for: it runs only when the agent
 /// starts.

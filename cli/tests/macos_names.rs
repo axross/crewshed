@@ -10,11 +10,11 @@
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use marshal_cli::macos::name::{
+use crewshed_core::macos::name::{
     GOLDEN_MACOS_VM_VERSION, GoldenMacosName, build_name, is_build_name, newest_golden,
 };
-use marshal_cli::runtime::tart::list::{VmEntry, VmSource, VmState};
-use marshal_cli::runtime::tart::names::{
+use crewshed_core::runtime::tart::list::{VmEntry, VmSource, VmState};
+use crewshed_core::runtime::tart::names::{
     GoldenVmName, build_vm_name, newest_golden_vm, parse_build_vm_name, parse_job_vm_name,
 };
 

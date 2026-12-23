@@ -7,17 +7,17 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use marshal_cli::agent::Launch;
-use marshal_cli::agent::snapshot::Snapshot;
-use marshal_cli::agent::wire::UpdateEnding;
-use marshal_cli::github_status::GithubStatus;
-use marshal_session::{
+use crewshed_core::agent::Launch;
+use crewshed_core::agent::snapshot::Snapshot;
+use crewshed_core::agent::wire::UpdateEnding;
+use crewshed_core::github_status::GithubStatus;
+use crewshed_session::{
     AgentInfo, CheckFailureReason, Checked, ConfigAnswer, ConfigRequest, Connected, Dial,
     DialError, Ended, Failure, Handle, InstallError, Later, Launcher, Link, Log, LoginItem,
     LoginItemError, LoginItemRecord, LoginItemService, LoginStatus, Method, Present, Process,
     Processes, Pushed, Record, Seams, Session, Shown, TimeSource, Updater, Verified,
 };
-use marshal_view::{Clock, HostWords, MACOS, View, WINDOWS};
+use crewshed_view::{Clock, HostWords, MACOS, View, WINDOWS};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
@@ -1122,7 +1122,7 @@ impl Running {
 
 pub fn temp_dir(name: &str) -> PathBuf {
     let directory = std::env::temp_dir().join(format!(
-        "marshal-session-test-{name}-{}",
+        "crewshed-session-test-{name}-{}",
         std::process::id()
     ));
     let _ = std::fs::remove_dir_all(&directory);
@@ -1141,7 +1141,7 @@ pub fn what(view: &View) -> String {
         return full.heading.clone();
     }
     match view.banners().first() {
-        Some(banner) if banner.kind == marshal_view::BannerKind::LostContact => {
+        Some(banner) if banner.kind == crewshed_view::BannerKind::LostContact => {
             let line = banner.lines.join(" ");
             let cause = if line.contains("Reconnecting") {
                 "dropped"
@@ -1152,7 +1152,7 @@ pub fn what(view: &View) -> String {
             };
             format!("lost contact ({cause})")
         }
-        Some(banner) if banner.kind == marshal_view::BannerKind::Quitting => {
+        Some(banner) if banner.kind == crewshed_view::BannerKind::Quitting => {
             "Quitting Marshal".to_string()
         }
         _ => "list".to_string(),

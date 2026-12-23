@@ -4,8 +4,8 @@
 //! the Tokens tab when a token is the fix; the card keeps its state and detail, and says it
 //! in the live region, so the item says nothing.
 
-use marshal_cli::agent::snapshot::Snapshot;
-use marshal_view::{
+use crewshed_core::agent::snapshot::Snapshot;
+use crewshed_view::{
     Announcer, Banner, BannerKind, Cause, Connection, Destination, HostWords, Input, MACOS, Tab,
     Tone, View, WINDOWS, build,
 };

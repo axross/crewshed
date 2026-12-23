@@ -1,7 +1,7 @@
 //! the window, tooltip, menu line and icon of each state in the boards' UI design,
 //! drawn and not drawn.
 
-use marshal_view::{
+use crewshed_view::{
     Action, BannerKind, Body, Cause, Connection, Destination, HostWords, IconState, ImageState,
     Input, Look, MACOS, Mark, Pending, PendingKind, Tone, View, WINDOWS, build,
 };
@@ -893,7 +893,7 @@ fn no_pool_could_start_for_another_reason_points_to_the_pools() {
 
 #[test]
 fn no_pool_could_start_for_tokens_stored_but_unreadable_points_to_the_pools_and_keeps_them_set() {
-    let reason = format!("{}.", marshal_cli::agent::tokens::STORED_UNREADABLE);
+    let reason = format!("{}.", crewshed_core::agent::tokens::STORED_UNREADABLE);
     let snapshot = patched("stopped_no_pool_started", |value| {
         for (index, pool) in value["pools"]
             .as_array_mut()
@@ -1854,9 +1854,9 @@ fn an_action_the_snapshot_already_shows_is_not_applied_twice() {
 #[test]
 fn the_window_opens_on_tokens_while_no_repository_has_one() {
     let first = view_of(&load("first_launch"));
-    assert_eq!(list(&first).header.opens_on, marshal_view::Tab::Tokens);
+    assert_eq!(list(&first).header.opens_on, crewshed_view::Tab::Tokens);
     let running = view_of(&load("running"));
-    assert_eq!(list(&running).header.opens_on, marshal_view::Tab::Pools);
+    assert_eq!(list(&running).header.opens_on, crewshed_view::Tab::Pools);
 }
 
 #[test]
@@ -1973,7 +1973,7 @@ struct LinkCase {
 
 fn banner_link_cases(words: HostWords) -> Vec<LinkCase> {
     use BannerKind::*;
-    let of = |snapshot: &marshal_cli::agent::snapshot::Snapshot, connection, pending| {
+    let of = |snapshot: &crewshed_core::agent::snapshot::Snapshot, connection, pending| {
         build(
             &Input::new(connection, Some(snapshot), now())
                 .words(words)

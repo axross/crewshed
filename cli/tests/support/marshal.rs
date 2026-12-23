@@ -5,10 +5,10 @@
 use std::cell::RefCell;
 use std::path::Path;
 
-use marshal_cli::instance::marshal::MarshalLock;
-use marshal_cli::instance::roots::Roots;
-use marshal_cli::runtime::fake::MemoryLog;
-use marshal_cli::runtime::log::{Log, Masks};
+use crewshed_core::instance::marshal::MarshalLock;
+use crewshed_core::instance::roots::Roots;
+use crewshed_core::runtime::fake::MemoryLog;
+use crewshed_core::runtime::log::{Log, Masks};
 
 pub const PRODUCT: &str = concat!("Mar", "shal");
 

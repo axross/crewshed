@@ -11,12 +11,12 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
-use marshal_cli::macos::count::{
+use crewshed_core::macos::count::{
     ConfiguredPool, CountedVm, GuestOs, GuestOsLookup, ListedVm, MacosVmCount, Reason, VmState,
     count_macos_vms,
 };
-use marshal_cli::macos::place::PlaceLock;
-use marshal_cli::profile::Os;
+use crewshed_core::macos::place::PlaceLock;
+use crewshed_core::profile::Os;
 use tokio::task::yield_now;
 
 const STAMP: &str = "20240305060708009";

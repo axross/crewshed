@@ -5,12 +5,12 @@ use std::path::PathBuf;
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
-use gpui_kit::{App, KeyUpEvent, Keystroke, PlatformInput, QuitMode};
-use marshal_cli::{agent::Launch, instance::roots::Roots};
-use marshal_session::{
+use crewshed_core::{agent::Launch, instance::roots::Roots};
+use crewshed_session::{
     Act, Library, Log, NoUpdates, OwnExecutable, Present, Seams, Session, Shown, Then, WallClock,
 };
-use marshal_view::{Clock, Confirmation, Connection, Input, build};
+use crewshed_view::{Clock, Confirmation, Connection, Input, build};
+use gpui_kit::{App, KeyUpEvent, Keystroke, PlatformInput, QuitMode};
 
 use super::{Delivery, Effect, Resident, attach, bridge, open, question::Pending};
 
@@ -51,7 +51,7 @@ fn exercise(cx: &mut App) {
         updater: None,
         processes: Arc::new(NoUpdates),
         record: Arc::new(NoUpdates),
-        words: marshal_view::HOST,
+        words: crewshed_view::HOST,
         login_item: None,
     });
     attach(handle, bridge.clone(), inbox, true, cx).unwrap();

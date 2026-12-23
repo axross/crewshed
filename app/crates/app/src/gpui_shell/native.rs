@@ -6,9 +6,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
+use crewshed_tray::{Look, Surface, Watch, bitmap, menu_id, taskbar_reading};
+use crewshed_view::{Menu, View};
 use gpui_kit::{App, Task};
-use marshal_tray::{Look, Surface, Watch, bitmap, menu_id, taskbar_reading};
-use marshal_view::{Menu, View};
 use muda::{MenuEvent, MenuItem, PredefinedMenuItem};
 use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
 

@@ -14,7 +14,7 @@
 # allowed, rather than judged by where it points. the tests are in
 # tests/test-check-update-archive.sh. tar is called through SYSTEM_BIN, whose default is
 # the macOS path, and macOS ships bash 3.2, so this uses nothing newer. see
-# docs/marshal-cli/release-artifacts.md.
+# docs/core/release-artifacts.md.
 set -euo pipefail
 
 if [[ $# -ne 1 ]]; then

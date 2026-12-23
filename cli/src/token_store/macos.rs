@@ -4,7 +4,7 @@
 //! `Crewshed: <owner>/<name>` or `Crewshed: <org> (organisation)`. The agent adds
 //! each item itself, so macOS gives it the default access of an item a signed program
 //! adds, and the store turns the Keychain's user interaction off for as long as it
-//! lives, so a call that would prompt fails instead; `docs/marshal-cli/token-store.md` and
+//! lives, so a call that would prompt fails instead; `docs/core/token-store.md` and
 //! `docs/security/local-agent.md` describe the item and its trust.
 
 use security_framework::base::Error;

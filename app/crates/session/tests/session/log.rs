@@ -3,7 +3,7 @@
 
 use std::fs;
 
-use marshal_session::{AppLog, KEPT_FILES, Log, MAX_FILE_BYTES};
+use crewshed_session::{AppLog, KEPT_FILES, Log, MAX_FILE_BYTES};
 
 use crate::support::temp_dir;
 

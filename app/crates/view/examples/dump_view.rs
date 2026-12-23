@@ -1,7 +1,7 @@
 //! prints the view of a recorded snapshot as JSON, so the web view's pages can be
 //! rendered and checked outside the app.
 //!
-//! `cargo run -p marshal-view --example dump_view -- <fixture.json> [options]`
+//! `cargo run -p crewshed-view --example dump_view -- <fixture.json> [options]`
 //!
 //! - `--connection <connected|starting|dropped|restart-failed|busy|no-agent|not-answering|lock-held|quitting>`
 //!   (default `connected`); the ones that hold no list print without the snapshot unless
@@ -56,9 +56,9 @@
 use std::collections::BTreeMap;
 use std::error::Error;
 
-use marshal_cli::agent::snapshot::Snapshot;
-use marshal_cli::github_status::GithubStatus;
-use marshal_view::{
+use crewshed_core::agent::snapshot::Snapshot;
+use crewshed_core::github_status::GithubStatus;
+use crewshed_view::{
     Cause, Clock, Connection, FailedUpdate, GithubFeed, Input, MACOS, NotSaved, Pending,
     PendingKind, TokenResult, TokenUi, UpdateFailureReason, UpdateOutcome, UpdateState, WINDOWS,
     build,
@@ -424,8 +424,8 @@ fn main() -> Result<(), Failure> {
             }
             "--editor-profile" => {
                 editor_profile = Some(match value.as_str() {
-                    "axpc" => marshal_cli::profile::Profile::Axpc,
-                    "axmc" => marshal_cli::profile::Profile::Axmc,
+                    "axpc" => crewshed_core::profile::Profile::Axpc,
+                    "axmc" => crewshed_core::profile::Profile::Axmc,
                     other => return Err(format!("unknown editor profile {other}").into()),
                 });
             }
@@ -479,7 +479,7 @@ fn main() -> Result<(), Failure> {
     }
     let mut view = build(&input);
     if let Some(profile) = editor_profile {
-        view.window.editor = Some(marshal_view::editor_access(profile, connected, shown));
+        view.window.editor = Some(crewshed_view::editor_access(profile, connected, shown));
     }
     println!("{}", serde_json::to_string_pretty(&view)?);
     Ok(())

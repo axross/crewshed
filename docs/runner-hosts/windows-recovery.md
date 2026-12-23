@@ -48,7 +48,7 @@ This page describes `main`. For an installed Marshal `v0.3.0`, use
   not retried until the pools are prepared again.
 - **A rejected configuration:** the window names every offending key and keeps the
   last valid configuration in use, or stays stopped when there is none. Fix the
-  file, then take [the next step](../marshal/configuration.md#the-configuration-file)
+  file, then take [the next step](../app/configuration.md#the-configuration-file)
   the window names. When Marshal stopped for a missing or invalid file, a Reload or
   an edit that finds the file fixed leaves it stopped by you, so **Start all runners**
   is still the step that starts the runners.
@@ -97,13 +97,13 @@ and a job in flight fails.
    configuration before uninstalling anything. If no compatible target is
    verified, keep the installed app. When the last command-line release is the
    target, open the guide at its tag now, as
-   [The Last Command-Line Release](../marshal-cli/release-artifacts.md#the-last-command-line-release)
+   [The Last Command-Line Release](../core/release-artifacts.md#the-last-command-line-release)
    says. Use that tag’s install procedure.
    A retained diagnostic container survives the installation. If the target may handle
    it differently, [recover the marked containers](./windows-diagnostics.md#recover-before-disabling-diagnostics)
    with the installed release before uninstalling it.
 2. Follow the Windows procedure in
-   [CLI](../marshal-cli/install-on-windows.md#updating-repairing-uninstalling-and-rolling-back): remove the tokens
+   [CLI](../core/install-on-windows.md#updating-repairing-uninstalling-and-rolling-back): remove the tokens
    in the window only if you will not install Marshal again, quit Marshal, uninstall,
    then install the selected release's MSI, because the MSI refuses a lower version
    while a newer one is installed. For the last command-line release, install with the

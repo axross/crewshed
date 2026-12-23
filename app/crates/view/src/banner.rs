@@ -2,7 +2,7 @@
 //! says what the agent is doing or why it is stopped, with the one action that resolves it,
 //! and the items, one for each problem of the host as a whole.
 
-use marshal_cli::agent::machine::{NOT_STARTED_AT_LAUNCH, RESUME_NO_GATEWAY, RESUME_WAITING};
+use crewshed_core::agent::machine::{NOT_STARTED_AT_LAUNCH, RESUME_NO_GATEWAY, RESUME_WAITING};
 use serde::Serialize;
 
 use crate::clock::elapsed;

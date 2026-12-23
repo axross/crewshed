@@ -30,7 +30,7 @@ defines it, in `runtime::tart`, `golden` and `build::golden`.
   starting at 1. It goes up whenever the base digest, the provisioning steps, the
   launcher or the Docker Engine versions change. It is 3, raised from 2 when the
   launcher got its new name. The golden VM's image contract version is 4, which
-  [the image contract](../marshal-cli/runner-images.md#the-image-contract) describes.
+  [the image contract](../core/runner-images.md#the-image-contract) describes.
   A golden VM that Marshal `v0.3.0` built has another name, so the runtime does not
   see it and reports no golden VM until `build` makes one.
 - **Reading it.** The golden VM's name records its golden VM version, its image
@@ -83,7 +83,7 @@ defines it, in `runtime::tart`, `golden` and `build::golden`.
   configuration on standard input only. The launcher reads it, up to 64 KiB, into
   the environment of the `docker` client it then starts, so it appears in no argument
   list. It refuses an empty input or a longer one with exit code 64.
-- **A slot's cycle.** The [Tart Backend](../marshal-cli/tart-backend.md#tart-backend) in the CLI document
+- **A slot's cycle.** The [Tart Backend](../core/tart-backend.md#tart-backend) in the CLI document
   has the budgets and texts. For each job, a slot:
   1. checks the golden VM and the host prerequisites, and waits until the Mac has a
      primary network;
@@ -107,4 +107,4 @@ defines it, in `runtime::tart`, `golden` and `build::golden`.
   next `start`, which deletes a configured pool's leftovers without exporting their
   diagnostic evidence and reports the loss in the log. A build makes its VM under the
   build name, renames it to the golden name only when it is complete, and deletes
-  every other golden VM only after that. Before the rename, the previous golden VM stays in place. If the rename was interrupted, check the reported golden name when the outcome is unknown. A stop after the rename leaves the new VM active and skips the remaining cleanup. See [Stop and failure](../marshal-cli/build-images.md#stop-and-failure).
+  every other golden VM only after that. Before the rename, the previous golden VM stays in place. If the rename was interrupted, check the reported golden name when the outcome is unknown. A stop after the rename leaves the new VM active and skips the remaining cleanup. See [Stop and failure](../core/build-images.md#stop-and-failure).

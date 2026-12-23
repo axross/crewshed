@@ -7,7 +7,7 @@
 # file adds an argument. release.yaml's assemble-signed feed step runs it, and
 # merge-checks.yaml's update-feed job runs it on the dry run; the feed check,
 # marshal-feed-check, then checks what it wrote. needs jq, which ubuntu-latest
-# has. see docs/marshal/updates.md.
+# has. see docs/app/updates.md.
 set -euo pipefail
 
 if [[ $# -lt 3 ]]; then

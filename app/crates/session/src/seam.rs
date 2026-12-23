@@ -8,13 +8,13 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
-use marshal_cli::agent::Launch;
-use marshal_cli::agent::config::{ConfigChange, ConfigRead, Problem};
-use marshal_cli::agent::snapshot::Snapshot;
-use marshal_cli::agent::wire::UpdateEnding;
-use marshal_cli::github_status::GithubStatus;
-pub use marshal_view::CheckFailureReason;
-use marshal_view::{Clock, View};
+use crewshed_core::agent::Launch;
+use crewshed_core::agent::config::{ConfigChange, ConfigRead, Problem};
+use crewshed_core::agent::snapshot::Snapshot;
+use crewshed_core::agent::wire::UpdateEnding;
+use crewshed_core::github_status::GithubStatus;
+pub use crewshed_view::CheckFailureReason;
+use crewshed_view::{Clock, View};
 use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 
@@ -28,18 +28,18 @@ pub enum Method {
     StopAll,
     Build,
     Quit,
-    /// token-bearing methods use a [`Secret`](marshal_cli::runtime::secret::Secret)
+    /// token-bearing methods use a [`Secret`](crewshed_core::runtime::secret::Secret)
     /// whose `Debug` hides it.
     TokenSet {
         repository: String,
-        token: marshal_cli::runtime::secret::Secret,
+        token: crewshed_core::runtime::secret::Secret,
     },
     TokenRemove {
         repository: String,
     },
     OrganizationTokenSet {
         organization: String,
-        token: marshal_cli::runtime::secret::Secret,
+        token: crewshed_core::runtime::secret::Secret,
     },
     OrganizationTokenRemove {
         organization: String,
@@ -120,14 +120,17 @@ impl Failure {
         match self {
             Self::Busy(_) => "The agent is busy. Try again in a moment.".to_string(),
             Self::Store { .. } => "The token store refused the request.".to_string(),
-            Self::Refused(words) | Self::Other(words) => marshal_view::plain(words),
-            Self::Config { message, .. } => marshal_view::plain(message),
+            Self::Refused(words) | Self::Other(words) => crewshed_view::plain(words),
+            Self::Config { message, .. } => crewshed_view::plain(message),
             Self::Lost => "Marshal has lost contact with the agent.".to_string(),
             Self::TimedOut => {
                 "The agent has not answered yet. The list shows what it is doing.".to_string()
             }
             Self::NotServed(method) => {
-                format!("This agent does not offer {}.", marshal_view::plain(method))
+                format!(
+                    "This agent does not offer {}.",
+                    crewshed_view::plain(method)
+                )
             }
             Self::NotSubscribed => "The agent ended the GitHub subscription.".to_string(),
         }

@@ -7,11 +7,11 @@
     clippy::indexing_slicing
 )]
 
-use marshal_cli::affinity::select_cpus;
-use marshal_cli::profile::Profile;
-use marshal_cli::runtime::pool::pools_from_plan;
-use marshal_cli::summary::plan_summary;
-use marshal_cli::validate::validate;
+use crewshed_core::affinity::select_cpus;
+use crewshed_core::profile::Profile;
+use crewshed_core::runtime::pool::pools_from_plan;
+use crewshed_core::summary::plan_summary;
+use crewshed_core::validate::validate;
 
 /// two slots of 1.5 CPUs, then one slot of a hair over 1 CPU, whose affinity count
 /// is 2.

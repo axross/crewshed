@@ -2,8 +2,8 @@
 //! without W1's question or leaves the agent behind: Marshal, Edit, Runners and Window.
 //! macOS shows them while the main window is open, when Marshal is a regular app.
 
-use marshal_tray::menu_id;
-use marshal_view::{Action, Menu};
+use crewshed_tray::menu_id;
+use crewshed_view::{Action, Menu};
 use tauri::menu::{
     AboutMetadata, Menu as TauriMenu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu,
 };
@@ -70,7 +70,7 @@ fn build(app: &AppHandle, view: Option<&Menu>) -> tauri::Result<TauriMenu<tauri:
     let runners = Submenu::new(app, "Runners", true)?;
     // the host's words, Start All Runners and the rest, label the items before the
     // first view
-    for (action, label) in RUNNERS.iter().zip(marshal_view::HOST.menu.iter().skip(1)) {
+    for (action, label) in RUNNERS.iter().zip(crewshed_view::HOST.menu.iter().skip(1)) {
         runners.append(&item_for(app, view, action, label, None)?)?;
     }
     let window = Submenu::with_items(

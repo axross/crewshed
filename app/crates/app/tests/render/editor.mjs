@@ -1205,7 +1205,7 @@ function recordedViews(profile) {
               "--locked",
               "--quiet",
               "-p",
-              "marshal-view",
+              "crewshed-view",
               "--example",
               "dump_view",
               "--",

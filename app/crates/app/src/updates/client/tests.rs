@@ -106,7 +106,7 @@ async fn follows_local_redirects_and_hands_over_the_verified_platform_entry() {
 #[test]
 fn production_accepts_only_release_origins_and_githubs_delivery_redirects() {
     let client = Client::production().unwrap();
-    let release = Url::parse(&marshal_feed::release_address("1.4.0", "Marshal.msi")).unwrap();
+    let release = Url::parse(&crewshed_feed::release_address("1.4.0", "Marshal.msi")).unwrap();
     let delivered = Url::parse("https://release-assets.githubusercontent.com/github-production-release-asset/123/asset?sig=example").unwrap();
     for artifact in [false, true] {
         for target in [&release, &delivered] {
@@ -143,7 +143,7 @@ fn production_accepts_only_release_origins_and_githubs_delivery_redirects() {
 #[test]
 fn checks_the_version_before_reporting_a_missing_platform() {
     let client = Client::production().unwrap();
-    let address = Url::parse(&marshal_feed::release_address("1.4.0", "Marshal.msi")).unwrap();
+    let address = Url::parse(&crewshed_feed::release_address("1.4.0", "Marshal.msi")).unwrap();
     let windows_only = manifest(&address, "windows-x86_64");
     assert!(matches!(
         client.select(&windows_only, "1.0.0", PLATFORM),
@@ -163,7 +163,7 @@ fn checks_the_version_before_reporting_a_missing_platform() {
 #[test]
 fn the_packaged_installer_prefers_its_specific_platform_entry() {
     let client = Client::production().unwrap();
-    let url = marshal_feed::release_address("1.4.0", "Marshal.msi");
+    let url = crewshed_feed::release_address("1.4.0", "Marshal.msi");
     let feed = json!({
         "version":"1.4.0", "platforms":{
             "windows-x86_64-msi": {"url":url, "signature":"msi"},
@@ -193,7 +193,7 @@ async fn missing_keys_and_development_builds_make_no_request() {
     let client = Client::local(endpoint, KEY.into(), allowed).unwrap();
     assert!(matches!(
         client
-            .check(marshal_feed::DEVELOPMENT_VERSION, PLATFORM)
+            .check(crewshed_feed::DEVELOPMENT_VERSION, PLATFORM)
             .await,
         Ok(Selection::UpToDate)
     ));

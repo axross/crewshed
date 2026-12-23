@@ -11,7 +11,7 @@ mod support;
 
 use std::process::Command;
 
-use marshal_cli::agent::machine::Launch;
+use crewshed_core::agent::machine::Launch;
 use support::agent::{ONE_POOL, Rig, TOKEN};
 
 /// runs a version 1 client, through the test helper, against the agent's channel, off
@@ -21,7 +21,7 @@ async fn version_1_client(root: std::path::PathBuf, args: &[&str]) -> std::proce
     tokio::task::spawn_blocking(move || {
         Command::new(support::COMMANDS_HELPER)
             .args(&args)
-            .env("MARSHAL_TEST_ROOT", &root)
+            .env("CREWSHED_TEST_ROOT", &root)
             .output()
             .unwrap()
     })

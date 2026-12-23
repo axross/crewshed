@@ -9,9 +9,9 @@
 
 mod support;
 
-use marshal_cli::golden::key::{KeyCheckError, check_key_listing};
-use marshal_cli::golden::pins::DOCKER_KEY_FINGERPRINT;
-use marshal_cli::golden::steps::{
+use crewshed_core::golden::key::{KeyCheckError, check_key_listing};
+use crewshed_core::golden::pins::DOCKER_KEY_FINGERPRINT;
+use crewshed_core::golden::steps::{
     GuestCall, LAUNCHER, disable_ssh_call, fetch_key_call, install_docker_call,
     install_launcher_call, list_key_call, prepare_call,
 };

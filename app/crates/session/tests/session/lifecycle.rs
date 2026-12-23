@@ -1,9 +1,9 @@
 //! the connection lifecycle: connecting, starting the agent once, lost contact, Try
 //! Again, `busy`, not answering, a held lock, and the agent ending.
 
-use marshal_cli::agent::HANDSHAKE_TIMEOUT;
-use marshal_cli::agent::Launch;
-use marshal_session::{Ended, Failure, RETRY_EVERY};
+use crewshed_core::agent::HANDSHAKE_TIMEOUT;
+use crewshed_core::agent::Launch;
+use crewshed_session::{Ended, Failure, RETRY_EVERY};
 
 use crate::support::{
     Agent, Answer, Called, World, fixture, patched, secs, start, start_fresh,
@@ -599,7 +599,7 @@ async fn a_quit_the_agent_refuses_leaves_the_app_running() {
     let (agent, connected) = Agent::new();
     agent.answer(
         "quit",
-        Err(marshal_session::Failure::Refused("not now".to_string())),
+        Err(crewshed_session::Failure::Refused("not now".to_string())),
     );
     let world = World::default();
     world.then(Answer::Agent(connected));
@@ -615,7 +615,7 @@ async fn a_quit_the_agent_refuses_leaves_the_app_running() {
 #[tokio::test(start_paused = true)]
 async fn the_subscription_the_agent_refuses_as_full_is_busy() {
     let (_agent, connected) = Agent::new();
-    _agent.subscription(Err(marshal_session::Failure::Busy("full".to_string())));
+    _agent.subscription(Err(crewshed_session::Failure::Busy("full".to_string())));
     let world = World::default();
     world.then(Answer::Agent(connected));
     let session = start(world);
@@ -641,7 +641,7 @@ async fn lost_contact_marks_the_list_with_the_time_it_was_last_heard() {
     session.settle().await;
     let view = session.screen.view();
     let text = format!("{:?}", view.banners()[0]);
-    let clock = marshal_view::Clock::new(heard, 0);
+    let clock = crewshed_view::Clock::new(heard, 0);
     assert!(text.contains(&clock.when(heard)), "{text}");
 }
 
@@ -678,7 +678,7 @@ async fn a_copy_outside_applications_reaches_and_starts_no_agent_and_quits_alone
     let view = session.screen.view();
     assert_eq!(what(&view), "Move Marshal to Applications");
     let action = view.full().unwrap().action.clone().unwrap();
-    assert_eq!(action.action, marshal_view::Action::Quit);
+    assert_eq!(action.action, crewshed_view::Action::Quit);
     assert!(action.confirmation.is_none(), "its Quit asks nothing");
     let available: Vec<_> = view
         .menu
@@ -690,8 +690,8 @@ async fn a_copy_outside_applications_reaches_and_starts_no_agent_and_quits_alone
     assert_eq!(
         available,
         [
-            marshal_view::Action::OpenMarshal,
-            marshal_view::Action::Quit
+            crewshed_view::Action::OpenMarshal,
+            crewshed_view::Action::Quit
         ]
     );
     assert!(

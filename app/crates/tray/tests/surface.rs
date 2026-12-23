@@ -1,7 +1,7 @@
 //! when the menu and the tooltip are set again.
 
-use marshal_tray::{Surface, menu_id};
-use marshal_view::{Action, Menu, MenuItem};
+use crewshed_tray::{Surface, menu_id};
+use crewshed_view::{Action, Menu, MenuItem};
 
 fn item(action: Action, label: &str, available: bool) -> MenuItem {
     MenuItem {

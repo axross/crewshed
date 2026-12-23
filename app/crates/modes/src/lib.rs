@@ -1,13 +1,13 @@
 //! the modes the one executable runs in. Its first argument decides the mode before
 //! the app starts: the resident agent, the diagnostics exporter the agent starts, the
-//! shims on Unix, or otherwise the app. The hidden modes run the `marshal-cli` library's
+//! shims on Unix, or otherwise the app. The hidden modes run the `crewshed-core` library's
 //! entry points, have no interface and promise no compatibility.
 
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use marshal_cli::agent::{AgentOptions, Launch};
+use crewshed_core::agent::{AgentOptions, Launch};
 
 /// the first argument of the agent's mode, followed by [`RUNNING`] or [`STOPPED`].
 pub const AGENT_ARGUMENT: &str = "agent";
@@ -22,7 +22,7 @@ const EXIT_USAGE: u8 = 2;
 
 /// the variables a debug build's agent reads to run against a scratch host, which are
 /// the library's test variables.
-pub use marshal_cli::command::{
+pub use crewshed_core::command::{
     TEST_DOCKER_VARIABLE, TEST_GITHUB_API_VARIABLE, TEST_ROOT_VARIABLE,
 };
 
@@ -68,7 +68,7 @@ impl Overrides {
 }
 
 /// the argument the sign-in item starts the app with, which hides its window.
-pub use marshal_cli::windows_host::run_key::SIGN_IN_ARGUMENT;
+pub use crewshed_core::windows_host::run_key::SIGN_IN_ARGUMENT;
 
 /// whether a process's arguments, the program name first, start the app from the
 /// sign-in item, with its icon and without its window.
@@ -197,10 +197,11 @@ impl Mode {
 
 fn is_command(word: &OsString) -> bool {
     #[cfg(unix)]
-    if word == marshal_cli::shim::SHIM_COMMAND || word == marshal_cli::vm_shim::VM_SHIM_COMMAND {
+    if word == crewshed_core::shim::SHIM_COMMAND || word == crewshed_core::vm_shim::VM_SHIM_COMMAND
+    {
         return true;
     }
-    word == marshal_cli::diagnostics::EXPORT_COMMAND
+    word == crewshed_core::diagnostics::EXPORT_COMMAND
 }
 
 /// runs a hidden mode and returns the process's exit code; the app mode is not run
@@ -211,10 +212,10 @@ pub fn run(mode: Mode) -> ExitCode {
             let overrides = Overrides::from_environment();
             let mut options = overrides.options(launch);
             options.keep_awake = keep_awake_request();
-            ExitCode::from(marshal_cli::agent::run(options, &mut std::io::stderr()))
+            ExitCode::from(crewshed_core::agent::run(options, &mut std::io::stderr()))
         }
         Mode::Command(args) => {
-            marshal_cli::command::run(args, &mut std::io::stdout(), &mut std::io::stderr())
+            crewshed_core::command::run(args, &mut std::io::stdout(), &mut std::io::stderr())
         }
         Mode::App | Mode::Refused => ExitCode::from(EXIT_USAGE),
     }
@@ -223,7 +224,7 @@ pub fn run(mode: Mode) -> ExitCode {
 /// asks Windows to keep the system, not the display, awake until the returned guard
 /// is dropped.
 #[cfg(windows)]
-fn keep_awake_request() -> Option<marshal_cli::windows_host::keep_awake::Request> {
+fn keep_awake_request() -> Option<crewshed_core::windows_host::keep_awake::Request> {
     Some(Box::new(|| {
         keepawake::Builder::default()
             .idle(true)
@@ -236,7 +237,7 @@ fn keep_awake_request() -> Option<marshal_cli::windows_host::keep_awake::Request
 }
 
 #[cfg(not(windows))]
-fn keep_awake_request() -> Option<marshal_cli::windows_host::keep_awake::Request> {
+fn keep_awake_request() -> Option<crewshed_core::windows_host::keep_awake::Request> {
     None
 }
 

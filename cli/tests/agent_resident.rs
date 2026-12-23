@@ -12,15 +12,15 @@ use std::future::Future;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use marshal_cli::agent::machine::{EXECUTABLE_CHANGED, Launch, NOT_STARTED_AT_LAUNCH, QUIT};
-use marshal_cli::agent::snapshot::Snapshot;
-use marshal_cli::agent::{AgentOptions, run};
-use marshal_cli::build::{GoldenVmOutcome, GoldenVmProgress};
-use marshal_cli::image::check::{GoldenCheck, ImageCheck};
-use marshal_cli::image::contract::CONTRACT_VERSION;
-use marshal_cli::instance::lifecycle::StopTimes;
-use marshal_cli::profile::{Os, Profile};
-use marshal_cli::runtime::fake::{Call, matching_labels};
+use crewshed_core::agent::machine::{EXECUTABLE_CHANGED, Launch, NOT_STARTED_AT_LAUNCH, QUIT};
+use crewshed_core::agent::snapshot::Snapshot;
+use crewshed_core::agent::{AgentOptions, run};
+use crewshed_core::build::{GoldenVmOutcome, GoldenVmProgress};
+use crewshed_core::image::check::{GoldenCheck, ImageCheck};
+use crewshed_core::image::contract::CONTRACT_VERSION;
+use crewshed_core::instance::lifecycle::StopTimes;
+use crewshed_core::profile::{Os, Profile};
+use crewshed_core::runtime::fake::{Call, matching_labels};
 use serde_json::{Value, json};
 use support::agent::{Conn, ONE_POOL, ONE_POOL_TOML, Raw, Rig, TOKEN, TWO_POOLS};
 use tokio::sync::Notify;
@@ -170,7 +170,7 @@ async fn the_agent_ends_by_itself_when_its_executable_is_renamed() {
             std::fs::rename(&file, &renamed).unwrap();
             let mut ending = None;
             while ending.is_none() {
-                if let marshal_cli::agent::Push::Ending { reason, .. } = conn.push().await {
+                if let crewshed_core::agent::Push::Ending { reason, .. } = conn.push().await {
                     ending = Some(reason);
                 }
             }
@@ -277,7 +277,7 @@ async fn it_stays_up_when_the_image_is_missing() {
         .state
         .borrow_mut()
         .image_answers
-        .push_back(marshal_cli::image::check::ImageCheck::Missing);
+        .push_back(crewshed_core::image::check::ImageCheck::Missing);
     let rig = &rig;
     let (_, ()) = rig
         .drive(Launch::Running, |conn| async move {
@@ -365,7 +365,7 @@ async fn start_all_answers_stopped_with_the_reason_when_it_cannot_load_or_use_th
                 .state
                 .borrow_mut()
                 .image_answers
-                .push_back(marshal_cli::image::check::ImageCheck::Missing);
+                .push_back(crewshed_core::image::check::ImageCheck::Missing);
             let answer = conn.ok("start_all").await;
             assert_eq!(answer["state"], "stopped");
             assert_eq!(answer["reason"]["code"], "image_unusable");
@@ -395,7 +395,7 @@ async fn start_all_does_not_claim_running_for_pools_that_cannot_start() {
             assert_eq!(answer["state"], "resuming");
             let snapshot = conn.until_state("stopped").await;
             assert_eq!(snapshot.agent.reason.unwrap().code, "no_pool_started");
-            while let marshal_cli::agent::Push::Event { snapshot, .. } = watcher.push().await {
+            while let crewshed_core::agent::Push::Event { snapshot, .. } = watcher.push().await {
                 assert_ne!(snapshot.agent.state, "running", "it never ran");
                 if snapshot.agent.state == "stopped" && snapshot.agent.reason.is_some() {
                     break;
@@ -463,7 +463,7 @@ async fn start_all_and_build_are_busy_while_the_agent_resumes() {
                     "{held:?}"
                 );
                 let error = match conn.call("build", Value::Null).await {
-                    Err(marshal_cli::agent::CallError::Agent(body)) => body,
+                    Err(crewshed_core::agent::CallError::Agent(body)) => body,
                     other => panic!("{held:?}: build was not refused: {other:?}"),
                 };
                 assert_eq!(error.code, "busy", "{held:?}");
@@ -564,7 +564,7 @@ async fn a_build_of_two_golden_vms_names_both_from_its_start_and_ends_each_with_
     let (_, ()) = rig
         .drive(Launch::Stopped, |conn| async move {
             conn.ok("build").await;
-            let golden = |snapshot: marshal_cli::agent::snapshot::Snapshot| {
+            let golden = |snapshot: crewshed_core::agent::snapshot::Snapshot| {
                 snapshot
                     .agent
                     .build
@@ -611,7 +611,7 @@ fn golden(name: &str, outcome: GoldenVmOutcome) -> GoldenVmProgress {
 }
 
 /// each golden VM of a snapshot's build as `(name, outcome, message)`.
-fn golden_vms(snapshot: marshal_cli::agent::snapshot::Snapshot) -> Vec<(String, String, String)> {
+fn golden_vms(snapshot: crewshed_core::agent::snapshot::Snapshot) -> Vec<(String, String, String)> {
     snapshot
         .agent
         .build
@@ -699,10 +699,11 @@ async fn a_build_the_exit_deadline_abandons_settles_its_golden_vms_as_cancelled_
     let rig = Rig::new(ONE_POOL);
     rig.builder.hold.set(true);
     rig.builder.ignore_stop.set(true);
-    rig.times.set(marshal_cli::instance::lifecycle::StopTimes {
-        exit_deadline: Duration::from_millis(300),
-        ..marshal_cli::instance::lifecycle::StopTimes::default()
-    });
+    rig.times
+        .set(crewshed_core::instance::lifecycle::StopTimes {
+            exit_deadline: Duration::from_millis(300),
+            ..crewshed_core::instance::lifecycle::StopTimes::default()
+        });
     let (linux, macos) = ("actions-runner:local", "golden macOS VM");
     let both = vec![
         golden(linux, GoldenVmOutcome::Building),
@@ -732,7 +733,7 @@ async fn a_build_the_exit_deadline_abandons_settles_its_golden_vms_as_cancelled_
 #[tokio::test(flavor = "current_thread")]
 async fn a_build_records_the_golden_macos_vm_it_leaves_so_the_snapshot_drops_the_old_one() {
     let rig = Rig::new(ONE_POOL);
-    let golden_name = |snapshot: &marshal_cli::agent::snapshot::Snapshot| {
+    let golden_name = |snapshot: &crewshed_core::agent::snapshot::Snapshot| {
         let image = snapshot
             .images
             .iter()
@@ -1020,7 +1021,7 @@ async fn stop_all_skips_the_image_check_when_a_build_commits_after_the_stop() {
 }
 
 /// what a successful build leaves, whatever the agent was stopped for before it.
-fn assert_stopped_by_you_with_a_ready_image(snapshot: &marshal_cli::agent::snapshot::Snapshot) {
+fn assert_stopped_by_you_with_a_ready_image(snapshot: &crewshed_core::agent::snapshot::Snapshot) {
     let reason = snapshot.agent.reason.as_ref().unwrap();
     assert_eq!(reason.code, "by_you", "{snapshot:#?}");
     assert_eq!(reason.message, "stopped by you");
@@ -1040,7 +1041,7 @@ async fn a_successful_build_after_a_missing_image_leaves_the_agent_stopped_by_yo
         .state
         .borrow_mut()
         .image_answers
-        .push_back(marshal_cli::image::check::ImageCheck::Missing);
+        .push_back(crewshed_core::image::check::ImageCheck::Missing);
     let rig = &rig;
     let (_, ()) = rig
         .drive(Launch::Running, |conn| async move {
@@ -1162,7 +1163,7 @@ async fn quit_cancels_a_build_and_ends_the_agent() {
 async fn an_axmc_configuration_without_an_image_name_builds_the_default_image() {
     let rig = Rig::new(ONE_POOL);
     rig.remove("config.json");
-    rig.profile.set(marshal_cli::profile::Profile::Axmc);
+    rig.profile.set(crewshed_core::profile::Profile::Axmc);
     rig.write_toml(
         "schema_version = 1\nrouting_label = \"axmc\"\n\n[budget]\ncpus = 8\nmemory_gb = 16\n\
          disk_gb = 120\n\n[[pool]]\nname = \"r\"\nrepository = \"o/r\"\nrunners = 1\n\
@@ -1292,7 +1293,7 @@ async fn a_start_with_a_bad_file_runs_the_last_valid_configuration_and_shows_the
             // a subscriber is told of the problems the start found
             let told = tokio::time::timeout(Duration::from_secs(5), async {
                 loop {
-                    if let marshal_cli::agent::Push::Event { snapshot, .. } = conn.push().await
+                    if let crewshed_core::agent::Push::Event { snapshot, .. } = conn.push().await
                         && !snapshot.configuration.problems.is_empty()
                     {
                         return snapshot;

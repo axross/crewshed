@@ -10,9 +10,9 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 
-use marshal_cli::agent::snapshot::{LifecycleInfo, SettingInfo};
-use marshal_cli::lifecycle_settings::Setting;
-use marshal_view::LoginItemState;
+use crewshed_core::agent::snapshot::{LifecycleInfo, SettingInfo};
+use crewshed_core::lifecycle_settings::Setting;
+use crewshed_view::LoginItemState;
 
 use crate::location::in_applications;
 use crate::marker::MarkerFile;

@@ -361,7 +361,7 @@ pub(crate) fn list(context: &Context<'_>) -> Banner {
 
 #[cfg(test)]
 mod tests {
-    use marshal_cli::agent::snapshot::Snapshot;
+    use crewshed_core::agent::snapshot::Snapshot;
     use serde_json::{Value, json};
 
     use super::*;

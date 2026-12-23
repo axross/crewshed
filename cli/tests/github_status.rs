@@ -12,15 +12,15 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use marshal_cli::agent::snapshot::Snapshot;
-use marshal_cli::github_status::GithubStatus;
-use marshal_cli::github_status::answer::{Answer, Cause};
-use marshal_cli::github_status::budget::RateHeaders;
-use marshal_cli::github_status::collector::Collector;
-use marshal_cli::github_status::http::{Fetch, Get};
-use marshal_cli::runtime::fake::MemoryLog;
-use marshal_cli::runtime::secret::Secret;
-use marshal_cli::token_store::{MISS, MemoryTokenStore, TokenKey, TokenStore};
+use crewshed_core::agent::snapshot::Snapshot;
+use crewshed_core::github_status::GithubStatus;
+use crewshed_core::github_status::answer::{Answer, Cause};
+use crewshed_core::github_status::budget::RateHeaders;
+use crewshed_core::github_status::collector::Collector;
+use crewshed_core::github_status::http::{Fetch, Get};
+use crewshed_core::runtime::fake::MemoryLog;
+use crewshed_core::runtime::secret::Secret;
+use crewshed_core::token_store::{MISS, MemoryTokenStore, TokenKey, TokenStore};
 use tokio::sync::watch;
 use tokio::time::{Instant, sleep};
 

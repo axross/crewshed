@@ -1,8 +1,8 @@
 //! the token path: a token entered in the window reaches `token_set` once, trimmed and
 //! within the library's limits, and the app keeps no copy of it.
 
-use marshal_session::{Failure, Forms, Method};
-use marshal_view::TokenState;
+use crewshed_session::{Failure, Forms, Method};
+use crewshed_view::TokenState;
 
 use crate::support::{Agent, Answer, Called, Running, World, fixture, secs, start, what};
 
@@ -32,7 +32,7 @@ fn everything(session: &Running) -> String {
     )
 }
 
-fn row<'a>(view: &'a marshal_view::View, repository: &str) -> &'a marshal_view::TokenRow {
+fn row<'a>(view: &'a crewshed_view::View, repository: &str) -> &'a crewshed_view::TokenRow {
     view.list()
         .unwrap()
         .tokens
@@ -434,7 +434,7 @@ async fn organization_and_repository_tokens_keep_separate_keys_and_methods() {
     let token = fake_token("abcdefghijklmnop1234");
     let method = Method::OrganizationTokenSet {
         organization: "owner".to_string(),
-        token: marshal_cli::runtime::secret::Secret::new(token.clone()),
+        token: crewshed_core::runtime::secret::Secret::new(token.clone()),
     };
     for debug in [format!("{method:?}"), format!("{method:#?}")] {
         assert!(!debug.contains(&token));
@@ -596,11 +596,11 @@ async fn an_organization_save_announces_only_its_pools_skipped_for_want_of_a_rea
         snapshot.pools.push(pool);
     }
     assert_eq!(
-        marshal_view::pools_started_by(&snapshot, "owner/docs"),
+        crewshed_view::pools_started_by(&snapshot, "owner/docs"),
         ["docs"]
     );
     assert_eq!(
-        marshal_view::pools_started_by(&snapshot, "owner"),
+        crewshed_view::pools_started_by(&snapshot, "owner"),
         ["org-one", "org-two", "org-unreadable"]
     );
     agent.push(snapshot.clone());
@@ -615,7 +615,7 @@ async fn an_organization_save_announces_only_its_pools_skipped_for_want_of_a_rea
         &"Token for owner saved. Starting pools org-one, org-two and org-unreadable.".into()
     ));
     snapshot.agent.state = "stopped".into();
-    assert!(marshal_view::pools_started_by(&snapshot, "owner").is_empty());
+    assert!(crewshed_view::pools_started_by(&snapshot, "owner").is_empty());
     agent.push(snapshot);
     session.settle().await;
     session
@@ -777,9 +777,9 @@ async fn disconnected_organization_token_calls_and_an_open_form_report_lost_cont
 async fn the_library_link_dispatches_organization_methods_only_when_welcome_lists_each_one() {
     use std::os::unix::fs::DirBuilderExt;
 
-    use marshal_cli::instance::roots::Roots;
-    use marshal_cli::runtime::secret::Secret;
-    use marshal_session::{Dial, Library, Link};
+    use crewshed_core::instance::roots::Roots;
+    use crewshed_core::runtime::secret::Secret;
+    use crewshed_session::{Dial, Library, Link};
     use serde_json::json;
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
     use tokio::net::UnixListener;

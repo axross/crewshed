@@ -15,18 +15,18 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use marshal_cli::agent::machine::Launch;
-use marshal_cli::agent::run::applied_overrides;
-use marshal_cli::agent::server::Limits;
-use marshal_cli::agent::tokens::{NO_TOKEN_STORE, StoreTokens};
-use marshal_cli::agent::{AgentOptions, log::AgentLog};
-use marshal_cli::profile::Profile;
-use marshal_cli::token_store::{MemoryTokenStore, TokenKey};
+use crewshed_core::agent::machine::Launch;
+use crewshed_core::agent::run::applied_overrides;
+use crewshed_core::agent::server::Limits;
+use crewshed_core::agent::tokens::{NO_TOKEN_STORE, StoreTokens};
+use crewshed_core::agent::{AgentOptions, log::AgentLog};
+use crewshed_core::profile::Profile;
+use crewshed_core::token_store::{MemoryTokenStore, TokenKey};
 
 #[test]
 fn the_profile_is_the_one_ci_asked_for() {
     let debug_profile = cfg!(debug_assertions);
-    match std::env::var("MARSHAL_EXPECT_RELEASE").as_deref() {
+    match std::env::var("CREWSHED_EXPECT_RELEASE").as_deref() {
         Ok("1") => assert!(!debug_profile, "this test was built in the debug profile"),
         Ok("0") => assert!(debug_profile, "this test was built in the release profile"),
         _ => {}

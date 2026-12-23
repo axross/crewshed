@@ -1,8 +1,8 @@
 //! the configuration editor's fields and availability. The agent remains the only
 //! reader, validator and writer of the file; an absent value stays absent until set.
 
-use marshal_cli::agent::snapshot::Snapshot;
-use marshal_cli::profile::Profile;
+use crewshed_core::agent::snapshot::Snapshot;
+use crewshed_core::profile::Profile;
 use serde::Serialize;
 
 use crate::Connection;

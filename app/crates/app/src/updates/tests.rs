@@ -20,7 +20,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use marshal_session::{Checked, Children, InstallError, Log, Process, Processes};
+use crewshed_session::{Checked, Children, InstallError, Log, Process, Processes};
 use tauri::test::MockRuntime;
 
 use super::macos::{
@@ -313,7 +313,7 @@ async fn an_address_outside_the_repositorys_releases_is_refused_before_anything_
     let lines = Arc::new(Lines::default());
     let refused = refusal(
         feed_of(&app, &local, &applications, &lines, |url| {
-            marshal_feed::download_allowed(url).map_err(|error| error.to_string())
+            crewshed_feed::download_allowed(url).map_err(|error| error.to_string())
         })
         .fetch()
         .await,

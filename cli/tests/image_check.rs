@@ -12,19 +12,19 @@ mod support;
 use std::fs;
 use std::time::{Duration, Instant};
 
-use marshal_cli::image::check::{ImageCheck, ImageLabels};
-use marshal_cli::image::contract::CONTRACT_VERSION;
-use marshal_cli::instance::fake::{CoreStep, FakeCore};
-use marshal_cli::instance::lifecycle::{Core, Ending};
-use marshal_cli::instance::protocol::{Outcome, Request};
-use marshal_cli::instance::runtime_core::RuntimeCore;
-use marshal_cli::profile::Profile;
-use marshal_cli::runtime::backend::Backend;
-use marshal_cli::runtime::board::Board;
-use marshal_cli::runtime::docker::DockerLimits;
-use marshal_cli::runtime::fake::{Call, FakeBackend, FakeClock, FakeRegistrar, MemoryLog};
-use marshal_cli::runtime::worker::{run_slot, stop_channel};
-use marshal_cli::validate::{Plan, validate};
+use crewshed_core::image::check::{ImageCheck, ImageLabels};
+use crewshed_core::image::contract::CONTRACT_VERSION;
+use crewshed_core::instance::fake::{CoreStep, FakeCore};
+use crewshed_core::instance::lifecycle::{Core, Ending};
+use crewshed_core::instance::protocol::{Outcome, Request};
+use crewshed_core::instance::runtime_core::RuntimeCore;
+use crewshed_core::profile::Profile;
+use crewshed_core::runtime::backend::Backend;
+use crewshed_core::runtime::board::Board;
+use crewshed_core::runtime::docker::DockerLimits;
+use crewshed_core::runtime::fake::{Call, FakeBackend, FakeClock, FakeRegistrar, MemoryLog};
+use crewshed_core::runtime::worker::{run_slot, stop_channel};
+use crewshed_core::validate::{Plan, validate};
 use support::docker::Fake;
 use support::host::{Host, registered, texts};
 use support::instance::{CONFIG_PATH, Rig};
@@ -99,7 +99,7 @@ impl CoreRig {
     async fn run(
         &self,
         core: &RuntimeCore<'_, FakeBackend, FakeClock, FakeRegistrar>,
-    ) -> Result<(), marshal_cli::instance::lifecycle::CoreFailure> {
+    ) -> Result<(), crewshed_core::instance::lifecycle::CoreFailure> {
         let (stop, receiver) = stop_channel();
         self.backend.state.borrow_mut().stop_when_exits_run_out = Some(stop);
         core.run(&plan(&self.scratch), receiver).await

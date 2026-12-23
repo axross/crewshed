@@ -5,8 +5,8 @@
 //! A case names its images by token, as the image card's tests do: `w` is Windows' runner image,
 //! `l` the Mac's Linux golden VM and `m` the golden macOS VM, with the state its check found.
 
-use marshal_cli::agent::snapshot::Snapshot;
-use marshal_view::{
+use crewshed_core::agent::snapshot::Snapshot;
+use crewshed_view::{
     Announcer, Banner, BannerKind, Cause, Connection, Destination, HostWords, Input, MACOS, Tab,
     Tone, View, WINDOWS, build,
 };
@@ -837,7 +837,7 @@ fn a_golden_vms_item_appearing_beside_the_others_is_the_only_one_said() {
 
 #[test]
 fn the_items_of_the_images_do_not_stand_for_the_summary_that_changes_with_them() {
-    use marshal_view::GithubFeed;
+    use crewshed_view::GithubFeed;
     let waiting = |snapshot: &Snapshot| {
         build(
             &Input::new(Connection::Connected, Some(snapshot), now()).github(GithubFeed::Live {
@@ -846,7 +846,7 @@ fn the_items_of_the_images_do_not_stand_for_the_summary_that_changes_with_them()
             }),
         )
     };
-    let status: marshal_cli::github_status::GithubStatus = serde_json::from_value({
+    let status: crewshed_core::github_status::GithubStatus = serde_json::from_value({
         let mut value = crate::support::load_json("github/running");
         value["omitted_runners"] = 3.into();
         value

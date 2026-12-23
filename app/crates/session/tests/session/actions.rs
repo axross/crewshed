@@ -1,12 +1,12 @@
 //! the actions of the window and the menu: each shows its transition at once, goes to the
 //! agent as one call, and is forgotten when the snapshot shows it or the agent refuses.
 
-use marshal_session::{Act, Failure};
-use marshal_view::{Action, BannerKind, IconState};
+use crewshed_session::{Act, Failure};
+use crewshed_view::{Action, BannerKind, IconState};
 
 use crate::support::{Agent, Answer, Called, NOW_MS, World, fixture, patched, secs, start, what};
 
-fn menu_available(view: &marshal_view::View, action: &Action) -> bool {
+fn menu_available(view: &crewshed_view::View, action: &Action) -> bool {
     view.menu
         .items
         .iter()

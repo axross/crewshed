@@ -1,7 +1,7 @@
 //! what depends on the time passed in: the settled count, the summary announcement and
 //! the glyph's colour, all as pure functions of the clock a test sets.
 
-use marshal_view::{
+use crewshed_view::{
     Announced, Announcer, Cause, Clock, Connection, FALL_DELAY_MS, GlyphColour, IconState, Input,
     Rgb, SUMMARY_INTERVAL_MS, Settled, TaskbarMode, Tracker, build, elapsed,
 };
@@ -12,7 +12,7 @@ const SECOND: u64 = 1_000;
 
 /// the `all_up` snapshot with `up` of its 3 runners up, the first pool holding the
 /// difference.
-fn with_up(up: u32) -> marshal_cli::agent::snapshot::Snapshot {
+fn with_up(up: u32) -> crewshed_core::agent::snapshot::Snapshot {
     patched("all_up", |value| {
         value["runners_up"] = up.into();
         let pools = value["pools"].as_array_mut().unwrap();
@@ -28,9 +28,9 @@ fn with_up(up: u32) -> marshal_cli::agent::snapshot::Snapshot {
 
 fn step(
     tracker: &mut Tracker,
-    snapshot: &marshal_cli::agent::snapshot::Snapshot,
+    snapshot: &crewshed_core::agent::snapshot::Snapshot,
     offset_s: u64,
-) -> marshal_view::Update {
+) -> crewshed_view::Update {
     let clock = Clock::new(at(3, 52, 0) + offset_s * SECOND, 0);
     tracker.update(Input::new(Connection::Connected, Some(snapshot), clock))
 }
@@ -139,8 +139,8 @@ fn an_action_changes_the_view_at_once_without_waiting_for_the_snapshot() {
     let mut tracker = Tracker::new();
     let before = step(&mut tracker, &running, 0);
     assert_eq!(before.view.tooltip, "Marshal: 3 of 6 runners up");
-    let pending = marshal_view::Pending {
-        kind: marshal_view::PendingKind::StopAll,
+    let pending = crewshed_view::Pending {
+        kind: crewshed_view::PendingKind::StopAll,
         since_ms: at(3, 52, 1),
     };
     let clock = Clock::new(at(3, 52, 1), 0);
@@ -161,7 +161,7 @@ fn an_action_changes_the_view_at_once_without_waiting_for_the_snapshot() {
 
 fn announce(
     announcer: &mut Announcer,
-    snapshot: &marshal_cli::agent::snapshot::Snapshot,
+    snapshot: &crewshed_core::agent::snapshot::Snapshot,
     up: u32,
     seconds: u64,
 ) -> Announced {

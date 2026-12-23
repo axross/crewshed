@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use marshal_cli::agent::Launch;
+use crewshed_core::agent::Launch;
 use tokio::time::{Instant, sleep, timeout};
 
 use crate::seam::{Connected, Dial, DialError, Failure, Launcher, Log};

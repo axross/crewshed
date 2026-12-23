@@ -3,10 +3,10 @@
 //! a note when something about it needs saying. the agent writes a change; the view
 //! shows what it came to.
 
-use marshal_cli::agent::config::problem;
-use marshal_cli::agent::machine::{RESUME_NO_GATEWAY, RESUME_WAITING};
-use marshal_cli::agent::snapshot::LifecycleInfo;
-use marshal_cli::lifecycle_settings::Setting;
+use crewshed_core::agent::config::problem;
+use crewshed_core::agent::machine::{RESUME_NO_GATEWAY, RESUME_WAITING};
+use crewshed_core::agent::snapshot::LifecycleInfo;
+use crewshed_core::lifecycle_settings::Setting;
 use serde::Serialize;
 
 use crate::host::Platform;

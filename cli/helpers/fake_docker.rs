@@ -85,10 +85,10 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use marshal_cli::image::contract::{
+use crewshed_core::image::contract::{
     BUILT_LABEL, CONTRACT_LABEL, CONTRACT_VERSION, RUNNER_RELEASED_LABEL, RUNNER_VERSION_LABEL,
 };
-use marshal_cli::image::definition::declared_label;
+use crewshed_core::image::definition::declared_label;
 
 use fake_support::{JIT_VARIABLE, claim_invocation, exists, publish_arguments, sleep_while, text};
 

@@ -9,10 +9,10 @@ docs/conventions/commit-messages.md.
 
 Keep the pull request small and single-purpose; split unrelated changes into
 separate pull requests. A change expected to be too large for one pull request
-is planned as several, under the pull request size guideline in
-.claude/skills/software-development/references/pull-request-size.md. Name any
-size exception the pull request relies on, or the owner's decision to deliver
-an oversized change as one pull request, who decided and why, in the Summary.
+is planned as several. The pull request size target, a SHOULD, is in
+docs/agent-work/change-delivery.md#pull-request-size. Name any size exception
+the pull request relies on, or the owner's decision to deliver an oversized
+change as one pull request, who decided and why, in the Summary.
 -->
 
 ## Summary

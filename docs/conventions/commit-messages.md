@@ -27,7 +27,9 @@ SHOULD model a new header on the closest example.
 - MUST write a short imperative description that states the change accurately.
   MUST NOT end it with a period.
 - SHOULD keep the header within about 72 characters.
-- SHOULD write the type and scope in lowercase, and MUST read them
+- MUST write the type in lowercase, because another spelling can release
+  nothing.
+- SHOULD write the scope in lowercase, and MUST read types and scopes
   case-insensitively.
 - MUST use a noun that names the affected part as the scope, such as `cli`, `app`
   or `host`. SHOULD omit the scope when no single part is primary.
@@ -74,6 +76,10 @@ to config.json.
   `BREAKING-CHANGE`, then a colon, a space and what breaks.
 - MUST explain the impact and the migration in the commit, and carry both into
   the release notes.
+- MUST NOT start another body line with `breaking change` or `breaking-change`,
+  in any letter case, followed by a colon or a space. [Version
+  Rules](../releases/versions.md#version-rules) counts it as breaking, even
+  after spaces, `*` or `|`.
 
 ## Body and trailers
 
@@ -92,9 +98,12 @@ to config.json.
   or the end of the message.
 - MUST NOT put a closing keyword, such as `Closes #1`, in a commit message. It
   belongs in the pull request body.
-- MUST give a `revert:` commit Git's `This reverts commit <sha>.` line.
-  [Version Rules](../releases/versions.md#version-rules) depends on it. Reword
-  Git's default `Revert "..."` header to `revert: <description>`.
+- MUST write a revert as `revert: <the reverted commit's header>`, such as
+  `revert: feat(cli): add a status command`, and put Git's
+  `This reverts commit <sha>.` line first in the body. Reword Git's default
+  `Revert "..."` header to that form. The release cancels the pair only when the
+  header and hash match, under [Version
+  Rules](../releases/versions.md#version-rules).
 
 ## Pull request titles
 
@@ -133,9 +142,12 @@ const errors = Object.entries({
   "second line is not blank": rest[0]?.trim(),
   "breaking footer is not uppercase": rest.some((line) =>
     /^breaking[ -]change(:| #)/i.test(line) && !/^BREAKING[ -]CHANGE/.test(line)),
+  "type is not lowercase": types.test(type) && /[A-Z]/.test(type),
 }).filter(([, failed]) => failed);
+for (const line of rest)
+  if (/^[ *|]*breaking[ -]change[: ]/i.test(line) && !/^BREAKING[ -]CHANGE: /.test(line))
+    console.warn("warning: this line marks a breaking change: " + line);
 if (header.length > 72) console.warn("warning: header is over 72 characters");
-if (/[A-Z]/.test(type ?? "")) console.warn("warning: type is not lowercase");
 for (const [reason] of errors) console.error("error: " + reason);
 process.exit(errors.length ? 1 : 0);
 '

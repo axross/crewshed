@@ -33,7 +33,7 @@ pub const TEST_DOCKER_VARIABLE: &str = "CREWSHED_TEST_DOCKER";
 pub const TEST_BUILD_DEFINITION_VARIABLE: &str = "CREWSHED_TEST_BUILD_DEFINITION";
 
 fn command() -> Command {
-    let command = Command::new("marshal")
+    let command = Command::new("crewshed")
         .subcommand_required(true)
         .subcommand(
             Command::new(EXPORT_COMMAND)

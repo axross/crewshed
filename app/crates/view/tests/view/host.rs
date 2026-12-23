@@ -166,28 +166,28 @@ fn the_macs_context_line_names_the_golden_vm_and_tart() {
         (
             "stopped_image_missing",
             "Stopped since today 03:41 · the golden VM cannot run jobs",
-            "Marshal: stopped, the golden VM cannot run jobs",
+            "Crewshed: stopped, the golden VM cannot run jobs",
         ),
         (
             "build_failed",
             "Stopped since today 03:45 · the golden VM build failed",
-            "Marshal: stopped, the golden VM build failed",
+            "Crewshed: stopped, the golden VM build failed",
         ),
         (
             "waiting_for_docker",
             "Waiting for Tart · running since today 03:15 · 3\u{a0}pools",
-            "Marshal: waiting for Tart",
+            "Crewshed: waiting for Tart",
         ),
         (
             "restarting",
             "Restarting after a failure at 03:52 · running since today 03:15",
-            "Marshal: restarting after a failure",
+            "Crewshed: restarting after a failure",
         ),
     ] {
         let view = mac_view(fixture);
         assert_eq!(view.summary.line, line, "{fixture}");
         assert_eq!(view.tooltip, phrase, "{fixture}");
-        let spoken = phrase.trim_start_matches("Marshal: ");
+        let spoken = phrase.trim_start_matches("Crewshed: ");
         assert_eq!(
             view.menu.summary,
             format!("{}{}", spoken[..1].to_uppercase(), &spoken[1..]),
@@ -455,7 +455,7 @@ fn the_golden_macos_vm_follows_the_linux_one_with_its_own_warnings() {
     );
     let warnings = image_lines_of(&view);
     assert!(
-        warnings.contains("The golden macOS VM's macOS base was published 45 days ago; update Marshal to get a newer base, then build the golden macOS VM again."),
+        warnings.contains("The golden macOS VM's macOS base was published 45 days ago; update Crewshed to get a newer base, then build the golden macOS VM again."),
         "{warnings}"
     );
     // the Linux golden VM's warning keeps naming the golden VM
@@ -499,7 +499,7 @@ fn a_golden_macos_vm_runner_released_21_days_ago_never_updates_itself() {
         json!([{"code": "runner_old", "days": 21, "version": "2.337.0"}]),
     ));
     assert!(
-        warnings.contains("Runner 2.337.0 was released 21 days ago and never updates itself; update Marshal to get a newer runner, then build the golden macOS VM again before GitHub stops sending jobs to it."),
+        warnings.contains("Runner 2.337.0 was released 21 days ago and never updates itself; update Crewshed to get a newer runner, then build the golden macOS VM again before GitHub stops sending jobs to it."),
         "{warnings}"
     );
 }
@@ -513,7 +513,7 @@ fn a_vm_of_a_pool_no_longer_configured_is_not_promised_to_the_next_start() {
         "{all}"
     );
     assert!(
-        all.contains("old-1-20261103020000000 is from a pool no longer configured, so Marshal does not delete it; macOS Runner Host says how to delete it."),
+        all.contains("old-1-20261103020000000 is from a pool no longer configured, so Crewshed does not delete it; macOS Runner Host says how to delete it."),
         "{all}"
     );
     assert!(
@@ -543,11 +543,11 @@ fn the_next_launch_says_the_last_agent_ended_because_marshal_moved() {
             .after_moved(true),
     );
     assert!(
-        joined(&after).contains("The last agent ended because Marshal was moved"),
+        joined(&after).contains("The last agent ended because Crewshed was moved"),
         "{}",
         joined(&after)
     );
-    assert!(!joined(&mac_view("running")).contains("because Marshal was moved"));
+    assert!(!joined(&mac_view("running")).contains("because Crewshed was moved"));
 }
 
 #[test]
@@ -561,11 +561,11 @@ fn the_macs_menu_is_in_title_case() {
     assert_eq!(
         labels,
         [
-            "Open Marshal",
+            "Open Crewshed",
             "Start All Runners",
             "Stop All Runners",
             "Build Image",
-            "Quit Marshal"
+            "Quit Crewshed"
         ]
     );
 }

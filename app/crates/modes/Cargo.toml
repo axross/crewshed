@@ -1,6 +1,6 @@
 [package]
 name = "crewshed-modes"
-description = "The modes the one Marshal executable runs in, decided before the app starts"
+description = "The modes the one Crewshed executable runs in, decided before the app starts"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true

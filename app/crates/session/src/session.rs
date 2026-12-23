@@ -213,7 +213,7 @@ pub struct Handle {
     commands: mpsc::UnboundedSender<Command>,
 }
 
-const GONE: &str = "Marshal is closing.";
+const GONE: &str = "Crewshed is closing.";
 
 impl Handle {
     async fn ask<T>(&self, command: impl FnOnce(Reply<T>) -> Command) -> Result<T, String> {
@@ -1146,7 +1146,7 @@ impl<D: Dial> Session<D> {
 
     fn unavailable(&self) -> String {
         if matches!(self.stage, Stage::Quitting) {
-            "Marshal is quitting.".to_string()
+            "Crewshed is quitting.".to_string()
         } else {
             Failure::Lost.words()
         }
@@ -1156,7 +1156,7 @@ impl<D: Dial> Session<D> {
         if self.connection == Connection::OutsideApplications
             || !matches!(self.stage, Stage::Parked | Stage::Waiting)
         {
-            let _ = reply.send(Err("Marshal is not waiting to try again.".to_string()));
+            let _ = reply.send(Err("Crewshed is not waiting to try again.".to_string()));
             return;
         }
         if matches!(
@@ -1627,7 +1627,7 @@ impl<D: Dial> Session<D> {
             .as_ref()
             .is_some_and(|snapshot| snapshot.pools.iter().any(|each| each.name == pool));
         if !known {
-            return Err("Marshal has no such pool.".to_string());
+            return Err("Crewshed has no such pool.".to_string());
         }
         if self.link().is_none() {
             return Err(self.unavailable());

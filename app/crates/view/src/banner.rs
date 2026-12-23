@@ -176,7 +176,7 @@ fn log_says_why(words: &HostWords) -> String {
 /// the agent's words for a refusal, with "this CLI" in the words Marshal uses and a
 /// capital where they start a line.
 fn agent_words(message: &str) -> String {
-    crate::text::capitalised(&plain(message).replace("this CLI needs", "Marshal needs"))
+    crate::text::capitalised(&plain(message).replace("this CLI needs", "Crewshed needs"))
 }
 
 pub(crate) fn build_control(context: &Context<'_>, label: &str) -> Control {
@@ -315,7 +315,7 @@ fn unconfigured_line(names: &[&str], words: &HostWords) -> String {
         ("are", "them")
     };
     format!(
-        "{} {verb} from a pool no longer configured, so Marshal does not delete {it}; {} says how to delete {it}.",
+        "{} {verb} from a pool no longer configured, so Crewshed does not delete {it}; {} says how to delete {it}.",
         crate::text::list_of(&names.iter().map(|name| plain(name)).collect::<Vec<_>>()),
         words.host_document,
     )
@@ -333,13 +333,13 @@ fn after_moved(context: &Context<'_>) -> Option<Banner> {
             | Resident::OutsideApplications
     );
     (context.input.after_moved && in_control).then(|| {
-        let heading = "The last agent ended because Marshal was moved";
+        let heading = "The last agent ended because Crewshed was moved";
         banner(
             BannerKind::AfterMoved,
             Tone::Neutral,
             heading,
             vec![
-                "Marshal was moved, renamed or replaced while it ran, so its agent stopped every runner and ended. This copy started a new agent.".to_string(),
+                "Crewshed was moved, renamed or replaced while it ran, so its agent stopped every runner and ended. This copy started a new agent.".to_string(),
             ],
             heading.to_string(),
         )
@@ -639,7 +639,7 @@ fn stopping(context: &Context<'_>) -> Banner {
 }
 
 fn quitting(context: &Context<'_>) -> Banner {
-    let heading = "Quitting Marshal";
+    let heading = "Quitting Crewshed";
     let mut lines = Vec::new();
     if context.up_in_all_pools > 0 {
         lines.push(
@@ -664,12 +664,12 @@ fn lost_contact(context: &Context<'_>, last_heard_ms: u64, cause: Cause) -> Bann
     );
     let (why, action) = match cause {
         Cause::Dropped => (
-            "Reconnecting; Marshal starts the agent once.".to_string(),
+            "Reconnecting; Crewshed starts the agent once.".to_string(),
             None,
         ),
         Cause::RestartFailed => (
             format!(
-                "Marshal started the agent again and it did not answer; {}.",
+                "Crewshed started the agent again and it did not answer; {}.",
                 log_says_why(&context.input.words)
             ),
             Some(control(
@@ -681,7 +681,7 @@ fn lost_contact(context: &Context<'_>, last_heard_ms: u64, cause: Cause) -> Bann
             )),
         ),
         Cause::Busy => (
-            "The agent is busy; Marshal tries again every 5 s.".to_string(),
+            "The agent is busy; Crewshed tries again every 5 s.".to_string(),
             Some(control(
                 context,
                 Action::TryAgain,
@@ -745,7 +745,7 @@ fn running(context: &Context<'_>) -> Option<Banner> {
                     crate::text::capitalised(context.input.words.image)
                 ),
                 format!(
-                    "The {} was replaced outside Marshal. Stop the runners, then choose Build Image.",
+                    "The {} was replaced outside Crewshed. Stop the runners, then choose Build Image.",
                     context.input.words.image_short
                 ),
             ]
@@ -765,9 +765,9 @@ fn running(context: &Context<'_>) -> Option<Banner> {
 }
 
 fn unknown_state(state: &str) -> Banner {
-    let heading = "Marshal does not know what the agent is doing";
+    let heading = "Crewshed does not know what the agent is doing";
     let line = format!(
-        "The agent reports the state \u{201c}{state}\u{201d}, which this version of Marshal does not know."
+        "The agent reports the state \u{201c}{state}\u{201d}, which this version of Crewshed does not know."
     );
     banner(
         BannerKind::UnknownState,

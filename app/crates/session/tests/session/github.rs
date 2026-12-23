@@ -363,7 +363,7 @@ async fn open_run_gets_the_job_page_built_from_the_pools_repository_or_says_the_
             "app-1-20261104031522114".to_string(),
         )
         .await;
-    assert_eq!(refused, Err("Marshal has no such pool.".to_string()));
+    assert_eq!(refused, Err("Crewshed has no such pool.".to_string()));
 }
 
 #[tokio::test(start_paused = true)]
@@ -388,7 +388,7 @@ async fn a_job_has_no_page_once_contact_is_lost() {
         .await;
     assert_eq!(
         page,
-        Err("Marshal has lost contact with the agent.".to_string())
+        Err("Crewshed has lost contact with the agent.".to_string())
     );
 }
 

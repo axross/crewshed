@@ -1134,7 +1134,8 @@ pub fn temp_dir(name: &str) -> PathBuf {
 /// lost-contact banner gives, or "list" when the list shows with nothing to say about it.
 pub fn what(view: &View) -> String {
     if let Some(full) = view.full() {
-        if full.heading == "Marshal cannot reach its agent" && full.lines.join(" ").contains("busy")
+        if full.heading == "Crewshed cannot reach its agent"
+            && full.lines.join(" ").contains("busy")
         {
             return "lost contact (busy)".to_string();
         }
@@ -1153,7 +1154,7 @@ pub fn what(view: &View) -> String {
             format!("lost contact ({cause})")
         }
         Some(banner) if banner.kind == crewshed_view::BannerKind::Quitting => {
-            "Quitting Marshal".to_string()
+            "Quitting Crewshed".to_string()
         }
         _ => "list".to_string(),
     }

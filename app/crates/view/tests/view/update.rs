@@ -34,7 +34,7 @@ fn a_drain_says_how_many_runners_it_waits_for() {
     );
     assert_eq!(
         view.tooltip,
-        "Marshal: updating to 1.4.0: waiting for 2 runners to finish"
+        "Crewshed: updating to 1.4.0: waiting for 2 runners to finish"
     );
     // the count of runners up is still the heading
     assert_eq!(view.summary.heading, "3 of 6 runners up");

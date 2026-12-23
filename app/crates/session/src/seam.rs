@@ -122,7 +122,7 @@ impl Failure {
             Self::Store { .. } => "The token store refused the request.".to_string(),
             Self::Refused(words) | Self::Other(words) => crewshed_view::plain(words),
             Self::Config { message, .. } => crewshed_view::plain(message),
-            Self::Lost => "Marshal has lost contact with the agent.".to_string(),
+            Self::Lost => "Crewshed has lost contact with the agent.".to_string(),
             Self::TimedOut => {
                 "The agent has not answered yet. The list shows what it is doing.".to_string()
             }

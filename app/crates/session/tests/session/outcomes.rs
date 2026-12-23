@@ -565,12 +565,12 @@ async fn the_window_shows_each_check_with_its_time_and_the_next_one() {
         updates_row(&session),
         [
             "Could not check for updates today 03:52: the update feed could not be reached.",
-            "Marshal checks again at 04:52."
+            "Crewshed checks again at 04:52."
         ]
     );
     // the time is the schedule's, so it does not move as the minutes pass
     session.wait(secs(20 * 60)).await;
-    assert_eq!(updates_row(&session)[1], "Marshal checks again at 04:52.");
+    assert_eq!(updates_row(&session)[1], "Crewshed checks again at 04:52.");
     session.wait(CHECK_EVERY).await;
     assert_eq!(
         updates_row(&session),
@@ -609,7 +609,7 @@ async fn the_window_shows_a_failed_update_with_the_wait_the_session_used() {
                 "The update to 1.4.0 did not install: the agent did not end within {} s, so its installer was not started.",
                 EXIT_WITHIN.as_secs()
             ),
-            "Marshal checks again at 04:53.".to_string()
+            "Crewshed checks again at 04:53.".to_string()
         ]
     );
 }
@@ -632,7 +632,7 @@ async fn the_window_names_an_agent_that_cannot_drain_by_the_version_it_said_at_t
     assert_eq!(
         updates_row(&session),
         [
-            "Marshal 1.4.0 is downloaded and verified.",
+            "Crewshed 1.4.0 is downloaded and verified.",
             "The agent, version 0.3.2, cannot wait for its runners to finish, so nothing installs while it runs."
         ]
     );

@@ -89,7 +89,7 @@ fn line(cause: &Cause, info: &OnDemandInfo) -> String {
         Cause::TokenRefused => "GitHub refused its token. Replace it on Tokens.".to_string(),
         Cause::TokenStore => store_line(info),
         Cause::AnotherListener => {
-            "Another listener holds its scale set, for example Marshal on another computer."
+            "Another listener holds its scale set, for example Crewshed on another computer."
                 .to_string()
         }
         Cause::ScaleSetRejected => match listener_detail(info) {

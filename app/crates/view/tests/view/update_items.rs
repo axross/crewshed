@@ -13,7 +13,7 @@ use serde_json::json;
 
 use crate::support::{at, list, load_json, now, patched};
 
-const AGAIN: &str = "Marshal checks again at 04:15.";
+const AGAIN: &str = "Crewshed checks again at 04:15.";
 const HEADING: &str = "The update to 0.4.1 did not install";
 const REPORT: &str = "This is a publishing error: report it at github.com/axross/crewshed/issues.";
 
@@ -96,7 +96,7 @@ fn each_reason_of_a_failed_update_is_the_first_line_and_the_next_check_the_secon
         ),
         (
             Reason::AgentNotWatched,
-            "Marshal could not watch the agent end, so its installer was not started.",
+            "Crewshed could not watch the agent end, so its installer was not started.",
         ),
         (
             Reason::BundleNotExchanged("the bundle is in use".into()),
@@ -143,7 +143,7 @@ fn the_mac_copy_that_cannot_replace_itself_says_why_and_what_to_do() {
     let why = "/Applications/Marshal.app belongs to another user, so it cannot be replaced without a password";
     let item = only_item(&failed(Reason::CannotReplace(why.into())), MACOS);
     let heading = "The update to 0.4.1 cannot install";
-    let first = format!("Marshal cannot replace itself: {why}.");
+    let first = format!("Crewshed cannot replace itself: {why}.");
     assert_eq!(item.heading, heading);
     assert_eq!(
         item.lines,
@@ -158,11 +158,11 @@ fn the_mac_copy_that_cannot_replace_itself_says_why_and_what_to_do() {
 #[test]
 fn the_mac_copy_that_did_not_open_the_new_one_says_why_and_what_to_do() {
     let item = only_item(&failed(Reason::NewAppNotStarted("no shell".into())), MACOS);
-    let heading = "The update to 0.4.1 is installed, but Marshal did not open it";
+    let heading = "The update to 0.4.1 is installed, but Crewshed did not open it";
     assert_eq!(item.heading, heading);
     assert_eq!(
         item.lines,
-        ["No shell.", "Quit Marshal and open it again to run 0.4.1."]
+        ["No shell.", "Quit Crewshed and open it again to run 0.4.1."]
     );
     assert_eq!(item.announcement, spoken(heading, "No shell."));
 }
@@ -177,10 +177,10 @@ fn a_feed_with_no_entry_is_one_item_of_its_own_on_both_hosts() {
             (BannerKind::FeedMissing, Tone::Warning)
         );
         assert_eq!(item.heading, heading);
-        assert_eq!(item.lines, ["Marshal cannot update itself.", REPORT]);
+        assert_eq!(item.lines, ["Crewshed cannot update itself.", REPORT]);
         assert_eq!(
             item.announcement,
-            spoken(heading, "Marshal cannot update itself.")
+            spoken(heading, "Crewshed cannot update itself.")
         );
     }
 }
@@ -286,15 +286,15 @@ fn a_mac_failure_a_later_outcome_leaves_recorded_keeps_its_second_line_and_no_ne
             later(false),
             "The update to 0.4.1 cannot install",
             [
-                "Marshal cannot replace itself: /Applications cannot be changed.",
+                "Crewshed cannot replace itself: /Applications cannot be changed.",
                 "Nothing is downloaded or installed until you own Marshal.app and can change its folder, for example in ~/Applications, or until you install Marshal again from the disk image.",
             ],
         ),
         (
             not_opened,
             later(true),
-            "The update to 0.4.1 is installed, but Marshal did not open it",
-            ["No shell.", "Quit Marshal and open it again to run 0.4.1."],
+            "The update to 0.4.1 is installed, but Crewshed did not open it",
+            ["No shell.", "Quit Crewshed and open it again to run 0.4.1."],
         ),
     ];
     for (reason, outcomes, heading, lines) in cases {
@@ -411,7 +411,7 @@ fn a_feed_with_no_entry_is_announced_once_whatever_the_time_of_the_check() {
     );
     assert_eq!(
         heard(&mut announcer, &view_of(&missing(3), false, WINDOWS), 1),
-        ["The update feed has no entry for this computer. Marshal cannot update itself."]
+        ["The update feed has no entry for this computer. Crewshed cannot update itself."]
     );
     assert!(heard(&mut announcer, &view_of(&missing(4), false, WINDOWS), 3_600).is_empty());
 }

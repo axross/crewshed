@@ -297,14 +297,14 @@ fn the_settled_count_follows_the_always_on_runners_only() {
     let mut tracker = Tracker::new();
     assert_eq!(
         step(&mut tracker, &both, 0).view.tooltip,
-        "Marshal: all 3 runners up"
+        "Crewshed: all 3 runners up"
     );
     let held = step(&mut tracker, &fallen, 10);
     assert_eq!(held.view.summary.heading, "1 of 3 runners up");
-    assert_eq!(held.view.tooltip, "Marshal: all 3 runners up");
+    assert_eq!(held.view.tooltip, "Crewshed: all 3 runners up");
     assert_eq!(held.view.icon, IconState::AllUp);
     let settled = step(&mut tracker, &fallen, 10 + 30);
-    assert_eq!(settled.view.tooltip, "Marshal: 1 of 3 runners up");
+    assert_eq!(settled.view.tooltip, "Crewshed: 1 of 3 runners up");
     assert_eq!(settled.view.icon, IconState::SomeNotUp);
 
     // on-demand runners starting and stopping do not move the settled count
@@ -312,7 +312,7 @@ fn the_settled_count_follows_the_always_on_runners_only() {
     step(&mut tracker, &both, 0);
     let busy = with_on_demand("all_up", 3);
     let update = step(&mut tracker, &busy, 5);
-    assert_eq!(update.view.tooltip, "Marshal: all 3 runners up");
+    assert_eq!(update.view.tooltip, "Crewshed: all 3 runners up");
     assert!(
         update.announced.messages.is_empty(),
         "{:?}",
@@ -401,7 +401,7 @@ fn the_settled_count_never_exceeds_slots_an_edit_took_away() {
         let view = tracker
             .update(Input::new(Connection::Connected, Some(&fewer), clock))
             .view;
-        assert_eq!(view.tooltip, "Marshal: 1 of 1 runners up", "{offset_s} s");
+        assert_eq!(view.tooltip, "Crewshed: 1 of 1 runners up", "{offset_s} s");
         assert_eq!(view.menu.summary, "1 of 1 runners up", "{offset_s} s");
         assert_eq!(view.icon, IconState::AllUp, "{offset_s} s");
     }
@@ -580,23 +580,23 @@ fn three_or_more_pools_are_always_counted() {
 
 #[test]
 fn the_pools_are_named_while_the_tooltip_holds_127_units_and_counted_beyond() {
-    // "Marshal: all 4 runners up, " and " not listening" take 41 units
+    // "Crewshed: all 4 runners up, " and " not listening" take 42 units
     let named = |names: &[&str]| view_of(&mixed_host(names, &[]));
 
-    let at_the_limit = "a".repeat(86);
+    let at_the_limit = "a".repeat(85);
     let view = named(&[&at_the_limit]);
     assert_eq!(units(&view), TOOLTIP_UNITS);
     assert_one_phrase(
         &view,
         &format!("all 4 runners up, {at_the_limit} not listening"),
     );
-    let over = "a".repeat(87);
+    let over = "a".repeat(86);
     let view = named(&[&over]);
     assert_one_phrase(&view, "all 4 runners up, 1 on-demand pool not listening");
     assert_line(&view, 3, "1\u{a0}on-demand pool not listening");
 
     // two names take their own lengths and " and "
-    let (first, at_the_limit) = ("a".repeat(64), "b".repeat(17));
+    let (first, at_the_limit) = ("a".repeat(64), "b".repeat(16));
     let view = named(&[&first, &at_the_limit]);
     assert_eq!(units(&view), TOOLTIP_UNITS);
     assert_one_phrase(
@@ -609,20 +609,20 @@ fn the_pools_are_named_while_the_tooltip_holds_127_units_and_counted_beyond() {
             "Running since today 03:15 · 4\u{a0}pools · {first} and {at_the_limit} not listening"
         )
     );
-    let over = "b".repeat(18);
+    let over = "b".repeat(17);
     let view = named(&[&first, &over]);
     assert_one_phrase(&view, "all 4 runners up, 2 on-demand pools not listening");
 }
 
 #[test]
 fn the_limit_counts_utf16_units_not_characters() {
-    // 85 characters, one of them outside the Basic Multilingual Plane: 86 units
-    let fits = format!("{}😀", "a".repeat(84));
+    // 84 characters, one of them outside the Basic Multilingual Plane: 85 units
+    let fits = format!("{}😀", "a".repeat(83));
     let view = view_of(&mixed_host(&[&fits], &[]));
     assert_eq!(units(&view), TOOLTIP_UNITS);
     assert!(view.tooltip.contains(&fits));
-    // one more character: 87 units
-    let over = format!("{}😀", "a".repeat(85));
+    // one more character: 86 units
+    let over = format!("{}😀", "a".repeat(84));
     let view = view_of(&mixed_host(&[&over], &[]));
     assert_one_phrase(&view, "all 4 runners up, 1 on-demand pool not listening");
 }
@@ -638,15 +638,15 @@ fn a_longer_count_phrase_leaves_less_room_for_names() {
     assert_eq!(view.icon, IconState::SomeNotUp);
     assert_line(&view, 3, "ci-large not listening");
 
-    // 64 and 17 characters fit after "all 4 runners up" and not after "3 of 4 runners up"
-    let (first, second) = ("a".repeat(64), "b".repeat(16));
+    // 64 and 16 characters fit after "all 4 runners up" and not after "3 of 4 runners up"
+    let (first, second) = ("a".repeat(64), "b".repeat(15));
     let mut snapshot = mixed_host(&[&first, &second], &[]);
     snapshot.pools[1].runners_up = 1;
     assert_one_phrase(
         &view_of(&snapshot),
         &format!("3 of 4 runners up, {first} and {second} not listening"),
     );
-    let second = "b".repeat(17);
+    let second = "b".repeat(16);
     let mut snapshot = mixed_host(&[&first, &second], &[]);
     snapshot.pools[1].runners_up = 1;
     assert_one_phrase(
@@ -755,7 +755,7 @@ fn the_longest_running_line_puts_the_listener_clause_between_the_pools_and_the_j
     assert_eq!(view.summary.heading, "All 3 runners up");
     assert_eq!(
         view.tooltip,
-        "Marshal: all 3 runners up, ci-large not listening"
+        "Crewshed: all 3 runners up, ci-large not listening"
     );
     assert_eq!(
         view.summary.spoken,
@@ -790,7 +790,7 @@ fn only_the_plain_running_state_takes_the_clause() {
     without_clause(&drain);
     assert_eq!(
         view_of(&drain).tooltip,
-        "Marshal: updating to 1.4.0: waiting for 2 runners to finish"
+        "Crewshed: updating to 1.4.0: waiting for 2 runners to finish"
     );
     assert_eq!(view_of(&drain).icon, IconState::SomeNotUp);
 
@@ -805,7 +805,7 @@ fn only_the_plain_running_state_takes_the_clause() {
     without_clause(&restarting);
     assert_eq!(
         view_of(&restarting).tooltip,
-        "Marshal: restarting after a failure"
+        "Crewshed: restarting after a failure"
     );
 
     // waiting for Docker, with every pool waiting
@@ -983,7 +983,7 @@ fn a_stop_shows_at_once_and_forgets_the_listeners() {
             .push(pool("ci-large", "stopped"));
     });
     let stopped = step(&mut tracker, &stopped, 12);
-    assert_eq!(stopped.view.tooltip, "Marshal: stopped by you");
+    assert_eq!(stopped.view.tooltip, "Crewshed: stopped by you");
     // and it runs again with the listener not listening: the history is gone, so the
     // first observation is shown as it is
     let again = step(&mut tracker, &fallen, 14);
@@ -1061,8 +1061,8 @@ fn the_recheck_asks_for_the_earliest_of_a_listener_fall_and_a_count_fall() {
 #[test]
 fn the_line_names_or_counts_by_the_count_as_it_is_now_and_the_phrase_by_the_settled_one() {
     // "all 4 runners up" is one unit shorter than "3 of 4 runners up", so names of 64 and
-    // 17 characters fit after it and not after the other
-    let (first, second) = ("a".repeat(64), "b".repeat(17));
+    // 16 characters fit after it and not after the other
+    let (first, second) = ("a".repeat(64), "b".repeat(16));
     let up = mixed_host(&[&first, &second], &[]);
     let mut down = up.clone();
     down.pools[1].runners_up = 1;
@@ -1124,7 +1124,7 @@ const BOTH_DOWN: [(&str, &str); 2] = [("ci-large", "stopped"), ("ci-small", "sto
 /// line and the announcement say it as written, without a capital.
 #[track_caller]
 fn assert_named_phrase(view: &View, phrase: &str) {
-    assert_eq!(view.tooltip, format!("Marshal: {phrase}"));
+    assert_eq!(view.tooltip, format!("Crewshed: {phrase}"));
     assert_eq!(view.menu.summary, phrase);
     assert_eq!(view.summary.menu_line, phrase);
     assert_eq!(view.summary.spoken, phrase);
@@ -1242,16 +1242,16 @@ fn two_pools_not_listening_are_named_and_a_single_pool_has_the_same_heading_form
 
 #[test]
 fn pools_are_counted_from_three_and_when_the_tooltip_would_be_cut() {
-    // two 64-character names would be 156 units with "Marshal: " and the clause
+    // two 64-character names would be 157 units with "Crewshed: " and the clause
     let (first, second) = ("a".repeat(64), "b".repeat(64));
     let view = none_listening(&[&first, &second]);
     assert_one_phrase(&view, "2 on-demand pools not listening");
     assert_line(&view, 2, "2\u{a0}on-demand pools not listening");
     assert_eq!(
-        format!("Marshal: {first} and {second} not listening")
+        format!("Crewshed: {first} and {second} not listening")
             .encode_utf16()
             .count(),
-        156
+        157
     );
 
     let view = none_listening(&["a", "b", "c"]);
@@ -1266,31 +1266,31 @@ fn pools_are_counted_from_three_and_when_the_tooltip_would_be_cut() {
 
 #[test]
 fn the_clause_alone_is_measured_against_127_units() {
-    // "Marshal: " and " not listening" take 23 units, with no count in front
-    let at_the_limit = "a".repeat(104);
+    // "Crewshed: " and " not listening" take 24 units, with no count in front
+    let at_the_limit = "a".repeat(103);
     let view = none_listening(&[&at_the_limit]);
     assert_eq!(units(&view), TOOLTIP_UNITS);
     assert_named_phrase(&view, &format!("{at_the_limit} not listening"));
-    let view = none_listening(&[&"a".repeat(105)]);
+    let view = none_listening(&[&"a".repeat(104)]);
     assert_one_phrase(&view, "1 on-demand pool not listening");
     assert_eq!(
         line_of(&view),
         "Running since today 03:15 · 1\u{a0}pool · 1\u{a0}on-demand pool not listening"
     );
 
-    let (first, at_the_limit) = ("a".repeat(64), "b".repeat(35));
+    let (first, at_the_limit) = ("a".repeat(64), "b".repeat(34));
     let view = none_listening(&[&first, &at_the_limit]);
     assert_eq!(units(&view), TOOLTIP_UNITS);
     assert_named_phrase(&view, &format!("{first} and {at_the_limit} not listening"));
-    let view = none_listening(&[&first, &"b".repeat(36)]);
+    let view = none_listening(&[&first, &"b".repeat(35)]);
     assert_one_phrase(&view, "2 on-demand pools not listening");
 
     // a character outside the Basic Multilingual Plane is two units
-    let fits = format!("{}😀", "a".repeat(102));
+    let fits = format!("{}😀", "a".repeat(101));
     let view = none_listening(&[&fits]);
     assert_eq!(units(&view), TOOLTIP_UNITS);
     assert_named_phrase(&view, &format!("{fits} not listening"));
-    let over = format!("{}😀", "a".repeat(103));
+    let over = format!("{}😀", "a".repeat(102));
     assert_one_phrase(&none_listening(&[&over]), "1 on-demand pool not listening");
 }
 
@@ -1298,7 +1298,7 @@ fn the_clause_alone_is_measured_against_127_units() {
 fn the_line_decides_between_naming_and_counting_by_the_listeners_as_they_are_now() {
     // two names that fit, then a third pool falls: the line counts at once, and the phrase
     // follows once the fall settles
-    let (first, second) = ("a".repeat(64), "b".repeat(35));
+    let (first, second) = ("a".repeat(64), "b".repeat(34));
     let listening = on_demand_host(
         "running",
         &[
@@ -1488,7 +1488,7 @@ fn one_phrase_serves_every_state_of_a_host_with_only_on_demand_pools() {
             let view = view_of(&on_demand_host(fixture, &listeners));
             let phrase = view
                 .tooltip
-                .strip_prefix("Marshal: ")
+                .strip_prefix("Crewshed: ")
                 .unwrap_or_else(|| panic!("{}", view.tooltip));
             // the menu and the announcement say the phrase with a capital, unless it starts
             // with a pool's name

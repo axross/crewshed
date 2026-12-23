@@ -744,7 +744,7 @@ impl<'a, B: Backend, K: Clock, R: Registrar, D: ImageBuilder, M: Monitor> Agent<
                 );
                 if *migration == Migration::Pending {
                     message.push_str(
-                        "; Marshal migrates config.json when it next starts: quit Marshal and \
+                        "; Crewshed migrates config.json when it next starts: quit Crewshed and \
                          launch it again",
                     );
                 }

@@ -139,7 +139,7 @@ pub fn reason(control: &Control) -> &str {
 #[track_caller]
 pub fn assert_one_phrase(view: &View, phrase: &str) {
     let capitalised = format!("{}{}", phrase[..1].to_uppercase(), &phrase[1..]);
-    assert_eq!(view.tooltip, format!("Marshal: {phrase}"));
+    assert_eq!(view.tooltip, format!("Crewshed: {phrase}"));
     assert_eq!(view.menu.summary, capitalised);
     assert_eq!(view.summary.menu_line, capitalised);
     assert_eq!(view.summary.spoken, capitalised);

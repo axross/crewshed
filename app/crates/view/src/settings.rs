@@ -57,27 +57,27 @@ type MacWords = (Option<&'static str>, Option<&'static str>);
 /// window shows them. a macOS word that is `None` reads as the Windows one.
 const SETTINGS: [(&str, Setting, Words, MacWords); 5] = [
     (
-        "Starting Marshal",
+        "Starting Crewshed",
         Setting::StartAtLogin,
         (
-            "Start Marshal when I sign in",
-            "Marshal starts with only its icon in the notification area.",
+            "Start Crewshed when I sign in",
+            "Crewshed starts with only its icon in the notification area.",
         ),
         (
-            Some("Open Marshal when I log in"),
-            Some("Marshal opens with only its icon in the menu bar."),
+            Some("Open Crewshed when I log in"),
+            Some("Crewshed opens with only its icon in the menu bar."),
         ),
     ),
     (
-        "Starting Marshal",
+        "Starting Crewshed",
         Setting::StartRunnersOnLaunch,
         (
-            "Start the runners when Marshal starts",
-            "Applies when you launch Marshal or sign in, not after an update.",
+            "Start the runners when Crewshed starts",
+            "Applies when you launch Crewshed or sign in, not after an update.",
         ),
         (
-            Some("Start the runners when Marshal opens"),
-            Some("Applies when you open Marshal or log in, not after an update."),
+            Some("Start the runners when Crewshed opens"),
+            Some("Applies when you open Crewshed or log in, not after an update."),
         ),
     ),
     (
@@ -155,35 +155,35 @@ impl LoginItemState {
         let (text, tone) = match (on, self) {
             (true, Self::WaitingForApproval) => (
                 format!(
-                    "macOS needs your approval before Marshal opens at login. Allow Marshal in \
+                    "macOS needs your approval before Crewshed opens at login. Allow Marshal in \
                      {LOGIN_ITEMS_PATH}."
                 ),
                 NoteTone::Warning,
             ),
             (true, Self::Removed) => (
                 format!(
-                    "Marshal was removed from Open at Login, so it does not open at login. To \
+                    "Crewshed was removed from Open at Login, so it does not open at login. To \
                      have it open at login again, add Marshal under Open at Login in \
                      {LOGIN_ITEMS_PATH}."
                 ),
                 NoteTone::Warning,
             ),
             (true, Self::NotAdded { .. }) => (
-                "Marshal could not add itself to Open at Login. It tries again at the next \
+                "Crewshed could not add itself to Open at Login. It tries again at the next \
                  launch or Start All, or when you change a setting."
                     .to_string(),
                 NoteTone::Error,
             ),
             (false, Self::On | Self::WaitingForApproval) => (
                 format!(
-                    "Marshal is still in Open at Login, so it opens at login. To stop that, turn \
+                    "Crewshed is still in Open at Login, so it opens at login. To stop that, turn \
                      Marshal off under Open at Login in {LOGIN_ITEMS_PATH}."
                 ),
                 NoteTone::Warning,
             ),
             (false, Self::NotRemoved { .. }) => (
                 format!(
-                    "Marshal could not remove itself from Open at Login, so it still opens at \
+                    "Crewshed could not remove itself from Open at Login, so it still opens at \
                      login. It tries again at the next launch or Start All, or when you change \
                      a setting. To stop that now, turn Marshal off under Open at Login in \
                      {LOGIN_ITEMS_PATH}."
@@ -355,11 +355,11 @@ fn file_unusable(context: &Context<'_>) -> Option<Unusable> {
 fn unavailable(context: &Context<'_>, step: NextStep) -> Option<Reason> {
     match &context.resident {
         Resident::LostContact { .. } => {
-            Some("Settings cannot be changed while Marshal's agent does not answer.")
+            Some("Settings cannot be changed while Crewshed's agent does not answer.")
         }
-        Resident::Quitting => Some("Settings cannot be changed while Marshal is quitting."),
+        Resident::Quitting => Some("Settings cannot be changed while Crewshed is quitting."),
         Resident::Unknown(_) => Some(
-            "Settings cannot be changed while this version of Marshal does not know what the agent is doing.",
+            "Settings cannot be changed while this version of Crewshed does not know what the agent is doing.",
         ),
         _ => None,
     }
@@ -390,7 +390,7 @@ fn result_note(result: &SettingResult, step: NextStep) -> Option<SettingNote> {
         SettingResult::Saved { .. } => return None,
         SettingResult::Refused { code, .. } if code == "config_changed" => (
             format!(
-                "Not saved: config.toml changed since Marshal read it. Your edits in the file \
+                "Not saved: config.toml changed since Crewshed read it. Your edits in the file \
                  were kept. {} to read them; then change the setting again.",
                 capitalised(step.choose())
             ),
@@ -423,7 +423,7 @@ fn result_note(result: &SettingResult, step: NextStep) -> Option<SettingNote> {
             )
         }
         SettingResult::LostContact => (
-            "Not saved: Marshal has lost contact with the agent.".to_string(),
+            "Not saved: Crewshed has lost contact with the agent.".to_string(),
             NoteTone::Error,
         ),
         SettingResult::NotAnswered => (
@@ -463,14 +463,14 @@ fn state_note(
         Setting::StartAtLogin if context.input.words.platform == Platform::Macos => None,
         Setting::StartAtLogin => match lifecycle.sign_in.as_deref() {
             Some("turned_off") => note(
-                "Windows' Startup apps setting keeps Marshal from starting at sign-in. Turn \
+                "Windows' Startup apps setting keeps Crewshed from starting at sign-in. Turn \
                  Marshal on in Windows Settings\u{a0}>\u{a0}Apps\u{a0}>\u{a0}Startup."
                     .to_string(),
                 NoteTone::Warning,
             ),
             Some("failed") => note(
                 format!(
-                    "Marshal could not register itself to start at sign-in ({}). It tries again \
+                    "Crewshed could not register itself to start at sign-in ({}). It tries again \
                      at the next launch, at Start All, or when a change to config.toml is \
                      applied.",
                     plain(
@@ -625,7 +625,7 @@ fn crewshed_group(context: &Context<'_>) -> CrewshedGroup {
         key: None,
     };
     CrewshedGroup {
-        title: "Marshal".to_string(),
+        title: "Crewshed".to_string(),
         rows: vec![
             CrewshedRow {
                 note: agent,

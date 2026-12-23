@@ -121,7 +121,7 @@ impl Lines {
 /// the line that says when Marshal checks again, once the session knows the time.
 pub(crate) fn checks_again(info: &UpdateState, clock: &Clock) -> Option<String> {
     info.next_check_ms
-        .map(|at| format!("Marshal checks again {}.", clock.when_ahead(at)))
+        .map(|at| format!("Crewshed checks again {}.", clock.when_ahead(at)))
 }
 
 /// a failed update by what its reason says about it, with the reason's words as they stand
@@ -150,7 +150,7 @@ impl Failure {
                 "the agent did not end within 60 s, so its installer was not started",
             ),
             UpdateFailureReason::AgentNotWatched => did_not_install(
-                "Marshal could not watch the agent end, so its installer was not started",
+                "Crewshed could not watch the agent end, so its installer was not started",
             ),
             UpdateFailureReason::BundleNotExchanged(reason) => Self::DidNotInstall(plain(reason)),
             UpdateFailureReason::CannotReplace(reason) => Self::CannotReplace(plain(reason)),
@@ -161,7 +161,7 @@ impl Failure {
 
 /// what the new copy's owner does once the new app could not be started.
 pub(crate) fn reopen(version: &str) -> String {
-    format!("Quit Marshal and open it again to run {version}.")
+    format!("Quit Crewshed and open it again to run {version}.")
 }
 
 fn failure(failed: &FailedUpdate, again: Option<String>) -> Lines {
@@ -173,14 +173,14 @@ fn failure(failed: &FailedUpdate, again: Option<String>) -> Lines {
         ),
         Failure::CannotReplace(reason) => Lines::new(
             with_full_stop(format!(
-                "The update to {version} cannot install, because Marshal cannot replace itself: \
+                "The update to {version} cannot install, because Crewshed cannot replace itself: \
                  {reason}"
             )),
             [Some(NOTHING_DOWNLOADED.to_string())],
         ),
         Failure::NotOpened(reason) => Lines::new(
             with_full_stop(format!(
-                "The update to {version} is installed, but Marshal did not open it: {reason}"
+                "The update to {version} is installed, but Crewshed did not open it: {reason}"
             )),
             [Some(reopen(&version))],
         ),
@@ -225,7 +225,7 @@ fn check_failed(reason: Option<&CheckFailureReason>, when: &str, again: Option<S
         ),
         Some(CheckFailureReason::DownloadAddressRefused) => (
             format!(
-                "Could not check for updates{when}: the feed names a download address Marshal \
+                "Could not check for updates{when}: the feed names a download address Crewshed \
                  does not take"
             ),
             true,
@@ -247,7 +247,7 @@ fn waiting(state: &UpdateState, version: &str) -> Lines {
         None => "It installs once the running jobs have finished.".to_string(),
     };
     Lines::new(
-        format!("Marshal {} is downloaded and verified.", plain(version)),
+        format!("Crewshed {} is downloaded and verified.", plain(version)),
         [Some(why)],
     )
 }
@@ -276,7 +276,7 @@ pub(crate) fn row(context: &Context<'_>) -> CrewshedRow {
         }
         (None, UpdateOutcome::UpToDate, _) => Lines::new("Up to date.".to_string(), [last_checked]),
         (None, UpdateOutcome::NoEntry, _) => Lines::new(
-            "The update feed has no entry for this computer, so Marshal cannot update itself."
+            "The update feed has no entry for this computer, so Crewshed cannot update itself."
                 .to_string(),
             [Some(PUBLISHING_ERROR.to_string()), last_checked],
         ),

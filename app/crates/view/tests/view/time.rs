@@ -49,15 +49,15 @@ fn a_fall_in_the_count_shows_after_it_has_lasted_30_s() {
     // wait
     let after_10 = step(&mut tracker, &two, 10);
     assert_eq!(after_10.view.summary.heading, "2 of 3 runners up");
-    assert_eq!(after_10.view.tooltip, "Marshal: all 3 runners up");
+    assert_eq!(after_10.view.tooltip, "Crewshed: all 3 runners up");
     assert_eq!(after_10.view.menu.summary, "All 3 runners up");
     assert_eq!(after_10.view.icon, IconState::AllUp);
 
     let before = step(&mut tracker, &two, 10 + 30 - 1);
-    assert_eq!(before.view.tooltip, "Marshal: all 3 runners up");
+    assert_eq!(before.view.tooltip, "Crewshed: all 3 runners up");
 
     let settled = step(&mut tracker, &two, 10 + 30);
-    assert_eq!(settled.view.tooltip, "Marshal: 2 of 3 runners up");
+    assert_eq!(settled.view.tooltip, "Crewshed: 2 of 3 runners up");
     assert_eq!(settled.view.menu.summary, "2 of 3 runners up");
     assert_eq!(settled.view.icon, IconState::SomeNotUp);
     assert_eq!(FALL_DELAY_MS, 30 * SECOND);
@@ -75,7 +75,7 @@ fn a_fall_with_no_later_snapshot_asks_for_an_update_when_it_counts() {
 
     // the agent sends nothing new, so the update at that time has the same snapshot
     let settled = step(&mut tracker, &two, 10 + 30);
-    assert_eq!(settled.view.tooltip, "Marshal: 2 of 3 runners up");
+    assert_eq!(settled.view.tooltip, "Crewshed: 2 of 3 runners up");
     assert_eq!(settled.announced.recheck_at_ms, None);
 }
 
@@ -85,11 +85,11 @@ fn a_rise_in_the_count_shows_at_once() {
     let two = with_up(2);
     assert_eq!(
         step(&mut tracker, &two, 0).view.tooltip,
-        "Marshal: 2 of 3 runners up"
+        "Crewshed: 2 of 3 runners up"
     );
     let all = with_up(3);
     let rise = step(&mut tracker, &all, 1);
-    assert_eq!(rise.view.tooltip, "Marshal: all 3 runners up");
+    assert_eq!(rise.view.tooltip, "Crewshed: all 3 runners up");
     assert_eq!(rise.view.icon, IconState::AllUp);
 }
 
@@ -102,7 +102,7 @@ fn a_runner_that_registers_again_between_jobs_never_flips_the_count() {
     for (offset, snapshot) in [(5, &two), (12, &all), (20, &two), (28, &all), (90, &all)] {
         let update = step(&mut tracker, snapshot, offset);
         assert_eq!(
-            update.view.tooltip, "Marshal: all 3 runners up",
+            update.view.tooltip, "Crewshed: all 3 runners up",
             "at {offset} s"
         );
         assert!(update.announced.messages.is_empty(), "at {offset} s");
@@ -116,10 +116,10 @@ fn stopping_and_stopped_show_the_count_at_once() {
     let stopping = step(&mut tracker, &load("stopping"), 2);
     assert_eq!(
         stopping.view.tooltip,
-        "Marshal: stopping, 3 of 6 runners up"
+        "Crewshed: stopping, 3 of 6 runners up"
     );
     let stopped = step(&mut tracker, &load("stopped_by_you"), 3);
-    assert_eq!(stopped.view.tooltip, "Marshal: stopped by you");
+    assert_eq!(stopped.view.tooltip, "Crewshed: stopped by you");
     assert_eq!(stopped.view.summary.heading, "0 of 6 runners up");
 }
 
@@ -138,7 +138,7 @@ fn an_action_changes_the_view_at_once_without_waiting_for_the_snapshot() {
     let running = load("running");
     let mut tracker = Tracker::new();
     let before = step(&mut tracker, &running, 0);
-    assert_eq!(before.view.tooltip, "Marshal: 3 of 6 runners up");
+    assert_eq!(before.view.tooltip, "Crewshed: 3 of 6 runners up");
     let pending = crewshed_view::Pending {
         kind: crewshed_view::PendingKind::StopAll,
         since_ms: at(3, 52, 1),
@@ -146,7 +146,7 @@ fn an_action_changes_the_view_at_once_without_waiting_for_the_snapshot() {
     let clock = Clock::new(at(3, 52, 1), 0);
     let after = tracker
         .update(Input::new(Connection::Connected, Some(&running), clock).pending(Some(pending)));
-    assert_eq!(after.view.tooltip, "Marshal: stopping, 3 of 6 runners up");
+    assert_eq!(after.view.tooltip, "Crewshed: stopping, 3 of 6 runners up");
     assert_eq!(after.view.menu.summary, "Stopping, 3 of 6 runners up");
     assert!(
         after
@@ -285,7 +285,7 @@ fn a_full_window_state_is_announced_with_its_heading_and_text() {
     assert_eq!(
         spoken.messages,
         [
-            "The agent is not answering. Marshal's agent did not answer within 5 s, and its runners may still be running."
+            "The agent is not answering. Crewshed's agent did not answer within 5 s, and its runners may still be running."
         ]
     );
 }

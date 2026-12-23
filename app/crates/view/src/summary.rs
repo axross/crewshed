@@ -25,7 +25,7 @@ pub struct Summary {
     pub tooltip: String,
 }
 
-const TOOLTIP_PREFIX: &str = "Marshal: ";
+const TOOLTIP_PREFIX: &str = "Crewshed: ";
 
 /// the UTF-16 units of the Windows tooltip's text: it holds 128, the terminating NUL
 /// included, and cuts a longer one.
@@ -296,7 +296,7 @@ fn phrase(context: &Context<'_>) -> Phrase {
         Resident::StartingCrewshed => "starting".to_string(),
         Resident::NoAgent => "agent not reachable".to_string(),
         Resident::NotAnswering => "the agent is not answering".to_string(),
-        Resident::LockHeld => "another Marshal is running".to_string(),
+        Resident::LockHeld => "another Crewshed is running".to_string(),
         Resident::OutsideApplications => "not in Applications".to_string(),
         Resident::LostContact { .. } => "lost contact with the agent".to_string(),
         Resident::Unknown(_) => "the agent is in a state this version does not know".to_string(),

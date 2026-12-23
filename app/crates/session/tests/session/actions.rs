@@ -96,7 +96,7 @@ async fn stopping_the_build_is_the_agents_stop_all_and_shows_the_build_stopping(
     // the fixture's build is the first one, so the setup list says it is being stopped
     let view = session.screen.view();
     let banner = &view.banners()[0];
-    assert_eq!(banner.heading, "Set up Marshal");
+    assert_eq!(banner.heading, "Set up Crewshed");
     let image = banner.steps.iter().find(|step| step.name == "Runner image");
     assert_eq!(
         image.map(|step| step.state.as_str()),

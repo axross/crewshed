@@ -63,7 +63,7 @@ fn file_item(
 
 /// the item that says `config.json` runs because `config.toml` was not written.
 fn json_item(configuration: &ConfigurationInfo) -> Banner {
-    let heading = "Marshal runs the configuration of config.json";
+    let heading = "Crewshed runs the configuration of config.json";
     let why = configuration
         .migration
         .as_ref()
@@ -73,7 +73,7 @@ fn json_item(configuration: &ConfigurationInfo) -> Banner {
             |reason| capitalised_unless_file(&plain(reason)),
         );
     let line = format!(
-        "{why}. Marshal runs the configuration of config.json until it next starts, and tries \
+        "{why}. Crewshed runs the configuration of config.json until it next starts, and tries \
          again then."
     );
     warning(BannerKind::ConfigurationJson, heading, line)
@@ -105,14 +105,14 @@ pub(crate) fn items(context: &Context<'_>) -> Vec<Banner> {
             context,
             configuration,
             "last_valid",
-            &format!("Marshal runs the configuration it read {read}"),
+            &format!("Crewshed runs the configuration it read {read}"),
         )),
         // config.toml appeared after a migration that could not write it
         "json" if configuration.status != "missing" => items.push(file_item(
             context,
             configuration,
             "json",
-            &format!("Marshal runs the configuration of config.json it read {read}"),
+            &format!("Crewshed runs the configuration of config.json it read {read}"),
         )),
         "json" => items.push(json_item(configuration)),
         _ => {}

@@ -1007,9 +1007,9 @@ fn on_demand_cards_show_all_six_listener_states_and_keep_always_on_controls() {
     assert_eq!(baseline.menu.summary, "1 of 7 runners up");
     assert_eq!(
         view.tooltip,
-        "Marshal: 1 of 1 runners up, 5 on-demand pools not listening"
+        "Crewshed: 1 of 1 runners up, 5 on-demand pools not listening"
     );
-    assert_eq!(baseline.tooltip, "Marshal: 1 of 7 runners up");
+    assert_eq!(baseline.tooltip, "Crewshed: 1 of 7 runners up");
 }
 
 /// the reasons the agent reports are the `Display` of its scale-set client's error, which

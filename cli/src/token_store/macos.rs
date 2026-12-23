@@ -84,7 +84,7 @@ impl KeychainTokenStore {
 /// also be the ones an item another build of Marshal added returns, which only the Mac
 /// run tells apart, so the words name both.
 const LOCKED_OR_OTHER_BUILD: &str =
-    "the login keychain is locked, or another build of Marshal stored this token";
+    "the login keychain is locked, or another build of Crewshed stored this token";
 
 /// the words for a delete the Keychain refused: unlock it, or delete the item by hand,
 /// the one command the window gives.

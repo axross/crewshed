@@ -172,7 +172,7 @@ fn full_window(context: &Context<'_>) -> FullWindow {
             cause: Cause::RestartFailed,
             ..
         } => (
-            "Marshal cannot reach its agent",
+            "Crewshed cannot reach its agent",
             vec![format!(
                 "The agent did not start, or stopped answering and did not come back after one restart. The log in {} says why.",
                 context.input.words.log_folder
@@ -182,46 +182,46 @@ fn full_window(context: &Context<'_>) -> FullWindow {
         Resident::LostContact {
             cause: Cause::Busy, ..
         } => (
-            "Marshal cannot reach its agent",
-            vec!["The agent is busy. Marshal tries again every 5 s.".to_string()],
+            "Crewshed cannot reach its agent",
+            vec!["The agent is busy. Crewshed tries again every 5 s.".to_string()],
             Some(try_again()),
         ),
         Resident::NotAnswering => (
             "The agent is not answering",
             vec![
-                "Marshal's agent did not answer within 5 s, and its runners may still be running."
+                "Crewshed's agent did not answer within 5 s, and its runners may still be running."
                     .to_string(),
                 context.input.words.end_stuck_agent.to_string(),
             ],
             Some(try_again()),
         ),
         Resident::LockHeld => (
-            "Another Marshal is running",
+            "Another Crewshed is running",
             vec![context.input.words.lock_held.to_string()],
             None,
         ),
         Resident::OutsideApplications => (
             "Move Marshal to Applications",
             vec![
-                "Marshal runs its runners only when it is opened from Applications.".to_string(),
+                "Crewshed runs its runners only when it is opened from Applications.".to_string(),
                 "Quit this copy, move Marshal to the Applications folder, and open it from there."
                     .to_string(),
             ],
             Some(control(
                 context,
                 Action::Quit,
-                "Quit Marshal",
+                "Quit Crewshed",
                 Look::Solid,
                 None,
             )),
         ),
         Resident::Quitting => (
-            "Quitting Marshal",
+            "Quitting Crewshed",
             vec!["The window closes with the app.".to_string()],
             None,
         ),
         _ => (
-            "Starting Marshal",
+            "Starting Crewshed",
             vec!["Connecting to the agent.".to_string()],
             None,
         ),

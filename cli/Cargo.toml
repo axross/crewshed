@@ -6,7 +6,7 @@ members = ["."]
 name = "crewshed-core"
 version = "0.0.0-dev"
 edition = "2024"
-description = "The library behind Marshal, the app that runs the self-hosted runner hosts in this repository"
+description = "The library behind Crewshed, the app that runs the self-hosted runner hosts in this repository"
 publish = false
 
 [lib]

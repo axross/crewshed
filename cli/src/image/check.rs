@@ -325,7 +325,7 @@ impl Freshness {
         let subject = subject.the();
         match self {
             Self::NotBuiltByCrewshed => {
-                format!("{subject} was not built by Marshal, so its build age is unknown")
+                format!("{subject} was not built by Crewshed, so its build age is unknown")
             }
             Self::PackagesOld { days } => {
                 format!("{subject}'s operating-system packages are {days} days old; build it again")
@@ -335,7 +335,7 @@ impl Freshness {
             }
             Self::RunnerOld { version, days } => format!(
                 "runner {version} was released {days} days ago and never updates itself; update \
-                 Marshal to get a newer runner, then build {subject} again before GitHub stops \
+                 Crewshed to get a newer runner, then build {subject} again before GitHub stops \
                  sending jobs to this version"
             ),
             Self::RunnerMayBeNewer { version, days } => format!(
@@ -644,7 +644,7 @@ mod tests {
                 ("runner", "2.337.0, released 1 days ago".to_string()),
                 (
                     "warning",
-                    "the image was not built by Marshal, so its build age is unknown".to_string()
+                    "the image was not built by Crewshed, so its build age is unknown".to_string()
                 ),
             ]
         );
@@ -713,7 +713,7 @@ mod tests {
         let warnings = freshness_warnings(&matching, now);
         assert_eq!(
             warnings.last().unwrap(),
-            "runner 2.337.0 was released 61 days ago and never updates itself; update Marshal to \
+            "runner 2.337.0 was released 61 days ago and never updates itself; update Crewshed to \
              get a newer runner, then build the golden VM again before GitHub stops sending jobs \
              to this version"
         );

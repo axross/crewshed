@@ -56,7 +56,7 @@ fn has_entry(listing: &str, target: &str) -> bool {
 fn a_token_is_a_local_machine_credential_that_round_trips_and_goes() {
     let _turn = credential_manager_turn();
     let store = credential_manager().unwrap();
-    let key = TokenKey::of(&format!("Marshal-Test-{}", std::process::id()), "Repo");
+    let key = TokenKey::of(&format!("Crewshed-Test-{}", std::process::id()), "Repo");
     let _cleanup = Cleanup(key.clone());
     let target = target_name(&key);
     assert!(target.starts_with("app.axross.crewshed:github.com/marshal-test-"));
@@ -99,7 +99,7 @@ fn a_token_is_a_local_machine_credential_that_round_trips_and_goes() {
 fn an_organization_token_is_a_credential_named_for_the_login_that_round_trips_and_goes() {
     let _turn = credential_manager_turn();
     let store = credential_manager().unwrap();
-    let login = format!("Marshal-Test-Org-{}", std::process::id());
+    let login = format!("Crewshed-Test-Org-{}", std::process::id());
     let key = TokenKey::parse_organization(&login).unwrap();
     let _cleanup = Cleanup(key.clone());
     let target = target_name(&key);

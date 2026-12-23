@@ -69,7 +69,7 @@ fn the_settings_are_in_two_groups_in_the_designs_order() {
         groups,
         vec![
             (
-                "Starting Marshal",
+                "Starting Crewshed",
                 vec!["start_at_login", "start_runners_on_launch"]
             ),
             (
@@ -80,7 +80,7 @@ fn the_settings_are_in_two_groups_in_the_designs_order() {
     );
     assert_eq!(
         row(tab, "start_at_login").label,
-        "Start Marshal when I sign in"
+        "Start Crewshed when I sign in"
     );
     assert_eq!(tab.unavailable, None);
     assert_eq!(tab.chip, None);
@@ -145,7 +145,7 @@ fn a_failed_run_key_write_keeps_the_windows_error_and_says_when_it_is_tried_agai
     assert_eq!(note.tone, NoteTone::Error);
     assert_eq!(
         note.text,
-        "Marshal could not register itself to start at sign-in (the Run key value could not be written: Access is denied. (os error 5)). It tries again at the next launch, at Start All, or when a change to config.toml is applied."
+        "Crewshed could not register itself to start at sign-in (the Run key value could not be written: Access is denied. (os error 5)). It tries again at the next launch, at Start All, or when a change to config.toml is applied."
     );
 }
 
@@ -383,7 +383,7 @@ fn under_lost_contact_the_last_values_stay_and_nothing_can_be_changed() {
     let tab = settings(&view);
     assert_eq!(
         tab.unavailable.as_deref(),
-        Some("Settings cannot be changed while Marshal's agent does not answer.")
+        Some("Settings cannot be changed while Crewshed's agent does not answer.")
     );
     assert_eq!(row(tab, "start_at_login").checked, Some(true));
     assert!(!tab.reason_in_intro);
@@ -414,7 +414,7 @@ fn the_intro_gives_the_reason_only_when_it_is_that_the_file_has_problems() {
     assert!(tab.intro.contains("has problems"));
     assert_eq!(
         tab.unavailable.as_deref(),
-        Some("Settings cannot be changed while Marshal's agent does not answer.")
+        Some("Settings cannot be changed while Crewshed's agent does not answer.")
     );
     assert!(!tab.reason_in_intro);
 }
@@ -451,7 +451,7 @@ fn a_mac_snapshot_without_settings_leaves_every_setting_unavailable_without_the_
     }
     assert_eq!(
         row(tab, "start_at_login").label,
-        "Open Marshal when I log in"
+        "Open Crewshed when I log in"
     );
     assert!(!tab.reason_in_intro);
     assert_eq!(tab.chip, None);
@@ -483,12 +483,12 @@ fn the_mac_words_each_setting_for_the_mac_and_fixes_the_network_row() {
         words,
         vec![
             (
-                "Open Marshal when I log in",
-                "Marshal opens with only its icon in the menu bar."
+                "Open Crewshed when I log in",
+                "Crewshed opens with only its icon in the menu bar."
             ),
             (
-                "Start the runners when Marshal opens",
-                "Applies when you open Marshal or log in, not after an update."
+                "Start the runners when Crewshed opens",
+                "Applies when you open Crewshed or log in, not after an update."
             ),
             (
                 "Keep the Mac awake while runners run",
@@ -579,11 +579,11 @@ fn each_login_item_state_has_its_line_note_button_and_chip() {
         value["lifecycle"]["settings"]["start_at_login"] =
             json!({ "on": false, "defaulted": true });
     });
-    let approval = "macOS needs your approval before Marshal opens at login. Allow Marshal in System\u{a0}Settings >\u{a0}General >\u{a0}Login\u{a0}Items\u{a0}&\u{a0}Extensions.";
-    let removed = "Marshal was removed from Open at Login, so it does not open at login. To have it open at login again, add Marshal under Open at Login in System\u{a0}Settings >\u{a0}General >\u{a0}Login\u{a0}Items\u{a0}&\u{a0}Extensions.";
-    let failed = "Marshal could not add itself to Open at Login. It tries again at the next launch or Start All, or when you change a setting.";
-    let still = "Marshal is still in Open at Login, so it opens at login. To stop that, turn Marshal off under Open at Login in System\u{a0}Settings >\u{a0}General >\u{a0}Login\u{a0}Items\u{a0}&\u{a0}Extensions.";
-    let not_removed = "Marshal could not remove itself from Open at Login, so it still opens at login. It tries again at the next launch or Start All, or when you change a setting. To stop that now, turn Marshal off under Open at Login in System\u{a0}Settings >\u{a0}General >\u{a0}Login\u{a0}Items\u{a0}&\u{a0}Extensions.";
+    let approval = "macOS needs your approval before Crewshed opens at login. Allow Marshal in System\u{a0}Settings >\u{a0}General >\u{a0}Login\u{a0}Items\u{a0}&\u{a0}Extensions.";
+    let removed = "Crewshed was removed from Open at Login, so it does not open at login. To have it open at login again, add Marshal under Open at Login in System\u{a0}Settings >\u{a0}General >\u{a0}Login\u{a0}Items\u{a0}&\u{a0}Extensions.";
+    let failed = "Crewshed could not add itself to Open at Login. It tries again at the next launch or Start All, or when you change a setting.";
+    let still = "Crewshed is still in Open at Login, so it opens at login. To stop that, turn Marshal off under Open at Login in System\u{a0}Settings >\u{a0}General >\u{a0}Login\u{a0}Items\u{a0}&\u{a0}Extensions.";
+    let not_removed = "Crewshed could not remove itself from Open at Login, so it still opens at login. It tries again at the next launch or Start All, or when you change a setting. To stop that now, turn Marshal off under Open at Login in System\u{a0}Settings >\u{a0}General >\u{a0}Login\u{a0}Items\u{a0}&\u{a0}Extensions.";
     let cases = [
         (&on, LoginItemState::On, "On", None, false),
         (
@@ -747,7 +747,7 @@ fn the_crewshed_group_has_its_four_rows_in_order_on_both_hosts() {
         (MACOS, MAC_NOTICES, Some(FINDER), "~/Library/Logs/crewshed/"),
     ] {
         let group = group_of(&snapshot, "0.4.0", words);
-        assert_eq!(group.title, "Marshal");
+        assert_eq!(group.title, "Crewshed");
         let terms: Vec<&str> = group.rows.iter().map(|row| row.term.as_str()).collect();
         assert_eq!(terms, ["Version", "Updates", "Licence notices", "Logs"]);
         let version = fact(&group, "Version");

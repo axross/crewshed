@@ -8,7 +8,7 @@
 // on macOS the first setting also shows its login item's state, with a button to Login
 // Items while the state differs from the setting.
 //
-// the "Marshal" group after them changes no setting, so nothing locks it: its Open Log
+// the "Crewshed" group after them changes no setting, so nothing locks it: its Open Log
 // Folder button is an ordinary button, never disabled.
 
 import { destinationKey, nextId } from "./controls.js";
@@ -165,7 +165,7 @@ function group(title, list) {
   );
 }
 
-/** the "Marshal" group: the app's facts in rows, and the button that opens the log folder. */
+/** the "Crewshed" group: the app's facts in rows, and the button that opens the log folder. */
 function marshalGroup(marshal, ctx) {
   return group(
     marshal.title,

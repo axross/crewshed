@@ -31,8 +31,8 @@ const REMOVED_AT_THE_NEXT_START: &str = "the next start removes it.";
 
 /// the card's note while no configuration can be used, which is why no image name is known.
 const NO_CONFIGURATION_NOTE_WINDOWS: &str =
-    "The image's name comes from config.toml, which Marshal cannot use now.";
-const NO_CONFIGURATION_NOTE_MACOS: &str = "A golden VM's name comes from Marshal's version, the runner and the build time, not from config.toml.";
+    "The image's name comes from config.toml, which Crewshed cannot use now.";
+const NO_CONFIGURATION_NOTE_MACOS: &str = "A golden VM's name comes from Crewshed's version, the runner and the build time, not from config.toml.";
 
 /// how an image stands, as the card's state word says it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -365,7 +365,7 @@ impl Compared<'_> {
     fn difference(self) -> Option<String> {
         (self.have != self.need).then(|| {
             format!(
-                "{}, and Marshal needs {}",
+                "{}, and Crewshed needs {}",
                 plain(self.have),
                 plain(self.need)
             )
@@ -528,7 +528,7 @@ fn check_row(kind: Kind) -> ImageRow {
     row(
         "Check",
         format!(
-            "Marshal checks the {} when the runners start.",
+            "Crewshed checks the {} when the runners start.",
             kind.subject()
         ),
     )

@@ -37,7 +37,7 @@ fn first_launch_opens_on_tokens_and_asks_for_one_per_repository() {
     assert_eq!(list.tokens.chip, list.header.tokens_chip);
     assert_eq!(
         list.tokens.intro,
-        "Each repository has one token, and every pool on that repository uses it. Marshal keeps tokens in Windows Credential Manager and never shows one."
+        "Each repository has one token, and every pool on that repository uses it. Crewshed keeps tokens in Windows Credential Manager and never shows one."
     );
     let rows: Vec<_> = list
         .tokens
@@ -358,7 +358,7 @@ fn an_open_field_names_the_repository_and_says_what_kind_of_token_it_takes() {
     assert_eq!(form.label, "Token for owner/docs");
     assert_eq!(
         form.hint,
-        "A fine-grained personal access token with Administration: read and write for owner/docs only. Marshal keeps it in Windows Credential Manager and never shows it again."
+        "A fine-grained personal access token with Administration: read and write for owner/docs only. Crewshed keeps it in Windows Credential Manager and never shows it again."
     );
     assert_eq!(
         (form.save.as_str(), form.cancel.as_str()),
@@ -593,16 +593,16 @@ fn a_field_closed_without_a_save_is_announced() {
     );
     assert_eq!(
         discarded_announcement("owner/docs", true),
-        "The token for owner/docs was not saved. Marshal has lost contact with the agent."
+        "The token for owner/docs was not saved. Crewshed has lost contact with the agent."
     );
     let lost = TokenResult::NotSaved(NotSaved::LostContact);
     assert_eq!(
         lost.announcement("owner/docs", &crewshed_view::WINDOWS),
-        "The token for owner/docs was not saved. Marshal has lost contact with the agent."
+        "The token for owner/docs was not saved. Crewshed has lost contact with the agent."
     );
     assert_eq!(
         lost.status_line("owner/docs", &crewshed_view::WINDOWS),
-        "Not saved: Marshal has lost contact with the agent. The field is empty; enter the token again."
+        "Not saved: Crewshed has lost contact with the agent. The field is empty; enter the token again."
     );
 }
 
@@ -629,22 +629,22 @@ fn token_actions_are_unavailable_with_the_reason_while_the_agent_is_unreachable(
         ),
         (
             Connection::NoAgent,
-            "Unavailable: Marshal cannot reach its agent.",
+            "Unavailable: Crewshed cannot reach its agent.",
         ),
         (
             Connection::LockHeld,
-            "Unavailable: another Marshal is running.",
+            "Unavailable: another Crewshed is running.",
         ),
         (
             Connection::StartingCrewshed,
-            "Unavailable: Marshal is starting.",
+            "Unavailable: Crewshed is starting.",
         ),
         (
             Connection::LostContact {
                 last_heard_ms: at(3, 50, 0),
                 cause: Cause::Dropped,
             },
-            "Unavailable: Marshal has lost contact with the agent.",
+            "Unavailable: Crewshed has lost contact with the agent.",
         ),
     ];
     for (connection, expected) in cases {

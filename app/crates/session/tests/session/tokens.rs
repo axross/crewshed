@@ -413,7 +413,7 @@ async fn contact_lost_with_a_form_open_says_the_token_was_not_saved() {
     session.settle().await;
     assert!(
         session.screen.announced().iter().any(|said| said
-            == "The token for owner/docs was not saved. Marshal has lost contact with the agent."),
+            == "The token for owner/docs was not saved. Crewshed has lost contact with the agent."),
         "{:?}",
         session.screen.announced()
     );
@@ -757,7 +757,7 @@ async fn disconnected_organization_token_calls_and_an_open_form_report_lost_cont
         announced
             .iter()
             .filter(|line| *line
-                == "The token for owner was not saved. Marshal has lost contact with the agent.")
+                == "The token for owner was not saved. Crewshed has lost contact with the agent.")
             .count()
             >= 2
     );

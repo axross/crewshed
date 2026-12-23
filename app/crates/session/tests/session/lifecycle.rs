@@ -17,7 +17,7 @@ async fn the_agent_that_answers_at_launch_is_connected_to_and_not_started() {
     world.then(Answer::Agent(connected));
     let session = start(world);
     session.settle().await;
-    assert_eq!(what(&session.screen.view()), "Starting Marshal");
+    assert_eq!(what(&session.screen.view()), "Starting Crewshed");
     agent.push(fixture("running"));
     session.settle().await;
     assert_eq!(what(&session.screen.view()), "list");
@@ -53,7 +53,7 @@ async fn an_agent_that_never_comes_up_leaves_no_agent_and_try_again_starts_it_on
     assert_eq!(session.world.started(), [Launch::Running]);
     assert_eq!(
         what(&session.screen.view()),
-        "Marshal cannot reach its agent"
+        "Crewshed cannot reach its agent"
     );
     let action = session
         .screen
@@ -83,7 +83,7 @@ async fn try_again_shows_that_marshal_is_starting_at_once() {
     let session = start(World::default());
     session.wait(secs(30)).await;
     session.handle.try_again().await.unwrap();
-    assert_eq!(what(&session.screen.view()), "Starting Marshal");
+    assert_eq!(what(&session.screen.view()), "Starting Crewshed");
 }
 
 #[tokio::test(start_paused = true)]
@@ -95,7 +95,7 @@ async fn a_start_that_is_refused_is_not_made_and_says_so_in_the_log() {
     assert!(session.world.started().is_empty());
     assert_eq!(
         what(&session.screen.view()),
-        "Marshal cannot reach its agent"
+        "Crewshed cannot reach its agent"
     );
     assert!(
         session
@@ -357,7 +357,7 @@ async fn an_agent_that_has_not_answered_at_five_seconds_is_not_answering() {
     ));
     let session = start(world);
     session.wait(secs(4)).await;
-    assert_eq!(what(&session.screen.view()), "Starting Marshal");
+    assert_eq!(what(&session.screen.view()), "Starting Crewshed");
     session.wait(secs(2)).await;
     assert_eq!(what(&session.screen.view()), "The agent is not answering");
     // it is not asked again by itself, and not started over
@@ -394,7 +394,7 @@ async fn a_held_lock_shows_another_marshal_and_is_checked_again_every_five_secon
     let session = start(world);
     session.settle().await;
     let view = session.screen.view();
-    assert_eq!(what(&view), "Another Marshal is running");
+    assert_eq!(what(&view), "Another Crewshed is running");
     assert!(view.full().unwrap().action.is_none(), "it offers no action");
     session.wait(secs(4)).await;
     assert_eq!(session.world.dials(), 1);
@@ -473,7 +473,7 @@ async fn the_users_quit_asks_the_agent_and_ends_the_app_when_the_connection_ends
     session.settle().await;
     session.handle.quit();
     session.settle().await;
-    assert_eq!(what(&session.screen.view()), "Quitting Marshal");
+    assert_eq!(what(&session.screen.view()), "Quitting Crewshed");
     assert_eq!(agent.calls(), [crate::support::Called::Quit]);
     agent.close();
     assert_eq!(session.ended().await, Ended::Quit);
@@ -500,14 +500,14 @@ async fn a_quit_while_the_agent_is_being_started_waits_for_it_and_quits_it() {
     let session = start(world);
     session.wait(secs(1)).await;
     assert_eq!(session.world.started(), [Launch::Running]);
-    assert_eq!(what(&session.screen.view()), "Starting Marshal");
+    assert_eq!(what(&session.screen.view()), "Starting Crewshed");
     session.handle.quit();
     session.settle().await;
     assert!(
         !session.is_over(),
         "the app does not end and leave the agent it just started running the runners"
     );
-    assert_eq!(what(&session.screen.view()), "Quitting Marshal");
+    assert_eq!(what(&session.screen.view()), "Quitting Crewshed");
     assert!(agent.calls().is_empty(), "there is no connection yet");
     session.wait(secs(5)).await;
     assert_eq!(agent.calls(), [crate::support::Called::Quit]);
@@ -561,7 +561,7 @@ async fn a_quit_the_agent_is_slow_to_answer_does_not_end_the_app_while_the_conne
     // past the longest quit waits, with the connection open and the answer not given
     session.wait(secs(120)).await;
     assert!(!session.is_over());
-    assert_eq!(what(&session.screen.view()), "Quitting Marshal");
+    assert_eq!(what(&session.screen.view()), "Quitting Crewshed");
     assert!(
         session
             .log
@@ -653,7 +653,7 @@ async fn a_failure_to_reach_the_agent_that_is_not_a_missing_one_is_no_agent_and_
     session.wait(secs(60)).await;
     assert_eq!(
         what(&session.screen.view()),
-        "Marshal cannot reach its agent"
+        "Crewshed cannot reach its agent"
     );
     assert!(
         session.world.started().is_empty(),

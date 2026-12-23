@@ -72,8 +72,8 @@ async fn a_channel_that_does_not_answer_version_2_shows_another_marshal_and_is_a
 
     running
         .screens
-        .until("another Marshal is running", SLACK, |shown| {
-            heading(shown).as_deref() == Some("Another Marshal is running")
+        .until("another Crewshed is running", SLACK, |shown| {
+            heading(shown).as_deref() == Some("Another Crewshed is running")
         })
         .await;
     assert_eq!(squatter.accepted(), 1);
@@ -98,7 +98,7 @@ async fn a_channel_that_does_not_answer_version_2_shows_another_marshal_and_is_a
     );
     assert_eq!(
         heading(&running.screens.latest().unwrap()).as_deref(),
-        Some("Another Marshal is running")
+        Some("Another Crewshed is running")
     );
 }
 
@@ -122,7 +122,7 @@ async fn an_agent_at_its_connection_limit_is_asked_again_until_it_answers() {
     running
         .screens
         .until("the agent is busy", SLACK, |shown| {
-            heading(shown).as_deref() == Some("Marshal cannot reach its agent")
+            heading(shown).as_deref() == Some("Crewshed cannot reach its agent")
         })
         .await;
 

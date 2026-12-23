@@ -228,8 +228,8 @@ fn keep_awake_request() -> Option<crewshed_core::windows_host::keep_awake::Reque
     Some(Box::new(|| {
         keepawake::Builder::default()
             .idle(true)
-            .reason("Marshal's runners are running")
-            .app_name("Marshal")
+            .reason("Crewshed's runners are running")
+            .app_name("Crewshed")
             .create()
             .map(|held| Box::new(held) as Box<dyn std::any::Any>)
             .map_err(|error| error.to_string())

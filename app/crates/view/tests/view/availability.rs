@@ -127,7 +127,7 @@ fn rows() -> Vec<Row> {
             build: No,
         },
         Row {
-            state: "starting Marshal",
+            state: "starting Crewshed",
             view: view_in(Connection::StartingCrewshed, None),
             start: No,
             stop: No,
@@ -253,11 +253,11 @@ fn the_menu_keeps_its_items_in_place_and_in_order() {
         assert_eq!(
             labels,
             [
-                "Open Marshal",
+                "Open Crewshed",
                 "Start all runners",
                 "Stop all runners",
                 "Build image",
-                "Quit Marshal"
+                "Quit Crewshed"
             ],
             "{}",
             row.state
@@ -389,7 +389,7 @@ fn nothing_but_try_again_and_the_two_always_there_is_available_without_control()
         (
             Connection::StartingCrewshed,
             None,
-            "Unavailable: Marshal is starting.",
+            "Unavailable: Crewshed is starting.",
         ),
         (
             Connection::NotAnswering,
@@ -399,12 +399,12 @@ fn nothing_but_try_again_and_the_two_always_there_is_available_without_control()
         (
             Connection::LockHeld,
             None,
-            "Unavailable: another Marshal is running.",
+            "Unavailable: another Crewshed is running.",
         ),
         (
             Connection::NoAgent,
             Some(&running),
-            "Unavailable: Marshal cannot reach its agent.",
+            "Unavailable: Crewshed cannot reach its agent.",
         ),
         (
             Connection::LostContact {
@@ -412,12 +412,12 @@ fn nothing_but_try_again_and_the_two_always_there_is_available_without_control()
                 cause: Cause::Dropped,
             },
             Some(&running),
-            "Unavailable: Marshal has lost contact with the agent.",
+            "Unavailable: Crewshed has lost contact with the agent.",
         ),
         (
             Connection::Quitting,
             Some(&running),
-            "Unavailable: Marshal is quitting.",
+            "Unavailable: Crewshed is quitting.",
         ),
     ];
     for (connection, snapshot, expected) in cases {

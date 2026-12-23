@@ -54,7 +54,7 @@ impl NextStep {
     #[must_use]
     pub fn choose(self) -> &'static str {
         match self {
-            Self::QuitAndLaunch => "quit Marshal and launch it again",
+            Self::QuitAndLaunch => "quit Crewshed and launch it again",
             Self::Reload => "choose Reload config.toml",
             Self::StopAndStart => "choose Stop All and Start All",
             Self::StartAll => "choose Start All",
@@ -64,7 +64,7 @@ impl NextStep {
     /// when an edit made in the file takes effect.
     pub(crate) fn takes_effect(self) -> &'static str {
         match self {
-            Self::QuitAndLaunch => "when you quit Marshal and launch it again",
+            Self::QuitAndLaunch => "when you quit Crewshed and launch it again",
             Self::Reload => "when you choose Reload config.toml",
             Self::StopAndStart => "when you choose Stop All and Start All",
             Self::StartAll => "at the next Start All",

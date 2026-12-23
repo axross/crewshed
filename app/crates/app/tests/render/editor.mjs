@@ -1580,7 +1580,7 @@ async function waitingTokenChoice(page, label) {
 }
 
 /**
- * where the "Marshal" group's paths (the rows `indices`) break: a line may start only after
+ * where the "Crewshed" group's paths (the rows `indices`) break: a line may start only after
  * a `\` or a `/`, never at a hyphen. Returns how many lines each path takes.
  */
 async function pathBreaks(page, indices) {
@@ -1625,7 +1625,7 @@ async function pathBreaks(page, indices) {
 }
 
 /**
- * the "Marshal" group while the editor holds a draft: its rows are the view's, and its button
+ * the "Crewshed" group while the editor holds a draft: its rows are the view's, and its button
  * stays enabled and calls `open_log_folder`. A failure opens the dialog, and OK gives focus
  * back to the button with the draft kept. A path wraps only after a separator. It measures
  * at the top of the list, so the hit-area check always has the settings' labels in view.

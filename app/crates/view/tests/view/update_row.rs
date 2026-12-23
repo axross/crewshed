@@ -11,11 +11,11 @@ use serde_json::json;
 use crate::support::{at, clock_at, list, now, patched};
 
 const REPORT: &str = "This is a publishing error: report it at github.com/axross/crewshed/issues.";
-const AGAIN: &str = "Marshal checks again at 04:15.";
+const AGAIN: &str = "Crewshed checks again at 04:15.";
 const NOTHING_DOWNLOADED: &str = "Nothing is downloaded or installed until you own Marshal.app and can change its folder, for example in ~/Applications, or until you install Marshal again from the disk image.";
 const SIGNATURE: &str =
     "The update to 0.4.1 did not install: its download's signature did not verify.";
-const HELD: &str = "Marshal 0.4.1 is downloaded and verified.";
+const HELD: &str = "Crewshed 0.4.1 is downloaded and verified.";
 
 /// the latest outcome, with the check at 03:15 and the next at 04:15, `now` being 03:52.
 fn info(latest: Outcome) -> UpdateState {
@@ -95,7 +95,7 @@ fn a_check_not_made_and_a_check_with_no_news_say_so_with_the_time() {
     assert_eq!(
         lines(&info(Outcome::NoEntry)),
         [
-            "The update feed has no entry for this computer, so Marshal cannot update itself.",
+            "The update feed has no entry for this computer, so Crewshed cannot update itself.",
             &format!("{REPORT} Last checked today 03:15.")
         ]
     );
@@ -127,7 +127,7 @@ fn each_failed_check_says_its_reason_its_time_and_when_marshal_tries_again() {
         ),
         (
             Some(Check::DownloadAddressRefused),
-            "Could not check for updates today 03:15: the feed names a download address Marshal does not take.",
+            "Could not check for updates today 03:15: the feed names a download address Crewshed does not take.",
             &publishing,
         ),
         (
@@ -195,7 +195,7 @@ fn the_next_check_across_midnight_reads_tomorrow() {
     assert_eq!(row.value, "Could not check for updates today 23:30.");
     assert_eq!(
         row.note.as_deref(),
-        Some("Marshal checks again tomorrow at 00:30.")
+        Some("Crewshed checks again tomorrow at 00:30.")
     );
 }
 
@@ -214,7 +214,7 @@ fn each_failed_update_says_its_reason_and_when_marshal_tries_again() {
         ),
         (
             Reason::AgentNotWatched,
-            "Marshal could not watch the agent end, so its installer was not started.",
+            "Crewshed could not watch the agent end, so its installer was not started.",
         ),
         (
             Reason::BundleNotExchanged("the bundle is in use".into()),
@@ -237,7 +237,7 @@ fn each_failed_update_says_its_reason_and_when_marshal_tries_again() {
     assert_eq!(
         lines(&cannot),
         [
-            "The update to 0.4.1 cannot install, because Marshal cannot replace itself: /Applications/Marshal.app belongs to another user, so it cannot be replaced without a password.",
+            "The update to 0.4.1 cannot install, because Crewshed cannot replace itself: /Applications/Marshal.app belongs to another user, so it cannot be replaced without a password.",
             NOTHING_DOWNLOADED
         ]
     );
@@ -245,8 +245,8 @@ fn each_failed_update_says_its_reason_and_when_marshal_tries_again() {
     assert_eq!(
         lines(&not_opened),
         [
-            "The update to 0.4.1 is installed, but Marshal did not open it: no shell.",
-            "Quit Marshal and open it again to run 0.4.1."
+            "The update to 0.4.1 is installed, but Crewshed did not open it: no shell.",
+            "Quit Crewshed and open it again to run 0.4.1."
         ]
     );
 }
@@ -257,7 +257,7 @@ fn a_recorded_failure_follows_a_later_outcome_as_its_first_line_in_the_normal_to
         (Outcome::NotChecked, "Not checked yet."),
         (
             Outcome::NoEntry,
-            "The update feed has no entry for this computer, so Marshal cannot update itself.",
+            "The update feed has no entry for this computer, so Crewshed cannot update itself.",
         ),
         (
             Outcome::CheckFailed { reason: None },
@@ -305,7 +305,7 @@ fn a_copy_that_cannot_replace_itself_is_not_named_while_an_update_waits_or_drain
     let check = then_failed(Outcome::CheckFailed { reason: None }, reason.clone());
     let row = row_of(&check, &agent(Some(2)), now());
     assert!(row.value.starts_with("Updating") && row.after.is_empty());
-    let line = "The update to 0.4.1 cannot install, because Marshal cannot replace itself: /Applications cannot be changed.";
+    let line = "The update to 0.4.1 cannot install, because Crewshed cannot replace itself: /Applications cannot be changed.";
     for latest in [Outcome::CheckFailed { reason: None }, Outcome::NoEntry] {
         let row = row_of(&then_failed(latest, reason.clone()), &agent(None), now());
         assert_eq!(row.after, [line]);

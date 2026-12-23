@@ -546,7 +546,7 @@ fn migrating_writes_the_file_and_leaves_the_json_alone() {
     let written = fs::read_to_string(folder.toml_path()).unwrap();
     assert!(
         written.starts_with(&format!(
-            "# Converted from config.json by Marshal at {SET_TIME_TEXT}."
+            "# Converted from config.json by Crewshed at {SET_TIME_TEXT}."
         )),
         "{written}"
     );

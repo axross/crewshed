@@ -439,7 +439,7 @@ fn a_pool_the_agent_does_not_list_is_refused_by_the_session() {
     let main = window(&app, "main");
     let result = call(&main, "open_job", arguments("open_job"));
     // the mock runtime hands back a command's error as JSON
-    assert_eq!(result, Err(json!("Marshal has no such pool.").to_string()));
+    assert_eq!(result, Err(json!("Crewshed has no such pool.").to_string()));
 }
 
 #[test]

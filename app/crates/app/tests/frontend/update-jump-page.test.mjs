@@ -1,6 +1,6 @@
 // the jump of the update items, run with `mise run test:app-frontend`: the view names a link's
 // label and its target, and the page follows it. Show Updates selects the Settings tab and moves
-// focus to the Updates row of the "Marshal" group, the focus holds when the window is drawn again,
+// focus to the Updates row of the "Crewshed" group, the focus holds when the window is drawn again,
 // it asks the app for nothing, and a target the view does not draw leaves focus where it was; the
 // page is loaded as it is, over a stand-in for the document and for the app's `invoke` and
 // `listen`.
@@ -27,7 +27,7 @@ function marshalRow(term, value, key = null) {
   return { term, value, path: false, note: null, after: [], button: null, key };
 }
 
-/** the Settings tab, whose "Marshal" group has an Updates row when `updates` says its lines. */
+/** the Settings tab, whose "Crewshed" group has an Updates row when `updates` says its lines. */
 function settings(updates) {
   return {
     intro: "Settings.",
@@ -35,7 +35,7 @@ function settings(updates) {
     reason_in_intro: false,
     groups: [],
     crewshed: {
-      title: "Marshal",
+      title: "Crewshed",
       rows: [
         marshalRow("Version", "0.4.0"),
         ...(updates ? [marshalRow("Updates", updates, "crewshed:updates")] : []),
@@ -120,7 +120,7 @@ test("Enter does the same from another tab", async () => {
 test("focus holds on the row across a redraw, whatever the view changes", async () => {
   await show(
     viewOf({
-      lines: ["Its installer did not start.", "Marshal checks again at 05:15."],
+      lines: ["Its installer did not start.", "Crewshed checks again at 05:15."],
       updates: "The update to 0.4.1 did not install.",
     }),
   );

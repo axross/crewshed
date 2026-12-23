@@ -196,7 +196,7 @@ async fn the_freshness_warnings_are_logged_at_each_run_of_the_core_and_not_at_jo
         warnings[..2],
         [
             "WARN: Image freshness: the image is 10 days old and should be rebuilt.",
-            "WARN: Image freshness: runner 2.337.0 was released 33 days ago and never updates itself; update Marshal to get a newer runner, then build the image again before GitHub stops sending jobs to this version.",
+            "WARN: Image freshness: runner 2.337.0 was released 33 days ago and never updates itself; update Crewshed to get a newer runner, then build the image again before GitHub stops sending jobs to this version.",
         ]
     );
 }
@@ -377,8 +377,8 @@ mod instance {
 
     fn stop_build_start() -> String {
         format!(
-            "{}; run `marshal stop`, then `marshal build --config {CONFIG_PATH}`, \
-             then `marshal start --config {CONFIG_PATH}`",
+            "{}; run `crewshed stop`, then `crewshed build --config {CONFIG_PATH}`, \
+             then `crewshed start --config {CONFIG_PATH}`",
             refusal()
         )
     }
@@ -392,8 +392,8 @@ mod instance {
         assert_eq!(rig.core.runs.get(), 1);
         assert!(rig.clock.sleeps().is_empty(), "it is not restarted");
         assert!(rig.log.lines().contains(&format!(
-            "WARN: The instance ends: {}. Run `marshal build --config {CONFIG_PATH}`, \
-             then `marshal start --config {CONFIG_PATH}`.",
+            "WARN: The instance ends: {}. Run `crewshed build --config {CONFIG_PATH}`, \
+             then `crewshed start --config {CONFIG_PATH}`.",
             refusal()
         )));
     }
@@ -637,7 +637,7 @@ mod process {
             assert_eq!(finished.status.code(), Some(1), "{}", finished.stderr);
             let config = fs::canonicalize(&host.config).unwrap();
             let advice = format!(
-                "Run `marshal build --config {0}`, then `marshal start --config {0}`.",
+                "Run `crewshed build --config {0}`, then `crewshed start --config {0}`.",
                 config.display()
             );
             assert!(finished.stderr.contains(expected), "{}", finished.stderr);
@@ -715,7 +715,7 @@ mod process {
         );
         assert_eq!(
             lines[at + 4],
-            "warning: the image was not built by Marshal, so its build age is unknown"
+            "warning: the image was not built by Crewshed, so its build age is unknown"
         );
         assert!(
             lines[at + 5].starts_with("warning: runner 2.337.0 was released "),
@@ -741,7 +741,7 @@ mod process {
         assert!(
             finished
                 .stderr
-                .contains("WARNING: Image freshness: the image was not built by Marshal"),
+                .contains("WARNING: Image freshness: the image was not built by Crewshed"),
             "{}",
             finished.stderr
         );

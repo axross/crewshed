@@ -1365,7 +1365,7 @@ async fn without_a_configuration_in_use_a_pending_migration_says_to_launch_marsh
                 answer["reason"]["message"]
                     .as_str()
                     .unwrap()
-                    .contains("quit Marshal and launch it again"),
+                    .contains("quit Crewshed and launch it again"),
                 "{answer}"
             );
             let snapshot = conn.status().await;

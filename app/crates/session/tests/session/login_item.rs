@@ -65,7 +65,7 @@ async fn the_setting_on_registers_a_login_item_macos_reports_not_registered_and_
     assert_eq!(login.status_now(), LoginStatus::Enabled);
     assert!(
         login.recorded(),
-        "Marshal records that it registered itself"
+        "Crewshed records that it registered itself"
     );
     assert!(logged(&session, "registered its login item"));
 }
@@ -426,7 +426,7 @@ async fn the_view_shows_the_login_items_state_on_the_mac_and_announces_each_chan
     let first_label = session.screen.view().list().unwrap().settings.groups[0].rows[0]
         .label
         .clone();
-    assert_eq!(first_label, "Open Marshal when I log in");
+    assert_eq!(first_label, "Open Crewshed when I log in");
 
     send(&agent, &session, settings(true, true)).await;
     assert_eq!(login_line(&session).as_deref(), Some("On"));

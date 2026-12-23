@@ -218,8 +218,8 @@ fn a_windows_image_is_in_the_first_state_that_applies() {
     let ready = format!("Ready · {BUILT} | Contract: 3 | {RUNNER}");
     let old = format!("Out of date · {BUILT} | Contract: 3 | {RUNNER}");
     let mismatch =
-        format!("Does not match · {BUILT} | Contract: 2, and Marshal needs 3 | {RUNNER}");
-    let unchecked = "Not checked · Check: Marshal checks the image when the runners start.";
+        format!("Does not match · {BUILT} | Contract: 2, and Crewshed needs 3 | {RUNNER}");
+    let unchecked = "Not checked · Check: Crewshed checks the image when the runners start.";
     let failed = format!(
         "Build failed · Failed: today 03:45, after 2 min 41 s | Details: In the log in {WINDOWS_LOG}"
     );
@@ -297,21 +297,21 @@ fn with_no_usable_configuration_each_host_shows_its_images_not_checked_and_says_
     assert_eq!(shown(&card), ["Image name not known · Not checked · "]);
     assert_eq!(
         card.note,
-        Some("The image's name comes from config.toml, which Marshal cannot use now.")
+        Some("The image's name comes from config.toml, which Crewshed cannot use now.")
     );
     let card = card_of(&load("stopped_invalid_configuration"), MACOS);
     assert_eq!(card.title, "Golden VMs");
     assert_eq!(
         shown(&card),
         [
-            "Golden VM · Not checked · Check: Marshal checks the golden VM when the runners start.",
-            "Golden macOS VM · Not checked · Check: Marshal checks the golden macOS VM when the runners start.",
+            "Golden VM · Not checked · Check: Crewshed checks the golden VM when the runners start.",
+            "Golden macOS VM · Not checked · Check: Crewshed checks the golden macOS VM when the runners start.",
         ]
     );
     assert_eq!(
         card.note,
         Some(
-            "A golden VM's name comes from Marshal's version, the runner and the build time, not from config.toml."
+            "A golden VM's name comes from Crewshed's version, the runner and the build time, not from config.toml."
         )
     );
     // an image check that has not run lists no image either, with no configuration to blame
@@ -419,9 +419,9 @@ fn the_linux_golden_vm_is_in_the_first_state_that_applies() {
     let rows = |verdict: &str| format!("{GOLDEN_VM} | {BUILT} | {verdict} | {RUNNER}");
     let mismatch = format!(
         "Does not match · {}",
-        rows("Version: 1, and Marshal needs 2 | Contract: 2, and Marshal needs 3")
+        rows("Version: 1, and Crewshed needs 2 | Contract: 2, and Crewshed needs 3")
     );
-    let unchecked = "Not checked · Check: Marshal checks the golden VM when the runners start.";
+    let unchecked = "Not checked · Check: Crewshed checks the golden VM when the runners start.";
     let unused = "Not used · Use: No pool runs on Linux.";
     let cases = [
         ("l:ok", format!("Ready · {}", rows("Contract: 3"))),
@@ -448,12 +448,12 @@ fn a_golden_vm_that_mismatches_in_its_version_or_both_says_which() {
     for (verdict, expected) in [
         (
             both,
-            "Version: 1, and Marshal needs 2 | Contract: 2, and Marshal needs 3",
+            "Version: 1, and Crewshed needs 2 | Contract: 2, and Crewshed needs 3",
         ),
-        (same, "Contract: 2, and Marshal needs 3"),
+        (same, "Contract: 2, and Crewshed needs 3"),
         (
             "mismatch (golden VM version 1, CLI 2)",
-            "Version: 1, and Marshal needs 2",
+            "Version: 1, and Crewshed needs 2",
         ),
         (
             "mismatch (something new)",
@@ -476,7 +476,7 @@ fn a_golden_vm_that_mismatches_in_its_version_or_both_says_which() {
 fn the_golden_macos_vm_is_in_the_first_state_that_applies() {
     let rows =
         |version: &str| format!("{MACOS_VM} | {BUILT} | Version: {version} | {RUNNER} | {BASE}");
-    let mismatch = format!("Does not match · {}", rows("0, and Marshal needs 1"));
+    let mismatch = format!("Does not match · {}", rows("0, and Crewshed needs 1"));
     let unused = "Not used · Use: No pool runs on macOS.";
     let cases = [
         ("m:ok", format!("Ready · {}", rows("1"))),

@@ -9,7 +9,7 @@ function settingsTab() {
     unavailable: null,
     reason_in_intro: false,
     groups: [],
-    crewshed: { title: "Marshal", rows: [] },
+    crewshed: { title: "Crewshed", rows: [] },
     chip: null,
   };
 }
@@ -48,7 +48,7 @@ export function regionOf({ count = null, state = null, items = [] } = {}) {
 export function listView({
   editor,
   header = {
-    heading: "Marshal",
+    heading: "Crewshed",
     line: "Running",
     controls: [],
     opens_on: "pools",
@@ -150,7 +150,7 @@ export function setupList(
   const words = { done: "Done: ", next: "Next: ", later: "Later: " };
   return {
     ...banner("set_up", { action, actionName, look, tone: "neutral", link }),
-    heading: "Set up Marshal",
+    heading: "Set up Crewshed",
     steps: steps.map(([progress, name, state]) => ({
       name,
       progress,
@@ -158,6 +158,6 @@ export function setupList(
       state,
     })),
     lines,
-    announcement: "Set up Marshal.",
+    announcement: "Set up Crewshed.",
   };
 }

@@ -47,12 +47,12 @@ fn failed_update(info: &UpdateState, how: &Naming<'_>, context: &Context<'_>) ->
         Failure::CannotReplace(reason) => (
             format!("The update to {version} cannot install"),
             vec![
-                with_full_stop(format!("Marshal cannot replace itself: {reason}")),
+                with_full_stop(format!("Crewshed cannot replace itself: {reason}")),
                 NOTHING_DOWNLOADED.to_string(),
             ],
         ),
         Failure::NotOpened(reason) => (
-            format!("The update to {version} is installed, but Marshal did not open it"),
+            format!("The update to {version} is installed, but Crewshed did not open it"),
             vec![
                 with_full_stop(capitalised_unless_file(&reason)),
                 reopen(&version),
@@ -68,7 +68,7 @@ fn feed_missing() -> Banner {
         BannerKind::FeedMissing,
         "The update feed has no entry for this computer",
         vec![
-            "Marshal cannot update itself.".to_string(),
+            "Crewshed cannot update itself.".to_string(),
             PUBLISHING_ERROR.to_string(),
         ],
     )

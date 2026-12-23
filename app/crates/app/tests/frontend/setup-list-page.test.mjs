@@ -1,6 +1,6 @@
 // the setup list of a first run, run with `mise run test:app-frontend`: the state message whose
 // steps are an ordered list, each with an aria-hidden mark, its hidden word, its name and its
-// state, under the heading "Note: Set up Marshal", with the action and the link under the list
+// state, under the heading "Note: Set up Crewshed", with the action and the link under the list
 // and no count beside the heading while the list is all the region holds.
 
 import assert from "node:assert/strict";
@@ -32,7 +32,7 @@ test("the heading starts with the hidden word Note and the steps are an ordered 
   assert.equal(box.getAttribute("data-kind"), "set_up");
   const [, body] = box.children;
   const [label, list] = body.children;
-  assert.equal(text(label), "Note: Set up Marshal");
+  assert.equal(text(label), "Note: Set up Crewshed");
   assert.equal(label.children[0].textContent, "Note: ");
   assert.ok(label.children[0].classList.contains("vh"));
   assert.equal(list.tag, "ol");

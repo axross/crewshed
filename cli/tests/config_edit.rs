@@ -22,7 +22,7 @@ use crewshed_core::validate::{Failure, Key, KeyPath, validate_toml};
 use support::TempDir;
 
 const SAMPLE: &str = "\
-# Marshal configuration for this host.
+# Crewshed configuration for this host.
 schema_version = 1
 routing_label = \"axpc\" # the label the old profile implied
 image_name = \"ghcr.io/octo/runner:1\"

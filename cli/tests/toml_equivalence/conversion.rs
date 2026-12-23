@@ -147,7 +147,7 @@ const MACOS_FILE: &str = r#"{
 fn a_windows_document_opens_with_the_file_name_and_the_time_and_ends_lines_with_crlf() {
     let text = convert(WINDOWS_FILE.as_bytes(), Profile::Axpc).unwrap();
     let expected = [
-        "# Converted from config.json by Marshal at 2026-11-04T22:26:51Z.",
+        "# Converted from config.json by Crewshed at 2026-11-04T22:26:51Z.",
         "",
         "schema_version = 1",
         "routing_label = \"axpc\"",
@@ -181,7 +181,7 @@ fn a_windows_document_opens_with_the_file_name_and_the_time_and_ends_lines_with_
 fn a_macos_document_ends_lines_with_lf_and_carries_the_budget() {
     let text = convert(MACOS_FILE.as_bytes(), Profile::Axmc).unwrap();
     let expected = [
-        "# Converted from config.json by Marshal at 2026-11-04T22:26:51Z.",
+        "# Converted from config.json by Crewshed at 2026-11-04T22:26:51Z.",
         "",
         "schema_version = 1",
         "routing_label = \"axmc\"",
@@ -236,7 +236,7 @@ fn the_opening_comment_names_the_file_and_never_its_path() {
         .unwrap();
         assert_eq!(
             text.lines().next(),
-            Some("# Converted from config.json by Marshal at 2026-11-04T22:26:51Z."),
+            Some("# Converted from config.json by Crewshed at 2026-11-04T22:26:51Z."),
             "{source}"
         );
         assert!(!text.contains("Users"), "{source}");
@@ -255,7 +255,7 @@ fn a_file_name_cannot_end_the_comment() {
     .unwrap();
     assert_eq!(
         text.lines().next(),
-        Some("# Converted from a?schema_version = 2?.json by Marshal at 2026-11-04T22:26:51Z.")
+        Some("# Converted from a?schema_version = 2?.json by Crewshed at 2026-11-04T22:26:51Z.")
     );
 }
 
@@ -278,11 +278,11 @@ fn the_time_comes_from_the_clock_the_caller_passes() {
     };
     assert_eq!(
         at(0),
-        "# Converted from config.json by Marshal at 1970-01-01T00:00:00Z."
+        "# Converted from config.json by Crewshed at 1970-01-01T00:00:00Z."
     );
     assert_eq!(
         at(951_782_400_000 + 86_399_000),
-        "# Converted from config.json by Marshal at 2000-02-29T23:59:59Z."
+        "# Converted from config.json by Crewshed at 2000-02-29T23:59:59Z."
     );
 }
 

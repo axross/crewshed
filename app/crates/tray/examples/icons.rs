@@ -215,7 +215,7 @@ fn sheet() -> Canvas {
     let mut canvas = Canvas::new(width, height, PAGE);
 
     canvas.text(
-        "Marshal icon sheet: the embedded images, doubled",
+        "Crewshed icon sheet: the embedded images, doubled",
         MARGIN,
         MARGIN,
         INK,

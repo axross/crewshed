@@ -333,12 +333,12 @@ fn each_item_keeps_its_heading_lines_link_and_announcement() {
                 "The runner image may be out of date. Runner 2.338.2 was released 9 days ago, and a newer runner may exist."
             ),
             (
-                "Marshal runs the configuration it read today 01:05",
-                "Marshal runs the configuration it read today 01:05. config.toml is not valid (line 9: pool[0].runners: must be an integer). Fix the file, then quit Marshal and launch it again."
+                "Crewshed runs the configuration it read today 01:05",
+                "Crewshed runs the configuration it read today 01:05. config.toml is not valid (line 9: pool[0].runners: must be an integer). Fix the file, then quit Crewshed and launch it again."
             ),
             (
-                "Marshal migrates config.json when it next starts",
-                "Marshal migrates config.json when it next starts. Quit Marshal and launch it again."
+                "Crewshed migrates config.json when it next starts",
+                "Crewshed migrates config.json when it next starts. Quit Crewshed and launch it again."
             ),
             (
                 "The update to 0.4.1 did not install",
@@ -346,11 +346,11 @@ fn each_item_keeps_its_heading_lines_link_and_announcement() {
             ),
             (
                 "The update feed has no entry for this computer",
-                "The update feed has no entry for this computer. Marshal cannot update itself."
+                "The update feed has no entry for this computer. Crewshed cannot update itself."
             ),
             (
-                "The last agent ended because Marshal was moved",
-                "The last agent ended because Marshal was moved"
+                "The last agent ended because Crewshed was moved",
+                "The last agent ended because Crewshed was moved"
             ),
             (
                 "GitHub's state cannot be shown for 3 runners: the agent's report is too large",
@@ -409,22 +409,22 @@ fn each_item_keeps_its_heading_lines_link_and_announcement() {
     assert_eq!(
         items[6].lines,
         [
-            "config.toml is not valid (line 9: pool[0].runners: must be an integer). Fix the file, then quit Marshal and launch it again."
+            "config.toml is not valid (line 9: pool[0].runners: must be an integer). Fix the file, then quit Crewshed and launch it again."
         ]
     );
-    assert_eq!(items[7].lines, ["Quit Marshal and launch it again."]);
+    assert_eq!(items[7].lines, ["Quit Crewshed and launch it again."]);
     assert_eq!(items[8].lines, ["Its download's signature did not verify."]);
     assert_eq!(
         items[9].lines,
         [
-            "Marshal cannot update itself.",
+            "Crewshed cannot update itself.",
             "This is a publishing error: report it at github.com/axross/crewshed/issues."
         ]
     );
     assert_eq!(
         items[10].lines,
         [
-            "Marshal was moved, renamed or replaced while it ran, so its agent stopped every runner and ended. This copy started a new agent."
+            "Crewshed was moved, renamed or replaced while it ran, so its agent stopped every runner and ended. This copy started a new agent."
         ]
     );
     assert!(items[11].lines.is_empty());

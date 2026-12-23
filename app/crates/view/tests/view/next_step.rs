@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use crate::support::{at, load_json, now, snapshot_of};
 
-const QUIT: &str = "quit Marshal and launch it again";
+const QUIT: &str = "quit Crewshed and launch it again";
 const RELOAD: &str = "Reload config.toml";
 const STOP_AND_START: &str = "Stop All and Start All";
 const START: &str = "Start All";

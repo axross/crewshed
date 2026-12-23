@@ -24,7 +24,7 @@ const NOTICES = "%LOCALAPPDATA%\\Programs\\marshal\\THIRD-PARTY-NOTICES.txt";
 const LOGS = "%LOCALAPPDATA%\\crewshed\\logs\\";
 
 const CREWSHED = {
-  title: "Marshal",
+  title: "Crewshed",
   rows: [
     {
       term: "Version",
@@ -131,7 +131,7 @@ test("a reason the intro gives is the checkbox's description, not a second parag
 
 test("a reason the intro does not give is its own paragraph the checkbox points to", () => {
   const why =
-    "Settings cannot be changed while Marshal's agent does not answer.";
+    "Settings cannot be changed while Crewshed's agent does not answer.";
   const panel = settingsPanel(tab({ unavailable: why }), {});
   const paragraphs = elements(panel).filter(
     (element) => element.tag === "p" && element.textContent === why,
@@ -230,7 +230,7 @@ test("the login item's line is part of the description and its button opens Logi
     open_login_items: "Open Login Items Settings",
   };
   const panel = settingsPanel(
-    tab({ groups: [{ title: "Starting Marshal", rows: [first] }] }),
+    tab({ groups: [{ title: "Starting Crewshed", rows: [first] }] }),
     { openLoginItems: () => (opened += 1) },
   );
   const described = checkbox(panel)
@@ -253,7 +253,7 @@ test("the login item's line is part of the description and its button opens Logi
 
 test("a row without a login item has no line and no button", () => {
   const panel = settingsPanel(
-    tab({ crewshed: { title: "Marshal", rows: [] } }),
+    tab({ crewshed: { title: "Crewshed", rows: [] } }),
     {},
   );
   assert.equal(
@@ -282,11 +282,11 @@ function factRows(panel) {
   );
 }
 
-test("the Marshal group follows the settings, one labelled row for each fact", () => {
+test("the Crewshed group follows the settings, one labelled row for each fact", () => {
   const panel = settingsPanel(tab(), {});
   const group = panel.flat().filter(Boolean).at(-1);
   assert.equal(group.getAttribute("role"), "group");
-  assert.equal(group.find("h2").textContent, "Marshal");
+  assert.equal(group.find("h2").textContent, "Crewshed");
   assert.equal(
     group.getAttribute("aria-labelledby"),
     group.find("h2").getAttribute("id"),
@@ -309,13 +309,13 @@ test("the Updates row draws its note in the low tone, and its other lines in the
   const row = {
     ...CREWSHED.rows[1],
     value: "Could not check for updates today 03:15.",
-    note: "Marshal checks again at 04:15.",
+    note: "Crewshed checks again at 04:15.",
     after: [
       "The update to 0.4.0 did not install: its installer did not start.",
     ],
   };
   const rows = [row, ...CREWSHED.rows.slice(2)];
-  const panel = settingsPanel(tab({ crewshed: { title: "Marshal", rows } }), {});
+  const panel = settingsPanel(tab({ crewshed: { title: "Crewshed", rows } }), {});
   assert.deepEqual(
     factRows(panel)[0]
       .find("dd")
@@ -366,7 +366,7 @@ test("Open Log Folder is an ordinary button whatever locks the settings", () => 
   const ctx = { openLink: (opens) => opened.push(opens) };
   for (const changes of [
     {},
-    { unavailable: "Settings cannot be changed while Marshal is quitting." },
+    { unavailable: "Settings cannot be changed while Crewshed is quitting." },
   ]) {
     for (const editor of [
       undefined,

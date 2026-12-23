@@ -9,9 +9,13 @@ description: Take an approved change through verification, review, handoff and i
 ## The Change Loop
 
 The documents under [`docs/agent-work/`](./index.md) are this repository's
-project policy, not a separate change loop that replaces the skills'.
-`goal-driven-development` or `loop-engineering`, and `multiagent-orchestration`,
-fill their gaps where a session has those skills. Where a document and a skill both speak, the document wins. A
+project policy, not a separate change loop that replaces the skills'. Two
+process skills, one for the change loop and one for delegation, fill their gaps
+where a session has them. The installed ones are `loop-engineering` and
+`multiagent-orchestration`. A session can instead have `goal-driven-development`,
+the successor of `loop-engineering` in the shared
+[axross/skills](https://github.com/axross/skills) library, which this repository
+does not install. Where a document and a skill both speak, the document wins. A
 session without them follows the documents alone.
 
 A session that has those skills MUST load them before planning, assigning work

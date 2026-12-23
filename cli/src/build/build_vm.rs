@@ -12,6 +12,7 @@ use tokio::sync::watch;
 use tokio::time::Instant;
 
 use crate::golden::steps::GuestCall;
+use crate::instance::marshal::{MarshalLock, Remedy};
 use crate::macos::prerequisites::{
     Check, VERSION_BUDGET, check_softnet, check_softnet_with, check_tart,
 };
@@ -69,6 +70,7 @@ pub(super) fn text_of(error: &impl std::fmt::Display) -> String {
 
 /// what a golden build shares with its build VM's steps.
 pub(super) struct BuildVm<'a> {
+    pub(super) marshal: &'a MarshalLock,
     pub(super) client: &'a TartClient,
     pub(super) launcher: &'a VmLauncher,
     pub(super) log: &'a dyn Log,
@@ -277,15 +279,20 @@ impl BuildVm<'_> {
         .await
     }
 
-    /// renames the build VM to the golden name, which commits the build. A rename cut
-    /// short by a stop gets a few seconds to finish, and a listing then says whether
-    /// it took effect.
+    /// renames the build VM to the golden name, which commits the build, unless
+    /// Marshal's lock is not free by then. A rename cut short by a stop gets a few
+    /// seconds to finish, and a listing then says whether it took effect.
     pub(super) async fn commit(
         &self,
         session: &mut Session,
         vm: &str,
         golden: &str,
     ) -> Result<(), Abort> {
+        if let Some(refusal) = self.marshal.refusal(Remedy::Build) {
+            return Err(Abort::Refused(format!(
+                "the build VM was not renamed to {golden}, since {refusal}"
+            )));
+        }
         self.log
             .info(&format!("Renaming the build VM {vm} to {golden}."));
         let timings = self.timings;

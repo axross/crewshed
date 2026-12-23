@@ -238,6 +238,28 @@ fn the_build_vm_is_not_resized() {
     });
 }
 
+#[test]
+fn marshal_running_at_the_commit_deletes_the_build_vm_and_keeps_the_old_golden_vm() {
+    big_stack(|| async {
+        let rig = Rig::new();
+        let _running = support::marshal::run(rig.root.path());
+        let error = rig.run().await.unwrap_err();
+        assert!(
+            error.starts_with("the build VM was not renamed to "),
+            "{error}"
+        );
+        assert!(
+            error.ends_with(&support::marshal::held(support::marshal::BUILD_AGAIN)),
+            "{error}"
+        );
+        // the image was built, and only the rename was refused
+        assert!(rig.position("docker build").is_some());
+        assert!(rig.position("rename ").is_none(), "{:?}", rig.calls());
+        assert_eq!(rig.build_vms(), Vec::<String>::new(), "{error}");
+        assert_eq!(rig.golden_vms(), [old_golden()], "{error}");
+    });
+}
+
 /// what a failure at one step leaves: an error naming the step, no build VM, the
 /// old golden VM, no rename but the rename's own, and no deletion of anything but the
 /// build VM.

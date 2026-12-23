@@ -45,7 +45,13 @@ async fn no_startable_pool_is_a_failure_that_says_there_is_nothing_to_run() {
         FakeRegistrar::default(),
         MemoryLog::default(),
     );
-    let core = RuntimeCore::new(&backend, &clock, &registrar, &log);
+    let core = RuntimeCore::new(
+        &backend,
+        &clock,
+        &registrar,
+        &log,
+        support::marshal::lock(scratch.path()),
+    );
     let (_stop, receiver) = stop_channel();
     let failure = core.run(&plan(&scratch), receiver).await.unwrap_err();
     assert_eq!(failure.ending, Ending::NothingToRun);
@@ -76,7 +82,13 @@ async fn the_core_runs_each_slot_until_the_stop_and_reports_only_the_image_after
         FakeRegistrar::default(),
         MemoryLog::default(),
     );
-    let core = RuntimeCore::new(&backend, &clock, &registrar, &log);
+    let core = RuntimeCore::new(
+        &backend,
+        &clock,
+        &registrar,
+        &log,
+        support::marshal::lock(scratch.path()),
+    );
     let (stop, receiver) = stop_channel();
     backend.state.borrow_mut().stop_when_exits_run_out = Some(stop);
     core.run(&plan(&scratch), receiver).await.unwrap();
@@ -111,7 +123,13 @@ async fn the_core_waits_between_image_checks_for_the_interval_its_backend_provid
         MemoryLog::default(),
     );
     backend.engine_poll_interval = Some(Duration::from_secs(7));
-    let core = RuntimeCore::new(&backend, &clock, &registrar, &log);
+    let core = RuntimeCore::new(
+        &backend,
+        &clock,
+        &registrar,
+        &log,
+        support::marshal::lock(scratch.path()),
+    );
     let (stop, receiver) = stop_channel();
     {
         let mut state = backend.state.borrow_mut();

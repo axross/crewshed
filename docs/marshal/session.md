@@ -151,8 +151,8 @@ web view.
   start removes the ended agent's containers.
 - **Busy.** An agent that answers `busy` is retried every 5 s.
 - **Another process holds the lock** when the lock is held and this user's channel
-  does not answer protocol version 2, for example a stray copy of the command line's
-  `start`. The window says so, offers no action and checks again every 5 s.
+  does not answer protocol version 2, for example an agent another user runs. The
+  window says so, offers no action and checks again every 5 s.
 - **The agent ends** in one of two ways the app tells apart by the `ending` message's
   reason. `quit` and `executable_changed` end the app as well: the first because the
   user asked for it, the second because the file the agent started from was moved,

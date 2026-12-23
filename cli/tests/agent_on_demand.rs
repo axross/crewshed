@@ -2588,6 +2588,148 @@ async fn a_start_removes_only_its_own_offline_runners() {
 }
 
 #[tokio::test(flavor = "current_thread")]
+async fn offline_runners_are_left_when_marshal_starts_before_they_are_listed() {
+    let service = service_with_leftovers().await;
+    service.state.lock().unwrap().fail_listing = true;
+    let rig = rig(&service);
+    let (rig, service) = (&rig, &service);
+    let (_, ()) = rig
+        .drive(Launch::Running, |conn| async move {
+            conn.until("the listing failure backing off", |snapshot| {
+                snapshot.pools[0]
+                    .on_demand
+                    .as_ref()
+                    .is_some_and(|listener| listener.state == "backing_off")
+            })
+            .await;
+            let _running = support::marshal::run(rig.root.path());
+            service.state.lock().unwrap().fail_listing = false;
+            conn.until("the listener listening", |snapshot| {
+                snapshot.pools[0]
+                    .on_demand
+                    .as_ref()
+                    .is_some_and(|listener| listener.state == "listening")
+            })
+            .await;
+            conn.ok("stop_all").await;
+            conn.until_state("stopped").await;
+            assert!(deletions(service).is_empty());
+            assert!(
+                service
+                    .state
+                    .lock()
+                    .unwrap()
+                    .registrations
+                    .contains_key(&LEFTOVER.0)
+            );
+            conn.ok("quit").await;
+        })
+        .await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn no_offline_runner_is_deleted_once_marshal_has_started() {
+    // the listener retries the deletion itself, or the stop's recovery does
+    for stop_at_once in [false, true] {
+        let service = service_with_leftovers().await;
+        service.state.lock().unwrap().fail_deletion = true;
+        let rig = rig(&service);
+        let (rig, service) = (&rig, &service);
+        let (_, ()) = rig
+            .drive(Launch::Running, |conn| async move {
+                conn.until("the deletion failure backing off", |snapshot| {
+                    snapshot.pools[0]
+                        .on_demand
+                        .as_ref()
+                        .is_some_and(|listener| listener.state == "backing_off")
+                })
+                .await;
+                let _running = support::marshal::run(rig.root.path());
+                let attempted = deletions_attempted(service);
+                service.state.lock().unwrap().fail_deletion = false;
+                if !stop_at_once {
+                    conn.until("the listener leaving the registration", |snapshot| {
+                        snapshot.pools[0]
+                            .on_demand
+                            .as_ref()
+                            .is_some_and(|listener| {
+                                listener.state == "listening" && !listener.cleanup_incomplete
+                            })
+                    })
+                    .await;
+                }
+                conn.ok("stop_all").await;
+                conn.until_state("stopped").await;
+                assert_eq!(
+                    deletions_attempted(service),
+                    attempted,
+                    "stop at once: {stop_at_once}"
+                );
+                assert!(
+                    service
+                        .state
+                        .lock()
+                        .unwrap()
+                        .registrations
+                        .contains_key(&LEFTOVER.0)
+                );
+                conn.ok("quit").await;
+            })
+            .await;
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_listing_put_off_for_marshal_leaves_the_runners_reserved_since() {
+    let service = service_with_leftovers().await;
+    service.state.lock().unwrap().fail_listing = true;
+    let rig = rig(&service);
+    let (rig, service) = (&rig, &service);
+    let (_, ()) = rig
+        .drive(Launch::Running, |conn| async move {
+            conn.until("the listing failure backing off", |snapshot| {
+                snapshot.pools[0]
+                    .on_demand
+                    .as_ref()
+                    .is_some_and(|listener| listener.state == "backing_off")
+            })
+            .await;
+            let running = support::marshal::run(rig.root.path());
+            {
+                let mut state = service.state.lock().unwrap();
+                state.fail_listing = false;
+                state.offers = vec![11];
+            }
+            // the job's runner is registered and not connected yet, so it is offline
+            conn.eventually("the runner registered", || {
+                service.state.lock().unwrap().jit_names.len() == 1
+            })
+            .await;
+            service.state.lock().unwrap().offline.insert(1);
+            assert!(deletions(service).is_empty());
+            drop(running);
+            // a session that is gone makes the listener open again, and list
+            service.state.lock().unwrap().refuse = Some(("/queue", 404));
+            conn.eventually("the old registration deleted", || {
+                !service
+                    .state
+                    .lock()
+                    .unwrap()
+                    .registrations
+                    .contains_key(&LEFTOVER.0)
+            })
+            .await;
+            service.state.lock().unwrap().refuse = None;
+            assert_eq!(deletions(service), [leftover_path()]);
+            assert!(service.state.lock().unwrap().registrations.contains_key(&1));
+            rig.mark_running();
+            conn.ok("stop_all").await;
+            conn.ok("quit").await;
+        })
+        .await;
+}
+
+#[tokio::test(flavor = "current_thread")]
 async fn a_failing_listing_at_start_backs_off_with_no_session_and_then_cleans() {
     let service = service_with_leftovers().await;
     service.state.lock().unwrap().fail_listing = true;

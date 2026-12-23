@@ -18,6 +18,7 @@ pub mod golden;
 pub mod host;
 pub mod instance;
 pub mod macos;
+pub mod marshal;
 #[cfg(unix)]
 pub mod rig;
 pub mod softnet;
@@ -186,11 +187,15 @@ pub async fn prepare_pools<B: marshal_cli::runtime::backend::Backend>(
     board: &marshal_cli::runtime::board::Board,
 ) -> Result<Vec<marshal_cli::runtime::pool::PoolSpec>, marshal_cli::runtime::pool::NoPoolStartable>
 {
+    // a root that does not exist, where no Marshal holds a lock
+    let lock = marshal::lock(&std::env::temp_dir().join("crewshed-test-no-marshal"));
     use marshal_cli::runtime::pool::{NoPoolStartable, admit_pools, prepare_admitted};
     let admitted = admit_pools(pools, backend.engine_name(), log, board);
     if admitted.is_empty() {
         return Err(NoPoolStartable);
     }
     backend.wait_until_available().await;
-    prepare_admitted(backend, admitted, log, board).await
+    prepare_admitted(backend, admitted, &lock, log, board)
+        .await
+        .map(|preparation| preparation.prepared)
 }

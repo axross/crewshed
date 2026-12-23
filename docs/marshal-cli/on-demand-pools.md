@@ -85,6 +85,12 @@ changing modes, under the existing diagnostics rules. The Mac runtime's
 logical-pool cleanup rules are unchanged; a scale-set alias is not a VM pool name,
 and no cleanup broadens to golden, build or unrelated VMs.
 
+While [Marshal's lock](./foreground-instance.md#the-check-for-marshal) is not free,
+the old offline registrations are neither listed nor deleted, since some of them may
+be Marshal's, and the log says so. The lock is looked at before the listing and
+before each deletion. Nothing else about the pool changes for it, and a later session
+lists them again. That listing leaves out the names the pool has reserved since.
+
 ## Stop and Cleanup
 
 Stop All, Quit, a lifecycle stop and removal of the pool close

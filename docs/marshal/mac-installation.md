@@ -46,8 +46,9 @@ To upgrade by hand, for example when Marshal cannot replace itself, quit Marshal
 stops the runners, replace it in Applications with the new version, and open it. The
 configuration, the logs, the golden VMs and the Keychain items are kept either way.
 
-With the command line still running, the app shows that another Marshal holds the
-runner lock. Stop it with `marshal stop`, then remove the command line with the
+With the command line still running, the app starts no runner and shows that Marshal
+is running, as [The check for Marshal](../marshal-cli/foreground-instance.md#the-check-for-marshal)
+describes. Stop it with `marshal stop`, then remove the command line with the
 uninstall procedure of the guide at the last command-line release's tag, which
 [The Last Command-Line Release](../marshal-cli/release-artifacts.md#the-last-command-line-release)
 says how to open. For a manual copy at `~/.local/bin/marshal`, use that guide's macOS block under
@@ -64,7 +65,7 @@ each:
 | The golden VMs                          | `tart delete <name>` for each `crewshed-golden-linux-...` and, with a macOS pool, `crewshed-golden-macos-...` that `tart list --source local` shows; those that Marshal `v0.3.0` built start with `marshal-golden-` instead        |
 | The bases in Tart's cache               | `tart delete <source>` for each `ghcr.io/cirruslabs/ubuntu` and `ghcr.io/cirruslabs/macos-tahoe-base` entry that `tart list --source oci` shows; the macOS base alone is a download of about 26 GB, and more once unpacked on disk |
 | The login item                          | Turn "Open Marshal when I log in" (`start_at_login`) off in the Settings tab before quitting, or remove Marshal in System Settings under General, Login Items & Extensions; a login item left behind shows there without its app   |
-| The instance lock                       | `rm /Users/Shared/.marshal-instance.lock`, once no Marshal, the app or the command line, runs on the Mac                                                                                                                           |
+| The instance lock                       | `rm /Users/Shared/.crewshed-instance.lock`, once no Marshal app of a build of `main` runs on the Mac                                                                                                                               |
 | Each token                              | Remove in the Tokens tab before quitting, or `security delete-generic-password -s app.axross.crewshed -a github.com/<owner>/<name>`                                                                                                |
 
 A dry-run disk image from the release's dry run installs the same way; its bundle

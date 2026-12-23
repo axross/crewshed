@@ -34,6 +34,8 @@ pub enum CoreStep {
     NothingToRun,
     /// fails at once because the image cannot run jobs, as `message` says.
     RefuseImage(String),
+    /// fails at once because Marshal's lock is not free, as `message` says.
+    RefuseMarshal(String),
     /// never ends, even when the stop is asked for.
     IgnoreStop,
     /// runs until the stop is asked for.
@@ -54,6 +56,9 @@ pub struct FakeCore {
     pub end_gate: RefCell<Option<Rc<Notify>>>,
     /// what the core reports to `status`.
     pub report: RefCell<Vec<(&'static str, String)>>,
+    /// the answers to `check_marshal`; when they run out, every look finds the lock
+    /// free.
+    pub marshal_checks: RefCell<VecDeque<Result<(), String>>>,
     /// the answers to `check_image`; when they run out, every check passes.
     pub image_checks: RefCell<VecDeque<Result<(), String>>>,
     /// how many times the image was checked.
@@ -114,6 +119,11 @@ impl Core for FakeCore {
                 containers: Vec::new(),
                 ending: Ending::ImageRefused,
             }),
+            Some(CoreStep::RefuseMarshal(message)) => Err(CoreFailure {
+                message,
+                containers: Vec::new(),
+                ending: Ending::MarshalRefused,
+            }),
             Some(CoreStep::IgnoreStop) => std::future::pending().await,
             Some(CoreStep::RunUntilStop) | None => {
                 wait_for_stop(&mut stop).await;
@@ -124,6 +134,13 @@ impl Core for FakeCore {
                 Ok(())
             }
         }
+    }
+
+    fn check_marshal(&self) -> Result<(), String> {
+        self.marshal_checks
+            .borrow_mut()
+            .pop_front()
+            .unwrap_or(Ok(()))
     }
 
     async fn check_prerequisites(&self, _plan: &Plan, each_read: Duration) -> Result<(), String> {

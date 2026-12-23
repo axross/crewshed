@@ -16,6 +16,7 @@ use crate::golden::macos::{
 use crate::golden::steps::GuestCall;
 use crate::image::macos_base::{BASE_REPOSITORY, MacosBase, host_refusal};
 use crate::image::runner::DeclaredRunner;
+use crate::instance::marshal::MarshalLock;
 use crate::macos::count::{ConfiguredPool, count_macos_vms, listed_vms};
 use crate::macos::name::{GOLDEN_MACOS_VM_VERSION, GoldenMacosName, build_name, is_build_name};
 use crate::macos::softnet::OwnerMode;
@@ -46,6 +47,8 @@ pub struct GoldenMacosBuild<'a> {
     /// this Mac's macOS version, as `sw_vers -productVersion` prints it.
     pub host_macos: String,
     pub log: &'a dyn Log,
+    /// Marshal's lock, looked at before the build VM takes the golden name.
+    pub marshal: &'a MarshalLock,
     pub timings: GoldenTimings,
     /// the owner and mode Softnet's file is judged to have, as a test gives it.
     pub softnet_owner_mode: Option<OwnerMode>,
@@ -55,6 +58,7 @@ pub struct GoldenMacosBuild<'a> {
 impl GoldenMacosBuild<'_> {
     fn vm(&self) -> BuildVm<'_> {
         BuildVm {
+            marshal: self.marshal,
             client: &self.client,
             launcher: &self.launcher,
             log: self.log,

@@ -12,6 +12,7 @@ use tokio::sync::watch;
 use crate::image::check::{ImageCheck, freshness_warnings};
 use crate::image::macos_base::MACOS_BASE;
 use crate::image::macos_golden;
+use crate::instance::marshal::{MarshalLock, MarshalState, RETRY_EVERY, Remedy};
 use crate::profile::Os;
 use crate::runtime::backend::Backend;
 use crate::runtime::board::Board;
@@ -19,7 +20,8 @@ use crate::runtime::clock::Clock;
 use crate::runtime::image::check_images;
 use crate::runtime::log::Log;
 use crate::runtime::pool::{
-    NoPoolStartable, PoolSpec, admit_pools, image_name, pools_from_plan, prepare_admitted,
+    NoPoolStartable, PoolSpec, Preparation, SlotSpec, admit_pools, image_name, pools_from_plan,
+    prepare_admitted, skip,
 };
 use crate::runtime::registration::Registrar;
 use crate::runtime::select::Runtime;
@@ -34,39 +36,133 @@ pub struct RuntimeCore<'a, B, K, R> {
     clock: &'a K,
     registrar: &'a R,
     log: &'a dyn Log,
+    marshal: MarshalLock,
     board: Board,
     running: Cell<bool>,
 }
 
 impl<'a, B: Backend, K: Clock, R: Registrar> RuntimeCore<'a, B, K, R> {
     #[must_use]
-    pub fn new(backend: &'a B, clock: &'a K, registrar: &'a R, log: &'a dyn Log) -> Self {
+    pub fn new(
+        backend: &'a B,
+        clock: &'a K,
+        registrar: &'a R,
+        log: &'a dyn Log,
+        marshal: MarshalLock,
+    ) -> Self {
         Self {
             backend,
             clock,
             registrar,
             log,
+            marshal,
             board: Board::default(),
             running: Cell::new(false),
         }
     }
 
-    /// admits the pools, waits for Docker, checks the image, and prepares the
-    /// pools, in that order, so no pool is prepared for an image that cannot run.
-    async fn prepare(
-        &self,
-        pools: Vec<PoolSpec>,
-        image: &str,
-    ) -> Result<Vec<PoolSpec>, CoreFailure> {
+    /// fails the run when Marshal's lock is not free.
+    fn refuse_for_marshal(&self) -> Result<(), CoreFailure> {
+        match self.marshal.refusal(Remedy::Start) {
+            Some(refusal) => Err(failure(refusal, Ending::MarshalRefused)),
+            None => Ok(()),
+        }
+    }
+
+    /// looks at Marshal's lock, admits the pools, waits for Docker, checks the image,
+    /// and prepares the pools, in that order, so no pool is prepared for an image that
+    /// cannot run. a lock held by the end of the wait is reported ahead of the image,
+    /// and a run of which every pool it could start was refused for the lock fails.
+    async fn prepare(&self, pools: Vec<PoolSpec>, image: &str) -> Result<Preparation, CoreFailure> {
+        self.refuse_for_marshal()?;
         let admitted = admit_pools(pools, self.backend.engine_name(), self.log, &self.board);
         if admitted.is_empty() {
             return Err(failure(NoPoolStartable.to_string(), Ending::NothingToRun));
         }
         self.backend.wait_until_available().await;
-        self.verify_image(image).await?;
-        prepare_admitted(self.backend, admitted, self.log, &self.board)
-            .await
-            .map_err(|NoPoolStartable| failure(NoPoolStartable.to_string(), Ending::NothingToRun))
+        if let Err(refused) = self.verify_image(image).await {
+            self.refuse_for_marshal()?;
+            return Err(refused);
+        }
+        let preparation =
+            prepare_admitted(self.backend, admitted, &self.marshal, self.log, &self.board)
+                .await
+                .map_err(|NoPoolStartable| {
+                    failure(NoPoolStartable.to_string(), Ending::NothingToRun)
+                })?;
+        if preparation.prepared.is_empty()
+            && let Some((_, found)) = preparation.refused.first()
+            && let Some(refusal) = found.refusal(Remedy::Start)
+        {
+            self.skip_refused(&preparation.refused, Remedy::Start);
+            return Err(failure(refusal, Ending::MarshalRefused));
+        }
+        Ok(preparation)
+    }
+
+    fn skip_refused(&self, refused: &[(PoolSpec, MarshalState)], remedy: Remedy) {
+        for (pool, found) in refused {
+            if let Some(reason) = found.refusal(remedy) {
+                skip(self.log, &self.board, pool, &reason);
+            }
+        }
+    }
+
+    /// waits for Marshal's lock to be free, prepares `pool`, and runs its slots until
+    /// the stop; a lock taken again meanwhile starts the wait over.
+    async fn run_once_free(&self, pool: PoolSpec, mut stop: watch::Receiver<bool>) {
+        let prepared = loop {
+            tokio::select! {
+                biased;
+                () = wait_for_stop(&mut stop) => return,
+                () = self.clock.sleep(RETRY_EVERY) => {}
+            }
+            if !self.marshal.is_free() {
+                continue;
+            }
+            let preparation = tokio::select! {
+                biased;
+                () = wait_for_stop(&mut stop) => return,
+                preparation = prepare_admitted(
+                    self.backend,
+                    vec![pool.clone()],
+                    &self.marshal,
+                    self.log,
+                    &self.board,
+                ) => preparation,
+            };
+            match preparation {
+                Ok(Preparation { prepared, refused }) if prepared.is_empty() => {
+                    self.skip_refused(&refused, Remedy::Wait);
+                }
+                Ok(Preparation { prepared, .. }) => break prepared,
+                // the preparation has said why the pool is skipped
+                Err(NoPoolStartable) => return,
+            }
+        };
+        let slots: Vec<_> = prepared.iter().flat_map(|pool| pool.slot_specs()).collect();
+        run_all(self.workers(&slots, &stop)).await;
+    }
+
+    fn workers<'w>(
+        &'w self,
+        slots: &'w [SlotSpec],
+        stop: &watch::Receiver<bool>,
+    ) -> Vec<Worker<'w>> {
+        slots
+            .iter()
+            .map(|slot| {
+                Box::pin(run_slot(
+                    slot,
+                    self.backend,
+                    self.clock,
+                    self.registrar,
+                    self.log,
+                    &self.board,
+                    stop.clone(),
+                )) as Worker<'w>
+            })
+            .collect()
     }
 
     /// checks the image until the engine answers the check, then logs its freshness
@@ -134,8 +230,10 @@ pub(crate) fn failure(message: String, ending: Ending) -> CoreFailure {
     }
 }
 
+type Worker<'a> = Pin<Box<dyn Future<Output = ()> + 'a>>;
+
 /// runs every worker to its end, polling each that has not ended whenever one wakes.
-async fn run_all<F: Future<Output = ()>>(mut workers: Vec<Pin<Box<F>>>) {
+async fn run_all(mut workers: Vec<Worker<'_>>) {
     std::future::poll_fn(|context| {
         workers.retain_mut(|worker| worker.as_mut().poll(context).is_pending());
         if workers.is_empty() {
@@ -160,25 +258,16 @@ impl<B: Backend, K: Clock, R: Registrar> Core for RuntimeCore<'_, B, K, R> {
             pools_from_plan(plan).map_err(|error| failure(error.to_string(), Ending::Ordinary))?;
         let image = image_name(plan);
         self.board.expect_image(image);
-        let prepared = tokio::select! {
+        let Preparation { prepared, refused } = tokio::select! {
             prepared = self.prepare(pools, image) => prepared?,
             () = wait_for_stop(&mut stop) => return Ok(()),
         };
+        self.skip_refused(&refused, Remedy::Wait);
         let slots: Vec<_> = prepared.iter().flat_map(|pool| pool.slot_specs()).collect();
-        let workers = slots
-            .iter()
-            .map(|slot| {
-                Box::pin(run_slot(
-                    slot,
-                    self.backend,
-                    self.clock,
-                    self.registrar,
-                    self.log,
-                    &self.board,
-                    stop.clone(),
-                ))
-            })
-            .collect();
+        let mut workers = self.workers(&slots, &stop);
+        for (pool, _) in refused {
+            workers.push(Box::pin(self.run_once_free(pool, stop.clone())));
+        }
         run_all(workers).await;
         Ok(())
     }
@@ -195,6 +284,10 @@ impl<B: Backend, K: Clock, R: Registrar> Core for RuntimeCore<'_, B, K, R> {
             .refusal(image)
             .or_else(|| self.backend.golden_macos_refusal())
             .map_or(Ok(()), Err)
+    }
+
+    fn check_marshal(&self) -> Result<(), String> {
+        self.marshal.refusal(Remedy::Start).map_or(Ok(()), Err)
     }
 
     async fn check_prerequisites(&self, plan: &Plan, each_read: Duration) -> Result<(), String> {

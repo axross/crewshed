@@ -20,12 +20,12 @@ use marshal_cli::runtime::docker::DockerLimits;
 use marshal_cli::runtime::fake::FakeRegistrar;
 use marshal_cli::runtime::job_marks::Activity;
 use marshal_cli::runtime::log::Log;
-use marshal_cli::runtime::pool::pools_from_plan;
+use marshal_cli::runtime::pool::{admit_pools, pools_from_plan, prepare_admitted};
 use marshal_cli::runtime::secret::Secret;
 use marshal_cli::runtime::worker::{run_slot, stop_channel};
 use marshal_cli::validate::{PlannedVolume, validate};
 use support::docker::{Fake, MARSHAL_DIAGNOSTIC_LABEL, MARSHAL_PROBE_LABEL};
-use support::{TempDir, prepare_pools, repository_root};
+use support::{TempDir, marshal, prepare_pools, repository_root};
 
 const PROBE_READER: &str = "while read -r key value; do if [ \"$key\" = Cpus_allowed_list: ]; then printf \"%s\\n\" \"$value\"; exit; fi; done < /proc/self/status; exit 1";
 
@@ -1011,6 +1011,34 @@ async fn a_probe_marshal_left_is_removed_at_preparation_and_never_by_a_probe() {
             words(&format!("rm -f {higher}")),
         ]
     );
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_probe_marshal_left_is_kept_while_marshals_lock_is_held() {
+    let scratch = TempDir::new();
+    let fake = Fake::new();
+    let mut pool = example_pools(&scratch).remove(0);
+    pool.volumes.clear();
+    let probe = "example-repo-one-cpu-probe-1";
+    fake.script("containers", &format!("{probe}\t{MARSHAL_PROBE_LABEL}"));
+    let _running = marshal::run(scratch.path());
+    let board = Board::default();
+    let admitted = admit_pools(vec![pool], fake.backend.engine_name(), &*fake.log, &board);
+
+    let preparation = prepare_admitted(
+        &fake.backend,
+        admitted,
+        &marshal::lock(scratch.path()),
+        &*fake.log,
+        &board,
+    )
+    .await
+    .unwrap();
+
+    assert!(preparation.prepared.is_empty());
+    assert_eq!(preparation.refused.len(), 1);
+    assert_eq!(fake.containers(), [probe]);
+    assert_eq!(destructive_calls(&fake), Vec::<Vec<String>>::new());
 }
 
 #[tokio::test(flavor = "current_thread")]

@@ -8,10 +8,13 @@ use std::time::Duration;
 use tokio::time::Instant;
 
 use crate::affinity::{affinity_count, affinity_offset, slot_offset};
+use crate::instance::marshal::{MarshalLock, MarshalState};
 use crate::profile::Profile;
 use crate::validate::{Entry, Plan, PlannedVolume, PoolTarget, format_cpu_count};
 
-use super::backend::{Backend, DiagnosticRecord, HostRequest, JobHost, Mount, StopRequest};
+use super::backend::{
+    Backend, DiagnosticRecord, HostRequest, JobHost, Mount, PoolContainers, StopRequest,
+};
 use super::board::{Board, PoolState};
 use super::diagnostic::{
     STOP_GRACE, STOP_WITHIN, StopClock, finalize_claimed, gap_text, warn_discarded,
@@ -268,7 +271,7 @@ impl fmt::Display for NoPoolStartable {
 
 impl std::error::Error for NoPoolStartable {}
 
-fn skip(log: &dyn Log, board: &Board, pool: &PoolSpec, reason: &str) {
+pub(crate) fn skip(log: &dyn Log, board: &Board, pool: &PoolSpec, reason: &str) {
     log.warn(&format!(
         "{} is not started and gets no slots: {reason}",
         pool.describe()
@@ -315,50 +318,69 @@ pub fn admit_pools(
         .collect()
 }
 
+/// what preparing the admitted pools came to.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Preparation {
+    /// the pools that can run.
+    pub prepared: Vec<PoolSpec>,
+    /// the pools left as they were because Marshal's lock was not free, with what the
+    /// look at it found. none is marked skipped yet, since what there is to do differs
+    /// between a start that is refused and a pool that waits.
+    pub refused: Vec<(PoolSpec, MarshalState)>,
+}
+
+/// why a pool's stale containers were not cleared.
+enum NotCleared {
+    Marshal(MarshalState),
+    Pool(String),
+}
+
 /// the second step, once the engine answers: removes each admitted pool's stale
-/// containers, prepares its volumes, and returns the pools that can run; a pool whose
+/// containers, prepares its volumes, and returns the pools that can run and those
+/// Marshal's lock refused, of which nothing was removed or created; a pool whose
 /// stale containers cannot be listed, whose labelled one remains, or whose volumes
-/// cannot be prepared is skipped with a warning, and it fails when none is left.
+/// cannot be prepared is skipped with a warning, and it fails when no pool is left
+/// either way.
 pub async fn prepare_admitted<B: Backend>(
     backend: &B,
     admitted: Vec<PoolSpec>,
+    marshal: &MarshalLock,
     log: &dyn Log,
     board: &Board,
-) -> Result<Vec<PoolSpec>, NoPoolStartable> {
-    let mut prepared = Vec::new();
+) -> Result<Preparation, NoPoolStartable> {
+    let mut preparation = Preparation::default();
     for pool in admitted {
         board.set_pool(&pool.name, PoolState::Preparing);
-        let outcome = match clear_stale_containers(backend, &pool, log).await {
+        let outcome = match clear_stale_containers(backend, &pool, marshal, log).await {
             Ok(()) => backend
                 .prepare_volumes(&pool.image, &pool.volumes)
                 .await
                 .map_err(|error| error.to_string()),
-            Err(reason) => Err(reason),
+            Err(NotCleared::Marshal(found)) => {
+                preparation.refused.push((pool, found));
+                continue;
+            }
+            Err(NotCleared::Pool(reason)) => Err(reason),
         };
         match outcome {
             Ok(()) => {
                 board.set_pool(&pool.name, PoolState::Running);
-                prepared.push(pool);
+                preparation.prepared.push(pool);
             }
             Err(reason) => skip(log, board, &pool, &reason),
         }
     }
-    if prepared.is_empty() {
+    if preparation.prepared.is_empty() && preparation.refused.is_empty() {
         return Err(NoPoolStartable);
     }
-    Ok(prepared)
+    Ok(preparation)
 }
 
-/// removes the pool's own leftover containers; a labelled one the backend already
-/// retains keeps its record and is left alone, and any other is never removed
-/// without its export, so it is finalised, or with diagnostics off stopped and the
-/// pool refused. a diagnostics container Marshal left is not touched and refuses
-/// the pool, and a CPU probe it left is removed.
-async fn clear_stale_containers<B: Backend>(
+/// the containers of the pool's namespaces, its logical name's and its scale set's.
+async fn list_leftovers<B: Backend>(
     backend: &B,
     pool: &PoolSpec,
-    log: &dyn Log,
-) -> Result<(), String> {
+) -> Result<PoolContainers, String> {
     let mut listing = backend
         .list_pool_containers(&pool.name)
         .await
@@ -380,6 +402,30 @@ async fn clear_stale_containers<B: Backend>(
             .marshal_diagnostic
             .extend(aliased.marshal_diagnostic);
     }
+    Ok(listing)
+}
+
+/// removes the pool's own leftover containers; a labelled one the backend already
+/// retains keeps its record and is left alone, and any other is never removed
+/// without its export, so it is finalised, or with diagnostics off stopped and the
+/// pool refused. a diagnostics container Marshal left is not touched and refuses
+/// the pool, and a CPU probe it left is removed. with Marshal's lock not free,
+/// nothing is removed or stopped, since a container that looks left over may be one
+/// Marshal runs.
+async fn clear_stale_containers<B: Backend>(
+    backend: &B,
+    pool: &PoolSpec,
+    marshal: &MarshalLock,
+    log: &dyn Log,
+) -> Result<(), NotCleared> {
+    let listing = list_leftovers(backend, pool).await;
+    // looked at after the listing, directly before the first removal, and ahead of a
+    // listing that failed, so the pool waits for Marshal rather than for a Start all
+    let found = marshal.state();
+    if found != MarshalState::Free {
+        return Err(NotCleared::Marshal(found));
+    }
+    let listing = listing.map_err(NotCleared::Pool)?;
     // the per-job probe path looks for this CLI's label only, so a probe Marshal
     // left would keep holding its slot's name
     for name in listing
@@ -419,11 +465,11 @@ async fn clear_stale_containers<B: Backend>(
         remove_leftover(backend, name, log).await;
     }
     if !undeleted.is_empty() {
-        return Err(format!(
+        return Err(NotCleared::Pool(format!(
             "Job VMs that an earlier run left could not be deleted ({}); entry startup refused. \
              Delete each with tart delete, then start again.",
             undeleted.join(", ")
-        ));
+        )));
     }
     let own = match &pool.diagnostic {
         Some(record) => {
@@ -434,9 +480,9 @@ async fn clear_stale_containers<B: Backend>(
         None => refuse_left(backend, log, pool, left).await,
     };
     if marshals.is_empty() {
-        own
+        own.map_err(NotCleared::Pool)
     } else {
-        Err(refuse_marshal(log, &marshals))
+        Err(NotCleared::Pool(refuse_marshal(log, &marshals)))
     }
 }
 

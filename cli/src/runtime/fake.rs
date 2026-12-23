@@ -75,12 +75,17 @@ pub struct FakeContainer {
     pub diagnostic: bool,
 }
 
+/// a test's hook on a container listing, given the name listed for.
+pub type OnList = Box<dyn FnMut(&str)>;
+
 /// what a [`FakeBackend`] answers and what it saw.
 #[derive(Default)]
 pub struct FakeState {
     pub calls: Vec<Call>,
     pub containers: Vec<FakeContainer>,
     pub list_error: Option<BackendError>,
+    /// runs as a pool's containers are listed.
+    pub on_list: Option<OnList>,
     pub remove_error: Option<BackendError>,
     /// a volume name whose preparation fails.
     pub failing_volume: Option<String>,
@@ -311,6 +316,9 @@ impl Backend for FakeBackend {
     async fn list_pool_containers(&self, pool: &str) -> Result<PoolContainers, BackendError> {
         let mut state = self.state.borrow_mut();
         state.calls.push(Call::ListPoolContainers(pool.to_string()));
+        if let Some(on_list) = state.on_list.as_mut() {
+            on_list(pool);
+        }
         if let Some(error) = state.list_error.clone() {
             return Err(error);
         }

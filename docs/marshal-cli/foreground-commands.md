@@ -43,7 +43,8 @@ A fresh `start` does these in order:
 4. It contains its children, builds the HTTPS client, and opens the control
    channel. A failure of any of them, including a TLS setup failure, exits 1.
 5. It runs the instance on the backend of the profile: Docker on axpc, Tart on
-   axmc. On axmc, a host prerequisite that refuses ends the instance first, as
+   axmc. [The check for Marshal](./foreground-instance.md#the-check-for-marshal)
+   comes first: unless Marshal's lock is free, the instance ends and `start` exits 1. On axmc, a host prerequisite that refuses ends the instance first, as
    [Host Prerequisites](./tart-backend.md#host-prerequisites) says. The runtime core waits for the
    engine every 5 s (Docker, or Tart), checks the image as
    [The Image Contract](./runner-images.md#the-image-contract) describes, prepares the pools

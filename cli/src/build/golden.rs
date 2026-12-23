@@ -15,6 +15,7 @@ use crate::golden::steps::{
     install_docker_call, install_launcher_call, list_key_call, prepare_call,
 };
 use crate::image::check::{ImageCheck, ImageLabels, checked_reference};
+use crate::instance::marshal::MarshalLock;
 use crate::macos::softnet::OwnerMode;
 use crate::runtime::docker::forward_lines;
 use crate::runtime::docker_args::{image_inspect_arguments, info_arguments};
@@ -92,6 +93,8 @@ pub struct GoldenBuild<'a> {
     /// the archive streamed to `docker build -` in the VM.
     pub context: Vec<u8>,
     pub log: &'a dyn Log,
+    /// Marshal's lock, looked at before the build VM takes the golden name.
+    pub marshal: &'a MarshalLock,
     pub timings: GoldenTimings,
     /// the base pins to remove from Tart's cache after the commit.
     pub retired: &'a [&'a str],
@@ -105,6 +108,7 @@ pub struct GoldenBuild<'a> {
 impl GoldenBuild<'_> {
     fn vm(&self) -> BuildVm<'_> {
         BuildVm {
+            marshal: self.marshal,
             client: &self.client,
             launcher: &self.launcher,
             log: self.log,

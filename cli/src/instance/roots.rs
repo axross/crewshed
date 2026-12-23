@@ -7,6 +7,8 @@ use std::fmt;
 use std::path::Path;
 use std::path::PathBuf;
 
+use super::marshal::MarshalLock;
+
 /// why a host has no roots.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RootsError {
@@ -38,6 +40,8 @@ pub struct Roots {
     #[cfg(unix)]
     lock_file: PathBuf,
     #[cfg(unix)]
+    marshal_lock_file: PathBuf,
+    #[cfg(unix)]
     channel_directory: PathBuf,
     #[cfg(windows)]
     pipe_suffix: String,
@@ -55,7 +59,8 @@ impl Roots {
     fn host() -> Result<Self, RootsError> {
         let home = std::env::home_dir().ok_or(RootsError::NoHomeDirectory)?;
         Ok(Self {
-            lock_file: PathBuf::from("/Users/Shared/.marshal-instance.lock"),
+            lock_file: PathBuf::from("/Users/Shared/.crewshed-instance.lock"),
+            marshal_lock_file: PathBuf::from("/Users/Shared/.marshal-instance.lock"),
             config_directory: home.join("Library/Application Support/crewshed"),
             channel_directory: home.join("Library/Application Support/crewshed"),
             log_directory: home.join("Library/Logs/crewshed"),
@@ -86,7 +91,8 @@ impl Roots {
     #[must_use]
     pub fn for_tests(root: &Path) -> Self {
         Self {
-            lock_file: root.join(".marshal-instance.lock"),
+            lock_file: root.join(".crewshed-instance.lock"),
+            marshal_lock_file: root.join(".marshal-instance.lock"),
             channel_directory: root.join("channel"),
             log_directory: root.join("logs"),
             config_directory: root.to_path_buf(),
@@ -137,6 +143,12 @@ impl Roots {
 
 #[cfg(unix)]
 impl Roots {
+    /// the lock Marshal holds while it runs, which is only ever looked at.
+    #[must_use]
+    pub fn marshal_lock(&self) -> MarshalLock {
+        MarshalLock::new(self.marshal_lock_file.clone())
+    }
+
     #[must_use]
     pub fn lock_file(&self) -> &std::path::Path {
         &self.lock_file
@@ -156,15 +168,21 @@ impl Roots {
 
 #[cfg(windows)]
 impl Roots {
-    /// `\\.\pipe\marshal-instance`, which never carries a message.
+    /// `\\.\pipe\crewshed-instance`, which never carries a message.
     #[must_use]
     pub fn lock_pipe_name(&self) -> String {
-        format!(r"\\.\pipe\marshal-instance{}", self.pipe_suffix)
+        format!(r"\\.\pipe\crewshed-instance{}", self.pipe_suffix)
     }
 
-    /// `\\.\pipe\marshal-control-<user SID>`.
+    /// `\\.\pipe\crewshed-control-<user SID>`.
     #[must_use]
     pub fn control_pipe_name(&self, user_sid: &str) -> String {
-        format!(r"\\.\pipe\marshal-control-{user_sid}{}", self.pipe_suffix)
+        format!(r"\\.\pipe\crewshed-control-{user_sid}{}", self.pipe_suffix)
+    }
+
+    /// the pipe Marshal holds while it runs, which is only ever looked for.
+    #[must_use]
+    pub fn marshal_lock(&self) -> MarshalLock {
+        MarshalLock::new(format!("marshal-instance{}", self.pipe_suffix))
     }
 }

@@ -46,7 +46,7 @@ fn the_macos_roots_are_the_shared_lock_file_and_a_directory_in_the_library() {
         .join("Library/Application Support/crewshed");
     assert_eq!(
         roots.lock_file(),
-        std::path::Path::new("/Users/Shared/.marshal-instance.lock")
+        std::path::Path::new("/Users/Shared/.crewshed-instance.lock")
     );
     assert_eq!(roots.channel_directory(), channel_directory);
     assert_eq!(roots.socket_path(), channel_directory.join("control.sock"));
@@ -61,10 +61,10 @@ fn the_macos_roots_are_the_shared_lock_file_and_a_directory_in_the_library() {
 #[test]
 fn the_windows_roots_are_the_pipe_names_without_a_suffix() {
     let roots = Roots::resolve(None).unwrap();
-    assert_eq!(roots.lock_pipe_name(), r"\\.\pipe\marshal-instance");
+    assert_eq!(roots.lock_pipe_name(), r"\\.\pipe\crewshed-instance");
     assert_eq!(
         roots.control_pipe_name("S-1-5-21-1"),
-        r"\\.\pipe\marshal-control-S-1-5-21-1"
+        r"\\.\pipe\crewshed-control-S-1-5-21-1"
     );
     assert_eq!(
         roots.log_directory(),
@@ -73,6 +73,41 @@ fn the_windows_roots_are_the_pipe_names_without_a_suffix() {
             .join("logs")
     );
     assert_eq!(Roots::of_this_host(), Ok(roots));
+}
+
+/// Marshal's lock names are its own, so they are built from parts: a rename of this
+/// product must not move them. this only names the locks and opens none.
+#[cfg(any(target_os = "macos", windows))]
+#[test]
+fn marshals_lock_is_the_real_one_unless_a_debug_build_is_given_a_test_root() {
+    let host = Roots::resolve(None).unwrap().marshal_lock();
+    #[cfg(target_os = "macos")]
+    assert_eq!(
+        host.file(),
+        std::path::Path::new(concat!("/Users/Shared/.mar", "shal-instance.lock"))
+    );
+    #[cfg(windows)]
+    assert_eq!(host.pipe_name(), concat!(r"\\.\pipe\mar", "shal-instance"));
+
+    let asked = Roots::resolve(Some(&test_root())).unwrap().marshal_lock();
+    if cfg!(debug_assertions) {
+        assert_ne!(asked, host);
+        #[cfg(target_os = "macos")]
+        assert_eq!(
+            asked.file(),
+            test_root().join(concat!(".mar", "shal-instance.lock"))
+        );
+        #[cfg(windows)]
+        assert!(
+            asked
+                .pipe_name()
+                .starts_with(&format!("{}-test-", host.pipe_name())),
+            "{}",
+            asked.pipe_name()
+        );
+    } else {
+        assert_eq!(asked, host);
+    }
 }
 
 #[cfg(debug_assertions)]

@@ -15,6 +15,7 @@ use tokio::sync::{Mutex, Notify, mpsc, watch};
 use tokio::time::{Instant, timeout, timeout_at};
 
 use crate::instance::lifecycle::{CoreFailure, Ending, StopTimes};
+use crate::instance::marshal::{MarshalLock, MarshalState, RETRY_EVERY, Remedy};
 use crate::instance::runtime_core::{failure, verify_image};
 use crate::instance::steps::{Steps, some_container_steps};
 use crate::profile::Os;
@@ -24,7 +25,8 @@ use crate::runtime::clock::Clock;
 use crate::runtime::log::Log;
 use crate::runtime::name::parse_stamp;
 use crate::runtime::pool::{
-    NoPoolStartable, PoolSpec, SlotSpec, admit_pool, image_name, pools_from_plan, prepare_admitted,
+    NoPoolStartable, PoolSpec, Preparation, SlotSpec, admit_pool, image_name, pools_from_plan,
+    prepare_admitted, skip,
 };
 use crate::runtime::registration::Registrar;
 use crate::runtime::worker::{Backoff, Services, run_slot_with, wait_for_stop};
@@ -78,6 +80,8 @@ pub struct AgentCore<'a, B, K, R> {
     pub listeners: &'a watch::Sender<BTreeMap<String, ListenerView>>,
     pub(crate) session_recovery: &'a RefCell<SessionRecovery>,
     pub host: &'a str,
+    /// looked at before anything of a pool starts or is cleared.
+    pub marshal: &'a MarshalLock,
 }
 
 /// a slot that runs, with its own stop and a flag set when its worker has ended.
@@ -94,6 +98,9 @@ struct Running<'a, K> {
     listeners: RefCell<BTreeMap<String, ListenerRun<'a, K>>>,
     /// the pools skipped for want of a token, which start once one is set.
     waiting: RefCell<Vec<PoolSpec>>,
+    /// the pools refused while Marshal's lock was not free, which start once it is.
+    held: RefCell<Vec<PoolSpec>>,
+    held_added: Notify,
     /// held by an apply, and by the start of a pool a token let in, so neither sees
     /// the other's pools half changed.
     turn: Mutex<()>,
@@ -295,6 +302,7 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
                     stop: receiver,
                     drain: self.drain.subscribe(),
                     capacity: capacity_receiver,
+                    marshal: self.marshal.clone(),
                 },
             )
             .with_session_recovery(pending_session),
@@ -319,13 +327,32 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
         Some(coordinator)
     }
 
-    /// admits the pools, waits for Docker, checks the image, and prepares the pools,
-    /// in that order; the pools skipped for want of a token are returned too.
+    /// fails the run when Marshal's lock is not free.
+    fn refuse_for_marshal(&self) -> Result<(), CoreFailure> {
+        match self.marshal.refusal(Remedy::Start) {
+            Some(refusal) => Err(failure(refusal, Ending::MarshalRefused)),
+            None => Ok(()),
+        }
+    }
+
+    fn skip_refused(&self, refused: &[(PoolSpec, MarshalState)], remedy: Remedy) {
+        for (pool, found) in refused {
+            if let Some(reason) = found.refusal(remedy) {
+                skip(self.log, self.board, pool, &reason);
+            }
+        }
+    }
+
+    /// looks at Marshal's lock, admits the pools, waits for Docker, checks the image,
+    /// and prepares the pools, in that order; the pools skipped for want of a token are
+    /// returned too. a lock held by the end of the wait is reported ahead of the image,
+    /// and a run of which every pool it could prepare was refused for the lock fails.
     async fn prepare(
         &self,
         pools: Vec<PoolSpec>,
         image: &str,
-    ) -> Result<(Vec<PoolSpec>, Vec<PoolSpec>), CoreFailure> {
+    ) -> Result<(Preparation, Vec<PoolSpec>), CoreFailure> {
+        self.refuse_for_marshal()?;
         let (admitted, waiting): (Vec<_>, Vec<_>) =
             pools.into_iter().partition(|pool| self.admit(pool));
         if admitted.is_empty()
@@ -338,16 +365,29 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
             return Err(failure(NoPoolStartable.to_string(), Ending::NothingToRun));
         }
         self.backend.wait_until_available().await;
-        verify_image(self.backend, self.clock, self.log, self.board, image).await?;
-        if admitted.is_empty() {
-            return Ok((Vec::new(), waiting));
+        if let Err(refused) =
+            verify_image(self.backend, self.clock, self.log, self.board, image).await
+        {
+            self.refuse_for_marshal()?;
+            return Err(refused);
         }
-        let prepared = prepare_admitted(self.backend, admitted, self.log, self.board)
-            .await
-            .map_err(|NoPoolStartable| {
-                failure(NoPoolStartable.to_string(), Ending::NothingToRun)
-            })?;
-        Ok((prepared, waiting))
+        if admitted.is_empty() {
+            return Ok((Preparation::default(), waiting));
+        }
+        let preparation =
+            prepare_admitted(self.backend, admitted, self.marshal, self.log, self.board)
+                .await
+                .map_err(|NoPoolStartable| {
+                    failure(NoPoolStartable.to_string(), Ending::NothingToRun)
+                })?;
+        if preparation.prepared.is_empty()
+            && let Some((_, found)) = preparation.refused.first()
+            && let Some(refusal) = found.refusal(Remedy::Start)
+        {
+            self.skip_refused(&preparation.refused, Remedy::Start);
+            return Err(failure(refusal, Ending::MarshalRefused));
+        }
+        Ok((preparation, waiting))
     }
 
     /// runs every slot until `stop` becomes true, applying each order of `orders` as it
@@ -378,13 +418,15 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
             () = wait_for_stop(&mut stop) => return Ok(()),
             _ = drain.wait_for(|draining| *draining) => return Ok(()),
         };
-        let (prepared, waiting) = prepared;
+        let (Preparation { prepared, refused }, waiting) = prepared;
         self.admitted.send_replace(true);
         let running = Running {
             workers: RefCell::new(Vec::new()),
             slots: RefCell::new(BTreeMap::new()),
             listeners: RefCell::new(BTreeMap::new()),
             waiting: RefCell::new(waiting),
+            held: RefCell::new(Vec::new()),
+            held_added: Notify::new(),
             turn: Mutex::new(()),
             wanted: RefCell::new(wanted),
             late: RefCell::new(Vec::new()),
@@ -394,10 +436,12 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
         for pool in &prepared {
             self.start_slots(pool.slot_specs(), &running, &stop);
         }
+        self.hold(refused, &running);
         let side = async {
             tokio::join!(
                 self.recover_cleanup(&running, &stop),
                 self.start_waiting(changes, &running, &stop),
+                self.start_held(&running, &stop),
                 self.apply_orders(orders, &running, &stop),
                 self.forward_stop(&running, &stop),
                 self.finish_late(&running, &stop),
@@ -466,6 +510,12 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
     ) {
         let Ok(client) = self.client else { return };
         let mut stopping = stop.clone();
+        // the old registrations a listener found, rather than made, may be of runners
+        // Marshal has since registered under the same names
+        if !self.marshal.is_free() {
+            view.incomplete_registrations
+                .retain(|pending| pending.slot != 0);
+        }
         let deadline = Instant::now() + self.times.exit_deadline;
         let result = tokio::select! {
             biased;
@@ -555,9 +605,14 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
 
     /// a failed edit still replaces the desired configuration before any waiting pool is readmitted.
     fn admit_waiting(&self, running: &Running<'a, K>) -> Vec<PoolSpec> {
-        let (ready, waiting): (Vec<_>, Vec<_>) = running
-            .waiting
-            .take()
+        let waiting = running.waiting.take();
+        self.admit_again(waiting, running)
+    }
+
+    /// admits each of `pools` that the configuration in use still has, under its
+    /// settings there; one without its token waits for it.
+    fn admit_again(&self, pools: Vec<PoolSpec>, running: &Running<'a, K>) -> Vec<PoolSpec> {
+        let (ready, waiting): (Vec<_>, Vec<_>) = pools
             .into_iter()
             .filter_map(|held| {
                 running
@@ -639,10 +694,55 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
         if pools.is_empty() {
             return;
         }
-        if let Ok(prepared) = prepare_admitted(self.backend, pools, self.log, self.board).await {
+        if let Ok(Preparation { prepared, refused }) =
+            prepare_admitted(self.backend, pools, self.marshal, self.log, self.board).await
+        {
             for pool in &prepared {
                 self.start_slots(pool.slot_specs(), running, stop);
             }
+            self.hold(refused, running);
+        }
+    }
+
+    /// keeps the refused pools, shown with the reason, until Marshal's lock is free.
+    fn hold(&self, refused: Vec<(PoolSpec, MarshalState)>, running: &Running<'a, K>) {
+        if refused.is_empty() {
+            return;
+        }
+        self.skip_refused(&refused, Remedy::Wait);
+        running
+            .held
+            .borrow_mut()
+            .extend(refused.into_iter().map(|(pool, _)| pool));
+        running.held_added.notify_one();
+    }
+
+    /// starts each pool that was refused for Marshal's lock once it is free, until the
+    /// stop; a lock taken again meanwhile holds the pool again.
+    async fn start_held(&self, running: &Running<'a, K>, stop: &watch::Receiver<bool>) {
+        let mut stopping = stop.clone();
+        loop {
+            if running.held.borrow().is_empty() {
+                tokio::select! {
+                    () = wait_for_stop(&mut stopping) => return,
+                    () = running.held_added.notified() => continue,
+                }
+            }
+            tokio::select! {
+                biased;
+                () = wait_for_stop(&mut stopping) => return,
+                () = self.clock.sleep(RETRY_EVERY) => {}
+            }
+            if *self.drain.borrow() || !self.marshal.is_free() {
+                continue;
+            }
+            let _turn = running.turn.lock().await;
+            if *stop.borrow() || *self.drain.borrow() {
+                continue;
+            }
+            let held = running.held.take();
+            let ready = self.admit_again(held, running);
+            self.prepare_and_start(ready, running, stop).await;
         }
     }
 
@@ -801,6 +901,7 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
                         .waiting
                         .borrow_mut()
                         .retain(|held| held.name != pool);
+                    running.held.borrow_mut().retain(|held| held.name != pool);
                     running
                         .deferred
                         .borrow_mut()
@@ -815,6 +916,7 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
                         .waiting
                         .borrow_mut()
                         .retain(|held| held.name != pool);
+                    running.held.borrow_mut().retain(|held| held.name != pool);
                     running
                         .deferred
                         .borrow_mut()
@@ -831,7 +933,12 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
                 }
                 Step::Rewait => {
                     if let Some(new) = spec(pool) {
-                        for held in running.waiting.borrow_mut().iter_mut() {
+                        for held in running
+                            .waiting
+                            .borrow_mut()
+                            .iter_mut()
+                            .chain(running.held.borrow_mut().iter_mut())
+                        {
                             if held.name == pool {
                                 *held = new.clone();
                             }
@@ -891,11 +998,7 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
                 _ => Step::Restart,
             };
         }
-        let waits = running
-            .waiting
-            .borrow()
-            .iter()
-            .any(|pool| pool.name == effect.pool);
+        let waits = keeps_waiting(running, &effect.pool);
         let runs = running
             .slots
             .borrow()
@@ -1097,11 +1200,7 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
                 self.start_deferred(running, stop).await;
                 continue;
             }
-            let waits = running
-                .waiting
-                .borrow()
-                .iter()
-                .any(|pool| pool.name == key.0);
+            let waits = keeps_waiting(running, &key.0);
             let slot = running
                 .wanted
                 .borrow()
@@ -1138,6 +1237,16 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
             self.prepare_and_start(ready, running, stop).await;
         }
     }
+}
+
+/// whether `name`'s pool waits to be prepared, for its token or for Marshal to end.
+fn keeps_waiting<K: Clock>(running: &Running<'_, K>, name: &str) -> bool {
+    running
+        .waiting
+        .borrow()
+        .iter()
+        .chain(running.held.borrow().iter())
+        .any(|pool| pool.name == name)
 }
 
 /// drops the board's golden macOS VM record and leftover VMs when `plan` has no

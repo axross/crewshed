@@ -283,6 +283,7 @@ impl Channels {
             stop: self.stop.subscribe(),
             drain: self.drain.subscribe(),
             capacity: self.capacity.subscribe(),
+            marshal: crate::instance::marshal::MarshalLock::absent(),
         }
     }
 }

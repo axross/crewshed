@@ -15,6 +15,7 @@ use tokio::sync::watch;
 use tokio::time::Instant;
 
 use crate::image::check::{ImageLabels, checked_reference};
+use crate::instance::marshal::{MarshalLock, Remedy};
 use crate::runtime::docker::client_command;
 use crate::runtime::docker_args::{image_inspect_arguments, image_list_arguments, info_arguments};
 use crate::runtime::log::Log;
@@ -181,6 +182,8 @@ pub struct Steps<'a> {
     pub log: &'a dyn Log,
     pub limits: BuildLimits,
     pub output: BuildOutput,
+    /// Marshal's lock, looked at before the image tag moves.
+    pub marshal: &'a MarshalLock,
     /// when a stop was asked for; it is set once.
     pub stop: watch::Receiver<Option<Instant>>,
 }
@@ -244,6 +247,15 @@ impl Steps<'_> {
         }
         if self.stop.borrow().is_some() {
             return self.abort_before_commit(Some(&temporary)).await;
+        }
+        // looked at directly before the tag moves, as Marshal may have started during
+        // the build
+        if let Some(refusal) = self.marshal.refusal(Remedy::Build) {
+            self.remove_temporary(&temporary).await;
+            return Err(format!(
+                "{} keeps its previous image, since {refusal}",
+                self.image
+            ));
         }
         match self.retag(&temporary, built).await {
             Retag::Committed => {
@@ -657,6 +669,7 @@ mod tests {
             log,
             limits,
             output: BuildOutput::Inherit,
+            marshal: &MarshalLock::absent(),
             stop,
         };
         steps.run().await

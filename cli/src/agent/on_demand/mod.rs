@@ -17,6 +17,7 @@ use std::time::{Duration, SystemTime};
 use tokio::sync::{Mutex, Notify, watch};
 use tokio::time::Instant;
 
+use crate::instance::marshal::MarshalLock;
 use crate::runtime::clock::Clock;
 use crate::runtime::log::Log;
 use crate::runtime::token::TokenSource;
@@ -72,6 +73,8 @@ pub struct Controls {
     pub stop: watch::Receiver<bool>,
     pub drain: watch::Receiver<bool>,
     pub capacity: watch::Receiver<u32>,
+    /// looked at before an old registration is deleted.
+    pub marshal: MarshalLock,
 }
 
 /// non-secret states for the board and the state topic.

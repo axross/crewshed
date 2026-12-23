@@ -84,6 +84,34 @@ fn an_invalid_configuration_exits_1_and_changes_nothing() {
 }
 
 #[test]
+fn a_start_while_marshal_runs_is_refused_before_any_docker_call() {
+    let host = Host::new();
+    let _running = support::marshal::run(&host.state());
+    let stub = Stub::start(Vec::new());
+    let finished = host.start(&stub).finish(RUNNING_WITHIN);
+    assert_eq!(finished.status.code(), Some(1), "{}", finished.stderr);
+    let refusal = format!(
+        "The instance ends: {}.",
+        support::marshal::held(support::marshal::START_AGAIN)
+    );
+    assert!(finished.stderr.contains(&refusal), "{}", finished.stderr);
+    assert_eq!(host.invocations(), Vec::<Vec<String>>::new());
+}
+
+#[test]
+fn stop_succeeds_while_marshal_runs() {
+    let host = Host::new();
+    let stub = Stub::start(vec![registered()]);
+    let started = start_with_held_job_container(&host, &stub);
+    let _running = support::marshal::run(&host.state());
+    let stop = host.client(&["stop"]);
+    assert_eq!(stop.status.code(), Some(0), "{}", texts(&stop).1);
+    let finished = started.finish(Duration::from_secs(40));
+    assert_eq!(finished.status.code(), Some(0), "{}", finished.stderr);
+    assert!(job_containers(&host).is_empty());
+}
+
+#[test]
 fn no_startable_pool_exits_1() {
     let host = Host::new();
     let missing = host.root.write(

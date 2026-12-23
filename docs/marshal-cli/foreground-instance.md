@@ -21,6 +21,7 @@ backend and clock, and a helper process.
 | `instance::restart`                       | When a failed runtime core starts again, and when the instance gives up                     |
 | `instance::source`                        | The instance's own configuration file, read again at a restart or a resume                  |
 | `instance::lock`, `instance::roots`       | The single-instance lock, and where the lock and the channel live                           |
+| `instance::marshal`                       | The look at Marshal's lock, and what a refusal for it says                                  |
 | `instance::channel`, `instance::protocol` | The control channel's server and client, and its text protocol                              |
 | `instance::windows`                       | The current user's security identifier, the only-user descriptor, and the pipe's options    |
 | `instance::steps`                         | The container steps of a stop, shared by the foreground instance and the agent              |
@@ -55,6 +56,10 @@ running instance refuses a resume too.
   `start` fixes it as the path it was given, made absolute but not resolved, so
   each read finds the checkout above it as the first validation did; the
   canonical path is kept only to compare with a resume's.
+- A first run, a resume and a `restart` begin with
+  [the check for Marshal](#the-check-for-marshal). A refusal before the first run
+  ends the instance, so `start` exits 1; at a resume it leaves the instance stopped
+  with the refusal as its reason.
 - A resume and a `restart` check the host prerequisites, on axmc, and then the
   image, after the file validates and before the instance answers. A prerequisite
   that refuses leaves the instance stopped with the refusal's message as its reason;
@@ -137,13 +142,13 @@ operating system releases it when the process ends, however it ends, and no chil
 process inherits it.
 
 - **Windows.** The lock is the first instance of the named pipe
-  `\\.\pipe\marshal-instance`, created with an instance limit of one, remote
+  `\\.\pipe\crewshed-instance`, created with an instance limit of one, remote
   clients rejected, a handle no child inherits, and the descriptor below that
   admits only the creating user. The process keeps it open and it carries no
   message. Creating the name again fails for every user, with access denied or pipe
   busy, and that is "held".
 - **Unix.** The lock is an exclusive advisory lock (`flock`) on a regular file: on
-  macOS `/Users/Shared/.marshal-instance.lock`, and on Linux only a debug build's
+  macOS `/Users/Shared/.crewshed-instance.lock`, and on Linux only a debug build's
   test root, because Linux is not a supported host. The creator sets the file's
   mode to `0644` after creating it, whatever the umask, so another user can open
   it. The file is opened for writing and, when the user may not write it,
@@ -164,13 +169,73 @@ The three refusals read differently: the lock is held by another process; the lo
 cannot be opened, with the reason; or the lock file was replaced or removed after
 it was locked.
 
+### The Check for Marshal
+
+Marshal, the product this one was renamed from, holds a lock of its own, so the
+lock above no longer keeps the two apart. Both name job containers after the pool,
+so a start of one could remove the other's. While Marshal holds its lock, this
+library prepares no pool and builds no image.
+
+The check looks at Marshal's lock and creates nothing:
+
+- **Windows.** It lists the names of the named pipes and looks for
+  `\\.\pipe\marshal-instance` among them. It connects to none of them.
+- **Unix.** It opens `/Users/Shared/.marshal-instance.lock` read-only, never
+  creating it, with `O_NOFOLLOW` and `O_NONBLOCK`, requires a regular file, tries a
+  shared lock without waiting, and drops it at once.
+
+The lock is held, free, which includes a lock that is not there, or cannot be
+looked at. A lock that cannot be looked at is refused like a held one, with the
+cause. Those are Marshal's real names in a release build whatever it is given; a
+debug build with a test root looks under that root, and never at the real lock.
+
+It runs:
+
+- first in a start, a restart, an automatic resume and the runtime core's restart
+  after a failure, in an image or golden VM build, and in a configuration change
+  that adds runners or restarts a pool while the runners run;
+- again directly before each pool's leftovers are removed, the first time included,
+  after the wait for Docker;
+- directly before an on-demand pool deletes offline registrations; and
+- directly before a build moves the image tag or renames a golden VM.
+
+It does not run when this library takes its own lock. An agent stays up and a stop
+works whether or not Marshal runs.
+
+A refusal names Marshal, gives the shared job container names as the reason, and
+says what to do. It is written to the log each time, and it shows where the
+operator asked:
+
+| Refused                                            | What happens                                                                                                          | Where it shows                      |
+| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| A start, restart, resume or core restart           | The runners are stopped, with Marshal as the reason even when the image would be refused too                          | The instance's or the agent's state |
+| A pool, while other pools run                      | It waits, looks again every 15 s and starts by itself once Marshal has ended                                          | The pool                            |
+| An image or golden VM build                        | It is refused before it starts, or fails before its result takes effect, with the earlier image or golden VM in place | The answer to the request           |
+| A configuration change that would start or restart | It is refused as a whole: the file and the running pools stay as they were                                            | The answer to the request           |
+
+Pools that already run go on, and take further jobs. An on-demand pool leaves old
+offline registrations as they are while the lock is held. A CPU probe container
+that Marshal left is removed only while the lock is free.
+
+What the check cannot do:
+
+- A Marshal that starts after this library holds its own lock cannot be stopped,
+  since its released code does not look for that lock. Its start can remove this
+  product's job containers in pools of the same name. It also removes this
+  product's retained diagnostic containers without exporting them, since it does
+  not know their label, and it can delete the GitHub registrations of on-demand
+  runners that are not connected yet. The next start of this product is then
+  refused.
+- On macOS the check holds a shared lock for an instant. A Marshal that starts in
+  that instant is refused once and can be started again.
+
 ### Control Channel
 
 The channel is per user, and only the instance's own user can reach it. The
 holder of the lock opens it, so a leftover Unix socket proves that no instance owns
 it.
 
-- **Windows.** The named pipe `\\.\pipe\marshal-control-<user SID>` is created as
+- **Windows.** The named pipe `\\.\pipe\crewshed-control-<user SID>` is created as
   the first instance, with the descriptor `D:P(A;;GA;;;<user SID>)`, which grants
   all access to that user, to no one else, and inherits nothing, and with remote
   clients rejected. The pipe crate's blocking calls run on threads of their own: one
@@ -241,8 +306,8 @@ answer in time". The client reads at most 64 KiB.
 
 ### Roots and Private Files
 
-The lock file, the socket directory, the log directory and the pipe names are fixed
-for a host. Only a debug build can move them, to a test root, which suffixes the
+The lock file, Marshal's lock, the socket directory, the log directory and the pipe
+names are fixed for a host. Only a debug build can move them, to a test root, which suffixes the
 Windows pipe names with a hash of the root; a release build ignores the request, as
 it ignores a GitHub base address. `tests/instance_roots.rs` shows both halves and
 each host's fixed roots, and CI runs it again in the release profile. `std` has no
@@ -262,7 +327,8 @@ reads it.
 
 `instance_state.rs`, `core_restart.rs`, `instance_lock.rs`, `control_channel.rs`,
 and `instance_roots.rs` drive the instance layer through its seams as one OS user,
-and each test's name says what it shows. Two CI steps cover what one account cannot.
+and each test's name says what it shows, as do `marshal_check.rs` and
+`agent_marshal.rs` for the check for Marshal. Two CI steps cover what one account cannot.
 On the Linux and macOS hosted runners, `tests/ci/other-user-lock.sh` copies the
 helper to a directory under `/tmp`, holds the lock in a debug-only root there, and
 runs the copy as `nobody` through `sudo`; it fails unless `nobody` is refused with

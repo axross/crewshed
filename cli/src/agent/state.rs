@@ -24,6 +24,8 @@ impl Reason {
     pub const INVALID_CONFIGURATION: &'static str = "invalid_configuration";
     pub const IMAGE_UNUSABLE: &'static str = "image_unusable";
     pub const NO_POOL_STARTED: &'static str = "no_pool_started";
+    /// Marshal runs, or whether it does cannot be told, so nothing was started.
+    pub const MARSHAL_RUNNING: &'static str = "marshal_running";
     pub const RESTART_LIMIT: &'static str = "restart_limit";
     pub const IMAGE_BUILD_FAILED: &'static str = "image_build_failed";
     /// the computer slept, or woke, which stops every runner.

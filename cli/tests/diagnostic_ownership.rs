@@ -135,7 +135,14 @@ impl World {
         F: FnOnce(Control) -> Fut,
         Fut: std::future::Future<Output = T>,
     {
-        let core = RuntimeCore::new(&self.backend, &SystemClock, &self.registrar, &self.log);
+        let marshal = support::marshal::lock(self.scratch.path());
+        let core = RuntimeCore::new(
+            &self.backend,
+            &SystemClock,
+            &self.registrar,
+            &self.log,
+            marshal,
+        );
         let settings = Settings {
             config_path: CONFIG_PATH.to_string(),
             profile: Profile::Axpc,

@@ -26,6 +26,7 @@ use crate::image::check::ImageCheck;
 use crate::instance::lifecycle::{
     CatchPanic, CoreFailure, Ending, Monitor, NoMonitor, StopReason as SignalStop, StopTimes,
 };
+use crate::instance::marshal::{MarshalLock, Remedy};
 use crate::instance::restart::{RestartPolicy, Verdict};
 use crate::instance::resume::Resume;
 use crate::instance::steps::{self, Steps};
@@ -152,6 +153,7 @@ enum CycleEnd {
     LimitReached,
     NothingToRun,
     ImageRefused(String),
+    MarshalRefused(String),
 }
 
 enum Reloaded {
@@ -254,6 +256,7 @@ pub struct Agent<'a, B, K, R, D, M = NoMonitor> {
     builder: &'a D,
     tokens: &'a StoreTokens,
     log: &'a dyn Log,
+    marshal: &'a MarshalLock,
     monitor: &'a M,
     in_effect: &'a Current,
     sign_in: Option<&'a dyn SignInItem>,
@@ -345,6 +348,8 @@ pub struct Seams<'a, B, K, R, D, M = NoMonitor> {
     pub builder: &'a D,
     pub tokens: &'a StoreTokens,
     pub log: &'a dyn Log,
+    /// Marshal's lock, looked at before anything starts, builds or is cleared.
+    pub marshal: &'a MarshalLock,
     /// the signals that stop every runner, and the keep-awake hold; it holds while
     /// the agent runs, resumes, stops or builds, and releases in stopped.
     pub monitor: &'a M,
@@ -371,6 +376,7 @@ fn signal_reason(stop: SignalStop) -> Reason {
         // instance's own
         SignalStop::RestartLimit => Reason::new(Reason::RESTART_LIMIT, stop.to_string()),
         SignalStop::Image(_) => Reason::new(Reason::IMAGE_UNUSABLE, stop.to_string()),
+        SignalStop::Marshal(_) => Reason::new(Reason::MARSHAL_RUNNING, stop.to_string()),
         SignalStop::InvalidConfiguration(_) | SignalStop::Prerequisite(_) => {
             Reason::new(Reason::INVALID_CONFIGURATION, stop.to_string())
         }
@@ -392,6 +398,7 @@ impl<'a, B: Backend, K: Clock, R: Registrar, D: ImageBuilder, M: Monitor> Agent<
             builder: seams.builder,
             tokens: seams.tokens,
             log: seams.log,
+            marshal: seams.marshal,
             monitor: seams.monitor,
             in_effect: seams.in_effect,
             sign_in: seams.sign_in,
@@ -781,6 +788,7 @@ impl<'a, B: Backend, K: Clock, R: Registrar, D: ImageBuilder, M: Monitor> Agent<
             listeners: &self.listeners,
             session_recovery: &self.session_recovery,
             host: self.settings.profile.name(),
+            marshal: self.marshal,
         }
     }
 
@@ -984,15 +992,31 @@ impl<'a, B: Backend, K: Clock, R: Registrar, D: ImageBuilder, M: Monitor> Agent<
         next
     }
 
+    /// why nothing may start now, when Marshal's lock is not free.
+    fn marshal_reason(&self) -> Option<Reason> {
+        self.marshal
+            .refusal(Remedy::Start)
+            .map(|refusal| Reason::new(Reason::MARSHAL_RUNNING, refusal))
+    }
+
+    /// reads the configuration, looks at Marshal's lock and checks the image, in that
+    /// order; a lock that is not free is the reason even when the image would be
+    /// refused too.
     async fn reload(&self) -> Reloaded {
         let plan = match self.read_configuration() {
             Ok(plan) => plan,
             Err(reason) => return Reloaded::Stopped(reason),
         };
+        if let Some(reason) = self.marshal_reason() {
+            return Reloaded::Stopped(reason);
+        }
         let image = image_name(&plan);
         let check = self.check_images_of(&plan).await;
         match check.refusal(image) {
-            Some(refusal) => Reloaded::Stopped(Reason::new(Reason::IMAGE_UNUSABLE, refusal)),
+            Some(refusal) => Reloaded::Stopped(
+                self.marshal_reason()
+                    .unwrap_or_else(|| Reason::new(Reason::IMAGE_UNUSABLE, refusal)),
+            ),
             None => Reloaded::Run(plan),
         }
     }
@@ -1298,6 +1322,10 @@ impl<'a, B: Backend, K: Clock, R: Registrar, D: ImageBuilder, M: Monitor> Agent<
                 self.log.warn(&format!("The agent is stopped: {refusal}."));
                 Reason::new(Reason::IMAGE_UNUSABLE, refusal)
             }
+            CycleEnd::MarshalRefused(refusal) => {
+                self.log.warn(&format!("The agent is stopped: {refusal}."));
+                Reason::new(Reason::MARSHAL_RUNNING, refusal)
+            }
         };
         self.after_stop(reason)
     }
@@ -1529,6 +1557,10 @@ impl<'a, B: Backend, K: Clock, R: Registrar, D: ImageBuilder, M: Monitor> Agent<
                     self.container_steps(failure.containers).await;
                     return CycleEnd::ImageRefused(message);
                 }
+                Ending::MarshalRefused => {
+                    self.container_steps(failure.containers).await;
+                    return CycleEnd::MarshalRefused(message);
+                }
                 Ending::NothingToRun => {
                     self.log.warn(&message);
                     self.container_steps(failure.containers).await;
@@ -1589,6 +1621,11 @@ impl<'a, B: Backend, K: Clock, R: Registrar, D: ImageBuilder, M: Monitor> Agent<
                 return Next::Idle;
             }
         };
+        if let Some(refusal) = self.marshal.refusal(Remedy::Build) {
+            self.log.warn(&format!("The build was refused: {refusal}."));
+            let _ = reply.send(refused(refusal));
+            return Next::Idle;
+        }
         let started = SystemTime::now();
         self.inner.borrow_mut().build = Some(BuildInfo {
             started: millis(started),

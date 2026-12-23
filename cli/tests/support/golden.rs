@@ -163,6 +163,7 @@ impl Rig {
                 image: IMAGE,
                 context: b"the build context".to_vec(),
                 log: &self.log,
+                marshal: &super::marshal::lock(self.root.path()),
                 timings: self.timings,
                 retired: &self.retired,
                 softnet_owner_mode: Some(self.owner_mode),

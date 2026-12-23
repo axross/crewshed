@@ -85,7 +85,14 @@ impl CoreRig {
     }
 
     fn core(&self) -> RuntimeCore<'_, FakeBackend, FakeClock, FakeRegistrar> {
-        RuntimeCore::new(&self.backend, &self.clock, &self.registrar, &self.log)
+        let marshal = support::marshal::lock(self.scratch.path());
+        RuntimeCore::new(
+            &self.backend,
+            &self.clock,
+            &self.registrar,
+            &self.log,
+            marshal,
+        )
     }
 
     /// runs the core until its slot's scripted exits run out, or it fails.

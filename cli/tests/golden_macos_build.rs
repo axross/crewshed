@@ -92,6 +92,7 @@ impl Rig {
                 }],
                 host_macos: self.host_macos.clone(),
                 log: &self.log,
+                marshal: &support::marshal::lock(self.fake.dir.path()),
                 timings: quick_timings(),
                 softnet_owner_mode: Some(OwnerMode {
                     uid: 0,
@@ -180,6 +181,36 @@ fn the_build_provisions_the_base_and_commits_the_golden_macos_vm() {
         .find(|call| describe(&call.arguments) == "exec crewshed-install-launcher")
         .unwrap();
     assert_eq!(launcher_call.stdin.as_deref(), Some(LAUNCHER.as_bytes()));
+}
+
+#[test]
+fn marshal_running_at_the_commit_deletes_the_build_vm_and_keeps_the_old_golden_vm() {
+    let rig = Rig::new();
+    let _running = support::marshal::run(rig.fake.dir.path());
+    let error = build(&rig).unwrap_err();
+    assert!(
+        error.ends_with(&support::marshal::held(support::marshal::BUILD_AGAIN)),
+        "{error}"
+    );
+    let calls = rig.calls();
+    assert!(
+        calls
+            .iter()
+            .any(|call| call.starts_with("exec crewshed-install-runner")),
+        "{calls:?}"
+    );
+    assert!(
+        !calls.iter().any(|call| call.starts_with("rename ")),
+        "{calls:?}"
+    );
+    let locals = rig.local_vms();
+    assert!(locals.contains(&old_golden()), "{locals:?}");
+    assert!(
+        !locals
+            .iter()
+            .any(|name| name.starts_with("crewshed-build-macos-")),
+        "{locals:?}"
+    );
 }
 
 #[test]

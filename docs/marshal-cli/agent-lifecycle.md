@@ -117,7 +117,9 @@ The resume (`instance::resume`) follows a signal stop while `resume_after_stop` 
 - While a resume waits, the stopped agent reads the network through the monitor's
   `next_reading`, every 5 s. Once two readings in a row match the record, with the
   gateway's hardware address read in both, it takes `start_all`'s path: the
-  configuration is read again and the image checked.
+  configuration is read again,
+  [Marshal's lock is looked at](./foreground-instance.md#the-check-for-marshal) and
+  the image checked.
 - `stop_all`, `quit`, `build`, `start_all`, `launch` and turning the setting off,
   by `lifecycle_set` or by an applied `config_edit` or `config_reload`, cancel it. A
   check cancels nothing. A `stop_all` that cancels one leaves the agent stopped `by_you`, and so

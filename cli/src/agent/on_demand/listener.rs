@@ -303,7 +303,29 @@ impl<T: TokenSource, K: Clock> Coordinator<'_, T, K> {
         }
     }
 
+    fn owns(&self, name: &str) -> bool {
+        let state = self.state.borrow();
+        state
+            .owned
+            .values()
+            .any(|owned| owned.names.contains_key(name))
+    }
+
+    /// forgets the old registrations not yet deleted, which Marshal's runners may be
+    /// among, so they are listed again at the next open.
+    fn leave_old_registrations(&self, cleaned: &mut bool) {
+        self.log.info(&format!(
+            "pool {}: old offline runner registrations are left, since Marshal's lock is not \
+             free.",
+            self.pool.logical_name
+        ));
+        self.state.borrow_mut().owned.remove(&0);
+        *cleaned = false;
+        self.publish();
+    }
+
     /// cleanup precedes the first session, and only offline whole-name matches are adopted.
+    /// none is listed or deleted while Marshal's lock is not free.
     async fn open(&self, cleaned: &mut bool) -> Result<(), Failure> {
         let _renewal = self.renewal.lock().await;
         if self.halted() {
@@ -332,14 +354,17 @@ impl<T: TokenSource, K: Clock> Coordinator<'_, T, K> {
         if self.halted() {
             return Err(Failure::Halted);
         }
-        if !*cleaned {
+        if !*cleaned && self.controls.marshal.is_free() {
             let runners = self
                 .client
                 .list_runners(&self.pool.owner, &self.pool.repository, &pat)
                 .await?;
+            // a listing put off while Marshal ran may come after this listener has
+            // reserved runners, whose registrations are not old ones
             for runner in runners.into_iter().filter(|runner| {
                 runner.status.eq_ignore_ascii_case("offline")
                     && is_own_container_name(&self.pool.scale_set, &runner.name)
+                    && !self.owns(&runner.name)
             }) {
                 self.state
                     .borrow_mut()
@@ -363,6 +388,10 @@ impl<T: TokenSource, K: Clock> Coordinator<'_, T, K> {
             .map(|owned| owned.names.clone())
             .unwrap_or_default();
         for (name, id) in leftovers {
+            if !self.controls.marshal.is_free() {
+                self.leave_old_registrations(cleaned);
+                break;
+            }
             let Some(id) = id else {
                 return Err(Failure::Api(Error::new(ErrorKind::Protocol)));
             };

@@ -195,6 +195,17 @@ lock at once and deletes whatever is left. One instance runs per machine: a `sta
 while one runs is refused, and a `start` with the same configuration resumes a stopped
 instance.
 
+**Marshal `v0.3.0`.** A build of `main` and an installed Marshal `v0.3.0` hold
+separate runner locks, but both name job containers after the pool. While the
+installed Marshal runs on the Mac, the build of `main` starts no runner and builds
+no image or golden VM, and a change to the configuration that would add runners or
+restart a pool is refused, each with a message that says Marshal is running. Quit
+Marshal `v0.3.0`, then try again; a pool that was refused while other pools run
+starts by itself within a minute after Marshal ends. Do not start Marshal `v0.3.0`
+while the runners of a build of `main` run, since that build cannot stop it:
+[The check for Marshal](../marshal-cli/foreground-instance.md#the-check-for-marshal)
+says what it can remove.
+
 ### Health checks
 
 - **GitHub:** each repository's **Settings, Actions, Runners** lists the sum of its

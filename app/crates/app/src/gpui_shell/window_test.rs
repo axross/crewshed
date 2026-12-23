@@ -324,7 +324,10 @@ fn quitting_while_a_window_is_opening_leaves_none(cx: &mut TestAppContext) {
     shell.send(Effect::Shutdown, cx);
     assert_eq!(windows(cx), 0);
 
-    shell.update(cx, |screen, cx| screen.show(cx));
+    shell.update(cx, |screen, cx| {
+        screen.show(cx);
+        screen.deliver(super::Delivery::Effect(question(Then::Quit)), cx);
+    });
     cx.run_until_parked();
     assert_eq!(windows(cx), 0);
 }
@@ -368,6 +371,44 @@ fn the_display_is_not_released_while_a_window_is_opening(cx: &mut TestAppContext
     close(shell.main(cx).unwrap(), cx);
     assert_eq!(shell.display.releases.get(), 1);
     assert!(!shell.display.attached.get());
+}
+
+#[gpui_kit::test]
+fn the_display_is_not_released_while_a_question_window_is_opening(cx: &mut TestAppContext) {
+    let shell = Shell::launch(false, cx);
+    let main = shell.main(cx).unwrap();
+    cx.update(|cx| {
+        shell.screen.update(cx, |screen, cx| {
+            screen.deliver(super::Delivery::Effect(question(Then::Quit)), cx)
+        });
+        main.update(cx, |_, window, _| window.remove_window())
+            .unwrap();
+        assert!(cx.windows().is_empty());
+        assert!(shell.screen.read(cx).question.is_opening());
+    });
+    cx.run_until_parked();
+    assert_eq!(shell.display.releases.get(), 0);
+
+    close(shell.question_window(cx).unwrap(), cx);
+    assert_eq!(shell.display.releases.get(), 1);
+}
+
+#[gpui_kit::test]
+fn a_main_window_closed_while_it_is_opening_completes_the_launch(cx: &mut TestAppContext) {
+    let shell = Shell::launch(false, cx);
+    let main = shell.main(cx).unwrap();
+    // the moment between the engine building the window and telling the shell
+    shell.update(cx, |screen, _| {
+        screen.launching = true;
+        screen.main = super::WindowState::opening(Task::ready(()));
+        assert!(screen.main.built(main));
+    });
+    close(main, cx);
+    assert!(!cx.read(|cx| shell.screen.read(cx).main.is_opening()));
+    assert_eq!(shell.log.all(), [OPENED, LAUNCHED, LAUNCHED, RELEASED]);
+
+    shell.send(Effect::Show, cx);
+    assert_eq!(windows(cx), 1);
 }
 
 #[gpui_kit::test]

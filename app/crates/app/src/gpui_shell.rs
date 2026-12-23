@@ -323,6 +323,8 @@ impl Screen {
             cx.set_activation_policy(gpui_kit::ActivationPolicy::Accessory);
             self.handle.window_shown(false);
             self.bridge.send(Effect::ClearSecrets);
+            // a window closed while it was opening is never reported as opened.
+            self.finish_launch();
         }
         if self.question.is_window(id) {
             self.question = WindowState::Closed;

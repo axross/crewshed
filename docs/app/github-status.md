@@ -124,12 +124,12 @@ region, headed "`<pool>` is not listening", and a pool has at most one. The caus
 listener's states `rejected`, `store_error` and `another_listener`; a listener that is listening,
 backing off or stopped, or in a state this reader does not know, has none:
 
-| Cause                                                                 | Line                                                                             | Link           |
-| --------------------------------------------------------------------- | -------------------------------------------------------------------------------- | -------------- |
-| Rejected, with HTTP status 401 or 403: GitHub refused the token       | "GitHub refused its token. Replace it on Tokens."                                | Show the token |
-| Store error: the token store failed                                   | "The token store failed: `<kind>` · code `<code>`. Replace its token on Tokens." | Show the token |
-| Another listener holds the scale set                                  | "Another listener holds its scale set, for example Marshal on another computer." | none           |
-| Rejected with any other status or none: GitHub rejected the scale set | "GitHub rejected its scale set: `<detail>`."                                     | none           |
+| Cause                                                                 | Line                                                                              | Link           |
+| --------------------------------------------------------------------- | --------------------------------------------------------------------------------- | -------------- |
+| Rejected, with HTTP status 401 or 403: GitHub refused the token       | "GitHub refused its token. Replace it on Tokens."                                 | Show the token |
+| Store error: the token store failed                                   | "The token store failed: `<kind>` · code `<code>`. Replace its token on Tokens."  | Show the token |
+| Another listener holds the scale set                                  | "Another listener holds its scale set, for example Crewshed on another computer." | none           |
+| Rejected with any other status or none: GitHub rejected the scale set | "GitHub rejected its scale set: `<detail>`."                                      | none           |
 
 A store error says what the agent's reason says: the Tokens row's words for "the token store failed"
 or "no token store" and then "Replace its token on Tokens."; "It has no token. Set it on Tokens." for
@@ -167,7 +167,7 @@ or control beyond the Messages region's.
 
 The listener belongs to the resident agent, not the window's display connection.
 Hiding or minimizing the window ends display collection but jobs still start.
-**Stop all runners**, **Start all runners**, **Quit Marshal** and update drain retain their existing
+**Stop all runners**, **Start all runners**, **Quit Crewshed** and update drain retain their existing
 lifecycle behavior. [On-demand pools](../core/on-demand-pools.md) owns admission,
 failures, token refresh and cleanup, and
 [Configure Windows runner pools](../runner-hosts/windows-pools.md#on-demand-pools-in-the-resident-agent)

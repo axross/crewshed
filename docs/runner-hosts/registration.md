@@ -56,7 +56,7 @@ failure means the token's value is wrong. GitHub's
 and [organisation token policies](https://docs.github.com/en/organizations/managing-programmatic-access-to-your-organization/setting-a-personal-access-token-policy-for-your-organization)
 describe those controls.
 
-Enter each token in Marshal's window: **Open Marshal**, the **Tokens** tab, then
+Enter each token in Marshal's window: **Open Crewshed**, the **Tokens** tab, then
 **Set Token** on the repository's row, paste the token and **Save**. Marshal keeps it
 in the Windows Credential Manager, one entry per repository, and never shows it
 again; the pools of that repository share it. See how [the agent stores and reads tokens](../security/local-agent.md#the-agent-keeps-tokens-in-the-operating-systems-store)

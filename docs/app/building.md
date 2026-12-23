@@ -40,7 +40,7 @@ The GPUI shell owns a Tokio runtime for the session. The foreground event loop
 owns the presentation state. Closing the last window leaves the session running.
 On Windows, click the notification icon to open Marshal, or right-click for its
 menu. On macOS, use the menu bar icon. Launching the executable again asks the
-resident GUI to show its window. **Quit Marshal** uses the session's runner
+resident GUI to show its window. **Quit Crewshed** uses the session's runner
 policy from either menu. A sign-in launch keeps the session in the tray until
 a window is requested.
 The GPUI merge checks build and exercise the executable on both native hosts.

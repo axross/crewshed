@@ -26,16 +26,16 @@ From the notification-area icon's menu:
 
 | Item                  | What it does                                                                                                                                                                                                                                                    |
 | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Open Marshal**      | Opens the window: the agent's state, each pool's state, runners and diagnostics, the image and its freshness warnings, and tokens                                                                                                                               |
+| **Open Crewshed**     | Opens the window: the agent's state, each pool's state, runners and diagnostics, the image and its freshness warnings, and tokens                                                                                                                               |
 | **Start all runners** | Reads the configuration file again, `[lifecycle]` included, checks the image, and runs the pools; after an edit by hand, take [the one step the window names](../app/configuration.md#the-configuration-file), which is this item while the runners are stopped |
 | **Stop all runners**  | Stops every runner with the stop sequence, within 30 s, and leaves the agent running and stopped                                                                                                                                                                |
 | **Build image**       | Builds the runner image while the runners are stopped; see [Building the Runner Image](./windows-image.md#building-the-runner-image)                                                                                                                            |
-| **Quit Marshal**      | Stops every runner as Stop all runners does, cancelling a build first, then ends the agent and the app                                                                                                                                                          |
+| **Quit Crewshed**     | Stops every runner as Stop all runners does, cancelling a build first, then ends the agent and the app                                                                                                                                                          |
 
 See the [window and notification-area presentation](../app/window.md#the-windows-page) and the [commands and events](../app/webview-commands.md#commands-and-events) that connect operator actions to the agent.
 The agent's states, waits and reasons are in [Agent State](../core/resident-agent.md#agent-state).
 
-Stop the host with **Stop all runners**, or with **Quit Marshal**. A stop gives the
+Stop the host with **Stop all runners**, or with **Quit Crewshed**. A stop gives the
 ordinary containers their grace period, and finalises each diagnostic container, as
 [Collecting private diagnostics](./windows-diagnostics.md#collecting-private-diagnostics) describes. Closing
 the window, or ending the app, leaves the agent and its runners running, and the next

@@ -53,13 +53,13 @@ them. It adds no state; the wording lives in the `crewshed-view` crate.
   the configuration it read today 03:15", names the file's problems (or that it is missing) in
   its line, "config.toml is not valid (…). Fix the file, then choose Reload config.toml.", and
   ends with the next step below. When `config.toml` has appeared since a migration that could
-  not write it, the same kind of item has the heading "Marshal runs the configuration of
+  not write it, the same kind of item has the heading "Crewshed runs the configuration of
   config.json it read today 03:15" and the same line. A migration that could not write
-  `config.toml` has the heading "Marshal runs the configuration of config.json" and the line
-  "config.toml was not written. Marshal runs the configuration of config.json until it next
+  `config.toml` has the heading "Crewshed runs the configuration of config.json" and the line
+  "config.toml was not written. Crewshed runs the configuration of config.json until it next
   starts, and tries again then.", where the first sentence is the agent's reason, as it gave
   it, with a capital unless it starts with a file name. A migration still waiting to happen
-  has the heading "Marshal migrates config.json when it next starts" and the line "Quit Marshal
+  has the heading "Crewshed migrates config.json when it next starts" and the line "Quit Crewshed
   and launch it again.". Only the item whose next step is Reload config.toml, the last valid
   configuration while the runners run or resume and the agent offers the editor, carries that
   button, which is tonal, as an item's action is never solid. It runs the editor's reload, with
@@ -72,7 +72,7 @@ them. It adds no state; the wording lives in the `crewshed-view` crate.
   last valid item's heading holds the day the configuration was read, so the live region keys it
   on the configuration and its line, and does not say it again when "today" becomes "yesterday".
 - **The stopped banners** keep their roles. With no configuration the first step of the
-  [setup list](./window.md) names `config.toml`, and says to launch Marshal again when
+  [setup list](./window.md) names `config.toml`, and says to launch Crewshed again when
   `config.json` waits to be migrated. When `config.json` broke the rules at its migration, the invalid
   configuration banner names `config.json`, its problems in the JSON wording, and that
   a fix takes effect when Marshal starts again. The other banners for a stop for the
@@ -82,7 +82,7 @@ them. It adds no state; the wording lives in the `crewshed-view` crate.
   configuration's items, the [Settings tab's](./settings.md#the-settings-tab) introduction,
   unavailable reason and notes, the announcement and log line of a refused setting, and
   the banners of a stop for the file. While a migration of `config.json` is pending, or
-  `config.json` was rejected at its migration, it is to quit Marshal and launch it
+  `config.json` was rejected at its migration, it is to quit Crewshed and launch it
   again. Otherwise, while the runners run or resume, it is "Reload config.toml" when the
   agent offers the editor and no migration failed, and "Stop All and Start All" when it
   does not or a migration failed. In every other state, building, stopping and quitting
@@ -224,7 +224,7 @@ discard confirmation, optional token removal and retry, labelled problems,
 draft persistence across views and hides, and Cancel/Esc focus. They also exercise
 the Settings checkboxes' reasons and their precedence, the editor's lock while a
 setting is being saved, and the read before a form after a setting change
-(`tests/frontend/settings-editor-page.test.mjs`, which also covers the "Marshal" group's Open Log Folder
+(`tests/frontend/settings-editor-page.test.mjs`, which also covers the "Crewshed" group's Open Log Folder
 failure and the return of focus), the Open Log Folder link of the full-window message and of the banners,
 what it asks of the app, and the dialog its failure opens, with focus going back to the link
 (`tests/frontend/message-link-page.test.mjs`), and the dialog's role, name, description, keys, inert
@@ -259,7 +259,7 @@ It covers the editor states in both themes, with and without forced colours, at
 themes and widths, while the editor holds unapplied changes: each setting's
 checkbox stays focusable, does not toggle, is reported disabled in Chromium's
 accessibility tree, and carries the editing reason in its accessible description
-and balloon, and the "Marshal" group below them keeps its Open Log Folder button
+and balloon, and the "Crewshed" group below them keeps its Open Log Folder button
 enabled (`--app-version 0.4.0` makes the recorded agent's version differ, so its line
 shows), with the notices path wrapping only after a separator. It renders the Updates row's
 two longest states in the same themes and widths (`--update`): a feed with no entry after an
@@ -273,7 +273,7 @@ plain row; and the diagnostics of two recorded snapshots, with the problem icon 
 dot. The first two also render with forced colours.
 Three messages that name the log folder, each with an Open Log Folder link, render on both
 profiles in the same themes and widths, with the Mac's words on the Mac profile
-(`--host macos`): the full window that says Marshal cannot reach its agent
+(`--host macos`): the full window that says Crewshed cannot reach its agent
 (`dump_view --connection no-agent`), the build failed banner from `build_failed.json`, whose
 link sits beside Build Again, and the restart limit banner from `stopped_restart_limit.json`,
 whose link stands alone. Chromium's accessibility tree has to show the one link, named by its
@@ -423,7 +423,7 @@ in-window dialog, which Stop All opens in the page's layer, in light, dark and f
 colours on both profiles. Each message that names the log folder, on both profiles and in
 the same themes and widths, is also rendered with the dialog that a failed Open Log Folder
 opens over it (the Windows host's failure is that the folder did not open, the Mac's that it
-is missing), and again after OK, with focus back on the link. The Settings tab's "Marshal" group is
+is missing), and again after OK, with focus back on the link. The Settings tab's "Crewshed" group is
 pressed in the `settings-held` states, with the editor's draft open, on both profiles at both widths,
 and its dialog is rendered and measured over the page there too (`-marshal-dialog`). The check reads Chromium's tree for the one alert dialog, its name and
 description, its one OK button holding focus, and an inert page behind it, presses Tab and
@@ -487,7 +487,7 @@ label-tone (the lead in the tone of the labels), the messages region's band (the
 warning state message), divider, count, hidden-tone-word (in the document and in the accessibility
 tree), mark-size, action-placement (an action or link above its lines), line-size and line-tone, heading-weight and
 message-row (a message that holds only its heading under 32 px), heading-row (the region's heading row under 32 px), over-wide-label (a label wider than the line
-that may not break inside it, so it runs past the card) and path-break (the "Marshal" group's licence notices path
+that may not break inside it, so it runs past the card) and path-break (the "Crewshed" group's licence notices path
 flattened to plain text, which breaks at a hyphen at 480 px) mutations must fail those checks. The job retains screenshots and
 measurements for 14 days. This is browser evidence, not a native Windows or Mac
 app, IPC, contrast-theme or screen-reader run; those stay manual checks on a real

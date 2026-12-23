@@ -11,7 +11,7 @@ description: "Which controls can the operator change and when do they take effec
 W3 ([#82](https://github.com/axross/runners/issues/82)) owns this section. The tab
 list reads "Pools | Tokens | Settings", and the Settings tab shows the five
 `[lifecycle]` settings of [The Agent's Signals](../core/agent-lifecycle.md#the-agents-signals) in the
-design chosen on #82: two groups, "Starting Marshal" (`start_at_login`,
+design chosen on #82: two groups, "Starting Crewshed" (`start_at_login`,
 `start_runners_on_launch`) and "Sleep and network" (`keep_awake`,
 `stop_on_network_change`, `resume_after_stop`), each setting a checkbox with its label
 as a `<label for>`, so the text toggles it too. W1's messages region leads the tab as it leads
@@ -77,7 +77,7 @@ settings have no field there.
 - **"Needs attention"** marks the tab while something there needs the user: Startup
   apps blocking Marshal, a refused change, or `config.toml` with problems. A note that
   only informs, such as a waiting resume, does not.
-- **The "Marshal" group** follows the two settings groups
+- **The "Crewshed" group** follows the two settings groups
   ([#239](https://github.com/axross/runners/issues/239)). It changes no setting, so
   it draws the same whatever makes the checkboxes unavailable, including the open
   editor, and never sets the chip. Its facts are rows of a term and a value, like
@@ -126,7 +126,7 @@ the window waits for it, while a draft is open still refuses that draft as
 reason and what Read Again does.
 
 `app/crates/view/tests/view/settings.rs` covers the states, defaults, notes, the chip
-and each unavailable case from recorded snapshots, and the "Marshal" group's rows on both
+and each unavailable case from recorded snapshots, and the "Crewshed" group's rows on both
 hosts, with the agent's version equal, different and absent,
 `app/crates/view/tests/view/update_row.rs` each state of the Updates row,
 `app/crates/view/tests/view/update_items.rs` the region's items beside it, and
@@ -135,7 +135,7 @@ banners name the same step in each state. `app/crates/session/tests/session/sett
 the call, the wait, a refusal, the notes an applied Edit or Reload removes and the
 step a refusal's announcement names. `tests/frontend/settings.test.mjs` covers that an
 unavailable or unknown checkbox does not toggle and carries its reason and note in its
-description, that the "Marshal" group's paths break only after a separator and its
+description, that the "Crewshed" group's paths break only after a separator and its
 button stays usable, and that the Updates row's note is in the low tone and its other lines
 are in the normal tone and can wrap, and `tests/frontend/settings-editor-page.test.mjs` the reasons the editor
 adds, their precedence, the editor's wait for a setting and the read before a form.
@@ -145,7 +145,7 @@ while an image is checked, is in `cli/tests/agent_lifecycle.rs` and
 theme on a real Windows desktop and the keyboard-only use of the tab are W3's
 out-of-tree check on axpc. `mise run test:app-render` renders the tab in the
 pinned Chromium while the configuration editor holds unapplied changes and checks
-that each checkbox is disabled, focusable and describes why, and that the "Marshal" group's
+that each checkbox is disabled, focusable and describes why, and that the "Crewshed" group's
 button stays enabled and focusable and calls `open_log_folder` meanwhile and that a
 path wraps only after a separator at 480 px, and draws the Updates row's longest states there, which
 also draw the region's update items above it; that is browser evidence, not Narrator or the
@@ -179,13 +179,13 @@ state is none until the app has learned it. Windows is unchanged.
   [Login item on the Mac](./session.md#the-agent-and-the-apps-session) says when the
   app registers and unregisters the item.
 - **A login launch shows only the menu bar icon.** The setting's description says
-  "Marshal opens with only its icon in the menu bar." and the app keeps it: the launch
+  "Crewshed opens with only its icon in the menu bar." and the app keeps it: the launch
   is recognised by the open-application Apple Event's login-item mark, and the window
   does not open. When macOS gives no mark, the launch opens the window like any launch.
   The mark is confirmed on a real Mac at the overhaul's final verification; until
   then the behaviour is unverified, and
   [the session](./session.md#the-agent-and-the-apps-session) says how the app reads it.
-- **The "Marshal" group on the Mac** names the running bundle's notices: the app builds the
+- **The "Crewshed" group on the Mac** names the running bundle's notices: the app builds the
   path from its executable (`crewshed_session::notices_path`), as
   `/Applications/Marshal.app/Contents/Resources/THIRD-PARTY-NOTICES.txt` or with
   `~/Applications/` for a copy there, and a development run outside a bundle names the first.

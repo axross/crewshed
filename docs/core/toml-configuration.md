@@ -132,7 +132,7 @@ Removing a key, changing its meaning, or adding a required key raises
 `schema_version`, and needs the maintainer's approval as a deviation request on the
 roadmap. The agent that introduces the new version migrates an older file when it
 starts. A program that finds a higher `schema_version` than it knows reports that a
-newer Marshal wrote the file, and no other problem.
+newer Crewshed wrote the file, and no other problem.
 
 ### TOML Problems
 
@@ -167,7 +167,7 @@ address-space limit. As for JSON, the 1 MiB limit is the only bound.
 
 **Order.** The order is the [error order shared with JSON](./json-validation.md#error-order), with the TOML key names:
 
-1. `schema_version`. A version above 1 is `this file was written by a newer Marshal`
+1. `schema_version`. A version above 1 is `this file was written by a newer Crewshed`
    and is the only problem. A missing one is `required key is missing`, and any other
    value is `must be the integer 1`.
 2. The root's unknown keys, in document order. Every table starts with its own
@@ -330,7 +330,7 @@ path, in `tokenPath`, and in an `os` that TOML defaults to Linux where an axpc f
 had none. It also requires the converted settings to be version 1, the host's routing
 label, and an empty lifecycle.
 
-The document opens with `# Converted from <file name> by Marshal at <time>.`, where
+The document opens with `# Converted from <file name> by Crewshed at <time>.`, where
 the name is the last part of `source` under either separator, never its path, with a
 control character replaced by `?`, and the time is the UTC time of the `clock` the
 caller passes. Lines end in CRLF for axpc and LF for axmc, whatever machine runs the

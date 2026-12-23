@@ -45,15 +45,15 @@ again. The announcement of a save names such a pool beside those skipped for wan
 token. A token save or removal the agent has not answered says so, and the row then
 follows the snapshot, since the agent may still do it.
 
-| File                                                | Holds                                                                                                                                              |
-| --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `index.html`, `main.js`, `revision.js`              | The page, the first `read_view`, the `marshal:view`, `marshal:confirm` and `marshal:hidden` listeners; the order views are drawn in                |
-| `render.js`, `pools.js`, `tokens.js`, `settings.js` | The header, tabs and footer; the pool cards, runner rows and diagnostics, and the image card; the token rows; the settings and the "Marshal" group |
-| `controls.js`, `tooltip.js`, `dialog.js`, `live.js` | Buttons that stay focusable when unavailable, and text links; the balloon; the two dialogs; the live region                                        |
-| `dom.js`, `icons.js`                                | The element builder, which refuses `style`, `href`, `src`, `srcdoc`, `action`, `formaction` and `on*` attributes, and the inline icons             |
-| `main.css`, `tokens.css`, `fonts.css`               | The window stylesheet; the colour and size tokens; the one place that names the font files                                                         |
-| `confirmation.html`, `confirmation.js`              | The confirmation window's page, with Cancel focused                                                                                                |
-| `config-editor.js`, `editor.js`                     | The editor's unapplied draft and its calls to the agent; its fields, review, notice, bar and footer                                                |
+| File                                                | Holds                                                                                                                                               |
+| --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `index.html`, `main.js`, `revision.js`              | The page, the first `read_view`, the `marshal:view`, `marshal:confirm` and `marshal:hidden` listeners; the order views are drawn in                 |
+| `render.js`, `pools.js`, `tokens.js`, `settings.js` | The header, tabs and footer; the pool cards, runner rows and diagnostics, and the image card; the token rows; the settings and the "Crewshed" group |
+| `controls.js`, `tooltip.js`, `dialog.js`, `live.js` | Buttons that stay focusable when unavailable, and text links; the balloon; the two dialogs; the live region                                         |
+| `dom.js`, `icons.js`                                | The element builder, which refuses `style`, `href`, `src`, `srcdoc`, `action`, `formaction` and `on*` attributes, and the inline icons              |
+| `main.css`, `tokens.css`, `fonts.css`               | The window stylesheet; the colour and size tokens; the one place that names the font files                                                          |
+| `confirmation.html`, `confirmation.js`              | The confirmation window's page, with Cancel focused                                                                                                 |
+| `config-editor.js`, `editor.js`                     | The editor's unapplied draft and its calls to the agent; its fields, review, notice, bar and footer                                                 |
 
 A balloon opens below its control, or above it near the bottom of the window. When
 the scrolling area has room on neither side, a balloon opened by keyboard focus
@@ -98,7 +98,7 @@ The images have one item each, in the snapshot's order, none while the latest bu
 that image, and none for an image that is not built or not used. The view judges the rest by the
 check's verdict and the warnings the agent reports for the image, and gives at most one item for
 an image. An image that does not match Marshal is an error item, "The runner image does not match
-Marshal" ("The golden VM", "The golden macOS VM"), whose first line says what it has and what
+Crewshed" ("The golden VM", "The golden macOS VM"), whose first line says what it has and what
 Marshal needs (the image contract on Windows, the golden VM version and the image contract
 for the Linux golden VM, the version for the golden macOS VM), or, for a verdict the view
 cannot take apart, "Its check found: " and the verdict. An image whose warnings say it is
@@ -137,7 +137,7 @@ pins the order, the words, the count, the tone words, the empty region and the a
 `tests/frontend/region-page.test.mjs` pins how the page draws the region.
 
 While Marshal has no configuration, or no image exists yet, the state message is the setup list in
-place of the stop's own message: "Set up Marshal", a note whose steps are an ordered list,
+place of the stop's own message: "Set up Crewshed", a note whose steps are an ordered list,
 **Configuration**, **Runner image** (**Golden VMs** on the Mac), **Tokens** and **Start All**, each
 with its state in words. No image exists when an image the configuration needs is not built by the
 agent's check: on the Mac one golden VM is enough, and a golden VM no pool uses is not needed. An
@@ -155,7 +155,7 @@ own item.
 
 The first step that is not done is the next one, and Start All is never the next step. While the
 file is missing, Configuration is next: it says where the file should be and what to do about it,
-or, when `config.json` waits to be migrated, to quit Marshal and launch it again, and it has no
+or, when `config.json` waits to be migrated, to quit Crewshed and launch it again, and it has no
 action, because the app does not create the file. The image step and Tokens then say "Not known
 until the configuration is read". Once the file is read, Configuration says when ("Read today
 03:15"), and the image step is next. It says that the image, or which golden VM, is not built, with
@@ -170,7 +170,7 @@ semibold; at a window width of 720 px or less the state goes under the name. Eac
 visually hidden word, "Done: ", "Next: " or "Later: ", which the view gives it, so no step is told
 by its mark alone, and in forced colours the next step's mark has a heavier border. The list is
 not counted in the region's count, so a region that holds only the list has no count, and the
-announcement is "Set up Marshal. Next: `<step>`, `<its state>`", said when the list appears and
+announcement is "Set up Crewshed. Next: `<step>`, `<its state>`", said when the list appears and
 again when the next step changes, not when only the words of the step change. The next step's
 action stands under the list, where Stop the Build is drawn neutral. `tests/view/setup.rs` pins
 which states show the list on both hosts' words,
@@ -195,7 +195,7 @@ pools no longer configured names the host's document and not the log folder, so 
 A link can also be a jump: the view gives its label and a destination that names a tab and the
 key of an element on it, and the page only follows it, so a later part adds a jump by adding the
 view's link and a keyed element, not page code. Show Updates selects the Settings tab and moves
-focus to the Updates row of the "Marshal" group, which has the key the view's row gives it and
+focus to the Updates row of the "Crewshed" group, which has the key the view's row gives it and
 `tabindex="-1"`. Show the token selects the Tokens tab and moves focus to the action of the pool's
 token row, `row:<repository or organisation>:primary`, the button that sets or replaces the token. Show the
 image selects the Pools tab and moves focus to the heading of the image card, which has the key the
@@ -215,7 +215,7 @@ header, so a failure of Try Again there is only said in the live region, and the
 notice for it, so a list that replaces this window shows none.
 
 Open Log Folder's failure is the one exception. When the folder does not exist or cannot be
-opened, from a banner's link, the full-window message's link or the Settings tab's "Marshal" group
+opened, from a banner's link, the full-window message's link or the Settings tab's "Crewshed" group
 button, the window's in-page dialog opens as an alert dialog, `aria-modal`, named by the heading
 "Marshal could not open the log folder" and described by the app's sentence, which names the folder
 (`The log folder %LOCALAPPDATA%\crewshed\logs\ does not exist.`, for one). Its one
@@ -236,7 +236,7 @@ The heading and the button's label are the same on both hosts and are literal in
 editor's page-only sentences are literal in `editor.js`; the body is the string the command returns.
 `tests/frontend/log-folder-dialog.test.mjs` pins the dialog's role, name, description, keys and focus,
 and `message-link-page.test.mjs` and `settings-editor-page.test.mjs` pin the return of focus from a
-banner's link, the full-window message's link and the "Marshal" group's button.
+banner's link, the full-window message's link and the "Crewshed" group's button.
 
 From `app/`, `cargo run -p crewshed-view --example dump_view -- <fixture.json>` prints a
 recorded snapshot's view as JSON, with options to set the connection, a pending
@@ -298,15 +298,15 @@ brackets where it is not neutral: Building (busy), Build failed (error), Does no
 Not built, Not used, Not checked, Out of date (warning), Ready. The rows follow as terms with their
 values, each row at least 32 px high, with the 112 px term column of the Settings groups:
 
-| State              | Windows                                                                                         | The Mac's golden VM                                              | The golden macOS VM                                                |
-| ------------------ | ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------ |
-| Ready, Out of date | Built, Contract, Runner                                                                         | VM, Built, Contract, Runner                                      | VM, Built, Version, Runner, macOS base                             |
-| Does not match     | Built, Contract "2, and Marshal needs 3", Runner                                                | VM, Built, then the Version and the Contract that differ, Runner | VM, Built, Version "0, and Marshal needs 1", Runner, macOS base    |
-| Not built          | Build "Build Image in the header builds it."                                                    | the same                                                         | the same                                                           |
-| Not checked        | Check "Marshal checks the image when the runners start."                                        | Check "Marshal checks the golden VM when the runners start."     | Check "Marshal checks the golden macOS VM when the runners start." |
-| Not used           | none                                                                                            | Use "No pool runs on Linux."                                     | Use "No pool runs on macOS."                                       |
-| Building           | Started "today 03:43", So far "9 min 0 s"                                                       | the same                                                         | the same                                                           |
-| Build failed       | Failed "today 03:45, after 2 min 41 s", Details "In the log in `%LOCALAPPDATA%\crewshed\logs\`" | Details "In the log in ~/Library/Logs/crewshed/"                 | the same                                                           |
+| State              | Windows                                                                                         | The Mac's golden VM                                              | The golden macOS VM                                                 |
+| ------------------ | ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Ready, Out of date | Built, Contract, Runner                                                                         | VM, Built, Contract, Runner                                      | VM, Built, Version, Runner, macOS base                              |
+| Does not match     | Built, Contract "2, and Crewshed needs 3", Runner                                               | VM, Built, then the Version and the Contract that differ, Runner | VM, Built, Version "0, and Crewshed needs 1", Runner, macOS base    |
+| Not built          | Build "Build Image in the header builds it."                                                    | the same                                                         | the same                                                            |
+| Not checked        | Check "Crewshed checks the image when the runners start."                                       | Check "Crewshed checks the golden VM when the runners start."    | Check "Crewshed checks the golden macOS VM when the runners start." |
+| Not used           | none                                                                                            | Use "No pool runs on Linux."                                     | Use "No pool runs on macOS."                                        |
+| Building           | Started "today 03:43", So far "9 min 0 s"                                                       | the same                                                         | the same                                                            |
+| Build failed       | Failed "today 03:45, after 2 min 41 s", Details "In the log in `%LOCALAPPDATA%\crewshed\logs\`" | Details "In the log in ~/Library/Logs/crewshed/"                 | the same                                                            |
 
 The Built row reads "today" on the build's own day, then "1 day ago" and "`<n>` days ago", from
 the agent's `image-built` line, which counts days, with no clock time; it reads "unknown" where the
@@ -317,7 +317,7 @@ the link is about messages, not this card. A date, such as "2026-09-20", is kept
 never breaks at its hyphens. With no usable configuration the snapshot lists no image, so Windows
 draws one block, "Image name not known", Not checked and with no row, and the Mac both golden VMs,
 each Not checked, and the card says why under its title: "The image's name comes from config.toml,
-which Marshal cannot use now." on Windows, and "A golden VM's name comes from Marshal's version, the
+which Crewshed cannot use now." on Windows, and "A golden VM's name comes from Crewshed's version, the
 runner and the build time, not from config.toml." on the Mac.
 
 What a stop could not remove is listed after the last block, under "Leftover containers" on
@@ -488,19 +488,19 @@ icon files differ from what the source produces.
 A click on the icon depends on the host. On Windows, a left click shows the main
 window when the button is released, and the menu opens on a right click. On the Mac, a
 left click opens the menu, as a click on a menu bar item does, and the window opens
-from the menu's Open Marshal.
+from the menu's Open Crewshed.
 
 The menu holds a first line, a separator and five items. The first line is the
 summary, a label that cannot be chosen. The items come in this order, in sentence case
 on Windows and title case on the Mac:
 
-| Item         | Windows           | Mac               |
-| ------------ | ----------------- | ----------------- |
-| Open Marshal | Open Marshal      | Open Marshal      |
-| Start All    | Start all runners | Start All Runners |
-| Stop All     | Stop all runners  | Stop All Runners  |
-| Build        | Build image       | Build Image       |
-| Quit         | Quit Marshal      | Quit Marshal      |
+| Item          | Windows           | Mac               |
+| ------------- | ----------------- | ----------------- |
+| Open Crewshed | Open Crewshed     | Open Crewshed     |
+| Start All     | Start all runners | Start All Runners |
+| Stop All      | Stop all runners  | Stop All Runners  |
+| Build         | Build image       | Build Image       |
+| Quit          | Quit Crewshed     | Quit Crewshed     |
 
 An item that cannot be chosen now stays in its place, made unavailable when the menu is
 built, because Windows does not grey an item that is disabled in place. A menu cannot
@@ -508,7 +508,7 @@ say why. The window's tooltips give each reason.
 
 The menu's first line, the icon's tooltip and the live region's summary use one set of
 phrases. The first line is the phrase with a capital (`Stopped by you`), the tooltip is
-the phrase in lower case after the prefix `Marshal:` (`Marshal: stopped by you`), and
+the phrase in lower case after the prefix `Crewshed:` (`Crewshed: stopped by you`), and
 the live region says the first line, with the count of running jobs that GitHub reports
 added only while the agent runs. The tooltip is also the icon's accessible name. The
 window's heading counts runners, or on a host with only on-demand pools its listeners, and its
@@ -557,8 +557,8 @@ keep the case they have:
 
 One phrase differs between the first line and the tooltip. A stopped agent whose
 configuration is missing or not valid has no runners to count, so the first line reads
-`No runners up`, where the tooltip reads `Marshal: stopped, there is no configuration`
-or `Marshal: stopped, the configuration is not valid`.
+`No runners up`, where the tooltip reads `Crewshed: stopped, there is no configuration`
+or `Crewshed: stopped, the configuration is not valid`.
 
 The count in a phrase is `N of M runners up`, or `all M runners up` when every runner
 of two or more is up, or `no runners up` when none is wanted, which a running agent
@@ -598,7 +598,7 @@ does not know included, or when its pool is skipped. The running phrase and cont
 ones nothing below qualifies, add the pools that do not listen after the count of a host with
 at least one always-on pool: `all 4 runners up, ci-large not listening`,
 `all 4 runners up, ci-large and ci-small not listening`. The pools are named, by the pool
-name in the snapshot's order, only while the tooltip's prefix `Marshal:` and its space, with the whole phrase, fit in the 127
+name in the snapshot's order, only while the tooltip's prefix `Crewshed:` and its space, with the whole phrase, fit in the 127
 UTF-16 units that the Windows tooltip shows of its 128. Otherwise, and always from three
 pools, they are counted: `all 4 runners up, 2 on-demand pools not listening`. The rule is
 the same on the Mac, so one state reads the same on both hosts. The context line decides
@@ -620,7 +620,7 @@ listeners listening now, out of the on-demand pools, so a single pool reads
 listening` while every listener listens, as the icon and the tooltip settle it, and otherwise
 the pools that do not listen alone, with no count in front: `ci-large not listening`,
 `ci-large and ci-small not listening`, `3 on-demand pools not listening`. They are named or
-counted by the rule above, measuring `Marshal:` and its space and the clause alone, so two
+counted by the rule above, measuring `Crewshed:` and its space and the clause alone, so two
 64-character names are counted. Starting says `starting, 1 of 2 on-demand pools listening`
 with the settled listeners, and stopping says `stopping, 1 of 2 on-demand pools listening`
 with the live ones. Quitting, the drain, a restart due, waiting for the engine, building and
@@ -631,7 +631,7 @@ stopping and stopped lines are the ones above.
 
 The menu's first line and the live region's summary say the phrase with its first letter in
 upper case, except a phrase that starts with a pool's name, which keeps the name as written:
-the tooltip reads `Marshal: ci-large not listening`, and the first line and the announcement
+the tooltip reads `Crewshed: ci-large not listening`, and the first line and the announcement
 read `ci-large not listening`. The phrase for each state is below, with the Mac's words in
 brackets.
 
@@ -660,7 +660,7 @@ brackets.
 | Stopped for another reason                                 | `runners stopped`                                                                                                         |
 | The app is starting Marshal's agent                        | `starting`                                                                                                                |
 | No agent, or one that does not answer                      | `agent not reachable`, or `the agent is not answering`                                                                    |
-| Another Marshal process holds the runner lock              | `another Marshal is running`                                                                                              |
+| Another Marshal process holds the runner lock              | `another Crewshed is running`                                                                                             |
 | The Mac app is running from outside Applications           | `not in Applications`                                                                                                     |
 | The app has lost contact with the agent                    | `lost contact with the agent`                                                                                             |
 | An agent state this version does not know                  | `the agent is in a state this version does not know`                                                                      |

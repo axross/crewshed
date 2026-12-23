@@ -17,10 +17,10 @@ Open the disk image and drag Marshal to Applications, then open it from there.
 Marshal controls an agent only from a bundle directly in `/Applications` or
 `~/Applications`: a copy opened from
 the mounted disk image, Downloads or anywhere else starts no agent, says "Move Marshal
-to Applications", and offers only Open Marshal and Quit Marshal; quitting it ends
+to Applications", and offers only Open Crewshed and Quit Crewshed; quitting it ends
 only that copy. A Marshal that is moved, renamed or replaced while it runs is a
 changed executable, so its agent stops every runner and ends, and the next copy
-opened from Applications says why it ended: "The last agent ended because Marshal was
+opened from Applications says why it ended: "The last agent ended because Crewshed was
 moved". The ending copy leaves an empty marker, `agent-ended-moved`, in
 `~/Library/Application Support/crewshed`, and that next copy removes it.
 
@@ -64,7 +64,7 @@ each:
 | The web view's data                     | `rm -r ~/Library/WebKit/app.axross.marshal ~/Library/Caches/app.axross.marshal`                                                                                                                                                    |
 | The golden VMs                          | `tart delete <name>` for each `crewshed-golden-linux-...` and, with a macOS pool, `crewshed-golden-macos-...` that `tart list --source local` shows; those that Marshal `v0.3.0` built start with `marshal-golden-` instead        |
 | The bases in Tart's cache               | `tart delete <source>` for each `ghcr.io/cirruslabs/ubuntu` and `ghcr.io/cirruslabs/macos-tahoe-base` entry that `tart list --source oci` shows; the macOS base alone is a download of about 26 GB, and more once unpacked on disk |
-| The login item                          | Turn "Open Marshal when I log in" (`start_at_login`) off in the Settings tab before quitting, or remove Marshal in System Settings under General, Login Items & Extensions; a login item left behind shows there without its app   |
+| The login item                          | Turn "Open Crewshed when I log in" (`start_at_login`) off in the Settings tab before quitting, or remove Marshal in System Settings under General, Login Items & Extensions; a login item left behind shows there without its app  |
 | The instance lock                       | `rm /Users/Shared/.crewshed-instance.lock`, once no Marshal app of a build of `main` runs on the Mac                                                                                                                               |
 | Each token                              | Remove in the Tokens tab before quitting, or `security delete-generic-password -s app.axross.crewshed -a github.com/<owner>/<name>`                                                                                                |
 

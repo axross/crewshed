@@ -213,7 +213,7 @@ loading, and the agent keeps what the latest load found.
   holds in use, as `last_valid`, and the snapshot lists the file's problems and when
   the configuration in use was read. With none held, the agent stays stopped. A
   `start_all` migrates nothing: a missing `config.toml` beside `config.json` is
-  `pending`, and the reason says to quit Marshal and launch it again.
+  `pending`, and the reason says to quit Crewshed and launch it again.
 - **At each applied `config_edit` or `config_reload`** the file just read, or written,
   becomes the configuration in use and its `[lifecycle]` takes effect, as at
   `start_all`, whether the runners run or are stopped. A check changes neither.

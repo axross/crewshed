@@ -43,7 +43,7 @@ or another client's drain is under way, it waits; a refused drain is asked again
 minute later. While the agent drains, the window's summary line, the menu's first line
 and the live region read `Updating to <version>: waiting for <N> runner(s) to finish`,
 or `Updating to <version>` when it waits for none; the icon's tooltip reads the same
-after the prefix `Marshal:` and in lower case, as `Marshal: updating to <version>:
+after the prefix `Crewshed:` and in lower case, as `Crewshed: updating to <version>:
 waiting for <N> runner(s) to finish`. Start All and Build stay unavailable. Stop all
 stops every runner and the agent ends for the update with the runners stopped by you;
 Quit installs nothing.
@@ -56,7 +56,7 @@ reason, the time the last check began and the time of the next check, which read
 until an update installs or a check finds this version current, and the row adds its
 first line after a later outcome, except for a Mac copy that cannot replace itself while
 an update waits or drains. After a Mac bundle was exchanged but the new app did not
-open, the row asks to quit and open Marshal again; from the code, not a device, the Mac
+open, the row asks to quit and open Crewshed again; from the code, not a device, the Mac
 then refuses to start its agent, so its window may show the full-window message instead.
 A build that never checks, as above, keeps reading "Not checked yet."
 
@@ -66,11 +66,11 @@ Updates, which selects the Settings tab and moves focus to the Updates row. The 
 plain words beside them, without warning styling. The failed update's item shows while the row
 shows a failed update, in its own lines or as the recorded failure's line after a later outcome.
 Its heading is "The update to 0.4.1 did not install", with its reason as a capitalised first line
-and, for the latest outcome, "Marshal checks again at 04:15." as its second; "The update to 0.4.1
+and, for the latest outcome, "Crewshed checks again at 04:15." as its second; "The update to 0.4.1
 cannot install" for a Mac copy that cannot replace itself, with `replaceable`'s reason and what
-to do about it; and "The update to 0.4.1 is installed, but Marshal did not open it" with the
-reason and the request to quit and open Marshal again. A feed with no entry is "The update feed
-has no entry for this computer", with "Marshal cannot update itself." and the publishing-error
+to do about it; and "The update to 0.4.1 is installed, but Crewshed did not open it" with the
+reason and the request to quit and open Crewshed again. A feed with no entry is "The update feed
+has no entry for this computer", with "Crewshed cannot update itself." and the publishing-error
 sentence. A check that failed, a verified update that waits and a drain are only in the row. The
 live region says an item once, as its heading and first line, neither of which holds a time, so
 the hourly check does not say it again, and a summary of the runners that changes in the same

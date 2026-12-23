@@ -19,6 +19,8 @@ pub enum Stop {
     NoConfiguration,
     InvalidConfiguration,
     ImageUnusable,
+    /// Marshal, the other product, runs on this computer or cannot be ruled out.
+    MarshalRunning,
     NoPoolStarted,
     RestartLimit,
     ImageBuildFailed,
@@ -38,6 +40,7 @@ impl Stop {
             StopReason::NO_CONFIGURATION => Self::NoConfiguration,
             StopReason::INVALID_CONFIGURATION => Self::InvalidConfiguration,
             StopReason::IMAGE_UNUSABLE => Self::ImageUnusable,
+            StopReason::MARSHAL_RUNNING => Self::MarshalRunning,
             StopReason::NO_POOL_STARTED => Self::NoPoolStarted,
             StopReason::RESTART_LIMIT => Self::RestartLimit,
             StopReason::IMAGE_BUILD_FAILED => Self::ImageBuildFailed,

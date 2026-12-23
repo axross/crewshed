@@ -192,6 +192,7 @@ fn the_reason_codes_the_view_reads_are_the_ones_the_agent_writes() {
             StopReason::NO_POOL_STARTED,
             StopReason::RESTART_LIMIT,
             StopReason::IMAGE_BUILD_FAILED,
+            StopReason::MARSHAL_RUNNING,
         ],
         [
             "by_you",
@@ -201,6 +202,7 @@ fn the_reason_codes_the_view_reads_are_the_ones_the_agent_writes() {
             "no_pool_started",
             "restart_limit",
             "image_build_failed",
+            concat!("mar", "shal_running"),
         ]
     );
 }

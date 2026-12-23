@@ -145,6 +145,7 @@ fn table() -> Vec<Row> {
         row(stopped("an invalid configuration", "invalid_configuration"), "missing", m, Some(InvalidConfiguration)),
         row(stopped("an invalid configuration, none listed", "invalid_configuration"), "none", none, Some(InvalidConfiguration)),
         row(stopped("no pool could start", "no_pool_started"), "missing", m, Some(NoPoolStarted)),
+        row(stopped("the other product runs", "marshal_running"), "missing", m, Some(MarshalRunning)),
         row(stopped("a code this reader does not know", "an_unknown_code"), "missing", m, Some(StoppedForAnotherReason)),
         row(stopped("a stop with no reason", ""), "missing", m, Some(StoppedForAnotherReason)),
         row(state("running", "running"), "missing", m, None),

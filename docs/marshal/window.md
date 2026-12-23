@@ -651,6 +651,7 @@ brackets.
 | Stopped with no configuration, or one that is not valid    | `stopped, there is no configuration`, or `stopped, the configuration is not valid`                                        |
 | Stopped because the image cannot run jobs                  | `stopped, the runner image cannot run jobs` (`stopped, the golden VM cannot run jobs`)                                    |
 | Stopped because no pool could start                        | `stopped, no pool could start`                                                                                            |
+| Stopped because Marshal's lock was not free                | `stopped, Marshal may be running`                                                                                         |
 | Stopped after the runtime core failed four times           | `stopped, the runtime core failed 4 times`                                                                                |
 | Stopped after a failed build of the image                  | `stopped, the image build failed` (`stopped, the golden VM build failed`)                                                 |
 | Stopped by a sleep or a network change, a resume armed     | `stopped after a sleep, the runners start again on the network they stopped on`, or `after a network change` in its place |

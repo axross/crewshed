@@ -89,7 +89,7 @@ pub const MACOS: HostWords = HostWords {
     notices: "/Applications/Marshal.app/Contents/Resources/THIRD-PARTY-NOTICES.txt",
     notices_note: Some("In Finder, Control-click Marshal and choose Show Package Contents."),
     close_note: "Closing this window keeps Marshal running in the menu bar.",
-    lock_held: "Another Marshal process holds the runner lock, and Marshal cannot tell which: one that is starting or ending, an older version such as the marshal command, or another user's. Marshal checks again every 5 s. If it stays, look in Activity Monitor for marshal or Marshal, or log the other user out.",
+    lock_held: "Another Marshal process holds the runner lock, and Marshal cannot tell which: one that is starting or ending, an older version, or another user's. Marshal checks again every 5 s. If it stays, look in Activity Monitor for marshal or Marshal, or log the other user out.",
     end_stuck_agent: "Force quit Marshal's agent in Activity Monitor, then open Marshal again; the next start deletes the VMs it left.",
     host_document: "macOS Runner Host",
     image: "golden VM",

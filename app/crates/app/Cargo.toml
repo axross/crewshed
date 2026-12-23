@@ -109,7 +109,7 @@ serde_json = { version = "1.0.154", default-features = false, features = ["std"]
 [dev-dependencies]
 # enable the mock runtime only when both tests and Tauri are built. a direct
 # Tauri dev-dependency would also compile the web view into GPUI test builds.
-# the same holds for GPUI's test platform and Tauri builds.
+# `gpui-kit?` likewise turns GPUI's test platform on only where GPUI is built.
 marshal-app = { path = ".", default-features = false, features = ["shell-test-support"] }
 tokio = { version = "1.54.1", default-features = false, features = ["rt", "time", "macros", "net", "io-util", "sync", "test-util"] }
 

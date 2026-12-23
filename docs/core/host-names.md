@@ -104,7 +104,7 @@ git ls-files | grep -i marshal
 git grep -lia marshal -- .github/scripts
 
 git grep -nia marshal -- . ':!app/crates/app' ':!app/notices' ':!docs/core/host-names.md' \
-  ':!.github/scripts' ':!.github/workflows/release*.yaml' ':!cli/*marshal*.rs' |
+  ':!.github/scripts' ':!cli/*marshal*.rs' |
   sed -E 's/(marshal-app|Marshal\.app|app\.axross\.marshal|marshal-(feed-check|release|macos|<v|[0-9]))//g' |
   grep -iE '^[^:]+:[0-9]+:.*marshal'
 ```
@@ -112,8 +112,8 @@ git grep -nia marshal -- . ':!app/crates/app' ':!app/notices' ':!docs/core/host-
 Every script that the second command lists must build, install, sign, release or test
 the app. The third command leaves out those scripts and the paths that are wholly an
 exception: the shell and the trial, the licence notices and their generator, this
-page, the release workflows, and the files of the check for Marshal. It also strips
-the shell's file and bundle names and the release's asset and artifact names.
+page, and the files of the check for Marshal. It also strips the shell's file and
+bundle names and some of the release's asset and artifact names.
 
 Read every line that remains against the table. A line about a running Marshal, its
 lock, its labels, its containers or its images belongs to the check, and so does an

@@ -323,7 +323,7 @@ jobs:
           bundle_version="$(bash ../.github/scripts/installer-version.sh "$VERSION")"
           echo "version=${bundle_version}" >> "$GITHUB_OUTPUT"
           echo "The app carries bundle version ${bundle_version}."
-      # a debug build lets a test run Marshal from anywhere; this builds the location
+      # a debug build lets a test run Crewshed from anywhere; this builds the location
       # rule's tests in the release profile with the variable set, so the test that a
       # release build ignores it fails if it does not.
       - name: Test That A Release Build Ignores The Location Variable

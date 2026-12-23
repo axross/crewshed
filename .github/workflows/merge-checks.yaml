@@ -129,11 +129,11 @@ jobs:
       # holds no credential.
       - name: Build Runner Base Image For The Docker Test
         if: runner.os == 'Linux'
-        run: docker build --target base --tag runners-docker-test:ci ../images/actions-runner
+        run: docker build --target base --tag crewshed-docker-test:ci ../images/actions-runner
       - name: Run Real Docker Test
         if: runner.os == 'Linux'
         env:
-          CREWSHED_REAL_DOCKER_IMAGE: runners-docker-test:ci
+          CREWSHED_REAL_DOCKER_IMAGE: crewshed-docker-test:ci
         run: cargo test --locked --test real_docker -- --ignored
       # the library's `build`, run by the commands helper, against the same daemon,
       # with the debug-only test definition in tests/build-definition. a missing

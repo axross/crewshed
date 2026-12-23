@@ -303,7 +303,7 @@ PSSCRIPTANALYZER_FILES="$(printf '%s\n' "${files[@]}")" pwsh -NoProfile -NonInte
   $version = $env:PSSCRIPTANALYZER_VERSION
   $expected = $env:PSSCRIPTANALYZER_SHA256.ToLowerInvariant()
   # keyed by version and hash, so changing the pin installs and verifies afresh.
-  $root = Join-Path $HOME ".cache/runners/PSScriptAnalyzer-$version-$expected"
+  $root = Join-Path $HOME ".cache/crewshed/PSScriptAnalyzer-$version-$expected"
   $manifest = Join-Path $root "PSScriptAnalyzer.psd1"
   if (-not (Test-Path -LiteralPath $manifest)) {
     # per-process name in the user cache, not a fixed name in the shared temp

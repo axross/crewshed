@@ -49,12 +49,12 @@ install_toolchain() {
 }
 
 persist_login_environment() {
-  local marker='# runners mise toolchain'
+  local marker='# crewshed mise toolchain'
   touch "$HOME/.bash_profile"
   if ! grep -Fqx "$marker" "$HOME/.bash_profile"; then
     cat >>"$HOME/.bash_profile" <<'PROFILE'
 
-# runners mise toolchain
+# crewshed mise toolchain
 export PATH="$HOME/.local/bin:$PATH"
 if command -v mise >/dev/null 2>&1; then
   eval "$(mise activate bash)"
@@ -64,12 +64,12 @@ PROFILE
 }
 
 persist_rust_environment() {
-  local marker='# runners rust toolchain'
+  local marker='# crewshed rust toolchain'
   touch "$HOME/.bash_profile"
   if ! grep -Fqx "$marker" "$HOME/.bash_profile"; then
     cat >>"$HOME/.bash_profile" <<'PROFILE'
 
-# runners rust toolchain
+# crewshed rust toolchain
 export PATH="$HOME/.cargo/bin:$PATH"
 PROFILE
   fi

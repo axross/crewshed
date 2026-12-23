@@ -215,12 +215,12 @@ says what to do. It is written to the log each time, except that a pool that wai
 and is refused again for the same reason is not logged again, and it shows where the
 operator asked:
 
-| Refused                                            | What happens                                                                                                          | Where it shows                      |
-| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
-| A start, restart, resume or core restart           | The runners are stopped, with Marshal as the reason even when the image would be refused too                          | The instance's or the agent's state |
-| A pool, while other pools run                      | It waits, looks again every 15 s and starts by itself once Marshal has ended and the engine answers                   | The pool                            |
-| An image or golden VM build                        | It is refused before it starts, or fails before its result takes effect, with the earlier image or golden VM in place | The answer to the request           |
-| A configuration change that would start or restart | It is refused as a whole: the file and the running pools stay as they were                                            | The answer to the request           |
+| Refused                                            | What happens                                                                                                          | Where it shows                                                                                                                               |
+| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| A start, restart, resume or core restart           | The runners are stopped, with Marshal as the reason even when the image would be refused too                          | The instance's or the agent's state                                                                                                          |
+| A pool, while other pools run                      | It waits, looks again every 15 s and starts by itself once Marshal has ended and the engine answers                   | The pool                                                                                                                                     |
+| An image or golden VM build                        | It is refused before it starts, or fails before its result takes effect, with the earlier image or golden VM in place | A refusal: the answer to the request. A later failure: `build`'s error, or on the agent `image_build_failed` with the refusal in its message |
+| A configuration change that would start or restart | It is refused as a whole: the file and the running pools stay as they were                                            | The answer to the request                                                                                                                    |
 
 A pool that waited for Marshal goes on waiting while its containers cannot be
 listed, and is warned of again only when the reason changes. Any other reason to

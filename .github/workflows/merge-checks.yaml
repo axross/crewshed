@@ -449,6 +449,7 @@ jobs:
           set -euo pipefail
           app="${RUNNER_TEMP}/marshal/marshal-app"
           logs="${HOME}/Library/Logs/marshal"
+          output="${RUNNER_TEMP}/marshal-output.txt"
           gui=
           # an artifact keeps no file mode.
           chmod +x "$app"
@@ -464,7 +465,7 @@ jobs:
             for pid in $(started); do kill "$pid" 2>/dev/null || true; done
             sleep 1
             for pid in $(started); do kill -9 "$pid" 2>/dev/null || true; done
-            cat "$logs"/app-*.log 2>/dev/null || true
+            cat "$output" "$logs"/app-*.log 2>/dev/null || true
           }
           trap stop_all EXIT
           # how many lines of the first GUI process's own log hold the pattern.
@@ -486,12 +487,12 @@ jobs:
             [[ "$(started)" == "$gui" ]] || fail "expected only the process ${gui}, found: $(started)"
           }
 
-          "$app" --sign-in >/dev/null 2>&1 &
+          "$app" --sign-in >>"$output" 2>&1 &
           gui=$!
           wait_line 'Marshal finished launching\.'
           assert_windows 0
 
-          "$app" >/dev/null 2>&1 &
+          "$app" >>"$output" 2>&1 &
           again=$!
           for _ in $(seq 150); do
             kill -0 "$again" 2>/dev/null || break

@@ -412,6 +412,23 @@ fn a_main_window_closed_while_it_is_opening_completes_the_launch(cx: &mut TestAp
 }
 
 #[gpui_kit::test]
+fn a_question_window_closed_while_it_is_opening_can_be_asked_again(cx: &mut TestAppContext) {
+    let shell = Shell::launch(true, cx);
+    shell.send(question(Then::Quit), cx);
+    let asked = shell.question_window(cx).unwrap();
+    // the moment between the engine building the window and telling the shell
+    shell.update(cx, |screen, _| {
+        screen.question = super::WindowState::opening(Task::ready(()));
+        assert!(screen.question.built(asked));
+    });
+    close(asked, cx);
+    assert!(!cx.read(|cx| shell.screen.read(cx).question.is_opening()));
+
+    shell.send(question(Then::Quit), cx);
+    assert_eq!(windows(cx), 1);
+}
+
+#[gpui_kit::test]
 fn a_release_is_logged_when_it_has_finished(cx: &mut TestAppContext) {
     let shell = Shell::launch(false, cx);
     shell.display.release_takes.set(Duration::from_secs(5));

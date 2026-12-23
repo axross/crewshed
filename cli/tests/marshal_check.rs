@@ -60,6 +60,70 @@ fn a_held_lock_is_held_until_its_holder_ends() {
     assert_eq!(lock.state(), MarshalState::Held);
 }
 
+/// a listing that skips a pipe while others come and go would read a held lock as free.
+#[cfg(windows)]
+#[test]
+fn a_held_pipe_is_never_missed_while_other_pipes_come_and_go() {
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::time::Instant;
+
+    use interprocess::os::windows::named_pipe::{PipeListenerOptions, PipeMode, pipe_mode};
+
+    const LOOKING: Duration = Duration::from_secs(3);
+    const KEPT_AT_ONCE: usize = 16;
+
+    let root = TempDir::new();
+    let lock = marshal::lock(root.path());
+    let name = lock.pipe_name();
+    // ends the threads also when this one panics, which would otherwise wait for them
+    let last = Instant::now() + LOOKING * 5;
+    let done = AtomicBool::new(false);
+    let made = AtomicUsize::new(0);
+    let (looks, missed, made_meanwhile) = std::thread::scope(|scope| {
+        for side in ["0", "z"] {
+            let (name, done, made) = (&name, &done, &made);
+            scope.spawn(move || {
+                // named to sort on either side of the lock's pipe
+                let prefix = name.replace(r"\\.\pipe\", &format!(r"\\.\pipe\{side}-"));
+                let mut kept = std::collections::VecDeque::new();
+                let mut count = 0_usize;
+                while !done.load(Ordering::Relaxed) && Instant::now() < last {
+                    count += 1;
+                    let other = format!("{prefix}-{count}");
+                    let pipe = PipeListenerOptions::new()
+                        .path(std::ffi::OsStr::new(&other))
+                        .mode(PipeMode::Bytes)
+                        .create_duplex::<pipe_mode::Bytes>();
+                    if let Ok(pipe) = pipe {
+                        made.fetch_add(1, Ordering::Relaxed);
+                        kept.push_back(pipe);
+                    }
+                    if kept.len() > KEPT_AT_ONCE {
+                        kept.pop_front();
+                    }
+                }
+            });
+        }
+        // taken among the others, so that it is not simply the first in the listing
+        while made.load(Ordering::Relaxed) < KEPT_AT_ONCE && Instant::now() < last {
+            std::thread::yield_now();
+        }
+        let _running = marshal::run(root.path());
+        let before = made.load(Ordering::Relaxed);
+        let end = Instant::now() + LOOKING;
+        let (mut looks, mut missed) = (0_usize, 0_usize);
+        while Instant::now() < end {
+            looks += 1;
+            missed += usize::from(lock.state() != MarshalState::Held);
+        }
+        done.store(true, Ordering::Relaxed);
+        (looks, missed, made.load(Ordering::Relaxed) - before)
+    });
+    println!("{looks} looks, {missed} missed, {made_meanwhile} other pipes made meanwhile");
+    assert_eq!(missed, 0, "of {looks} looks");
+    assert!(looks > 10 && made_meanwhile > 100, "too little happened");
+}
+
 #[cfg(unix)]
 #[test]
 fn a_lock_that_cannot_be_looked_at_cannot_tell_and_says_why() {

@@ -982,7 +982,7 @@ async fn a_probe_marshal_left_is_removed_at_preparation_and_never_by_a_probe() {
     pool.volumes.clear();
     let own = "example-repo-one-cpu-probe-1";
     let higher = "example-repo-one-cpu-probe-7";
-    let other_pool = "example-repo-two-cpu-probe-1";
+    let other_pool = "other-example-repo-one-cpu-probe-1";
     fake.script(
         "containers",
         &[own, higher, other_pool]

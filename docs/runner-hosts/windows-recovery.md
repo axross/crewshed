@@ -20,9 +20,9 @@ This page describes `main`. For an installed Marshal `v0.3.0`, use
   done. A diagnostic container that Marshal `v0.3.0` or earlier left is kept and
   refuses the entry, with diagnostics on or off, until
   [its evidence is copied out by hand](./windows-diagnostics.md#recover-a-diagnostic-container-that-marshal-left).
-  By hand, `docker ps -a --filter "name=<name>-"` lists candidates and
-  `docker rm -f <name>` removes an ordinary one. Before you remove one, check that it
-  carries neither diagnostic label, `crewshed.diagnostic-lifecycle=1` or
+  By hand, `docker ps -a --filter "name=<name>-" --format "{{.Names}} {{.Labels}}"`
+  lists candidates with their labels, and `docker rm -f <name>` removes an ordinary
+  one, which carries neither `crewshed.diagnostic-lifecycle=1` nor
   `runners.diagnostic-lifecycle=1`.
 - **Docker Desktop restarts mid-job:** the container is gone, the job fails on
   GitHub's side, and re-running the workflow is the recovery. The agent keeps

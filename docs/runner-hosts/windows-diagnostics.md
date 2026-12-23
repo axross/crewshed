@@ -113,7 +113,9 @@ section; the other entries run, and the window names the entry's reason. The age
 never removes or exports them while the entry's diagnostics are off, and does not
 silently turn collection on.
 
-Recover them with Marshal alone, after separate host authorization:
+Recover them with the agent that this page describes, after separate host
+authorization. Do not start the released Marshal, `v0.3.0` or earlier, while they
+remain: its start removes them without an export.
 
 1. **Check the sink first.** Confirm that the entry's sink exists and that its
    access control step under
@@ -191,10 +193,11 @@ own containers `crewshed.diagnostic-lifecycle=1`. It never stops, removes, expor
 adopts one of Marshal's, with the pool's `diagnostics` on or off. It refuses the pool
 instead, warns for each such container, and names this section in the pool's reason.
 
-Recover each one by hand with Docker, after separate host authorization. Do not start
-the released Marshal, `v0.3.0` or earlier, for this. Its start does not know the new
-label, so it removes the diagnostic containers that this agent retains, without
-exporting them.
+Recover each one by hand with Docker, after separate host authorization. If the
+released Marshal, `v0.3.0` or earlier, runs, quit it first, because the containers of
+its running jobs carry the same label. Do not start it for this. Its start does not
+know the new label, so it removes the diagnostic containers that this agent retains,
+without exporting them.
 
 1. **Prepare a private directory.** Make a new one, outside any checkout of this
    repository, with the access rules of step 1 under

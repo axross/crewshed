@@ -238,7 +238,7 @@ impl Screen {
         };
         cx.activate(true);
         if let Err(error) = main.update(cx, |_, window, _| window.activate_window()) {
-            self.cannot_show_window(&error, cx);
+            self.cannot_show("window", &error, cx);
         }
     }
 
@@ -261,7 +261,7 @@ impl Screen {
                 Ok((window, _)) => screen.main_opened(window, cx),
                 Err(error) => {
                     screen.main = WindowState::Closed;
-                    screen.cannot_show_window(&error, cx);
+                    screen.cannot_show("window", &error, cx);
                     screen.finish_launch();
                 }
             });
@@ -372,15 +372,9 @@ impl Screen {
         .detach();
     }
 
-    fn cannot_show_window(&self, error: &dyn std::fmt::Display, cx: &mut Context<Self>) {
+    fn cannot_show(&self, what: &str, error: &dyn std::fmt::Display, cx: &mut Context<Self>) {
         self.log
-            .warn(&format!("Marshal cannot show its window: {error}"));
-        self.release_unused_display(cx);
-    }
-
-    fn cannot_show_question(&self, error: &dyn std::fmt::Display, cx: &mut Context<Self>) {
-        self.log
-            .warn(&format!("Marshal cannot show its question: {error}"));
+            .warn(&format!("Marshal cannot show its {what}: {error}"));
         self.release_unused_display(cx);
     }
 

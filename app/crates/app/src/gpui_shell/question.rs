@@ -40,7 +40,7 @@ pub(super) fn ask(screen: &mut Screen, words: Confirmation, then: Then, cx: &mut
             .update(cx, |_, window, _| window.activate_window())
         {
             Ok(()) => cx.activate(true),
-            Err(error) => screen.cannot_show_question(&error, cx),
+            Err(error) => screen.cannot_show("question", &error, cx),
         }
         return;
     }
@@ -67,7 +67,7 @@ pub(super) fn ask(screen: &mut Screen, words: Confirmation, then: Then, cx: &mut
                 screen.question = WindowState::Open(Pending::InMain(main, question));
                 cx.activate(true);
             }
-            Err(error) => screen.cannot_show_question(&error, cx),
+            Err(error) => screen.cannot_show("question", &error, cx),
         }
     } else {
         open_own_window(screen, question, cancel, cx);
@@ -115,7 +115,7 @@ fn open_own_window(
             }
             Err(error) => {
                 screen.question = WindowState::Closed;
-                screen.cannot_show_question(&error, cx);
+                screen.cannot_show("question", &error, cx);
             }
         });
     });

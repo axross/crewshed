@@ -140,8 +140,9 @@ On Windows and macOS, `gpui-release` builds the shell in release mode and
 `gpui-launch` launches that executable on a runner with no checkout: as at
 sign-in, which must open no window, then again, which must open one in the first
 process. On Windows it also closes the window, waits for the log to record that
-the display is released, and launches once more. The real tray and display
-handling run only there. On macOS the copy is outside Applications, so it starts
+the display is released, and launches once more. The process
+suite also launches the debug build, with its real tray icon and window, but only
+this check looks at whether a window opened, closed and gave up the display. On macOS the copy is outside Applications, so it starts
 no agent and the check covers the GUI alone.
 
 The check's scripts are in the workflow, because that job has no checkout. The

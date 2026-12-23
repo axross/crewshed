@@ -342,7 +342,8 @@ jobs:
         with:
           name: marshal-gpui-${{ runner.os }}
           path: app/target/release/marshal-app${{ runner.os == 'Windows' && '.exe' || '' }}
-          retention-days: 14
+          # the job below takes it at once, and it carries no licence notices.
+          retention-days: 1
           if-no-files-found: error
           overwrite: true
 

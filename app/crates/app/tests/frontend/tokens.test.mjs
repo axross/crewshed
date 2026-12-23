@@ -13,7 +13,7 @@ const { clearTypedTokens, tokensPanel } =
   await import("../../frontend/tokens.js");
 
 const ROW = {
-  repository: "axross/runners",
+  repository: "axross/crewshed",
   pools: "1 pool",
   state: "unset",
   state_text: "No token",

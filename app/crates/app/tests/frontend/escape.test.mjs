@@ -8,7 +8,7 @@ import test from "node:test";
 import { installDocument } from "./document.mjs";
 import { listView } from "./view.mjs";
 
-const REPOSITORY = "axross/runners";
+const REPOSITORY = "axross/crewshed";
 
 const DOC = {
   revision: "source",

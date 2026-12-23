@@ -153,7 +153,7 @@ printf 'msi\n' >"$msi"
 printf 'c2lnbmF0dXJl\n' >"${work}/msi.sig"
 expect "the feed for one signed file" 0 '"version": "1.2.3"' \
   bash "${scripts}/write-update-feed.sh" "$version" "${work}/latest.json" "windows-x86_64=${msi}=${work}/msi.sig"
-want="https://github.com/axross/runners/releases/download/v1.2.3/marshal-1.2.3-windows-x64.msi c2lnbmF0dXJl"
+want="https://github.com/axross/crewshed/releases/download/v1.2.3/marshal-1.2.3-windows-x64.msi c2lnbmF0dXJl"
 got="$(jq -r '.platforms["windows-x86_64"] | "\(.url) \(.signature)"' "${work}/latest.json")"
 if [[ "$got" != "$want" || "$(jq -r '.platforms | keys | join(" ")' "${work}/latest.json")" != windows-x86_64 ]]; then
   echo "FAIL the feed's entry: ${got}" >&2

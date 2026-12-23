@@ -299,12 +299,12 @@ mod tests {
     #[test]
     fn no_organization_key_equals_a_repository_key() {
         let organization = TokenKey::parse_organization("axross").unwrap();
-        for repository in ["axross/axross", "axross/.github", "axross/runners"] {
+        for repository in ["axross/axross", "axross/.github", "axross/crewshed"] {
             assert_ne!(organization, TokenKey::parse(repository).unwrap());
         }
         assert!(!organization.as_str().contains('/'));
         assert_eq!(
-            TokenKey::of("axross", "runners")
+            TokenKey::of("axross", "crewshed")
                 .as_str()
                 .matches('/')
                 .count(),

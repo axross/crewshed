@@ -99,9 +99,9 @@ Do these once, before the first dispatch:
    first release names:
 
    ```bash
-   gh api repos/axross/runners/immutable-releases
-   gh api repos/axross/runners/environments --jq '[.environments[].name]'
-   gh api repos/axross/runners/git/ref/tags/v0.0.0 --jq .object.sha
+   gh api repos/axross/crewshed/immutable-releases
+   gh api repos/axross/crewshed/environments --jq '[.environments[].name]'
+   gh api repos/axross/crewshed/git/ref/tags/v0.0.0 --jq .object.sha
    ```
 
    Also report the Environment's settings from the Settings page: the branch rule, the
@@ -119,11 +119,11 @@ While [releases are on hold](#cutting-a-release), do not dispatch.
    ```bash
    git fetch origin main --tags
    last="$(git describe --tags --abbrev=0 --match 'v*' origin/main)"
-   gh release view "$last" --repo axross/runners --json tagName,isDraft \
+   gh release view "$last" --repo axross/crewshed --json tagName,isDraft \
      --jq 'if .isDraft then "NO PUBLISHED RELEASE: \(.tagName)" else "start: \(.tagName)" end' \
      || echo "NO PUBLISHED RELEASE: ${last}"
    for sha in $(git rev-list --first-parent "${last}..origin/main"); do
-     pr="$(gh api "repos/axross/runners/commits/${sha}/pulls" --jq '[.[] | select(.merged_at != null and .base.ref == "main") | "#\(.number)"] | join(" ")')"
+     pr="$(gh api "repos/axross/crewshed/commits/${sha}/pulls" --jq '[.[] | select(.merged_at != null and .base.ref == "main") | "#\(.number)"] | join(" ")')"
      printf '%s %s\n' "$(git log -1 --format='%h %s' "$sha")" "${pr:-NO MERGED PULL REQUEST}"
    done
    ```
@@ -144,7 +144,7 @@ While [releases are on hold](#cutting-a-release), do not dispatch.
    records this as a residual risk of the npm tree's token.
 
 2. Dispatch `release.yaml` on main, from Actions, Release, Run workflow, or with
-   `gh workflow run release.yaml --repo axross/runners --ref main`. A dispatch made
+   `gh workflow run release.yaml --repo axross/crewshed --ref main`. A dispatch made
    while another release runs is queued behind it. The `release` concurrency group
    holds one queued run, so a later dispatch cancels an earlier one that is still
    queued, and only the latest of them runs.
@@ -167,7 +167,7 @@ While [releases are on hold](#cutting-a-release), do not dispatch.
    (`marshal-<version>-macos-arm64.app.tar.gz`), `latest.json` and `SHA256SUMS`:
 
    ```bash
-   gh release view v<version> --repo axross/runners --json isDraft,assets --jq '{isDraft, assets: [.assets[].name]}'
+   gh release view v<version> --repo axross/crewshed --json isDraft,assets --jq '{isDraft, assets: [.assets[].name]}'
    ```
 
    A green run can still release nothing. The plan and release jobs both check out
@@ -193,7 +193,7 @@ tag is left without a published release. It still counts as the last release, so
 the next dispatch would skip that version. The [release policy](../security/release-authority.md#a-release-is-published-only-from-a-dispatch-on-main) reserves cleanup and dispatch to the maintainer. Before deleting a tag, confirm that the release was never published. Then:
 
 1. Delete the draft release, if there is one, from the repository's Releases page
-   or with `gh release delete v<version> --repo axross/runners`.
+   or with `gh release delete v<version> --repo axross/crewshed`.
 2. Delete the tag and the note:
 
    ```bash

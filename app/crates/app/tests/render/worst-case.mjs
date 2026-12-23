@@ -197,7 +197,7 @@ export function worstCaseRegion(profile) {
       "The update feed has no entry for this computer",
       [
         "Marshal cannot update itself.",
-        "This is a publishing error: report it at github.com/axross/runners/issues.",
+        "This is a publishing error: report it at github.com/axross/crewshed/issues.",
       ],
       { link: "Show Updates" },
     ),

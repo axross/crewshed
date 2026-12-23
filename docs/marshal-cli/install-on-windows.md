@@ -52,7 +52,7 @@ adds the configuration and the image around this one.
 `<version>` is the release's version without the `v`, such as `0.3.0`.
 
 1. Download `marshal-<version>-windows-x64.msi` from the
-   [release page](https://github.com/axross/runners/releases). If the browser warns
+   [release page](https://github.com/axross/crewshed/releases). If the browser warns
    that the file is uncommon or could be harmful, choose to keep it. The last
    command-line release's MSI has the same name pattern but is the command-line
    product, not the app, and it installs `marshal.exe`; install the app from a release

@@ -74,8 +74,8 @@ mod tests {
     #[test]
     fn a_credential_is_named_for_the_lower_case_repository() {
         assert_eq!(
-            target_name(&TokenKey::of("Axross", "Runners")),
-            "app.axross.marshal:github.com/axross/runners"
+            target_name(&TokenKey::of("Axross", "Crewshed")),
+            "app.axross.marshal:github.com/axross/crewshed"
         );
     }
 

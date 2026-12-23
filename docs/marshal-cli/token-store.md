@@ -10,8 +10,8 @@ description: "Which credentials can the agent read, replace or remove on Windows
 
 `token_store` is the one place the agent keeps a token. The interface names no
 operating system: `get`, `set` and `remove` by a key of one of two kinds, each in
-lower case. A repository key is `owner/name`, so `Axross/Runners` and
-`axross/runners` are one token. An organization key is the organization's login
+lower case. A repository key is `owner/name`, so `Axross/Crewshed` and
+`axross/crewshed` are one token. An organization key is the organization's login
 alone, matching the configuration's owner pattern. A repository key always holds one
 slash and an organization key none, so the two never collide. `token_set` and
 `token_remove` take a repository key only and refuse an organization's login.

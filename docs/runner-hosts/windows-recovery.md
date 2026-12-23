@@ -6,6 +6,9 @@ description: "Diagnose startup, image and registration problems and decide wheth
 
 # Recover a Windows runner host
 
+This page describes `main`. For an installed Marshal `v0.3.0`, use
+[this page at that tag](https://github.com/axross/crewshed/blob/v0.3.0/docs/runner-hosts/windows-recovery.md).
+
 ## Recovery
 
 - **A container left by an unclean stop** (a closed window, a hard kill, a crash,

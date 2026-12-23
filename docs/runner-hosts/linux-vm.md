@@ -28,11 +28,11 @@ defines it, in `runtime::tart`, `golden` and `build::golden`.
     not own.
 - **The golden VM version** is a number in the CLI (`runtime::tart::names`),
   starting at 1. It goes up whenever the base digest, the provisioning steps, the
-  launcher or the Docker Engine versions change. It is 3, with the launcher's new name
-  since 2, and the golden VM's image contract version is 4, which
-  [the image contract](../marshal-cli/runner-images.md#the-image-contract) describes,
-  so a golden VM built before is refused as mismatched until the golden VM is built
-  again.
+  launcher or the Docker Engine versions change. It is 3, raised from 2 when the
+  launcher got its new name. The golden VM's image contract version is 4, which
+  [the image contract](../marshal-cli/runner-images.md#the-image-contract) describes.
+  A golden VM that Marshal `v0.3.0` built has another name, so the runtime does not
+  see it and reports no golden VM until `build` makes one.
 - **Reading it.** The golden VM's name records its golden VM version, its image
   contract version, its runner version and its build time, so `start`, `restart`,
   each job launch and `status` read them from `tart list` without booting it. The

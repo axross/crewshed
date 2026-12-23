@@ -926,6 +926,14 @@ async fn a_diagnostic_container_marshal_left_is_kept_and_refuses_its_pool() {
                 .any(|line| line.starts_with("WARN: ") && line.contains(MARSHAL_LEFT)),
             "{lines:?}"
         );
+        for name in [running, exited, aliased] {
+            assert!(
+                lines.iter().any(|line| line.starts_with("WARN: ")
+                    && line.contains(name)
+                    && line.contains(concat!("that Mar", "shal left is kept"))),
+                "{name}: {lines:?}"
+            );
+        }
     }
 }
 

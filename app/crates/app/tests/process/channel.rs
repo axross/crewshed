@@ -62,7 +62,7 @@ async fn an_agent_that_never_answers_shows_as_not_answering_after_5_s_and_quit_e
 }
 
 #[tokio::test(flavor = "current_thread")]
-async fn a_channel_that_does_not_answer_version_2_shows_another_marshal_and_is_asked_again_every_5_s()
+async fn a_channel_that_does_not_answer_version_2_shows_another_crewshed_and_is_asked_again_every_5_s()
  {
     let scratch = Scratch::new();
     let roots = scratch.roots();

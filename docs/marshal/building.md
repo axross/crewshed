@@ -89,13 +89,6 @@ The merge checks fail if the component layer, GPUI Fast or a `gpui-pre` engine
 crate enters the build. `gpui-pre-macros` is allowed: Kit 1.1.0 takes its own
 derive and test macros from it at compile time, whichever engine it runs on.
 
-A trial copy of the shell, on an Apple silicon Mac on 2026-12-22, built on Kit
-1.1.0 after changing the two places that open a window, passed Clippy with
-warnings denied and the release build, and passed the licence check for the
-Windows and macOS targets with the exceptions already accepted. GPUI Fast 0.1.24
-passed it for Windows, and needed a new exception for `cbindgen` 0.29.4 on macOS.
-The trial built and ran nothing on Windows or Linux.
-
 ### The Build Script and the Test Manifest
 
 [`build.rs`](../../app/crates/app/build.rs) declares the commands and has

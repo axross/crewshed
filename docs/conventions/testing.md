@@ -144,16 +144,22 @@ the display is released, and launches once more. The real tray and display
 handling run only there. On macOS the copy is outside Applications, so it starts
 no agent and the check covers the GUI alone.
 
-The check's scripts are in the workflow, because that job has no checkout. To run
-the macOS one on a Mac, which shows the app's tray icon and window on the
-desktop, put a release build at `<folder>/marshal/marshal-app`, make a scratch
-home with a short path that holds `Library/Application Support` and
-`Library/Logs`, and run from the repository root:
+The check's scripts are in the workflow, because that job has no checkout. The
+macOS one also runs on a Mac, where it shows the app's tray icon and window on
+the desktop:
+
+1. Build the release executable from `app/` with
+   `cargo build --locked --release -p marshal-app --bin marshal-app --no-default-features --features gpui-shell`.
+2. Copy `app/target/release/marshal-app` to `<folder>/marshal/marshal-app`.
+3. Make a scratch home with a short path that holds
+   `Library/Application Support` and `Library/Logs`.
+4. From the repository root, take the script out of the workflow and run it:
 
 ```sh
-yq '.jobs.gpui-launch.steps[] | select(.name == "Check The Launch On macOS") | .run' \
-  .github/workflows/merge-checks.yaml > <folder>/launch.sh
-HOME=<scratch-home> RUNNER_TEMP=<folder> bash -eo pipefail <folder>/launch.sh
+node .github/scripts/tests/extract-run-scripts.mjs --step \
+  .github/workflows/merge-checks.yaml gpui-launch "Check The Launch On macOS" \
+  > <folder>/launch.sh
+HOME=<scratch-home> RUNNER_TEMP=<folder> bash <folder>/launch.sh
 ```
 
 The Windows app job checks the production dependency tree for

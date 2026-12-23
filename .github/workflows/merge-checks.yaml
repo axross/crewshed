@@ -445,6 +445,7 @@ jobs:
         if: runner.os == 'macOS'
         shell: bash
         run: |
+          set -euo pipefail
           app="${RUNNER_TEMP}/marshal/marshal-app"
           logs="${HOME}/Library/Logs/marshal"
           gui=

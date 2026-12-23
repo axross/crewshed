@@ -4,6 +4,8 @@ title: "Crewshed app and update trust"
 description: "Review a change to the desktop client, its web view or the feed used to offer updates."
 ---
 
+<a id="marshal-app-and-update-trust"></a>
+
 # Crewshed app and update trust
 
 The app presents the resident agent’s state and accepts operator input. Review the web-view boundary here and the [agent’s token handling](./local-agent.md#the-agent-keeps-tokens-in-the-operating-systems-store) at its owner.

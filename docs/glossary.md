@@ -41,6 +41,8 @@ explains how contributors choose new terms.
 
 **Shared Fixtures** — Configuration inputs under `tests/host-configuration/` used by the CLI tests. Their `expectations.json` records the required result for each input. [Configuration fixture contract](./core/configuration-fixtures.md#fixtures-and-tests).
 
+<a id="marshal-and-the-agent"></a>
+
 ### Crewshed and the agent
 
 **CLI** — The `crewshed-core` library under `cli/`, still called the CLI after the historic `marshal` command. Its `validate`, `build` and `start` implement validation, image builds and foreground supervision. Current main exposes the library to the app and test helpers. [Library entry points](./core/entry-points.md).
@@ -68,6 +70,8 @@ explains how contributors choose new terms.
 **Request Budget** — Remaining hourly GitHub requests, read from `x-ratelimit-*` headers on status reads. Polling slows at or below 25% remaining and pauses at or below 10% or when GitHub reports that the limit has been reached. Registration consumes the same budget without supplying these observations. [Polling limits](./core/github-status.md#github-status).
 
 **Diagnostic Container** — A container whose collector is enabled, with the `crewshed.diagnostic-lifecycle=1` label and without `--rm`. It retains its original settings after a job until the supervisor exports evidence to the pool’s private sink and removes it. [Diagnostic finalization](./core/diagnostics.md#diagnostics).
+
+<a id="words-in-the-marshal-window-and-pages"></a>
 
 ### Words in the Crewshed window and pages
 

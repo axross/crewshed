@@ -2,10 +2,13 @@
 //! be looked at. its names are built from parts, so that a bulk rename cannot change
 //! the code and the tests together.
 
+use std::cell::RefCell;
 use std::path::Path;
 
 use marshal_cli::instance::marshal::MarshalLock;
 use marshal_cli::instance::roots::Roots;
+use marshal_cli::runtime::fake::MemoryLog;
+use marshal_cli::runtime::log::{Log, Masks};
 
 pub const PRODUCT: &str = concat!("Mar", "shal");
 
@@ -64,6 +67,48 @@ pub fn run(root: &Path) -> Running {
         .create_duplex::<pipe_mode::Bytes>()
         .unwrap();
     Running { _pipe: pipe }
+}
+
+/// a log beside which Marshal starts at the first line that holds `at`, so that a test
+/// can have it start in the middle of a run; it runs until the log is dropped.
+pub struct StartsAt<'a> {
+    log: &'a MemoryLog,
+    root: &'a Path,
+    at: Option<&'a str>,
+    running: RefCell<Option<Running>>,
+}
+
+impl<'a> StartsAt<'a> {
+    pub fn new(log: &'a MemoryLog, root: &'a Path, at: Option<&'a str>) -> Self {
+        Self {
+            log,
+            root,
+            at,
+            running: RefCell::new(None),
+        }
+    }
+
+    fn line(&self, line: &str) {
+        if self.at.is_some_and(|at| line.contains(at)) && self.running.borrow().is_none() {
+            *self.running.borrow_mut() = Some(run(self.root));
+        }
+    }
+}
+
+impl Log for StartsAt<'_> {
+    fn info(&self, line: &str) {
+        self.line(line);
+        self.log.info(line);
+    }
+
+    fn warn(&self, line: &str) {
+        self.line(line);
+        self.log.warn(line);
+    }
+
+    fn masks(&self) -> &Masks {
+        self.log.masks()
+    }
 }
 
 /// the whole refusal while Marshal holds its lock, ending in `action`.

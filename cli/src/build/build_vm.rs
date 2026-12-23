@@ -139,6 +139,13 @@ impl BuildVm<'_> {
         }
     }
 
+    /// refuses the build while Marshal's lock is not free.
+    pub(super) fn check_marshal(&self) -> Result<(), Abort> {
+        self.marshal
+            .refusal(Remedy::Build)
+            .map_or(Ok(()), |refusal| Err(Abort::Refused(refusal)))
+    }
+
     /// deletes the build VMs an earlier build left, which a killed CLI leaves to its
     /// shim and a killed shim leaves to this; `leftovers` picks them from the listing
     /// and `what` names one, such as "the build VM". A VM that cannot be deleted is a

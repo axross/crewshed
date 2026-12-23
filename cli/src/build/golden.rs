@@ -137,6 +137,8 @@ impl GoldenBuild<'_> {
                     .delete_leftovers(leftover_build_vms, "the build VM"),
             )
             .await?;
+        // Marshal may have started since the build as a whole was let through
+        self.vm().check_marshal()?;
         self.log.info(&format!("Pulling {BASE_REFERENCE}."));
         self.vm()
             .guard(async {

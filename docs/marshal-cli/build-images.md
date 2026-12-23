@@ -195,9 +195,13 @@ next build deletes it if it is still there. The 5 s grace, the 4 s listing and t
 clean-up fit inside the 28 s deadline, and a unit test holds the constants to that. After
 the rename, a stop skips the rest of the clean-up, and `build` exits 0.
 
-**Marshal at the commit.** Directly before `tart rename`, the build makes
-[the check for Marshal](./foreground-instance.md#the-check-for-marshal) again, for
-the golden Linux VM and the golden macOS VM alike. Unless Marshal's lock is free, the
+**Marshal before the pull.** Before each golden VM's build pulls its base image, the
+build makes [the check for Marshal](./foreground-instance.md#the-check-for-marshal),
+so a Marshal that started while the golden Linux VM was built leaves the golden macOS
+VM uncloned.
+
+**Marshal at the commit.** Directly before `tart rename`, the build makes the check
+again, for the golden Linux VM and the golden macOS VM alike. Unless Marshal's lock is free, the
 build VM is not renamed: it is deleted as after any failure, the earlier golden VM
 stays, and `build` exits 1 with the refusal.
 

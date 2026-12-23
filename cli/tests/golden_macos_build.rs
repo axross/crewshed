@@ -47,6 +47,8 @@ struct Rig {
     _softnet: SoftnetHost,
     log: MemoryLog,
     host_macos: String,
+    /// Marshal starts when a log line holds this.
+    marshal_starts_at: Option<&'static str>,
 }
 
 impl Rig {
@@ -65,6 +67,7 @@ impl Rig {
             _softnet: softnet,
             log: MemoryLog::default(),
             host_macos: "27.0".to_string(),
+            marshal_starts_at: None,
         }
     }
 
@@ -77,6 +80,11 @@ impl Rig {
         &self,
         stop: tokio::sync::watch::Receiver<Option<tokio::time::Instant>>,
     ) -> Result<(), String> {
+        let log = support::marshal::StartsAt::new(
+            &self.log,
+            self.fake.dir.path(),
+            self.marshal_starts_at,
+        );
         Box::pin(
             GoldenMacosBuild {
                 client: self.fake.client.clone(),
@@ -91,7 +99,7 @@ impl Rig {
                     os: Os::Macos,
                 }],
                 host_macos: self.host_macos.clone(),
-                log: &self.log,
+                log: &log,
                 marshal: &support::marshal::lock(self.fake.dir.path()),
                 timings: quick_timings(),
                 softnet_owner_mode: Some(OwnerMode {
@@ -184,9 +192,9 @@ fn the_build_provisions_the_base_and_commits_the_golden_macos_vm() {
 }
 
 #[test]
-fn marshal_running_at_the_commit_deletes_the_build_vm_and_keeps_the_old_golden_vm() {
-    let rig = Rig::new();
-    let _running = support::marshal::run(rig.fake.dir.path());
+fn marshal_starting_before_the_commit_deletes_the_build_vm_and_keeps_the_old_golden_vm() {
+    let mut rig = Rig::new();
+    rig.marshal_starts_at = Some("Provisioning the golden macOS VM");
     let error = build(&rig).unwrap_err();
     assert!(
         error.ends_with(&support::marshal::held(support::marshal::BUILD_AGAIN)),
@@ -211,6 +219,24 @@ fn marshal_running_at_the_commit_deletes_the_build_vm_and_keeps_the_old_golden_v
             .any(|name| name.starts_with("crewshed-build-macos-")),
         "{locals:?}"
     );
+}
+
+#[test]
+fn marshal_running_before_the_build_begins_pulls_clones_and_boots_nothing() {
+    let rig = Rig::new();
+    let _running = support::marshal::run(rig.fake.dir.path());
+    assert_eq!(
+        build(&rig),
+        Err(support::marshal::held(support::marshal::BUILD_AGAIN))
+    );
+    let calls = rig.calls();
+    for prefix in ["pull ", "clone ", "run ", "rename "] {
+        assert!(
+            !calls.iter().any(|call| call.starts_with(prefix)),
+            "{prefix}: {calls:?}"
+        );
+    }
+    assert!(rig.local_vms().contains(&old_golden()));
 }
 
 #[test]

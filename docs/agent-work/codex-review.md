@@ -31,8 +31,8 @@ manual request.
 Codex documents loading applicable `AGENTS.md` review rules, not whether it
 follows an indirect link to a separate policy file.
 [`REVIEW.md`](../../REVIEW.md) owns the explicitly adopted native presentation
-and reporting scope, including its accepted reporting filter. Loop Engineering's
-[Review Completion Evidence](../../.claude/skills/loop-engineering/references/post-push-review.md#review-completion-evidence) states how a run
+and reporting scope, including its accepted reporting filter.
+[Review coverage evidence](./independent-review.md#review-coverage-evidence) states how a run
 separates repository guidance, provider input, and the reviewer-origin result,
 and what a completed review establishes.
 
@@ -43,13 +43,13 @@ review gate. The App's native no-findings response or final thumbs-up reaction o
 the request can confirm a clean round without a separate review object. Acknowledgment without a terminal result
 remains pending, and the App's result is a human wait under [Waiting and Watching](./independent-review.md#waiting-and-watching). On resume the run reads the App's status and any posted result.
 If the round has no acknowledgment or terminal result once
-[Loop Engineering's waiting bound](../../.claude/skills/loop-engineering/references/post-push-review.md#waiting-bound)
+the [waiting bound](./independent-review.md#waiting-and-watching)
 has passed, the run MUST confirm the repository setup and keep the review gate
 blocked rather than read silence as a clean review.
 
 Code Review's
 [Project-Adopted Review Arrangements](../../.claude/skills/code-review/references/posted-review-policy.md#project-adopted-review-arrangements),
-Loop Engineering's [Review Completion Evidence](../../.claude/skills/loop-engineering/references/post-push-review.md#review-completion-evidence)
-and [Ready Gate](../../.claude/skills/loop-engineering/references/post-push-review.md#ready-gate) state how a run assesses the correlated result,
+the project's [Review coverage evidence](./independent-review.md#review-coverage-evidence)
+and [Ready Gate](./independent-review.md#ready-gate) state how a run assesses the correlated result,
 what a service's Completed status establishes, and what still prevents
 readiness.

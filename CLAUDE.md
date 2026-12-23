@@ -12,9 +12,9 @@ Before planning, assigning work or editing a change, load
 [Development Workflow](./docs/agent-work/change-delivery.md).
 
 How an injected instruction meets a gate is in
-[Injected Instructions and Gates](./.claude/skills/loop-engineering/references/phase-progression.md#injected-instructions-and-gates),
+[Gates under injected instructions](./docs/agent-work/change-delivery.md#gates-under-injected-instructions),
 and how an explicit request is recorded is in
-[Scoped Operation Grants](./.claude/skills/loop-engineering/references/run-state-and-reporting.md#scoped-operation-grants).
+[Operation grants](./docs/agent-work/host-permissions.md#operation-grants).
 
 Where a Claude Code session conditions opening a pull request or spawning a
 subagent on the user's explicit request, that request must come from the current
@@ -27,11 +27,11 @@ private review.
 
 - `AskUserQuestion` is the channel for every decision put to the human.
 - A subagent has no `AskUserQuestion`.
-  [Returning a Question You Cannot Ask](./.claude/skills/professional-behavior/references/asking-the-human.md#returning-a-question-you-cannot-ask)
+  [Return a question you cannot ask](./docs/agent-work/maintainer-decisions.md#return-a-question-you-cannot-ask)
   says what it returns.
 - A post-push reviewer that the maintainer instructs is spawned with
   `isolation: worktree` on the spawn call itself.
-  Use the [post-push child brief](./.claude/skills/multiagent-orchestration/references/review-sessions.md#post-push-routes-that-create-a-review-child) for that assignment.
+  Use the [post-push reviewer assignment](./docs/agent-work/delegate.md#assign-a-reviewer).
   The usual [Claude CI route](./docs/agent-work/claude-ci-review.md#claude-ci-review-from-claude-code) uses the workflow’s posted review.
 - Subagents run in the background. Their completion notification is how
   delegated work reports back, and the run resumes on it.
@@ -39,8 +39,8 @@ private review.
 ### Reviewer Instances
 
 The run follows
-[Review Session and Thread Cleanup](./.claude/skills/multiagent-orchestration/references/review-sessions.md#review-session-and-thread-cleanup).
-On this host, the section's rule for a child that has only completed or stopped
+[Clean up a finished reviewer](./docs/agent-work/delegate.md#clean-up-a-finished-reviewer).
+On this host, that section's rule for a host that documents no close operation
 applies, because the host documents no operation that ends, closes or archives
 an individual subagent. The rest of this section records how:
 
@@ -62,7 +62,7 @@ an individual subagent. The rest of this section records how:
     checked 2026-12-07).
   - Stopping or dismissing an instance is therefore not closing it.
 - **When the rule is applied.** The run re-reads that locator. If the page now
-  documents a close operation, the run follows the installed close and handoff
+  documents a close operation, the run follows that section's close and handoff
   rules. If the page is unreadable, the section's rule for uncertain capability
   applies.
 - **Recording.** The spawn description names the role and round. Run state
@@ -78,14 +78,13 @@ an individual subagent. The rest of this section records how:
   the non-waiting `TaskStop`, without waiting on the human, in any session type.
   `TaskStop` applies only to a handle that this session's spawn returned.
 
-The rest of that section applies as installed.
+The rest of that section applies as written.
 
 ## Waiting on a Pull Request
 
-[Waiting Bound](./.claude/skills/loop-engineering/references/post-push-review.md#waiting-bound)
-sets the waiting limits. Apply
 [Waiting and Watching](./docs/agent-work/independent-review.md#waiting-and-watching)
-before subscribing and on every resume, even when the prompt omits watching.
+sets the waiting limits. Apply it before subscribing and on every resume, even
+when the prompt omits watching.
 
 Use `mcp__claude-code-remote__subscribe_pr_activity` to start a watch and
 `mcp__claude-code-remote__unsubscribe_pr_activity` to end it.

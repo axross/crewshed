@@ -34,16 +34,27 @@ to depend on that issue landing. This project deletes an entry that is resolved
 or retired from the register rather than keeping it with a Resolved status; its
 history stays in git.
 
-A conflicting choice is only valid after human adoption under
+A conflicting choice is only valid after a person adopts it. Its entry MUST
+record:
+
+- the installed rule with its source and revision
+- the concrete counterexample
+- the alternative behaviour and its rationale
+- the evidence of the person's adoption, with its location and what was accepted
+- the scope and the conditions for reassessment
+
+An agent's assertion, the entry's existence or an upstream request is not
+adoption evidence. An exception applies only while its adoption, scope and
+assumptions hold, and never against a host restriction. Reassess it when the
+installed rule or those assumptions change.
+
 [Agent Skill Management](../../.claude/skills/agent-skill-management/SKILL.md)'s
-installed-rule change contract, whose
+installed-rule change contract owns how to route a finding, whose
 [Distinguish addition, exception, and proposal](../../.claude/skills/agent-skill-management/references/installed-rule-changes.md#distinguish-addition-exception-and-proposal)
 section also covers an additive local convention and checking an exception
-against the host's priority and tool restrictions. This project's register MUST retain that
-contract's required exception and adoption evidence. For an entry adopted by
+against the host's priority and tool restrictions. For an entry adopted by
 the maintainer's merge, GitHub records both the merge and the plan approval on
-the tracking issue, as the [standing delivery grant](./delivery-grant.md#authorizing-delivery-operations) explains. The contract owns validity
-and reassessment; this register owns their local record. The contract's
+the tracking issue, as the [standing delivery grant](./delivery-grant.md#authorizing-delivery-operations) explains. The contract's
 [Publish a third-party proposal only with permission](../../.claude/skills/agent-skill-management/references/installed-rule-changes.md#publish-a-third-party-proposal-only-with-permission)
 section covers upstream publication, and its
 [Route the finding, not an immediate edit](../../.claude/skills/agent-skill-management/references/installed-rule-changes.md#route-the-finding-not-an-immediate-edit)

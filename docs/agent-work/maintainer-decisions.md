@@ -12,15 +12,14 @@ description: Choose the available question mechanism, including decisions from l
 maintainer owns and requires a session to put them through its host's dedicated
 question mechanism. This section names Claude Code's mechanism, says how launched
 and launching sessions on any host apply that rule, and covers Claude Code
-[subagents](./delegate.md#subagents) and forks. The installed
-[Asking the Human](../../.claude/skills/professional-behavior/references/asking-the-human.md)
-practice owns how a question is framed, recovered, and made to fall back, and
-this section does not restate it.
+[subagents](./delegate.md#subagents) and forks. The sections below state how a
+question is [framed](#present-a-decision), [routed](#choose-the-route),
+[awaited](#await-a-reply), [recovered](#recover-an-unanswered-question) and
+[returned](#return-a-question-you-cannot-ask) on every host.
 
 In Claude Code the mechanism is `AskUserQuestion`. The maintainer owns every
 decision that [`AGENTS.md`](../../AGENTS.md),
-[Development Workflow](./change-delivery.md#the-change-loop), and
-[Loop Engineering](../../.claude/skills/loop-engineering/SKILL.md) leave to the
+and [Development Workflow](./change-delivery.md#the-change-loop) leave to the
 maintainer, among them scope, product behavior, an architecture choice, a
 finding's disposition such as dismissing a Critical or Major pre-push finding,
 a [decision at a review limit](./change-delivery.md#when-review-reaches-its-limit)
@@ -32,30 +31,93 @@ live contract states. Check separately for
 
 - MUST ask each such decision with `AskUserQuestion` whenever the session
   exposes it and its live contract qualifies it for that question, however the
-  session was started. The practice's [Choosing the Route](../../.claude/skills/professional-behavior/references/asking-the-human.md#choosing-the-route)
-  section states what applies when no mechanism is eligible.
+  session was started. [Choose the route](#choose-the-route) states what applies
+  when no mechanism is eligible.
 - MUST begin a wait for a maintainer decision with the question, and handle each
-  of its three outcomes as the practice states: an answer from the maintainer,
-  under [Choosing the Route](../../.claude/skills/professional-behavior/references/asking-the-human.md#choosing-the-route);
-  a question accepted and still awaiting a reply, under
-  [Awaiting a Reply](../../.claude/skills/professional-behavior/references/asking-the-human.md#awaiting-a-reply); and a
-  question closed, cancelled, errored, reported missing, or ended without an
-  answer, under
-  [Recovering an Unanswered Question](../../.claude/skills/professional-behavior/references/asking-the-human.md#recovering-an-unanswered-question).
+  of its three outcomes: an answer from the maintainer, under
+  [Choose the route](#choose-the-route); a question accepted and still awaiting a
+  reply, under [Await a reply](#await-a-reply); and a question closed,
+  cancelled, errored, reported missing, or ended without an answer, under
+  [Recover an unanswered question](#recover-an-unanswered-question).
   For the last outcome, MUST NOT end the turn with the dependent work blocked
   before the turn-output fallback in that last section has been used.
 - MUST NOT ask a question for a wait on review or check results. Those waits are
   governed by [Waiting and Watching](./independent-review.md#waiting-and-watching).
 
+### Present a decision
+
+A decision counts as asked only when the maintainer can see that a decision is
+being put to them.
+
+**Guidelines:**
+
+- MUST NOT bury a decision in prose, in a plan's Open questions, or at the end of
+  a summary.
+- MUST say what the question is, why the maintainer decides it, and what work it
+  blocks.
+- MUST offer two to four concrete options, each with its consequence, mark the
+  default you would take as recommended with its reason and evidence, and leave
+  room for another answer.
+- MUST NOT supply the answer, not even as a disclosed assumption.
+- MUST ask a question that depends on another's answer in a later round, and ask
+  independent questions together. A project may adopt a conditional prompt, as
+  [the plan-gate confirmation](./host-permissions.md#the-confirmation) does. It
+  shows which questions apply on each branch, reads the prerequisite first,
+  discards answers on branches that do not apply, and never lets a later answer
+  supply a missing prerequisite.
+
+### Choose the route
+
+**Guidelines:**
+
+- MUST ask through the host's dedicated question mechanism when its contract
+  permits the question.
+- MUST otherwise ask in the turn output, where the host permits, and hold the
+  dependent work until the maintainer answers. A question there is answerable on
+  its own.
+
+### Await a reply
+
+A receipt confirms that a question was accepted. It is not an answer.
+
+**Guidelines:**
+
+- MUST NOT resend an accepted question only because no reply has arrived.
+  Continue independent work.
+- MUST put the outstanding question in the turn output at handoff, unless the
+  maintainer is known to be able to answer it afterwards.
+- MUST report a receipt, a report that the question was seen or missed, and a
+  matching answer as three different things.
+
+### Recover an unanswered question
+
+**Guidelines:**
+
+- MUST first apply the answers already received, then ask again only the open
+  questions whose prerequisites are settled, in plain text first and then through
+  an eligible mechanism, keeping their options and order.
+- MUST keep the dependent work blocked and report the limitation when delivery
+  keeps failing.
+- MUST match a later bare reply, such as an option number, to the open decision,
+  and resolve it once.
+
+### Return a question you cannot ask
+
+**Guidelines:**
+
+- MUST, as a worker that cannot reach the maintainer, return the question and
+  partial results to the caller, naming what stays blocked.
+- MUST, as the caller, ask the maintainer. A worker's recommendation is not an
+  answer.
+- MUST NOT fabricate an answer or treat silence or failed delivery as approval.
+- MUST NOT ask about an effect that a valid
+  [operation grant](./host-permissions.md#operation-grants) already covers.
+
 ### Judge eligibility from the session
 
-The practice's [Choosing the Route](../../.claude/skills/professional-behavior/references/asking-the-human.md#choosing-the-route) section has the run
-check the mechanism's purpose and usage conditions in the current session. This
-project judges eligibility from the actual tool contract and those conditions,
-not from the host's name or the tool's presence alone. The practice's
-[Awaiting a Reply](../../.claude/skills/professional-behavior/references/asking-the-human.md#awaiting-a-reply) section states that a submission's
-acceptance, the maintainer's report of seeing or missing a question, and an
-answer matched to that question are distinct.
+The run checks the mechanism's purpose and usage conditions in the current
+session. This project judges eligibility from the actual tool contract and those
+conditions, not from the host's name or the tool's presence alone.
 
 **Guidelines:**
 
@@ -69,11 +131,9 @@ answer matched to that question are distinct.
 A launched session is a separate session that another session started, with
 `create_session` or otherwise. A subagent is not one.
 
-The practice's [Choosing the Route](../../.claude/skills/professional-behavior/references/asking-the-human.md#choosing-the-route) section states that a
-launch-prompt instruction to communicate through the launcher does not replace
-asking the maintainer through an eligible mechanism, and that an explicit
-prohibition on asking directly is a conflict for the host's instruction
-hierarchy to resolve.
+A launch-prompt instruction to communicate through the launcher does not replace
+asking the maintainer through an eligible mechanism. An explicit prohibition on
+asking directly is a conflict for the host's instruction hierarchy to resolve.
 
 **Guidelines:**
 
@@ -96,7 +156,7 @@ hierarchy to resolve.
   unsure whether it settles a decision.
 - MUST return the question and its partial results to the launcher only when no
   mechanism is eligible and the session cannot reach the maintainer, under
-  [Multiagent Orchestration's execution result contract](../../.claude/skills/multiagent-orchestration/references/implementation-package.md#execution-result).
+  [Return a question you cannot ask](#return-a-question-you-cannot-ask).
 
 ### Launch a session
 
@@ -128,8 +188,8 @@ lists `AskUserQuestion` among the tools it removes from every subagent "even whe
 listed in the `tools` field" (Available tools). That is documented, not
 exercised in this repository. The configured implementer, reviewer, and
 investigator therefore MUST return an unresolved maintainer decision and their
-partial results to their caller, which asks it, as the practice's Returning a
-Question You Cannot Ask section states.
+partial results to their caller, which asks it, as
+[Return a question you cannot ask](#return-a-question-you-cannot-ask) states.
 
 The same page says a fork receives its parent conversation's exact tool pool, so
 a fork is inferred to keep `AskUserQuestion`, which is also not exercised here. A

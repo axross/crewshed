@@ -14,15 +14,21 @@ in-tree check wherever one can confirm the criterion. A plan MUST designate each
 such criterion explicitly, by appending the marker
 `(verified out of tree: <where the evidence will be published>)` to the end of
 the criterion itself. The plan MUST agree the verification method and publication
-destination, for example a linked issue comment, before implementation.
+destination, for example a linked issue comment, before implementation. Its
+Verification strategy MUST name who runs each designated check and by what
+route. The route MAY be conditional, and following a stated fallback needs no
+plan revision.
 
 The pull request body's Acceptance criteria section MUST carry every designated
 criterion verbatim, marker included, with its status and a verified link to the
-published evidence. It MUST identify the approved plan revision and account for
-any criteria not projected into the body. Evidence publication may remain pending
-at draft creation only when the destination requires that draft to exist; the
-author MUST publish the evidence, verify its locator, and update the body
-immediately afterward, keeping the pull request draft until publication is
+published evidence. It MUST also carry, verbatim and with status, every other
+criterion that a reviewer can confirm or refute from the change. It MUST identify
+the approved plan revision, and state how many criteria it does not carry and
+where they are, so that a reviewer need not read the tracking issue. The issue
+stays canonical, and approval never binds to the copy. Evidence publication may
+remain pending at draft creation only when the destination requires that draft to
+exist; the author MUST publish the evidence, verify its locator, and update the
+body immediately afterward, keeping the pull request draft until publication is
 complete. Reviewer silence never satisfies this contributor obligation.
 
 Some checks can happen only after merge, such as exercising the merged workflow

@@ -280,9 +280,9 @@ mod tests {
     #[test]
     fn a_verbatim_path_compares_as_a_configuration_names_it() {
         for (canonical, plain) in [
-            (r"\\?\C:\marshal", r"C:\marshal"),
-            (r"\\?\UNC\host\share\marshal", r"\\host\share\marshal"),
-            (r"C:\marshal", r"C:\marshal"),
+            (r"\\?\C:\crewshed", r"C:\crewshed"),
+            (r"\\?\UNC\host\share\crewshed", r"\\host\share\crewshed"),
+            (r"C:\crewshed", r"C:\crewshed"),
         ] {
             assert_eq!(
                 without_verbatim_prefix(PathBuf::from(canonical)),

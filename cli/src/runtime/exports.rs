@@ -173,7 +173,7 @@ mod tests {
 
     #[test]
     fn the_exporter_builder_applies_create_new_process_group_and_create_no_window() {
-        let exports = Exports::new(Some(PathBuf::from("marshal")), None);
+        let exports = Exports::new(Some(PathBuf::from("crewshed")), None);
         let request = ExportRequest {
             pool: "pool".to_string(),
             container: None,

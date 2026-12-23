@@ -25,7 +25,7 @@ use crewshed_core::runtime::fake::{FakeBackend, FakeClock, MemoryLog};
 use crewshed_core::validate::{Plan, validate};
 use tokio::sync::{mpsc, oneshot};
 
-pub const CONFIG_PATH: &str = "/etc/marshal/host.json";
+pub const CONFIG_PATH: &str = "/etc/crewshed/host.json";
 
 pub const START: u64 = 1_709_618_828_009;
 

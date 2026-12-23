@@ -111,7 +111,7 @@ fn each_state_is_read_against_its_default_not_against_whether_the_file_sets_it()
 }
 
 #[test]
-fn startup_apps_turning_marshal_off_is_a_warning_under_sign_in_and_needs_attention() {
+fn startup_apps_turning_crewshed_off_is_a_warning_under_sign_in_and_needs_attention() {
     let view = view_of(&with_lifecycle(|value| {
         value["lifecycle"]["sign_in"] = json!("turned_off");
     }));

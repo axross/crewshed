@@ -909,7 +909,7 @@ fn an_edit_that_names_a_place_the_document_lacks_is_refused_and_the_file_stays()
 #[test]
 fn a_file_holding_the_removal_marker_is_refused_as_the_files_form() {
     let config = Config::new(&format!(
-        "# marshal-edit-removed-9f4c1e7a2b6d8035\n{SAMPLE}"
+        "# crewshed-edit-removed-9f4c1e7a2b6d8035\n{SAMPLE}"
     ));
     let error = config
         .edit(&[set(pool(0, Key::Slots), Value::Integer(3))])

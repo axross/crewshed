@@ -503,7 +503,7 @@ async fn a_forced_stop_in_an_exported_containers_removal_window_reports_no_gap_f
     let scratch = TempDir::new();
     let sink = private_sink(&scratch);
     let exported = ended_diagnostic_job(&rig, &record(&sink)).await;
-    let lost = "marshal-axmc-other-0-1".to_string();
+    let lost = "crewshed-axmc-other-0-1".to_string();
     rig.backend.retained().adopt(&lost, &record(&sink));
     rig.backend
         .retained()

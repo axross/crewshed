@@ -48,7 +48,7 @@ mod tests {
 
     #[test]
     fn a_marker_is_there_once_written_and_a_take_removes_it() {
-        let folder = std::env::temp_dir().join(format!("marshal-marker-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("crewshed-marker-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let marker = MarkerFile::new(folder.join("marker"));
         assert!(!marker.exists());

@@ -524,7 +524,7 @@ fn a_macos_only_configuration_without_a_golden_macos_vm_exits_1_before_any_vm() 
 #[test]
 fn a_missing_tart_is_refused_at_start_naming_the_install_section() {
     let host =
-        holding_host(&[linux("linuxone", 1)]).with_tart_program("/nonexistent/marshal-test/tart");
+        holding_host(&[linux("linuxone", 1)]).with_tart_program("/nonexistent/crewshed-test/tart");
     let stub = github();
     let finished = host.start(&stub.address).finish(RUNNING_WITHIN);
     assert_eq!(finished.status.code(), Some(1), "{}", finished.stderr);

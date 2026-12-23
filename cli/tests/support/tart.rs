@@ -21,7 +21,7 @@ pub const FAKE_TART: &str = env!("CARGO_BIN_EXE_fake-tart");
 
 /// the marker the client's `PATH` ends with, so a test can tell it from a `PATH` the
 /// fake inherited.
-pub const PATH_MARKER: &str = "marshal-test-path-marker";
+pub const PATH_MARKER: &str = "crewshed-test-path-marker";
 
 pub struct Fake {
     pub dir: TempDir,

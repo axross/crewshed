@@ -176,7 +176,7 @@ struct CoreRig {
 impl CoreRig {
     fn new() -> Self {
         let scratch = TempDir::new();
-        scratch.write_token("token", b"ghp_marshaltoken\n");
+        scratch.write_token("token", b"ghp_crewshedtoken\n");
         let backend = FakeBackend::default();
         backend.state.borrow_mut().hold_runs = true;
         Self {

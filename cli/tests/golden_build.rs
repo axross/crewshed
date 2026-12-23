@@ -419,7 +419,7 @@ fn a_failed_boot_deletes_the_build_vm_and_keeps_the_old_golden_vm() {
 fn a_shim_that_cannot_be_started_is_a_start_failure_not_an_unanswered_agent() {
     big_stack(|| async {
         let rig = fails(
-            |rig| rig.launcher = VmLauncher::Shim("/nonexistent/marshal-test-shim".into()),
+            |rig| rig.launcher = VmLauncher::Shim("/nonexistent/crewshed-test-shim".into()),
             "boot failure: tart run for the build VM",
         )
         .await;
@@ -925,7 +925,7 @@ fn a_missing_tart_and_a_softnet_that_is_not_set_up_are_refused_before_any_vm_exi
     big_stack(|| async {
         let mut rig = Rig::new();
         let mut config = rig.fake.client.config().clone();
-        config.program = "/nonexistent/marshal-test-tart".into();
+        config.program = "/nonexistent/crewshed-test-tart".into();
         rig.fake.client = crewshed_core::runtime::tart::TartClient::new(config);
         let error = rig.run().await.unwrap_err();
         assert!(error.contains("Tart could not be started"), "{error}");
@@ -954,7 +954,7 @@ fn the_axmc_profile_with_a_missing_tart_or_softnet_exits_1_before_any_vm_boots()
     let mut missing_tart = rig.command(&["build", "--profile", "axmc", "--config"]);
     let output = missing_tart
         .arg(&config)
-        .env("CREWSHED_TEST_TART", "/nonexistent/marshal-test-tart")
+        .env("CREWSHED_TEST_TART", "/nonexistent/crewshed-test-tart")
         .output()
         .unwrap();
     let (_, stderr) = texts(&output);
@@ -981,7 +981,7 @@ fn the_axmc_profile_with_a_missing_tart_or_softnet_exits_1_before_any_vm_boots()
 }
 
 #[test]
-fn marshal_build_under_the_vm_shim_makes_the_golden_vm_named_by_the_default_image() {
+fn crewshed_build_under_the_vm_shim_makes_the_golden_vm_named_by_the_default_image() {
     let rig = Rig::new();
     let config = rig.config("axmc-defaults.json");
     let mut spawned = rig.spawn_build(&config);
@@ -1023,7 +1023,7 @@ fn marshal_build_under_the_vm_shim_makes_the_golden_vm_named_by_the_default_imag
 }
 
 #[test]
-fn marshal_build_names_the_image_the_configuration_gives() {
+fn crewshed_build_names_the_image_the_configuration_gives() {
     let rig = Rig::new();
     let config = rig.config("axmc-image-name.json");
     let mut spawned = rig.spawn_build(&config);

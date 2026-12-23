@@ -12,7 +12,7 @@ $ErrorActionPreference = 'Stop'
 function Test-ControlPipe {
     param([string] $Program, [string] $Mode)
 
-    $root = Join-Path ([System.IO.Path]::GetTempPath()) "marshal-pipe-security-$PID-$Mode"
+    $root = Join-Path ([System.IO.Path]::GetTempPath()) "crewshed-pipe-security-$PID-$Mode"
     New-Item -ItemType Directory -Path $root | Out-Null
 
     $start = [System.Diagnostics.ProcessStartInfo]::new((Resolve-Path -LiteralPath $Program).Path)

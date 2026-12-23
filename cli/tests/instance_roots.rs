@@ -17,7 +17,7 @@ use crewshed_core::instance::roots::Roots;
 use crewshed_core::instance::roots::RootsError;
 
 fn test_root() -> PathBuf {
-    std::env::temp_dir().join("marshal-instance-roots-test")
+    std::env::temp_dir().join("crewshed-instance-roots-test")
 }
 
 #[test]

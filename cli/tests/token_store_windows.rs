@@ -59,7 +59,7 @@ fn a_token_is_a_local_machine_credential_that_round_trips_and_goes() {
     let key = TokenKey::of(&format!("Crewshed-Test-{}", std::process::id()), "Repo");
     let _cleanup = Cleanup(key.clone());
     let target = target_name(&key);
-    assert!(target.starts_with("app.axross.crewshed:github.com/marshal-test-"));
+    assert!(target.starts_with("app.axross.crewshed:github.com/crewshed-test-"));
 
     assert!(store.get(&key).unwrap().is_none());
     store.set(&key, &Secret::new(FAKE.to_string())).unwrap();
@@ -146,7 +146,7 @@ impl Drop for Cleanup {
 
 fn test_key(label: &str) -> TokenKey {
     TokenKey::of(
-        &format!("marshal-test-{}-{label}", std::process::id()),
+        &format!("crewshed-test-{}-{label}", std::process::id()),
         "repo",
     )
 }

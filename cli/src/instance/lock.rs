@@ -174,7 +174,7 @@ mod unix {
 
         fn scratch(name: &str) -> std::path::PathBuf {
             let dir =
-                std::env::temp_dir().join(format!("marshal-lock-{}-{name}", std::process::id()));
+                std::env::temp_dir().join(format!("crewshed-lock-{}-{name}", std::process::id()));
             let _ = fs::remove_dir_all(&dir);
             fs::create_dir_all(&dir).unwrap();
             dir

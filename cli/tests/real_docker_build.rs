@@ -27,7 +27,7 @@ use crewshed_core::runtime::docker::{DockerBackend, DockerConfig};
 use crewshed_core::runtime::log::{Log, StderrLog};
 use support::{COMMANDS_HELPER, TempDir};
 
-const REPOSITORY: &str = "marshal-build-test";
+const REPOSITORY: &str = "crewshed-build-test";
 
 const LABEL_PREFIX: &str = "com.github.axross.crewshed.";
 

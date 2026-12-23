@@ -57,7 +57,7 @@ fn a_release_build_ignores_the_test_definition() {
 #[cfg(all(target_os = "linux", not(debug_assertions)))]
 #[test]
 fn a_release_build_on_linux_does_not_build_even_with_a_test_root() {
-    let root = std::env::temp_dir().join("marshal-build-definition-test");
+    let root = std::env::temp_dir().join("crewshed-build-definition-test");
     std::fs::create_dir_all(&root).unwrap();
     let config = root.join("host.json");
     std::fs::write(

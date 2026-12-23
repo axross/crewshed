@@ -173,7 +173,7 @@ jobs:
       - name: Test That A Release Build Ignores The Debug-Only Variables
         env:
           CREWSHED_EXPECT_RELEASE: "1"
-          CREWSHED_TEST_ROOT: /nonexistent/marshal-test-root
+          CREWSHED_TEST_ROOT: /nonexistent/crewshed-test-root
           CREWSHED_TEST_DOCKER: /nonexistent/docker
           CREWSHED_TEST_GITHUB_API: http://127.0.0.1:9
         run: cargo test --locked --release --package crewshed-modes

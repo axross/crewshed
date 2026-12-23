@@ -36,7 +36,7 @@ fn with_golden_macos_vm(runner_version: &str, warnings: Value) -> Snapshot {
         runners[0]["workload_kind"] = json!("vm");
         runners[0]["reason"] = json!("two macOS VMs exist, the most macOS allows");
         runners[1]["state"] = json!("waiting_for_vm_deletion");
-        runners[1]["workload"] = json!("marshal-mac-2-20261104030000000");
+        runners[1]["workload"] = json!("crewshed-mac-2-20261104030000000");
         runners[1]["workload_kind"] = json!("vm");
         // the image `dump_view` adds, with this runner's version and these warnings
         let mut image = load_json("images/golden_macos_vm");
@@ -428,7 +428,7 @@ fn m3s_slots_say_what_they_wait_for() {
     );
     assert_eq!(
         rows[1].state,
-        "Waiting for the deletion of VM marshal-mac-2-20261104030000000"
+        "Waiting for the deletion of VM crewshed-mac-2-20261104030000000"
     );
     assert_eq!(list(&view).pools[0].runners[0].state, "VM running");
 }
@@ -535,7 +535,7 @@ fn a_vm_of_a_pool_no_longer_configured_is_not_promised_to_the_next_start() {
 }
 
 #[test]
-fn the_next_launch_says_the_last_agent_ended_because_marshal_moved() {
+fn the_next_launch_says_the_last_agent_ended_because_crewshed_moved() {
     let snapshot = load("running");
     let after = build(
         &Input::new(Connection::Connected, Some(&snapshot), now())

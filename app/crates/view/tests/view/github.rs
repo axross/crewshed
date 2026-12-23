@@ -329,7 +329,7 @@ fn hidden_and_unreadable_job_names_are_said_on_the_pools_card() {
 }
 
 #[test]
-fn each_repository_cause_is_said_with_when_marshal_tries_again_and_the_states_keep_their_time() {
+fn each_repository_cause_is_said_with_when_crewshed_tries_again_and_the_states_keep_their_time() {
     for (word, text) in [
         (
             "token_rejected",

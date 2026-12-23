@@ -81,7 +81,7 @@ async fn the_setting_on_registers_a_login_item_macos_has_never_seen_and_records_
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_login_item_not_found_after_marshal_registered_it_counts_as_removed() {
+async fn a_login_item_not_found_after_crewshed_registered_it_counts_as_removed() {
     let login = FakeLoginItem::new(LoginStatus::NotFound, true);
     let (agent, session) = connected(&login, IN_APPLICATIONS).await;
     send(&agent, &session, settings(true, true)).await;
@@ -249,7 +249,7 @@ async fn a_start_all_leaves_what_the_maintainer_removed_in_login_items_removed()
 }
 
 #[tokio::test(start_paused = true)]
-async fn showing_the_window_reads_a_state_changed_outside_marshal_and_registers_nothing() {
+async fn showing_the_window_reads_a_state_changed_outside_crewshed_and_registers_nothing() {
     let login = FakeLoginItem::new(LoginStatus::NotRegistered, false);
     let (agent, session) = connected(&login, IN_APPLICATIONS).await;
     send(&agent, &session, settings(true, true)).await;

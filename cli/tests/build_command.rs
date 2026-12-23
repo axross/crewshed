@@ -525,7 +525,7 @@ fn the_axmc_profile_validates_then_checks_tart() {
     let output = host
         .command(&["build", "--profile", "axmc", "--config"])
         .arg(axmc_config(&host))
-        .env("CREWSHED_TEST_TART", "/nonexistent/marshal-test-tart")
+        .env("CREWSHED_TEST_TART", "/nonexistent/crewshed-test-tart")
         .output()
         .unwrap();
     let (_, stderr) = texts(&output);

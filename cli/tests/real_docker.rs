@@ -113,7 +113,7 @@ fn required_image() -> String {
 async fn a_container_and_the_cpu_probe_run_through_the_backend_and_leave_nothing_behind() {
     let image = required_image();
 
-    let pool = format!("marshal-it-{}", std::process::id());
+    let pool = format!("crewshed-it-{}", std::process::id());
     let volume = format!("{pool}-cache");
     let cleanup = Cleanup {
         pool: pool.clone(),
@@ -211,7 +211,7 @@ async fn a_real_copy_stream_is_exported_into_a_bundle_and_the_container_removed(
     use std::os::unix::fs::PermissionsExt;
 
     let image = required_image();
-    let pool = format!("marshal-it-export-{}", std::process::id());
+    let pool = format!("crewshed-it-export-{}", std::process::id());
     let cleanup = Cleanup {
         pool: pool.clone(),
         volume: format!("{pool}-unused"),
@@ -321,7 +321,7 @@ fn docker(arguments: &[&str]) -> String {
 #[ignore = "needs a Docker daemon and CREWSHED_REAL_DOCKER_IMAGE; CI runs it in its own step"]
 async fn a_diagnostic_container_marshal_left_is_listed_apart_and_recovered_by_hand() {
     let image = required_image();
-    let pool = format!("marshal-it-recover-{}", std::process::id());
+    let pool = format!("crewshed-it-recover-{}", std::process::id());
     let cleanup = Cleanup {
         pool: pool.clone(),
         volume: format!("{pool}-unused"),

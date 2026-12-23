@@ -195,7 +195,7 @@ mod tests {
 
     fn scratch(name: &str) -> PathBuf {
         let directory =
-            std::env::temp_dir().join(format!("marshal-agent-log-{name}-{}", std::process::id()));
+            std::env::temp_dir().join(format!("crewshed-agent-log-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&directory);
         directory
     }

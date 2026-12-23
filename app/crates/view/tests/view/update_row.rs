@@ -108,7 +108,7 @@ fn a_check_not_made_and_a_check_with_no_news_say_so_with_the_time() {
 }
 
 #[test]
-fn each_failed_check_says_its_reason_its_time_and_when_marshal_tries_again() {
+fn each_failed_check_says_its_reason_its_time_and_when_crewshed_tries_again() {
     let publishing = format!("{REPORT} {AGAIN}");
     let download = Check::DownloadFailed {
         version: "0.4.1".into(),
@@ -200,7 +200,7 @@ fn the_next_check_across_midnight_reads_tomorrow() {
 }
 
 #[test]
-fn each_failed_update_says_its_reason_and_when_marshal_tries_again() {
+fn each_failed_update_says_its_reason_and_when_crewshed_tries_again() {
     let failed = |reason| then_failed(Outcome::UpdateFailed, reason);
     let installs = [
         (

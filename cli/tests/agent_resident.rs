@@ -156,7 +156,7 @@ async fn quit_ends_the_agent_while_a_connection_leaves_its_messages_unread() {
 #[tokio::test(flavor = "current_thread")]
 async fn the_agent_ends_by_itself_when_its_executable_is_renamed() {
     let rig = running_rig();
-    let file = rig.root.path().join("marshal-under-test");
+    let file = rig.root.path().join("crewshed-under-test");
     std::fs::write(&file, b"v1").unwrap();
     *rig.executable.borrow_mut() = Some(file.clone());
     let rig = &rig;
@@ -1351,7 +1351,7 @@ async fn a_deleted_config_toml_beside_config_json_is_a_migration_for_the_next_st
 }
 
 #[tokio::test(flavor = "current_thread")]
-async fn without_a_configuration_in_use_a_pending_migration_says_to_launch_marshal_again() {
+async fn without_a_configuration_in_use_a_pending_migration_says_to_launch_crewshed_again() {
     // neither file exists at the start, and config.json appears after it
     let rig = Rig::new(ONE_POOL);
     rig.remove("config.json");

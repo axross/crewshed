@@ -251,7 +251,7 @@ fn a_stop_while_config_json_runs_after_a_failed_write_does_not_blame_config_json
 }
 
 #[test]
-fn no_configuration_with_a_pending_migration_says_to_launch_marshal_again() {
+fn no_configuration_with_a_pending_migration_says_to_launch_crewshed_again() {
     let snapshot = patched("stopped_no_configuration", |value| {
         value["configuration"]["status"] = "missing".into();
         value["configuration"]["migration"] = json!({ "state": "pending" });

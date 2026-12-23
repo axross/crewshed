@@ -112,7 +112,7 @@ fn the_default_release_trust_rotates_independently_of_the_app_key() {
         .unwrap()
         .as_nanos();
     let sandbox = Sandbox(std::env::temp_dir().join(format!(
-        "marshal-release-trust-{}-{nonce}",
+        "crewshed-release-trust-{}-{nonce}",
         std::process::id()
     )));
     let root = &sandbox.0;

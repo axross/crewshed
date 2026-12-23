@@ -553,7 +553,7 @@ fn the_questions_asked_before_the_actions_that_cost_something() {
 }
 
 #[test]
-fn the_quit_question_while_marshal_reaches_its_agent_says_it_waits_and_quits_it() {
+fn the_quit_question_while_crewshed_reaches_its_agent_says_it_waits_and_quits_it() {
     let running = load("running");
     let reaching = [
         view_in(Connection::StartingCrewshed, None),

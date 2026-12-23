@@ -132,7 +132,7 @@ fn assert_plain(item: &Banner) {
 }
 
 #[test]
-fn an_image_that_does_not_match_is_an_error_that_says_what_it_has_and_what_marshal_needs() {
+fn an_image_that_does_not_match_is_an_error_that_says_what_it_has_and_what_crewshed_needs() {
     let both = "It has golden VM version 1 and image contract 2, and Crewshed needs golden VM version 2 and image contract 3.";
     let cases = [
         (

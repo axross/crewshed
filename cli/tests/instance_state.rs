@@ -209,8 +209,8 @@ async fn a_resume_naming_another_path_or_profile_is_refused_and_reads_nothing() 
             control.ask(Request::Restart).await;
             assert_eq!(control.state().await, "stopped");
             for request in [
-                resume(Profile::Axpc, "/etc/marshal/other.json"),
-                resume(Profile::Axpc, "/etc/marshal/host.json "),
+                resume(Profile::Axpc, "/etc/crewshed/other.json"),
+                resume(Profile::Axpc, "/etc/crewshed/host.json "),
                 resume(Profile::Axpc, "../../etc/passwd"),
                 resume(Profile::Axmc, CONFIG_PATH),
             ] {
@@ -546,7 +546,7 @@ async fn a_diagnostics_pool_stops_and_finalises_early_enough_to_leave_the_releas
     let rig = Rig::new();
     let record = DiagnosticRecord {
         pool: "r".to_string(),
-        directory: "/var/lib/marshal/diagnostics".to_string(),
+        directory: "/var/lib/crewshed/diagnostics".to_string(),
         raw_records: false,
     };
     rig.backend.retained.adopt(EVIDENCE, &record);

@@ -1596,7 +1596,7 @@ fn a_list_from_an_earlier_day_names_the_day() {
 }
 
 #[test]
-fn without_a_list_the_whole_window_says_why_marshal_is_not_in_control() {
+fn without_a_list_the_whole_window_says_why_crewshed_is_not_in_control() {
     let starting = view_in(Connection::StartingCrewshed, None);
     let full = starting.full().expect("a full window");
     assert_eq!(full.heading, "Starting Crewshed");

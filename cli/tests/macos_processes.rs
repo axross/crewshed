@@ -151,7 +151,7 @@ async fn a_routing_table_that_cannot_be_read_is_no_default_route() {
 async fn a_route_program_that_is_missing_is_no_default_route() {
     let fake = Fake::wifi();
     let mut tools = fake.tools();
-    tools.route = OsString::from("/nonexistent/marshal-test/route");
+    tools.route = OsString::from("/nonexistent/crewshed-test/route");
     assert_eq!(tools.read().await, NetworkReading::NoDefaultRoute);
 }
 
@@ -202,7 +202,7 @@ async fn an_arp_that_cannot_be_read_leaves_the_hardware_address_unread_not_the_r
     );
     let fake = Fake::wifi();
     let mut missing = fake.tools();
-    missing.arp = OsString::from("/nonexistent/marshal-test/arp");
+    missing.arp = OsString::from("/nonexistent/crewshed-test/arp");
     let reading = missing.read().await;
     assert!(matches!(&reading, NetworkReading::Primary(read) if read.hardware.is_none()));
 }

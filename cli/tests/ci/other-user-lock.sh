@@ -10,7 +10,7 @@ held_exit_code=3
 
 # under /tmp, not the runner's temporary directory, so the nobody account can
 # reach it on macOS too, where a user's own temporary directory is private
-work_dir="$(mktemp -d /tmp/marshal-other-user.XXXXXX)"
+work_dir="$(mktemp -d /tmp/crewshed-other-user.XXXXXX)"
 holder=""
 cleanup() {
   if [ -n "$holder" ]; then

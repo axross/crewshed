@@ -79,7 +79,7 @@ async fn an_agent_that_never_comes_up_leaves_no_agent_and_try_again_starts_it_on
 }
 
 #[tokio::test(start_paused = true)]
-async fn try_again_shows_that_marshal_is_starting_at_once() {
+async fn try_again_shows_that_crewshed_is_starting_at_once() {
     let session = start(World::default());
     session.wait(secs(30)).await;
     session.handle.try_again().await.unwrap();
@@ -385,7 +385,7 @@ async fn quit_with_no_agent_to_reach_ends_only_the_app() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_held_lock_shows_another_marshal_and_is_checked_again_every_five_seconds() {
+async fn a_held_lock_shows_another_crewshed_and_is_checked_again_every_five_seconds() {
     let (agent, connected) = Agent::new();
     let world = World::default();
     world.then(Answer::LockHeld).then(Answer::LockHeld);

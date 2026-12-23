@@ -309,8 +309,8 @@ Use a fresh reviewer for each round, never a fork or a resumed one.
 
 **Guidelines:**
 
-- MUST build the input of a review before the first push from the review
-  directive, the current project policy, the approved plan and the actual diff,
+- MUST build the input of a pre-push review from the review directive, the
+  current project policy, the approved plan and the actual diff,
   in that order, with the source identity and every required artifact at its
   declared fidelity. Leave out the implementer's report and summaries of it.
   Findings return to the driver, and the reviewer discloses any run state it

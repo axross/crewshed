@@ -23,7 +23,7 @@ function item(lines) {
   };
 }
 
-function marshalRow(term, value, key = null) {
+function crewshedRow(term, value, key = null) {
   return { term, value, path: false, note: null, after: [], button: null, key };
 }
 
@@ -37,9 +37,9 @@ function settings(updates) {
     crewshed: {
       title: "Crewshed",
       rows: [
-        marshalRow("Version", "0.4.0"),
+        crewshedRow("Version", "0.4.0"),
         ...(updates
-          ? [marshalRow("Updates", updates, "crewshed:updates")]
+          ? [crewshedRow("Updates", updates, "crewshed:updates")]
           : []),
       ],
     },

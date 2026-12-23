@@ -409,7 +409,7 @@ function assertOpen(page) {
 }
 
 test("the Crewshed group's Open Log Folder stays usable under every reason the checkboxes lock for, and its failure opens the dialog, not a notice", async () => {
-  const LOG_BUTTON = "marshal:log_folder";
+  const LOG_BUTTON = "crewshed:log_folder";
   const page = await (await mount()).ready();
   await page.changeRunners();
   assertLocked(page, OPEN_REASON);

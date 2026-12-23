@@ -380,7 +380,7 @@ test("Open Log Folder is an ordinary button whatever locks the settings", () => 
     ]) {
       const panel = settingsPanel(tab(changes), { ...ctx, editor });
       const button = elements(panel).find(
-        (element) => element.dataset.key === "marshal:log_folder",
+        (element) => element.dataset.key === "crewshed:log_folder",
       );
       assert.equal(button.tag, "button");
       assert.equal(button.textContent, "Open Log Folder");

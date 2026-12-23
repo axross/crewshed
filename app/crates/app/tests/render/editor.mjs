@@ -2131,7 +2131,7 @@ try {
         settings.crewshed.rows[0].note,
         `${profile}: the view names no agent version`,
       );
-      return [profile, { settingsRows, marshalGroup: settings.crewshed }];
+      return [profile, { settingsRows, crewshedGroup: settings.crewshed }];
     }),
   );
   for (const width of [880, 480])
@@ -2142,7 +2142,7 @@ try {
         ["axmc", "none"],
         ["axmc", "active"],
       ]) {
-        const { settingsRows, marshalGroup } = held[profile];
+        const { settingsRows, crewshedGroup } = held[profile];
         const label = `${profile}-settings-held-${width}-${theme}-${forcedColors}`;
         await inState(
           label,
@@ -2159,7 +2159,7 @@ try {
                 page,
                 label,
                 settingsRows,
-                marshalGroup,
+                crewshedGroup,
                 width,
                 profile,
               ),
@@ -2180,7 +2180,7 @@ try {
                 /lost its reason/,
               );
               // a path flattened to plain text breaks at a hyphen where it wraps
-              const notices = marshalGroup.rows.findIndex(
+              const notices = crewshedGroup.rows.findIndex(
                 (row) => row.term === "Licence notices",
               );
               await page

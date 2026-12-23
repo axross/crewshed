@@ -265,12 +265,16 @@ fn marshal_starting_before_the_commit_deletes_the_build_vm_and_keeps_the_old_gol
 fn marshal_running_before_the_build_begins_pulls_clones_and_boots_nothing() {
     big_stack(|| async {
         let rig = Rig::new();
+        rig.fake.seed(&[
+            (&old_golden(), "stopped", "local"),
+            (LEFTOVER, "stopped", "local"),
+        ]);
         let _running = support::marshal::run(rig.root.path());
         assert_eq!(
             rig.run().await,
             Err(support::marshal::held(support::marshal::BUILD_AGAIN))
         );
-        for prefix in ["pull ", "clone ", "run ", "rename "] {
+        for prefix in ["delete ", "pull ", "clone ", "run ", "rename "] {
             assert!(
                 rig.position(prefix).is_none(),
                 "{prefix}: {:?}",
@@ -278,6 +282,42 @@ fn marshal_running_before_the_build_begins_pulls_clones_and_boots_nothing() {
             );
         }
         assert_eq!(rig.golden_vms(), [old_golden()]);
+        assert!(rig.local_vms().contains(&LEFTOVER.to_string()));
+    });
+}
+
+#[test]
+fn marshal_starting_between_two_leftover_deletions_leaves_the_second() {
+    big_stack(|| async {
+        let mut rig = Rig::new();
+        rig.fake.seed(&[
+            (&old_golden(), "stopped", "local"),
+            (LEFTOVER, "stopped", "local"),
+            ("crewshed-build-linux-20240101000000001", "stopped", "local"),
+        ]);
+        rig.marshal_starts_at = Some("Deleting the build VM ");
+        assert_eq!(
+            rig.run().await,
+            Err(support::marshal::held(support::marshal::BUILD_AGAIN))
+        );
+        assert_eq!(rig.calls_starting("delete ").len(), 1, "{:?}", rig.calls());
+        assert_eq!(rig.build_vms().len(), 1, "{:?}", rig.build_vms());
+    });
+}
+
+#[test]
+fn marshal_starting_during_the_clean_up_after_the_commit_leaves_the_rest() {
+    big_stack(|| async {
+        let mut rig = Rig::new();
+        rig.fake.seed(&[
+            (&old_golden(), "stopped", "local"),
+            (RETIRED, "stopped", "OCI"),
+        ]);
+        rig.retired = vec![RETIRED];
+        rig.marshal_starts_at = Some("Deleting the old golden VM ");
+        assert_eq!(rig.run().await, Ok(()));
+        assert_eq!(rig.golden_vms().len(), 1, "{:?}", rig.golden_vms());
+        assert!(rig.oci_images().contains(&RETIRED.to_string()));
     });
 }
 

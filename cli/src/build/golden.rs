@@ -406,6 +406,9 @@ impl GoldenBuild<'_> {
             .map(|name| (name, "the old golden VM"))
             .chain(retired.map(|name| (name, "the retired base image")))
         {
+            if !self.vm().may_delete(&format!("{what} {name}")) {
+                break;
+            }
             self.log.info(&format!("Deleting {what} {name}."));
             if let Err(error) = self.client.delete(name, budget).await {
                 self.log.warn(&format!(

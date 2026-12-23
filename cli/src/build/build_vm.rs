@@ -146,10 +146,22 @@ impl BuildVm<'_> {
             .map_or(Ok(()), |refusal| Err(Abort::Refused(refusal)))
     }
 
+    /// whether Marshal's lock is free for one deletion of a clean-up; when it is not,
+    /// logs that `what` is left, with the rest of it, for the next build.
+    pub(super) fn may_delete(&self, what: &str) -> bool {
+        let free = self.marshal.is_free();
+        if !free {
+            self.log.info(&format!(
+                "{what} is left, with the rest of the clean-up, since Marshal's lock is not free."
+            ));
+        }
+        free
+    }
+
     /// deletes the build VMs an earlier build left, which a killed CLI leaves to its
     /// shim and a killed shim leaves to this; `leftovers` picks them from the listing
     /// and `what` names one, such as "the build VM". A VM that cannot be deleted is a
-    /// warning.
+    /// warning. Marshal's lock is looked at directly before each deletion.
     pub(super) async fn delete_leftovers(
         &self,
         leftovers: impl Fn(&[VmEntry]) -> Vec<&VmEntry>,
@@ -162,6 +174,9 @@ impl BuildVm<'_> {
             .map_err(|error| format!("the VMs could not be listed ({})", text_of(&error)))?;
         for leftover in leftovers(&entries) {
             let name = &leftover.name;
+            if !self.may_delete(&format!("{what} {name}")) {
+                break;
+            }
             self.log.info(&format!(
                 "Deleting {what} {name}, left by an earlier build."
             ));

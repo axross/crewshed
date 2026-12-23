@@ -86,6 +86,8 @@ impl GoldenMacosBuild<'_> {
                     .delete_leftovers(leftover_macos_build_vms, "the macOS build VM"),
             )
             .await?;
+        // ahead of the count, which a leftover the clean-up left for Marshal is part of
+        self.vm().check_marshal()?;
         // counted after the clean-up, so a leftover build VM this build deleted
         // never refuses it
         self.vm().check(self.check_limit()).await?;
@@ -240,6 +242,9 @@ impl GoldenMacosBuild<'_> {
             _ => None,
         });
         for (name, what) in doomed {
+            if !self.vm().may_delete(&format!("{what} {name}")) {
+                break;
+            }
             self.log.info(&format!("Deleting {what} {name}."));
             if let Err(error) = self.client.delete(name, self.timings.leftover).await {
                 self.log.warn(&format!(

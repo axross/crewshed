@@ -224,19 +224,47 @@ fn marshal_starting_before_the_commit_deletes_the_build_vm_and_keeps_the_old_gol
 #[test]
 fn marshal_running_before_the_build_begins_pulls_clones_and_boots_nothing() {
     let rig = Rig::new();
+    // the leftover and the running macOS VM fill the limit, and Marshal is the reason
+    // all the same
+    rig.fake.seed(&[
+        (&old_golden(), "stopped", "local"),
+        (LEFTOVER, "stopped", "local"),
+        ("someone-elses-mac", "running", "local"),
+    ]);
     let _running = support::marshal::run(rig.fake.dir.path());
     assert_eq!(
         build(&rig),
         Err(support::marshal::held(support::marshal::BUILD_AGAIN))
     );
     let calls = rig.calls();
-    for prefix in ["pull ", "clone ", "run ", "rename "] {
+    for prefix in ["delete ", "pull ", "clone ", "run ", "rename "] {
         assert!(
             !calls.iter().any(|call| call.starts_with(prefix)),
             "{prefix}: {calls:?}"
         );
     }
     assert!(rig.local_vms().contains(&old_golden()));
+    assert!(rig.local_vms().contains(&LEFTOVER.to_string()));
+}
+
+#[test]
+fn marshal_starting_during_the_clean_up_after_the_commit_leaves_the_rest() {
+    let mut rig = Rig::new();
+    let older = old_golden().replace("2.336.0", "2.335.0");
+    rig.fake.seed(&[
+        (&old_golden(), "stopped", "local"),
+        (&older, "stopped", "local"),
+        (LINUX_GOLDEN, "stopped", "local"),
+        (UBUNTU, "stopped", "OCI"),
+    ]);
+    rig.marshal_starts_at = Some("Deleting the old golden macOS VM ");
+    assert_eq!(build(&rig), Ok(()), "{:?}", rig.log.lines());
+    let calls = rig.calls();
+    let deletions = calls
+        .iter()
+        .filter(|call| call.starts_with("delete "))
+        .count();
+    assert_eq!(deletions, 1, "{calls:?}");
 }
 
 #[test]

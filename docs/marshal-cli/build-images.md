@@ -200,6 +200,11 @@ build makes [the check for Marshal](./foreground-instance.md#the-check-for-marsh
 so a Marshal that started while the golden Linux VM was built leaves the golden macOS
 VM uncloned.
 
+**Marshal during a clean-up.** The build makes the check again directly before each
+removal of a leftover temporary tag or build VM, and, after a golden VM's commit, of
+an old golden VM or retired base. Once the lock is not free, the rest of that
+clean-up is left for the next build. A committed build stays successful.
+
 **Marshal at the commit.** Directly before `tart rename`, the build makes the check
 again, for the golden Linux VM and the golden macOS VM alike. Unless Marshal's lock is free, the
 build VM is not renamed: it is deleted as after any failure, the earlier golden VM

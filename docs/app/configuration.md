@@ -425,7 +425,7 @@ the same themes and widths, is also rendered with the dialog that a failed Open 
 opens over it (the Windows host's failure is that the folder did not open, the Mac's that it
 is missing), and again after OK, with focus back on the link. The Settings tab's "Crewshed" group is
 pressed in the `settings-held` states, with the editor's draft open, on both profiles at both widths,
-and its dialog is rendered and measured over the page there too (`-marshal-dialog`). The check reads Chromium's tree for the one alert dialog, its name and
+and its dialog is rendered and measured over the page there too (`-crewshed-dialog`). The check reads Chromium's tree for the one alert dialog, its name and
 description, its one OK button holding focus, and an inert page behind it, presses Tab and
 Shift+Tab, and requires nothing in the live region or the notice line; a dialog without its
 role, its description or its inert page, or with a second button, has to fail it.

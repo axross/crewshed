@@ -76,8 +76,8 @@ fn export_word(outcome: ExportOutcome) -> &'static str {
 
 fn warning(finding: &Freshness) -> ImageWarning {
     match finding {
-        Freshness::NotBuiltByMarshal => ImageWarning {
-            code: "not_built_by_marshal".to_string(),
+        Freshness::NotBuiltByCrewshed => ImageWarning {
+            code: "not_built_by_crewshed".to_string(),
             ..ImageWarning::default()
         },
         Freshness::PackagesOld { days } => ImageWarning {

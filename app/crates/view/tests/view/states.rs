@@ -666,7 +666,7 @@ fn once_stopped_the_out_of_date_image_offers_a_tonal_build_image() {
 }
 
 #[test]
-fn old_packages_and_an_image_not_built_by_marshal_are_worded_without_a_command() {
+fn old_packages_and_an_image_not_built_by_crewshed_are_worded_without_a_command() {
     let snapshot = load("packages_old");
     let view = view_of(&snapshot);
     let item = first_banner(&view);

@@ -74,7 +74,7 @@ fn version(warning: &ImageWarning) -> String {
 /// what the warning is about. A warning code this reader does not know says nothing.
 fn sentence(kind: &WarningKind, warning: &ImageWarning, image: &str) -> Option<String> {
     let text = match kind {
-        WarningKind::NotBuiltByMarshal => {
+        WarningKind::NotBuiltByCrewshed => {
             format!("the {image} was not built by Marshal, so its build age is unknown.")
         }
         WarningKind::PackagesOld => format!(

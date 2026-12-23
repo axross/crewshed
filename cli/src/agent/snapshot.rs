@@ -432,7 +432,7 @@ pub struct ImageLine {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct ImageWarning {
-    /// `not_built_by_marshal`, `packages_old`, `image_old`, `runner_old`,
+    /// `not_built_by_crewshed`, `packages_old`, `image_old`, `runner_old`,
     /// `runner_may_be_newer`, or for the golden macOS VM (M3) `runner_age_unknown` and
     /// `base_old`.
     #[serde(default)]
@@ -448,7 +448,7 @@ pub struct ImageWarning {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum WarningKind {
-    NotBuiltByMarshal,
+    NotBuiltByCrewshed,
     PackagesOld,
     ImageOld,
     RunnerOld,
@@ -462,7 +462,7 @@ impl ImageWarning {
     #[must_use]
     pub fn kind(&self) -> WarningKind {
         match self.code.as_str() {
-            "not_built_by_marshal" => WarningKind::NotBuiltByMarshal,
+            "not_built_by_crewshed" => WarningKind::NotBuiltByCrewshed,
             "packages_old" => WarningKind::PackagesOld,
             "image_old" => WarningKind::ImageOld,
             "runner_old" => WarningKind::RunnerOld,

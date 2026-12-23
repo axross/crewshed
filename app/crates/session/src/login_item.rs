@@ -19,7 +19,7 @@ use crate::marker::MarkerFile;
 use crate::seam::{Log, LoginItemRecord, LoginItemService, LoginStatus};
 
 /// the record's file name, in Marshal's configuration folder.
-pub const LOGIN_ITEM_RECORD_FILE: &str = "login-item-registered-by-marshal";
+pub const LOGIN_ITEM_RECORD_FILE: &str = "login-item-registered-by-crewshed";
 
 /// the login item and what the app last learned of the settings in effect.
 pub struct LoginItem {

@@ -367,7 +367,7 @@ async fn a_failed_unregistration_is_logged_with_its_code_and_shown_as_not_remove
 fn a_marker_file_is_the_record_and_removing_it_twice_succeeds() {
     let directory = temp_dir("login-item-record");
     let record: &dyn LoginItemRecord =
-        &MarkerFile::new(directory.join("login-item-registered-by-marshal"));
+        &MarkerFile::new(directory.join("login-item-registered-by-crewshed"));
     assert!(!record.exists());
     record.write().unwrap();
     assert!(record.exists());

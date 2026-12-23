@@ -229,7 +229,7 @@ failure's kind and code, or what GitHub answered, scrubbed of any token and neve
 command. A `held` runner is one whose job host a host prerequisite refuses, with
 that prerequisite's reason, scrubbed the same way and cut to 500 characters; it
 occurs only on axmc's Tart backend, which the agent, running axpc only today, does
-not run. An image warning is data, not text: a `code` (`not_built_by_marshal`,
+not run. An image warning is data, not text: a `code` (`not_built_by_crewshed`,
 `packages_old`, `image_old`, `runner_old` or `runner_may_be_newer`) with `days` or
 `version` where they apply, so the app words it; the golden macOS VM's codes are
 under [macOS Status](./macos-pools.md#macos-status). `leftovers` lists every container

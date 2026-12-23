@@ -21,7 +21,7 @@ impl Library {
     #[must_use]
     pub fn new(roots: Roots, version: &str) -> Self {
         let mut info = ClientInfo::default();
-        info.name = "marshal-app".to_string();
+        info.name = "crewshed-app".to_string();
         info.version = version.to_string();
         Self { roots, info }
     }

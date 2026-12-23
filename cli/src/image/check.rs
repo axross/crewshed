@@ -300,7 +300,7 @@ pub fn age_days(now: SystemTime, then: u64) -> u64 {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Freshness {
     /// the image has no build time, so Marshal did not build it.
-    NotBuiltByMarshal,
+    NotBuiltByCrewshed,
     /// the image's packages are at least [`SECOND_WARNING_DAYS`] old.
     PackagesOld {
         days: u64,
@@ -324,7 +324,7 @@ impl Freshness {
     fn text(&self, subject: Subject) -> String {
         let subject = subject.the();
         match self {
-            Self::NotBuiltByMarshal => {
+            Self::NotBuiltByCrewshed => {
                 format!("{subject} was not built by Marshal, so its build age is unknown")
             }
             Self::PackagesOld { days } => {
@@ -353,7 +353,7 @@ pub fn freshness_findings(check: &ImageCheck, now: SystemTime) -> Vec<Freshness>
     };
     let mut findings = Vec::new();
     match built_seconds(labels).map(|built| age_days(now, built)) {
-        None => findings.push(Freshness::NotBuiltByMarshal),
+        None => findings.push(Freshness::NotBuiltByCrewshed),
         Some(days) if days >= SECOND_WARNING_DAYS => findings.push(Freshness::PackagesOld { days }),
         Some(days) if days >= FIRST_WARNING_DAYS => findings.push(Freshness::ImageOld { days }),
         Some(_) => {}

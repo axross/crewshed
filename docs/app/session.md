@@ -112,7 +112,7 @@ web view.
   found, which is what macOS 27 reports for a Marshal that has never registered, and
   unregisters when it is off and Marshal is registered or waiting for approval. Only a
   Marshal in `/Applications` or `~/Applications` does either. It never registers over
-  "requires approval", and it keeps the empty file `login-item-registered-by-marshal`
+  "requires approval", and it keeps the empty file `login-item-registered-by-crewshed`
   in the configuration folder after registering, so a later "not registered" counts as
   the maintainer turning Marshal off in Login Items; turning the setting off clears
   it. The file is written only after Marshal registers itself. An item that is enabled

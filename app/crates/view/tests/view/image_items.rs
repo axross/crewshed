@@ -270,7 +270,7 @@ fn every_warning_of_an_out_of_date_image_is_a_sentence_in_the_agents_order() {
             {"code": "runner_old", "days": 21, "version": "2.337.0"},
             {"code": "image_old", "days": 12},
             {"code": "something_new", "days": 1},
-            {"code": "not_built_by_marshal"}
+            {"code": "not_built_by_crewshed"}
         ]),
     );
     let item = the_item(&with_images(agent("", &[]), vec![image]), WINDOWS);
@@ -297,7 +297,7 @@ fn an_image_with_only_other_warnings_may_be_out_of_date_and_has_no_step() {
         let mut image = image(token);
         image["warnings"] = json!([
             {"code": "runner_may_be_newer", "days": 9, "version": "2.338.2"},
-            {"code": "not_built_by_marshal"}
+            {"code": "not_built_by_crewshed"}
         ]);
         for agent in [agent("", &[]), stopped()] {
             let item = the_item(&with_images(agent, vec![image.clone()]), words);
@@ -355,7 +355,7 @@ fn each_warning_is_a_sentence_with_a_capital_about_the_image_of_its_host() {
     let runner = json!({"days": 21, "version": "2.337.0"});
     let cases: [(&str, Value, [&str; 3]); 5] = [
         (
-            "not_built_by_marshal",
+            "not_built_by_crewshed",
             json!({}),
             [
                 "The image was not built by Marshal, so its build age is unknown.",

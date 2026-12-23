@@ -39,6 +39,7 @@ Marshal's is read, imported or deleted except as the paragraphs below say.
 | Private temporary files     | `.marshal-uid-<n>`                                                           | `.crewshed-uid-<n>`                                                             |
 | Stored tokens               | service `app.axross.marshal`, label `Marshal: <key>`                         | service `app.axross.crewshed`, label `Crewshed: <key>`                          |
 | Windows sign-in value       | `Marshal`; `MarshalTest` in a debug build                                    | `Crewshed`; `CrewshedTest` in a debug build                                     |
+| Login item record, macOS    | `login-item-registered-by-marshal`                                           | `login-item-registered-by-crewshed`                                             |
 | Job, golden and build VMs   | `marshal-job-`, `marshal-golden-`, `marshal-build-`                          | `crewshed-job-`, `crewshed-golden-`, `crewshed-build-`                          |
 | Launcher in a golden VM     | `/usr/local/bin/marshal-launch`                                              | `/usr/local/bin/crewshed-launch`                                                |
 | Temporary image tag         | `marshal-build-<time>`                                                       | `crewshed-build-<time>`                                                         |

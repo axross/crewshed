@@ -20,7 +20,8 @@ Use Git Bash, the pinned Rust toolchain, MSVC and Windows SDK, WebView2, .NET fo
 pinned WiX tool, Windows PowerShell and Python 3. Use a fresh directory in the
 disposable user's profile. The packages use the production
 [per-user install path and UpgradeCode](../core/release-artifacts.md#installers).
-Start with a clean VM profile that has no Marshal install, tokens, configuration or running agent.
+Start with a clean VM profile that has no installed app, and no tokens, configuration or
+running agent of Crewshed or of Marshal.
 Fetch build tools and dependencies before disconnecting the VM from external networks.
 
 From the candidate checkout in Git Bash:
@@ -119,7 +120,7 @@ GUI with known arguments, and reads back the actual Windows process arguments.
 ## Run once running and once stopped by the operator
 
 1. Start a process and file trace in the VM, for example with Process Monitor.
-   Capture process creation and exit, file opens, reads and deletions for Marshal,
+   Capture process creation and exit, file opens, reads and deletions for Crewshed,
    its staging owner and Windows Installer. Start capture before launching the GUI
    so a short-lived installer is observable. Start the server in a separate terminal:
    ```powershell

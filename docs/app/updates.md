@@ -74,7 +74,7 @@ has no entry for this computer", with "Crewshed cannot update itself." and the p
 sentence. A check that failed, a verified update that waits and a drain are only in the row. The
 live region says an item once, as its heading and first line, neither of which holds a time, so
 the hourly check does not say it again, and a summary of the runners that changes in the same
-update is said after it, since the items are about Marshal's own update; `tests/view/update_items.rs` pins the items, when they
+update is said after it, since the items are about the app's own update; `tests/view/update_items.rs` pins the items, when they
 show against the row, and that announcement, and `tests/frontend/update-jump-page.test.mjs` pins
 the jump.
 
@@ -144,7 +144,7 @@ through an AppleScript prompt; an exchange refused after a passed check still re
 a risk [App trust](../security/app-trust.md) accepts. The app stays at its version, and
 the next hourly check looks again. A bundle
 copied in by another account, or installed with `sudo`, belongs to that account: give it
-to the user who runs Marshal, with `sudo chown -R "$(id -un)" /Applications/Marshal.app`
+to the user who runs Crewshed, with `sudo chown -R "$(id -un)" /Applications/Marshal.app`
 run by an administrator. A standard user cannot make entries in `/Applications`, so on
 such an account move `Marshal.app` to `~/Applications` instead, which the location guard
 also accepts. Installing Marshal again from the disk image also fixes it.
@@ -162,10 +162,10 @@ in the system temporary folder, which macOS empties on its own. Then nothing is 
 `Marshal.app`. The running app keeps its icon, since its process and its open files are
 untouched, but it cannot start an agent from a path that holds no file, so it refuses
 (`OwnExecutable::check`: `the executable <path> cannot be read`, and the connect step
-logs `The agent was not started`), and the window shows lost contact until Marshal is
+logs `The agent was not started`), and the window shows lost contact until the bundle is
 restored and opened again. The app logs `The update's installer did not start: the update
 could not be installed and the previous version could not be put back; it was kept at
-<path>, so move it back to <bundle> to run Marshal again`. To restore it, quit Marshal,
+<path>, so move it back to <bundle> to run Marshal again`. To restore it, quit Crewshed,
 move that bundle back to `Marshal.app` in Applications (replacing what is there), and
 open it, or install from the disk image.
 
@@ -261,8 +261,8 @@ An older agent that does not list `drain_for_update` is used as it is, logged on
 and nothing installs while it runs.
 
 **After Windows Installer starts.** A successful launch confirms only that
-Windows Installer took the handoff. If it rolls back the upgrade and Marshal
-stays closed, open Marshal from the Start menu. The app applies its normal
+Windows Installer took the handoff. If it rolls back the upgrade and Crewshed
+stays closed, open it from its Start menu entry, Marshal. The app applies its normal
 launch settings when the restart record names a different version. On startup
 it removes released staging files and retries files still held by an installer.
 The unsigned executable may lose its place in the notification area after an update.

@@ -346,8 +346,8 @@ To move it:
    docker volume rm <previous prefix>-<suffix>
    ```
 
-4. Continue from [Installing Marshal](./windows-setup.md#installing-marshal) on a host without it, or
-   start Crewshed on one that has it, and confirm that the window names no
+4. Continue from [Installing Marshal](./windows-setup.md#installing-marshal) on a host without the app, or
+   start Crewshed from its Start menu entry, Marshal, on one that has it, and confirm that the window names no
    configuration problem.
 
 Job containers had no CPU or memory limit before. Without `cpus` and `memoryGb`,

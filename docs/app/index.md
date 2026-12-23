@@ -17,7 +17,7 @@ The desktop app starts a resident agent and presents its pools, configuration an
 
 - [Which Windows installer is available, and how do I install an app MSI?](../core/install-on-windows.md)
 - [What does the MSI install, and when can a host safely return to a previous release?](./rollback.md)
-- [Where must Marshal be installed, and how is it upgraded or removed?](./mac-installation.md)
+- [Where must the Mac app be installed, and how is it upgraded or removed?](./mac-installation.md)
 - [Which bundle, Keychain and process states does the Mac app expose?](./mac-app.md)
 
 ## Build and maintain the app

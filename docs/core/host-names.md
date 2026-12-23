@@ -117,15 +117,24 @@ the shell's file and bundle names and the release's asset and artifact names.
 
 Read every line that remains against the table. A line about a running Marshal, its
 lock, its labels, its containers or its images belongs to the check, and so does an
-identifier for one of them, such as `MarshalLock`. A line on a
-page about installing, updating, removing, releasing or signing the app belongs to
-the releases, as does a line about `v0.3.0` or an earlier release or command line.
-A line that sends the operator to an entry or a file must name the one that is
-there. A line that only calls the product, its agent, its library or its window
-Marshal fits no exception: rename it.
+identifier for one of them, such as `MarshalLock`. A line
+about `v0.3.0`, an earlier release or the released command line belongs to the
+releases, and so does a page that describes installing or removing the released app.
+A line that names an installer, a bundle, a release file or an entry must use the name
+that is there. A line that only calls the product, its agent, its library or its
+window Marshal fits no exception, on a page about updates or signing too: rename it.
+
+Inside `app/crates/app`, only the shell's and the trial's own names are an exception. A
+name that belongs to the library or to a shared crate follows the rename there too.
+This search for such names finds only `MARSHAL_TEST_MSI`, which belongs to the
+installer's test:
+
+```sh
+git grep -nE 'marshal[-_](view|session|tray|modes|updater|job|golden|build|control|instance)|marshal_feed|MARSHAL_(EXPECT|REAL|TEST)' -- app/crates/app
+```
 
 The tests of the check build the old names from parts, so that a bulk rename cannot
-change a test with the code. The search above misses those names, and this one
+change a test with the code. The searches above miss those names, and this one
 finds them:
 
 ```sh

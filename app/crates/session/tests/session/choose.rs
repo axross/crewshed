@@ -139,7 +139,7 @@ fn an_unavailable_item_does_nothing() {
 
 #[test]
 fn a_token_action_is_not_the_menus() {
-    let action = Action::RemoveToken("axross/runners".to_string());
+    let action = Action::RemoveToken("axross/crewshed".to_string());
     assert_eq!(choose(&item(action, true, true), true), Chosen::Nothing);
 }
 

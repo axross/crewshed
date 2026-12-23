@@ -122,7 +122,7 @@ fn production_accepts_only_release_origins_and_githubs_delivery_redirects() {
             "https://release-assets.githubusercontent.com:444/asset",
             "https://release-assets.githubusercontent.com.example.org/asset",
             "https://someone@release-assets.githubusercontent.com/asset",
-            "https://github.com/other/runners/releases/download/v1.4.0/asset",
+            "https://github.com/other/crewshed/releases/download/v1.4.0/asset",
         ] {
             let target = Url::parse(refused).unwrap();
             assert!(

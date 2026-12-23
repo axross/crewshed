@@ -224,8 +224,8 @@ const CONFIRMATION_COMMANDS: [&str; 2] = ["read_confirmation", "answer_confirmat
 
 fn arguments(command: &str) -> serde_json::Value {
     match command {
-        "set_token" => json!({ "repository": "axross/runners", "token": "" }),
-        "remove_token" => json!({ "repository": "axross/runners" }),
+        "set_token" => json!({ "repository": "axross/crewshed", "token": "" }),
+        "remove_token" => json!({ "repository": "axross/crewshed" }),
         "set_organization_token" => json!({ "organization": "example-org", "token": "" }),
         "remove_organization_token" => json!({ "organization": "example-org" }),
         "set_setting" => json!({ "key": "keep_awake", "on": false }),

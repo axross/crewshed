@@ -15,7 +15,7 @@ use crate::support::{at, list, load_json, now, patched};
 
 const AGAIN: &str = "Marshal checks again at 04:15.";
 const HEADING: &str = "The update to 0.4.1 did not install";
-const REPORT: &str = "This is a publishing error: report it at github.com/axross/runners/issues.";
+const REPORT: &str = "This is a publishing error: report it at github.com/axross/crewshed/issues.";
 
 fn state(latest: Outcome, failed: Option<Reason>) -> UpdateState {
     UpdateState {

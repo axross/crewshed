@@ -164,7 +164,7 @@ runs; these are the rules it is reviewed against.
   native MSI installer, and only the macOS GUI registers Tauri's updater plugin.
   No web-view capability grants an updater command.
 - **One feed, one key.** The feed is
-  `https://github.com/axross/runners/releases/latest/download/latest.json`, the production
+  `https://github.com/axross/crewshed/releases/latest/download/latest.json`, the production
   endpoint in `marshal-feed`. The update client verifies the MSI or Mac app archive
   against the public key in `app/crates/feed/application-feed.json`. Its signature's
   trusted comment must name the selected version. A configuration
@@ -190,7 +190,7 @@ runs; these are the rules it is reviewed against.
 - **Only newer, only from this repository.** The app takes a release only when its
   version is newer than its own, and only when the download address is `https`, on
   `github.com` with no port or credentials, under
-  `/axross/runners/releases/download/`; the client follows HTTPS redirects within the repository's
+  `/axross/crewshed/releases/download/`; the client follows HTTPS redirects within the repository's
   release paths and to GitHub’s release asset host. The release file must still pass
   signature and signed-version verification. No `dangerous` option is set and
   downgrades are off, which a test of the configuration shows.

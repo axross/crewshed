@@ -41,7 +41,7 @@ for entry in "$@"; do
   [[ "$text" =~ ^[A-Za-z0-9+/]+=*$ ]] || refuse "${signature} is not one line of base64"
   platforms="$(jq --compact-output \
     --arg platform "$platform" \
-    --arg url "https://github.com/axross/runners/releases/download/v${version}/${file##*/}" \
+    --arg url "https://github.com/axross/crewshed/releases/download/v${version}/${file##*/}" \
     --arg signature "$text" \
     '. + {($platform): {url: $url, signature: $signature}}' <<<"$platforms")"
 done

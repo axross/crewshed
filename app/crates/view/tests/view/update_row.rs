@@ -10,7 +10,7 @@ use serde_json::json;
 
 use crate::support::{at, clock_at, list, now, patched};
 
-const REPORT: &str = "This is a publishing error: report it at github.com/axross/runners/issues.";
+const REPORT: &str = "This is a publishing error: report it at github.com/axross/crewshed/issues.";
 const AGAIN: &str = "Marshal checks again at 04:15.";
 const NOTHING_DOWNLOADED: &str = "Nothing is downloaded or installed until you own Marshal.app and can change its folder, for example in ~/Applications, or until you install Marshal again from the disk image.";
 const SIGNATURE: &str =

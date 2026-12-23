@@ -85,7 +85,7 @@ pub struct UpdateState {
 pub(crate) const UPDATES_ROW: &str = "marshal:updates";
 
 pub(crate) const PUBLISHING_ERROR: &str =
-    "This is a publishing error: report it at github.com/axross/runners/issues.";
+    "This is a publishing error: report it at github.com/axross/crewshed/issues.";
 
 /// what follows the reason a Mac copy cannot replace itself.
 pub(crate) const NOTHING_DOWNLOADED: &str = "Nothing is downloaded or installed until you own \

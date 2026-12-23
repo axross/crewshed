@@ -8,7 +8,7 @@ import test from "node:test";
 import { Element, installDocument } from "./document.mjs";
 import { listView } from "./view.mjs";
 
-const REPOSITORY = "axross/runners";
+const REPOSITORY = "axross/crewshed";
 const TOKEN = "ghp_a_token_typed_into_the_field";
 
 const ROW = {

@@ -147,20 +147,20 @@ fn the_signature_must_name_the_feeds_version() {
 fn only_this_repositorys_release_files_are_downloaded() {
     let allowed = |address: &str| download_allowed(&Url::parse(address).expect("an address"));
     assert_eq!(
-        allowed("https://github.com/axross/runners/releases/download/v1.4.0/marshal.msi"),
+        allowed("https://github.com/axross/crewshed/releases/download/v1.4.0/marshal.msi"),
         Ok(())
     );
     for refused in [
-        "http://github.com/axross/runners/releases/download/v1.4.0/marshal.msi",
-        "https://github.com.example.invalid/axross/runners/releases/download/v1.4.0/m.msi",
-        "https://objects.githubusercontent.com/axross/runners/releases/download/v1/m.msi",
-        "https://github.com:8443/axross/runners/releases/download/v1.4.0/marshal.msi",
-        "https://someone@github.com/axross/runners/releases/download/v1.4.0/marshal.msi",
-        "https://github.com/axross/runners-fork/releases/download/v1.4.0/marshal.msi",
-        "https://github.com/axross/runners/releases/downloads/v1.4.0/marshal.msi",
-        "https://github.com/axross/runners/archive/refs/tags/v1.4.0.zip",
+        "http://github.com/axross/crewshed/releases/download/v1.4.0/marshal.msi",
+        "https://github.com.example.invalid/axross/crewshed/releases/download/v1.4.0/m.msi",
+        "https://objects.githubusercontent.com/axross/crewshed/releases/download/v1/m.msi",
+        "https://github.com:8443/axross/crewshed/releases/download/v1.4.0/marshal.msi",
+        "https://someone@github.com/axross/crewshed/releases/download/v1.4.0/marshal.msi",
+        "https://github.com/axross/crewshed-fork/releases/download/v1.4.0/marshal.msi",
+        "https://github.com/axross/crewshed/releases/downloads/v1.4.0/marshal.msi",
+        "https://github.com/axross/crewshed/archive/refs/tags/v1.4.0.zip",
         // dot segments are resolved before the path is read
-        "https://github.com/axross/runners/releases/download/../../../other/r/m.msi",
+        "https://github.com/axross/crewshed/releases/download/../../../other/r/m.msi",
     ] {
         assert!(
             matches!(allowed(refused), Err(Refusal::Address(_))),
@@ -213,7 +213,7 @@ fn the_feed_check_passes_the_feed_the_release_run_writes() {
     assert_eq!(checked(&good, "1.4.0", &sha, "key.pub"), Ok(()));
     assert_eq!(
         release_address("1.4.0", MSI),
-        "https://github.com/axross/runners/releases/download/v1.4.0/marshal-1.4.0-windows-x64.msi"
+        "https://github.com/axross/crewshed/releases/download/v1.4.0/marshal-1.4.0-windows-x64.msi"
     );
 }
 

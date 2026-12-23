@@ -24,7 +24,7 @@
     InstallerVersion="500"
     Compressed="yes"
   >
-    <SummaryInformation Description="Marshal, from github.com/axross/runners" />
+    <SummaryInformation Description="Marshal, from github.com/axross/crewshed" />
     <MajorUpgrade
       DowngradeErrorMessage="A newer version of Marshal is already installed."
       AllowSameVersionUpgrades="yes"
@@ -32,7 +32,7 @@
     <MediaTemplate EmbedCab="yes" />
 
     <Property Id="ARPNOMODIFY" Value="1" />
-    <Property Id="ARPURLINFOABOUT" Value="https://github.com/axross/runners" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/axross/crewshed" />
     <!-- set on the msiexec line: AUTOLAUNCHAPP=True starts the app with LAUNCHAPPARGS. -->
     <Property Id="AUTOLAUNCHAPP" Secure="yes" />
     <Property Id="LAUNCHAPPARGS" Secure="yes" />

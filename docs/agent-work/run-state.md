@@ -116,9 +116,9 @@ A resuming executor MUST use this procedure before acting on saved state:
    surface above.
 
 For example, an authenticated GitHub CLI route qualified in the current session
-can retrieve stored fields with `gh api repos/axross/runners/issues/ISSUE_NUMBER`
-and `gh api --paginate --slurp repos/axross/runners/issues/ISSUE_NUMBER/comments`.
-The issue-less alternative reads `gh api repos/axross/runners/pulls/PR_NUMBER`.
+can retrieve stored fields with `gh api repos/axross/crewshed/issues/ISSUE_NUMBER`
+and `gh api --paginate --slurp repos/axross/crewshed/issues/ISSUE_NUMBER/comments`.
+The issue-less alternative reads `gh api repos/axross/crewshed/pulls/PR_NUMBER`.
 Replace the numbered placeholders with the identified target and handle the
 structured response fields under Body Integrity. These are read examples, not
 mandatory tools or permission for raw writes.

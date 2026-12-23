@@ -418,7 +418,7 @@ fn each_item_keeps_its_heading_lines_link_and_announcement() {
         items[9].lines,
         [
             "Marshal cannot update itself.",
-            "This is a publishing error: report it at github.com/axross/runners/issues."
+            "This is a publishing error: report it at github.com/axross/crewshed/issues."
         ]
     );
     assert_eq!(

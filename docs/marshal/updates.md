@@ -22,10 +22,10 @@ the feed has no `latest.json`, so a check finds no feed and changes nothing; an 
 committed key, or a development build at `0.0.0-dev`, never reads the feed.
 
 **Checking.** The app reads
-`https://github.com/axross/runners/releases/latest/download/latest.json` when it
+`https://github.com/axross/crewshed/releases/latest/download/latest.json` when it
 starts and every hour after, through the app's Rust HTTP client. A check gives up after 30 s; a failed one is logged and shown in the
 Updates row, and changes nothing else. For a release newer than its own, the app checks the download address (`https`,
-`github.com`, under `/axross/runners/releases/download/`), downloads the update file
+`github.com`, under `/axross/crewshed/releases/download/`), downloads the update file
 (the MSI on Windows, the app archive `marshal-<version>-macos-arm64.app.tar.gz` of the
 feed's `darwin-aarch64` entry on the Mac) within 10 minutes, and verifies the file against the application key. The trusted comment in its signature
 must name the feed's version.

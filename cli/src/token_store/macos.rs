@@ -169,9 +169,9 @@ mod tests {
 
     #[test]
     fn an_item_is_named_for_the_lower_case_repository() {
-        let key = TokenKey::of("Axross", "Runners");
-        assert_eq!(account(&key), "github.com/axross/runners");
-        assert_eq!(label(&key), "Marshal: axross/runners");
+        let key = TokenKey::of("Axross", "Crewshed");
+        assert_eq!(account(&key), "github.com/axross/crewshed");
+        assert_eq!(label(&key), "Marshal: axross/crewshed");
     }
 
     #[test]
@@ -192,7 +192,7 @@ mod tests {
 
     #[test]
     fn a_refusal_that_needs_the_user_names_both_causes_and_the_fix() {
-        let key = TokenKey::of("Axross", "Runners");
+        let key = TokenKey::of("Axross", "Crewshed");
         let refused = failure(
             "the token cannot be deleted from the Keychain",
             || delete_by_hand(SERVICE, &key),
@@ -203,7 +203,7 @@ mod tests {
         assert!(words.contains("locked, or another build"), "{words}");
         assert!(
             words.contains(
-                "security delete-generic-password -s app.axross.marshal -a github.com/axross/runners"
+                "security delete-generic-password -s app.axross.marshal -a github.com/axross/crewshed"
             ),
             "{words}"
         );

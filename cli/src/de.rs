@@ -15,7 +15,7 @@ use crate::json::{Number, Object, Value};
 
 /// the newtype struct name that asks this reader for a [`Value`], with a number
 /// delivered as its literal text.
-const VALUE_TOKEN: &str = "$marshal::Value";
+const VALUE_TOKEN: &str = "$crewshed::Value";
 
 /// why a value could not be read into the requested type.
 #[derive(Debug, Clone, PartialEq, Eq)]

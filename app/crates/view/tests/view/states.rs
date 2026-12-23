@@ -415,20 +415,27 @@ fn an_image_that_does_not_match_keeps_the_stop_message_with_build_image_as_its_s
 
 #[test]
 fn a_stop_for_marshal_shows_the_agents_reason_as_one_the_operator_must_act_on() {
-    let message = "Marshal is running on this computer, and both products name job containers \
-                   after the pool; quit Marshal, then start the runners again";
+    // built from parts, so that the app's own change of name leaves it
+    let other = concat!("Mar", "shal");
+    let message = format!(
+        "{other} is running on this computer, and both products name job containers after the \
+         pool; quit {other}, then start the runners again"
+    );
     let snapshot = patched("stopped_image_mismatch", |value| {
         value["agent"]["reason"] =
             serde_json::json!({"code": concat!("mar", "shal_running"), "message": message});
     });
     let view = view_of(&snapshot);
-    assert_eq!(view.tooltip, "Marshal: stopped, Marshal may be running");
+    assert_eq!(
+        view.tooltip,
+        format!("Marshal: stopped, {other} may be running")
+    );
     assert_eq!(view.icon, IconState::StoppedByError);
     let banner = first_banner(&view);
     assert_eq!(banner.kind, BannerKind::MarshalRunning);
     assert_eq!(banner.tone, Tone::Error);
-    assert_eq!(banner.heading, "Stopped: Marshal may be running");
-    assert_eq!(banner.lines, [message]);
+    assert_eq!(banner.heading, format!("Stopped: {other} may be running"));
+    assert_eq!(banner.lines, [message.as_str()]);
     assert!(banner.action.is_none());
     assert!(header(&view, &Action::StartAll).available);
 }

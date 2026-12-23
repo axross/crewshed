@@ -8,13 +8,13 @@
 )]
 mod support;
 
-use marshal_cli::agent::machine::Launch;
-use marshal_cli::agent::{CallError, Push};
-use marshal_cli::runtime::log::Log;
-use marshal_cli::runtime::registration::{GitHubRegistrar, HttpLimits, JitRequest, Registrar};
-use marshal_cli::runtime::secret::Secret;
-use marshal_cli::token_store::{StoreError, StoreErrorKind, TokenKey, TokenStore};
-use marshal_cli::validate::PoolTarget;
+use crewshed_core::agent::machine::Launch;
+use crewshed_core::agent::{CallError, Push};
+use crewshed_core::runtime::log::Log;
+use crewshed_core::runtime::registration::{GitHubRegistrar, HttpLimits, JitRequest, Registrar};
+use crewshed_core::runtime::secret::Secret;
+use crewshed_core::token_store::{StoreError, StoreErrorKind, TokenKey, TokenStore};
+use crewshed_core::validate::PoolTarget;
 use serde_json::json;
 use support::agent::{ONE_POOL, OTHER_TOKEN, Raw, Rig, TOKEN, TWO_POOLS};
 use support::stub::{Reply, Stub};
@@ -24,11 +24,11 @@ use support::stub::{Reply, Stub};
 #[test]
 fn organization_token_requests_hide_the_secret_in_wire_and_parsed_debug_forms() {
     let params = json!({"organization": "Example-Org", "token": TOKEN});
-    let wire: marshal_cli::agent::wire::ClientMessage = serde_json::from_value(json!({
+    let wire: crewshed_core::agent::wire::ClientMessage = serde_json::from_value(json!({
         "type": "request", "id": 1, "method": "organization_token_set", "params": params,
     }))
     .unwrap();
-    let parsed = marshal_cli::agent::api::parse("organization_token_set", params).unwrap();
+    let parsed = crewshed_core::agent::api::parse("organization_token_set", params).unwrap();
     for text in [
         format!("{wire:?}"),
         format!("{wire:#?}"),
@@ -494,7 +494,7 @@ runners = 1
                 .all(|registration| {
                     matches!(
                         registration.target,
-                        marshal_cli::validate::PoolTarget::Repository { .. }
+                        crewshed_core::validate::PoolTarget::Repository { .. }
                     )
                 })
         );
@@ -837,7 +837,7 @@ async fn a_github_rejection_is_the_reason_of_the_runner_that_backs_off() {
         .drive(Launch::Running, |conn| async move {
             conn.until_runner_runs().await;
             rig.registrar.results.borrow_mut().push_front(Err(
-                marshal_cli::runtime::registration::RegistrationError::new(
+                crewshed_core::runtime::registration::RegistrationError::new(
                     "GitHub answered 403: Resource not accessible by personal access token",
                 ),
             ));

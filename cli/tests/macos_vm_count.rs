@@ -11,12 +11,12 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
-use marshal_cli::macos::count::{
+use crewshed_core::macos::count::{
     ConfiguredPool, CountedVm, GuestOs, GuestOsLookup, ListedVm, MacosVmCount, Reason, VmState,
     count_macos_vms,
 };
-use marshal_cli::macos::place::PlaceLock;
-use marshal_cli::profile::Os;
+use crewshed_core::macos::place::PlaceLock;
+use crewshed_core::profile::Os;
 use tokio::task::yield_now;
 
 const STAMP: &str = "20240305060708009";
@@ -255,7 +255,7 @@ async fn a_running_or_suspended_foreign_linux_vm_does_not_count() {
 }
 
 #[tokio::test(flavor = "current_thread")]
-async fn a_stopped_vm_marshal_did_not_create_does_not_count_and_is_not_asked_about() {
+async fn a_stopped_vm_crewshed_did_not_create_does_not_count_and_is_not_asked_about() {
     let tart = FakeTart::with(&[("foreign", VmState::Stopped)]);
     tart.reports("foreign", GuestOs::Macos);
     assert_eq!(count(&tart).await.total(), 0);
@@ -371,7 +371,7 @@ async fn a_pool_name_ending_in_digits_is_matched_whole() {
 }
 
 #[tokio::test(flavor = "current_thread")]
-async fn a_name_that_only_looks_like_a_marshal_name_is_a_foreign_vm() {
+async fn a_name_that_only_looks_like_a_crewshed_name_is_a_foreign_vm() {
     let lookalikes = [
         format!("crewshed-job-mac-1-{}", &STAMP[1..]),
         format!("crewshed-job-mac-x-{STAMP}"),

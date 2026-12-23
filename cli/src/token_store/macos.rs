@@ -4,7 +4,7 @@
 //! `Crewshed: <owner>/<name>` or `Crewshed: <org> (organisation)`. The agent adds
 //! each item itself, so macOS gives it the default access of an item a signed program
 //! adds, and the store turns the Keychain's user interaction off for as long as it
-//! lives, so a call that would prompt fails instead; `docs/marshal-cli/token-store.md` and
+//! lives, so a call that would prompt fails instead; `docs/core/token-store.md` and
 //! `docs/security/local-agent.md` describe the item and its trust.
 
 use security_framework::base::Error;
@@ -64,7 +64,7 @@ pub fn login_keychain() -> Result<KeychainTokenStore, StoreError> {
 
 impl KeychainTokenStore {
     /// a store whose items carry `service`; tests use their own service so they never
-    /// touch Marshal's items.
+    /// touch Crewshed's items.
     pub fn with_service(service: &str) -> Result<Self, StoreError> {
         let off = "the Keychain's prompts cannot be turned off";
         let no_prompts = SecKeychain::disable_user_interaction()
@@ -81,10 +81,10 @@ impl KeychainTokenStore {
 }
 
 /// what a code that needs the user may mean: the codes a locked keychain returns may
-/// also be the ones an item another build of Marshal added returns, which only the Mac
+/// also be the ones an item another build of Crewshed added returns, which only the Mac
 /// run tells apart, so the words name both.
 const LOCKED_OR_OTHER_BUILD: &str =
-    "the login keychain is locked, or another build of Marshal stored this token";
+    "the login keychain is locked, or another build of Crewshed stored this token";
 
 /// the words for a delete the Keychain refused: unlock it, or delete the item by hand,
 /// the one command the window gives.

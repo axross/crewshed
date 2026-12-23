@@ -8,7 +8,7 @@ import test from "node:test";
 import { installDocument } from "./document.mjs";
 import { listView } from "./view.mjs";
 
-const APPLYING = "Marshal is applying the last change.";
+const APPLYING = "Crewshed is applying the last change.";
 
 const DOC = {
   revision: "source",

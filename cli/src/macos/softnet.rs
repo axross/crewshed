@@ -17,7 +17,7 @@ pub const SOFTNET_PROGRAM: &str = "softnet";
 
 /// the variable that replaces the owner and mode read from Softnet's file in a debug
 /// build, as `<user ID>:<octal mode>`, such as `0:4755`; a release build ignores it.
-pub const TEST_OWNER_MODE_VARIABLE: &str = "MARSHAL_TEST_SOFTNET_OWNER_MODE";
+pub const TEST_OWNER_MODE_VARIABLE: &str = "CREWSHED_TEST_SOFTNET_OWNER_MODE";
 
 const SUID_BIT: u32 = 0o4000;
 const GROUP_WRITE_BIT: u32 = 0o020;
@@ -114,7 +114,7 @@ pub fn resolve_owner_mode_override(requested: Option<&OsStr>) -> Result<Option<O
     Ok(None)
 }
 
-/// the override this process was given: `MARSHAL_TEST_SOFTNET_OWNER_MODE` in a debug
+/// the override this process was given: `CREWSHED_TEST_SOFTNET_OWNER_MODE` in a debug
 /// build, else none.
 pub fn owner_mode_override_from_environment() -> Result<Option<OwnerMode>, String> {
     resolve_owner_mode_override(std::env::var_os(TEST_OWNER_MODE_VARIABLE).as_deref())

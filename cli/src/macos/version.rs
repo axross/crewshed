@@ -1,4 +1,4 @@
-//! the versions of Tart and Softnet this marshal was tested with, the readers of what
+//! the versions of Tart and Softnet Crewshed was tested with, the readers of what
 //! each prints for `--version`, and the sorting of a version into tested, a newer
 //! patch, or refused.
 
@@ -49,7 +49,7 @@ fn number(text: &str) -> Option<u32> {
     text.parse().ok()
 }
 
-/// the Tart version the host runs are tested with; `docs/marshal-cli/tart-backend.md` and the
+/// the Tart version the host runs are tested with; `docs/core/tart-backend.md` and the
 /// host document record it too.
 pub const TESTED_TART: Version = Version::new(2, 41, 1);
 

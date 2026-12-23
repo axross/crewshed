@@ -149,7 +149,7 @@ impl TomlReader<'_> {
             OwnKind::ForeignPlatformLabel(label) => {
                 format!("'{label}' is a platform label, so use a label that is not one")
             }
-            OwnKind::NewerSchemaVersion => "this file was written by a newer Marshal".to_string(),
+            OwnKind::NewerSchemaVersion => "this file was written by a newer Crewshed".to_string(),
             OwnKind::NameCollision {
                 name,
                 other_name,

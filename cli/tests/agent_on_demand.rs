@@ -12,12 +12,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use marshal_cli::agent::machine::{Launch, UPDATE};
-use marshal_cli::agent::{CallError, Push};
-use marshal_cli::instance::lifecycle::StopTimes;
-use marshal_cli::runtime::backend::{BackendError, ContainerSpec};
-use marshal_cli::runtime::fake::{Call, FakeContainer, HostCall};
-use marshal_cli::token_store::{StoreError, StoreErrorKind};
+use crewshed_core::agent::machine::{Launch, UPDATE};
+use crewshed_core::agent::{CallError, Push};
+use crewshed_core::instance::lifecycle::StopTimes;
+use crewshed_core::runtime::backend::{BackendError, ContainerSpec};
+use crewshed_core::runtime::fake::{Call, FakeContainer, HostCall};
+use crewshed_core::token_store::{StoreError, StoreErrorKind};
 use serde_json::{Value, json};
 use support::agent::{JIT, ONE_POOL, OTHER_TOKEN, Rig, TOKEN};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -559,7 +559,7 @@ const MAC_HEAD: &str = "schema_version = 1\nrouting_label = \"axmc\"\n\n[budget]
 fn mac_rig(service: &Service, config: &str) -> Rig {
     let mut rig = Rig::new(ONE_POOL);
     rig.remove("config.json");
-    rig.profile.set(marshal_cli::profile::Profile::Axmc);
+    rig.profile.set(crewshed_core::profile::Profile::Axmc);
     rig.write_toml(config);
     rig.registrar.base_override = Some(service.base.clone());
     rig.clock.real.set(true);
@@ -1546,10 +1546,11 @@ async fn a_token_change_after_failed_cleanup_uses_each_waiting_pools_current_rep
 async fn stopping_recovery_does_not_delay_another_pool_or_extend_stop() {
     let service = Service::start(1).await;
     let rig = rig(&service);
-    rig.times.set(marshal_cli::instance::lifecycle::StopTimes {
-        exit_deadline: EXIT_DEADLINE,
-        ..rig.times.get()
-    });
+    rig.times
+        .set(crewshed_core::instance::lifecycle::StopTimes {
+            exit_deadline: EXIT_DEADLINE,
+            ..rig.times.get()
+        });
     let (rig, service) = (&rig, &service);
     let (_, ()) = rig
         .drive(Launch::Running, |conn| async move {
@@ -1697,10 +1698,11 @@ async fn session_close_recovery_survives_stop_start_and_uses_the_fresh_token() {
     ] {
         let service = Service::start(0).await;
         let rig = rig(&service);
-        rig.times.set(marshal_cli::instance::lifecycle::StopTimes {
-            exit_deadline: EXIT_DEADLINE,
-            ..rig.times.get()
-        });
+        rig.times
+            .set(crewshed_core::instance::lifecycle::StopTimes {
+                exit_deadline: EXIT_DEADLINE,
+                ..rig.times.get()
+            });
         let (rig, service) = (&rig, &service);
         let (_, ()) = rig
             .drive(Launch::Running, |conn| async move {
@@ -2029,7 +2031,7 @@ fn rig_with_failing_deletion(service: &Service) -> Rig {
     rig
 }
 
-fn cleanup_backing_off(snapshot: &marshal_cli::agent::snapshot::Snapshot) -> bool {
+fn cleanup_backing_off(snapshot: &crewshed_core::agent::snapshot::Snapshot) -> bool {
     snapshot.pools[0].runners.iter().any(|runner| {
         runner.state == "backing_off"
             && runner
@@ -2386,7 +2388,7 @@ async fn a_job_that_fails_while_the_agent_drains_does_not_lengthen_the_next_back
 
 /// ends one job container by name, as a job that ends while others run.
 async fn end_container(rig: &Rig, name: &str) {
-    use marshal_cli::runtime::backend::{Backend, StopRequest};
+    use crewshed_core::runtime::backend::{Backend, StopRequest};
     rig.backend
         .stop_containers(&StopRequest {
             names: vec![name.to_owned()],
@@ -3126,7 +3128,7 @@ async fn an_update_draining_pool_acquires_no_offer_while_a_busy_job_runs_on() {
             .await;
             // one job ends and frees a seat while the other keeps the drain open
             {
-                use marshal_cli::runtime::backend::{Backend, StopRequest};
+                use crewshed_core::runtime::backend::{Backend, StopRequest};
                 rig.backend
                     .stop_containers(&StopRequest {
                         names: vec![names[0].clone()],
@@ -3161,8 +3163,8 @@ fn requests_made(service: &Service) -> usize {
 }
 
 fn on_demand_of(
-    snapshot: &marshal_cli::agent::snapshot::Snapshot,
-) -> &marshal_cli::agent::snapshot::OnDemandInfo {
+    snapshot: &crewshed_core::agent::snapshot::Snapshot,
+) -> &crewshed_core::agent::snapshot::OnDemandInfo {
     snapshot.pools[0].on_demand.as_ref().unwrap()
 }
 
@@ -3711,7 +3713,7 @@ async fn no_credential_reaches_a_github_topic_push_or_the_log_during_an_on_deman
 #[cfg(unix)]
 mod on_tart {
     use super::*;
-    use marshal_cli::runtime::backend::{Backend, StopRequest};
+    use crewshed_core::runtime::backend::{Backend, StopRequest};
     use support::rig::{Rig as Vms, golden_name};
 
     const MAC_CONFIG: &str = r#"schema_version = 1
@@ -3790,14 +3792,14 @@ scale_set = "axmc-jobs"
         }
     }
 
-    fn listening(snapshot: &marshal_cli::agent::snapshot::Snapshot) -> bool {
+    fn listening(snapshot: &crewshed_core::agent::snapshot::Snapshot) -> bool {
         snapshot.pools[0]
             .on_demand
             .as_ref()
             .is_some_and(|listener| listener.state == "listening")
     }
 
-    fn runner_of(snapshot: &marshal_cli::agent::snapshot::Snapshot) -> Option<String> {
+    fn runner_of(snapshot: &crewshed_core::agent::snapshot::Snapshot) -> Option<String> {
         snapshot.pools[0].runners.iter().find_map(|runner| {
             runner
                 .workload
@@ -3844,7 +3846,7 @@ scale_set = "axmc-jobs"
                     conn.ok("quit").await;
                 })
                 .await;
-            assert_eq!(ended.reason, marshal_cli::agent::machine::QUIT);
+            assert_eq!(ended.reason, crewshed_core::agent::machine::QUIT);
         });
     }
 

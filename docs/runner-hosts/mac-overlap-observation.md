@@ -87,15 +87,15 @@ happens:
   Each of these ends every VM within seconds, or leaves it for the next `start` to
   delete; see
   [Starting, watching and stopping](./mac-pools.md#starting-watching-and-stopping) and
-  [The Clients](../marshal-cli/foreground-commands.md#the-clients).
+  [The Clients](../core/foreground-commands.md#the-clients).
 - Apply a configuration change, an edit or a reload, through the Mac app. One that
   removes a pool, lowers its `runners` or restarts it stops those slots, and each
   stopped slot deletes its VM; see
-  [Editing the Configuration](../marshal-cli/config-protocol.md#editing-the-configuration).
+  [Editing the Configuration](../core/config-protocol.md#editing-the-configuration).
 - Start an app update. Its drain stops and deletes at once the VM of a runner whose
   output carried `Listening for Jobs` and not `Running job:`, and waits for any other
   until the guest's run ends or the drain's 6-hour bound; see
-  [The Update Drain](../marshal-cli/agent-lifecycle.md#the-update-drain).
+  [The Update Drain](../core/agent-lifecycle.md#the-update-drain).
 - Let the runner container exit. The slot then deletes the VM when the job ends; see
   the slot's cycle in [The Golden VM Contract](./linux-vm.md#the-golden-vm-contract).
 
@@ -175,7 +175,7 @@ UTC, in the same form as the VM and container names, so convert only times that 
 from elsewhere, such as GitHub's pages.
 
 `marshal status` is a client of the last command-line release, which
-[The Last Command-Line Release](../marshal-cli/release-artifacts.md#the-last-command-line-release)
+[The Last Command-Line Release](../core/release-artifacts.md#the-last-command-line-release)
 identifies and [macOS Runner Host](./mac-setup.md) describes; the Mac app has no
 command line. Run it by its installed path if `marshal` is not on your `PATH`; a manual
 copy is `~/.local/bin/marshal`. When the Mac app's agent runs the pools, there is no

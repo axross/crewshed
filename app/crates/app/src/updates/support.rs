@@ -7,7 +7,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use marshal_session::Log;
+use crewshed_session::Log;
 use serde_json::json;
 use tauri::test::{MockRuntime, mock_builder, mock_context, noop_assets};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};

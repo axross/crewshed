@@ -12,8 +12,8 @@ mod support;
 
 use std::time::{Duration, Instant};
 
-use marshal_cli::instance::lock::InstanceLock;
-use marshal_cli::instance::roots::Roots;
+use crewshed_core::instance::lock::InstanceLock;
+use crewshed_core::instance::roots::Roots;
 use serde_json::json;
 use support::TempDir;
 use support::agent::{Conn, HELPER, Raw};

@@ -2,7 +2,7 @@
 //! last valid configuration while `config.toml` cannot be used, a migration that
 //! failed, and one that waits for the next start.
 
-use marshal_view::{
+use crewshed_view::{
     Action, Announcer, Banner, BannerKind, Connection, HostWords, Input, Look, MACOS, Tone, View,
     WINDOWS, build,
 };
@@ -13,7 +13,7 @@ use crate::support::*;
 const PATH: &str = r"C:\Users\<user>\AppData\Local\crewshed\config.toml";
 
 /// `running` with its configuration part replaced.
-fn running_with(configuration: serde_json::Value) -> marshal_cli::agent::snapshot::Snapshot {
+fn running_with(configuration: serde_json::Value) -> crewshed_core::agent::snapshot::Snapshot {
     patched("running", |value| {
         let mut configuration = configuration;
         configuration["path"] = PATH.into();
@@ -24,7 +24,7 @@ fn running_with(configuration: serde_json::Value) -> marshal_cli::agent::snapsho
 /// the view of `snapshot` in the words of a host, with or without the agent offering the
 /// editor.
 fn view_with(
-    snapshot: &marshal_cli::agent::snapshot::Snapshot,
+    snapshot: &crewshed_core::agent::snapshot::Snapshot,
     words: HostWords,
     editor: bool,
 ) -> View {
@@ -87,7 +87,7 @@ fn a_file_with_problems_warns_that_the_last_valid_configuration_runs() {
     assert_eq!(
         configuration_words(&view),
         [(
-            "Marshal runs the configuration it read today 01:05",
+            "Crewshed runs the configuration it read today 01:05",
             [
                 "config.toml is not valid (line 9: pool[0].runners: must be an integer from 1 to \
               16). Fix the file, then choose Stop All and Start All."
@@ -120,16 +120,16 @@ fn a_missing_file_beside_config_json_warns_and_says_how_the_migration_runs() {
         configuration_words(&view),
         [
             (
-                "Marshal runs the configuration it read today 01:05",
+                "Crewshed runs the configuration it read today 01:05",
                 [
-                    "config.toml is missing. Fix the file, then quit Marshal and launch it again."
+                    "config.toml is missing. Fix the file, then quit Crewshed and launch it again."
                         .to_string()
                 ]
                 .as_slice()
             ),
             (
-                "Marshal migrates config.json when it next starts",
-                ["Quit Marshal and launch it again.".to_string()].as_slice()
+                "Crewshed migrates config.json when it next starts",
+                ["Quit Crewshed and launch it again.".to_string()].as_slice()
             )
         ]
     );
@@ -159,10 +159,10 @@ fn a_migration_that_could_not_write_warns_that_config_json_runs() {
     assert_eq!(
         configuration_words(&view),
         [(
-            "Marshal runs the configuration of config.json",
+            "Crewshed runs the configuration of config.json",
             [
                 "config.toml was not written: could not create config.toml: permission denied. \
-              Marshal runs the configuration of config.json until it next starts, and tries \
+              Crewshed runs the configuration of config.json until it next starts, and tries \
               again then."
                     .to_string()
             ]
@@ -184,9 +184,9 @@ fn a_config_json_run_with_no_reason_gives_the_one_the_footer_gave() {
     assert_eq!(
         configuration_words(&view),
         [(
-            "Marshal runs the configuration of config.json",
+            "Crewshed runs the configuration of config.json",
             [
-                "config.toml was not written. Marshal runs the configuration of config.json until \
+                "config.toml was not written. Crewshed runs the configuration of config.json until \
               it next starts, and tries again then."
                     .to_string()
             ]
@@ -205,7 +205,7 @@ fn a_reason_that_does_not_start_with_a_file_name_starts_with_a_capital() {
     assert_eq!(
         configuration_items(&view)[0].lines,
         [
-            "The converted file was not written. Marshal runs the configuration of config.json \
+            "The converted file was not written. Crewshed runs the configuration of config.json \
           until it next starts, and tries again then."
         ]
     );
@@ -221,7 +221,7 @@ fn a_config_toml_that_appeared_after_a_failed_migration_is_named_with_its_proble
     assert_eq!(
         configuration_words(&view),
         [(
-            "Marshal runs the configuration of config.json it read today 01:05",
+            "Crewshed runs the configuration of config.json it read today 01:05",
             [
                 "config.toml is not valid (line 3: image_name: must be a string). Fix the file, \
               then choose Stop All and Start All."
@@ -251,17 +251,17 @@ fn a_stop_while_config_json_runs_after_a_failed_write_does_not_blame_config_json
 }
 
 #[test]
-fn no_configuration_with_a_pending_migration_says_to_launch_marshal_again() {
+fn no_configuration_with_a_pending_migration_says_to_launch_crewshed_again() {
     let snapshot = patched("stopped_no_configuration", |value| {
         value["configuration"]["status"] = "missing".into();
         value["configuration"]["migration"] = json!({ "state": "pending" });
     });
     let view = view_of(&snapshot);
     let banner = first_banner(&view);
-    assert_eq!(banner.heading, "Set up Marshal");
+    assert_eq!(banner.heading, "Set up Crewshed");
     assert_eq!(
         steps_of(banner)[0].2,
-        r"C:\Users\<user>\AppData\Local\crewshed\config.toml does not exist. Marshal migrates config.json when it next starts: quit Marshal and launch it again."
+        r"C:\Users\<user>\AppData\Local\crewshed\config.toml does not exist. Crewshed migrates config.json when it next starts: quit Crewshed and launch it again."
     );
 }
 
@@ -284,7 +284,7 @@ fn a_config_json_refused_at_its_migration_is_named_with_its_problems() {
         banner.lines,
         [
             "repositories[1].slots: must be an integer from 1 to 16",
-            r"Fix C:\Users\<user>\AppData\Local\crewshed\config.json, then quit Marshal and launch it again."
+            r"Fix C:\Users\<user>\AppData\Local\crewshed\config.json, then quit Crewshed and launch it again."
         ]
     );
 }
@@ -331,8 +331,8 @@ fn editing_is_offered_only_with_the_methods_and_reports_transition_and_migration
 
 #[test]
 fn the_editor_fields_follow_each_hosts_schema_without_tokens_or_lifecycle() {
-    use marshal_cli::profile::Profile;
-    use marshal_view::{Connection, editor_access};
+    use crewshed_core::profile::Profile;
+    use crewshed_view::{Connection, editor_access};
     let running = load("running");
     let windows = editor_access(Profile::Axpc, Connection::Connected, Some(&running));
     let mac = editor_access(Profile::Axmc, Connection::Connected, Some(&running));
@@ -369,8 +369,8 @@ fn the_editor_fields_follow_each_hosts_schema_without_tokens_or_lifecycle() {
 
 #[test]
 fn an_unset_pool_value_says_what_the_agent_reads_it_as_on_each_host() {
-    use marshal_cli::profile::Profile;
-    use marshal_view::{Connection, EditorField, editor_access};
+    use crewshed_core::profile::Profile;
+    use crewshed_view::{Connection, EditorField, editor_access};
     let running = load("running");
     let absent = |profile, key: &str| {
         let access = editor_access(profile, Connection::Connected, Some(&running));
@@ -410,7 +410,7 @@ fn an_unset_pool_value_says_what_the_agent_reads_it_as_on_each_host() {
 
 /// `running_with` the last valid configuration kept for a file with a problem, with the
 /// pending migration of `config.json` when `pending`.
-fn last_valid(snapshot: &str, pending: bool) -> marshal_cli::agent::snapshot::Snapshot {
+fn last_valid(snapshot: &str, pending: bool) -> crewshed_core::agent::snapshot::Snapshot {
     patched(snapshot, |value| {
         value["configuration"] = json!({
             "path": PATH,
@@ -468,7 +468,7 @@ fn only_the_item_whose_step_is_reload_carries_the_reload_button() {
     let view = view_with(&last_valid("running", true), WINDOWS, true);
     let items = configuration_items(&view);
     assert_eq!(items.len(), 2);
-    assert!(items[0].lines[0].ends_with("Fix the file, then quit Marshal and launch it again."));
+    assert!(items[0].lines[0].ends_with("Fix the file, then quit Crewshed and launch it again."));
     assert!(items.iter().all(|item| button(item).is_none()));
     // config.json run beside a config.toml that appeared, after a migration that failed to
     // write: Stop All and Start All, though the agent offers the editor
@@ -501,17 +501,17 @@ fn the_items_of_the_configuration_say_the_same_in_each_hosts_words() {
             configuration_words(&both),
             [
                 (
-                    "Marshal runs the configuration it read today 01:05",
+                    "Crewshed runs the configuration it read today 01:05",
                     [
                         "config.toml is not valid (line 9: pool[0].runners: must be an integer \
-                      from 1 to 16). Fix the file, then quit Marshal and launch it again."
+                      from 1 to 16). Fix the file, then quit Crewshed and launch it again."
                             .to_string()
                     ]
                     .as_slice()
                 ),
                 (
-                    "Marshal migrates config.json when it next starts",
-                    ["Quit Marshal and launch it again.".to_string()].as_slice()
+                    "Crewshed migrates config.json when it next starts",
+                    ["Quit Crewshed and launch it again.".to_string()].as_slice()
                 )
             ]
         );
@@ -527,9 +527,9 @@ fn the_items_of_the_configuration_say_the_same_in_each_hosts_words() {
         assert_eq!(
             configuration_words(&json),
             [(
-                "Marshal runs the configuration of config.json",
+                "Crewshed runs the configuration of config.json",
                 [
-                    "config.toml was not written: denied. Marshal runs the configuration of \
+                    "config.toml was not written: denied. Crewshed runs the configuration of \
                   config.json until it next starts, and tries again then."
                         .to_string()
                 ]
@@ -549,10 +549,10 @@ fn each_item_is_announced_once_when_it_appears_as_its_heading_and_first_line() {
     assert_eq!(
         announcer.update(&kept, at_ms(1)).messages,
         [
-            "Marshal runs the configuration it read today 01:05. config.toml is not valid \
+            "Crewshed runs the configuration it read today 01:05. config.toml is not valid \
              (line 9: pool[0].runners: must be an integer from 1 to 16). Fix the file, then \
-             quit Marshal and launch it again.",
-            "Marshal migrates config.json when it next starts. Quit Marshal and launch it again."
+             quit Crewshed and launch it again.",
+            "Crewshed migrates config.json when it next starts. Quit Crewshed and launch it again."
         ]
     );
     assert!(announcer.update(&kept, at_ms(30)).messages.is_empty());
@@ -575,11 +575,11 @@ fn an_item_is_not_announced_again_when_only_the_day_of_its_heading_changes() {
     let after = view_at(24);
     assert_eq!(
         configuration_items(&before)[0].heading,
-        "Marshal runs the configuration it read today 01:05"
+        "Crewshed runs the configuration it read today 01:05"
     );
     assert_eq!(
         configuration_items(&after)[0].heading,
-        "Marshal runs the configuration it read yesterday 01:05"
+        "Crewshed runs the configuration it read yesterday 01:05"
     );
     let mut announcer = Announcer::new();
     assert!(announcer.update(&before, at(23, 10, 0)).messages.is_empty());

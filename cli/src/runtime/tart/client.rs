@@ -36,7 +36,7 @@ pub const NO_AUTO_PRUNE_VARIABLE: &str = "TART_NO_AUTO_PRUNE";
 pub const TART_PROGRAM: &str = "tart";
 
 /// the variable that names the client in a debug build; a release build ignores it.
-pub const TEST_TART_VARIABLE: &str = "MARSHAL_TEST_TART";
+pub const TEST_TART_VARIABLE: &str = "CREWSHED_TEST_TART";
 const READ_CHUNK_BYTES: usize = 8 * 1024;
 
 /// how long the readers of a held process's output get to reach its end after the
@@ -57,7 +57,7 @@ pub fn resolve_program(requested: Option<&OsStr>) -> OsString {
     OsString::from(TART_PROGRAM)
 }
 
-/// the client this process runs: `MARSHAL_TEST_TART` in a debug build, else
+/// the client this process runs: `CREWSHED_TEST_TART` in a debug build, else
 /// [`TART_PROGRAM`].
 #[must_use]
 pub fn program_from_environment() -> OsString {

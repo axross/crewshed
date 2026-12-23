@@ -15,15 +15,15 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use marshal_cli::convert::ConversionFailure;
-use marshal_cli::edit::{CreateOutcome, CreateStep, create_new};
-use marshal_cli::host_config::{
+use crewshed_core::convert::ConversionFailure;
+use crewshed_core::edit::{CreateOutcome, CreateStep, create_new};
+use crewshed_core::host_config::{
     Checks, FileStatus, InUse, Loaded, Migration, MigrationFailure, Origin, StandardChecks,
     load_at_start, load_at_start_all,
 };
-use marshal_cli::profile::Profile;
-use marshal_cli::runtime::clock::Clock;
-use marshal_cli::validate::{Validation, validate, validate_toml};
+use crewshed_core::profile::Profile;
+use crewshed_core::runtime::clock::Clock;
+use crewshed_core::validate::{Validation, validate, validate_toml};
 use support::TempDir;
 
 /// 2026-11-04T22:26:51Z.
@@ -546,7 +546,7 @@ fn migrating_writes_the_file_and_leaves_the_json_alone() {
     let written = fs::read_to_string(folder.toml_path()).unwrap();
     assert!(
         written.starts_with(&format!(
-            "# Converted from config.json by Marshal at {SET_TIME_TEXT}."
+            "# Converted from config.json by Crewshed at {SET_TIME_TEXT}."
         )),
         "{written}"
     );
@@ -610,7 +610,7 @@ fn json_problems_are_in_todays_wording() {
         panic!("not rejected");
     };
     let expected = match validate(json.as_bytes(), HOST, None).outcome {
-        Err(marshal_cli::validate::Failure::Invalid(problems)) => problems,
+        Err(crewshed_core::validate::Failure::Invalid(problems)) => problems,
         other => panic!("{other:?}"),
     };
     assert_eq!(problems, expected);

@@ -11,7 +11,7 @@ use super::{Edit, Value};
 
 /// the text of the marker that stands for a removed value or entry while the document
 /// is printed. an edit refuses a file that already holds it.
-const MARKER: &str = "marshal-edit-removed-9f4c1e7a2b6d8035";
+const MARKER: &str = "crewshed-edit-removed-9f4c1e7a2b6d8035";
 
 /// why an edit did not produce a document.
 pub(super) enum Refusal {

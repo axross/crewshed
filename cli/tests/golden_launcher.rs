@@ -16,8 +16,8 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
 
-use marshal_cli::golden::steps::LAUNCHER;
-use marshal_cli::runtime::docker_args::JIT_VARIABLE;
+use crewshed_core::golden::steps::LAUNCHER;
+use crewshed_core::runtime::docker_args::JIT_VARIABLE;
 use support::{TempDir, settle_executable};
 
 const SECRET: &str = "eyJmYWtlIjoianVzdC1hLXRlc3QifQ==";

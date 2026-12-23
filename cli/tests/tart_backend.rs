@@ -15,28 +15,28 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use marshal_cli::image::check::{GoldenCheck, ImageCheck, freshness_warnings};
-use marshal_cli::image::contract::CONTRACT_VERSION;
-use marshal_cli::macos::count::ConfiguredPool;
-use marshal_cli::macos::gate::NetworkGate;
-use marshal_cli::profile::{Os, Profile};
-use marshal_cli::runtime::backend::{
+use crewshed_core::image::check::{GoldenCheck, ImageCheck, freshness_warnings};
+use crewshed_core::image::contract::CONTRACT_VERSION;
+use crewshed_core::macos::count::ConfiguredPool;
+use crewshed_core::macos::gate::NetworkGate;
+use crewshed_core::profile::{Os, Profile};
+use crewshed_core::runtime::backend::{
     Backend, ContainerSpec, CpuRequest, DiagnosticRecord, HostPreparation, HostRequest, JobHost,
     StopRequest,
 };
-use marshal_cli::runtime::board::Board;
-use marshal_cli::runtime::clock::Clock;
-use marshal_cli::runtime::diagnostic::finalize_at_job_end;
-use marshal_cli::runtime::docker_args::{probe_run_arguments, vm_job_run_arguments};
-use marshal_cli::runtime::job_marks::Activity;
-use marshal_cli::runtime::log::Log;
-use marshal_cli::runtime::name::{cpu_probe_name, job_container_name};
-use marshal_cli::runtime::pool::{PoolSpec, pools_from_plan};
-use marshal_cli::runtime::secret::Secret;
-use marshal_cli::runtime::tart::args::run_arguments;
-use marshal_cli::runtime::tart::names::GoldenVmName;
-use marshal_cli::runtime::tart::{GOLDEN_VM_VERSION, TartTimings, VmLauncher};
-use marshal_cli::validate::validate;
+use crewshed_core::runtime::board::Board;
+use crewshed_core::runtime::clock::Clock;
+use crewshed_core::runtime::diagnostic::finalize_at_job_end;
+use crewshed_core::runtime::docker_args::{probe_run_arguments, vm_job_run_arguments};
+use crewshed_core::runtime::job_marks::Activity;
+use crewshed_core::runtime::log::Log;
+use crewshed_core::runtime::name::{cpu_probe_name, job_container_name};
+use crewshed_core::runtime::pool::{PoolSpec, pools_from_plan};
+use crewshed_core::runtime::secret::Secret;
+use crewshed_core::runtime::tart::args::run_arguments;
+use crewshed_core::runtime::tart::names::GoldenVmName;
+use crewshed_core::runtime::tart::{GOLDEN_VM_VERSION, TartTimings, VmLauncher};
+use crewshed_core::validate::validate;
 use support::rig::{
     LAUNCHER, POOL, Rig, SLOT, SOFTNET_ENDED_EARLY, TestClock, golden_name, host, job_vm,
     quick_timings, request,
@@ -842,7 +842,7 @@ async fn the_boot_deadline_is_a_hundred_and_twenty_seconds() {
         Duration::from_secs(120)
     );
     assert_eq!(
-        marshal_cli::runtime::tart::TART_POLL_INTERVAL,
+        crewshed_core::runtime::tart::TART_POLL_INTERVAL,
         Duration::from_secs(5)
     );
     assert_eq!(Rig::new().backend.release_budget(), Duration::from_secs(10));
@@ -1332,7 +1332,7 @@ async fn oversized_guest_output_is_cut_at_64_kib() {
     prepared(&rig).await;
     rig.fake.script("flood-exec", "");
     let vm = job_vm();
-    let guest = marshal_cli::runtime::tart::guest::Guest::new(&rig.fake.client, &vm);
+    let guest = crewshed_core::runtime::tart::guest::Guest::new(&rig.fake.client, &vm);
     let answer = guest
         .docker(&["info".to_string()], Duration::from_secs(10))
         .await
@@ -1340,7 +1340,7 @@ async fn oversized_guest_output_is_cut_at_64_kib() {
     assert!(answer.stdout_cut && answer.stderr_cut);
     assert_eq!(
         answer.stdout.len(),
-        marshal_cli::runtime::tart::MAX_OUTPUT_BYTES
+        crewshed_core::runtime::tart::MAX_OUTPUT_BYTES
     );
 }
 
@@ -1351,7 +1351,7 @@ async fn while_running<A: std::future::Future>(
     name: &str,
     act: A,
 ) -> (
-    Result<i32, marshal_cli::runtime::backend::BackendError>,
+    Result<i32, crewshed_core::runtime::backend::BackendError>,
     A::Output,
 ) {
     let spec = spec(name, None);
@@ -1596,7 +1596,7 @@ async fn a_diagnostic_container_is_retained_until_a_finalisation_deletes_its_vm_
 async fn volumes_are_refused_for_a_vm() {
     let rig = Rig::new();
     rig.backend.prepare_volumes(IMAGE, &[]).await.unwrap();
-    let volume = marshal_cli::validate::PlannedVolume {
+    let volume = crewshed_core::validate::PlannedVolume {
         name: "v".to_string(),
         mount_path: "/home/runner/.npm".to_string(),
     };

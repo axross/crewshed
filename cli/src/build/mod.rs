@@ -2,7 +2,7 @@
 //! definition embedded in this binary, as an instance in its own `building` state that
 //! holds the instance lock throughout, so it is refused while any instance exists and
 //! so is a `start` during it. On axmc the image is built inside the golden VM and
-//! `build` makes that VM; see `docs/marshal-cli/build-images.md`.
+//! `build` makes that VM; see `docs/core/build-images.md`.
 
 mod arguments;
 mod build_vm;
@@ -476,7 +476,7 @@ fn refuse_held(roots: &Roots, err: &mut dyn Write) -> u8 {
             print_error(
                 err,
                 &format!(
-                    "an instance exists and is {state}, so nothing was built; `marshal stop` ends it"
+                    "an instance exists and is {state}, so nothing was built; `crewshed stop` ends it"
                 ),
             )
         }

@@ -15,12 +15,12 @@ mod support;
 use std::os::unix::fs::PermissionsExt;
 use std::time::{Duration, Instant};
 
-use marshal_cli::golden::pins::{BASE_REFERENCE, DOCKER_KEY_FINGERPRINT, RETIRED_BASE_PINS};
-use marshal_cli::golden::steps::LAUNCHER;
-use marshal_cli::image::contract::BUILT_LABEL;
-use marshal_cli::image::contract::CONTRACT_VERSION;
-use marshal_cli::runtime::tart::VmLauncher;
-use marshal_cli::runtime::tart::names::{GoldenVmName, parse_build_vm_name};
+use crewshed_core::golden::pins::{BASE_REFERENCE, DOCKER_KEY_FINGERPRINT, RETIRED_BASE_PINS};
+use crewshed_core::golden::steps::LAUNCHER;
+use crewshed_core::image::contract::BUILT_LABEL;
+use crewshed_core::image::contract::CONTRACT_VERSION;
+use crewshed_core::runtime::tart::VmLauncher;
+use crewshed_core::runtime::tart::names::{GoldenVmName, parse_build_vm_name};
 use support::golden::{
     IMAGE, KEY_LISTING, OLD_BUILT_SECONDS, Rig, assert_names_this_cli, big_stack, old_golden,
 };
@@ -419,7 +419,7 @@ fn a_failed_boot_deletes_the_build_vm_and_keeps_the_old_golden_vm() {
 fn a_shim_that_cannot_be_started_is_a_start_failure_not_an_unanswered_agent() {
     big_stack(|| async {
         let rig = fails(
-            |rig| rig.launcher = VmLauncher::Shim("/nonexistent/marshal-test-shim".into()),
+            |rig| rig.launcher = VmLauncher::Shim("/nonexistent/crewshed-test-shim".into()),
             "boot failure: tart run for the build VM",
         )
         .await;
@@ -925,8 +925,8 @@ fn a_missing_tart_and_a_softnet_that_is_not_set_up_are_refused_before_any_vm_exi
     big_stack(|| async {
         let mut rig = Rig::new();
         let mut config = rig.fake.client.config().clone();
-        config.program = "/nonexistent/marshal-test-tart".into();
-        rig.fake.client = marshal_cli::runtime::tart::TartClient::new(config);
+        config.program = "/nonexistent/crewshed-test-tart".into();
+        rig.fake.client = crewshed_core::runtime::tart::TartClient::new(config);
         let error = rig.run().await.unwrap_err();
         assert!(error.contains("Tart could not be started"), "{error}");
         assert!(
@@ -935,7 +935,7 @@ fn a_missing_tart_and_a_softnet_that_is_not_set_up_are_refused_before_any_vm_exi
         );
 
         let mut rig = Rig::new();
-        rig.owner_mode = marshal_cli::macos::softnet::OwnerMode {
+        rig.owner_mode = crewshed_core::macos::softnet::OwnerMode {
             uid: 501,
             mode: 0o4755,
         };
@@ -954,7 +954,7 @@ fn the_axmc_profile_with_a_missing_tart_or_softnet_exits_1_before_any_vm_boots()
     let mut missing_tart = rig.command(&["build", "--profile", "axmc", "--config"]);
     let output = missing_tart
         .arg(&config)
-        .env("MARSHAL_TEST_TART", "/nonexistent/marshal-test-tart")
+        .env("CREWSHED_TEST_TART", "/nonexistent/crewshed-test-tart")
         .output()
         .unwrap();
     let (_, stderr) = texts(&output);
@@ -981,7 +981,7 @@ fn the_axmc_profile_with_a_missing_tart_or_softnet_exits_1_before_any_vm_boots()
 }
 
 #[test]
-fn marshal_build_under_the_vm_shim_makes_the_golden_vm_named_by_the_default_image() {
+fn crewshed_build_under_the_vm_shim_makes_the_golden_vm_named_by_the_default_image() {
     let rig = Rig::new();
     let config = rig.config("axmc-defaults.json");
     let mut spawned = rig.spawn_build(&config);
@@ -1023,7 +1023,7 @@ fn marshal_build_under_the_vm_shim_makes_the_golden_vm_named_by_the_default_imag
 }
 
 #[test]
-fn marshal_build_names_the_image_the_configuration_gives() {
+fn crewshed_build_names_the_image_the_configuration_gives() {
     let rig = Rig::new();
     let config = rig.config("axmc-image-name.json");
     let mut spawned = rig.spawn_build(&config);
@@ -1055,12 +1055,12 @@ fn a_failed_macos_build_keeps_the_new_linux_golden_vm_and_exits_1() {
     let output = rig
         .command(&["build", "--profile", "axmc", "--config"])
         .arg(&config)
-        .env("MARSHAL_TEST_RUNNER", "not-a-runner")
+        .env("CREWSHED_TEST_RUNNER", "not-a-runner")
         .output()
         .unwrap();
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert_eq!(output.status.code(), Some(1), "{stderr}");
-    assert!(stderr.contains("MARSHAL_TEST_RUNNER"), "{stderr}");
+    assert!(stderr.contains("CREWSHED_TEST_RUNNER"), "{stderr}");
     let golden = rig.golden_vms();
     assert_eq!(golden.len(), 1, "{golden:?}");
     assert_ne!(golden[0], old_golden(), "the Linux build committed");
@@ -1083,7 +1083,7 @@ fn a_failed_linux_build_keeps_the_old_golden_vm_still_runs_the_macos_build_and_e
     let output = rig
         .command(&["build", "--profile", "axmc", "--config"])
         .arg(&config)
-        .env("MARSHAL_TEST_RUNNER", "not-a-runner")
+        .env("CREWSHED_TEST_RUNNER", "not-a-runner")
         .output()
         .unwrap();
     let stderr = String::from_utf8_lossy(&output.stderr);
@@ -1091,7 +1091,7 @@ fn a_failed_linux_build_keeps_the_old_golden_vm_still_runs_the_macos_build_and_e
     // both failures are reported: the macOS build ran after the Linux one failed, and
     // its own failure did not hide the Linux one
     assert!(stderr.contains("rename went wrong"), "{stderr}");
-    assert!(stderr.contains("MARSHAL_TEST_RUNNER"), "{stderr}");
+    assert!(stderr.contains("CREWSHED_TEST_RUNNER"), "{stderr}");
     assert_eq!(rig.golden_vms(), [old_golden()]);
     assert!(rig.local_vms().iter().any(|name| name == macos_golden));
 }

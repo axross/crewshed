@@ -2,7 +2,7 @@
 //! the checkout, refused when missing and never created, with no link in its path and,
 //! on Unix, private to the current user (on Windows its owner and rules are not
 //! checked and a bundle inherits the sink's); the checks never repair what they
-//! refuse; see `docs/marshal-cli/diagnostics.md`.
+//! refuse; see `docs/core/diagnostics.md`.
 
 use std::fmt;
 use std::fs;
@@ -280,9 +280,9 @@ mod tests {
     #[test]
     fn a_verbatim_path_compares_as_a_configuration_names_it() {
         for (canonical, plain) in [
-            (r"\\?\C:\marshal", r"C:\marshal"),
-            (r"\\?\UNC\host\share\marshal", r"\\host\share\marshal"),
-            (r"C:\marshal", r"C:\marshal"),
+            (r"\\?\C:\crewshed", r"C:\crewshed"),
+            (r"\\?\UNC\host\share\crewshed", r"\\host\share\crewshed"),
+            (r"C:\crewshed", r"C:\crewshed"),
         ] {
             assert_eq!(
                 without_verbatim_prefix(PathBuf::from(canonical)),

@@ -16,7 +16,7 @@ single-tenant kernel and filesystem that nothing outlives. This section and the
 five after it are the constraints the VM runtime of
 [#74](https://github.com/axross/runners/issues/74) is reviewed against.
 [macOS Runner Host](../runner-hosts/index.md#macos-with-tart) owns the procedure, and
-[the Tart backend](../marshal-cli/tart-backend.md) the runtime.
+[the Tart backend](../core/tart-backend.md) the runtime.
 
 - A job VM MUST be a fresh clone of the golden VM, and MUST be deleted when its job
   ends, on every failure path, at a stop, and by the next `start` if the CLI died.
@@ -96,15 +96,15 @@ Tart's default network would reach the LAN, the host and other VMs.
   root, and Homebrew installs a new binary without the bit at each upgrade, so the
   check runs at every boot rather than once. `marshal` never handles a root-owned
   file itself, and a `softnet` that does not answer `--version` counts as a
-  refusal. Only a debug build can name the `tart` client (`MARSHAL_TEST_TART`) or
+  refusal. Only a debug build can name the `tart` client (`CREWSHED_TEST_TART`) or
   replace the owner and mode read from Softnet's file
-  (`MARSHAL_TEST_SOFTNET_OWNER_MODE`), for the tests; a release build always runs
+  (`CREWSHED_TEST_SOFTNET_OWNER_MODE`), for the tests; a release build always runs
   `tart` and judges the real file. `cli/tests/release_overrides.rs` checks this,
   and the Merge Checks step "Test That A Release Build Ignores The Debug-Only
   Overrides" runs it in the release profile. Likewise, only a debug build can name
-  the `route`, `arp` and `caffeinate` programs (`MARSHAL_TEST_ROUTE`,
-  `MARSHAL_TEST_ARP`, `MARSHAL_TEST_CAFFEINATE`) or script the sleep, the primary
-  network and the keep-awake hold from a directory (`MARSHAL_TEST_SIGNALS`); a
+  the `route`, `arp` and `caffeinate` programs (`CREWSHED_TEST_ROUTE`,
+  `CREWSHED_TEST_ARP`, `CREWSHED_TEST_CAFFEINATE`) or script the sleep, the primary
+  network and the keep-awake hold from a directory (`CREWSHED_TEST_SIGNALS`); a
   release build runs `/sbin/route`, `/usr/sbin/arp` and `/usr/bin/caffeinate` and
   reads the Mac's own signals, and the same test checks both.
 - Softnet's rules make it track every flow a VM starts, in a table of 32,768
@@ -199,7 +199,7 @@ macOS VM for that job and deleted after it. The constraints of
 [A Linux Job on axmc Runs in a Per-Job VM](#a-linux-job-on-axmc-runs-in-a-per-job-vm)
 hold for it: the clone and deletion, the shim, the settings that share and attach
 nothing, `TART_NO_AUTO_PRUNE`, the bounded guest output, and the fixed vCPUs, memory
-and disk. [CLI](../marshal-cli/macos-pools.md#macos-vm-pools) owns the runtime and
+and disk. [CLI](../core/macos-pools.md#macos-vm-pools) owns the runtime and
 [macOS Runner Host](../runner-hosts/macos-vm.md#the-golden-macos-vm-and-macos-pools)
 the procedure. The differences are these:
 
@@ -222,7 +222,7 @@ the procedure. The differences are these:
   `actions-runner-osx-arm64-<version>.tar.gz` only when its SHA-256 equals the runner
   record's. GitHub's JIT configuration turns the runner's self-update off, so the
   checked archive is the only runner a job VM runs.
-  `MARSHAL_TEST_RUNNER`, which declares another runner and digest, works only in a
+  `CREWSHED_TEST_RUNNER`, which declares another runner and digest, works only in a
   debug build.
 - **At most two macOS VMs.** Apple's macOS licence, §2B(iii) in both the macOS
   Tahoe 26 and the macOS 27 licence, allows "up to two (2) additional copies or
@@ -230,7 +230,7 @@ the procedure. The differences are these:
   software development, testing during development, macOS Server, or personal
   non-commercial use, and excludes service-bureau, time-sharing and similar
   services. The runtime counts the macOS VMs before every clone, as
-  [CLI](../marshal-cli/macos-pools.md#the-two-vm-count) states, over-counting when it cannot
+  [CLI](../core/macos-pools.md#the-two-vm-count) states, over-counting when it cannot
   read a VM's OS.
   The allowance assumes the Mac's macOS is licensed under §2B, as macOS installed or
   updated by download is; a copy licensed only under §2A carries no right to virtual

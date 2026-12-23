@@ -130,7 +130,7 @@ mod tests {
         let text = "\
 schema_version = 1
 routing_label = \"axpc\" # the host
-image_name = \"marshal-runner:latest\"
+image_name = \"crewshed-runner:latest\"
 
 [lifecycle]
 keep_awake = true
@@ -157,7 +157,7 @@ tokn = \"ghp_000000000000000000000000000000000000\"
         let (settings, pools) = editable(text, Profile::Axpc).unwrap();
         assert_eq!(
             Json::Object(settings),
-            json!({"routing_label": "axpc", "image_name": "marshal-runner:latest"})
+            json!({"routing_label": "axpc", "image_name": "crewshed-runner:latest"})
         );
         assert_eq!(
             pools,

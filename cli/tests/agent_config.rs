@@ -10,15 +10,15 @@
 )]
 mod support;
 
-use marshal_cli::agent::CallError;
+use crewshed_core::agent::CallError;
 use std::rc::Rc;
 use std::time::Duration;
 
-use marshal_cli::agent::machine::Launch;
-use marshal_cli::image::check::ImageCheck;
-use marshal_cli::instance::lifecycle::StopTimes;
-use marshal_cli::runtime::backend::Backend;
-use marshal_cli::runtime::fake::Call;
+use crewshed_core::agent::machine::Launch;
+use crewshed_core::image::check::ImageCheck;
+use crewshed_core::instance::lifecycle::StopTimes;
+use crewshed_core::runtime::backend::Backend;
+use crewshed_core::runtime::fake::Call;
 use serde_json::{Value, json};
 use support::agent::{Conn, ONE_POOL, ONE_POOL_TOML, Rig, TOKEN, TWO_POOLS};
 use tokio::sync::Notify;
@@ -99,7 +99,7 @@ fn stopped(rig: &Rig) -> Vec<String> {
 }
 
 /// the container of each slot that runs, as `pool slot`.
-fn workloads(snapshot: &marshal_cli::agent::snapshot::Snapshot) -> Vec<(String, String)> {
+fn workloads(snapshot: &crewshed_core::agent::snapshot::Snapshot) -> Vec<(String, String)> {
     snapshot
         .pools
         .iter()
@@ -268,12 +268,12 @@ async fn raising_runners_starts_the_new_slot_alone_and_keeps_the_comments() {
 
 /// the image the board expects, as the snapshot names it; the golden macOS VM's entry,
 /// which a Mac with no macOS pool lists as not used, is another image.
-fn image_names(snapshot: &marshal_cli::agent::snapshot::Snapshot) -> Vec<&str> {
+fn image_names(snapshot: &crewshed_core::agent::snapshot::Snapshot) -> Vec<&str> {
     snapshot
         .images
         .iter()
         .map(|image| image.name.as_str())
-        .filter(|name| *name != marshal_cli::image::macos_golden::IMAGE_NAME)
+        .filter(|name| *name != crewshed_core::image::macos_golden::IMAGE_NAME)
         .collect()
 }
 
@@ -283,7 +283,7 @@ fn image_names(snapshot: &marshal_cli::agent::snapshot::Snapshot) -> Vec<&str> {
 async fn an_edit_on_the_mac_keeps_the_default_image_of_a_configuration_without_one() {
     let rig = Rig::new(ONE_POOL);
     rig.remove("config.json");
-    rig.profile.set(marshal_cli::profile::Profile::Axmc);
+    rig.profile.set(crewshed_core::profile::Profile::Axmc);
     rig.write_toml(
         "schema_version = 1\nrouting_label = \"axmc\"\n\n[budget]\ncpus = 8\nmemory_gb = 32\n\
          disk_gb = 180\n\n[[pool]]\nname = \"r\"\nrepository = \"o/r\"\nrunners = 2\n\
@@ -817,7 +817,7 @@ async fn set(conn: &Conn, path: &str, value: Value) -> Result<Value, CallError> 
     .await
 }
 
-async fn until_applied(conn: &Conn) -> marshal_cli::agent::snapshot::Snapshot {
+async fn until_applied(conn: &Conn) -> crewshed_core::agent::snapshot::Snapshot {
     conn.until("the apply done", |snapshot| {
         snapshot
             .configuration
@@ -1180,7 +1180,7 @@ async fn a_restart_waits_for_its_held_slots_before_it_prepares_the_pool() {
 
 #[tokio::test(flavor = "current_thread")]
 async fn a_slot_that_keeps_evidence_holds_its_restarted_pool_until_the_next_start() {
-    use marshal_cli::runtime::backend::DiagnosticRecord;
+    use crewshed_core::runtime::backend::DiagnosticRecord;
     let rig = rig();
     rig.times.set(StopTimes {
         exit_deadline: Duration::from_secs(1),
@@ -1233,7 +1233,7 @@ async fn a_slot_that_keeps_evidence_holds_its_restarted_pool_until_the_next_star
 
 #[tokio::test(flavor = "current_thread")]
 async fn a_deferred_pool_is_not_prepared_during_a_drain_and_is_once_it_is_cancelled() {
-    use marshal_cli::runtime::backend::StopRequest;
+    use crewshed_core::runtime::backend::StopRequest;
     let rig = rig();
     rig.backend.state.borrow_mut().hold_runs_by_name = true;
     rig.times.set(StopTimes {
@@ -1294,7 +1294,7 @@ async fn a_deferred_pool_is_not_prepared_during_a_drain_and_is_once_it_is_cancel
 /// restarts both pools over late stops, then ends only `ending`'s runners: that pool
 /// is prepared again while the other's late slots still run.
 async fn one_pool_of_two_late_ones_ends(ending: &str) {
-    use marshal_cli::runtime::backend::StopRequest;
+    use crewshed_core::runtime::backend::StopRequest;
     let held = if ending == "r" { "d" } else { "r" };
     let rig = rig();
     rig.backend.state.borrow_mut().hold_runs_by_name = true;
@@ -1360,7 +1360,7 @@ async fn a_late_slot_that_ends_is_finished_while_another_pools_late_slot_runs_on
 }
 
 /// the slot numbers `pool` lists, or `None` when the snapshot does not list it.
-fn listed(snapshot: &marshal_cli::agent::snapshot::Snapshot, pool: &str) -> Option<Vec<u32>> {
+fn listed(snapshot: &crewshed_core::agent::snapshot::Snapshot, pool: &str) -> Option<Vec<u32>> {
     snapshot
         .pools
         .iter()
@@ -1370,7 +1370,7 @@ fn listed(snapshot: &marshal_cli::agent::snapshot::Snapshot, pool: &str) -> Opti
 
 #[tokio::test(flavor = "current_thread")]
 async fn every_late_slot_is_listed_and_a_removed_pool_stays_listed_after_the_apply() {
-    use marshal_cli::runtime::backend::StopRequest;
+    use crewshed_core::runtime::backend::StopRequest;
     let rig = rig();
     rig.backend.state.borrow_mut().hold_runs_by_name = true;
     rig.times.set(StopTimes {
@@ -1662,7 +1662,7 @@ async fn a_written_change_keeps_every_other_stop_reason() {
             .state
             .borrow_mut()
             .image_answers
-            .push_back(marshal_cli::image::check::ImageCheck::Missing);
+            .push_back(crewshed_core::image::check::ImageCheck::Missing);
         let answer = conn.ok("start_all").await;
         assert_eq!(answer["reason"]["code"], "image_unusable");
         let unusable = stop_of(&conn).await;

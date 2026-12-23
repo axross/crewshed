@@ -7,9 +7,9 @@
 //! about it; the card keeps its state and detail. The card's attention announcement is what
 //! says it, so an item has no announcement of its own.
 
-use marshal_cli::agent::snapshot::{OnDemandInfo, PoolInfo};
-use marshal_cli::agent::tokens::{NO_TOKEN, STORED_UNREADABLE};
-use marshal_cli::github_status::clean;
+use crewshed_core::agent::snapshot::{OnDemandInfo, PoolInfo};
+use crewshed_core::agent::tokens::{NO_TOKEN, STORED_UNREADABLE};
+use crewshed_core::github_status::clean;
 
 use crate::banner::{Banner, BannerKind, Tone, banner};
 use crate::pools::listener_detail;
@@ -89,7 +89,7 @@ fn line(cause: &Cause, info: &OnDemandInfo) -> String {
         Cause::TokenRefused => "GitHub refused its token. Replace it on Tokens.".to_string(),
         Cause::TokenStore => store_line(info),
         Cause::AnotherListener => {
-            "Another listener holds its scale set, for example Marshal on another computer."
+            "Another listener holds its scale set, for example Crewshed on another computer."
                 .to_string()
         }
         Cause::ScaleSetRejected => match listener_detail(info) {

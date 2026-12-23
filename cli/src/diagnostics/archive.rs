@@ -1,6 +1,6 @@
 //! the strict archive subset a diagnostic copy is read through; only fixed file
 //! names are accepted, so nothing is extracted by a path the job chose; see
-//! `docs/marshal-cli/diagnostics.md`.
+//! `docs/core/diagnostics.md`.
 
 use std::future::Future;
 use std::io;

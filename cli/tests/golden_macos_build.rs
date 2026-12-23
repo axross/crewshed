@@ -13,16 +13,16 @@ mod support;
 
 use std::time::{Duration, UNIX_EPOCH};
 
-use marshal_cli::build::golden_macos::GoldenMacosBuild;
-use marshal_cli::golden::macos::LAUNCHER;
-use marshal_cli::image::macos_base::MACOS_BASE;
-use marshal_cli::image::runner::DeclaredRunner;
-use marshal_cli::macos::count::ConfiguredPool;
-use marshal_cli::macos::name::{GOLDEN_MACOS_VM_VERSION, GoldenMacosName};
-use marshal_cli::macos::softnet::OwnerMode;
-use marshal_cli::profile::Os;
-use marshal_cli::runtime::fake::MemoryLog;
-use marshal_cli::runtime::tart::VmLauncher;
+use crewshed_core::build::golden_macos::GoldenMacosBuild;
+use crewshed_core::golden::macos::LAUNCHER;
+use crewshed_core::image::macos_base::MACOS_BASE;
+use crewshed_core::image::runner::DeclaredRunner;
+use crewshed_core::macos::count::ConfiguredPool;
+use crewshed_core::macos::name::{GOLDEN_MACOS_VM_VERSION, GoldenMacosName};
+use crewshed_core::macos::softnet::OwnerMode;
+use crewshed_core::profile::Os;
+use crewshed_core::runtime::fake::MemoryLog;
+use crewshed_core::runtime::tart::VmLauncher;
 use support::golden::{describe, quick_timings};
 use support::softnet::Host as SoftnetHost;
 use support::tart::{Fake, invocations};

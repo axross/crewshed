@@ -1,4 +1,4 @@
-//! the names of the macOS VMs Marshal makes: the golden macOS VM and a macOS build
+//! the names of the macOS VMs Crewshed makes: the golden macOS VM and a macOS build
 //! VM. a job VM's name is the same for both OSs, and `runtime::tart::names` writes
 //! and reads it with the Linux forms.
 

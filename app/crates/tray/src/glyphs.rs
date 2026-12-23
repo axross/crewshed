@@ -4,7 +4,7 @@
 //! read in a review and the app links no image decoder. The selection by state, colour
 //! and scale is in [`crate::watch`].
 
-use marshal_view::{GlyphColour, IconState};
+use crewshed_view::{GlyphColour, IconState};
 
 /// the sizes the notification area asks for, at 100, 125, 150, 175 and 200 percent
 /// scaling, in pixels.
@@ -76,7 +76,7 @@ pub(crate) fn block(text: &str, header: &str, size: u32) -> Option<Vec<u8>> {
 /// [`SIZES`].
 #[must_use]
 pub fn bitmap(state: IconState, colour: GlyphColour, size: u32) -> Bitmap {
-    let marshal_view::Rgb(red, green, blue) = colour.rgb();
+    let crewshed_view::Rgb(red, green, blue) = colour.rgb();
     let header = format!("{} {size}", block_name(state));
     let alpha = block(file(colour), &header, size).unwrap_or_default();
     let mut rgba = Vec::with_capacity(alpha.len() * 4);

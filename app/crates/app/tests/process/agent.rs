@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use marshal_session::{Ended, OwnExecutable};
+use crewshed_session::{Ended, OwnExecutable};
 
 use crate::support::{APP, ONE_POOL, Scratch, run_session};
 

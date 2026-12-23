@@ -6,7 +6,7 @@ pub(super) use installer::{cleanup_staged, install};
 
 use std::sync::{Arc, Mutex};
 
-use marshal_session::{Process, Processes};
+use crewshed_session::{Process, Processes};
 use winsafe::{self as w, co, guard::CloseHandleGuard};
 
 // MSI packages use the Compound File Binary Format.

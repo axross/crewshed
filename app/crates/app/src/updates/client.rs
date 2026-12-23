@@ -21,7 +21,7 @@ enum Source {
 impl Source {
     fn download_allowed(&self, url: &Url) -> Result<(), String> {
         match self {
-            Self::GitHub => marshal_feed::download_allowed(url).map_err(|error| error.to_string()),
+            Self::GitHub => crewshed_feed::download_allowed(url).map_err(|error| error.to_string()),
             #[cfg(any(test, feature = "rehearsal"))]
             Self::Local(allowed) => allowed(url),
         }
@@ -30,7 +30,7 @@ impl Source {
     fn redirect_allowed(&self, url: &Url, _initial: &Url, _artifact: bool) -> bool {
         match self {
             Self::GitHub => {
-                marshal_feed::download_allowed(url).is_ok()
+                crewshed_feed::download_allowed(url).is_ok()
                     || (url.scheme() == "https"
                         && url.host_str() == Some("release-assets.githubusercontent.com")
                         && url.username().is_empty()
@@ -87,7 +87,7 @@ pub enum Error {
     },
     Verification {
         version: String,
-        refusal: marshal_feed::Refusal,
+        refusal: crewshed_feed::Refusal,
     },
 }
 
@@ -142,8 +142,8 @@ impl Client {
     /// Loads the release endpoint and the application's verification key.
     pub fn production() -> Result<Self, String> {
         Self::new(
-            Url::parse(marshal_feed::ENDPOINT).map_err(|error| error.to_string())?,
-            marshal_feed::committed_public_key().map_err(|error| error.to_string())?,
+            Url::parse(crewshed_feed::ENDPOINT).map_err(|error| error.to_string())?,
+            crewshed_feed::committed_public_key().map_err(|error| error.to_string())?,
             Source::GitHub,
         )
     }
@@ -179,7 +179,7 @@ impl Client {
     /// Checks for a newer release. A caller may run platform preflight on an offer
     /// before permitting the artifact request.
     pub async fn check(&self, installed: &str, platform: &str) -> Result<Selection, Error> {
-        if installed == marshal_feed::DEVELOPMENT_VERSION {
+        if installed == crewshed_feed::DEVELOPMENT_VERSION {
             return Ok(Selection::UpToDate);
         }
         let response = self.request(&self.endpoint, Resource::Feed).await?;
@@ -199,7 +199,7 @@ impl Client {
         let mut feed: Manifest = serde_json::from_slice(feed)
             .map_err(|error| Error::Contents(format!("invalid update feed: {error}")))?;
         let version = feed.version.trim_start_matches('v');
-        if !marshal_feed::newer(installed, version)
+        if !crewshed_feed::newer(installed, version)
             .map_err(|error| Error::Contents(error.to_string()))?
         {
             return Ok(Selection::UpToDate);
@@ -263,7 +263,7 @@ impl Client {
         let source = self.source.clone();
         let artifact = matches!(resource, Resource::Artifact(_));
         let initial = url.clone();
-        marshal_cli::runtime::registration::install_tls_provider()
+        crewshed_core::runtime::registration::install_tls_provider()
             .map_err(|error| Error::Other(error.to_string()))?;
         let client = reqwest::Client::builder()
             .user_agent(concat!("marshal-app/", env!("CARGO_PKG_VERSION")))
@@ -324,8 +324,8 @@ impl Offer {
     }
 
     /// Checks candidate bytes against this entry and the supplied public key.
-    pub fn verify(&self, bytes: &[u8], key: &str) -> Result<(), marshal_feed::Refusal> {
-        marshal_feed::verify(bytes, &self.signature, key, &self.version)
+    pub fn verify(&self, bytes: &[u8], key: &str) -> Result<(), crewshed_feed::Refusal> {
+        crewshed_feed::verify(bytes, &self.signature, key, &self.version)
     }
 }
 

@@ -11,7 +11,7 @@ import test from "node:test";
 import { Element, installDocument } from "./document.mjs";
 import { banner, fullView, listView, regionOf } from "./view.mjs";
 
-const HEADING = "Marshal cannot reach its agent";
+const HEADING = "Crewshed cannot reach its agent";
 const REFUSED =
   "The log folder %LOCALAPPDATA%\\crewshed\\logs\\ did not open: Access is denied. (os error 5)";
 

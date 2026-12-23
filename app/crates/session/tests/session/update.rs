@@ -2,8 +2,8 @@
 //! agent's process, the record of "stopped by you", the installer, an older agent, and
 //! every end of the agent that installs nothing.
 
-use marshal_cli::agent::Launch;
-use marshal_session::{Act, AgentInfo, CHECK_EVERY, EXIT_WITHIN, Ended, Failure};
+use crewshed_core::agent::Launch;
+use crewshed_session::{Act, AgentInfo, CHECK_EVERY, EXIT_WITHIN, Ended, Failure};
 
 use crate::support::{
     Agent, Answer, Called, PID, RecordEvent, Running, Updates, World, connected_on, connected_with,
@@ -90,7 +90,7 @@ async fn a_failed_restart_record_on_windows_skips_the_installer_and_reconnects_s
     assert!(!replacement.calls().contains(&Called::Launch));
     assert_eq!(
         session.handle.update_status().await.unwrap().latest,
-        marshal_session::UpdateOutcome::UpdateFailed
+        crewshed_session::UpdateOutcome::UpdateFailed
     );
     session.wait(CHECK_EVERY).await;
     assert_eq!(session.updates.checks(session.started_at), [0, 3600]);
@@ -101,7 +101,7 @@ async fn a_failed_restart_record_on_macos_still_allows_the_update_to_install() {
     let updates = Updates::default();
     updates.offer("1.4.0").process(PID);
     updates.refuse_record("disk full");
-    let (agent, session) = connected_on(updates, marshal_view::MACOS).await;
+    let (agent, session) = connected_on(updates, crewshed_view::MACOS).await;
     agent.end_for_update("1.4.0", true);
     agent.close();
     session.updates.exit(PID);
@@ -566,7 +566,7 @@ async fn a_launch_after_an_update_from_stopped_by_you_starts_the_agent_stopped()
 
 #[test]
 fn the_record_applies_once_to_its_version_within_30_minutes() {
-    use marshal_session::{RECORD_APPLIES_FOR, RECORD_FILE, Record, RecordFile};
+    use crewshed_session::{RECORD_APPLIES_FOR, RECORD_FILE, Record, RecordFile};
     let directory = crate::support::temp_dir("record");
     let record = RecordFile::new(directory.join(RECORD_FILE));
     let written = 1_000_000;

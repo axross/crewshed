@@ -1,7 +1,7 @@
 //! the check of a built image: its labels, the four outcomes they sort into, and
 //! the freshness warnings and `status` lines they give; the backend reads the
 //! labels and this module only interprets them, so the same rules apply whichever
-//! backend reads them and however the clock is injected; see `docs/marshal-cli/runner-images.md`.
+//! backend reads them and however the clock is injected; see `docs/core/runner-images.md`.
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -296,11 +296,11 @@ pub fn age_days(now: SystemTime, then: u64) -> u64 {
     now.saturating_sub(then) / SECONDS_PER_DAY
 }
 
-/// one reason to build the image again or update Marshal, with the figures it rests on.
+/// one reason to build the image again or update Crewshed, with the figures it rests on.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Freshness {
-    /// the image has no build time, so Marshal did not build it.
-    NotBuiltByMarshal,
+    /// the image has no build time, so Crewshed did not build it.
+    NotBuiltByCrewshed,
     /// the image's packages are at least [`SECOND_WARNING_DAYS`] old.
     PackagesOld {
         days: u64,
@@ -324,8 +324,8 @@ impl Freshness {
     fn text(&self, subject: Subject) -> String {
         let subject = subject.the();
         match self {
-            Self::NotBuiltByMarshal => {
-                format!("{subject} was not built by Marshal, so its build age is unknown")
+            Self::NotBuiltByCrewshed => {
+                format!("{subject} was not built by Crewshed, so its build age is unknown")
             }
             Self::PackagesOld { days } => {
                 format!("{subject}'s operating-system packages are {days} days old; build it again")
@@ -335,7 +335,7 @@ impl Freshness {
             }
             Self::RunnerOld { version, days } => format!(
                 "runner {version} was released {days} days ago and never updates itself; update \
-                 Marshal to get a newer runner, then build {subject} again before GitHub stops \
+                 Crewshed to get a newer runner, then build {subject} again before GitHub stops \
                  sending jobs to this version"
             ),
             Self::RunnerMayBeNewer { version, days } => format!(
@@ -353,7 +353,7 @@ pub fn freshness_findings(check: &ImageCheck, now: SystemTime) -> Vec<Freshness>
     };
     let mut findings = Vec::new();
     match built_seconds(labels).map(|built| age_days(now, built)) {
-        None => findings.push(Freshness::NotBuiltByMarshal),
+        None => findings.push(Freshness::NotBuiltByCrewshed),
         Some(days) if days >= SECOND_WARNING_DAYS => findings.push(Freshness::PackagesOld { days }),
         Some(days) if days >= FIRST_WARNING_DAYS => findings.push(Freshness::ImageOld { days }),
         Some(_) => {}
@@ -644,7 +644,7 @@ mod tests {
                 ("runner", "2.337.0, released 1 days ago".to_string()),
                 (
                     "warning",
-                    "the image was not built by Marshal, so its build age is unknown".to_string()
+                    "the image was not built by Crewshed, so its build age is unknown".to_string()
                 ),
             ]
         );
@@ -713,7 +713,7 @@ mod tests {
         let warnings = freshness_warnings(&matching, now);
         assert_eq!(
             warnings.last().unwrap(),
-            "runner 2.337.0 was released 61 days ago and never updates itself; update Marshal to \
+            "runner 2.337.0 was released 61 days ago and never updates itself; update Crewshed to \
              get a newer runner, then build the golden VM again before GitHub stops sending jobs \
              to this version"
         );

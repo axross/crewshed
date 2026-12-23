@@ -12,7 +12,7 @@
     logon is. that process refuses to run as an administrator or without the
     INTERACTIVE group in its token, installs the dry run's real MSI with msiexec /i,
     checks the installed app's hash, and runs the documented uninstall block from
-    docs/marshal-cli/install-on-windows.md. the outcome is printed on lines that start with
+    docs/core/install-on-windows.md. the outcome is printed on lines that start with
     MEASURED, and the script throws unless every step succeeded. the hosted
     Windows Server image blocks a non-elevated per-user install (msiexec exits
     1625), so the script prints the Windows Installer policy as found, sets the
@@ -24,7 +24,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$ReleaseDirectory,
     [Parameter(Mandatory = $true)][string]$Version,
-    [string]$Document = (Join-Path (Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))) 'docs/marshal-cli/install-on-windows.md')
+    [string]$Document = (Join-Path (Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))) 'docs/core/install-on-windows.md')
 )
 
 $ErrorActionPreference = 'Stop'

@@ -10,7 +10,7 @@ Marshal runs ephemeral GitHub Actions runners for one or more repositories on a 
 [`images/actions-runner/`](../../images/actions-runner/README.md), and the example
 host configuration, with the reference for every field, is under
 [`hosts/windows-docker-desktop/`](../../hosts/windows-docker-desktop/README.md).
-[App](../marshal/index.md) owns what the app does, [CLI](../marshal-cli/index.md) the library its agent runs,
+[App](../app/index.md) owns what the app does, [CLI](../core/index.md) the library its agent runs,
 and the trust rules the host is reviewed against are in
 [Security](../security/index.md).
 
@@ -20,7 +20,7 @@ host is run. The axpc host still runs its pools with the command line,
 `marshal`, until it moves to the app. The command line's installation procedures are
 in the guide at the last command-line release's tag, and the program tree that
 release identifies holds its commands, token files and `--config` path, as
-[The Last Command-Line Release](../marshal-cli/release-artifacts.md#the-last-command-line-release)
+[The Last Command-Line Release](../core/release-artifacts.md#the-last-command-line-release)
 says. A host moves from it to the app with that release's uninstall procedure, then
 [Installing Marshal](#installing-marshal). The host evidence that names a command
 was made with the command line; the app shares its runtime, image check and
@@ -103,15 +103,15 @@ credential rules are in
 ## Installing Marshal
 
 Install Marshal from a release by opening its MSI, with the Windows procedure in
-[CLI](../marshal-cli/install-on-windows.md#installing-updating-and-rolling-back), never by building it on the
+[CLI](../core/install-on-windows.md#installing-updating-and-rolling-back), never by building it on the
 host. Download `marshal-<version>-windows-x64.msi` from the release page. The last
 command-line release's MSI has the same name pattern but is the command-line product,
 not the app: it installs `marshal.exe` and adds its directory to the user `Path`. Install
 the app from a release after it.
-[Nothing checks the downloaded file](../marshal-cli/install-on-windows.md#checking-the-download)
+[Nothing checks the downloaded file](../core/install-on-windows.md#checking-the-download)
 before it runs. On a host that runs the command line, first
 uninstall it with the last command-line release's procedure, as
-[The Last Command-Line Release](../marshal-cli/release-artifacts.md#the-last-command-line-release) describes;
+[The Last Command-Line Release](../core/release-artifacts.md#the-last-command-line-release) describes;
 otherwise quit a running Marshal. Then open the MSI. It installs
 `%LOCALAPPDATA%\Programs\marshal\marshal-app.exe` and its licence notices for your
 user with no administrator rights, adds a Start menu entry named Marshal, adds
@@ -149,7 +149,7 @@ Smart App Control On, could be blocked.
 
 CI builds the image and runs a smoke test on it for every
 pull request, on linux/amd64 and on linux/arm64, and runs the CLI's tests on GitHub-hosted Linux, Windows, and macOS
-runners. The [runtime test coverage](../marshal-cli/pool-runtime.md#what-the-tests-cover) identifies the checks for the backend and slot lifecycle. The [configuration tests](../marshal-cli/configuration-fixtures.md#fixtures-and-tests) apply the validation rules to the fixtures in
+runners. The [runtime test coverage](../core/pool-runtime.md#what-the-tests-cover) identifies the checks for the backend and slot lifecycle. The [configuration tests](../core/configuration-fixtures.md#fixtures-and-tests) apply the validation rules to the fixtures in
 [`tests/host-configuration/`](../../tests/host-configuration). The checks that
 used Docker Desktop, `icacls`, and a released `marshal` on a real machine were
 described from the CLI's specification and the tools' documentation, and most were

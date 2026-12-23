@@ -1,13 +1,13 @@
 //! the Keychain store against this user's login keychain, under a service of its own
-//! so it never touches Marshal's items.
+//! so it never touches Crewshed's items.
 #![cfg(target_os = "macos")]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::sync::OnceLock;
 
-use marshal_cli::runtime::secret::Secret;
-use marshal_cli::token_store::macos::KeychainTokenStore;
-use marshal_cli::token_store::{TokenKey, TokenStore};
+use crewshed_core::runtime::secret::Secret;
+use crewshed_core::token_store::macos::KeychainTokenStore;
+use crewshed_core::token_store::{TokenKey, TokenStore};
 
 const SERVICE: &str = "app.axross.crewshed.test-keychain-store";
 

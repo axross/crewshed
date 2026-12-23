@@ -12,8 +12,8 @@ mod support;
 use std::fs;
 use std::time::{Duration, Instant};
 
-use marshal_cli::image::contract::{CONTRACT_VERSION, RUNNER_VERSION_LABEL};
-use marshal_cli::image::definition::declared_label;
+use crewshed_core::image::contract::{CONTRACT_VERSION, RUNNER_VERSION_LABEL};
+use crewshed_core::image::definition::declared_label;
 use support::TempDir;
 use support::host::{Host, JIT, Started, TOKEN, registered, texts};
 use support::stub::{Reply, Stub};

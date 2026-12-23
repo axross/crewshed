@@ -12,9 +12,9 @@ mod support;
 use std::fs;
 use std::path::Path;
 
-use marshal_cli::command::load_plan;
-use marshal_cli::profile::Profile;
-use marshal_cli::summary::plan_summary;
+use crewshed_core::command::load_plan;
+use crewshed_core::profile::Profile;
+use crewshed_core::summary::plan_summary;
 use support::{TempDir, repository_root};
 
 /// the summary lines of an accepted file, each ending in `\n`, or the message that
@@ -103,7 +103,7 @@ fn a_missing_file_is_rejected() {
 
 #[test]
 fn a_file_over_the_size_limit_is_rejected_without_being_parsed() {
-    let limit = usize::try_from(marshal_cli::command::MAX_CONFIG_BYTES).unwrap();
+    let limit = usize::try_from(crewshed_core::command::MAX_CONFIG_BYTES).unwrap();
     let mut valid = fs::read(axpc_example()).unwrap();
     let scratch = TempDir::new();
 
@@ -184,7 +184,7 @@ fn the_hidden_mode_dispatch_runs_no_user_facing_command() {
             .chain(words.iter().copied())
             .map(std::ffi::OsString::from);
         let (mut out, mut err) = (Vec::new(), Vec::new());
-        let code = marshal_cli::command::run(args, &mut out, &mut err);
+        let code = crewshed_core::command::run(args, &mut out, &mut err);
         assert_eq!(code, std::process::ExitCode::from(2), "{words:?}");
         assert!(
             out.is_empty(),

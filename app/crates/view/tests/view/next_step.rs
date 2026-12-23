@@ -4,13 +4,13 @@
 //! offers the editor, Stop All and Start All while they run without it, and Start All
 //! in every other state.
 
-use marshal_cli::agent::snapshot::Snapshot;
-use marshal_view::{Connection, Input, SettingResult, SettingsUi, View, build};
+use crewshed_core::agent::snapshot::Snapshot;
+use crewshed_view::{Connection, Input, SettingResult, SettingsUi, View, build};
 use serde_json::{Value, json};
 
 use crate::support::{at, load_json, now, snapshot_of};
 
-const QUIT: &str = "quit Marshal and launch it again";
+const QUIT: &str = "quit Crewshed and launch it again";
 const RELOAD: &str = "Reload config.toml";
 const STOP_AND_START: &str = "Stop All and Start All";
 const START: &str = "Start All";
@@ -280,7 +280,7 @@ fn a_migration_that_failed_to_write_keeps_stop_all_and_start_all_while_running()
 
 #[test]
 fn a_stopped_by_you_agent_with_the_fixed_file_shows_its_banner_build_and_a_usable_tab() {
-    use marshal_view::{Action, BannerKind};
+    use crewshed_view::{Action, BannerKind};
     let snapshot = state("stopped_by_you", |value| {
         value["configuration"]["status"] = json!("valid");
         value["configuration"]["in_use"] = json!({ "source": "file", "read_at": at(1, 5, 0) });

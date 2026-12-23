@@ -1,6 +1,6 @@
 //! the `docker` steps of `build`, and what a stop does at each of them; the configured
 //! name changes only at the commit, the final retag, so a stop before it keeps the
-//! previous image; see `docs/marshal-cli/build-images.md`.
+//! previous image; see `docs/core/build-images.md`.
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -617,8 +617,10 @@ mod tests {
     /// to `calls`; its `tag` runs the shell command `tag`, and its inspect reports
     /// `inspected` or the build's own time.
     fn docker(name: &str, tag: &str, inspected: Option<&str>) -> PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("marshal-build-steps-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!(
+            "crewshed-build-steps-{name}-{}",
+            std::process::id()
+        ));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let at = dir.display();

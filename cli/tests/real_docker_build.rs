@@ -19,15 +19,15 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::rc::Rc;
 
-use marshal_cli::image::check::{ImageCheck, ImageLabels};
-use marshal_cli::image::contract::CONTRACT_VERSION;
-use marshal_cli::runtime::backend::Backend;
-use marshal_cli::runtime::clock::SystemClock;
-use marshal_cli::runtime::docker::{DockerBackend, DockerConfig};
-use marshal_cli::runtime::log::{Log, StderrLog};
+use crewshed_core::image::check::{ImageCheck, ImageLabels};
+use crewshed_core::image::contract::CONTRACT_VERSION;
+use crewshed_core::runtime::backend::Backend;
+use crewshed_core::runtime::clock::SystemClock;
+use crewshed_core::runtime::docker::{DockerBackend, DockerConfig};
+use crewshed_core::runtime::log::{Log, StderrLog};
 use support::{COMMANDS_HELPER, TempDir};
 
-const REPOSITORY: &str = "marshal-build-test";
+const REPOSITORY: &str = "crewshed-build-test";
 
 const LABEL_PREFIX: &str = "com.github.axross.crewshed.";
 
@@ -133,8 +133,8 @@ fn build_tags_the_name_with_all_five_labels_leaves_no_temporary_tag_and_the_chec
         .args(["build", "--profile", "axpc", "--config"])
         .arg(&config)
         .current_dir(root.path())
-        .env("MARSHAL_TEST_ROOT", root.path())
-        .env("MARSHAL_TEST_BUILD_DEFINITION", &definition)
+        .env("CREWSHED_TEST_ROOT", root.path())
+        .env("CREWSHED_TEST_BUILD_DEFINITION", &definition)
         .stdin(Stdio::null())
         .output()
         .unwrap();

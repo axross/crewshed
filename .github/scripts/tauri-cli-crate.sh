@@ -4,7 +4,7 @@
 # file unless it is one `<sha256>  tauri-cli-<version>.crate` line whose version
 # is the pin in app/tauri-cli.version. release.yaml's update-tool job builds
 # the update signer from that archive only; `mise run check` runs this, so a
-# change of the pin without the checksum fails. see docs/marshal/building.md.
+# change of the pin without the checksum fails. see docs/app/building.md.
 set -euo pipefail
 
 if [[ $# -gt 2 ]]; then

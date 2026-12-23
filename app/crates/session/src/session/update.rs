@@ -8,9 +8,9 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use marshal_cli::agent::wire::UpdateEnding;
-use marshal_feed::{DEVELOPMENT_VERSION, newer};
-use marshal_view::{Cause, Connection, Platform};
+use crewshed_core::agent::wire::UpdateEnding;
+use crewshed_feed::{DEVELOPMENT_VERSION, newer};
+use crewshed_view::{Cause, Connection, Platform};
 use tokio::time::Instant;
 
 use super::{CALL_WITHIN, Ended, Internal, Session, Stage, keeps_stopped, launch_for};
@@ -156,7 +156,7 @@ impl<D: Dial> Session<D> {
         if self.older_agent() {
             self.log.info(&format!(
                 "The agent is version {}, older than this app's agent, {}.",
-                marshal_view::plain(&self.agent.version),
+                crewshed_view::plain(&self.agent.version),
                 self.agent_version
             ));
         }
@@ -184,7 +184,7 @@ impl<D: Dial> Session<D> {
                 self.told_no_drain = true;
                 self.log.info(&format!(
                     "The agent, version {}, cannot drain for an update, so nothing installs while it runs.",
-                    marshal_view::plain(&self.agent.version)
+                    crewshed_view::plain(&self.agent.version)
                 ));
             }
             return;

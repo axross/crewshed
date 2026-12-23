@@ -3,7 +3,7 @@
 //! wording the readers write twice: key names, paths, the host's name and the few
 //! messages worded for the format.
 
-use marshal_cli::profile::Profile;
+use crewshed_core::profile::Profile;
 use regex::Regex;
 
 use crate::translate::{Table, renamed};

@@ -17,11 +17,11 @@ mod support;
 use std::process::Command;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use marshal_cli::agent::CallError;
-use marshal_cli::agent::machine::Launch;
-use marshal_cli::runtime::secret::Secret;
-use marshal_cli::token_store::windows::{credential_manager, target_name};
-use marshal_cli::token_store::{MAX_TOKEN_UTF16_UNITS, TokenKey, TokenStore, accepted_token};
+use crewshed_core::agent::CallError;
+use crewshed_core::agent::machine::Launch;
+use crewshed_core::runtime::secret::Secret;
+use crewshed_core::token_store::windows::{credential_manager, target_name};
+use crewshed_core::token_store::{MAX_TOKEN_UTF16_UNITS, TokenKey, TokenStore, accepted_token};
 use support::agent::Rig;
 
 const FAKE: &str = "fake-token-windows-4444";
@@ -56,10 +56,10 @@ fn has_entry(listing: &str, target: &str) -> bool {
 fn a_token_is_a_local_machine_credential_that_round_trips_and_goes() {
     let _turn = credential_manager_turn();
     let store = credential_manager().unwrap();
-    let key = TokenKey::of(&format!("Marshal-Test-{}", std::process::id()), "Repo");
+    let key = TokenKey::of(&format!("Crewshed-Test-{}", std::process::id()), "Repo");
     let _cleanup = Cleanup(key.clone());
     let target = target_name(&key);
-    assert!(target.starts_with("app.axross.crewshed:github.com/marshal-test-"));
+    assert!(target.starts_with("app.axross.crewshed:github.com/crewshed-test-"));
 
     assert!(store.get(&key).unwrap().is_none());
     store.set(&key, &Secret::new(FAKE.to_string())).unwrap();
@@ -99,7 +99,7 @@ fn a_token_is_a_local_machine_credential_that_round_trips_and_goes() {
 fn an_organization_token_is_a_credential_named_for_the_login_that_round_trips_and_goes() {
     let _turn = credential_manager_turn();
     let store = credential_manager().unwrap();
-    let login = format!("Marshal-Test-Org-{}", std::process::id());
+    let login = format!("Crewshed-Test-Org-{}", std::process::id());
     let key = TokenKey::parse_organization(&login).unwrap();
     let _cleanup = Cleanup(key.clone());
     let target = target_name(&key);
@@ -146,7 +146,7 @@ impl Drop for Cleanup {
 
 fn test_key(label: &str) -> TokenKey {
     TokenKey::of(
-        &format!("marshal-test-{}-{label}", std::process::id()),
+        &format!("crewshed-test-{}-{label}", std::process::id()),
         "repo",
     )
 }

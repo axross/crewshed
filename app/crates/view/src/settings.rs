@@ -3,10 +3,10 @@
 //! a note when something about it needs saying. the agent writes a change; the view
 //! shows what it came to.
 
-use marshal_cli::agent::config::problem;
-use marshal_cli::agent::machine::{RESUME_NO_GATEWAY, RESUME_WAITING};
-use marshal_cli::agent::snapshot::LifecycleInfo;
-use marshal_cli::lifecycle_settings::Setting;
+use crewshed_core::agent::config::problem;
+use crewshed_core::agent::machine::{RESUME_NO_GATEWAY, RESUME_WAITING};
+use crewshed_core::agent::snapshot::LifecycleInfo;
+use crewshed_core::lifecycle_settings::Setting;
 use serde::Serialize;
 
 use crate::host::Platform;
@@ -57,27 +57,27 @@ type MacWords = (Option<&'static str>, Option<&'static str>);
 /// window shows them. a macOS word that is `None` reads as the Windows one.
 const SETTINGS: [(&str, Setting, Words, MacWords); 5] = [
     (
-        "Starting Marshal",
+        "Starting Crewshed",
         Setting::StartAtLogin,
         (
-            "Start Marshal when I sign in",
-            "Marshal starts with only its icon in the notification area.",
+            "Start Crewshed when I sign in",
+            "Crewshed starts with only its icon in the notification area.",
         ),
         (
-            Some("Open Marshal when I log in"),
-            Some("Marshal opens with only its icon in the menu bar."),
+            Some("Open Crewshed when I log in"),
+            Some("Crewshed opens with only its icon in the menu bar."),
         ),
     ),
     (
-        "Starting Marshal",
+        "Starting Crewshed",
         Setting::StartRunnersOnLaunch,
         (
-            "Start the runners when Marshal starts",
-            "Applies when you launch Marshal or sign in, not after an update.",
+            "Start the runners when Crewshed starts",
+            "Applies when you launch Crewshed or sign in, not after an update.",
         ),
         (
-            Some("Start the runners when Marshal opens"),
-            Some("Applies when you open Marshal or log in, not after an update."),
+            Some("Start the runners when Crewshed opens"),
+            Some("Applies when you open Crewshed or log in, not after an update."),
         ),
     ),
     (
@@ -155,35 +155,35 @@ impl LoginItemState {
         let (text, tone) = match (on, self) {
             (true, Self::WaitingForApproval) => (
                 format!(
-                    "macOS needs your approval before Marshal opens at login. Allow Marshal in \
+                    "macOS needs your approval before Crewshed opens at login. Allow Marshal in \
                      {LOGIN_ITEMS_PATH}."
                 ),
                 NoteTone::Warning,
             ),
             (true, Self::Removed) => (
                 format!(
-                    "Marshal was removed from Open at Login, so it does not open at login. To \
+                    "Crewshed was removed from Open at Login, so it does not open at login. To \
                      have it open at login again, add Marshal under Open at Login in \
                      {LOGIN_ITEMS_PATH}."
                 ),
                 NoteTone::Warning,
             ),
             (true, Self::NotAdded { .. }) => (
-                "Marshal could not add itself to Open at Login. It tries again at the next \
+                "Crewshed could not add itself to Open at Login. It tries again at the next \
                  launch or Start All, or when you change a setting."
                     .to_string(),
                 NoteTone::Error,
             ),
             (false, Self::On | Self::WaitingForApproval) => (
                 format!(
-                    "Marshal is still in Open at Login, so it opens at login. To stop that, turn \
+                    "Crewshed is still in Open at Login, so it opens at login. To stop that, turn \
                      Marshal off under Open at Login in {LOGIN_ITEMS_PATH}."
                 ),
                 NoteTone::Warning,
             ),
             (false, Self::NotRemoved { .. }) => (
                 format!(
-                    "Marshal could not remove itself from Open at Login, so it still opens at \
+                    "Crewshed could not remove itself from Open at Login, so it still opens at \
                      login. It tries again at the next launch or Start All, or when you change \
                      a setting. To stop that now, turn Marshal off under Open at Login in \
                      {LOGIN_ITEMS_PATH}."
@@ -245,9 +245,9 @@ pub struct SettingGroup {
     pub rows: Vec<SettingRow>,
 }
 
-/// one fact of the "Marshal" group, a term with its value.
+/// one fact of the "Crewshed" group, a term with its value.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct MarshalRow {
+pub struct CrewshedRow {
     pub term: String,
     pub value: String,
     /// whether the value is a path, which the page lets wrap only after a `\` or a `/`.
@@ -262,12 +262,12 @@ pub struct MarshalRow {
     pub key: Option<&'static str>,
 }
 
-/// the "Marshal" group: facts about the app, in rows, and the button that opens the log
+/// the "Crewshed" group: facts about the app, in rows, and the button that opens the log
 /// folder. It changes no setting, so it is the same whatever `unavailable` says.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct MarshalGroup {
+pub struct CrewshedGroup {
     pub title: String,
-    pub rows: Vec<MarshalRow>,
+    pub rows: Vec<CrewshedRow>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -281,7 +281,7 @@ pub struct SettingsTab {
     pub reason_in_intro: bool,
     pub groups: Vec<SettingGroup>,
     /// the group after the settings; it never sets `chip`.
-    pub marshal: MarshalGroup,
+    pub crewshed: CrewshedGroup,
     /// [`NEEDS_ATTENTION`] while something on the tab needs the user.
     pub chip: Option<String>,
 }
@@ -355,11 +355,11 @@ fn file_unusable(context: &Context<'_>) -> Option<Unusable> {
 fn unavailable(context: &Context<'_>, step: NextStep) -> Option<Reason> {
     match &context.resident {
         Resident::LostContact { .. } => {
-            Some("Settings cannot be changed while Marshal's agent does not answer.")
+            Some("Settings cannot be changed while Crewshed's agent does not answer.")
         }
-        Resident::Quitting => Some("Settings cannot be changed while Marshal is quitting."),
+        Resident::Quitting => Some("Settings cannot be changed while Crewshed is quitting."),
         Resident::Unknown(_) => Some(
-            "Settings cannot be changed while this version of Marshal does not know what the agent is doing.",
+            "Settings cannot be changed while this version of Crewshed does not know what the agent is doing.",
         ),
         _ => None,
     }
@@ -390,7 +390,7 @@ fn result_note(result: &SettingResult, step: NextStep) -> Option<SettingNote> {
         SettingResult::Saved { .. } => return None,
         SettingResult::Refused { code, .. } if code == "config_changed" => (
             format!(
-                "Not saved: config.toml changed since Marshal read it. Your edits in the file \
+                "Not saved: config.toml changed since Crewshed read it. Your edits in the file \
                  were kept. {} to read them; then change the setting again.",
                 capitalised(step.choose())
             ),
@@ -423,7 +423,7 @@ fn result_note(result: &SettingResult, step: NextStep) -> Option<SettingNote> {
             )
         }
         SettingResult::LostContact => (
-            "Not saved: Marshal has lost contact with the agent.".to_string(),
+            "Not saved: Crewshed has lost contact with the agent.".to_string(),
             NoteTone::Error,
         ),
         SettingResult::NotAnswered => (
@@ -463,14 +463,14 @@ fn state_note(
         Setting::StartAtLogin if context.input.words.platform == Platform::Macos => None,
         Setting::StartAtLogin => match lifecycle.sign_in.as_deref() {
             Some("turned_off") => note(
-                "Windows' Startup apps setting keeps Marshal from starting at sign-in. Turn \
+                "Windows' Startup apps setting keeps Crewshed from starting at sign-in. Turn \
                  Marshal on in Windows Settings\u{a0}>\u{a0}Apps\u{a0}>\u{a0}Startup."
                     .to_string(),
                 NoteTone::Warning,
             ),
             Some("failed") => note(
                 format!(
-                    "Marshal could not register itself to start at sign-in ({}). It tries again \
+                    "Crewshed could not register itself to start at sign-in ({}). It tries again \
                      at the next launch, at Start All, or when a change to config.toml is \
                      applied.",
                     plain(
@@ -606,7 +606,7 @@ fn row(
     (row, refused || startup_off || login_attention)
 }
 
-fn marshal_group(context: &Context<'_>) -> MarshalGroup {
+fn crewshed_group(context: &Context<'_>) -> CrewshedGroup {
     let input = context.input;
     let words = &input.words;
     // the agent's own word, when it gave one and it is not the app's
@@ -615,7 +615,7 @@ fn marshal_group(context: &Context<'_>) -> MarshalGroup {
         .map(|snapshot| snapshot.agent.version.as_str())
         .filter(|version| !version.is_empty() && *version != input.app_version)
         .map(|version| format!("The agent runs version {}.", plain(version)));
-    let row = |term: &str, value: &str, path: bool| MarshalRow {
+    let row = |term: &str, value: &str, path: bool| CrewshedRow {
         term: term.to_string(),
         value: value.to_string(),
         path,
@@ -624,15 +624,15 @@ fn marshal_group(context: &Context<'_>) -> MarshalGroup {
         button: None,
         key: None,
     };
-    MarshalGroup {
-        title: "Marshal".to_string(),
+    CrewshedGroup {
+        title: "Crewshed".to_string(),
         rows: vec![
-            MarshalRow {
+            CrewshedRow {
                 note: agent,
                 ..row("Version", input.app_version, false)
             },
             update_row::row(context),
-            MarshalRow {
+            CrewshedRow {
                 note: words.notices_note.map(str::to_string),
                 ..row(
                     "Licence notices",
@@ -640,7 +640,7 @@ fn marshal_group(context: &Context<'_>) -> MarshalGroup {
                     true,
                 )
             },
-            MarshalRow {
+            CrewshedRow {
                 button: Some(MessageLink::log_folder()),
                 ..row("Logs", words.log_folder, true)
             },
@@ -672,7 +672,7 @@ pub fn tab(context: &Context<'_>) -> SettingsTab {
         reason_in_intro: unavailable.as_ref().is_some_and(|reason| reason.in_intro),
         unavailable: unavailable.map(|reason| reason.words),
         groups,
-        marshal: marshal_group(context),
+        crewshed: crewshed_group(context),
         chip: attention.then(|| NEEDS_ATTENTION.to_string()),
     }
 }

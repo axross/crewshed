@@ -4,8 +4,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::{Mutex, PoisonError};
 
-use marshal_session::{Handle, Log, Then};
-use marshal_view::{Confirmation, Menu};
+use crewshed_session::{Handle, Log, Then};
+use crewshed_view::{Confirmation, Menu};
 
 /// a question the confirmation window is showing, and what a yes does.
 #[derive(Debug, Clone)]

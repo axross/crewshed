@@ -2,7 +2,7 @@
 //! returns a pass, a warning or a refusal with its message. The caller decides what a
 //! refusal does: at `start` and `build` every refusal ends the command, and after
 //! `start` a missing or unanswering `tart` means Tart is unavailable, while a refused
-//! `softnet` holds its slot. `docs/marshal-cli/tart-backend.md` describes the checks.
+//! `softnet` holds its slot. `docs/core/tart-backend.md` describes the checks.
 
 use std::ffi::OsStr;
 use std::time::Duration;
@@ -255,7 +255,7 @@ pub async fn check_tart_within(client: &TartClient, budget: Duration) -> Check {
 
 /// checks the `softnet` that Tart will run, which is the first on `path`: its file,
 /// then its version within [`VERSION_BUDGET`]. A debug build takes the file's owner
-/// and mode from `MARSHAL_TEST_SOFTNET_OWNER_MODE` when it is set.
+/// and mode from `CREWSHED_TEST_SOFTNET_OWNER_MODE` when it is set.
 pub async fn check_softnet(path: Option<&OsStr>) -> Check {
     check_softnet_within(path, VERSION_BUDGET).await
 }

@@ -1,5 +1,5 @@
 //! `start`: runs the host's pools in the foreground as the machine's one instance,
-//! or asks a stopped instance to resume; see `docs/marshal-cli/foreground-commands.md`.
+//! or asks a stopped instance to resume; see `docs/core/foreground-commands.md`.
 
 use std::convert::Infallible;
 use std::ffi::{OsStr, OsString};
@@ -220,7 +220,7 @@ async fn run_instance(parts: Parts<'_>, plan: crate::validate::Plan) -> u8 {
         Err(error) => return log_error(log, &error),
     };
     log.info(&format!(
-        "The instance is running; stop it with Ctrl+C or `marshal stop`. Its channel is {}.",
+        "The instance is running; stop it with Ctrl+C or `crewshed stop`. Its channel is {}.",
         server.address()
     ));
     match parts.settings.profile {
@@ -435,7 +435,7 @@ pub(crate) async fn signals(
 ) -> Infallible {
     let mut listeners = listeners(log);
     if listeners.is_empty() {
-        log.warn("No signal can be handled, so only `marshal stop` stops the instance.");
+        log.warn("No signal can be handled, so only `crewshed stop` stops the instance.");
     }
     let mut stopping = false;
     loop {
@@ -476,7 +476,7 @@ fn on_signal(
 /// on Windows, waits for the console to close or the user to log off or the machine
 /// to shut down; the runtime's handler does not return to the operating system for
 /// these, so the process lives until `start` has stopped the instance within
-/// [`CLOSE_REMOVE_BUDGET`], see `docs/marshal-cli/foreground-commands.md`.
+/// [`CLOSE_REMOVE_BUDGET`], see `docs/core/foreground-commands.md`.
 #[cfg(windows)]
 async fn console_closed(log: &dyn Log) {
     use tokio::signal::windows::{ctrl_close, ctrl_logoff, ctrl_shutdown};
@@ -503,7 +503,7 @@ async fn console_closed(_log: &dyn Log) {
 
 /// puts this process in a Job Object with kill-on-close and never closes its handle,
 /// so the operating system closes it when the process ends; see
-/// `docs/marshal-cli/foreground-commands.md`.
+/// `docs/core/foreground-commands.md`.
 #[cfg(windows)]
 pub(crate) fn contain() -> Result<JobLauncher, String> {
     use win32job::{ExtendedLimitInfo, Job};

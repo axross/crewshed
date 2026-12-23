@@ -19,7 +19,7 @@ const BUSY_REASON =
 const SAVING_REASON = "Unavailable while a setting is being saved.";
 const WAITING = "Waiting for the agent's answer.";
 const VIEW_REASON =
-  "Settings cannot be changed while Marshal's agent does not answer.";
+  "Settings cannot be changed while Crewshed's agent does not answer.";
 
 const FILE = {
   status: "valid",
@@ -28,8 +28,8 @@ const FILE = {
   pools: [{ name: "a", repository: "owner/a", runners: 2 }],
 };
 
-const MARSHAL = {
-  title: "Marshal",
+const CREWSHED = {
+  title: "Crewshed",
   rows: [
     {
       term: "Logs",
@@ -90,7 +90,7 @@ function shown({ editor = true, settingsReason = null, checked = true } = {}) {
         unavailable: settingsReason,
         reason_in_intro: false,
         groups: [{ title: "Sleep and network", rows: [{ ...ROW, checked }] }],
-        marshal: MARSHAL,
+        crewshed: CREWSHED,
         chip: null,
       },
     }),
@@ -408,8 +408,8 @@ function assertOpen(page) {
   );
 }
 
-test("the Marshal group's Open Log Folder stays usable under every reason the checkboxes lock for, and its failure opens the dialog, not a notice", async () => {
-  const LOG_BUTTON = "marshal:log_folder";
+test("the Crewshed group's Open Log Folder stays usable under every reason the checkboxes lock for, and its failure opens the dialog, not a notice", async () => {
+  const LOG_BUTTON = "crewshed:log_folder";
   const page = await (await mount()).ready();
   await page.changeRunners();
   assertLocked(page, OPEN_REASON);
@@ -847,7 +847,7 @@ test("no form opens when the read fails, and the next try reads again", async ()
   const page = await afterSetting();
   page.agent.readError = {
     code: "lost_contact",
-    message: "Marshal is not answering.",
+    message: "Crewshed is not answering.",
   };
   await page.press("add-pool");
   await page.press("host-settings");

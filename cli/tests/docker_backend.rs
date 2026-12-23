@@ -11,19 +11,19 @@ mod support;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use marshal_cli::profile::Profile;
-use marshal_cli::runtime::backend::{
+use crewshed_core::profile::Profile;
+use crewshed_core::runtime::backend::{
     Backend, ContainerSpec, CpuRequest, DiagnosticRecord, Mount, StopRequest,
 };
-use marshal_cli::runtime::board::Board;
-use marshal_cli::runtime::docker::DockerLimits;
-use marshal_cli::runtime::fake::FakeRegistrar;
-use marshal_cli::runtime::job_marks::Activity;
-use marshal_cli::runtime::log::Log;
-use marshal_cli::runtime::pool::{admit_pools, pools_from_plan, prepare_admitted};
-use marshal_cli::runtime::secret::Secret;
-use marshal_cli::runtime::worker::{run_slot, stop_channel};
-use marshal_cli::validate::{PlannedVolume, validate};
+use crewshed_core::runtime::board::Board;
+use crewshed_core::runtime::docker::DockerLimits;
+use crewshed_core::runtime::fake::FakeRegistrar;
+use crewshed_core::runtime::job_marks::Activity;
+use crewshed_core::runtime::log::Log;
+use crewshed_core::runtime::pool::{admit_pools, pools_from_plan, prepare_admitted};
+use crewshed_core::runtime::secret::Secret;
+use crewshed_core::runtime::worker::{run_slot, stop_channel};
+use crewshed_core::validate::{PlannedVolume, validate};
 use support::docker::{Fake, MARSHAL_DIAGNOSTIC_LABEL, MARSHAL_PROBE_LABEL};
 use support::{TempDir, marshal, prepare_pools, repository_root};
 
@@ -52,7 +52,7 @@ fn words(text: &str) -> Vec<String> {
     text.split_whitespace().map(str::to_string).collect()
 }
 
-fn example_pools(scratch: &TempDir) -> Vec<marshal_cli::runtime::pool::PoolSpec> {
+fn example_pools(scratch: &TempDir) -> Vec<crewshed_core::runtime::pool::PoolSpec> {
     let path = repository_root().join("hosts/windows-docker-desktop/runner-host.example.json");
     let bytes = std::fs::read(path).unwrap();
     let plan = validate(&bytes, Profile::Axpc, None).outcome.unwrap();
@@ -719,11 +719,11 @@ async fn waiting_for_docker_polls_every_five_seconds_with_a_warning() {
 async fn a_missing_docker_client_counts_as_not_available_and_a_run_fails_cleanly() {
     let fake = Fake::new();
     let missing = {
-        let config = marshal_cli::runtime::docker::DockerConfig {
+        let config = crewshed_core::runtime::docker::DockerConfig {
             program: "this-docker-client-does-not-exist".into(),
             ..Default::default()
         };
-        marshal_cli::runtime::docker::DockerBackend::new(
+        crewshed_core::runtime::docker::DockerBackend::new(
             config,
             fake.clock.clone(),
             fake.log.clone() as Rc<dyn Log>,
@@ -806,7 +806,7 @@ async fn stale_cleanup_through_docker_removes_only_own_unlabelled_containers() {
 fn pool_with_stale_containers(
     scratch: &TempDir,
     fake: &Fake,
-) -> marshal_cli::runtime::pool::PoolSpec {
+) -> crewshed_core::runtime::pool::PoolSpec {
     let mut pool = example_pools(scratch).remove(0);
     pool.volumes.clear();
     fake.script(

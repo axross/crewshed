@@ -6,8 +6,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::Duration;
 
-use marshal_session::Log;
-use marshal_tray::{Watch, taskbar_reading};
+use crewshed_session::Log;
+use crewshed_tray::{Watch, taskbar_reading};
 use tauri::AppHandle;
 
 use crate::tray;

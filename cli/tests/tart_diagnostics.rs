@@ -7,7 +7,7 @@
 //! exporter; the stop timeline's gaps behaving as for containers; `diagnostics`
 //! finalising a retained VM as it does a container; and a diagnostic VM deleted without
 //! an export at a forced stop, a crash and the next `start` (the paragraph "Evidence a
-//! VM loses" in the Tart Backend section of docs/marshal-cli/tart-backend.md).
+//! VM loses" in the Tart Backend section of docs/core/tart-backend.md).
 #![cfg(unix)]
 #![allow(
     clippy::unwrap_used,
@@ -22,16 +22,16 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use marshal_cli::diagnostics::exporter::COMPLETE_TEXT;
-use marshal_cli::diagnostics::identity::IDENTITY_HEADER;
-use marshal_cli::runtime::backend::{
+use crewshed_core::diagnostics::exporter::COMPLETE_TEXT;
+use crewshed_core::diagnostics::identity::IDENTITY_HEADER;
+use crewshed_core::runtime::backend::{
     Backend, ContainerSpec, Deadlines, DiagnosticRecord, ExportOutcome, HostPreparation,
     StopRequest,
 };
-use marshal_cli::runtime::clock::Clock;
-use marshal_cli::runtime::diagnostic::{self, StopClock, container_steps, finalize_at_job_end};
-use marshal_cli::runtime::name::job_container_name;
-use marshal_cli::runtime::secret::Secret;
+use crewshed_core::runtime::clock::Clock;
+use crewshed_core::runtime::diagnostic::{self, StopClock, container_steps, finalize_at_job_end};
+use crewshed_core::runtime::name::job_container_name;
+use crewshed_core::runtime::secret::Secret;
 use support::rig::{POOL, Rig, SLOT, TestClock, golden_name, host, job_vm, request};
 use support::{TempDir, files};
 use tokio::time::Instant;
@@ -503,7 +503,7 @@ async fn a_forced_stop_in_an_exported_containers_removal_window_reports_no_gap_f
     let scratch = TempDir::new();
     let sink = private_sink(&scratch);
     let exported = ended_diagnostic_job(&rig, &record(&sink)).await;
-    let lost = "marshal-axmc-other-0-1".to_string();
+    let lost = "crewshed-axmc-other-0-1".to_string();
     rig.backend.retained().adopt(&lost, &record(&sink));
     rig.backend
         .retained()

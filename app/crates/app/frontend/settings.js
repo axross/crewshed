@@ -8,7 +8,7 @@
 // on macOS the first setting also shows its login item's state, with a button to Login
 // Items while the state differs from the setting.
 //
-// the "Marshal" group after them changes no setting, so nothing locks it: its Open Log
+// the "Crewshed" group after them changes no setting, so nothing locks it: its Open Log
 // Folder button is an ordinary button, never disabled.
 
 import { destinationKey, nextId } from "./controls.js";
@@ -118,13 +118,13 @@ function pathParts(path) {
     ]);
 }
 
-function marshalRow(row, ctx) {
+function crewshedRow(row, ctx) {
   const { button } = row;
   const logButton = button
     ? h("button", {
         type: "button",
         class: "button neutral",
-        "data-key": `marshal:${destinationKey(button.opens)}`,
+        "data-key": `crewshed:${destinationKey(button.opens)}`,
         text: button.label,
         on: { click: () => ctx.openLink(button.opens, logButton) },
       })
@@ -165,14 +165,14 @@ function group(title, list) {
   );
 }
 
-/** the "Marshal" group: the app's facts in rows, and the button that opens the log folder. */
-function marshalGroup(marshal, ctx) {
+/** the "Crewshed" group: the app's facts in rows, and the button that opens the log folder. */
+function crewshedGroup(crewshed, ctx) {
   return group(
-    marshal.title,
+    crewshed.title,
     h(
       "dl",
       { class: "set-list" },
-      marshal.rows.map((row) => marshalRow(row, ctx)),
+      crewshed.rows.map((row) => crewshedRow(row, ctx)),
     ),
   );
 }
@@ -209,6 +209,6 @@ export function settingsPanel(tab, ctx) {
         ),
       ),
     ),
-    marshalGroup(tab.marshal, ctx),
+    crewshedGroup(tab.crewshed, ctx),
   ];
 }

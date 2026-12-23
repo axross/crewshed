@@ -1,5 +1,5 @@
 //! a pool of one repository: what it runs and how it is made ready;
-//! `docs/marshal-cli/pool-runtime.md` describes the preparation.
+//! `docs/core/pool-runtime.md` describes the preparation.
 
 use std::fmt;
 use std::path::PathBuf;

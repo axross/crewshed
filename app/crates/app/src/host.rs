@@ -2,17 +2,17 @@ use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use marshal_cli::agent::{EXECUTABLE_CHANGED, Launch};
-use marshal_cli::instance::roots::Roots;
+use crewshed_core::agent::{EXECUTABLE_CHANGED, Launch};
+use crewshed_core::instance::roots::Roots;
 #[cfg(target_os = "macos")]
-use marshal_modes::{LaunchEvent, describe_launch_event};
-use marshal_modes::{Overrides, is_sign_in};
-use marshal_session::{
+use crewshed_modes::{LaunchEvent, describe_launch_event};
+use crewshed_modes::{Overrides, is_sign_in};
+use crewshed_session::{
     AppLog, Children, Ended, Handle, Library, Log, LoginItem, MAX_FILE_BYTES, MOVED_FILE,
     MarkerFile, OwnExecutable, Present, Processes, RECORD_FILE, RecordFile, Seams, Session,
     TimeSource, Updater, WallClock, may_control_agent, notices_path,
 };
-use marshal_tray::utc_offset_minutes;
+use crewshed_tray::utc_offset_minutes;
 
 /// the log when the app's own file cannot be made: the app still runs.
 struct Discard;
@@ -25,13 +25,13 @@ impl Log for Discard {
 /// on macOS, the login item the app keeps in step with `start_at_login`, with its record
 /// beside the update's; elsewhere the agent keeps the sign-in item. it reads the same raw
 /// executable path and `HOME` as `may_control_agent`, without that guard's debug-only
-/// `MARSHAL_TEST_ANY_LOCATION` override.
+/// `CREWSHED_TEST_ANY_LOCATION` override.
 #[cfg(target_os = "macos")]
 fn login_item(roots: &Roots, executable: &Path, home: Option<&Path>) -> Option<LoginItem> {
     let record = MarkerFile::new(
         roots
             .config_directory()
-            .join(marshal_session::LOGIN_ITEM_RECORD_FILE),
+            .join(crewshed_session::LOGIN_ITEM_RECORD_FILE),
     );
     Some(LoginItem::new(
         Arc::new(crate::login_item::MainApp),
@@ -146,13 +146,13 @@ impl Host {
             time,
             log: Arc::clone(&log),
             version: version.to_string(),
-            agent_version: marshal_cli::agent::PACKAGE_VERSION.to_string(),
+            agent_version: crewshed_core::agent::PACKAGE_VERSION.to_string(),
             updater,
             processes,
             record,
             launch,
             fresh,
-            words: marshal_view::HOST,
+            words: crewshed_view::HOST,
             login_item,
         });
         let session = session.notices_at(notices_path(&executable, home.as_deref()));

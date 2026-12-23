@@ -4,8 +4,8 @@
 //! the Tokens tab when a token is the fix; the card keeps its state and detail, and says it
 //! in the live region, so the item says nothing.
 
-use marshal_cli::agent::snapshot::Snapshot;
-use marshal_view::{
+use crewshed_core::agent::snapshot::Snapshot;
+use crewshed_view::{
     Announcer, Banner, BannerKind, Cause, Connection, Destination, HostWords, Input, MACOS, Tab,
     Tone, View, WINDOWS, build,
 };
@@ -165,7 +165,7 @@ fn another_listener_holding_the_scale_set_has_no_link() {
     for words in [WINDOWS, MACOS] {
         assert_item(
             &only_item(&snapshot, words),
-            "Another listener holds its scale set, for example Marshal on another computer.",
+            "Another listener holds its scale set, for example Crewshed on another computer.",
             None,
         );
     }
@@ -280,7 +280,7 @@ fn each_pool_has_at_most_one_item_in_the_pools_order() {
     );
     assert_eq!(
         items[1].lines,
-        ["Another listener holds its scale set, for example Marshal on another computer."]
+        ["Another listener holds its scale set, for example Crewshed on another computer."]
     );
     assert_eq!(
         items[2].lines,

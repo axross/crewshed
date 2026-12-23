@@ -6,7 +6,7 @@
 .DESCRIPTION
     runs in the Install Blocks job of merge-checks.yaml, under Windows PowerShell
     5.1, on the release-build dry run's artifact. the uninstall block comes from
-    docs/marshal-cli/install-on-windows.md and runs with the real msiexec, the real
+    docs/core/install-on-windows.md and runs with the real msiexec, the real
     Windows Installer COM object, and the real registry. the installed app is never
     started. a failed check throws.
 #>
@@ -14,7 +14,7 @@ param(
     [Parameter(Mandatory = $true)][string]$ReleaseDirectory,
     [Parameter(Mandatory = $true)][string]$Version,
     [Parameter(Mandatory = $true)][string]$LogDirectory,
-    [string]$Document = (Join-Path (Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))) 'docs/marshal-cli/install-on-windows.md')
+    [string]$Document = (Join-Path (Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))) 'docs/core/install-on-windows.md')
 )
 
 $ErrorActionPreference = 'Stop'

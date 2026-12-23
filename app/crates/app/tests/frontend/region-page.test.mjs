@@ -342,11 +342,11 @@ test("a region holding nothing draws no element at all", async () => {
 test("a full window draws no region", async () => {
   await show(
     fullView({
-      heading: "Marshal cannot reach its agent",
+      heading: "Crewshed cannot reach its agent",
       lines: ["The log says why."],
       action: null,
       link: null,
-      announcement: "Marshal cannot reach its agent. The log says why.",
+      announcement: "Crewshed cannot reach its agent. The log says why.",
     }),
   );
   assert.equal(withClass("region").length, 0);

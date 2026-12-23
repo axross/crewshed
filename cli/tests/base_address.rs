@@ -11,9 +11,9 @@
 
 use std::ffi::OsStr;
 
-use marshal_cli::image::runner::{DECLARED_RUNNER_VERSION, declared_runner, release};
-use marshal_cli::runtime::docker::{DOCKER_PROGRAM, resolve_program};
-use marshal_cli::runtime::registration::{
+use crewshed_core::image::runner::{DECLARED_RUNNER_VERSION, declared_runner, release};
+use crewshed_core::runtime::docker::{DOCKER_PROGRAM, resolve_program};
+use crewshed_core::runtime::registration::{
     GITHUB_API, GitHubRegistrar, HttpLimits, resolve_base_url,
 };
 
@@ -22,7 +22,7 @@ const LOOPBACK: &str = "http://127.0.0.1:34567";
 #[test]
 fn the_profile_is_the_one_ci_asked_for() {
     let debug_profile = cfg!(debug_assertions);
-    match std::env::var("MARSHAL_EXPECT_RELEASE").as_deref() {
+    match std::env::var("CREWSHED_EXPECT_RELEASE").as_deref() {
         Ok("1") => assert!(!debug_profile, "this test was built in the debug profile"),
         Ok("0") => assert!(debug_profile, "this test was built in the release profile"),
         _ => {}

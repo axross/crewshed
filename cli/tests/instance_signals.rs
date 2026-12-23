@@ -14,16 +14,16 @@ mod support;
 use std::net::Ipv4Addr;
 use std::rc::Rc;
 
-use marshal_cli::instance::lifecycle::{Instance, Monitor};
-use marshal_cli::instance::protocol::{Request, Response};
-use marshal_cli::lifecycle_settings::{Current, InEffect};
-use marshal_cli::macos::fake::FakeSignals;
-use marshal_cli::macos::gate::NetworkGate;
-use marshal_cli::macos::monitor::{Cadence, SignalMonitor};
-use marshal_cli::macos::network::{HardwareAddress, NetworkReading, PrimaryNetwork};
-use marshal_cli::runtime::backend::{JobHost, StopRequest};
-use marshal_cli::runtime::fake::{Call, HostCall};
-use marshal_cli::validate::Lifecycle;
+use crewshed_core::instance::lifecycle::{Instance, Monitor};
+use crewshed_core::instance::protocol::{Request, Response};
+use crewshed_core::lifecycle_settings::{Current, InEffect};
+use crewshed_core::macos::fake::FakeSignals;
+use crewshed_core::macos::gate::NetworkGate;
+use crewshed_core::macos::monitor::{Cadence, SignalMonitor};
+use crewshed_core::macos::network::{HardwareAddress, NetworkReading, PrimaryNetwork};
+use crewshed_core::runtime::backend::{JobHost, StopRequest};
+use crewshed_core::runtime::fake::{Call, HostCall};
+use crewshed_core::validate::Lifecycle;
 use support::instance::{Control, Rig, drive};
 
 const JOB: &str = "r-1-20240305060708009";
@@ -88,7 +88,7 @@ impl Signaled {
 
     fn monitor(
         &self,
-    ) -> SignalMonitor<'_, Rc<FakeSignals>, Rc<marshal_cli::runtime::fake::FakeClock>> {
+    ) -> SignalMonitor<'_, Rc<FakeSignals>, Rc<crewshed_core::runtime::fake::FakeClock>> {
         SignalMonitor::new(
             self.signals.clone(),
             &self.rig.clock,
@@ -98,7 +98,7 @@ impl Signaled {
         )
     }
 
-    async fn run<F, Fut, T>(&self, script: F) -> (marshal_cli::instance::lifecycle::Ended, T)
+    async fn run<F, Fut, T>(&self, script: F) -> (crewshed_core::instance::lifecycle::Ended, T)
     where
         F: FnOnce(Control) -> Fut,
         Fut: std::future::Future<Output = T>,
@@ -114,9 +114,9 @@ impl Signaled {
         )
         .with_monitor(&monitor)
         .with_stop_times(self.rig.times.get());
-        let plan = marshal_cli::validate::validate(
+        let plan = crewshed_core::validate::validate(
             support::instance::CONFIG.as_bytes(),
-            marshal_cli::profile::Profile::Axpc,
+            crewshed_core::profile::Profile::Axpc,
             None,
         )
         .outcome

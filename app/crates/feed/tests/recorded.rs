@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use marshal_feed::{release_address, sha256_hex};
+use crewshed_feed::{release_address, sha256_hex};
 
 const MSI: &str = "marshal-1.4.0-windows-x64.msi";
 const ARCHIVE: &str = "marshal-1.4.0-macos-arm64.app.tar.gz";
@@ -53,7 +53,7 @@ impl Release {
             .unwrap()
             .as_nanos();
         let directory = std::env::temp_dir().join(format!(
-            "marshal-feed-recorded-{name}-{}-{nonce}",
+            "crewshed-feed-recorded-{name}-{}-{nonce}",
             std::process::id()
         ));
         std::fs::create_dir_all(&directory).unwrap();

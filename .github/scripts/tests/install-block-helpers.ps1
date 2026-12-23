@@ -1,5 +1,5 @@
 # helpers that the Windows install block tests dot-source: extracting a
-# documented block from docs/marshal-cli/install-on-windows.md, refusing a comment
+# documented block from docs/core/install-on-windows.md, refusing a comment
 # line in it, and hashing a file. written for Windows PowerShell 5.1 and 7.
 
 function Get-Sha256 {

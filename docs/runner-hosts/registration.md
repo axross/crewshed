@@ -56,7 +56,7 @@ failure means the token's value is wrong. GitHub's
 and [organisation token policies](https://docs.github.com/en/organizations/managing-programmatic-access-to-your-organization/setting-a-personal-access-token-policy-for-your-organization)
 describe those controls.
 
-Enter each token in Marshal's window: **Open Marshal**, the **Tokens** tab, then
+Enter each token in Marshal's window: **Open Crewshed**, the **Tokens** tab, then
 **Set Token** on the repository's row, paste the token and **Save**. Marshal keeps it
 in the Windows Credential Manager, one entry per repository, and never shows it
 again; the pools of that repository share it. See how [the agent stores and reads tokens](../security/local-agent.md#the-agent-keeps-tokens-in-the-operating-systems-store)
@@ -71,7 +71,7 @@ applies to the next job in every slot with no restart. Rotate a token with
 A pool configured with `organization` uses an organisation token, not any of that
 organisation's repository tokens. Before starting one, satisfy the Organisation
 Pools Share a Runner Group's Trust Boundary section of
-[Security](../security/pool-isolation.md#organisation-pools-share-a-runner-groups-trust-boundary). [TOML Configuration](../marshal-cli/toml-configuration.md#the-toml-configuration) describes `organization` and `runner_group`. An organisation pool is
+[Security](../security/pool-isolation.md#organisation-pools-share-a-runner-groups-trust-boundary). [TOML Configuration](../core/toml-configuration.md#the-toml-configuration) describes `organization` and `runner_group`. An organisation pool is
 never on-demand: `scale_set` is refused on it, and an on-demand pool for a repository
 the organisation owns is a repository pool with that repository's token.
 

@@ -24,18 +24,18 @@ the pools stay down until you start it again.
 
 From the notification-area icon's menu:
 
-| Item                  | What it does                                                                                                                                                                                                                                                        |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Open Marshal**      | Opens the window: the agent's state, each pool's state, runners and diagnostics, the image and its freshness warnings, and tokens                                                                                                                                   |
-| **Start all runners** | Reads the configuration file again, `[lifecycle]` included, checks the image, and runs the pools; after an edit by hand, take [the one step the window names](../marshal/configuration.md#the-configuration-file), which is this item while the runners are stopped |
-| **Stop all runners**  | Stops every runner with the stop sequence, within 30 s, and leaves the agent running and stopped                                                                                                                                                                    |
-| **Build image**       | Builds the runner image while the runners are stopped; see [Building the Runner Image](./windows-image.md#building-the-runner-image)                                                                                                                                |
-| **Quit Marshal**      | Stops every runner as Stop all runners does, cancelling a build first, then ends the agent and the app                                                                                                                                                              |
+| Item                  | What it does                                                                                                                                                                                                                                                    |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Open Crewshed**     | Opens the window: the agent's state, each pool's state, runners and diagnostics, the image and its freshness warnings, and tokens                                                                                                                               |
+| **Start all runners** | Reads the configuration file again, `[lifecycle]` included, checks the image, and runs the pools; after an edit by hand, take [the one step the window names](../app/configuration.md#the-configuration-file), which is this item while the runners are stopped |
+| **Stop all runners**  | Stops every runner with the stop sequence, within 30 s, and leaves the agent running and stopped                                                                                                                                                                |
+| **Build image**       | Builds the runner image while the runners are stopped; see [Building the Runner Image](./windows-image.md#building-the-runner-image)                                                                                                                            |
+| **Quit Crewshed**     | Stops every runner as Stop all runners does, cancelling a build first, then ends the agent and the app                                                                                                                                                          |
 
-See the [window and notification-area presentation](../marshal/window.md#the-windows-page) and the [commands and events](../marshal/webview-commands.md#commands-and-events) that connect operator actions to the agent.
-The agent's states, waits and reasons are in [Agent State](../marshal-cli/resident-agent.md#agent-state).
+See the [window and notification-area presentation](../app/window.md#the-windows-page) and the [commands and events](../app/webview-commands.md#commands-and-events) that connect operator actions to the agent.
+The agent's states, waits and reasons are in [Agent State](../core/resident-agent.md#agent-state).
 
-Stop the host with **Stop all runners**, or with **Quit Marshal**. A stop gives the
+Stop the host with **Stop all runners**, or with **Quit Crewshed**. A stop gives the
 ordinary containers their grace period, and finalises each diagnostic container, as
 [Collecting private diagnostics](./windows-diagnostics.md#collecting-private-diagnostics) describes. Closing
 the window, or ending the app, leaves the agent and its runners running, and the next
@@ -51,8 +51,8 @@ Object against Docker Desktop is not yet verified on axpc
 ([#56](https://github.com/axross/runners/issues/56#issuecomment-6511420845)): the
 hard-kill check was not run, by the maintainer's decision.
 
-One agent runs per machine. While it runs, another Windows user's Marshal is refused,
-and its window says that another Marshal process holds the runner lock; that refusal
+One agent runs per machine. While it runs, another Windows user's Crewshed is refused,
+and its window says that another Crewshed process holds the runner lock; that refusal
 is not yet verified on axpc
 ([#56](https://github.com/axross/runners/issues/56#issuecomment-6511420845)): the
 second-user check was not run, by the maintainer's decision. The app reaches the agent
@@ -78,7 +78,7 @@ by itself within a minute after Marshal ends.
 Do not start Marshal `v0.3.0` while the runners of a build of `main` run. That build
 cannot stop it, and its start removes their job containers and the retained
 diagnostic containers.
-[The check for Marshal](../marshal-cli/foreground-instance.md#the-check-for-marshal)
+[The check for Marshal](../core/foreground-instance.md#the-check-for-marshal)
 says what else it can remove and what the check covers.
 
 ## Health Checks
@@ -95,7 +95,7 @@ says what else it can remove and what the check covers.
 - **Marshal:** the window shows the runners running, every pool running, and no
   image problem. A pool that did not start shows its reason. A message in the
   window's Messages region saying the image is out of date or may be is a freshness
-  warning; one saying it does not match Marshal is an error. See
+  warning; one saying it does not match Crewshed is an error. See
   [Rebuilding the Image](./windows-image.md#rebuilding-the-image-for-operating-system-updates).
 - **Always-on pools on the machine:** `docker ps` shows `slots` running containers per entry, named
   `<name>-<index>-<timestamp>`, whether idle or busy, since an idle container is

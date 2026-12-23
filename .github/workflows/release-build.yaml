@@ -34,7 +34,7 @@ jobs:
     name: Build windows-x64
     runs-on: windows-latest
     # twice the leg's 22 min 56 s in its first successful dry run, rounded
-    # up to whole 5 minutes; see docs/marshal-cli/release-artifacts.md.
+    # up to whole 5 minutes; see docs/core/release-artifacts.md.
     timeout-minutes: 50
     outputs:
       windows_x64_sha256: ${{ steps.hash.outputs.windows_x64_sha256 }}
@@ -78,22 +78,22 @@ jobs:
           installer_version="$(bash ../.github/scripts/installer-version.sh "$VERSION")"
           echo "version=${installer_version}" >> "$GITHUB_OUTPUT"
           echo "The installer carries version ${installer_version}."
-      # MARSHAL_EXPECT_RELEASE makes each test fail if it was built in the wrong
+      # CREWSHED_EXPECT_RELEASE makes each test fail if it was built in the wrong
       # profile.
       - name: Test That A Release Build Of The CLI Ignores The Debug-Only Overrides
         working-directory: cli
         env:
-          MARSHAL_EXPECT_RELEASE: "1"
+          CREWSHED_EXPECT_RELEASE: "1"
         run: cargo test --locked --release --test base_address --test instance_roots --test build_definition --test release_overrides --test agent_overrides --test scaleset_client
       # the three variables are set so that the test that a release build ignores
       # them fails if it does not, as in merge-checks.yaml's app-modes job.
       - name: Test That A Release Build Of The App Ignores The Debug-Only Variables
         env:
-          MARSHAL_EXPECT_RELEASE: "1"
-          MARSHAL_TEST_ROOT: C:\nonexistent\marshal-test-root
-          MARSHAL_TEST_DOCKER: C:\nonexistent\docker.exe
-          MARSHAL_TEST_GITHUB_API: http://127.0.0.1:9
-        run: cargo test --locked --release --package marshal-modes
+          CREWSHED_EXPECT_RELEASE: "1"
+          CREWSHED_TEST_ROOT: C:\nonexistent\crewshed-test-root
+          CREWSHED_TEST_DOCKER: C:\nonexistent\docker.exe
+          CREWSHED_TEST_GITHUB_API: http://127.0.0.1:9
+        run: cargo test --locked --release --package crewshed-modes
       # the pin is read from app/tauri-cli.version, the one place it is set, as
       # merge-checks.yaml's app job does; Cargo checks the crate archive and its
       # locked dependencies against the crates.io index checksums.
@@ -232,7 +232,7 @@ jobs:
   # is the workflow's app_sha256, which sign-macos checks. the disk image is the
   # dry run's; sign-macos builds its own from the archive with the same hdiutil
   # arguments. marshal-macos-app stays outside marshal-release, so the unsigned
-  # set holds no Mac file. see docs/marshal/mac-app.md.
+  # set holds no Mac file. see docs/app/mac-app.md.
   app-macos:
     name: Build The Mac App
     runs-on: macos-latest
@@ -328,9 +328,9 @@ jobs:
       # release build ignores it fails if it does not.
       - name: Test That A Release Build Ignores The Location Variable
         env:
-          MARSHAL_EXPECT_RELEASE: "1"
-          MARSHAL_TEST_ANY_LOCATION: "1"
-        run: cargo test --locked --release --package marshal-session --lib location
+          CREWSHED_EXPECT_RELEASE: "1"
+          CREWSHED_TEST_ANY_LOCATION: "1"
+        run: cargo test --locked --release --package crewshed-session --lib location
       # one step, so the tool's install and the build share one bound. --no-sign
       # keeps Tauri's own signer out: it passes no secure timestamp, which
       # notarization needs, and the job holds no identity anyway.

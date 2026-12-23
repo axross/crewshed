@@ -10,17 +10,17 @@
 )]
 mod support;
 
-use marshal_cli::agent::machine::Launch;
-use marshal_cli::agent::snapshot::Snapshot;
-use marshal_cli::agent::tokens::STORED_UNREADABLE;
-use marshal_cli::token_store::{HIT, MISS, StoreError, StoreErrorKind, TokenKey};
+use crewshed_core::agent::machine::Launch;
+use crewshed_core::agent::snapshot::Snapshot;
+use crewshed_core::agent::tokens::STORED_UNREADABLE;
+use crewshed_core::token_store::{HIT, MISS, StoreError, StoreErrorKind, TokenKey};
 use support::agent::{OTHER_TOKEN, Rig, TOKEN, TWO_POOLS};
 
 fn key(name: &str) -> TokenKey {
     TokenKey::of("o", name)
 }
 
-fn pool<'a>(snapshot: &'a Snapshot, name: &str) -> &'a marshal_cli::agent::snapshot::PoolInfo {
+fn pool<'a>(snapshot: &'a Snapshot, name: &str) -> &'a crewshed_core::agent::snapshot::PoolInfo {
     snapshot
         .pools
         .iter()

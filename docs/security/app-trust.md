@@ -13,13 +13,13 @@ The app presents the resident agent’s state and accepts operator input. Review
 The Windows app is a notification-area icon, a menu and a web view that shows the
 runners and takes each repository's or organisation's token. It runs as the signed-in user, beside an
 agent of the same executable that holds the pools' tokens, so the question is what
-the app may do with that reach. [App](../marshal/index.md) owns how it works.
+the app may do with that reach. [App](../app/index.md) owns how it works.
 
 - **The app process is a client only.** It never holds the instance lock, reads the
   configuration, touches the token store or runs Docker: it talks to the agent in
   protocol version 2 and passes a newly entered token to it in `token_set` or
   `organization_token_set`, then drops it. One executable runs as both, so the operating system cannot enforce the rule
-  for the app mode. Only the `marshal-modes` crate reaches the library's agent entry,
+  for the app mode. Only the `crewshed-modes` crate reaches the library's agent entry,
   and only when the executable is started in its agent mode; the app's session
   reaches the agent through the library's client alone. A review checks that no
   other app crate takes the lock, opens the store or starts `docker`.
@@ -82,7 +82,7 @@ the app may do with that reach. [App](../marshal/index.md) owns how it works.
   grants any of the plugin's three commands, which a test shows are refused. The page
   cannot name a folder either. The app's `open_log_folder` command, which the page calls
   only from the Open Log Folder link of a message that names the log folder and from the
-  Open Log Folder button of the Settings tab's "Marshal" group, takes no
+  Open Log Folder button of the Settings tab's "Crewshed" group, takes no
   argument: the app opens the folder it writes its own log in, which it builds
   from the host's roots, and only after it has read that folder, with
   `tauri_plugin_opener::open_path`, which checks that the path exists and then launches
@@ -109,10 +109,10 @@ the app may do with that reach. [App](../marshal/index.md) owns how it works.
 - **Updates come only from the signed feed.** See
   [Updates Come Only From the Signed Feed](#updates-come-only-from-the-signed-feed).
 - **The debug-only test variables are ignored in a release build.** A debug build's
-  agent and app read `MARSHAL_TEST_ROOT`, `MARSHAL_TEST_DOCKER` and
-  `MARSHAL_TEST_GITHUB_API`, so a test can run the executable against a scratch host;
+  agent and app read `CREWSHED_TEST_ROOT`, `CREWSHED_TEST_DOCKER` and
+  `CREWSHED_TEST_GITHUB_API`, so a test can run the executable against a scratch host;
   on axmc the agent also reads the CLI's debug-only `tart` and signal variables, and
-  on the Mac the app reads `MARSHAL_TEST_ANY_LOCATION`, which lifts the rule that
+  on the Mac the app reads `CREWSHED_TEST_ANY_LOCATION`, which lifts the rule that
   only a copy in Applications controls an agent. A release build ignores all of them,
   so no environment can move the lock, channel, log, configuration, `docker` or
   `tart` program or GitHub address of an installed Marshal, or let a copy outside
@@ -148,7 +148,7 @@ Residual risks, accepted on a single-user host:
   their `docker` clients shows a console window (the agent is created with
   `DETACHED_PROCESS`, and the exporter and the clients with `CREATE_NO_WINDOW`, each
   asserted at its command builder, but no check observes the window), and whether the menu opens from the keyboard are shown only on axpc;
-  [App](../marshal/availability.md#verification-status) lists what has and has not been
+  [App](../app/availability.md#verification-status) lists what has and has not been
   shown.
 - The app checks its executable and then starts it by path, in two steps, so a file
   put at that path between the two is started. Whoever can do that can already
@@ -157,7 +157,7 @@ Residual risks, accepted on a single-user host:
 ## Updates Come Only From the Signed Feed
 
 The app, on Windows and on the Mac, installs a new release by itself, so whoever can put
-a file in front of it could run code as the user. [App](../marshal/updates.md#updates) owns how an update
+a file in front of it could run code as the user. [App](../app/updates.md#updates) owns how an update
 runs; these are the rules it is reviewed against.
 
 - **Only the app mode updates.** The GUI runs the update flow in Rust. Windows uses the
@@ -165,7 +165,7 @@ runs; these are the rules it is reviewed against.
   No web-view capability grants an updater command.
 - **One feed, one key.** The feed is
   `https://github.com/axross/crewshed/releases/latest/download/latest.json`, the production
-  endpoint in `marshal-feed`. The update client verifies the MSI or Mac app archive
+  endpoint in `crewshed-feed`. The update client verifies the MSI or Mac app archive
   against the public key in `app/crates/feed/application-feed.json`. Its signature's
   trusted comment must name the selected version. A configuration
   test checks that the macOS Tauri installer carries the same application key and endpoint. A build with no committed key, or a
@@ -178,7 +178,7 @@ runs; these are the rules it is reviewed against.
   with no fallback to the app's key. The release workflow MUST NOT override that
   key or bypass the signature, signed-version, build-hash or release-address
   checks. Only the merge checks use the throwaway-key override; the rotation
-  procedure is in [Updates](../marshal/updates.md#the-update-feed-key). The feed
+  procedure is in [Updates](../app/updates.md#the-update-feed-key). The feed
   check and its tests exist, and `assemble-signed` runs the check on every release's
   feed before `SHA256SUMS` is written. The release shape check holds the exact-text
   guard for this rule, so `--public-key` stays confined to the merge checks'
@@ -219,11 +219,11 @@ runs; these are the rules it is reviewed against.
   packed in `sign-macos` from the app the disk image holds, so it carries the same
   Developer ID signature and notarization as the disk image's app, and `verify-macos`
   refuses it unless it passes the entry and app checks that
-  [The Mac Update Archive](../marshal-cli/release-artifacts.md#the-mac-update-archive)
+  [The Mac Update Archive](../core/release-artifacts.md#the-mac-update-archive)
   lists. The updater drops the first path component of each entry unchecked and
   unpacks the rest of the path, which is why `..`, AppleDouble and link entries are refused.
 - **Manual update rehearsals.** A maintainer may build with the explicit `rehearsal`
-  feature for a local Mac rehearsal or a [disposable Windows installation](../marshal/windows-update-qualification.md).
+  feature for a local Mac rehearsal or a [disposable Windows installation](../app/windows-update-qualification.md).
   On Windows, bind the feed to loopback, scope downloads to its local path prefix and
   compile in a throwaway public key. The client verifies the signature and signed
   version before the session can hand the MSI to the installer. Keep the private
@@ -240,7 +240,7 @@ Residual risks, accepted:
   every installed app runs. The key goes in the `release` Environment, which admits
   `main` only and needs the maintainer's approval; `sign-update` waits for an approval
   of it, as `sign-macos` does. Its offline backup, rotation and recovery are in
-  [Updates](../marshal/updates.md#the-update-feed-key).
+  [Updates](../app/updates.md#the-update-feed-key).
 - Once `sign-update` is in the release run, the pinned `tauri-cli` and its locked
   dependencies run beside the key. The committed archive checksum, signer lockfile
   patch and binary hash between jobs identify the code that runs. The roadmap
@@ -256,7 +256,7 @@ Residual risks, accepted:
   beside the app or in the home folder, or, when neither can be written, in the
   system temporary folder, which macOS empties on its own, when the updater cannot
   move it back; the app says where, and the person moves it back by hand
-  ([Updates](../marshal/updates.md#updates)).
+  ([Updates](../app/updates.md#updates)).
 - A refused exchange after a passed check, for example a bundle directory its owner
   cannot write or a folder changed after the check, still reaches the updater's
   administrator prompt. The prompt is not observed on a real Mac yet; the maintainer's

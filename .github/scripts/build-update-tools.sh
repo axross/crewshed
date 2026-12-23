@@ -9,7 +9,7 @@
 # with --locked, and stops on any advisory cargo-deny reports for that lockfile
 # that app/tauri-cli.deny.toml does not list as accepted.
 # --archive takes the crate archive from a file instead of crates.io, for the
-# script's test. see docs/marshal/building.md and docs/security/dependency-pins.md.
+# script's test. see docs/app/building.md and docs/security/dependency-pins.md.
 set -euo pipefail
 
 usage() {
@@ -70,7 +70,7 @@ cargo deny --manifest-path "${source}/Cargo.toml" --locked \
   --config "${repository}/app/tauri-cli.deny.toml" check advisories
 cargo build --manifest-path "${source}/Cargo.toml" --locked --release \
   --bin cargo-tauri --target-dir "${work}/target"
-cargo build --locked --release --package marshal-feed --bin marshal-feed-check \
+cargo build --locked --release --package crewshed-feed --bin marshal-feed-check \
   --target-dir "${work}/feed-target"
 
 mkdir -p "$output"

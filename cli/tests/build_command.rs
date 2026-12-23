@@ -525,7 +525,7 @@ fn the_axmc_profile_validates_then_checks_tart() {
     let output = host
         .command(&["build", "--profile", "axmc", "--config"])
         .arg(axmc_config(&host))
-        .env("MARSHAL_TEST_TART", "/nonexistent/marshal-test-tart")
+        .env("CREWSHED_TEST_TART", "/nonexistent/crewshed-test-tart")
         .output()
         .unwrap();
     let (_, stderr) = texts(&output);
@@ -547,7 +547,7 @@ fn the_axmc_profile_is_refused_on_windows_before_any_tart_or_docker_call() {
     let output = host
         .command(&["build", "--profile", "axmc", "--config"])
         .arg(axmc_config(&host))
-        .env("MARSHAL_TEST_TART", support::tart::FAKE_TART)
+        .env("CREWSHED_TEST_TART", support::tart::FAKE_TART)
         .env("FAKE_TART_DIR", &tart)
         .output()
         .unwrap();

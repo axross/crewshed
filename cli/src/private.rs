@@ -2,7 +2,7 @@
 //! private directory and, on macOS, a token file must be private too; a private
 //! directory is `0700` and a private file `0600`, and the checks never repair, so a
 //! directory someone else made or one that was opened up is refused, not adopted; see
-//! `docs/marshal-cli/foreground-instance.md`.
+//! `docs/core/foreground-instance.md`.
 
 use std::fmt;
 use std::fs::{self, Metadata};
@@ -217,7 +217,7 @@ mod tests {
 
     fn scratch(name: &str) -> PathBuf {
         let dir =
-            std::env::temp_dir().join(format!("marshal-private-{}-{name}", std::process::id()));
+            std::env::temp_dir().join(format!("crewshed-private-{}-{name}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir

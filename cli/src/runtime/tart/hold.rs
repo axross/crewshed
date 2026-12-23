@@ -144,7 +144,7 @@ impl Drop for HeldVm {
 }
 
 /// the command that runs the VM shim for `vm`: this program again, as the hidden
-/// `marshal vm-shim --name <vm> -- <tart>`, in a process group of its own, with the
+/// `crewshed vm-shim --name <vm> -- <tart>`, in a process group of its own, with the
 /// liveness pipe as its standard input, Tart's output relayed on its standard
 /// output, and its own warnings on this process's standard error. For a VM of a
 /// diagnostics-enabled pool it also gets that pool's name.

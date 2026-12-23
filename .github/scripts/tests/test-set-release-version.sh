@@ -16,7 +16,7 @@ cli_manifest='[workspace]
 members = ["."]
 
 [package]
-name = "marshal-cli"
+name = "crewshed-core"
 version = "0.0.0-dev"
 edition = "2024"
 
@@ -35,7 +35,7 @@ version = "0.0.0-dev"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 
 [[package]]
-name = "marshal-cli"
+name = "crewshed-core"
 version = "0.0.0-dev"
 dependencies = [
  "example",
@@ -64,21 +64,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 name = "marshal-app"
 version = "0.0.0-dev"
 dependencies = [
- "marshal-cli",
- "marshal-modes",
+ "crewshed-core",
+ "crewshed-modes",
 ]
 
 [[package]]
-name = "marshal-cli"
+name = "crewshed-core"
 version = "0.0.0-dev"
 
 [[package]]
-name = "marshal-lookalike"
+name = "crewshed-lookalike"
 version = "0.0.0-dev"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 
 [[package]]
-name = "marshal-modes"
+name = "crewshed-modes"
 version = "0.0.0-dev"
 '
 
@@ -195,12 +195,12 @@ refuse "an app Cargo.toml without the placeholder" "holds 0.1.0 as [workspace.pa
 refuse "an app Cargo.toml without a workspace version" "has 0 [workspace.package] version lines, not exactly one" \
   "$cli_manifest" "$cli_lockfile" "${app_manifest/version = \"0.0.0-dev\"
 edition/edition}" "$app_lockfile"
-refuse "an app Cargo.lock with an app crate at another version" "holds marshal-modes=0.1.0 as path package version" \
+refuse "an app Cargo.lock with an app crate at another version" "holds crewshed-modes=0.1.0 as path package version" \
   "$cli_manifest" "$cli_lockfile" "$app_manifest" "$(stamped "$app_lockfile" 0.1.0 28)"
 refuse "an app Cargo.lock without marshal-app" "has no path package version line for marshal-app" \
   "$cli_manifest" "$cli_lockfile" "$app_manifest" "${app_lockfile/name = \"marshal-app\"/name = \"other-app\"}"
-refuse "a CLI Cargo.lock without marshal-cli" "has no path package version line for marshal-cli" \
-  "$cli_manifest" "${cli_lockfile/name = \"marshal-cli\"/name = \"marshal-other\"}" "$app_manifest" "$app_lockfile"
+refuse "a CLI Cargo.lock without crewshed-core" "has no path package version line for crewshed-core" \
+  "$cli_manifest" "${cli_lockfile/name = \"crewshed-core\"/name = \"crewshed-other\"}" "$app_manifest" "$app_lockfile"
 
 crlf() { printf '%s' "$1" | sed 's/$/\r/'; }
 case_dir="${work}/crlf"
@@ -218,10 +218,10 @@ cp "${committed}/cli/Cargo.toml" "${committed}/cli/Cargo.lock" "${case_dir}/cli"
 cp "${committed}/app/Cargo.toml" "${committed}/app/Cargo.lock" "${case_dir}/app"
 if expect "the committed files" 0 "to 0.0.0-dryrun.1" 0.0.0-dryrun.1 "$case_dir"; then
   stamped_count="$(grep -c '^version = "0.0.0-dryrun.1"' "${case_dir}/app/Cargo.lock")"
-  if [[ "$stamped_count" -ne "$(grep -c '^name = "marshal-' "${committed}/app/Cargo.lock")" ]]; then
-    fail "the committed app/Cargo.lock: ${stamped_count} versions were stamped, not one for each marshal- crate"
+  if [[ "$stamped_count" -ne "$(grep -c -E '^name = "(crewshed|marshal)-' "${committed}/app/Cargo.lock")" ]]; then
+    fail "the committed app/Cargo.lock: ${stamped_count} versions were stamped, not one for each of the app's crates"
   else
-    echo "ok   the committed files hold the placeholder, and every marshal- crate of the app's lockfile is stamped"
+    echo "ok   the committed files hold the placeholder, and every crate of this project in the app's lockfile is stamped"
   fi
 fi
 

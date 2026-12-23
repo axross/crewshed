@@ -148,11 +148,11 @@ impl Drop for TempDir {
 }
 
 /// a slot of a two-slot pool named `example-repo-one`, reading its token from `token`.
-pub fn slot_spec(token: PathBuf) -> marshal_cli::runtime::pool::SlotSpec {
-    marshal_cli::runtime::pool::SlotSpec {
+pub fn slot_spec(token: PathBuf) -> crewshed_core::runtime::pool::SlotSpec {
+    crewshed_core::runtime::pool::SlotSpec {
         pool: "example-repo-one".to_string(),
         scale_set: None,
-        target: marshal_cli::validate::PoolTarget::Repository {
+        target: crewshed_core::validate::PoolTarget::Repository {
             owner: "example-owner".to_string(),
             repository: "example-repo-one".to_string(),
         },
@@ -169,7 +169,7 @@ pub fn slot_spec(token: PathBuf) -> marshal_cli::runtime::pool::SlotSpec {
         cpu_offset: 2,
         memory_gb: 16,
         disk_gb: None,
-        mounts: vec![marshal_cli::runtime::backend::Mount {
+        mounts: vec![crewshed_core::runtime::backend::Mount {
             volume: "example-repo-one-npm".to_string(),
             target: "/home/runner/.npm".to_string(),
         }],
@@ -180,16 +180,18 @@ pub fn slot_spec(token: PathBuf) -> marshal_cli::runtime::pool::SlotSpec {
 
 /// prepares the pools as the runtime core does, without its image check: admits
 /// them, waits for Docker once when one is admitted, then prepares those admitted.
-pub async fn prepare_pools<B: marshal_cli::runtime::backend::Backend>(
+pub async fn prepare_pools<B: crewshed_core::runtime::backend::Backend>(
     backend: &B,
-    pools: Vec<marshal_cli::runtime::pool::PoolSpec>,
-    log: &dyn marshal_cli::runtime::log::Log,
-    board: &marshal_cli::runtime::board::Board,
-) -> Result<Vec<marshal_cli::runtime::pool::PoolSpec>, marshal_cli::runtime::pool::NoPoolStartable>
-{
+    pools: Vec<crewshed_core::runtime::pool::PoolSpec>,
+    log: &dyn crewshed_core::runtime::log::Log,
+    board: &crewshed_core::runtime::board::Board,
+) -> Result<
+    Vec<crewshed_core::runtime::pool::PoolSpec>,
+    crewshed_core::runtime::pool::NoPoolStartable,
+> {
     // a root that does not exist, where no Marshal holds a lock
     let lock = marshal::lock(&std::env::temp_dir().join("crewshed-test-no-marshal"));
-    use marshal_cli::runtime::pool::{NoPoolStartable, admit_pools, prepare_admitted};
+    use crewshed_core::runtime::pool::{NoPoolStartable, admit_pools, prepare_admitted};
     let admitted = admit_pools(pools, backend.engine_name(), log, board);
     if admitted.is_empty() {
         return Err(NoPoolStartable);

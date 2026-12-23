@@ -33,7 +33,7 @@ const BASE = block("Golden macOS VM", "Out of date", "warning", [
   ["macOS base", "published 2026-09-20, 45 days ago"],
 ]);
 const MISMATCH = block("actions-runner:local", "Does not match", "error", [
-  ["Contract", "2, and Marshal needs 3"],
+  ["Contract", "2, and Crewshed needs 3"],
 ]);
 const BUILDING = block("actions-runner:local", "Building", "busy", [
   ["Started", "2026-11-03 03:43"],
@@ -85,7 +85,7 @@ const { settle, show, elements, withKey, selectedTab, calls } = await loadPage(
         "old-1-20261103020000000: from a pool no longer configured; macOS Runner Host says how to delete it.",
       ],
     },
-    note: "A golden VM's name comes from Marshal's version.",
+    note: "A golden VM's name comes from Crewshed's version.",
   }),
 );
 
@@ -206,7 +206,7 @@ test("the leftovers list one line each under their heading, and the note stands 
   ]);
   assert.equal(
     text(classed(cardElement(), "image-note")[0]),
-    "A golden VM's name comes from Marshal's version.",
+    "A golden VM's name comes from Crewshed's version.",
   );
 });
 

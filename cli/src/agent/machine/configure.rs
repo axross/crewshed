@@ -470,7 +470,7 @@ impl<B: Backend, K: Clock, R: Registrar, D: ImageBuilder, M: Monitor> Agent<'_, 
             )),
             Some(Migration::Pending) => Err(error(
                 ErrorCode::ConfigUnusable,
-                "Marshal migrates config.json when it next starts: quit Marshal and launch it again",
+                "Crewshed migrates config.json when it next starts: quit Crewshed and launch it again",
             )),
             _ => Ok(()),
         }

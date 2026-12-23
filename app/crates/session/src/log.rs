@@ -11,8 +11,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime};
 
-use marshal_cli::runtime::name::stamp;
-use marshal_view::plain;
+use crewshed_core::runtime::name::stamp;
+use crewshed_view::plain;
 
 use crate::seam::Log;
 
@@ -144,7 +144,7 @@ fn create(directory: &Path, time: SystemTime) -> io::Result<File> {
 
 #[cfg(unix)]
 fn prepare(directory: &Path) -> io::Result<()> {
-    use marshal_cli::private::{current_uid, ensure_private_directory};
+    use crewshed_core::private::{current_uid, ensure_private_directory};
     let uid = current_uid()?;
     ensure_private_directory(directory, uid).map_err(|error| io::Error::other(error.to_string()))
 }
@@ -160,7 +160,7 @@ fn create_new(path: &Path) -> io::Result<File> {
     OpenOptions::new()
         .write(true)
         .create_new(true)
-        .mode(marshal_cli::private::FILE_MODE)
+        .mode(crewshed_core::private::FILE_MODE)
         .open(path)
 }
 
@@ -201,7 +201,7 @@ mod tests {
     #[test]
     fn a_log_that_stopped_makes_no_file_before_its_retry_time() {
         let directory =
-            std::env::temp_dir().join(format!("marshal-app-log-retry-{}", std::process::id()));
+            std::env::temp_dir().join(format!("crewshed-app-log-retry-{}", std::process::id()));
         fs::create_dir_all(&directory).unwrap();
         let logs = directory.join("logs");
         let log = AppLog::open(&logs, 64).unwrap();

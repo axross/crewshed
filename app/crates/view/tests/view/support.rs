@@ -1,7 +1,7 @@
 //! loading the recorded snapshots and reading a view.
 
-use marshal_cli::agent::snapshot::Snapshot;
-use marshal_view::{
+use crewshed_core::agent::snapshot::Snapshot;
+use crewshed_view::{
     Action, Banner, BannerKind, Body, Clock, Connection, Control, Input, ListWindow, MenuItem,
     View, build,
 };
@@ -139,7 +139,7 @@ pub fn reason(control: &Control) -> &str {
 #[track_caller]
 pub fn assert_one_phrase(view: &View, phrase: &str) {
     let capitalised = format!("{}{}", phrase[..1].to_uppercase(), &phrase[1..]);
-    assert_eq!(view.tooltip, format!("Marshal: {phrase}"));
+    assert_eq!(view.tooltip, format!("Crewshed: {phrase}"));
     assert_eq!(view.menu.summary, capitalised);
     assert_eq!(view.summary.menu_line, capitalised);
     assert_eq!(view.summary.spoken, capitalised);

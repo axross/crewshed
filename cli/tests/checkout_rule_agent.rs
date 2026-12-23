@@ -1,7 +1,7 @@
 //! the checkout rule for the agent: its configuration lives outside any checkout, so
 //! the checkout a `diagnosticDirectory` must lie outside is found from the directory
 //! itself, while `start`'s rule, the checkout above the configuration file, is
-//! unchanged. `docs/marshal-cli/json-validation.md` describes both.
+//! unchanged. `docs/core/json-validation.md` describes both.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -11,8 +11,8 @@
 
 mod support;
 
-use marshal_cli::profile::Profile;
-use marshal_cli::validate::{CheckoutRule, Failure, validate_with};
+use crewshed_core::profile::Profile;
+use crewshed_core::validate::{CheckoutRule, Failure, validate_with};
 use support::TempDir;
 
 const OUTSIDE: &str = "repositories[0].diagnosticDirectory: must be outside the checkout";
@@ -24,7 +24,7 @@ fn checkout() -> TempDir {
     tree
 }
 
-fn errors(outcome: Result<marshal_cli::validate::Plan, Failure>) -> Vec<String> {
+fn errors(outcome: Result<crewshed_core::validate::Plan, Failure>) -> Vec<String> {
     match outcome {
         Err(Failure::Invalid(errors)) => errors,
         other => panic!("expected problems, got {other:?}"),
@@ -103,7 +103,7 @@ fn a_case_variant_of_the_checkout_follows_the_volume() {
 #[cfg(unix)]
 #[test]
 fn starts_rule_is_unchanged_and_still_skips_without_a_checkout_above_the_file() {
-    use marshal_cli::validate::validate;
+    use crewshed_core::validate::validate;
     let tree = checkout();
     let inside = tree.path().join("checkout/evidence");
     let validation = validate(&axmc(inside.to_str().unwrap()), Profile::Axmc, None);
@@ -136,7 +136,7 @@ fn the_checkout_above_the_configuration_is_still_applied_beside_the_sink_s() {
 #[cfg(unix)]
 #[test]
 fn a_sink_inside_a_checkout_in_config_toml_is_refused_from_the_sinks_own_place() {
-    use marshal_cli::validate::validate_toml_with;
+    use crewshed_core::validate::validate_toml_with;
 
     let tree = checkout();
     let inside = tree.path().join("checkout").join("evidence");
@@ -198,7 +198,7 @@ mod windows {
 
     #[tokio::test(flavor = "current_thread")]
     async fn the_agent_names_a_sink_inside_a_checkout_as_a_configuration_problem() {
-        use marshal_cli::agent::machine::Launch;
+        use crewshed_core::agent::machine::Launch;
         use support::agent::Rig;
 
         let tree = checkout();

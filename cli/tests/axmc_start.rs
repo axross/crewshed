@@ -459,7 +459,7 @@ fn a_restart_without_a_golden_macos_vm_stays_stopped_with_the_image_advice() {
     let both = format!("{stdout}{stderr}{}", host.status());
     assert!(
         both.contains("the golden macOS VM is missing")
-            && both.contains("run `marshal stop`, then `marshal build --config"),
+            && both.contains("run `crewshed stop`, then `crewshed build --config"),
         "{both}"
     );
     assert!(host.status().contains("state: stopped"), "{both}");
@@ -512,7 +512,7 @@ fn a_macos_only_configuration_without_a_golden_macos_vm_exits_1_before_any_vm() 
     assert!(
         finished.stderr.contains(
             "The instance ends: the golden macOS VM is missing; this CLI needs one with \
-             golden VM version 2. Run `marshal build --config"
+             golden VM version 2. Run `crewshed build --config"
         ),
         "{}",
         finished.stderr
@@ -524,7 +524,7 @@ fn a_macos_only_configuration_without_a_golden_macos_vm_exits_1_before_any_vm() 
 #[test]
 fn a_missing_tart_is_refused_at_start_naming_the_install_section() {
     let host =
-        holding_host(&[linux("linuxone", 1)]).with_tart_program("/nonexistent/marshal-test/tart");
+        holding_host(&[linux("linuxone", 1)]).with_tart_program("/nonexistent/crewshed-test/tart");
     let stub = github();
     let finished = host.start(&stub.address).finish(RUNNING_WITHIN);
     assert_eq!(finished.status.code(), Some(1), "{}", finished.stderr);

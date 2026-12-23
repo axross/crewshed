@@ -11,8 +11,8 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use marshal_cli::runtime::docker::{DockerBackend, DockerConfig, DockerLimits};
-use marshal_cli::runtime::fake::{FakeClock, MemoryLog};
+use crewshed_core::runtime::docker::{DockerBackend, DockerConfig, DockerLimits};
+use crewshed_core::runtime::fake::{FakeClock, MemoryLog};
 
 use super::{COMMANDS_HELPER, TempDir};
 

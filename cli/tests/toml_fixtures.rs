@@ -15,11 +15,11 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
-use marshal_cli::command::MAX_CONFIG_BYTES;
-use marshal_cli::de::Deserializer;
-use marshal_cli::json;
-use marshal_cli::profile::Profile;
-use marshal_cli::validate::{Failure, Plan, validate_toml};
+use crewshed_core::command::MAX_CONFIG_BYTES;
+use crewshed_core::de::Deserializer;
+use crewshed_core::json;
+use crewshed_core::profile::Profile;
+use crewshed_core::validate::{Failure, Plan, validate_toml};
 
 /// one entry of `expectations.json`; an unknown key fails the read, so a typo cannot
 /// silently turn a check off.
@@ -669,11 +669,11 @@ fn each_hosts_example_toml_is_valid_and_matches_its_json_example() {
         let from_toml = validate_toml(&toml, profile, None)
             .outcome
             .unwrap_or_else(|failure| panic!("{folder}: {failure:?}"));
-        let from_json = marshal_cli::validate::validate(&json, profile, None)
+        let from_json = crewshed_core::validate::validate(&json, profile, None)
             .outcome
             .unwrap();
         assert_eq!(
-            marshal_cli::convert::first_difference(&from_json, &from_toml),
+            crewshed_core::convert::first_difference(&from_json, &from_toml),
             None,
             "{folder}"
         );
@@ -859,7 +859,7 @@ fn a_mac_pool_without_os_is_linux_and_can_be_on_demand() {
     let plan = validate_toml(source.as_bytes(), Profile::Axmc, None)
         .outcome
         .unwrap_or_else(|failure| panic!("{failure:?}"));
-    assert_eq!(plan.entries[0].os, Some(marshal_cli::profile::Os::Linux));
+    assert_eq!(plan.entries[0].os, Some(crewshed_core::profile::Os::Linux));
     assert_eq!(plan.entries[0].scale_set.as_deref(), Some("axmc-vm"));
 }
 

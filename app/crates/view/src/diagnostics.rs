@@ -1,7 +1,7 @@
 //! a pool's Diagnostics section: its kept containers, finalisations under way, bundles
 //! saved against the limit, and containers left for the manual recovery.
 
-use marshal_cli::agent::snapshot::{
+use crewshed_core::agent::snapshot::{
     DiagnosticContainer, DiagnosticFinding, DiagnosticsInfo, PoolInfo,
 };
 use serde::Serialize;
@@ -122,7 +122,7 @@ fn items(pool: &PoolInfo, info: &DiagnosticsInfo, words: &HostWords) -> Vec<Diag
             pool,
             name,
             format!(
-                "Left for the manual recovery in {}: Marshal has no diagnostics settings to save it with.",
+                "Left for the manual recovery in {}: Crewshed has no diagnostics settings to save it with.",
                 words.host_document
             ),
             true,

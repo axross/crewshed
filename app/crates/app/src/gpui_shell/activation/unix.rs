@@ -3,8 +3,10 @@ use std::io;
 use std::os::unix::fs::{FileTypeExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
-use marshal_cli::instance::roots::Roots;
-use marshal_cli::private::{FILE_MODE, check_private_file, current_uid, ensure_private_directory};
+use crewshed_core::instance::roots::Roots;
+use crewshed_core::private::{
+    FILE_MODE, check_private_file, current_uid, ensure_private_directory,
+};
 use tokio::net::{UnixListener, UnixStream};
 
 pub(super) struct Endpoint {

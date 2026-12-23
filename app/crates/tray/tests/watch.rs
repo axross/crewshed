@@ -1,7 +1,7 @@
 //! when the icon's image is replaced.
 
-use marshal_tray::{Look, TaskbarReading, Watch, bitmap, size_for_scale};
-use marshal_view::{GlyphColour, IconState};
+use crewshed_tray::{Look, TaskbarReading, Watch, bitmap, size_for_scale};
+use crewshed_view::{GlyphColour, IconState};
 
 fn polled(watch: &mut Watch, value: u32, scale: f64) -> Option<Look> {
     watch
@@ -126,7 +126,7 @@ fn the_sizes_follow_the_scalings_windows_offers() {
 fn the_image_takes_the_colour_of_the_glyph() {
     let white = bitmap(IconState::AllUp, GlyphColour::White, 16);
     let dark = bitmap(IconState::AllUp, GlyphColour::NearBlack, 16);
-    let solid = |image: &marshal_tray::Bitmap| {
+    let solid = |image: &crewshed_tray::Bitmap| {
         image
             .rgba
             .chunks(4)

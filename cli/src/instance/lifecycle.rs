@@ -1,5 +1,5 @@
 //! the instance: the state it is in, and what each request and each failure of the
-//! runtime core does to it, as `docs/marshal-cli/foreground-instance.md` describes; one task owns the
+//! runtime core does to it, as `docs/core/foreground-instance.md` describes; one task owns the
 //! state, so a request that arrives during a transition is answered at once: `status`
 //! tells the truth, `stop` is taken, and `restart`, `diagnostics` and `resume` are
 //! refused until the transition ends.
@@ -579,8 +579,8 @@ impl<'a, B: Backend, K: Clock, C: Core, S: Source, M: Monitor> Instance<'a, B, K
     fn image_reason(&self, refusal: &str) -> StopReason {
         let config = &self.settings.config_path;
         StopReason::Image(format!(
-            "{refusal}; run `marshal stop`, then `marshal build --config {config}`, \
-             then `marshal start --config {config}`"
+            "{refusal}; run `crewshed stop`, then `crewshed build --config {config}`, \
+             then `crewshed start --config {config}`"
         ))
     }
 
@@ -640,8 +640,8 @@ impl<'a, B: Backend, K: Clock, C: Core, S: Source, M: Monitor> Instance<'a, B, K
                         CycleEnd::ImageRefusedAtStart(refusal) => {
                             let config = &self.settings.config_path;
                             self.log.warn(&format!(
-                                "The instance ends: {refusal}. Run `marshal build --config {config}`, \
-                                 then `marshal start --config {config}`."
+                                "The instance ends: {refusal}. Run `crewshed build --config {config}`, \
+                                 then `crewshed start --config {config}`."
                             ));
                             self.ending.set(Ending::ImageRefused);
                             Next::Exit

@@ -1,7 +1,7 @@
 //! the app icon: its embedded source, and that the icon files the executable and the
 //! window carry are exactly what the source makes.
 
-use marshal_tray::{
+use crewshed_tray::{
     APP_ICON_SIZES, Bitmap, MAC_ICON_SIZES, app_icon, icns, ico, mac_app_icon, png,
 };
 

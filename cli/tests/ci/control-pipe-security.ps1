@@ -1,6 +1,6 @@
 # reads back the security descriptor of a live control pipe that the debug
 # helper opens, and fails unless it grants the current user alone;
-# docs/marshal-cli/foreground-instance.md describes the test. CI runs it under PowerShell 7 on
+# docs/core/foreground-instance.md describes the test. CI runs it under PowerShell 7 on
 # the Windows hosted runner.
 param(
     [Parameter(Mandatory = $true)]
@@ -12,7 +12,7 @@ $ErrorActionPreference = 'Stop'
 function Test-ControlPipe {
     param([string] $Program, [string] $Mode)
 
-    $root = Join-Path ([System.IO.Path]::GetTempPath()) "marshal-pipe-security-$PID-$Mode"
+    $root = Join-Path ([System.IO.Path]::GetTempPath()) "crewshed-pipe-security-$PID-$Mode"
     New-Item -ItemType Directory -Path $root | Out-Null
 
     $start = [System.Diagnostics.ProcessStartInfo]::new((Resolve-Path -LiteralPath $Program).Path)

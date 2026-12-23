@@ -12,19 +12,19 @@ mod support;
 use std::fs;
 use std::time::{Duration, Instant};
 
-use marshal_cli::image::check::{ImageCheck, ImageLabels};
-use marshal_cli::image::contract::CONTRACT_VERSION;
-use marshal_cli::instance::fake::{CoreStep, FakeCore};
-use marshal_cli::instance::lifecycle::{Core, Ending};
-use marshal_cli::instance::protocol::{Outcome, Request};
-use marshal_cli::instance::runtime_core::RuntimeCore;
-use marshal_cli::profile::Profile;
-use marshal_cli::runtime::backend::Backend;
-use marshal_cli::runtime::board::Board;
-use marshal_cli::runtime::docker::DockerLimits;
-use marshal_cli::runtime::fake::{Call, FakeBackend, FakeClock, FakeRegistrar, MemoryLog};
-use marshal_cli::runtime::worker::{run_slot, stop_channel};
-use marshal_cli::validate::{Plan, validate};
+use crewshed_core::image::check::{ImageCheck, ImageLabels};
+use crewshed_core::image::contract::CONTRACT_VERSION;
+use crewshed_core::instance::fake::{CoreStep, FakeCore};
+use crewshed_core::instance::lifecycle::{Core, Ending};
+use crewshed_core::instance::protocol::{Outcome, Request};
+use crewshed_core::instance::runtime_core::RuntimeCore;
+use crewshed_core::profile::Profile;
+use crewshed_core::runtime::backend::Backend;
+use crewshed_core::runtime::board::Board;
+use crewshed_core::runtime::docker::DockerLimits;
+use crewshed_core::runtime::fake::{Call, FakeBackend, FakeClock, FakeRegistrar, MemoryLog};
+use crewshed_core::runtime::worker::{run_slot, stop_channel};
+use crewshed_core::validate::{Plan, validate};
 use support::docker::Fake;
 use support::host::{Host, registered, texts};
 use support::instance::{CONFIG_PATH, Rig};
@@ -99,7 +99,7 @@ impl CoreRig {
     async fn run(
         &self,
         core: &RuntimeCore<'_, FakeBackend, FakeClock, FakeRegistrar>,
-    ) -> Result<(), marshal_cli::instance::lifecycle::CoreFailure> {
+    ) -> Result<(), crewshed_core::instance::lifecycle::CoreFailure> {
         let (stop, receiver) = stop_channel();
         self.backend.state.borrow_mut().stop_when_exits_run_out = Some(stop);
         core.run(&plan(&self.scratch), receiver).await
@@ -196,7 +196,7 @@ async fn the_freshness_warnings_are_logged_at_each_run_of_the_core_and_not_at_jo
         warnings[..2],
         [
             "WARN: Image freshness: the image is 10 days old and should be rebuilt.",
-            "WARN: Image freshness: runner 2.337.0 was released 33 days ago and never updates itself; update Marshal to get a newer runner, then build the image again before GitHub stops sending jobs to this version.",
+            "WARN: Image freshness: runner 2.337.0 was released 33 days ago and never updates itself; update Crewshed to get a newer runner, then build the image again before GitHub stops sending jobs to this version.",
         ]
     );
 }
@@ -377,8 +377,8 @@ mod instance {
 
     fn stop_build_start() -> String {
         format!(
-            "{}; run `marshal stop`, then `marshal build --config {CONFIG_PATH}`, \
-             then `marshal start --config {CONFIG_PATH}`",
+            "{}; run `crewshed stop`, then `crewshed build --config {CONFIG_PATH}`, \
+             then `crewshed start --config {CONFIG_PATH}`",
             refusal()
         )
     }
@@ -392,8 +392,8 @@ mod instance {
         assert_eq!(rig.core.runs.get(), 1);
         assert!(rig.clock.sleeps().is_empty(), "it is not restarted");
         assert!(rig.log.lines().contains(&format!(
-            "WARN: The instance ends: {}. Run `marshal build --config {CONFIG_PATH}`, \
-             then `marshal start --config {CONFIG_PATH}`.",
+            "WARN: The instance ends: {}. Run `crewshed build --config {CONFIG_PATH}`, \
+             then `crewshed start --config {CONFIG_PATH}`.",
             refusal()
         )));
     }
@@ -637,7 +637,7 @@ mod process {
             assert_eq!(finished.status.code(), Some(1), "{}", finished.stderr);
             let config = fs::canonicalize(&host.config).unwrap();
             let advice = format!(
-                "Run `marshal build --config {0}`, then `marshal start --config {0}`.",
+                "Run `crewshed build --config {0}`, then `crewshed start --config {0}`.",
                 config.display()
             );
             assert!(finished.stderr.contains(expected), "{}", finished.stderr);
@@ -715,7 +715,7 @@ mod process {
         );
         assert_eq!(
             lines[at + 4],
-            "warning: the image was not built by Marshal, so its build age is unknown"
+            "warning: the image was not built by Crewshed, so its build age is unknown"
         );
         assert!(
             lines[at + 5].starts_with("warning: runner 2.337.0 was released "),
@@ -741,7 +741,7 @@ mod process {
         assert!(
             finished
                 .stderr
-                .contains("WARNING: Image freshness: the image was not built by Marshal"),
+                .contains("WARNING: Image freshness: the image was not built by Crewshed"),
             "{}",
             finished.stderr
         );

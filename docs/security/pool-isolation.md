@@ -86,7 +86,7 @@ later host:
   records. Until W1's installer pull request the command line read it from a file
   restricted to the host user; those token-file rules, and the command line that
   applied them, are at the last command-line release's tag, identified in
-  The Last Command-Line Release section of [CLI](../marshal-cli/release-artifacts.md#the-last-command-line-release).
+  The Last Command-Line Release section of [CLI](../core/release-artifacts.md#the-last-command-line-release).
   No code path of the app reads a token file.
 - Multiple execution pools for one repository MUST use the same token, the
   repository's one store entry; pools of different repositories never share one.
@@ -122,9 +122,9 @@ later host:
   environment variable, set only in the process that starts the container and
   passed to `docker run` by name. It MUST NOT be placed on a command line, in a log
   line, or in an image layer.
-- The CLI's always-on registration request (see [CLI](../marshal-cli/pool-runtime.md#registration)) is
+- The CLI's always-on registration request (see [CLI](../core/pool-runtime.md#registration)) is
   one HTTPS `POST` to `https://api.github.com`, and the agent's GitHub status reads
-  (see [CLI](../marshal-cli/github-status.md#github-status)) are `GET`s there through the same
+  (see [CLI](../core/github-status.md#github-status)) are `GET`s there through the same
   client; neither follows a redirect, so a redirect cannot carry the token to
   another host, and a status read follows a next page only on the same origin and
   endpoint path, or GitHub's numeric-id form of it for the same repository or
@@ -162,9 +162,9 @@ Linux pools on the Mac, with a hand-written client on the library's existing HTT
 TLS and JSON dependencies, not a third-party scale-set crate or a
 credential-holding helper process. A native macOS pool cannot be on-demand and
 stays always-on; the existing runtime and VM ownership rules do not change.
-[On-demand pools](../marshal-cli/on-demand-pools.md)
+[On-demand pools](../core/on-demand-pools.md)
 owns the listener and recovery contract,
-[TOML configuration](../marshal-cli/toml-configuration.md#schema-version-1) owns the
+[TOML configuration](../core/toml-configuration.md#schema-version-1) owns the
 configuration, and
 [Configure Windows runner pools](../runner-hosts/windows-pools.md#on-demand-pools-in-the-resident-agent)
 and
@@ -195,7 +195,7 @@ own the operator procedure.
 - Startup runner cleanup MUST remove only offline runners whose whole name
   matches that pool's scale-set runner-name format. It MUST NOT delete online
   runners or claim another set by prefix alone. It MUST leave them while
-  [Marshal's lock](../marshal-cli/foreground-instance.md#the-check-for-marshal) is
+  [Marshal's lock](../core/foreground-instance.md#the-check-for-marshal) is
   not free, since Marshal names a pool's runners alike. Job-container cleanup uses the
   same whole-name rule and retains the configured logical pool's older always-on
   container cleanup under the existing diagnostics rules. Registration cleanup

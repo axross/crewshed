@@ -1,6 +1,6 @@
 //! the container backend against a real Docker daemon, on Linux only; the tests are
 //! `#[ignore]`d so a plain `cargo test` never needs a daemon, and each fails when
-//! Docker or the image `MARSHAL_REAL_DOCKER_IMAGE` names is missing, so a step that
+//! Docker or the image `CREWSHED_REAL_DOCKER_IMAGE` names is missing, so a step that
 //! cannot run a test does not look as if it passed.
 #![cfg(target_os = "linux")]
 #![allow(
@@ -13,16 +13,16 @@
 use std::process::Command;
 use std::rc::Rc;
 
-use marshal_cli::diagnostics::exporter::COMPLETE_TEXT;
-use marshal_cli::diagnostics::identity::{IDENTITY_HEADER, identity_text};
-use marshal_cli::runtime::backend::{
+use crewshed_core::diagnostics::exporter::COMPLETE_TEXT;
+use crewshed_core::diagnostics::identity::{IDENTITY_HEADER, identity_text};
+use crewshed_core::runtime::backend::{
     Backend, ContainerSpec, CpuRequest, Deadlines, DiagnosticRecord, ExportOutcome, Mount,
 };
-use marshal_cli::runtime::clock::SystemClock;
-use marshal_cli::runtime::docker::{DockerBackend, DockerConfig};
-use marshal_cli::runtime::log::StderrLog;
-use marshal_cli::runtime::secret::Secret;
-use marshal_cli::validate::PlannedVolume;
+use crewshed_core::runtime::clock::SystemClock;
+use crewshed_core::runtime::docker::{DockerBackend, DockerConfig};
+use crewshed_core::runtime::log::StderrLog;
+use crewshed_core::runtime::secret::Secret;
+use crewshed_core::validate::PlannedVolume;
 
 struct Cleanup {
     pool: String,
@@ -83,10 +83,11 @@ fn cpu_list_is_well_formed(list: &str) -> bool {
         })
 }
 
-/// the image `MARSHAL_REAL_DOCKER_IMAGE` names, once Docker answers and holds it.
+/// the image `CREWSHED_REAL_DOCKER_IMAGE` names, once Docker answers and holds it.
 fn required_image() -> String {
-    let image = std::env::var("MARSHAL_REAL_DOCKER_IMAGE")
-        .expect("MARSHAL_REAL_DOCKER_IMAGE must name a local image, such as the runner base stage");
+    let image = std::env::var("CREWSHED_REAL_DOCKER_IMAGE").expect(
+        "CREWSHED_REAL_DOCKER_IMAGE must name a local image, such as the runner base stage",
+    );
     let info = Command::new("docker")
         .arg("info")
         .output()
@@ -108,11 +109,11 @@ fn required_image() -> String {
 }
 
 #[tokio::test(flavor = "current_thread")]
-#[ignore = "needs a Docker daemon and MARSHAL_REAL_DOCKER_IMAGE; CI runs it in its own step"]
+#[ignore = "needs a Docker daemon and CREWSHED_REAL_DOCKER_IMAGE; CI runs it in its own step"]
 async fn a_container_and_the_cpu_probe_run_through_the_backend_and_leave_nothing_behind() {
     let image = required_image();
 
-    let pool = format!("marshal-it-{}", std::process::id());
+    let pool = format!("crewshed-it-{}", std::process::id());
     let volume = format!("{pool}-cache");
     let cleanup = Cleanup {
         pool: pool.clone(),
@@ -205,12 +206,12 @@ async fn a_container_and_the_cpu_probe_run_through_the_backend_and_leave_nothing
 
 /// the test's container writes a small `metrics.txt` where the collector writes it.
 #[tokio::test(flavor = "current_thread")]
-#[ignore = "needs a Docker daemon and MARSHAL_REAL_DOCKER_IMAGE; CI runs it in its own step"]
+#[ignore = "needs a Docker daemon and CREWSHED_REAL_DOCKER_IMAGE; CI runs it in its own step"]
 async fn a_real_copy_stream_is_exported_into_a_bundle_and_the_container_removed() {
     use std::os::unix::fs::PermissionsExt;
 
     let image = required_image();
-    let pool = format!("marshal-it-export-{}", std::process::id());
+    let pool = format!("crewshed-it-export-{}", std::process::id());
     let cleanup = Cleanup {
         pool: pool.clone(),
         volume: format!("{pool}-unused"),
@@ -261,7 +262,7 @@ async fn a_real_copy_stream_is_exported_into_a_bundle_and_the_container_removed(
     };
     backend.retained().adopt(&name, &record);
     let claim = backend.retained().claim(&name).unwrap();
-    let finalized = marshal_cli::runtime::diagnostic::finalize(
+    let finalized = crewshed_core::runtime::diagnostic::finalize(
         &backend,
         &claim,
         Deadlines::from(tokio::time::Instant::now()),
@@ -317,10 +318,10 @@ fn docker(arguments: &[&str]) -> String {
 /// "Recover a diagnostic container that Marshal left" in the Windows Runner Host
 /// document states it.
 #[tokio::test(flavor = "current_thread")]
-#[ignore = "needs a Docker daemon and MARSHAL_REAL_DOCKER_IMAGE; CI runs it in its own step"]
+#[ignore = "needs a Docker daemon and CREWSHED_REAL_DOCKER_IMAGE; CI runs it in its own step"]
 async fn a_diagnostic_container_marshal_left_is_listed_apart_and_recovered_by_hand() {
     let image = required_image();
-    let pool = format!("marshal-it-recover-{}", std::process::id());
+    let pool = format!("crewshed-it-recover-{}", std::process::id());
     let cleanup = Cleanup {
         pool: pool.clone(),
         volume: format!("{pool}-unused"),

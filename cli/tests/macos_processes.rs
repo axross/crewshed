@@ -13,15 +13,15 @@ use std::ffi::OsString;
 use std::net::Ipv4Addr;
 use std::time::{Duration, Instant};
 
-use marshal_cli::macos::keep_awake::{
+use crewshed_core::macos::keep_awake::{
     CAFFEINATE_PROGRAM, HoldEvent, KeepAwake, KeepAwakeConfig, RETRY_INTERVAL,
 };
-use marshal_cli::macos::mac::MacSignals;
-use marshal_cli::macos::network::{
+use crewshed_core::macos::mac::MacSignals;
+use crewshed_core::macos::network::{
     ARP_PROGRAM, HardwareAddress, NetworkReading, NetworkTools, PrimaryNetwork, ROUTE_PROGRAM,
 };
-use marshal_cli::macos::probe::{MAX_OUTPUT_BYTES, PROBE_BUDGET, ProbeError, run_bounded};
-use marshal_cli::macos::signals::{SignalSource, Signals};
+use crewshed_core::macos::probe::{MAX_OUTPUT_BYTES, PROBE_BUDGET, ProbeError, run_bounded};
+use crewshed_core::macos::signals::{SignalSource, Signals};
 use support::macos::{ARP_ROUTER, FAKE_MACOS, Fake, ROUTE_WIFI};
 
 const WIFI_HARDWARE: [u8; 6] = [0x00, 0x00, 0x5e, 0, 0x53, 1];
@@ -151,7 +151,7 @@ async fn a_routing_table_that_cannot_be_read_is_no_default_route() {
 async fn a_route_program_that_is_missing_is_no_default_route() {
     let fake = Fake::wifi();
     let mut tools = fake.tools();
-    tools.route = OsString::from("/nonexistent/marshal-test/route");
+    tools.route = OsString::from("/nonexistent/crewshed-test/route");
     assert_eq!(tools.read().await, NetworkReading::NoDefaultRoute);
 }
 
@@ -202,7 +202,7 @@ async fn an_arp_that_cannot_be_read_leaves_the_hardware_address_unread_not_the_r
     );
     let fake = Fake::wifi();
     let mut missing = fake.tools();
-    missing.arp = OsString::from("/nonexistent/marshal-test/arp");
+    missing.arp = OsString::from("/nonexistent/crewshed-test/arp");
     let reading = missing.read().await;
     assert!(matches!(&reading, NetworkReading::Primary(read) if read.hardware.is_none()));
 }
@@ -497,7 +497,7 @@ fn a_release_build_runs_the_system_programs_by_absolute_path() {
 #[cfg(debug_assertions)]
 mod scripted {
     use super::*;
-    use marshal_cli::macos::scripted::parse_scripted_network;
+    use crewshed_core::macos::scripted::parse_scripted_network;
 
     fn source(fake: &Fake) -> Signals {
         Signals::from_scripted_directory(Some(fake.dir.path().as_os_str()))

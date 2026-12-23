@@ -2,9 +2,9 @@
 //! the region's count leaves out, what it is announced as, and the messages of a file with no
 //! pool and of a file that cannot be read, which it does not replace.
 
-use marshal_cli::agent::machine::NOT_STARTED_AT_LAUNCH;
-use marshal_cli::agent::snapshot::Snapshot;
-use marshal_view::{
+use crewshed_core::agent::machine::NOT_STARTED_AT_LAUNCH;
+use crewshed_core::agent::snapshot::Snapshot;
+use crewshed_view::{
     Action, Announcer, Banner, BannerKind, Connection, HostWords, Input, Look, MACOS, Pending,
     PendingKind, Tone, View, WINDOWS, build,
 };
@@ -202,9 +202,9 @@ fn the_list_never_shows_while_contact_is_lost_or_no_agent_answers() {
     for connection in [
         Connection::LostContact {
             last_heard_ms: at(3, 51, 0),
-            cause: marshal_view::Cause::Dropped,
+            cause: crewshed_view::Cause::Dropped,
         },
-        Connection::StartingMarshal,
+        Connection::StartingCrewshed,
         Connection::NoAgent,
         Connection::NotAnswering,
         Connection::Quitting,
@@ -239,7 +239,7 @@ fn steps(view: &View) -> Vec<(&'static str, &'static str, String)> {
 #[test]
 fn the_steps_are_four_in_order_and_the_configuration_is_next_whatever_the_images_are() {
     let first_step = format!(
-        "{PATH} does not exist. Create it as Marshal's operations document describes, then \
+        "{PATH} does not exist. Create it as Crewshed's operations document describes, then \
          choose Start All."
     );
     for (words, image_step) in [(WINDOWS, "Runner image"), (MACOS, "Golden VMs")] {
@@ -560,11 +560,11 @@ fn start_all_is_never_next_and_the_configuration_step_has_no_action() {
     assert!(banner.lines.is_empty());
     assert_eq!(banner.tone, Tone::Neutral);
     assert_eq!(banner.tone_word, "Note: ");
-    assert_eq!(banner.heading, "Set up Marshal");
+    assert_eq!(banner.heading, "Set up Crewshed");
     // the header's own Start All stays the solid action
     assert_eq!(
         header(&view, &Action::StartAll).look,
-        marshal_view::Look::Solid
+        crewshed_view::Look::Solid
     );
 }
 
@@ -577,8 +577,8 @@ fn a_migration_waiting_for_the_next_start_keeps_its_instruction_in_the_configura
     assert_eq!(
         steps(&view)[0].2,
         format!(
-            "{PATH} does not exist. Marshal migrates config.json when it next starts: quit \
-             Marshal and launch it again."
+            "{PATH} does not exist. Crewshed migrates config.json when it next starts: quit \
+             Crewshed and launch it again."
         )
     );
 }
@@ -609,7 +609,7 @@ fn announced(values: Vec<Value>) -> Vec<Vec<String>> {
             let view = build(&Input::new(
                 Connection::Connected,
                 Some(&snapshot),
-                marshal_view::Clock::new(at_ms, 0),
+                crewshed_view::Clock::new(at_ms, 0),
             ));
             announcer.update(&view, at_ms).messages
         })
@@ -635,7 +635,7 @@ fn the_list_is_announced_with_its_next_step_once_and_stands_for_the_summary() {
     assert_eq!(
         said[1],
         [format!(
-            "Set up Marshal. Next: Configuration, {PATH} does not exist. Create it as Marshal's \
+            "Set up Crewshed. Next: Configuration, {PATH} does not exist. Create it as Crewshed's \
              operations document describes, then choose Start All."
         )],
         "the list stands for the summary that changes with it"
@@ -662,7 +662,7 @@ fn the_list_is_announced_again_only_when_the_next_step_changes() {
     ]);
     assert_eq!(
         said[1],
-        ["Set up Marshal. Next: Runner image, Not built yet. Choose Build Image."]
+        ["Set up Crewshed. Next: Runner image, Not built yet. Choose Build Image."]
     );
     // the build keeps the same next step, so neither its start nor the time it has run says the
     // list again
@@ -678,7 +678,7 @@ fn a_summary_that_changes_while_the_list_stays_is_still_said() {
         let view = build(&Input::new(
             Connection::Connected,
             Some(&snapshot),
-            marshal_view::Clock::new(at_ms, 0),
+            crewshed_view::Clock::new(at_ms, 0),
         ));
         announcer.update(&view, at_ms).messages
     };

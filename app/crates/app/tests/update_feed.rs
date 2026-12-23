@@ -11,10 +11,10 @@
 
 use std::path::PathBuf;
 
-use marshal_app::update_client::{Client, Selection};
-use marshal_feed::Refusal;
+use crewshed_feed::Refusal;
 #[cfg(windows)]
-use marshal_updater_parity::updater as tauri_plugin_updater;
+use crewshed_updater_parity::updater as tauri_plugin_updater;
+use marshal_app::update_client::{Client, Selection};
 use serde_json::Value;
 use tauri::test::{mock_builder, mock_context, noop_assets};
 use tauri_plugin_updater::{Error, UpdaterExt};
@@ -104,7 +104,7 @@ fn both_paths_reject_malformed_static_metadata_even_for_a_current_release() {
     let client = Client::production().unwrap();
     let base = serde_json::json!({
         "version": "1.4.0",
-        "platforms": { PLATFORM: { "url": marshal_feed::release_address("1.4.0", "artifact"), "signature": "fixture" } }
+        "platforms": { PLATFORM: { "url": crewshed_feed::release_address("1.4.0", "artifact"), "signature": "fixture" } }
     });
     let mut wrong_date = base.clone();
     wrong_date["pub_date"] = "yesterday".into();

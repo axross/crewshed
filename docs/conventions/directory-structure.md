@@ -21,15 +21,15 @@ document such a change corrects. Repository tooling, such as `docs/`, `tests/`,
 
 ## Technologies
 
-| Area                        | Technology                                                                                                        | Owner                                                                                      |
-| --------------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| Library and app             | Rust, with the toolchain pinned in `cli/rust-toolchain.toml`                                                      | [CLI](../marshal-cli/index.md) and [Development Setup](../operations/development-setup.md) |
-| App window and bundle       | Tauri                                                                                                             | [App](../marshal/index.md)                                                                 |
-| Runner image                | Docker, on GitHub's runner image                                                                                  | [Windows Runner Host](../runner-hosts/index.md#windows-with-docker-desktop)                |
-| axmc VMs                    | Tart and Softnet                                                                                                  | [macOS Runner Host](../runner-hosts/index.md#macos-with-tart)                              |
-| Releases                    | semantic-release                                                                                                  | [Release publication](../releases/publish.md)                                              |
-| Editor rendering gate       | `playwright-core` and a checksum-pinned Chromium, on Linux x64, under `app/crates/app/tests/render/`              | [Testing](./testing.md) and [App](../marshal/index.md)                                     |
-| Toolchain, format, and lint | mise, Prettier, markdownlint, shellcheck, hadolint, actionlint, PSScriptAnalyzer, rustfmt, clippy, and cargo-deny | [Development Setup](../operations/development-setup.md) and [Testing](./testing.md)        |
+| Area                        | Technology                                                                                                        | Owner                                                                               |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| Library and app             | Rust, with the toolchain pinned in `cli/rust-toolchain.toml`                                                      | [CLI](../core/index.md) and [Development Setup](../operations/development-setup.md) |
+| App window and bundle       | Tauri                                                                                                             | [App](../app/index.md)                                                              |
+| Runner image                | Docker, on GitHub's runner image                                                                                  | [Windows Runner Host](../runner-hosts/index.md#windows-with-docker-desktop)         |
+| axmc VMs                    | Tart and Softnet                                                                                                  | [macOS Runner Host](../runner-hosts/index.md#macos-with-tart)                       |
+| Releases                    | semantic-release                                                                                                  | [Release publication](../releases/publish.md)                                       |
+| Editor rendering gate       | `playwright-core` and a checksum-pinned Chromium, on Linux x64, under `app/crates/app/tests/render/`              | [Testing](./testing.md) and [App](../app/index.md)                                  |
+| Toolchain, format, and lint | mise, Prettier, markdownlint, shellcheck, hadolint, actionlint, PSScriptAnalyzer, rustfmt, clippy, and cargo-deny | [Development Setup](../operations/development-setup.md) and [Testing](./testing.md) |
 
 ## The Layout
 
@@ -37,7 +37,7 @@ document such a change corrects. Repository tooling, such as `docs/`, `tests/`,
 | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
 | `images/actions-runner/`        | The runner image: GitHub's runner image plus build dependencies, pinned by digest                                                                                           | Present |
 | `hosts/windows-docker-desktop/` | An example configuration for the axpc host profile, and the reference for its fields                                                                                        | Present |
-| `cli/`                          | The `marshal-cli` library: reading a host configuration, building the runner image, running a host's pools, and the resident agent                                          | Present |
-| `app/`                          | The Marshal desktop app and its resident agent, including the Windows notification-area icon and the Mac bundle; [Marshal](../marshal/index.md) owns it                     | Present |
+| `cli/`                          | The `crewshed-core` library: reading a host configuration, building the runner image, running a host's pools, and the resident agent                                        | Present |
+| `app/`                          | The Marshal desktop app and its resident agent, including the Windows notification-area icon and the Mac bundle; [Marshal](../app/index.md) owns it                         | Present |
 | `release/`                      | The pinned semantic-release tooling that `release.yaml` runs to tag and publish the app's releases                                                                          | Present |
 | `hosts/macos/`                  | An example configuration for the macOS host profile, `axmc`, whose Linux and macOS pools run in Tart VMs; see [macOS Runner Host](../runner-hosts/index.md#macos-with-tart) | Present |

@@ -43,7 +43,7 @@ explains how contributors choose new terms.
 
 ### Marshal and the agent
 
-**CLI** — The `crewshed-core` library under `cli/`, named for the historic `marshal` command. Its `validate`, `build` and `start` implement validation, image builds and foreground supervision. Current main exposes the library to the app and test helpers. [Library entry points](./core/entry-points.md).
+**CLI** — The `crewshed-core` library under `cli/`, still called the CLI after the historic `marshal` command. Its `validate`, `build` and `start` implement validation, image builds and foreground supervision. Current main exposes the library to the app and test helpers. [Library entry points](./core/entry-points.md).
 
 **Supervisor** — The host process that keeps slots filled by requesting JIT credentials and starting a fresh runner after each job. This is the resident agent in Marshal or the foreground `start` in command-line releases. [Registration and the slot loop](./core/pool-runtime.md#names-and-the-slot-loop).
 

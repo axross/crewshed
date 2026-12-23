@@ -49,7 +49,7 @@ them. It adds no state; the wording lives in the `crewshed-view` crate.
 - **The configuration's items** stand in the Messages region, as warnings, while the agent
   holds a configuration that is not the file's, in the order of the kinds that
   [the region](./window.md#the-windows-page) lists; each is announced once when it appears, as
-  its heading and its first line. The last valid configuration, with the heading "Marshal runs
+  its heading and its first line. The last valid configuration, with the heading "Crewshed runs
   the configuration it read today 03:15", names the file's problems (or that it is missing) in
   its line, "config.toml is not valid (…). Fix the file, then choose Reload config.toml.", and
   ends with the next step below. When `config.toml` has appeared since a migration that could

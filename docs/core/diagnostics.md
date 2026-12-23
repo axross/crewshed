@@ -138,7 +138,7 @@ the loss from the VM shim, on the standard error it shares with `start`.
 
 **The exporter.** Each export runs in a child process: the CLI run again as the
 hidden
-`marshal export --pool <pool> --directory <sink> [--container <name>] [--vm <name>] [--raw-records] [--checkout <path>] --deadline-ms <ms> -- <docker or tart>`.
+`crewshed export --pool <pool> --directory <sink> [--container <name>] [--vm <name>] [--raw-records] [--checkout <path>] --deadline-ms <ms> -- <docker or tart>`.
 Without `--container` it only counts the pool's bundles. With `--vm` it reads the
 evidence from that VM through `tart exec`, with the program after `--` as `tart`; the
 bundle, its files, limits, and exit codes are the same. Its clients are then `tart exec`

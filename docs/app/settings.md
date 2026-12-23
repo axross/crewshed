@@ -37,7 +37,7 @@ settings have no field there.
   written or applied, which removes every refusal, lost-contact and unanswered note
   at once; a check, a refusal, a failure or an Edit or Reload the agent does not
   answer in time removes nothing. A saved value holds the checkbox until the snapshot
-  shows it. `config_changed` says the file changed since Marshal read it, that the
+  shows it. `config_changed` says the file changed since Crewshed read it, that the
   edits in the file were kept and names [the next step](./configuration.md#the-configuration-file)
   to read them, before changing the setting again; `busy` says to change it again.
   Any other refusal gives the agent's words after "Not saved:", with
@@ -70,7 +70,7 @@ settings have no field there.
   Discard ends them. The checkboxes work again as soon as the cause ends. With no
   editor offered, the tab behaves as the other reasons say.
 - **Notes** under a setting, part of its description: Windows' Startup apps keeping
-  Marshal from starting at sign-in, naming "Windows Settings > Apps > Startup"; a
+  Crewshed from starting at sign-in, naming "Windows Settings > Apps > Startup"; a
   failed Run key write, with Windows' words; the keep-awake warning; a resume waiting
   for the network the runners stopped on, or not armed for want of a gateway hardware
   address; and resuming too often.
@@ -171,7 +171,7 @@ state is none until the app has learned it. Windows is unchanged.
   is still on, waiting for approval or not removed, W3's note and an Open Login Items
   Settings button follow; the button calls `open_login_items`, which opens Login Items
   & Extensions. With the setting off, the note says the item is still in Open at Login
-  and to turn it off there; after a failed removal it also says Marshal tries again.
+  and to turn it off there; after a failed removal it also says Crewshed tries again.
   Approval and removal with the setting on mark the tab "Needs attention"; a failure to
   add or remove is an error note without the chip, and an item still there with the
   setting off is a warning note without it. Each change after the first is said as "Login Items: <state>.". A

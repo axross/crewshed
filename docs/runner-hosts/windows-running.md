@@ -51,8 +51,8 @@ Object against Docker Desktop is not yet verified on axpc
 ([#56](https://github.com/axross/runners/issues/56#issuecomment-6511420845)): the
 hard-kill check was not run, by the maintainer's decision.
 
-One agent runs per machine. While it runs, another Windows user's Marshal is refused,
-and its window says that another Marshal process holds the runner lock; that refusal
+One agent runs per machine. While it runs, another Windows user's Crewshed is refused,
+and its window says that another Crewshed process holds the runner lock; that refusal
 is not yet verified on axpc
 ([#56](https://github.com/axross/runners/issues/56#issuecomment-6511420845)): the
 second-user check was not run, by the maintainer's decision. The app reaches the agent
@@ -95,7 +95,7 @@ says what else it can remove and what the check covers.
 - **Marshal:** the window shows the runners running, every pool running, and no
   image problem. A pool that did not start shows its reason. A message in the
   window's Messages region saying the image is out of date or may be is a freshness
-  warning; one saying it does not match Marshal is an error. See
+  warning; one saying it does not match Crewshed is an error. See
   [Rebuilding the Image](./windows-image.md#rebuilding-the-image-for-operating-system-updates).
 - **Always-on pools on the machine:** `docker ps` shows `slots` running containers per entry, named
   `<name>-<index>-<timestamp>`, whether idle or busy, since an idle container is

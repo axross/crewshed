@@ -81,7 +81,7 @@ A token is entered in the Tokens tab and kept in the login keychain; only the ag
 reads it, and it never shows a macOS prompt. While the login keychain is locked, a
 pool whose token the agent cannot read is skipped, a registration that cannot read
 it backs off, and a save is refused, each naming a locked keychain or an item another
-build of Marshal stored, since macOS may give both one code. Unlock the login keychain
+build of Crewshed stored, since macOS may give both one code. Unlock the login keychain
 in Keychain Access, which asks for its password; never put the password in a script.
 Then choose Stop All and Start All to start the skipped pools. Keychain Access's
 "Lock after" and "Lock when sleeping" settings, under Change Settings for Keychain

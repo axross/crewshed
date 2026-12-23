@@ -282,7 +282,7 @@ same backend. `axmc_signals.rs` tests the last row with a busy runner.
 
 ## The VM Shim
 
-The VM shim is the CLI run again as the hidden `marshal vm-shim --name <vm> -- <tart>`
+The VM shim is the CLI run again as the hidden `crewshed vm-shim --name <vm> -- <tart>`
 on Unix. It starts `tart run` for the VM, with the arguments of `tart::args`, in a
 process group of its own. Its standard input is the read end of a liveness pipe whose
 write end only the CLI holds. It holds no lock: the instance lock is never passed to

@@ -8,10 +8,10 @@ description: "Which names on a host are new since Marshal 0.3.0, which are share
 
 ## Renaming the CLI
 
-The CLI's name is `marshal`. It was provisionally `runners`, the repository's name
-then, until it was renamed before any release. The command-line binary that carried
-it is no longer built, but the names it gave a host stayed Marshal's until the
-product's rename to Crewshed gave them new values.
+The CLI's name is `crewshed`. It was provisionally `runners`, the repository's name
+then, and `marshal` in every release so far. The released command-line binary is no
+longer built, but the names it gave a host stayed Marshal's until the product's
+rename to Crewshed gave them new values.
 
 The app's executable is `marshal-app.exe`, a name of its own, so Task Manager tells it
 from a leftover `marshal.exe`; the host names do not derive from it.

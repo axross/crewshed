@@ -236,7 +236,7 @@ failure.
   hard-kill check was not run there, by the maintainer's decision.
 - **Unix.** Each job container's `docker run` client is started by the shim, the
   CLI run again as the hidden
-  `marshal shim --name <container> -- <docker> <arguments>`. The shim starts the
+  `crewshed shim --name <container> -- <docker> <arguments>`. The shim starts the
   client in a process group of its own, with the client's standard error joined to
   its standard output, which `start` reads and masks. Its standard input is the
   read end of a liveness pipe whose write end only `start` holds, and `start`
@@ -244,12 +244,12 @@ failure.
   with its code. When the pipe has closed, because `start` dropped the run or ended
   however it ended, the shim runs `docker rm -f <container>` within 5 s, kills the
   client, and exits, even when the client ended at the same time. For a diagnostic container `start` runs the shim
-  as `marshal shim --name <container> --diagnostic -- <docker> <arguments>`, and
+  as `crewshed shim --name <container> --diagnostic -- <docker> <arguments>`, and
   the shim then ends its container with `docker kill` within 5 s and keeps it. The
   shim shares `start`'s standard error, and its own warnings there name containers
   only.
 - **VM shim.** A job VM's `tart run` is held by the VM shim, the CLI run again as
-  `marshal vm-shim`, with a liveness pipe of its own, as [The VM Shim](./tart-backend.md#the-vm-shim)
+  `crewshed vm-shim`, with a liveness pipe of its own, as [The VM Shim](./tart-backend.md#the-vm-shim)
   describes. It stops and deletes its VM within 15 s when the pipe closes, reporting
   the lost evidence of a diagnostics-enabled pool's VM on the standard error it shares
   with `start`, and holds no lock.

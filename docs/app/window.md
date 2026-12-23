@@ -82,8 +82,8 @@ outside the heading that names the region: "2 errors · 9 warnings · 2 notes", 
 holds no message or only the setup list. It holds at most one state message, which says what the
 agent is doing or why it is stopped (the setup list, below, during a first run), then
 one item for each problem of the host as a whole. The items go error, then warning, then neutral,
-and within a tone in the order of their kinds: Marshal moved (the last
-agent ended because Marshal was moved), workloads left behind (containers or VMs), no tokens,
+and within a tone in the order of their kinds: Crewshed moved (the last
+agent ended because Crewshed was moved), workloads left behind (containers or VMs), no tokens,
 a list cut short, GitHub checks paused, a listener that is not listening for a stated cause
 (one item for each pool, in the pools' order, with the link Show the token when a token is
 the fix, see [On-Demand Pools in the Window](./github-status.md#on-demand-pools-in-the-window)),
@@ -660,7 +660,7 @@ brackets.
 | Stopped for another reason                                 | `runners stopped`                                                                                                         |
 | The app is starting Marshal's agent                        | `starting`                                                                                                                |
 | No agent, or one that does not answer                      | `agent not reachable`, or `the agent is not answering`                                                                    |
-| Another Marshal process holds the runner lock              | `another Crewshed is running`                                                                                             |
+| Another Crewshed process holds the runner lock             | `another Crewshed is running`                                                                                             |
 | The Mac app is running from outside Applications           | `not in Applications`                                                                                                     |
 | The app has lost contact with the agent                    | `lost contact with the agent`                                                                                             |
 | An agent state this version does not know                  | `the agent is in a state this version does not know`                                                                      |

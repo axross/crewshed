@@ -163,7 +163,7 @@ more the second:
 
 An image without a build-time label, such as one CI or a build by hand made, has an
 unknown build age, and its warning says it was not built by
-Marshal. `start` logs the current warnings at each run of the core, at
+Crewshed. `start` logs the current warnings at each run of the core, at
 start, a resume, a `restart`, and a core restart, and not at a job launch. Neither
 the warnings nor an unknown age block a start.
 

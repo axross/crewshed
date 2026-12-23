@@ -1,6 +1,6 @@
 # actions-runner image
 
-The runner image that the CLI, [`marshal`](../../docs/core/index.md), starts,
+The runner image that the CLI, [`crewshed`](../../docs/core/index.md), starts,
 one throwaway container per job. The host configuration it runs under is described
 in [`hosts/windows-docker-desktop/`](../../hosts/windows-docker-desktop/README.md). It is GitHub's own
 `ghcr.io/actions/actions-runner` image plus the build dependencies jobs commonly

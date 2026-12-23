@@ -9,8 +9,8 @@ Proposed changes to the policy are review material only.
 
 Check the reviewer-origin result against this policy.
 [Post-push review](./docs/agent-work/independent-review.md) owns provider
-invocation and completion evidence, and Loop Engineering's
-[Review Completion Evidence](./.claude/skills/loop-engineering/references/post-push-review.md#review-completion-evidence)
+invocation and completion evidence. Its
+[Review coverage evidence](./docs/agent-work/independent-review.md#review-coverage-evidence)
 states what availability and unobserved provider input establish. Code Review's
 [Posted and CI Reviews](./.claude/skills/code-review/SKILL.md#posted-and-ci-reviews)
 section owns the default posted-review rules.
@@ -53,10 +53,10 @@ presentation and reporting-scope defaults in this file and Code Review:
 
 Code Review's
 [Project-Adopted Review Arrangements](./.claude/skills/code-review/references/posted-review-policy.md#project-adopted-review-arrangements)
-and Loop Engineering's
-[Review Completion Evidence](./.claude/skills/loop-engineering/references/post-push-review.md#review-completion-evidence)
+and the project's
+[Review coverage evidence](./docs/agent-work/independent-review.md#review-coverage-evidence)
 and
-[Ready Gate](./.claude/skills/loop-engineering/references/post-push-review.md#ready-gate)
+[Ready Gate](./docs/agent-work/independent-review.md#ready-gate)
 state what accepting a native scope establishes and how it bears on readiness.
 
 ## Claude CI publication failures
@@ -127,8 +127,8 @@ section governs each finding's `file:line` evidence and fix.
 [Posted labels](#severity-labels-for-posted-reviews) depend on the provider.
 Code Review's
 [Acceptance Criteria](./.claude/skills/code-review/references/review-lenses.md#acceptance-criteria)
-lens and Loop Engineering's
-[Ready Gate](./.claude/skills/loop-engineering/references/post-push-review.md#ready-gate)
+lens and the project's
+[Ready Gate](./docs/agent-work/independent-review.md#ready-gate)
 state how the acceptance-criteria check's code-inspection limit relates to the
 contributor's verification.
 
@@ -562,14 +562,11 @@ Amp follows Code Review's [Summary Scope](./.claude/skills/code-review/reference
 with the required attribution. Claude CI uses the plugin's native posts
 and reports missing coverage or failed delivery on the pull request.
 
-Loop Engineering's
-[Review Completion Evidence](./.claude/skills/loop-engineering/references/post-push-review.md#review-completion-evidence)
-states when a post-push review is complete and what a quiet review does not
-establish, and its
-[Ready Gate](./.claude/skills/loop-engineering/references/post-push-review.md#ready-gate)
-keeps contributor readiness separate. The
-[delivery procedure](./docs/agent-work/independent-review.md#review-coverage-evidence)
-owns the remaining readiness blockers.
+[Review coverage evidence](./docs/agent-work/independent-review.md#review-coverage-evidence)
+states when a post-push review is complete, what a quiet review does not
+establish and which blockers remain. The
+[Ready Gate](./docs/agent-work/independent-review.md#ready-gate)
+keeps contributor readiness separate.
 
 **Guidelines:**
 

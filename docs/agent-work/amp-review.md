@@ -12,14 +12,13 @@ Select the provider under [the post-push review gate](./independent-review.md#th
 Check [archive permission](./host-permissions.md#confirming-review-thread-cleanup-at-the-plan-gate-in-amp)
 separately.
 
-The Amp route follows
-[Loop Engineering's review workflow](../../.claude/skills/loop-engineering/references/review-workflow.md)
+The Amp route follows the
+[post-push review rules](./independent-review.md#the-post-push-review)
 with this project's choices. When the post-push review gate calls for a new
 round, the run starts and owns one fresh Amp thread.
 
-1. Start the child with the neutral assignment that the
-   [post-push child brief](../../.claude/skills/multiagent-orchestration/references/review-sessions.md#post-push-routes-that-create-a-review-child)
-   specifies. Omit the author's claimed verdicts. Tell the
+1. Start the child with the neutral
+   [post-push reviewer assignment](./delegate.md#assign-a-reviewer). Omit the author's claimed verdicts. Tell the
    child to read the actual change and surrounding code, not to edit, push,
    or delegate, to post its review itself, and to report the review's URL, the
    reviewed commit, which of those limits its host enforced, and any
@@ -30,7 +29,7 @@ round, the run starts and owns one fresh Amp thread.
    arrangement sets.
 4. Wait for the child with Amp's thread-wait tool, a delegated-worker
    completion under [Waiting and Watching](./independent-review.md#waiting-and-watching), within
-   [Loop Engineering's waiting bound](../../.claude/skills/loop-engineering/references/post-push-review.md#waiting-bound).
+   its waiting bound.
    Then read the posted review back, confirm that it is submitted rather than
    pending, and correlate it with the round's child thread and the reviewed
    commit. Record the child's report of which limits its host enforced in run
@@ -49,8 +48,8 @@ When archive permission is missing or declined, the archive fails, or a
 failed round's child is still working when the run stops, give the maintainer
 the thread's URL, the reason it remains, and the steps: open it on ampcode.com
 and choose **Archive** in its More Actions menu, or run `amp threads archive`
-with its thread ID. Multiagent Orchestration's
-[Review Session and Thread Cleanup](../../.claude/skills/multiagent-orchestration/references/review-sessions.md#review-session-and-thread-cleanup)
+with its thread ID.
+[Clean up a finished reviewer](./delegate.md#clean-up-a-finished-reviewer)
 states what the handoff for a thread left unarchived carries, that the change may
 finish with the failed cleanup reported once that handoff and every other gate are
 complete, and what to check on the pull request and the child's state after a

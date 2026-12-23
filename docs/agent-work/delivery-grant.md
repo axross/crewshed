@@ -10,7 +10,7 @@ description: Identify the exact authorized targets, effects, costs, exclusions a
 
 The maintainer, @axross, issues this **standing delivery grant** once, here, to
 every agent run in this repository. It is the operation grant that
-`loop-engineering` and `github-operation` require before an external effect:
+[Operation grants](./host-permissions.md#operation-grants) and `github-operation` require before an external effect:
 actual human authorization that names its targets, its effects, its lifetime,
 and its exclusions, rather than an inference from project policy. Its
 human-evidence locator is the act that adopted it: @axross's merge of the pull

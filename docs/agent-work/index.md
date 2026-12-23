@@ -7,14 +7,16 @@ to choose the actor and hand off its work.
 ## Change delivery
 
 - [Deliver a project change](./change-delivery.md) — Take an approved change through verification, review, handoff and issue closure.
+- [Plan and approve a change](./plan-approval.md) — Record the plan in its tracking issue, identify the approved revision and handle approval, changed scope and visual rounds.
 - [Standing delivery grant](./delivery-grant.md) — Identify the exact authorized targets, effects, costs, exclusions and adoption evidence for agent delivery.
 - [Branch naming and merging](./branches.md) — Choose a working branch, preserve published history and handle a nonconforming pull request head.
-- [Apply host delivery permissions](./host-permissions.md) — Check host permissions and identify missing requests for Claude Code delivery, delegation or Amp thread cleanup.
+- [Apply host delivery permissions](./host-permissions.md) — Check operation grants and host permissions, and identify missing requests for delivery, delegation or Amp thread cleanup.
 - [Out-of-tree acceptance evidence](./acceptance-evidence.md) — Decide when external evidence is required and who can approve changes to its method, destination or timing.
-- [Checkpoint and resume a run](./run-state.md) — Publish recoverable state without altering the approved plan and identify the correct checkpoint when resuming.
+- [Checkpoint and resume a run](./run-state.md) — Publish recoverable state, resume or recover a run without repeating effects and release its local resources.
 
 ## Review
 
+- [Reviews, private findings and dismissal](./review-gates.md) — Run plan review and pre-push review with a fresh reviewer, and decide who may dismiss or defer a finding.
 - [Select and verify a post-push review](./independent-review.md) — Select the provider for the authoring host and decide whether its posted result meets the review gate.
 - [Wait for checks or a review result](./independent-review.md#waiting-and-watching) — Determine when the run can wait for a notification, resume with an approved check-in, or hand off to the maintainer.
 - [Request the Codex review](./codex-review.md) — Request the review for a Codex or manual change and qualify the outcome of the external service.

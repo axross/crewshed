@@ -50,7 +50,7 @@ failed one, against the [round limit](./change-delivery.md#when-review-reaches-i
 On each wake or resume, use the request time and pull request number
 to identify the matching `issue_comment` run. Check that the review job
 ran and succeeded. Without a conclusion, the run stays pending until the
-job timeout plus [the waiting margin](../../.claude/skills/loop-engineering/references/post-push-review.md#waiting-bound)
+job timeout plus [the waiting margin](./independent-review.md#waiting-and-watching)
 has elapsed since the request.
 
 Match the job's logged PR number to the request. Compare its target branch
@@ -59,7 +59,7 @@ logged PR head. The workflow run's `head_sha` identifies a default-branch
 commit. Check the pull request history for intervening pushes, retargets
 and edits to the acceptance criteria. A retarget that changes the diff or
 rules invalidates coverage even at an unchanged head. Apply
-[fresh review requirements](../../.claude/skills/loop-engineering/references/post-push-review.md#ready-gate)
+[fresh review requirements](./independent-review.md#ready-gate)
 to later changes.
 
 Read every page of review output for that round, including inline and
@@ -100,7 +100,7 @@ revision to apply the [mandatory checks](../../REVIEW.md#mandatory-checks).
 Unrelated unchanged lines are optional. Missing necessary context is a
 required gap even if no tool exposes it.
 
-Classify reported gaps under [Review Completion Evidence](../../.claude/skills/loop-engineering/references/post-push-review.md#review-completion-evidence).
+Classify reported gaps under [Unchecked items](./independent-review.md#unchecked-items).
 If the route can reach the required material or access is uncertain, request
 review once more within the authorized limit. Block on a repeat. Block
 immediately on unreachable required material. Earlier threads are outside

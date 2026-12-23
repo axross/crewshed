@@ -362,8 +362,8 @@ that the comparison was not byte-exact.
 
 A plan's identity is derived from its stored bytes, so a rewrite of the plan
 body changes what the maintainer approves. An identity mismatch after approval
-is handled under Plan Revision Identity in
-[Loop Engineering's plan document reference](../../.claude/skills/loop-engineering/references/plan-document.md).
+is handled under
+[Plan identity and approval](./plan-approval.md#plan-identity-and-approval).
 
 **Guidelines:**
 

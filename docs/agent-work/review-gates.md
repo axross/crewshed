@@ -34,6 +34,10 @@ Older records use other terms: "phase-deliverable review" means plan review,
   unavailable or failed selected route with another one. The gate stays unmet.
 - MUST [qualify the reviewer](./delegate.md#qualify-an-assignment) separately at
   each checkpoint. An earlier actor's availability proves nothing later.
+- MUST review a stable target with no competing writer.
+- MUST ask a private reviewer for defects and missing requirements backed by
+  evidence, not for agreement or a number of findings.
+- MUST treat review as advice. The author keeps responsibility for the result.
 
 ## Plan review
 
@@ -68,6 +72,8 @@ dependent work.
 
 - MUST limit such a review to **three rounds** per deliverable, with no
   extension. Renaming, delegating or resuming does not reset the count.
+- MUST keep the deliverable's revision, the rounds used, the findings, the
+  responses and the coverage limits in the work's permitted record.
 - MUST, at that limit without convergence or with no eligible reviewer, disclose
   the latest artifact, coverage, concerns and unreviewed corrections, and hold
   dependent work.

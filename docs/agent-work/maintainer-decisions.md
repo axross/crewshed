@@ -75,6 +75,8 @@ being put to them.
 - MUST otherwise ask in the turn output, where the host permits, and hold the
   dependent work until the maintainer answers. A question there is answerable on
   its own.
+- SHOULD prefer a more interruptive channel than the turn output for that
+  fallback, where the session permits one.
 
 ### Await a reply
 
@@ -88,6 +90,8 @@ A receipt confirms that a question was accepted. It is not an answer.
   maintainer is known to be able to answer it afterwards.
 - MUST report a receipt, a report that the question was seen or missed, and a
   matching answer as three different things.
+- MUST NOT treat an answer to a narrower question as plan approval or as a new
+  grant.
 
 ### Recover an unanswered question
 

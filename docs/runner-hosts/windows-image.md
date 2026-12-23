@@ -120,9 +120,9 @@ as [Cutting a Release](../releases/publish.md#cutting-a-release) says.
    with the procedure in [CLI](../core/install-on-windows.md#installing-updating-and-rolling-back). A
    host that still runs the command line moves to the app first, as
    [Installing Marshal](./windows-setup.md#installing-marshal) describes.
-4. Start Crewshed, build the image from its menu, then start the runners. Containers
-   already running when Crewshed stopped them have ended; the next ones start on the
-   new image.
+4. Start Crewshed from its Start menu entry, Marshal. Build the image from the app's
+   menu, then start the runners. Containers already running when Crewshed stopped them
+   have ended; the next ones start on the new image.
 
 Once releases resume, merge runner bumps promptly, then release, install and build the image soon after.
 The runner in the image never updates itself: Crewshed registers every runner through

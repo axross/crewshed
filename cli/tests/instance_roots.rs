@@ -49,6 +49,7 @@ fn the_macos_roots_are_the_shared_lock_file_and_a_directory_in_the_library() {
         std::path::Path::new("/Users/Shared/.crewshed-instance.lock")
     );
     assert_eq!(roots.channel_directory(), channel_directory);
+    assert_eq!(roots.config_directory(), channel_directory);
     assert_eq!(roots.socket_path(), channel_directory.join("control.sock"));
     assert_eq!(
         roots.log_directory(),
@@ -66,12 +67,10 @@ fn the_windows_roots_are_the_pipe_names_without_a_suffix() {
         roots.control_pipe_name("S-1-5-21-1"),
         r"\\.\pipe\crewshed-control-S-1-5-21-1"
     );
-    assert_eq!(
-        roots.log_directory(),
-        std::path::Path::new(&std::env::var_os("LOCALAPPDATA").unwrap())
-            .join("crewshed")
-            .join("logs")
-    );
+    let local = std::env::var_os("LOCALAPPDATA").unwrap();
+    let folder = std::path::Path::new(&local).join("crewshed");
+    assert_eq!(roots.config_directory(), folder);
+    assert_eq!(roots.log_directory(), folder.join("logs"));
     assert_eq!(Roots::of_this_host(), Ok(roots));
 }
 

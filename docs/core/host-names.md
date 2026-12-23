@@ -130,7 +130,7 @@ This search for such names finds only `MARSHAL_TEST_MSI`, which belongs to the
 installer's test:
 
 ```sh
-git grep -nE 'marshal[-_](view|session|tray|modes|updater|job|golden|build|control|instance)|marshal_feed|MARSHAL_(EXPECT|REAL|TEST)' -- app/crates/app
+git grep -nE 'marshal[-_](cli|feed|view|session|tray|modes|updater|job|golden|build|control|instance)|MARSHAL_(EXPECT|REAL|TEST)' -- app/crates/app
 ```
 
 The tests of the check build the old names from parts, so that a bulk rename cannot

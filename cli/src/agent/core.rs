@@ -16,7 +16,9 @@ use tokio::time::{Instant, timeout, timeout_at};
 
 use crate::instance::lifecycle::{CoreFailure, Ending, StopTimes};
 use crate::instance::marshal::{MarshalLock, MarshalState, RETRY_EVERY, Remedy};
-use crate::instance::runtime_core::{failure, verify_image};
+use crate::instance::runtime_core::{
+    failure, refuse_for_marshal, refuse_when_all_refused, verify_image,
+};
 use crate::instance::steps::{Steps, some_container_steps};
 use crate::profile::Os;
 use crate::runtime::backend::{Backend, JobHost};
@@ -330,14 +332,6 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
         Some(coordinator)
     }
 
-    /// fails the run when Marshal's lock is not free.
-    fn refuse_for_marshal(&self) -> Result<(), CoreFailure> {
-        match self.marshal.refusal(Remedy::Start) {
-            Some(refusal) => Err(failure(refusal, Ending::MarshalRefused)),
-            None => Ok(()),
-        }
-    }
-
     /// looks at Marshal's lock, admits the pools, waits for Docker, checks the image,
     /// and prepares the pools, in that order; the pools skipped for want of a token are
     /// returned too. a lock held by the end of the wait is reported ahead of the image,
@@ -347,7 +341,7 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
         pools: Vec<PoolSpec>,
         image: &str,
     ) -> Result<(Preparation, Vec<PoolSpec>), CoreFailure> {
-        self.refuse_for_marshal()?;
+        refuse_for_marshal(self.marshal)?;
         let (admitted, waiting): (Vec<_>, Vec<_>) =
             pools.into_iter().partition(|pool| self.admit(pool));
         if admitted.is_empty()
@@ -363,7 +357,7 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
         if let Err(refused) =
             verify_image(self.backend, self.clock, self.log, self.board, image).await
         {
-            self.refuse_for_marshal()?;
+            refuse_for_marshal(self.marshal)?;
             return Err(refused);
         }
         if admitted.is_empty() {
@@ -375,13 +369,7 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
                 .map_err(|NoPoolStartable| {
                     failure(NoPoolStartable.to_string(), Ending::NothingToRun)
                 })?;
-        if preparation.prepared.is_empty()
-            && let Some((_, found)) = preparation.refused.first()
-            && let Some(refusal) = found.refusal(Remedy::Start)
-        {
-            skip_refused(self.log, self.board, &preparation.refused, Remedy::Start);
-            return Err(failure(refusal, Ending::MarshalRefused));
-        }
+        refuse_when_all_refused(&preparation, self.log, self.board)?;
         Ok((preparation, waiting))
     }
 

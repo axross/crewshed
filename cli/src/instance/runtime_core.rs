@@ -61,27 +61,19 @@ impl<'a, B: Backend, K: Clock, R: Registrar> RuntimeCore<'a, B, K, R> {
         }
     }
 
-    /// fails the run when Marshal's lock is not free.
-    fn refuse_for_marshal(&self) -> Result<(), CoreFailure> {
-        match self.marshal.refusal(Remedy::Start) {
-            Some(refusal) => Err(failure(refusal, Ending::MarshalRefused)),
-            None => Ok(()),
-        }
-    }
-
     /// looks at Marshal's lock, admits the pools, waits for Docker, checks the image,
     /// and prepares the pools, in that order, so no pool is prepared for an image that
     /// cannot run. a lock held by the end of the wait is reported ahead of the image,
     /// and a run of which every pool it could start was refused for the lock fails.
     async fn prepare(&self, pools: Vec<PoolSpec>, image: &str) -> Result<Preparation, CoreFailure> {
-        self.refuse_for_marshal()?;
+        refuse_for_marshal(&self.marshal)?;
         let admitted = admit_pools(pools, self.backend.engine_name(), self.log, &self.board);
         if admitted.is_empty() {
             return Err(failure(NoPoolStartable.to_string(), Ending::NothingToRun));
         }
         self.backend.wait_until_available().await;
         if let Err(refused) = self.verify_image(image).await {
-            self.refuse_for_marshal()?;
+            refuse_for_marshal(&self.marshal)?;
             return Err(refused);
         }
         let preparation =
@@ -90,13 +82,7 @@ impl<'a, B: Backend, K: Clock, R: Registrar> RuntimeCore<'a, B, K, R> {
                 .map_err(|NoPoolStartable| {
                     failure(NoPoolStartable.to_string(), Ending::NothingToRun)
                 })?;
-        if preparation.prepared.is_empty()
-            && let Some((_, found)) = preparation.refused.first()
-            && let Some(refusal) = found.refusal(Remedy::Start)
-        {
-            skip_refused(self.log, &self.board, &preparation.refused, Remedy::Start);
-            return Err(failure(refusal, Ending::MarshalRefused));
-        }
+        refuse_when_all_refused(&preparation, self.log, &self.board)?;
         Ok(preparation)
     }
 
@@ -233,6 +219,31 @@ pub(crate) fn failure(message: String, ending: Ending) -> CoreFailure {
         containers: Vec::new(),
         ending,
     }
+}
+
+/// fails the run when Marshal's lock is not free.
+pub(crate) fn refuse_for_marshal(marshal: &MarshalLock) -> Result<(), CoreFailure> {
+    match marshal.refusal(Remedy::Start) {
+        Some(refusal) => Err(failure(refusal, Ending::MarshalRefused)),
+        None => Ok(()),
+    }
+}
+
+/// fails the run when every pool it could prepare was refused for Marshal's lock, and
+/// marks each skipped; while another pool runs, a refused one waits instead.
+pub(crate) fn refuse_when_all_refused(
+    preparation: &Preparation,
+    log: &dyn Log,
+    board: &Board,
+) -> Result<(), CoreFailure> {
+    if preparation.prepared.is_empty()
+        && let Some((_, found)) = preparation.refused.first()
+        && let Some(refusal) = found.refusal(Remedy::Start)
+    {
+        skip_refused(log, board, &preparation.refused, Remedy::Start);
+        return Err(failure(refusal, Ending::MarshalRefused));
+    }
+    Ok(())
 }
 
 type Worker<'a> = Pin<Box<dyn Future<Output = ()> + 'a>>;

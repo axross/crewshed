@@ -39,7 +39,7 @@ record:
 
 - the installed rule with its source and revision
 - the concrete counterexample
-- the alternative behaviour and its rationale
+- the alternative behavior and its rationale
 - the evidence of the person's adoption, with its location and what was accepted
 - the scope and the conditions for reassessment
 

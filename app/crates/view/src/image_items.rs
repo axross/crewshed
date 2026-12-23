@@ -1,5 +1,5 @@
 //! the items about the images: one for each image the snapshot lists that does not match
-//! Marshal, is out of date or may be, and one after a stopped build for what it may have
+//! Crewshed, is out of date or may be, and one after a stopped build for what it may have
 //! replaced. Each warning the agent gives an image is a sentence of its item.
 //!
 //! An image that a build is on has no item: the state message stands in for it, the building
@@ -107,7 +107,7 @@ fn sentence(kind: &WarningKind, warning: &ImageWarning, image: &str) -> Option<S
     Some(capitalised(&text))
 }
 
-/// what an image that does not match has and what Marshal needs, as the agent's verdict gives
+/// what an image that does not match has and what Crewshed needs, as the agent's verdict gives
 /// them, or the verdict itself when this reader cannot take it apart.
 fn mismatch_line(verdict: &str) -> String {
     let Mismatch { version, contract } = Mismatch::of(verdict);

@@ -32,7 +32,7 @@
 //!   golden VM version 2 and image contract 3)`.
 //! - `--leftover <kind>=<name>`: a leftover the stop could not remove, added to the snapshot's;
 //!   `container` and `vm` are removed by the next start, and `vm_unconfigured_pool` is a VM of a
-//!   pool no longer configured, which Marshal never deletes.
+//!   pool no longer configured, which Crewshed never deletes.
 //! - `--labels <pool>=<label,label,...>`: the labels the agent reports for an always-on
 //!   pool, which the recorded snapshots predate; repeat it for each pool, and an empty
 //!   list is `<pool>=`.

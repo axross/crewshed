@@ -388,7 +388,7 @@ pub enum LoginStatus {
     /// registered, and waiting for the maintainer's approval in Login Items, which macOS
     /// also reports once that approval is withdrawn.
     RequiresApproval,
-    /// what macOS 27 reports for a Marshal that has never registered; the app reads it as
+    /// what macOS 27 reports for a Crewshed that has never registered; the app reads it as
     /// not registered.
     NotFound,
 }
@@ -414,7 +414,7 @@ pub trait LoginItemService: Send + Sync + 'static {
     fn unregister(&self) -> Result<(), LoginItemError>;
 }
 
-/// the record that Marshal registered its login item itself.
+/// the record that Crewshed registered its login item itself.
 pub trait LoginItemRecord: Send + Sync + 'static {
     fn exists(&self) -> bool;
     fn write(&self) -> Result<(), String>;

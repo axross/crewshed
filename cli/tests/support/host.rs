@@ -112,7 +112,7 @@ impl Host {
         fs::write(self.docker().join(file), content).unwrap();
     }
 
-    /// the command for `marshal <args>` on this host.
+    /// the command for `crewshed <args>` on this host.
     pub fn command(&self, args: &[&str]) -> Command {
         let mut command = Command::new(COMMANDS_HELPER);
         command
@@ -163,7 +163,7 @@ impl Host {
         Started::spawn(command)
     }
 
-    /// starts `marshal <args>` on this host, such as a `build`, without waiting for it.
+    /// starts `crewshed <args>` on this host, such as a `build`, without waiting for it.
     pub fn spawn(&self, args: &[&str]) -> Started {
         let mut command = self.command(args);
         command.stdout(Stdio::piped()).stderr(Stdio::piped());

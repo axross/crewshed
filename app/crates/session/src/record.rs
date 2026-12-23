@@ -14,7 +14,7 @@ use crate::seam::Record;
 /// how long a record applies after it was written.
 pub const RECORD_APPLIES_FOR: Duration = Duration::from_secs(30 * 60);
 
-/// the record's file name, in Marshal's local data folder.
+/// the record's file name, in Crewshed's local data folder.
 pub const RECORD_FILE: &str = "update-stopped-by-you.json";
 
 #[derive(Serialize, Deserialize)]
@@ -75,6 +75,6 @@ impl Record for RecordFile {
     }
 }
 
-/// the marker the app leaves when its agent ended because Marshal was moved, renamed or
-/// replaced while it ran, in Marshal's local data folder; the next launch takes it.
+/// the marker the app leaves when its agent ended because Crewshed was moved, renamed or
+/// replaced while it ran, in Crewshed's local data folder; the next launch takes it.
 pub const MOVED_FILE: &str = "agent-ended-moved";

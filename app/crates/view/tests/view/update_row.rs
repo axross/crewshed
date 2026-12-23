@@ -1,4 +1,4 @@
-//! the "Updates" row of the "Marshal" group: each update state in plain words, the
+//! the "Updates" row of the "Crewshed" group: each update state in plain words, the
 //! failed update beside a later outcome, and the rule that the row raises no chip.
 
 use crewshed_core::agent::snapshot::Snapshot;

@@ -1,4 +1,4 @@
-//! the region's items about the images: one for each image that does not match Marshal, is out
+//! the region's items about the images: one for each image that does not match Crewshed, is out
 //! of date or may be, and the one after a stopped build. They are on every tab, in the image
 //! order, with the link Show the image and no action, and each is said once while it shows.
 //!

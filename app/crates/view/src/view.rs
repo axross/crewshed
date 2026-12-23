@@ -45,7 +45,7 @@ pub enum Destination {
 }
 
 /// an action that takes the reader somewhere, as a message's link beside its one action or
-/// the "Marshal" group's button: its text, and where the window takes them when it is
+/// the "Crewshed" group's button: its text, and where the window takes them when it is
 /// activated. The view names both, and the page follows them.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct MessageLink {
@@ -83,7 +83,7 @@ impl MessageLink {
     }
 }
 
-/// the whole window saying why Marshal does not control the runners.
+/// the whole window saying why Crewshed does not control the runners.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct FullWindow {
     pub heading: String,

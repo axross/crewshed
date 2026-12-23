@@ -363,7 +363,7 @@ async fn a_check_a_refusal_a_failure_and_a_timeout_leave_the_notes() {
 }
 
 /// a session whose only setting was answered with the lost-contact failure, so that its
-/// note says Marshal lost contact with the agent.
+/// note says Crewshed lost contact with the agent.
 async fn with_a_lost_contact_setting() -> (Agent, Running) {
     let (agent, session) = connected().await;
     agent.answer("lifecycle_set", Err(Failure::Lost));

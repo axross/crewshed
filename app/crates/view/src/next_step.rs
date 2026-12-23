@@ -6,7 +6,7 @@
 use crate::input::Input;
 use crate::state::Context;
 
-/// what the operator does to make Marshal read the file again.
+/// what the operator does to make Crewshed read the file again.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NextStep {
     /// a migration of `config.json` waits for the next start, or was rejected.

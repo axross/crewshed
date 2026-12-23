@@ -1,4 +1,4 @@
-//! a stand-in for a second Marshal process, so the instance-layer tests and CI can
+//! a stand-in for a second Crewshed process, so the instance-layer tests and CI can
 //! run the lock and the channel in real processes, and as another user; it takes its
 //! roots from `--root`, which only a debug build allows, so it can never touch a real
 //! lock or channel; a release build of it does nothing.

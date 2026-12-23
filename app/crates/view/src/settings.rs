@@ -245,7 +245,7 @@ pub struct SettingGroup {
     pub rows: Vec<SettingRow>,
 }
 
-/// one fact of the "Marshal" group, a term with its value.
+/// one fact of the "Crewshed" group, a term with its value.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct CrewshedRow {
     pub term: String,
@@ -262,7 +262,7 @@ pub struct CrewshedRow {
     pub key: Option<&'static str>,
 }
 
-/// the "Marshal" group: facts about the app, in rows, and the button that opens the log
+/// the "Crewshed" group: facts about the app, in rows, and the button that opens the log
 /// folder. It changes no setting, so it is the same whatever `unavailable` says.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct CrewshedGroup {

@@ -1,4 +1,4 @@
-//! the versions of Tart and Softnet this marshal was tested with, the readers of what
+//! the versions of Tart and Softnet Crewshed was tested with, the readers of what
 //! each prints for `--version`, and the sorting of a version into tested, a newer
 //! patch, or refused.
 

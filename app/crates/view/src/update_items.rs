@@ -1,9 +1,9 @@
 //! the items about the app's own update: an update that did not install and a feed with no
-//! entry for this computer. Each says what the "Updates" row of the "Marshal" group says, and
+//! entry for this computer. Each says what the "Updates" row of the "Crewshed" group says, and
 //! links to that row; the row keeps its own plain words.
 //!
 //! An item is announced from its heading and its first line, which hold no time, so the
-//! hourly check does not announce it again: "Marshal checks again at …" is a second line.
+//! hourly check does not announce it again: "Crewshed checks again at …" is a second line.
 
 use crate::banner::{Banner, BannerKind, Tone, banner, spoken};
 use crate::state::Context;
@@ -28,7 +28,7 @@ fn warning(kind: BannerKind, heading: &str, lines: Vec<String>) -> Banner {
 }
 
 /// the item of a failed update: its reason, then, for the failure that is the latest outcome,
-/// when Marshal checks again. A failure that a later outcome leaves recorded has no such line,
+/// when Crewshed checks again. A failure that a later outcome leaves recorded has no such line,
 /// as the row's own line of it has none.
 fn failed_update(info: &UpdateState, how: &Naming<'_>, context: &Context<'_>) -> Banner {
     let (failed, again) = match how {

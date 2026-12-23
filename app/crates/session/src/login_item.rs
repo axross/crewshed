@@ -3,7 +3,7 @@
 //! after each Start all, the app registers its login item when the setting is on and
 //! macOS reports it not registered, and unregisters it when the setting is off and macOS
 //! reports it registered. it never registers over "requires approval", nor over a
-//! removal by the maintainer, which a "not registered" while the record that Marshal
+//! removal by the maintainer, which a "not registered" while the record that Crewshed
 //! registered itself exists counts as. showing the window only reads the state again.
 
 use std::collections::BTreeMap;
@@ -18,7 +18,7 @@ use crate::location::in_applications;
 use crate::marker::MarkerFile;
 use crate::seam::{Log, LoginItemRecord, LoginItemService, LoginStatus};
 
-/// the record's file name, in Marshal's configuration folder.
+/// the record's file name, in Crewshed's configuration folder.
 pub const LOGIN_ITEM_RECORD_FILE: &str = "login-item-registered-by-crewshed";
 
 /// the login item and what the app last learned of the settings in effect.
@@ -108,7 +108,7 @@ impl LoginItem {
     }
 
     /// brings the login item in step with `on` and says the state it leaves it in. macOS
-    /// reports a Marshal that has never registered as not found, so not found counts as
+    /// reports a Crewshed that has never registered as not found, so not found counts as
     /// not registered.
     fn reconcile(&self, on: bool, log: &dyn Log) -> LoginItemState {
         let status = self.service.status();

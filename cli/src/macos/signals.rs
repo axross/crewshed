@@ -97,7 +97,7 @@ pub enum Signals {
 
 impl Signals {
     /// the source for `CREWSHED_TEST_SIGNALS`, else the real one with its
-    /// `MARSHAL_TEST_*` program overrides.
+    /// `CREWSHED_TEST_*` program overrides.
     #[must_use]
     pub fn from_environment() -> Self {
         Self::from_scripted_directory(std::env::var_os(TEST_SIGNALS_VARIABLE).as_deref())

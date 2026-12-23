@@ -63,7 +63,7 @@ pub enum BannerKind {
 impl BannerKind {
     /// whether a message of this kind stands in for a summary that changes in the same
     /// update, so that the summary is not said as well. The three GitHub status notes, the
-    /// two update items and the four image items are about GitHub status, Marshal's own update
+    /// two update items and the four image items are about GitHub status, Crewshed's own update
     /// and the images, not the runners, so a summary that changes with one is said after it. A
     /// message with no announcement, as a listener's item, is never said, so it never reaches
     /// this.
@@ -173,7 +173,7 @@ fn log_says_why(words: &HostWords) -> String {
     format!("the log in {} says why", words.log_folder)
 }
 
-/// the agent's words for a refusal, with "this CLI" in the words Marshal uses and a
+/// the agent's words for a refusal, with "this CLI" in the words Crewshed uses and a
 /// capital where they start a line.
 fn agent_words(message: &str) -> String {
     crate::text::capitalised(&plain(message).replace("this CLI needs", "Crewshed needs"))
@@ -272,7 +272,7 @@ fn left_line(names: &[&str], words: &HostWords) -> String {
 }
 
 /// the leftovers' headline and lines: what the next start removes, then M3's VMs of
-/// pools no longer configured, which Marshal never deletes.
+/// pools no longer configured, which Crewshed never deletes.
 fn leftovers(context: &Context<'_>) -> Option<(String, Vec<String>)> {
     let snapshot = context.snapshot?;
     let words = &context.input.words;
@@ -321,8 +321,8 @@ fn unconfigured_line(names: &[&str], words: &HostWords) -> String {
     )
 }
 
-/// why the agent before this launch ended, when Marshal was moved, renamed or replaced
-/// while it ran; shown for this launch, while Marshal is in control.
+/// why the agent before this launch ended, when Crewshed was moved, renamed or replaced
+/// while it ran; shown for this launch, while Crewshed is in control.
 fn after_moved(context: &Context<'_>) -> Option<Banner> {
     let in_control = !matches!(
         context.resident,

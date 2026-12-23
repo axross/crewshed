@@ -269,7 +269,7 @@ impl MacHost {
         self.softnet.script("bin", file, content);
     }
 
-    /// the command for `marshal <args>` on this host.
+    /// the command for `crewshed <args>` on this host.
     pub fn command(&self, args: &[&str]) -> Command {
         self.command_of(COMMANDS_HELPER, args)
     }

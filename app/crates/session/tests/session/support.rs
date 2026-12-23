@@ -1012,7 +1012,7 @@ pub fn start_with_notices(world: World, version: &str) -> Running {
     )
 }
 
-/// starts a session for a copy of Marshal outside Applications.
+/// starts a session for a copy of Crewshed outside Applications.
 pub fn start_outside_applications(world: World) -> Running {
     start_session(
         world,

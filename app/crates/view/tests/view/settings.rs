@@ -711,7 +711,7 @@ const WINDOWS_NOTICES: &str = "%LOCALAPPDATA%\\Programs\\marshal\\THIRD-PARTY-NO
 const MAC_NOTICES: &str = "/Applications/Marshal.app/Contents/Resources/THIRD-PARTY-NOTICES.txt";
 const FINDER: &str = "In Finder, Control-click Marshal and choose Show Package Contents.";
 
-/// the "Marshal" group of the running Settings tab, for an app of version `app` on `words`.
+/// the "Crewshed" group of the running Settings tab, for an app of version `app` on `words`.
 fn group_of(
     snapshot: &crewshed_core::agent::snapshot::Snapshot,
     app: &str,

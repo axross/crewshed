@@ -72,7 +72,7 @@ async fn the_setting_on_registers_a_login_item_macos_reports_not_registered_and_
 
 #[tokio::test(start_paused = true)]
 async fn the_setting_on_registers_a_login_item_macos_has_never_seen_and_records_it() {
-    // macOS 27 reports a Marshal that has never registered as not found
+    // macOS 27 reports a Crewshed that has never registered as not found
     let login = FakeLoginItem::new(LoginStatus::NotFound, false);
     let (agent, session) = connected(&login, IN_APPLICATIONS).await;
     send(&agent, &session, settings(true, true)).await;
@@ -142,7 +142,7 @@ async fn the_setting_on_does_not_register_over_requires_approval() {
 
 #[tokio::test(start_paused = true)]
 async fn a_login_item_turned_off_in_login_items_stays_off_until_the_setting_is_turned_off_and_on() {
-    // Marshal registered it, and the maintainer turned it off in Login Items
+    // Crewshed registered it, and the maintainer turned it off in Login Items
     let login = FakeLoginItem::new(LoginStatus::NotRegistered, true);
     let (agent, session) = connected(&login, IN_APPLICATIONS).await;
     send(&agent, &session, settings(true, true)).await;
@@ -256,7 +256,7 @@ async fn showing_the_window_reads_a_state_changed_outside_marshal_and_registers_
     assert_eq!(login.calls(), [LoginCall::Register]);
     assert_eq!(login_line(&session).as_deref(), Some("On"));
 
-    // the maintainer turns Marshal off in Login Items while it runs
+    // the maintainer turns Crewshed off in Login Items while it runs
     login.set_status(LoginStatus::NotRegistered);
     session.handle.window_shown(true);
     session.settle().await;
@@ -405,7 +405,7 @@ async fn showing_the_window_reads_an_item_still_registered_with_the_setting_off_
     assert_eq!(login_line(&session).as_deref(), Some("Off"));
     assert_eq!(open_button(&session), None);
 
-    // the maintainer adds it in Login Items while Marshal runs
+    // the maintainer adds it in Login Items while Crewshed runs
     login.set_status(LoginStatus::Enabled);
     session.handle.window_shown(true);
     session.settle().await;

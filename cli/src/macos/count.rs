@@ -78,7 +78,7 @@ pub enum Reason {
     ConfiguredMacosJob,
     /// a macOS build VM, in any state.
     MacosBuild,
-    /// a Marshal job VM of a pool that is no longer configured, reported as macOS.
+    /// a Crewshed job VM of a pool that is no longer configured, reported as macOS.
     LeftoverJobReportedMacos,
     /// a job VM of a configured Linux pool that the lookup reports as macOS, such as
     /// one left from before the pool's `os` changed.
@@ -86,7 +86,7 @@ pub enum Reason {
     /// any other running or suspended VM reported as macOS, such as a golden macOS
     /// VM someone booted by hand.
     ReportedMacos,
-    /// a VM whose operating system could not be read: any Marshal job VM of an
+    /// a VM whose operating system could not be read: any Crewshed job VM of an
     /// unconfigured pool, or any other running or suspended VM.
     UnreadableOs,
 }
@@ -96,7 +96,7 @@ pub enum Reason {
 pub struct CountedVm {
     pub name: String,
     pub reason: Reason,
-    /// whether the name is a Marshal job VM's of a pool that is not configured.
+    /// whether the name is a Crewshed job VM's of a pool that is not configured.
     pub leftover_job: bool,
 }
 
@@ -140,7 +140,7 @@ impl MacosVmCount {
 /// which VMs the name leaves open, which decides what an answer of the lookup means.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Open {
-    /// a Marshal job VM of a pool that is not configured.
+    /// a Crewshed job VM of a pool that is not configured.
     LeftoverJob,
     /// a job VM of a configured Linux pool: Linux unless the lookup says macOS.
     LinuxPoolJob,
@@ -225,7 +225,7 @@ impl GuestOsLookup for TartClient {
 /// counts the macOS VMs in `vms`, a single reading of `tart list`.
 ///
 /// `lookup` is called once for each VM the name and `pools` leave open, and for
-/// no other: a Marshal job VM in any state whose pool is not configured as a macOS
+/// no other: a Crewshed job VM in any state whose pool is not configured as a macOS
 /// pool, and any other running or suspended VM that is not a Linux golden or build
 /// VM.
 pub async fn count_macos_vms(

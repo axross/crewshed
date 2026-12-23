@@ -296,10 +296,10 @@ pub fn age_days(now: SystemTime, then: u64) -> u64 {
     now.saturating_sub(then) / SECONDS_PER_DAY
 }
 
-/// one reason to build the image again or update Marshal, with the figures it rests on.
+/// one reason to build the image again or update Crewshed, with the figures it rests on.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Freshness {
-    /// the image has no build time, so Marshal did not build it.
+    /// the image has no build time, so Crewshed did not build it.
     NotBuiltByCrewshed,
     /// the image's packages are at least [`SECOND_WARNING_DAYS`] old.
     PackagesOld {

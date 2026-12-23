@@ -270,7 +270,7 @@ fn counting(word: &str, context: &Context<'_>, settled: bool) -> String {
     )
 }
 
-/// what the tooltip says after "Marshal: ", and whether the phrase keeps its case.
+/// what the tooltip says after "Crewshed: ", and whether the phrase keeps its case.
 fn phrase(context: &Context<'_>) -> Phrase {
     let (up, wanted) = (context.always_on_up, context.always_on_wanted);
     if let Some(updating) = updating(context, Gap::Plain) {

@@ -1,4 +1,4 @@
-//! the words that name the operating system Marshal runs on and what runs its jobs:
+//! the words that name the operating system Crewshed runs on and what runs its jobs:
 //! where tokens are kept, where the agent's logs and its default configuration are,
 //! where the icon lives, how a stuck process is ended, which
 //! document says how to recover, what a runner runs in and what Build makes. The view
@@ -31,7 +31,7 @@ pub struct HostWords {
     pub notices_note: Option<&'static str>,
     /// the main window's footer note on closing it.
     pub close_note: &'static str,
-    /// why another Marshal may hold the lock, and how to find it.
+    /// why another Crewshed may hold the lock, and how to find it.
     pub lock_held: &'static str,
     /// how to end an agent that does not answer.
     pub end_stuck_agent: &'static str,
@@ -49,7 +49,7 @@ pub struct HostWords {
     /// a pool that waits for that program, and what to do about it.
     pub waiting: &'static str,
     pub start_engine: &'static str,
-    /// the menu's items, in order: Open Marshal, Start all, Stop all, Build and Quit, in
+    /// the menu's items, in order: Open Crewshed, Start all, Stop all, Build and Quit, in
     /// sentence case on Windows and title case on the Mac, as each system's menus are.
     pub menu: [&'static str; 5],
 }

@@ -83,7 +83,7 @@ impl Availability {
     }
 }
 
-/// the reason that holds for every action when Marshal does not control the runners or
+/// the reason that holds for every action when Crewshed does not control the runners or
 /// is on its way out, or `None` when the agent's own state decides.
 fn not_in_control(resident: &Resident) -> Option<&'static str> {
     match resident {

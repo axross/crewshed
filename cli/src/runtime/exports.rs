@@ -1,4 +1,4 @@
-//! the exporter child as a backend runs it: this CLI run again as `marshal export`,
+//! the exporter child as a backend runs it: this CLI run again as `crewshed export`,
 //! with a liveness pipe as its standard input, closing which ends it, so it can kill
 //! its own clients first; both backends share it, and only the client and the
 //! environment the command gets differ; `docs/core/diagnostics.md` describes it.

@@ -553,7 +553,7 @@ pub struct Session<D: Dial> {
     github: Github<D::Link>,
     /// the pools whose Open run found its job ended, with when.
     ended_jobs: BTreeMap<String, u64>,
-    /// whether this launch follows an agent that ended because Marshal was moved.
+    /// whether this launch follows an agent that ended because Crewshed was moved.
     after_moved: bool,
     /// where the licence notices are, when this copy knows its own bundle's.
     notices: Option<String>,
@@ -562,7 +562,7 @@ pub struct Session<D: Dial> {
 }
 
 impl<D: Dial> Session<D> {
-    /// a session that never reaches or starts an agent, for a copy of Marshal running
+    /// a session that never reaches or starts an agent, for a copy of Crewshed running
     /// outside Applications; its Quit ends only the app.
     #[must_use]
     pub fn outside_applications(mut self) -> Self {
@@ -571,7 +571,7 @@ impl<D: Dial> Session<D> {
         self
     }
 
-    /// a session that follows an agent that ended because Marshal was moved, renamed or
+    /// a session that follows an agent that ended because Crewshed was moved, renamed or
     /// replaced while it ran; the window says so for this launch.
     #[must_use]
     pub fn after_moved(mut self) -> Self {

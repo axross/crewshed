@@ -1,4 +1,4 @@
-//! where Marshal runs from on macOS: it starts and controls an agent only from a bundle
+//! where Crewshed runs from on macOS: it starts and controls an agent only from a bundle
 //! directly inside `/Applications` or `~/Applications`. The rule reads the app's own
 //! path alone, so a translocated copy, which runs from a random folder, is refused with
 //! no translocation check, for which Apple offers no supported way.

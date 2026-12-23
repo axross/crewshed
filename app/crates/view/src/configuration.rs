@@ -30,7 +30,7 @@ fn warning(kind: BannerKind, heading: &str, line: String) -> Banner {
 }
 
 /// the item that says which configuration runs while the file cannot be used, and how to
-/// make Marshal read the file once it is fixed; only the step Reload config.toml carries its
+/// make Crewshed read the file once it is fixed; only the step Reload config.toml carries its
 /// button. The heading holds the day the configuration was read, which moves from "today" to
 /// "yesterday" at midnight, so the item is the same one while the configuration that runs and
 /// the line stay.
@@ -79,7 +79,7 @@ fn json_item(configuration: &ConfigurationInfo) -> Banner {
     warning(BannerKind::ConfigurationJson, heading, line)
 }
 
-/// the item that says the migration of `config.json` runs when Marshal next starts.
+/// the item that says the migration of `config.json` runs when Crewshed next starts.
 fn pending_item() -> Banner {
     let line = format!("{}.", capitalised(NextStep::QuitAndLaunch.choose()));
     warning(

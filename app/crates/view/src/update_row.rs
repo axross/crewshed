@@ -1,4 +1,4 @@
-//! the "Updates" row of the "Marshal" group: the app's update state in plain words, from
+//! the "Updates" row of the "Crewshed" group: the app's update state in plain words, from
 //! the session's latest outcome and the update that did not install. The row warns of
 //! nothing, offers no link of its own and raises no chip; the region's items of a failed
 //! update and of a missing feed entry say the same and link here.
@@ -118,7 +118,7 @@ impl Lines {
     }
 }
 
-/// the line that says when Marshal checks again, once the session knows the time.
+/// the line that says when Crewshed checks again, once the session knows the time.
 pub(crate) fn checks_again(info: &UpdateState, clock: &Clock) -> Option<String> {
     info.next_check_ms
         .map(|at| format!("Crewshed checks again {}.", clock.when_ahead(at)))

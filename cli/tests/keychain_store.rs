@@ -1,5 +1,5 @@
 //! the Keychain store against this user's login keychain, under a service of its own
-//! so it never touches Marshal's items.
+//! so it never touches Crewshed's items.
 #![cfg(target_os = "macos")]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 

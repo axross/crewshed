@@ -1,5 +1,5 @@
 //! the footer: the GitHub request budget, where the configuration is and when it was migrated,
-//! and that closing the window keeps Marshal running. What the image check found is the image
+//! and that closing the window keeps Crewshed running. What the image check found is the image
 //! card's.
 
 use serde::Serialize;

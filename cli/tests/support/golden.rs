@@ -258,7 +258,7 @@ impl Rig {
         }
     }
 
-    /// the command for `marshal <args>` with the fakes, on this rig's state.
+    /// the command for `crewshed <args>` with the fakes, on this rig's state.
     pub fn command(&self, args: &[&str]) -> Command {
         let mut command = Command::new(COMMANDS_HELPER);
         command

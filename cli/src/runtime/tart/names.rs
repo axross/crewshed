@@ -1,5 +1,5 @@
-//! the names of Marshal's VMs, and the readers that find them again in Tart's
-//! listing; a name is read back strictly, so cleanup never matches a VM Marshal
+//! the names of Crewshed's VMs, and the readers that find them again in Tart's
+//! listing; a name is read back strictly, so cleanup never matches a VM Crewshed
 //! does not own.
 
 use std::fmt;
@@ -167,7 +167,7 @@ fn valid_runner_version(text: &str) -> bool {
 }
 
 /// whether `name` is a job VM of one of `pools`, and nothing else: not a golden VM,
-/// a build VM, a job VM of another pool, or a VM Marshal does not own.
+/// a build VM, a job VM of another pool, or a VM Crewshed does not own.
 #[must_use]
 pub fn is_job_vm_of_pools<S: AsRef<str>>(name: &str, pools: &[S]) -> bool {
     parse_job_vm_name(name).is_some_and(|job| pools.iter().any(|pool| pool.as_ref() == job.pool))

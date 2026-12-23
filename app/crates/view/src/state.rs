@@ -1,4 +1,4 @@
-//! where Marshal is, as one value the rest of the view reads: the agent's state from
+//! where Crewshed is, as one value the rest of the view reads: the agent's state from
 //! the snapshot, the app's own connection, and an action not yet in the snapshot.
 
 use crewshed_core::agent::StopReason;
@@ -284,7 +284,7 @@ impl<'a> Context<'a> {
     }
 
     /// whether the window shows a list of pools, as against the whole window saying why
-    /// Marshal does not control the runners.
+    /// Crewshed does not control the runners.
     pub fn has_list(&self) -> bool {
         self.snapshot.is_some()
             && !matches!(

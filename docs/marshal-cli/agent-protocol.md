@@ -83,7 +83,7 @@ Errors have a stable `code`, an open set, and a `message` in plain text:
 | `not_subscribed`       | A `renew` on a connection that holds no subscription to the topic, such as one that ended for want of renewal; subscribe again                                   |
 | `token_invalid`        | The token is empty or too long                                                                                                                                   |
 | `store_failed`         | The token store could not do it; `store` holds `kind` and `code`                                                                                                 |
-| `refused`              | The agent's state does not allow the method                                                                                                                      |
+| `refused`              | The agent's state, or [Marshal's lock](./foreground-instance.md#the-check-for-marshal), does not allow the method; `message` says why                            |
 | `config_changed`       | `config.toml` no longer holds the bytes of the `revision` the request names                                                                                      |
 | `config_invalid`       | The result breaks the rules; `problems` lists each with its `path`, `line` and `message`                                                                         |
 | `config_unusable`      | The file is missing, unreadable or not TOML, or the migration of `config.json` failed or is pending                                                              |

@@ -91,7 +91,7 @@ impl GoldenMacosBuild<'_> {
         // counted after the clean-up, so a leftover build VM this build deleted
         // never refuses it
         self.vm().check(self.check_limit()).await?;
-        // Marshal may have started while the golden Linux VM was built
+        // looked at again after the count, directly before the pull
         self.vm().check_marshal()?;
         let base = self.base.reference();
         self.log.info(&format!("Pulling {base}."));

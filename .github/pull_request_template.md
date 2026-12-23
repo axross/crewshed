@@ -5,7 +5,7 @@ section that does not apply rather than leaving it empty. Detailed guidance:
 
 Title: use a Conventional Commits header — `<type>[scope][!]: <description>`
 (e.g. `fix(parser): handle empty input`), per
-.claude/skills/conventional-commits/SKILL.md.
+docs/conventions/commit-messages.md.
 
 Keep the pull request small and single-purpose; split unrelated changes into
 separate pull requests. A change expected to be too large for one pull request

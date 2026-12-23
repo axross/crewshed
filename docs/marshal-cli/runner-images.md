@@ -30,13 +30,13 @@ the first three, so an image built from the definition another way, in CI or by 
 carries those three only; `build` adds the last
 two on its command line, because they describe the build, not the definition.
 
-| Label                                       | Value                                           | Set by         |
-| ------------------------------------------- | ----------------------------------------------- | -------------- |
-| `com.github.axross.runners.contract`        | The image contract version, a positive integer  | The Dockerfile |
-| `com.github.axross.runners.runner-version`  | The runner version the base image pins          | The Dockerfile |
-| `com.github.axross.runners.runner-released` | That release's date, `YYYY-MM-DD`, at 00:00 UTC | The Dockerfile |
-| `com.github.axross.runners.image`           | `actions-runner`, which the prune filters by    | `build`        |
-| `com.github.axross.runners.built`           | The build time, in Unix seconds                 | `build`        |
+| Label                                        | Value                                           | Set by         |
+| -------------------------------------------- | ----------------------------------------------- | -------------- |
+| `com.github.axross.crewshed.contract`        | The image contract version, a positive integer  | The Dockerfile |
+| `com.github.axross.crewshed.runner-version`  | The runner version the base image pins          | The Dockerfile |
+| `com.github.axross.crewshed.runner-released` | That release's date, `YYYY-MM-DD`, at 00:00 UTC | The Dockerfile |
+| `com.github.axross.crewshed.image`           | `actions-runner`, which the prune filters by    | `build`        |
+| `com.github.axross.crewshed.built`           | The build time, in Unix seconds                 | `build`        |
 
 The CLI's own contract version is read from the same embedded Dockerfile when the
 binary is compiled, so the two cannot drift inside one binary; a Dockerfile without
@@ -71,6 +71,11 @@ carries contract 3, and axmc builds its golden VM again. Until that build, the h
 refuses jobs rather than run one that expects `gh` in an image without it.
 [The image README](../../images/actions-runner/README.md#the-github-cli) says how the
 release is pinned and refreshed.
+Contract 4 comes with names that differ from Marshal 0.3.0's: the image labels, the
+two container labels and the golden VM's launcher, as
+[the names page](./host-names.md#names-that-differ-from-marshal-030) lists. The CLI
+reads the new label keys and the new golden VM names only, so every image and golden
+VM that Marshal built is refused, and every host builds them again.
 
 Unit tests in `cli/src/image/contract.rs` keep the declaration honest:
 

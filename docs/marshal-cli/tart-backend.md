@@ -29,7 +29,7 @@ describes the check's outcomes). A listing that fails or overruns is
 
 **The golden VM check.** `tart::golden_check` reads `tart list --format json` and no
 VM's contents. A golden VM's name,
-`marshal-golden-linux-g<golden VM version>-c<image contract version>-r<runner version>-<yyyyMMddHHmmss>`,
+`crewshed-golden-linux-g<golden VM version>-c<image contract version>-r<runner version>-<yyyyMMddHHmmss>`,
 records what the image's labels record, so nothing boots. The newest golden VM by its
 build second decides, whatever its versions. It matches when its golden VM version
 and image contract version are this CLI's, and a runner version that differs is not a
@@ -55,7 +55,7 @@ golden VM whose old runner asks for a rebuild.
    `Using Tart <v> and Softnet <v>.`, and again when they change; each warning is
    logged once until it changes.
 3. The newest golden VM that runs here is listed and cloned to
-   `marshal-job-<pool>-<slot>-<yyyyMMddHHmmssfff>`. The name is recorded before the
+   `crewshed-job-<pool>-<slot>-<yyyyMMddHHmmssfff>`. The name is recorded before the
    clone runs, so a clone that fails halfway is still deleted.
 4. The clone is sized with `tart set --cpu <vcpus> --memory <MB> --disk-size <GB>`
    from the pool's `cpus`, `memoryGb` and `diskGb`.
@@ -96,7 +96,7 @@ VM has the pool's whole `cpus` as vCPUs, so the quota and the affinity of the jo
 container cover all of them and its memory limit equals the VM's.
 
 **The job container.** `run_container` runs
-`tart exec -i <vm> /usr/local/bin/marshal-launch <docker run arguments>` where the
+`tart exec -i <vm> /usr/local/bin/crewshed-launch <docker run arguments>` where the
 arguments are `docker_args::vm_job_run_arguments`, the container backend's own
 `docker run` list with the VM's Docker socket added: `--pull never`, the
 name, quota, affinity and memory options,
@@ -113,7 +113,7 @@ streams through the strict archive reader and the bundle limits instead.
 
 **An on-demand pool's runner.** A Linux pool with `scale_set` runs its jobs in the
 same VMs as one without it: the job VM keeps the name
-`marshal-job-<pool>-<slot>-<yyyyMMddHHmmssfff>` with the configured pool's `name`,
+`crewshed-job-<pool>-<slot>-<yyyyMMddHHmmssfff>` with the configured pool's `name`,
 and the host is prepared, probed, released and found by that pool and slot. Only
 the runner and its container are named
 `<scale-set>-<slot>-<yyyyMMddHHmmssfff>`, so `run_container` cannot read the pool
@@ -196,7 +196,7 @@ within 15 s after `start` exits, or for the next `start`. A VM that neither dele
 is a leftover, and the next `start` deletes it.
 
 **Leftovers.** At the start of a pool's preparation, `list_pool_containers` finds
-the local VMs named `marshal-job-<pool>-<slot>-<17 digits>` for the configured
+the local VMs named `crewshed-job-<pool>-<slot>-<17 digits>` for the configured
 pools, and the runtime removes them, each by a forced stop and a deletion
 (`deletes_leftovers_unexported`). Nothing is exported from a leftover VM. The log
 says `Deleting job VM '<name>' left over from an earlier run.`; for a
@@ -405,7 +405,7 @@ digest (`ghcr.io/cirruslabs/ubuntu`, tag `24.04`, arm64), the list of retired ba
 pins, Docker's apt repository and signing-key fingerprint, the four Docker Engine
 packages at their pinned versions (Compose is not installed), the id of the `docker`
 group (`DOCKER_GROUP_ID`, 123), and the launcher's path in the VM,
-`/usr/local/bin/marshal-launch`. A change to the base digest, the
+`/usr/local/bin/crewshed-launch`. A change to the base digest, the
 provisioning scripts, the launcher or the Docker Engine versions raises
 `GOLDEN_VM_VERSION`, and a change of the base digest also adds the old one to the
 retired list. A test asserts the current base is a digest reference and is not on
@@ -433,7 +433,7 @@ The launcher reads the JIT configuration from standard input to its end, sets
 `ACTIONS_RUNNER_INPUT_JITCONFIG` in the environment of the `docker` client it
 then `exec`s with its own arguments, and refuses an empty input or one over 64 KiB
 with exit code 64, without printing the input. The Tart backend calls it as
-`tart exec -i <vm> /usr/local/bin/marshal-launch <docker run arguments>`.
+`tart exec -i <vm> /usr/local/bin/crewshed-launch <docker run arguments>`.
 
 The runner image's Dockerfile installs `docker-ce-cli` at the version pinned here,
 from the same repository, after the same key's fingerprint matches, and asserts that

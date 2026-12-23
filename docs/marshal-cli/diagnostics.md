@@ -9,7 +9,7 @@ description: "When is evidence exported, retained or lost after a job or a host 
 ## Diagnostics
 
 A pool with `diagnostics` on runs each job in the diagnostic variant under
-[Backend](./docker-backend.md#backend): no `--rm`, the label `runners.diagnostic-lifecycle=1`, and the
+[Backend](./docker-backend.md#backend): no `--rm`, the label `crewshed.diagnostic-lifecycle=1`, and the
 guard followed by the image's collector, in raw mode when `diagnosticRawRecords` is
 on. The rest of the run contract is unchanged. Docker keeps the container after it
 ends, and the CLI finalises it: it exports the container's evidence into a bundle in
@@ -101,6 +101,12 @@ the pool that an earlier process left and the backend does not retain:
   [Windows Runner Host](../runner-hosts/windows-diagnostics.md#recover-before-disabling-diagnostics).
   The CLI keeps their names until the next preparation of that pool, or until a
   configuration without that pool is applied, so `diagnostics` can report them.
+
+A container that carries Marshal 0.3.0's label, `runners.diagnostic-lifecycle=1`, is
+none of these. With diagnostics on or off, preparation leaves it as it is, never
+stops, removes, retains or exports it, warns for each, and refuses the pool with a
+reason that names Marshal and
+[its recovery](../runner-hosts/windows-diagnostics.md#recover-a-diagnostic-container-that-marshal-left).
 
 **Forced stop and kept containers.** A second Ctrl+C or SIGINT, and the Windows
 console close, skip the export. Each diagnostic container is ended with

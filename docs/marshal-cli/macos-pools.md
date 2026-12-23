@@ -206,15 +206,15 @@ and the macOS count reads job, Linux golden and Linux build VMs with M1's reader
 Each form is read strictly: the whole name matches, nothing precedes or follows
 it, and case matters.
 
-| VM              | Form                                                                                                     |
-| --------------- | -------------------------------------------------------------------------------------------------------- |
-| Golden macOS VM | `marshal-golden-macos-g<golden VM version>-r<runner version>-<yyyyMMddHHmmss>`                           |
-| macOS build VM  | `marshal-build-macos-<yyyyMMddHHmmssfff>`                                                                |
-| Job VM, any OS  | `marshal-job-<pool>-<slot>-<yyyyMMddHHmmssfff>`                                                          |
-| Linux golden VM | `marshal-golden-linux-g<golden VM version>-c<image contract version>-r<runner version>-<yyyyMMddHHmmss>` |
-| Linux build VM  | `marshal-build-linux-<yyyyMMddHHmmssfff>`                                                                |
+| VM              | Form                                                                                                      |
+| --------------- | --------------------------------------------------------------------------------------------------------- |
+| Golden macOS VM | `crewshed-golden-macos-g<golden VM version>-r<runner version>-<yyyyMMddHHmmss>`                           |
+| macOS build VM  | `crewshed-build-macos-<yyyyMMddHHmmssfff>`                                                                |
+| Job VM, any OS  | `crewshed-job-<pool>-<slot>-<yyyyMMddHHmmssfff>`                                                          |
+| Linux golden VM | `crewshed-golden-linux-g<golden VM version>-c<image contract version>-r<runner version>-<yyyyMMddHHmmss>` |
+| Linux build VM  | `crewshed-build-linux-<yyyyMMddHHmmssfff>`                                                                |
 
-- **The golden macOS VM version** is `GOLDEN_MACOS_VM_VERSION`, 1 for now. It goes
+- **The golden macOS VM version** is `GOLDEN_MACOS_VM_VERSION`, 2 for now. It goes
   up whenever the base digest, the provisioning steps, or the launcher change. In
   a name it is a positive integer without a leading zero, and the runner version
   is three dot-separated numbers, as the runner record writes it.
@@ -224,10 +224,10 @@ it, and case matters.
   name, whatever its golden VM version, so a stale one is found and refused, not
   missed. Names that are not golden macOS VMs' are ignored, so selection never
   returns a Linux golden VM, and the Linux selection never returns a macOS one.
-- **A job VM's pool** is everything between `marshal-job-` and the last
+- **A job VM's pool** is everything between `crewshed-job-` and the last
   `-<digits>-<17 digits>`, so a pool name may contain hyphens and may end in
-  `-<digits>`: `marshal-job-ci-2-1-<stamp>` is slot 1 of pool `ci-2`, and
-  `marshal-job-ci-2-<stamp>` is slot 2 of pool `ci`. Pool names are unique per
+  `-<digits>`: `crewshed-job-ci-2-1-<stamp>` is slot 1 of pool `ci-2`, and
+  `crewshed-job-ci-2-<stamp>` is slot 2 of pool `ci`. Pool names are unique per
   host, so a pool name identifies the pool whatever its OS.
 
 `build` writes the golden and build VM names, and the macOS runtime reads them.

@@ -25,7 +25,11 @@ use support::golden::{
 };
 use support::host::{send_signal, texts};
 
-const LEFTOVER: &str = "marshal-build-linux-20240101000000000";
+const LEFTOVER: &str = "crewshed-build-linux-20240101000000000";
+// VMs under Marshal's prefixes, built from parts so that a search and replace cannot
+// turn them into names this CLI owns.
+const MARSHAL_BUILD_VM: &str = concat!("mar", "shal-build-linux-20240101000000000");
+const MARSHAL_GOLDEN_VM: &str = concat!("mar", "shal-golden-linux-g2-c3-r2.337.0-20240101000000");
 const RETIRED: &str = "ghcr.io/cirruslabs/ubuntu@sha256:0000000000000000000000000000000000000000000000000000000000000001";
 const UNRELATED: &str =
     "ghcr.io/other/image@sha256:0000000000000000000000000000000000000000000000000000000000000002";
@@ -64,19 +68,19 @@ fn the_build_runs_its_calls_in_order_and_commits_by_renaming() {
                 "--version",
                 "list ",
                 &format!("pull {BASE_REFERENCE}"),
-                &format!("clone {BASE_REFERENCE} marshal-build-linux-"),
-                "exec marshal-prepare",
-                "exec marshal-fetch-key",
-                "exec marshal-list-key",
-                "exec marshal-install-docker",
-                "exec marshal-install-launcher",
-                "exec marshal-disable-ssh",
+                &format!("clone {BASE_REFERENCE} crewshed-build-linux-"),
+                "exec crewshed-prepare",
+                "exec crewshed-fetch-key",
+                "exec crewshed-list-key",
+                "exec crewshed-install-docker",
+                "exec crewshed-install-launcher",
+                "exec crewshed-disable-ssh",
                 "docker info",
                 "docker build",
                 "docker image inspect",
                 "docker tag",
                 "docker image rm",
-                "exec marshal-flush-disk",
+                "exec crewshed-flush-disk",
                 "stop ",
                 "rename ",
                 "list ",
@@ -91,7 +95,7 @@ fn the_build_runs_its_calls_in_order_and_commits_by_renaming() {
                 .position(|call| call.starts_with(prefix))
                 .unwrap_or_else(|| panic!("no call starting {prefix:?}; the calls: {calls:#?}"))
         };
-        let (cloned, prepared) = (first("clone "), first("exec marshal-prepare"));
+        let (cloned, prepared) = (first("clone "), first("exec crewshed-prepare"));
         for boot in ["run ", "exec ask"] {
             let at = first(boot);
             assert!(
@@ -157,7 +161,7 @@ fn the_provisioning_calls_carry_their_scripts_and_the_launcher_as_input() {
             .find(|call| {
                 call.arguments
                     .iter()
-                    .any(|word| word == "marshal-install-launcher")
+                    .any(|word| word == "crewshed-install-launcher")
             })
             .unwrap();
         assert_eq!(launcher_call.stdin.as_deref(), Some(LAUNCHER.as_bytes()));
@@ -192,14 +196,14 @@ fn the_image_is_built_in_the_vm_as_root_under_a_temporary_tag_and_then_tagged() 
         let built = words.iter().position(|word| word == "build").unwrap();
         let temporary = words[words.iter().position(|word| word == "--tag").unwrap() + 1].clone();
         assert!(
-            temporary.starts_with("actions-runner:marshal-build-"),
+            temporary.starts_with("actions-runner:crewshed-build-"),
             "{temporary}"
         );
         assert_eq!(
             &words[built + 1..built + 4],
             ["--pull", "--no-cache", "--label"]
         );
-        assert!(words.contains(&"com.github.axross.runners.image=actions-runner".to_string()));
+        assert!(words.contains(&"com.github.axross.crewshed.image=actions-runner".to_string()));
         assert_eq!(words.last().map(String::as_str), Some("-"));
         let tag = docker
             .iter()
@@ -246,7 +250,7 @@ async fn fails(configure: impl FnOnce(&mut Rig), expected: &str) -> Rig {
     assert_eq!(rig.build_vms(), Vec::<String>::new(), "{error}");
     assert_eq!(rig.golden_vms(), [old_golden()], "{error}");
     for call in rig.calls_starting("delete ") {
-        assert!(call.starts_with("delete marshal-build-linux-"), "{call}");
+        assert!(call.starts_with("delete crewshed-build-linux-"), "{call}");
     }
     rig
 }
@@ -255,15 +259,18 @@ async fn fails(configure: impl FnOnce(&mut Rig), expected: &str) -> Rig {
 fn a_failed_provisioning_call_deletes_the_build_vm_and_keeps_the_old_golden_vm() {
     big_stack(|| async {
         let steps = [
-            ("marshal-prepare", "upgrading the Ubuntu packages failed"),
+            ("crewshed-prepare", "upgrading the Ubuntu packages failed"),
             (
-                "marshal-fetch-key",
+                "crewshed-fetch-key",
                 "downloading Docker's signing key failed",
             ),
-            ("marshal-list-key", "checking Docker's signing key failed"),
-            ("marshal-install-docker", "installing Docker Engine failed"),
-            ("marshal-install-launcher", "installing the launcher failed"),
-            ("marshal-disable-ssh", "disabling the SSH login failed"),
+            ("crewshed-list-key", "checking Docker's signing key failed"),
+            ("crewshed-install-docker", "installing Docker Engine failed"),
+            (
+                "crewshed-install-launcher",
+                "installing the launcher failed",
+            ),
+            ("crewshed-disable-ssh", "disabling the SSH login failed"),
         ];
         for (name, expected) in steps {
             let rig = Box::pin(fails(
@@ -373,7 +380,7 @@ fn a_failed_shutdown_or_rename_deletes_the_build_vm_and_keeps_the_old_golden_vm(
         let rig = fails(
             |rig| {
                 rig.fake
-                    .script("fail-exec-marshal-flush-disk", "sync went wrong")
+                    .script("fail-exec-crewshed-flush-disk", "sync went wrong")
             },
             "writing the build VM's files to its disk failed",
         )
@@ -408,17 +415,17 @@ fn a_key_with_another_fingerprint_fails_before_anything_is_installed() {
         let rig = fails(
             |rig| {
                 rig.fake
-                    .script("exec_stdout-marshal-list-key", wrong.trim_end())
+                    .script("exec_stdout-crewshed-list-key", wrong.trim_end())
             },
             "the Docker signing key has the fingerprint 0000000000000000000000000000000000000000",
         )
         .await;
         assert!(
-            rig.position("exec marshal-install-docker").is_none(),
+            rig.position("exec crewshed-install-docker").is_none(),
             "{:?}",
             rig.calls()
         );
-        assert!(rig.position("exec marshal-install-launcher").is_none());
+        assert!(rig.position("exec crewshed-install-launcher").is_none());
     });
 }
 
@@ -427,14 +434,14 @@ fn an_empty_key_listing_fails_before_anything_is_installed() {
     big_stack(|| async {
         let rig = fails(
             |rig| {
-                std::fs::remove_file(rig.fake.dir.path().join("exec_stdout-marshal-list-key"))
+                std::fs::remove_file(rig.fake.dir.path().join("exec_stdout-crewshed-list-key"))
                     .unwrap()
             },
             "it is empty",
         )
         .await;
         assert!(
-            rig.position("exec marshal-install-docker").is_none(),
+            rig.position("exec crewshed-install-docker").is_none(),
             "{:?}",
             rig.calls()
         );
@@ -449,9 +456,9 @@ fn a_stop_at_each_point_deletes_the_build_vm_within_the_stop_sequence_and_keeps_
             ("hang-pull", None, "pull "),
             ("hang-clone", None, "clone "),
             (
-                "hang-exec-marshal-install-launcher",
+                "hang-exec-crewshed-install-launcher",
                 None,
-                "exec marshal-install-launcher",
+                "exec crewshed-install-launcher",
             ),
             ("build_hangs", Some(""), "docker build"),
         ];
@@ -709,17 +716,19 @@ fn a_leftover_build_vm_is_deleted_before_the_pull_and_nothing_else_is() {
         rig.fake.seed(&[
             (&old_golden(), "stopped", "local"),
             (LEFTOVER, "stopped", "local"),
-            ("marshal-build-linux-20240101000000001", "running", "local"),
-            ("marshal-build-linux-not-a-stamp", "stopped", "local"),
-            ("marshal-job-pool-1-20240101000000000", "stopped", "local"),
+            ("crewshed-build-linux-20240101000000001", "running", "local"),
+            ("crewshed-build-linux-not-a-stamp", "stopped", "local"),
+            ("crewshed-job-pool-1-20240101000000000", "stopped", "local"),
+            (MARSHAL_BUILD_VM, "stopped", "local"),
             (UNRELATED, "stopped", "OCI"),
         ]);
         rig.run().await.unwrap();
         let local = rig.local_vms();
+        assert!(local.contains(&MARSHAL_BUILD_VM.to_string()));
         assert!(!local.contains(&LEFTOVER.to_string()));
-        assert!(!local.contains(&"marshal-build-linux-20240101000000001".to_string()));
-        assert!(local.contains(&"marshal-build-linux-not-a-stamp".to_string()));
-        assert!(local.contains(&"marshal-job-pool-1-20240101000000000".to_string()));
+        assert!(!local.contains(&"crewshed-build-linux-20240101000000001".to_string()));
+        assert!(local.contains(&"crewshed-build-linux-not-a-stamp".to_string()));
+        assert!(local.contains(&"crewshed-job-pool-1-20240101000000000".to_string()));
         assert!(rig.oci_images().contains(&UNRELATED.to_string()));
         let calls = rig.calls();
         assert_in_order(
@@ -747,6 +756,7 @@ fn the_commit_deletes_every_other_golden_vm_and_only_the_retired_pins_from_the_c
         rig.fake.seed(&[
             (&old_golden(), "stopped", "local"),
             (&other, "stopped", "local"),
+            (MARSHAL_GOLDEN_VM, "stopped", "local"),
             ("unrelated-vm", "stopped", "local"),
             (RETIRED, "stopped", "OCI"),
             (UNRELATED, "stopped", "OCI"),
@@ -759,6 +769,7 @@ fn the_commit_deletes_every_other_golden_vm_and_only_the_retired_pins_from_the_c
         assert_eq!(golden.len(), 1, "{golden:?}");
         assert_names_this_cli(&golden[0]);
         assert!(rig.local_vms().contains(&"unrelated-vm".to_string()));
+        assert!(rig.local_vms().contains(&MARSHAL_GOLDEN_VM.to_string()));
         let mut cache = rig.oci_images();
         cache.sort();
         let mut expected = vec![
@@ -952,7 +963,7 @@ fn marshal_build_names_the_image_the_configuration_gives() {
 #[test]
 fn a_failed_macos_build_keeps_the_new_linux_golden_vm_and_exits_1() {
     let rig = Rig::new();
-    let macos_golden = "marshal-golden-macos-g1-r2.337.0-20240101000000";
+    let macos_golden = "crewshed-golden-macos-g1-r2.337.0-20240101000000";
     rig.fake.seed(&[
         (&old_golden(), "stopped", "local"),
         (macos_golden, "stopped", "local"),
@@ -979,7 +990,7 @@ fn a_failed_macos_build_keeps_the_new_linux_golden_vm_and_exits_1() {
 #[test]
 fn a_failed_linux_build_keeps_the_old_golden_vm_still_runs_the_macos_build_and_exits_1() {
     let rig = Rig::new();
-    let macos_golden = "marshal-golden-macos-g1-r2.337.0-20240101000000";
+    let macos_golden = "crewshed-golden-macos-g1-r2.337.0-20240101000000";
     rig.fake.seed(&[
         (&old_golden(), "stopped", "local"),
         (macos_golden, "stopped", "local"),
@@ -1005,10 +1016,10 @@ fn a_failed_linux_build_keeps_the_old_golden_vm_still_runs_the_macos_build_and_e
 #[test]
 fn an_interrupt_stops_the_build_within_30_seconds_and_keeps_the_old_golden_vm() {
     let rig = Rig::new();
-    rig.fake.script("hang-exec-marshal-install-launcher", "");
+    rig.fake.script("hang-exec-crewshed-install-launcher", "");
     let config = rig.config("axmc-defaults.json");
     let mut spawned = rig.spawn_build(&config);
-    wait_for_call_blocking(&rig, "exec marshal-install-launcher");
+    wait_for_call_blocking(&rig, "exec crewshed-install-launcher");
     let sent = Instant::now();
     send_signal(spawned.child.id(), "INT");
     assert_eq!(
@@ -1030,10 +1041,10 @@ fn an_interrupt_stops_the_build_within_30_seconds_and_keeps_the_old_golden_vm() 
 #[test]
 fn a_cli_that_dies_mid_build_leaves_its_build_vm_to_the_shim() {
     let rig = Rig::new();
-    rig.fake.script("hang-exec-marshal-install-launcher", "");
+    rig.fake.script("hang-exec-crewshed-install-launcher", "");
     let config = rig.config("axmc-defaults.json");
     let mut spawned = rig.spawn_build(&config);
-    wait_for_call_blocking(&rig, "exec marshal-install-launcher");
+    wait_for_call_blocking(&rig, "exec crewshed-install-launcher");
     assert_eq!(rig.build_vms().len(), 1);
     spawned.child.kill().unwrap();
     let _ = spawned.child.wait();

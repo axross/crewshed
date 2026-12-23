@@ -330,6 +330,8 @@ impl Backend for FakeBackend {
                 .filter(|container| container.diagnostic)
                 .map(|container| container.name.clone())
                 .collect(),
+            marshal_diagnostic: Vec::new(),
+            marshal_probes: Vec::new(),
         })
     }
 

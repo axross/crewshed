@@ -41,7 +41,7 @@ freshness warnings ask for it. The last command-line release ran it as
 **What it does**
 
 1. Checks the prerequisites above.
-2. Deletes any build VM an earlier build left behind, `marshal-build-linux-<time>`.
+2. Deletes any build VM an earlier build left behind, `crewshed-build-linux-<time>`.
 3. Pulls the base image by its digest and clones it to a new build VM, which keeps
    the base's CPUs and memory.
 4. Boots the build VM on Softnet and waits up to 120 s for its guest agent.
@@ -60,7 +60,7 @@ freshness warnings ask for it. The last command-line release ran it as
    globally routable addresses.
 7. Writes the VM's files to its disk with `sync`, stops it, and renames it to the
    golden name,
-   `marshal-golden-linux-g<golden VM version>-c<image contract version>-r<runner version>-<time>`.
+   `crewshed-golden-linux-g<golden VM version>-c<image contract version>-r<runner version>-<time>`.
    This rename is the moment the new golden VM takes over.
 8. Deletes every other golden VM and the retired base images from Tart's cache. A
    failure here is only a warning; the next build tries again, and the newest golden
@@ -72,8 +72,8 @@ line by line, masked as a job's output is.
 **If it fails or is interrupted.** A stop or failure before the rename leaves the previous golden VM in place. If cleanup reaches the exit deadline, the shim or next build removes the temporary VM. If a stop interrupts the rename and Tart cannot list the VMs, check the reported golden name to see whether the new VM took over. [Stop and failure](../marshal-cli/build-images.md#stop-and-failure) describes how the build checks and reports the outcome.
 After the rename the new golden VM stays, and a stop only skips the clean-up in step 8. If the build's process is killed or crashes mid-build, a helper process stops and deletes the
 build VM within 15 s; if that fails too, the next `build` deletes it by its
-name. `tart list` shows whatever is left: `marshal-build-linux-<time>` is a build VM
-that is safe to delete with `tart delete`, and `marshal-golden-linux-...` is a golden
+name. `tart list` shows whatever is left: `crewshed-build-linux-<time>` is a build VM
+that is safe to delete with `tart delete`, and `crewshed-golden-linux-...` is a golden
 VM.
 
 **Which host.** `build` on the axmc profile is only for macOS; on Windows it refuses,

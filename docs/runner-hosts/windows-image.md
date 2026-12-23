@@ -23,7 +23,7 @@ The cache is ignored so that the operating system packages are installed again a
 pick up their updates. The build goes to a temporary tag, and only a successful
 build is tagged as the configured name; a failed build leaves the previous image in
 place. After a successful build `build` removes the earlier images it built that the new
-build left untagged: the prune is limited to images carrying the label `com.github.axross.runners.image=actions-runner`,
+build left untagged: the prune is limited to images carrying the label `com.github.axross.crewshed.image=actions-runner`,
 so it does not touch other dangling images or images built by hand. It does not
 reclaim installation stages, build caches, or tagged rollback images. A failed prune
 is a warning, not a failed build. See the [build specification](../marshal-cli/build-images.md#build) for each step and [the resident agent’s logging rules](../marshal-cli/resident-agent.md#the-agents-configuration) for how it records build output.
@@ -39,9 +39,10 @@ The image carries a Docker client at a pinned version, which `build` installs fr
 Docker's apt repository after checking its signing key. The Docker runtime mounts no
 Docker socket into a job container, so the client reaches no engine here; the image
 has it for the axmc host, whose job VMs mount their own. The image contract version
-is 3, so an image built before the release that carries contract 3 is refused
-until the image is built once; [CLI](../marshal-cli/runner-images.md#the-image-contract) has the check
-and says what contract 3 adds, the GitHub CLI among it.
+is 4, so an image built before the release that carries contract 4, among them every
+image that Marshal 0.3.0 built, is refused until the image is built once;
+[CLI](../marshal-cli/runner-images.md#the-image-contract) has the check and says what
+contracts 3 and 4 changed, the GitHub CLI among it.
 
 The GitHub CLI, Android NDK contract, Java/SDK/Gradle inputs, and Build sections of the
 [image README](../../images/actions-runner/README.md) own version/checksum

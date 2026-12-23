@@ -18,6 +18,11 @@ use super::{COMMANDS_HELPER, TempDir};
 
 pub const FAKE_DOCKER: &str = env!("CARGO_BIN_EXE_fake-docker");
 
+// Marshal's two labels, built from parts so that a search and replace of a name
+// cannot change the code and the tests together.
+pub const MARSHAL_DIAGNOSTIC_LABEL: &str = concat!("run", "ners.diagnostic-lifecycle=1");
+pub const MARSHAL_PROBE_LABEL: &str = concat!("run", "ners.cpu-probe=1");
+
 pub struct Fake {
     pub dir: TempDir,
     pub log: Rc<MemoryLog>,

@@ -23,8 +23,8 @@ name:
    never recalled. It is the digest the macOS golden VM's build checks the
    downloaded archive against.
 3. Set `DECLARED_RUNNER_VERSION` in the same file to the new version.
-4. Set the `com.github.axross.runners.runner-version` and
-   `com.github.axross.runners.runner-released` labels in the Dockerfile to the new
+4. Set the `com.github.axross.crewshed.runner-version` and
+   `com.github.axross.crewshed.runner-released` labels in the Dockerfile to the new
    version and that date.
 5. Set the `FROM` line and the two labels of
    [`cli/tests/build-definition/Dockerfile`](../../cli/tests/build-definition/Dockerfile)
@@ -76,7 +76,7 @@ A test reads these places, and fails when one is left behind:
 - The group check's `docker:x:<id>:*` pattern in
   [`images/actions-runner/Dockerfile`](../../images/actions-runner/Dockerfile) and in
   [`images/actions-runner/tests/smoke-test.sh`](../../images/actions-runner/tests/smoke-test.sh).
-- The id in the expected `marshal-install-docker` call of the golden Docker install
+- The id in the expected `crewshed-install-docker` call of the golden Docker install
   step's test, in `cli/src/golden/steps.rs`.
 
 A test also reads these two pairs, but it fails only when one half of a pair moves
@@ -85,7 +85,7 @@ without the other. No test fails when a pair is left unraised, so raise both by 
 - `GOLDEN_VM_VERSION` in `cli/src/runtime/tart/names.rs`, and the value that
   `the_golden_vm_name_records_the_versions_and_the_build_second` in
   `cli/tests/tart_client.rs` asserts for it.
-- The `com.github.axross.runners.contract` label in both Dockerfiles, and a new row
+- The `com.github.axross.crewshed.contract` label in both Dockerfiles, and a new row
   in `APPROVED_CONTRACTS` in `cli/src/image/contract.rs`. The run contract's arguments
   do not change with the id, so the new row repeats the fingerprint of the row before
   it, as the test failure prints it.

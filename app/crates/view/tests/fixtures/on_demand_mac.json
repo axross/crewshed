@@ -54,7 +54,7 @@
         {
           "slot": 1,
           "state": "running",
-          "workload": "marshal-job-native-1-20261104033000000",
+          "workload": "crewshed-job-native-1-20261104033000000",
           "workload_kind": "vm",
           "since": 1793763400000
         },

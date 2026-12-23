@@ -144,7 +144,8 @@ later host:
   whose names are equal, or where one is the other followed by a hyphen, are
   rejected, because one would claim the other's containers and volumes.
   Stale-container cleanup removes only containers matching the entry's own name
-  pattern.
+  pattern, and the CPU probe containers under the entry's name that Marshal 0.3.0
+  left.
 - A repository that can run pull requests from forks on a host's labels MUST
   require approval for outside collaborators' workflow runs. A self-hosted runner
   executes whatever a workflow checks out, so an unapproved fork's run would
@@ -206,7 +207,7 @@ own the operator procedure.
   other host's offline runners. `validate` reads one host's configuration and
   cannot see across hosts, so this is a rule for the operator and for review, not a
   check.
-- Tart job VMs retain `marshal-job-<logical-pool>-<slot>-<yyyyMMddHHmmssfff>` and
+- Tart job VMs retain `crewshed-job-<logical-pool>-<slot>-<yyyyMMddHHmmssfff>` and
   their configured-logical-pool cleanup boundary. Scale-set names MUST NOT replace
   logical pool names in VM lookup or cleanup, and golden, build and unrelated VMs
   MUST NOT be admitted by a broader match. Runner and VM timestamps need not be

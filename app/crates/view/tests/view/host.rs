@@ -43,7 +43,7 @@ fn with_golden_macos_vm(runner_version: &str, warnings: Value) -> Snapshot {
         set_image_line(
             &mut image,
             "name",
-            &format!("marshal-golden-macos-g1-r{runner_version}-20261101000000"),
+            &format!("crewshed-golden-macos-g1-r{runner_version}-20261101000000"),
         );
         set_image_line(&mut image, "runner-version", runner_version);
         image["warnings"] = warnings;
@@ -446,7 +446,7 @@ fn the_golden_macos_vm_follows_the_linux_one_with_its_own_warnings() {
     assert_eq!(
         rows,
         [
-            ("VM", "marshal-golden-macos-g1-r2.338.2-20261101000000"),
+            ("VM", "crewshed-golden-macos-g1-r2.338.2-20261101000000"),
             ("Built", "unknown"),
             ("Version", "1"),
             ("Runner", "2.338.2"),

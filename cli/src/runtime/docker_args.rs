@@ -16,10 +16,18 @@ pub const JIT_VARIABLE: &str = "ACTIONS_RUNNER_INPUT_JITCONFIG";
 
 /// the label that marks a container as diagnostics evidence, which cleanup never
 /// removes.
-pub const DIAGNOSTIC_LABEL: &str = "runners.diagnostic-lifecycle=1";
+pub const DIAGNOSTIC_LABEL: &str = "crewshed.diagnostic-lifecycle=1";
 
 /// the label that marks a CPU probe container.
-pub const PROBE_LABEL: &str = "runners.cpu-probe=1";
+pub const PROBE_LABEL: &str = "crewshed.cpu-probe=1";
+
+/// the label a diagnostics container of Marshal 0.3.0 carries. nothing sets it here:
+/// it is read so that such a container is left for a person to recover.
+pub const MARSHAL_DIAGNOSTIC_LABEL: &str = "runners.diagnostic-lifecycle=1";
+
+/// the label a CPU probe container of Marshal 0.3.0 carries, read to remove one it
+/// left.
+pub const MARSHAL_PROBE_LABEL: &str = "runners.cpu-probe=1";
 
 /// where a job VM's own Docker Engine listens, in the VM and, from contract 2, in the
 /// runner container the VM runtime starts.
@@ -202,13 +210,29 @@ pub fn pool_list_arguments(pool: &str) -> Vec<String> {
 /// lists those of a pool's containers that carry the diagnostics label.
 #[must_use]
 pub fn pool_diagnostic_list_arguments(pool: &str) -> Vec<String> {
+    pool_label_list_arguments(pool, DIAGNOSTIC_LABEL)
+}
+
+/// lists those of a pool's containers that carry Marshal's diagnostics label.
+#[must_use]
+pub fn marshal_diagnostic_list_arguments(pool: &str) -> Vec<String> {
+    pool_label_list_arguments(pool, MARSHAL_DIAGNOSTIC_LABEL)
+}
+
+/// lists those of a pool's containers that carry Marshal's CPU probe label.
+#[must_use]
+pub fn marshal_probe_list_arguments(pool: &str) -> Vec<String> {
+    pool_label_list_arguments(pool, MARSHAL_PROBE_LABEL)
+}
+
+fn pool_label_list_arguments(pool: &str, label: &str) -> Vec<String> {
     strings(&[
         "ps",
         "-a",
         "--filter",
         &format!("name={pool}-"),
         "--filter",
-        &format!("label={DIAGNOSTIC_LABEL}"),
+        &format!("label={label}"),
         "--format",
         "{{.Names}}",
     ])

@@ -25,7 +25,7 @@ function block(label, word, tone, rows) {
 }
 
 const READY = block("Golden VM", "Ready", "neutral", [
-  ["VM", "marshal-golden-g1-r2.338.2-20261102000000"],
+  ["VM", "crewshed-golden-g1-r2.338.2-20261102000000"],
   ["Built", "2 days ago"],
 ]);
 const BASE = block("Golden macOS VM", "Out of date", "warning", [
@@ -155,7 +155,7 @@ test("each image is a block, its label and state word at the head and its rows a
       text(row.find("dd")),
     ]);
   assert.deepEqual(terms(blocks[0]), [
-    ["VM", "marshal-golden-g1-r2.338.2-20261102000000"],
+    ["VM", "crewshed-golden-g1-r2.338.2-20261102000000"],
     ["Built", "2 days ago"],
   ]);
   assert.deepEqual(terms(blocks[4]), []);

@@ -309,6 +309,9 @@ how a bundle is written.
   recovery, so a later `start` with the pool's diagnostics off does not destroy its
   evidence. [CLI](../marshal-cli/diagnostics.md#diagnostics) owns when a finalisation
   exports, and the cases where it removes a container without an export.
+- A container with the diagnostics label of Marshal 0.3.0 is never stopped,
+  exported or removed by the CLI, only by
+  [its manual recovery](../runner-hosts/windows-diagnostics.md#recover-a-diagnostic-container-that-marshal-left).
 - A diagnostic VM on axmc is the exception, by design: the VM is the retained
   container, and it is deleted without an export in three cases only, a forced stop
   (a second SIGINT), a `start` that ends while it still holds the VM, whose VM shim

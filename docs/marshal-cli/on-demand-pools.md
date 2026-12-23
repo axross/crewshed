@@ -81,7 +81,7 @@ format. Online runners, a longer scale-set name, other pools and always-on runne
 are not adopted by a prefix match. Container cleanup recognises the same whole
 name and retains cleanup of the logical pool's older always-on containers when
 changing modes, under the existing diagnostics rules. The Mac runtime's
-`marshal-job-<logical-pool>-<slot>-<yyyyMMddHHmmssfff>` VM names and exact configured
+`crewshed-job-<logical-pool>-<slot>-<yyyyMMddHHmmssfff>` VM names and exact configured
 logical-pool cleanup rules are unchanged; a scale-set alias is not a VM pool name,
 and no cleanup broadens to golden, build or unrelated VMs.
 

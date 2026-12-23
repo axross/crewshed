@@ -13,11 +13,11 @@ contract between `build`, which makes it, and a runtime that clones it. The code
 defines it, in `runtime::tart`, `golden` and `build::golden`.
 
 - **Names.**
-  - A job VM is `marshal-job-<pool>-<slot>-<yyyyMMddHHmmssfff>`, in UTC, with the
+  - A job VM is `crewshed-job-<pool>-<slot>-<yyyyMMddHHmmssfff>`, in UTC, with the
     slot counted from 1.
   - A golden VM is
-    `marshal-golden-linux-g<golden VM version>-c<image contract version>-r<runner version>-<yyyyMMddHHmmss>`.
-  - A build VM is `marshal-build-linux-<yyyyMMddHHmmssfff>`.
+    `crewshed-golden-linux-g<golden VM version>-c<image contract version>-r<runner version>-<yyyyMMddHHmmss>`.
+  - A build VM is `crewshed-build-linux-<yyyyMMddHHmmssfff>`.
   - Only `build` creates golden and build VMs and deletes golden VMs, and only `build`
     and a build VM's own shim delete a build VM. Cleanup at `start` matches only the
     job VMs of configured pools by this exact form, so it never matches a golden VM,
@@ -25,8 +25,8 @@ defines it, in `runtime::tart`, `golden` and `build::golden`.
     not own.
 - **The golden VM version** is a number in the CLI (`runtime::tart::names`),
   starting at 1. It goes up whenever the base digest, the provisioning steps, the
-  launcher or the Docker Engine versions change. It is 2 with the `docker` group's
-  fixed id, and the golden VM's image contract version is 3, which
+  launcher or the Docker Engine versions change. It is 3, with the launcher's new name
+  since 2, and the golden VM's image contract version is 4, which
   [the image contract](../marshal-cli/runner-images.md#the-image-contract) describes,
   so a golden VM built before is refused as mismatched until the golden VM is built
   again.
@@ -55,7 +55,7 @@ defines it, in `runtime::tart`, `golden` and `build::golden`.
     created after the key check and before any Docker package is installed, with the id
     in `golden::pins::DOCKER_GROUP_ID`, and the build fails if the group exists with
     another id.
-  - The launcher is `/usr/local/bin/marshal-launch`, owned by root, mode 0755.
+  - The launcher is `/usr/local/bin/crewshed-launch`, owned by root, mode 0755.
   - The `admin` password is locked and SSH is masked, so the base image's
     `admin`/`admin` login cannot be used. The guest agent does not use SSH.
   - The runner image is built inside the VM under the configured `imageName`, which
@@ -75,7 +75,7 @@ defines it, in `runtime::tart`, `golden` and `build::golden`.
   `packaging/tart-guest-agent.service` (`User=admin`) of
   [cirruslabs/tart-guest-agent](https://github.com/cirruslabs/tart-guest-agent) at
   commit `6d4bd9c`.
-- **The launcher's input.** `tart exec -i <vm> /usr/local/bin/marshal-launch <docker run arguments>`
+- **The launcher's input.** `tart exec -i <vm> /usr/local/bin/crewshed-launch <docker run arguments>`
   runs the launcher with the arguments of a `docker run`, and with the JIT
   configuration on standard input only. The launcher reads it, up to 64 KiB, into
   the environment of the `docker` client it then starts, so it appears in no argument

@@ -22,8 +22,8 @@ const INSTALL_SECTION: &str =
     "the \"Installing Tart and Softnet\" section of the macOS Runner Host document";
 const SOFTNET_SECTION: &str =
     "the \"Setting Up Softnet\" section of the macOS Runner Host document";
-const MACOS_GOLDEN: &str = "marshal-golden-macos-g1-r2.337.0-20261101000000";
-const LEFTOVER: &str = "marshal-job-oldmac-1-20260101000000000";
+const MACOS_GOLDEN: &str = "crewshed-golden-macos-g2-r2.337.0-20261101000000";
+const LEFTOVER: &str = "crewshed-job-oldmac-1-20260101000000000";
 const PROBE_50_GB: &str = "launcher yes\nrunner 2.337.0\ndisk 50000000000\npartitions 50000000000";
 
 /// a host whose job containers are held until a test ends them.
@@ -52,7 +52,7 @@ async fn the_resident_agent_names_each_pools_registered_runner_and_a_quit_delete
         "vms",
         &format!("{linux_golden}\tstopped\tlocal\t\t\t\n{MACOS_GOLDEN}\tstopped\tlocal\t\t\t"),
     );
-    host.tart_script("exec_stdout-marshal-probe", PROBE_50_GB);
+    host.tart_script("exec_stdout-crewshed-probe", PROBE_50_GB);
     host.tart_script("macos_hold", "");
     let stub = github();
     let agent = host.agent(&stub.address, &["macone", "linuxone"]);
@@ -88,7 +88,7 @@ async fn the_resident_agent_names_each_pools_registered_runner_and_a_quit_delete
     let vm = mac.workload.clone().unwrap();
     assert_eq!(mac.workload_kind.as_deref(), Some("vm"), "{snapshot:#?}");
     assert!(
-        vm.starts_with("marshal-job-macone-1-"),
+        vm.starts_with("crewshed-job-macone-1-"),
         "a macOS slot names its job VM"
     );
     assert_eq!(
@@ -110,7 +110,7 @@ async fn the_resident_agent_names_each_pools_registered_runner_and_a_quit_delete
         "a container carries its runner's name"
     );
     assert_eq!(named("linuxone-1-"), [&container]);
-    host.wait_for_macos_run("marshal-job-macone-1-", RUNNING_WITHIN);
+    host.wait_for_macos_run("crewshed-job-macone-1-", RUNNING_WITHIN);
     assert_eq!(
         host.vm_names().len(),
         4,
@@ -136,14 +136,14 @@ fn a_linux_and_macos_configuration_runs_each_pool_in_a_vm_of_its_os() {
         "vms",
         &format!("{linux_golden}\tstopped\tlocal\t\t\t\n{MACOS_GOLDEN}\tstopped\tlocal\t\t\t"),
     );
-    host.tart_script("exec_stdout-marshal-probe", PROBE_50_GB);
+    host.tart_script("exec_stdout-crewshed-probe", PROBE_50_GB);
     host.tart_script("macos_hold", "");
     let stub = github();
     let started = host.start(&stub.address);
     let status = host.wait_for_status("both jobs", RUNNING_WITHIN, running(2));
     assert!(status.contains("pool: macone: running"), "{status}");
     assert!(
-        status.contains("slot: macone slot 1: running VM marshal-job-macone-1-"),
+        status.contains("slot: macone slot 1: running VM crewshed-job-macone-1-"),
         "a macOS slot names its job VM, not a container: {status}"
     );
     assert!(
@@ -156,7 +156,7 @@ fn a_linux_and_macos_configuration_runs_each_pool_in_a_vm_of_its_os() {
         status.contains(&format!("golden-macos-vm: {MACOS_GOLDEN}")),
         "{status}"
     );
-    assert!(status.contains("golden-macos-vm-version: 1"), "{status}");
+    assert!(status.contains("golden-macos-vm-version: 2"), "{status}");
     assert!(
         status.contains("golden-macos-runner: 2.337.0, released "),
         "{status}"
@@ -172,18 +172,18 @@ fn a_linux_and_macos_configuration_runs_each_pool_in_a_vm_of_its_os() {
     let source_of = |pool: &str| {
         clones
             .iter()
-            .find(|call| call[2].starts_with(&format!("marshal-job-{pool}-")))
+            .find(|call| call[2].starts_with(&format!("crewshed-job-{pool}-")))
             .map(|call| call[1].clone())
             .unwrap()
     };
     assert_eq!(source_of("macone"), MACOS_GOLDEN);
     assert_eq!(source_of("linuxone"), linux_golden);
-    let runs = host.wait_for_macos_run("marshal-job-macone-1-", RUNNING_WITHIN);
-    assert!(runs.starts_with("marshal-job-macone-1-"), "{runs}");
+    let runs = host.wait_for_macos_run("crewshed-job-macone-1-", RUNNING_WITHIN);
+    assert!(runs.starts_with("crewshed-job-macone-1-"), "{runs}");
     let macos_set = host
         .tart_calls()
         .into_iter()
-        .find(|call| call[0] == "set" && call[1].starts_with("marshal-job-macone-"))
+        .find(|call| call[0] == "set" && call[1].starts_with("crewshed-job-macone-"))
         .unwrap();
     assert_eq!(
         macos_set[2..],
@@ -204,7 +204,7 @@ fn a_linux_and_macos_configuration_runs_each_pool_in_a_vm_of_its_os() {
         host.tart_calls().iter().all(|call| call[0] != "exec"
             || !call
                 .iter()
-                .any(|arg| arg.starts_with("marshal-job-macone-"))
+                .any(|arg| arg.starts_with("crewshed-job-macone-"))
             || !call.iter().any(|arg| arg == "docker")),
         "no docker command reaches the macOS job VM"
     );
@@ -217,7 +217,7 @@ fn a_linux_and_macos_configuration_runs_each_pool_in_a_vm_of_its_os() {
                 && call.arguments[..2] == ["exec", "-i"]
                 && call.arguments[3..]
                     == [
-                        "/usr/local/bin/marshal-launch",
+                        "/usr/local/bin/crewshed-launch",
                         "/Users/admin/actions-runner",
                     ]
         })
@@ -237,7 +237,7 @@ fn a_linux_and_macos_configuration_runs_each_pool_in_a_vm_of_its_os() {
     assert!(
         calls.iter().any(|call| call.arguments.len() == 8
             && call.arguments[0] == "exec"
-            && call.arguments[1].starts_with("marshal-job-macone-")
+            && call.arguments[1].starts_with("crewshed-job-macone-")
             && call.arguments[2..] == ["sudo", "-n", "pkill", "-INT", "-f", "Runner.Listener"]),
         "the stop signals the macOS runner"
     );
@@ -261,7 +261,7 @@ fn a_macos_slot_waits_for_the_vm_limit_while_a_leftover_and_a_running_macos_vm_c
         )
     };
     host.tart_script("vms", &listing("running"));
-    host.tart_script("exec_stdout-marshal-probe", PROBE_50_GB);
+    host.tart_script("exec_stdout-crewshed-probe", PROBE_50_GB);
     host.tart_script("macos_hold", "");
     let stub = github();
     let started = host.start(&stub.address);
@@ -344,14 +344,14 @@ fn a_macos_job_vm_that_fails_to_delete_is_deleted_again_while_its_slot_waits() {
         "vms",
         &format!("{linux_golden}\tstopped\tlocal\t\t\t\n{MACOS_GOLDEN}\tstopped\tlocal\t\t\t"),
     );
-    host.tart_script("exec_stdout-marshal-probe", PROBE_50_GB);
+    host.tart_script("exec_stdout-crewshed-probe", PROBE_50_GB);
     host.tart_script("fail-delete", "");
     // a failed job makes the release run where the slot would otherwise back off
     host.tart_script("macos_exit", "1");
     let stub = github();
     let started = host.start(&stub.address);
     let status = host.wait_for_status("the deletion wait", RUNNING_WITHIN, |status| {
-        status.contains("slot: macone slot 1: waiting for VM marshal-job-macone-1-")
+        status.contains("slot: macone slot 1: waiting for VM crewshed-job-macone-1-")
     });
     assert!(status.contains(" to be deleted"), "{status}");
     let tries = host.count_of("delete");
@@ -396,7 +396,7 @@ fn a_restart_after_a_macos_pool_is_added_runs_it_in_a_macos_vm() {
         "vms",
         &format!("{linux_golden}\tstopped\tlocal\t\t\t\n{MACOS_GOLDEN}\tstopped\tlocal\t\t\t"),
     );
-    host.tart_script("exec_stdout-marshal-probe", PROBE_50_GB);
+    host.tart_script("exec_stdout-crewshed-probe", PROBE_50_GB);
     host.tart_script("macos_hold", "");
     let stub = github();
     let started = host.start(&stub.address);
@@ -409,11 +409,11 @@ fn a_restart_after_a_macos_pool_is_added_runs_it_in_a_macos_vm() {
     let macos_clone = host
         .tart_calls()
         .into_iter()
-        .find(|call| call[0] == "clone" && call[2].starts_with("marshal-job-macone-"))
+        .find(|call| call[0] == "clone" && call[2].starts_with("crewshed-job-macone-"))
         .unwrap();
     assert_eq!(macos_clone[1], MACOS_GOLDEN);
-    host.wait_for_macos_run("marshal-job-macone-", RUNNING_WITHIN);
-    assert!(host.status().contains("golden-macos-vm-version: 1"));
+    host.wait_for_macos_run("crewshed-job-macone-", RUNNING_WITHIN);
+    assert!(host.status().contains("golden-macos-vm-version: 2"));
 
     std::fs::write(
         &host.config,
@@ -441,7 +441,7 @@ fn a_restart_without_a_golden_macos_vm_stays_stopped_with_the_image_advice() {
         "vms",
         &format!("{linux_golden}\tstopped\tlocal\t\t\t\n{MACOS_GOLDEN}\tstopped\tlocal\t\t\t"),
     );
-    host.tart_script("exec_stdout-marshal-probe", PROBE_50_GB);
+    host.tart_script("exec_stdout-crewshed-probe", PROBE_50_GB);
     host.tart_script("macos_hold", "");
     let stub = github();
     let started = host.start(&stub.address);
@@ -495,7 +495,7 @@ fn a_boot_that_macos_refuses_for_the_vm_limit_deletes_the_clone_and_backs_off() 
         !host
             .vm_names()
             .iter()
-            .any(|name| name.starts_with("marshal-job-")),
+            .any(|name| name.starts_with("crewshed-job-")),
         "the clone was deleted"
     );
     assert!(stub.requests().is_empty(), "nothing was registered");
@@ -512,7 +512,7 @@ fn a_macos_only_configuration_without_a_golden_macos_vm_exits_1_before_any_vm() 
     assert!(
         finished.stderr.contains(
             "The instance ends: the golden macOS VM is missing; this CLI needs one with \
-             golden VM version 1. Run `marshal build --config"
+             golden VM version 2. Run `marshal build --config"
         ),
         "{}",
         finished.stderr
@@ -850,7 +850,7 @@ fn a_vm_that_ignores_the_graceful_stop_is_stopped_forcibly_and_deleted_within_30
     let vm = host
         .vm_names()
         .into_iter()
-        .find(|name| name.starts_with("marshal-job-linuxone-1-"))
+        .find(|name| name.starts_with("crewshed-job-linuxone-1-"))
         .expect("the job VM exists");
 
     let requested = Instant::now();

@@ -24,7 +24,7 @@ use marshal_cli::runtime::pool::pools_from_plan;
 use marshal_cli::runtime::secret::Secret;
 use marshal_cli::runtime::worker::{run_slot, stop_channel};
 use marshal_cli::validate::{PlannedVolume, validate};
-use support::docker::Fake;
+use support::docker::{Fake, MARSHAL_DIAGNOSTIC_LABEL, MARSHAL_PROBE_LABEL};
 use support::{TempDir, prepare_pools, repository_root};
 
 const PROBE_READER: &str = "while read -r key value; do if [ \"$key\" = Cpus_allowed_list: ]; then printf \"%s\\n\" \"$value\"; exit; fi; done < /proc/self/status; exit 1";
@@ -89,17 +89,17 @@ fn removals(fake: &Fake) -> Vec<Vec<String>> {
 fn probe_calls(probe: &str) -> Vec<Vec<String>> {
     vec![
         words(&format!(
-            "ps -a --filter name=^{probe}$ --filter label=runners.cpu-probe=1 --format {{{{.Names}}}}"
+            "ps -a --filter name=^{probe}$ --filter label=crewshed.cpu-probe=1 --format {{{{.Names}}}}"
         )),
         {
             let mut run = words(&format!(
-                "run --rm --pull never --network none --name {probe} --label runners.cpu-probe=1 actions-runner:local bash -c"
+                "run --rm --pull never --network none --name {probe} --label crewshed.cpu-probe=1 actions-runner:local bash -c"
             ));
             run.push(PROBE_READER.to_string());
             run
         },
         words(&format!(
-            "ps -a --filter name=^{probe}$ --filter label=runners.cpu-probe=1 --format {{{{.Names}}}}"
+            "ps -a --filter name=^{probe}$ --filter label=crewshed.cpu-probe=1 --format {{{{.Names}}}}"
         )),
     ]
 }
@@ -108,10 +108,10 @@ fn probe_calls(probe: &str) -> Vec<Vec<String>> {
 /// code under test.
 fn inspect_call(image: &str) -> Vec<String> {
     let format = [
-        "com.github.axross.runners.contract",
-        "com.github.axross.runners.built",
-        "com.github.axross.runners.runner-version",
-        "com.github.axross.runners.runner-released",
+        "com.github.axross.crewshed.contract",
+        "com.github.axross.crewshed.built",
+        "com.github.axross.crewshed.runner-version",
+        "com.github.axross.crewshed.runner-released",
     ]
     .map(|label| format!("{{{{json (index .Config.Labels \"{label}\")}}}}"))
     .join(",");
@@ -212,9 +212,15 @@ async fn the_example_configuration_runs_the_run_contract() {
         expected.push(words(&format!(
             "ps -a --filter name={pool}- --format {{{{.Names}}}}"
         )));
-        expected.push(words(&format!(
-            "ps -a --filter name={pool}- --filter label=runners.diagnostic-lifecycle=1 --format {{{{.Names}}}}"
-        )));
+        for label in [
+            "crewshed.diagnostic-lifecycle=1",
+            MARSHAL_DIAGNOSTIC_LABEL,
+            MARSHAL_PROBE_LABEL,
+        ] {
+            expected.push(words(&format!(
+                "ps -a --filter name={pool}- --filter label={label} --format {{{{.Names}}}}"
+            )));
+        }
         for (volume, _) in mounts {
             expected.push(words(&format!("volume create {volume}")));
         }
@@ -405,7 +411,7 @@ async fn a_held_container_client_runs_in_its_own_process_group() {
 /// the code under test.
 fn diagnostic_job_call(name: &str, raw_records: bool) -> Vec<String> {
     let mut call = words(&format!(
-        "run --pull never --name {name} --label runners.diagnostic-lifecycle=1 --cpus 1 --cpuset-cpus 0 --memory 1g --memory-swap 1g -e ACTIONS_RUNNER_INPUT_JITCONFIG img:tag bash -c"
+        "run --pull never --name {name} --label crewshed.diagnostic-lifecycle=1 --cpus 1 --cpuset-cpus 0 --memory 1g --memory-swap 1g -e ACTIONS_RUNNER_INPUT_JITCONFIG img:tag bash -c"
     ));
     let mode = if raw_records { " raw-run" } else { "" };
     let guard = LAUNCHER.strip_suffix("\nexec \"$@\"").unwrap();
@@ -590,7 +596,7 @@ fn request(name: &str) -> CpuRequest {
 #[tokio::test(flavor = "current_thread")]
 async fn a_leftover_probe_is_removed_first_and_the_probe_is_removed_after() {
     let fake = Fake::new();
-    fake.script("containers", "p-cpu-probe-1\trunners.cpu-probe=1");
+    fake.script("containers", "p-cpu-probe-1\tcrewshed.cpu-probe=1");
     fake.script("probe_cpus", "2,5-6,11,14-15");
     let set = fake.backend.select_cpuset(&request("p")).await.unwrap();
     assert_eq!(set, "6,11");
@@ -766,7 +772,7 @@ async fn stale_cleanup_through_docker_removes_only_own_unlabelled_containers() {
     fake.script(
         "containers",
         &format!(
-            "{own}\t\n{evidence}\trunners.diagnostic-lifecycle=1\nexample-repo-one-cpu-probe-1\trunners.cpu-probe=1\nexample-repo-two-1-20240101000000000\t\n"
+            "{own}\t\n{evidence}\tcrewshed.diagnostic-lifecycle=1\nexample-repo-one-cpu-probe-1\tcrewshed.cpu-probe=1\nexample-repo-two-1-20240101000000000\t\n"
         ),
     );
     let result = prepare_pools(&fake.backend, pools.clone(), &*fake.log, &Board::default()).await;
@@ -805,7 +811,7 @@ fn pool_with_stale_containers(
     pool.volumes.clear();
     fake.script(
         "containers",
-        "example-repo-one-1-20240101000000000\t\nexample-repo-one-2-20240101000000000\trunners.diagnostic-lifecycle=1\n",
+        "example-repo-one-1-20240101000000000\t\nexample-repo-one-2-20240101000000000\tcrewshed.diagnostic-lifecycle=1\n",
     );
     pool
 }
@@ -851,6 +857,185 @@ async fn a_failed_listing_skips_the_pool_and_removes_nothing() {
             && line.contains("gets no slots: Failed to list containers")),
         "{lines:?}"
     );
+}
+
+/// the reason a pool is refused with when Marshal left a diagnostics container in it,
+/// built from parts so that a search and replace cannot change it with the code.
+const MARSHAL_LEFT: &str = concat!(
+    "gets no slots: ",
+    "Mar",
+    "shal left diagnostic containers; entry startup refused, and they are kept. Recover them \
+     by hand as \"Recover a diagnostic container that ",
+    "Mar",
+    "shal left\" in the Windows Runner Host document describes."
+);
+
+/// the calls that could end or take a container.
+fn destructive_calls(fake: &Fake) -> Vec<Vec<String>> {
+    fake.invocations()
+        .into_iter()
+        .map(|invocation| invocation.arguments)
+        .filter(|arguments| {
+            arguments
+                .first()
+                .is_some_and(|verb| matches!(verb.as_str(), "rm" | "stop" | "kill" | "cp"))
+        })
+        .collect()
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_diagnostic_container_marshal_left_is_kept_and_refuses_its_pool() {
+    for diagnostics in [false, true] {
+        let scratch = TempDir::new();
+        let fake = Fake::new();
+        let mut pool = example_pools(&scratch).remove(0);
+        pool.volumes.clear();
+        pool.scale_set = Some("example-alias".to_string());
+        pool.diagnostic = diagnostics.then(|| DiagnosticRecord {
+            pool: pool.name.clone(),
+            directory: scratch.path().to_str().unwrap().to_string(),
+            raw_records: false,
+        });
+        let running = "example-repo-one-1-20240101000000000";
+        let exited = "example-repo-one-2-20240101000000000";
+        let aliased = "example-alias-1-20240101000000000";
+        let containers = format!(
+            "{running}\t{MARSHAL_DIAGNOSTIC_LABEL}\t\n\
+             {exited}\t{MARSHAL_DIAGNOSTIC_LABEL}\texited\n\
+             {aliased}\t{MARSHAL_DIAGNOSTIC_LABEL}\t"
+        );
+        fake.script("containers", &containers);
+
+        let result = prepare_pools(&fake.backend, vec![pool], &*fake.log, &Board::default()).await;
+
+        assert!(result.is_err(), "diagnostics {diagnostics}");
+        assert_eq!(fake.containers(), [running, exited, aliased]);
+        assert_eq!(
+            destructive_calls(&fake),
+            Vec::<Vec<String>>::new(),
+            "diagnostics {diagnostics}"
+        );
+        for name in [running, exited, aliased] {
+            assert!(!fake.backend.retained().contains(name), "{name}");
+        }
+        assert!(fake.backend.retained().unmanaged().is_empty());
+        let lines = fake.log.lines();
+        assert!(
+            lines
+                .iter()
+                .any(|line| line.starts_with("WARN: ") && line.contains(MARSHAL_LEFT)),
+            "{lines:?}"
+        );
+    }
+}
+
+/// the pool's own leftovers are handled as they are without Marshal's container beside
+/// them, and the pool is refused for Marshal's.
+#[tokio::test(flavor = "current_thread")]
+async fn a_container_marshal_left_leaves_the_pools_own_leftovers_to_their_rules() {
+    let scratch = TempDir::new();
+    let fake = Fake::new();
+    let mut pool = example_pools(&scratch).remove(0);
+    pool.volumes.clear();
+    let stale = "example-repo-one-1-20240101000000000";
+    let evidence = "example-repo-one-2-20240101000000000";
+    let marshals = "example-repo-one-1-20240101000000001";
+    fake.script(
+        "containers",
+        &format!(
+            "{stale}\t\n{evidence}\tcrewshed.diagnostic-lifecycle=1\n\
+             {marshals}\t{MARSHAL_DIAGNOSTIC_LABEL}"
+        ),
+    );
+
+    let result = prepare_pools(&fake.backend, vec![pool], &*fake.log, &Board::default()).await;
+
+    assert!(result.is_err());
+    assert_eq!(fake.containers(), [evidence, marshals]);
+    assert_eq!(
+        destructive_calls(&fake),
+        [
+            words(&format!("rm -f {stale}")),
+            words(&format!("stop --time 10 {evidence}")),
+        ]
+    );
+    let lines = fake.log.lines();
+    assert!(
+        lines.iter().any(|line| line.contains(MARSHAL_LEFT)),
+        "{lines:?}"
+    );
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_probe_marshal_left_is_removed_at_preparation_and_never_by_a_probe() {
+    let scratch = TempDir::new();
+    let fake = Fake::new();
+    let mut pool = example_pools(&scratch).remove(0);
+    pool.volumes.clear();
+    let own = "example-repo-one-cpu-probe-1";
+    let higher = "example-repo-one-cpu-probe-7";
+    let other_pool = "example-repo-two-cpu-probe-1";
+    fake.script(
+        "containers",
+        &[own, higher, other_pool]
+            .map(|name| format!("{name}\t{MARSHAL_PROBE_LABEL}"))
+            .join("\n"),
+    );
+    fake.script("probe_cpus", "2,5-6,11,14-15");
+
+    fake.backend
+        .select_cpuset(&request("example-repo-one"))
+        .await
+        .unwrap();
+    assert_eq!(destructive_calls(&fake), Vec::<Vec<String>>::new());
+    assert_eq!(fake.containers(), [own, higher, other_pool]);
+
+    let prepared = prepare_pools(&fake.backend, vec![pool], &*fake.log, &Board::default())
+        .await
+        .unwrap();
+
+    assert_eq!(prepared.len(), 1);
+    assert_eq!(fake.containers(), [other_pool]);
+    assert_eq!(
+        removals(&fake),
+        [
+            words(&format!("rm -f {own}")),
+            words(&format!("rm -f {higher}")),
+        ]
+    );
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_failed_listing_by_marshals_labels_refuses_cleanup_and_removes_nothing() {
+    for (label, reason) in [
+        (
+            MARSHAL_DIAGNOSTIC_LABEL,
+            "gets no slots: Diagnostic lifecycle identification unavailable; stale cleanup refused.",
+        ),
+        (
+            MARSHAL_PROBE_LABEL,
+            "gets no slots: Failed to list containers",
+        ),
+    ] {
+        let scratch = TempDir::new();
+        let fake = Fake::new();
+        let pool = pool_with_stale_containers(&scratch, &fake);
+        fake.script("ps_label_fails", &format!("label={label}"));
+        let before = fake.containers();
+
+        let result = prepare_pools(&fake.backend, vec![pool], &*fake.log, &Board::default()).await;
+
+        assert!(result.is_err(), "{label}");
+        assert_eq!(fake.containers(), before);
+        assert!(removals(&fake).is_empty());
+        let lines = fake.log.lines();
+        assert!(
+            lines
+                .iter()
+                .any(|line| line.starts_with("WARN: ") && line.contains(reason)),
+            "{lines:?}"
+        );
+    }
 }
 
 #[tokio::test(flavor = "current_thread")]

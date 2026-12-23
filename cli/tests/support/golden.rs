@@ -134,7 +134,7 @@ impl Rig {
         };
         rig.docker_script("build_contract", &CONTRACT_VERSION.to_string());
         rig.fake.script(
-            "exec_stdout-marshal-list-key",
+            "exec_stdout-crewshed-list-key",
             KEY_LISTING.trim_end_matches('\n'),
         );
         rig
@@ -228,14 +228,14 @@ impl Rig {
     pub fn build_vms(&self) -> Vec<String> {
         self.local_vms()
             .into_iter()
-            .filter(|name| name.starts_with("marshal-build-linux-"))
+            .filter(|name| name.starts_with("crewshed-build-linux-"))
             .collect()
     }
 
     pub fn golden_vms(&self) -> Vec<String> {
         self.local_vms()
             .into_iter()
-            .filter(|name| name.starts_with("marshal-golden-linux-"))
+            .filter(|name| name.starts_with("crewshed-golden-linux-"))
             .collect()
     }
 

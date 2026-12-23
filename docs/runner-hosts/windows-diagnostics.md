@@ -87,7 +87,7 @@ container it still keeps. [CLI](../marshal-cli/diagnostics.md#diagnostics) owns 
 exporter, and the startup finalisation.
 
 Each diagnostic container carries only the immutable
-`runners.diagnostic-lifecycle=1` label, not a registration or private path. When
+`crewshed.diagnostic-lifecycle=1` label, not a registration or private path. When
 the agent prepares a pool, it finds the labelled containers that an earlier run of
 the pool left, such as those an ended agent or the command line kept. With the
 pool's diagnostics on, it exports and removes each one with the pool's current
@@ -119,7 +119,7 @@ Recover them with Marshal alone, after separate host authorization:
    hyphen, a slot number, a hyphen, and 17 digits, and record those names:
 
    ```powershell
-   docker ps -a --filter "name=<name>-" --filter "label=runners.diagnostic-lifecycle=1" --format "{{.Names}}"
+   docker ps -a --filter "name=<name>-" --filter "label=crewshed.diagnostic-lifecycle=1" --format "{{.Names}}"
    (Get-ChildItem -LiteralPath 'C:\path\to\private-evidence' -Filter '<name>-bundle-*').Count
    ```
 
@@ -179,3 +179,59 @@ wrapper reuse verification are separately approved follow-ups. Do not infer a
 resource remedy or tool-reuse correction from fixture results, and do not rerun
 the consumer workflow, alter host settings, roll out an image or inject build
 options under this diagnostic-source change.
+
+### Recover a diagnostic container that Marshal left
+
+A diagnostic container of the released Marshal, `v0.3.0` or earlier, carries the
+label `runners.diagnostic-lifecycle=1`. The agent that this page describes labels its
+own containers `crewshed.diagnostic-lifecycle=1`. It never stops, removes, exports or
+adopts one of Marshal's, with the pool's `diagnostics` on or off. It refuses the pool
+instead, warns for each such container, and names this section in the pool's reason.
+
+Recover each one by hand with Docker, after separate host authorization. Do not start
+Marshal for this. Its start does not know the new label, so it removes the diagnostic
+containers that the agent retains, without exporting them.
+
+1. **Prepare a private directory.** Make a new one, outside any checkout of this
+   repository, with the access rules of step 1 under
+   [Collecting private diagnostics](#collecting-private-diagnostics). The commands
+   below use `C:\example-evidence`.
+2. **Find the containers** by Marshal's label. Keep only names that are the pool's
+   `name`, a hyphen, a slot number, a hyphen, and 17 digits. Where the pool sets
+   `scale_set`, list and match that name too:
+
+   ```powershell
+   docker ps -a --filter "name=<name>-" --filter "label=runners.diagnostic-lifecycle=1" --format "{{.Names}}"
+   ```
+
+3. **Stop** each one, which also succeeds for one that has ended:
+
+   ```powershell
+   docker stop <container>
+   ```
+
+4. **Copy the evidence out**, into a new directory for each container:
+
+   ```powershell
+   docker cp "<container>:/tmp/runner-diagnostics/." 'C:\example-evidence\<container>'
+   docker inspect --format "{{.Image}}|{{.HostConfig.NanoCpus}}|{{.HostConfig.Memory}}|{{.HostConfig.MemorySwap}}|{{.HostConfig.CpuQuota}}|{{.HostConfig.CpuPeriod}}|{{.HostConfig.CpusetCpus}}|{{.State.OOMKilled}}|{{.State.ExitCode}}" <container> | Set-Content -LiteralPath 'C:\example-evidence\<container>\identity.txt'
+   ```
+
+   Copy only the collector's directory, not the container's filesystem or logs.
+   Never run `docker inspect` on it without that `--format`: the unfiltered output
+   holds the job's environment, and with it the JIT configuration. The copied files
+   come from a container that ran a job, so treat them as untrusted, and keep them
+   private as step 5 under
+   [Collecting private diagnostics](#collecting-private-diagnostics) says.
+
+5. **Remove** the container, only once its copy is in the private directory. If
+   the copy fails, the container holds the only evidence, so keep it unless you
+   choose to abandon that evidence.
+
+   ```powershell
+   docker rm -f <container>
+   ```
+
+   Remove only the containers that step 2 identified, never with a prune.
+
+6. **Start the runners** and confirm that the window no longer refuses the pool.

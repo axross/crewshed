@@ -3446,7 +3446,7 @@ scale_set = "axmc-jobs"
     }
 
     fn job_vm(pool: &str, slot: u32) -> String {
-        format!("marshal-job-{pool}-{slot}-{STAMP}")
+        format!("crewshed-job-{pool}-{slot}-{STAMP}")
     }
 
     fn vms() -> Vms {
@@ -3460,7 +3460,7 @@ scale_set = "axmc-jobs"
         vms.fake
             .vm_names()
             .into_iter()
-            .filter(|name| name.starts_with("marshal-job-"))
+            .filter(|name| name.starts_with("crewshed-job-"))
             .collect()
     }
 
@@ -3622,7 +3622,7 @@ scale_set = "axmc-jobs"
             let own = job_vm("logical", 7);
             let kept = [
                 golden_name(),
-                format!("marshal-build-linux-{STAMP}"),
+                format!("crewshed-build-linux-{STAMP}"),
                 job_vm("other", 1),
                 job_vm("axmc-jobs", 1),
                 job_vm("axmc-jobs-extra", 1),

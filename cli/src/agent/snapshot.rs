@@ -781,10 +781,10 @@ mod tests {
     #[test]
     fn a_runner_is_looked_up_under_its_registered_name_else_its_workload() {
         let mut runner = RunnerInfo {
-            workload: Some("marshal-job-pool-1-x".to_string()),
+            workload: Some("crewshed-job-pool-1-x".to_string()),
             ..RunnerInfo::default()
         };
-        assert_eq!(runner.github_name(), Some("marshal-job-pool-1-x"));
+        assert_eq!(runner.github_name(), Some("crewshed-job-pool-1-x"));
         runner.registered_name = Some("pool-1-x".to_string());
         assert_eq!(runner.github_name(), Some("pool-1-x"));
         assert_eq!(RunnerInfo::default().github_name(), None);
@@ -794,7 +794,7 @@ mod tests {
     fn a_runner_waiting_for_its_vms_deletion_has_no_name_to_look_up() {
         let mut waiting = RunnerInfo {
             state: "waiting_for_vm_deletion".to_string(),
-            workload: Some("marshal-job-pool-1-x".to_string()),
+            workload: Some("crewshed-job-pool-1-x".to_string()),
             workload_kind: Some("vm".to_string()),
             ..RunnerInfo::default()
         };
@@ -889,7 +889,7 @@ mod tests {
     fn a_snapshot_without_the_golden_macos_values_still_reads() {
         let older = r#"{"agent":{"state":"stopped","build":{"started":1,"outcome":"ready"}},
             "images":[{"name":"golden macOS VM","lines":[
-                {"name":"name","value":"marshal-golden-macos-g1-r2.337.0-20260101000000"},
+                {"name":"name","value":"crewshed-golden-macos-g1-r2.337.0-20260101000000"},
                 {"name":"golden-vm-version","value":"1"}],"warnings":[]}]}"#;
         let snapshot: Snapshot = serde_json::from_str(older).unwrap();
         assert_eq!(snapshot.agent.build.unwrap().golden_vms, []);

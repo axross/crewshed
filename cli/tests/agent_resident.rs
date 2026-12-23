@@ -747,8 +747,8 @@ async fn a_build_records_the_golden_macos_vm_it_leaves_so_the_snapshot_drops_the
             .clone()
     };
     let (old, new) = (
-        "marshal-golden-macos-g1-r2.337.0-20260101000000",
-        "marshal-golden-macos-g1-r2.337.0-20260110000000",
+        "crewshed-golden-macos-g2-r2.337.0-20260101000000",
+        "crewshed-golden-macos-g2-r2.337.0-20260110000000",
     );
     let rig = &rig;
     let (_, ()) = rig
@@ -1735,7 +1735,7 @@ fn golden_rig(pools: &[Os], linux: ImageCheck, golden: Option<&str>) -> Rig {
 
 #[tokio::test(flavor = "current_thread")]
 async fn a_golden_macos_vm_is_listed_whether_the_agent_starts_the_runners_or_stays_stopped() {
-    let present = "marshal-golden-macos-g1-r2.337.0-20260101000000";
+    let present = "crewshed-golden-macos-g2-r2.337.0-20260101000000";
     let missing_linux = || ImageCheck::Golden(GoldenCheck::Missing);
     let matching = || ImageCheck::Matching(matching_labels());
     let both = [Os::Linux, Os::Macos];
@@ -1748,7 +1748,7 @@ async fn a_golden_macos_vm_is_listed_whether_the_agent_starts_the_runners_or_sta
             ["not used, no Linux pool", "missing"],
         ),
         (&both, matching(), None, [contract.as_str(), "missing"]),
-        (&both, missing_linux(), Some(present), ["missing", "1"]),
+        (&both, missing_linux(), Some(present), ["missing", "2"]),
         (&both, missing_linux(), None, ["missing", "missing"]),
     ];
     for launch in [Launch::Running, Launch::Stopped] {

@@ -23,6 +23,8 @@ API with the checkout's credential. Keep the default branch as the
 [`release-build.yaml`](../../.github/workflows/release-build.yaml) hold only
 `contents: read`, and so does every job of
 [`actions-relock.yaml`](../../.github/workflows/actions-relock.yaml) but one.
+The `gpui-launch` job of `merge-checks.yaml`, which downloads one workflow
+artifact and runs it, holds no permission.
 [`release.yaml`](../../.github/workflows/release.yaml) grants write
 scopes to its plan, attest, and release jobs; the [release record](./release-authority.md) says which
 and why.

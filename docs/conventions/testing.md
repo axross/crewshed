@@ -119,12 +119,42 @@ hold `contents: read` and reach no Environment.
 says what each job does. The `sign-update` tests extract the whole job's scripts with
 `.github/scripts/tests/extract-run-scripts.mjs --job`.
 
-The GPUI matrix in `merge-checks.yaml` builds the [experimental shell](../marshal/building.md#select-the-experimental-gpui-build)
-on Windows and macOS. From `app/`, run `cargo test --locked -p marshal-app --no-default-features --features gpui-shell,fake-engine --lib --test process`
-to exercise the presentation bridge and run the agent and exporter from that
-build of the executable. The process suite also invokes both Unix shims on macOS.
-On Linux, the matrix runs the library tests with Pre's display-free backend to
-exercise closing the last window, presenting a view and reopening the window.
+The GPUI jobs in `merge-checks.yaml` cover the [experimental shell](../marshal/building.md#select-the-experimental-gpui-build).
+The `gpui` matrix checks that the build takes no Tauri runtime, and no engine or
+layer but [the chosen ones](../marshal/building.md#the-gpui-engine). On Windows
+and macOS it lints and tests the build. From `app/`:
+
+```sh
+cargo clippy --locked -p marshal-app --no-default-features --features gpui-shell,fake-engine --all-targets -- -D warnings
+cargo test --locked -p marshal-app --no-default-features --features gpui-shell,fake-engine --lib --test process
+```
+
+The tests drive the shell's windows on GPUI's test platform, with the tray, the
+display and a failed opening replaced, exercise the presentation bridge, and run
+the agent and exporter from that build of the executable. The process suite also
+invokes both Unix shims on macOS. On Linux, the matrix runs the library tests,
+which add a run of the engine's display-free event loop: closing the last window,
+presenting a view and reopening the window.
+
+On Windows and macOS, `gpui-release` builds the shell in release mode and
+`gpui-launch` launches that executable on a runner with no checkout: as at
+sign-in, which must open no window, then again, which must open one in the first
+process. On Windows it also closes the window, waits for the log to record that
+the display is released, and launches once more. The real tray and display
+handling run only there. On macOS the copy is outside Applications, so it starts
+no agent and the check covers the GUI alone.
+
+The check's scripts are in the workflow, because that job has no checkout. To run
+the macOS one on a Mac, which shows the app's tray icon and window on the
+desktop, put a release build at `<folder>/marshal/marshal-app`, make a scratch
+home with a short path that holds `Library/Application Support` and
+`Library/Logs`, and run from the repository root:
+
+```sh
+yq '.jobs.gpui-launch.steps[] | select(.name == "Check The Launch On macOS") | .run' \
+  .github/workflows/merge-checks.yaml > <folder>/launch.sh
+HOME=<scratch-home> RUNNER_TEMP=<folder> bash -eo pipefail <folder>/launch.sh
+```
 
 The Windows app job checks the production dependency tree for
 `tauri-plugin-updater`. On Windows the plugin serves only as a test verifier in

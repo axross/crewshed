@@ -9,8 +9,9 @@ description: "How are the platform notices produced and verified before packagin
 ## Licence Notices
 
 The checked-in notices cover the default Tauri release that ships in the installers.
-CI also builds the experimental GPUI shell for Windows and macOS without publishing
-that binary. Distributing a GPUI build requires its own platform notices, including
+CI also builds the experimental GPUI shell for Windows and macOS. No release
+holds that binary; the merge checks keep its release build as a workflow artifact
+for 14 days, so that they can launch it. Distributing a GPUI build requires its own platform notices, including
 the BSD-2-Clause notice for `arrayref` and the MIT notices for the portions of the
 coverage estimate in the Metal and HLSL shaders and the Windows text renderer.
 [`app/notices/`](../../app/notices) holds one file for each tree the app is built

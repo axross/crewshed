@@ -311,8 +311,13 @@ app is built for, `x86_64-pc-windows-msvc` and `aarch64-apple-darwin`.
   the licence notices do. The exceptions match what `cargo deny` reports, and it
   reports an exception that no crate uses. Any other crate under another licence
   returns to the maintainer.
-- **Experimental GPUI shell.** The selectable build uses `gpui-kit` exactly 0.12.0
-  with defaults disabled. Its `gpui-pre` feature supplies Base and engine 0.3.15.
+- **Experimental GPUI shell.** The selectable build uses `gpui-kit` exactly 1.1.0
+  with defaults disabled. Its `gpui-pre` feature, which in Kit 1.x selects the
+  official `gpui` 0.3.0 engine, supplies that engine and the Base layer,
+  `gpui-base` 1.1.0; [Building Marshal](../marshal/building.md#the-gpui-engine)
+  records the choice. Kit also takes `gpui-pre-macros` 0.3.16 at compile time.
+  The app's tests turn on Kit's `test-support` through `shell-test-support`,
+  which adds no GPUI to a Tauri build.
   The app owns a Tokio 1.54.1 runtime for the session while GPUI handles foreground
   presentation. `deny:app` checks this graph separately for each native target.
   Both accept only `arrayref` 0.3.9 (BSD-2-Clause, via tiny-skia) and

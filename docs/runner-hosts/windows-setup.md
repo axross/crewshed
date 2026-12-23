@@ -37,8 +37,8 @@ diagnostics, and its own run on axpc is recorded on
   out is not. Crewshed runs as the signed-in user, from its notification-area icon.
   It starts at sign-in only while `start_at_login` is on in `config.toml`'s
   `[lifecycle]`; otherwise, after a reboot or a sign-out the pools stay down until you
-  start Crewshed from the Start menu again. A job whose labels match no runner
-  waits in the queue until GitHub cancels it.
+  start Crewshed again from its Start menu entry, Marshal. A job whose labels match
+  no runner waits in the queue until GitHub cancels it.
 - **Docker Desktop** with the WSL 2 backend. This procedure does not use the
   Hyper-V backend or a Docker Engine inside a WSL distribution.
 - **Windows PowerShell 5.1** (shipped with Windows) or PowerShell 7, for the

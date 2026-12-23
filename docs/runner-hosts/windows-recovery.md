@@ -29,8 +29,9 @@ This page describes `main`. For an installed Marshal `v0.3.0`, use
   running: each slot's next attempt fails into its backoff while Docker does not
   answer, remeasures affinity, and resumes by itself when Docker is back.
 - **The pools are down after a reboot or a sign-out:** unless `start_at_login`
-  is on in `[lifecycle]`, nothing starts Crewshed at sign-in. Start it from the Start menu once Docker Desktop is up, or straight
-  away, since the runners wait for Docker.
+  is on in `[lifecycle]`, nothing starts Crewshed at sign-in. Start it
+  from its Start menu entry, Marshal, once Docker Desktop is up, or straight away,
+  since the runners wait for Docker.
 - **Crewshed does not answer, or a stop does not end:** the window says the agent is
   not answering, or keeps saying it is stopping. End `marshal-app.exe` in Task
   Manager; the next start removes the containers it left.

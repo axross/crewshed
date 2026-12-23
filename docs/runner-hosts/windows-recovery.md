@@ -14,8 +14,13 @@ description: "Diagnose startup, image and registration problems and decide wheth
   are removed before the slots start. Labelled containers are exported and removed
   while the entry's diagnostics are on; with them off they refuse the entry until
   [Recover before disabling diagnostics](./windows-diagnostics.md#recover-before-disabling-diagnostics) is
-  done. By hand, `docker ps -a --filter "name=<name>-"` lists candidates and
-  `docker rm -f <name>` removes an ordinary one.
+  done. A diagnostic container that Marshal `v0.3.0` or earlier left is kept and
+  refuses the entry, with diagnostics on or off, until
+  [its evidence is copied out by hand](./windows-diagnostics.md#recover-a-diagnostic-container-that-marshal-left).
+  By hand, `docker ps -a --filter "name=<name>-"` lists candidates and
+  `docker rm -f <name>` removes an ordinary one. Before you remove one, check that it
+  carries neither diagnostic label, `crewshed.diagnostic-lifecycle=1` or
+  `runners.diagnostic-lifecycle=1`.
 - **Docker Desktop restarts mid-job:** the container is gone, the job fails on
   GitHub's side, and re-running the workflow is the recovery. The agent keeps
   running: each slot's next attempt fails into its backoff while Docker does not
@@ -27,8 +32,9 @@ description: "Diagnose startup, image and registration problems and decide wheth
   not answering, or keeps saying it is stopping. End `marshal-app.exe` in Task
   Manager; the next start removes the containers it left.
 - **One pool's entry will not start:** a missing token, a
-  volume that cannot be created, or stale containers that cannot be listed or that
-  carry the diagnostic label with diagnostics off skip that entry only. The agent
+  volume that cannot be created, stale containers that cannot be listed or that
+  carry the diagnostic label with diagnostics off, or a diagnostic container that
+  Marshal `v0.3.0` or earlier left skip that entry only. The agent
   logs a warning naming the entry and the reason (never a token), the window shows
   the pool's reason, and the other startable pools run, including a sibling for the
   same repository. A pool waiting for its token starts once the token is set in the

@@ -312,6 +312,10 @@ how a bundle is written.
 - A container with the diagnostics label of Marshal 0.3.0 is never stopped,
   exported or removed by the CLI, only by
   [its manual recovery](../runner-hosts/windows-diagnostics.md#recover-a-diagnostic-container-that-marshal-left).
+  That recovery is an exception to the archive reader above: the operator copies the
+  collector's directory with `docker cp`, which does not restrict names, links or
+  sizes, so the copy needs the care the procedure states. It still reads only the
+  identity allowlist from `docker inspect`.
 - A diagnostic VM on axmc is the exception, by design: the VM is the retained
   container, and it is deleted without an export in three cases only, a forced stop
   (a second SIGINT), a `start` that ends while it still holds the VM, whose VM shim

@@ -67,5 +67,7 @@ chooses:
 - the image tag, which is the configured `image_name` or the default
   `actions-runner:local`.
 
-A build by either product replaces the image under a shared tag. The other product
-then refuses that image and registers no runner until it builds again.
+On axpc both products use the same Docker Engine, so a build by either one replaces
+the image under a shared tag. The other product then refuses that image and registers
+no runner until it builds again. On axmc each product builds the image inside a golden
+VM of its own, so neither replaces the other's image.

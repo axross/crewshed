@@ -192,8 +192,9 @@ adopts one of Marshal's, with the pool's `diagnostics` on or off. It refuses the
 instead, warns for each such container, and names this section in the pool's reason.
 
 Recover each one by hand with Docker, after separate host authorization. Do not start
-Marshal for this. Its start does not know the new label, so it removes the diagnostic
-containers that the agent retains, without exporting them.
+the released Marshal, `v0.3.0` or earlier, for this. Its start does not know the new
+label, so it removes the diagnostic containers that this agent retains, without
+exporting them.
 
 1. **Prepare a private directory.** Make a new one, outside any checkout of this
    repository, with the access rules of step 1 under
@@ -217,14 +218,18 @@ containers that the agent retains, without exporting them.
 
    ```powershell
    docker cp "<container>:/tmp/runner-diagnostics/." 'C:\example-evidence\<container>'
-   docker inspect --format "{{.Image}}|{{.HostConfig.NanoCpus}}|{{.HostConfig.Memory}}|{{.HostConfig.MemorySwap}}|{{.HostConfig.CpuQuota}}|{{.HostConfig.CpuPeriod}}|{{.HostConfig.CpusetCpus}}|{{.State.OOMKilled}}|{{.State.ExitCode}}" <container> | Set-Content -LiteralPath 'C:\example-evidence\<container>\identity.txt'
+   docker inspect --format "{{.Image}}|{{.HostConfig.NanoCpus}}|{{.HostConfig.Memory}}|{{.HostConfig.MemorySwap}}|{{.HostConfig.CpuQuota}}|{{.HostConfig.CpuPeriod}}|{{.HostConfig.CpusetCpus}}|{{.State.OOMKilled}}|{{.State.ExitCode}}" <container> | Set-Content -LiteralPath 'C:\example-evidence\<container>-identity.txt'
    ```
+
+   The second file goes beside the copied directory, not into it, because the job
+   chose what that directory holds.
 
    Copy only the collector's directory, not the container's filesystem or logs.
    Never run `docker inspect` on it without that `--format`: the unfiltered output
    holds the job's environment, and with it the JIT configuration. The copied files
-   come from a container that ran a job, so treat them as untrusted, and keep them
-   private as step 5 under
+   come from a container that ran a job, and `docker cp` does not limit their names,
+   kinds or sizes as the agent's export does. Treat them as untrusted, follow no link
+   among them, and keep them private as step 5 under
    [Collecting private diagnostics](#collecting-private-diagnostics) says.
 
 5. **Remove** the container, only once its copy is in the private directory. If
@@ -237,4 +242,7 @@ containers that the agent retains, without exporting them.
 
    Remove only the containers that step 2 identified, never with a prune.
 
-6. **Start the runners** and confirm that the window no longer refuses the pool.
+6. **Prepare the pool again.** Choose **Start all runners**, or, when other pools are
+   already running, **Stop all runners** first, in an authorized quiet window, because
+   a stop stops every entry's job containers. Confirm that the window no longer
+   refuses the pool.

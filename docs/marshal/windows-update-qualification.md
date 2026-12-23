@@ -140,7 +140,7 @@ GUI with known arguments, and reads back the actual Windows process arguments.
    py -3 $helper snapshot --expect-agent $state
    (Get-Item $app).VersionInfo.ProductVersion
    Get-FileHash $app
-   Test-Path "$env:LOCALAPPDATA\marshal\update-stopped-by-you.json"
+   Test-Path "$env:LOCALAPPDATA\crewshed\update-stopped-by-you.json"
    ```
    Expect two new PIDs, one GUI and one agent at the installed path, version
    1.2.1 and the newer EXE's hash. The helper compares decoded GUI argv including

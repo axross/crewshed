@@ -611,7 +611,7 @@ impl<D: Dial> Session<D> {
             next_tick: Instant::now() + TICK,
             recheck: None,
             ended: None,
-            connection: Connection::StartingMarshal,
+            connection: Connection::StartingCrewshed,
             snapshot: None,
             last_heard_ms: None,
             pending: None,
@@ -1163,7 +1163,7 @@ impl<D: Dial> Session<D> {
             self.connection,
             Connection::NoAgent | Connection::NotAnswering
         ) {
-            self.connection = Connection::StartingMarshal;
+            self.connection = Connection::StartingCrewshed;
         }
         self.starts_left = 1;
         self.begin_attempt();

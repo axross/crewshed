@@ -9,7 +9,7 @@ function settingsTab() {
     unavailable: null,
     reason_in_intro: false,
     groups: [],
-    marshal: { title: "Marshal", rows: [] },
+    crewshed: { title: "Marshal", rows: [] },
     chip: null,
   };
 }

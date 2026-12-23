@@ -11,7 +11,7 @@ import test from "node:test";
 import { focusedKey, loadPage, text } from "./page.mjs";
 import { banner, listView, regionOf } from "./view.mjs";
 
-const JUMP = { jump: { tab: "settings", target: "marshal:updates" } };
+const JUMP = { jump: { tab: "settings", target: "crewshed:updates" } };
 
 /** the item of a failed update, with the jump the view gives it. */
 function item(lines) {
@@ -34,11 +34,11 @@ function settings(updates) {
     unavailable: null,
     reason_in_intro: false,
     groups: [],
-    marshal: {
+    crewshed: {
       title: "Marshal",
       rows: [
         marshalRow("Version", "0.4.0"),
-        ...(updates ? [marshalRow("Updates", updates, "marshal:updates")] : []),
+        ...(updates ? [marshalRow("Updates", updates, "crewshed:updates")] : []),
       ],
     },
     chip: null,
@@ -74,20 +74,20 @@ test("the item's link is drawn as the view gives it, with a key of its own", () 
   assert.equal(link().textContent, "Show Updates");
   assert.equal(
     link().getAttribute("data-key"),
-    "banner-link:update_failed:jump:marshal:updates",
+    "banner-link:update_failed:jump:crewshed:updates",
   );
   assert.equal(link().getAttribute("tabindex"), "0");
 });
 
 test("the Updates row is a focus target by the key the view gives it, and no other row is", () => {
-  const row = withKey("marshal:updates");
+  const row = withKey("crewshed:updates");
   assert.equal(row.getAttribute("tabindex"), "-1");
   assert.deepEqual(
     elements()
       .filter((element) => element.getAttribute("tabindex") === "-1")
       .map((element) => element.getAttribute("data-key"))
-      .filter((key) => key?.startsWith("marshal:")),
-    ["marshal:updates"],
+      .filter((key) => key?.startsWith("crewshed:")),
+    ["crewshed:updates"],
   );
 });
 
@@ -98,7 +98,7 @@ test("a click selects Settings, moves focus to the Updates row and asks the app 
   await settle();
   assert.equal(selectedTab(), "settings");
   assert.deepEqual(visiblePanel(), ["panel-settings"]);
-  assert.equal(document.activeElement, withKey("marshal:updates"));
+  assert.equal(document.activeElement, withKey("crewshed:updates"));
   assert.deepEqual(calls, []);
 });
 
@@ -114,7 +114,7 @@ test("Enter does the same from another tab", async () => {
   });
   await settle();
   assert.equal(selectedTab(), "settings");
-  assert.equal(focusedKey(), "marshal:updates");
+  assert.equal(focusedKey(), "crewshed:updates");
 });
 
 test("focus holds on the row across a redraw, whatever the view changes", async () => {
@@ -125,11 +125,11 @@ test("focus holds on the row across a redraw, whatever the view changes", async 
     }),
   );
   assert.equal(selectedTab(), "settings");
-  assert.equal(focusedKey(), "marshal:updates");
-  assert.equal(document.activeElement, withKey("marshal:updates"));
+  assert.equal(focusedKey(), "crewshed:updates");
+  assert.equal(document.activeElement, withKey("crewshed:updates"));
   // the row that has focus is the one this view drew
   assert.match(
-    text(withKey("marshal:updates")),
+    text(withKey("crewshed:updates")),
     /The update to 0\.4\.1 did not/,
   );
 });
@@ -144,7 +144,7 @@ test("a target the view does not draw leaves focus where it was", async () => {
   await show(
     viewOf({ lines: ["Its installer did not start."], updates: null }),
   );
-  assert.equal(withKey("marshal:updates"), undefined);
+  assert.equal(withKey("crewshed:updates"), undefined);
   link().focus();
   const before = document.activeElement;
   link().dispatchEvent({ type: "click" });

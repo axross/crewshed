@@ -461,7 +461,7 @@ fn of_snapshot(snapshot: Option<&Snapshot>) -> View {
     let connection = if snapshot.is_some() {
         Connection::Connected
     } else {
-        Connection::StartingMarshal
+        Connection::StartingCrewshed
     };
     build(&Input::new(connection, snapshot, Clock::new(0, 0)))
 }

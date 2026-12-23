@@ -2128,10 +2128,10 @@ try {
       );
       // the recorded agent runs another version than the app the view was drawn for
       assert.ok(
-        settings.marshal.rows[0].note,
+        settings.crewshed.rows[0].note,
         `${profile}: the view names no agent version`,
       );
-      return [profile, { settingsRows, marshalGroup: settings.marshal }];
+      return [profile, { settingsRows, marshalGroup: settings.crewshed }];
     }),
   );
   for (const width of [880, 480])
@@ -2212,7 +2212,7 @@ try {
           for (const forcedColors of ["none", "active"]) {
             const label = `${profile}-${scenario}-${width}-${theme}-${forcedColors}`;
             const row =
-              views[profile][scenario].window.body.settings.marshal.rows[1];
+              views[profile][scenario].window.body.settings.crewshed.rows[1];
             assert.equal(row.term, "Updates", `${label}: the view's row`);
             // the no-entry state is the one that carries a recorded failure
             if (scenario === "settings-no-entry")

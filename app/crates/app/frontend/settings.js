@@ -209,6 +209,6 @@ export function settingsPanel(tab, ctx) {
         ),
       ),
     ),
-    marshalGroup(tab.marshal, ctx),
+    marshalGroup(tab.crewshed, ctx),
   ];
 }

@@ -68,7 +68,7 @@ pub fn confirmation(context: &Context<'_>, action: &Action) -> Option<Confirmati
             ),
             // an attempt to reach, or to start, the agent is under way, and Quit waits for
             // it rather than leave an agent it started behind
-            Resident::StartingMarshal
+            Resident::StartingCrewshed
             | Resident::LostContact {
                 cause: Cause::Dropped,
                 ..

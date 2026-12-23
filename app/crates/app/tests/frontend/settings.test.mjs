@@ -23,7 +23,7 @@ const ROW = {
 const NOTICES = "%LOCALAPPDATA%\\Programs\\marshal\\THIRD-PARTY-NOTICES.txt";
 const LOGS = "%LOCALAPPDATA%\\crewshed\\logs\\";
 
-const MARSHAL = {
+const CREWSHED = {
   title: "Marshal",
   rows: [
     {
@@ -68,7 +68,7 @@ function tab(changes = {}) {
     reason_in_intro: false,
     chip: null,
     groups: [{ title: "Sleep and network", rows: [ROW] }],
-    marshal: MARSHAL,
+    crewshed: CREWSHED,
     ...changes,
   };
 }
@@ -253,7 +253,7 @@ test("the login item's line is part of the description and its button opens Logi
 
 test("a row without a login item has no line and no button", () => {
   const panel = settingsPanel(
-    tab({ marshal: { title: "Marshal", rows: [] } }),
+    tab({ crewshed: { title: "Marshal", rows: [] } }),
     {},
   );
   assert.equal(
@@ -307,15 +307,15 @@ test("the Marshal group follows the settings, one labelled row for each fact", (
 
 test("the Updates row draws its note in the low tone, and its other lines in the normal tone and able to wrap", () => {
   const row = {
-    ...MARSHAL.rows[1],
+    ...CREWSHED.rows[1],
     value: "Could not check for updates today 03:15.",
     note: "Marshal checks again at 04:15.",
     after: [
       "The update to 0.4.0 did not install: its installer did not start.",
     ],
   };
-  const rows = [row, ...MARSHAL.rows.slice(2)];
-  const panel = settingsPanel(tab({ marshal: { title: "Marshal", rows } }), {});
+  const rows = [row, ...CREWSHED.rows.slice(2)];
+  const panel = settingsPanel(tab({ crewshed: { title: "Marshal", rows } }), {});
   assert.deepEqual(
     factRows(panel)[0]
       .find("dd")

@@ -551,7 +551,7 @@ async fn each_failure_is_logged_as_a_warning_in_its_own_words() {
 /// the "Updates" row of the Settings tab, as the window last showed it: its lines.
 fn updates_row(session: &Running) -> Vec<String> {
     let view = session.screen.view();
-    let row = view.list().unwrap().settings.marshal.rows[1].clone();
+    let row = view.list().unwrap().settings.crewshed.rows[1].clone();
     assert_eq!(row.term, "Updates");
     [Some(row.value), row.note].into_iter().flatten().collect()
 }

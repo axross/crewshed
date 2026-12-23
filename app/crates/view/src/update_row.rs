@@ -4,7 +4,7 @@
 //! update and of a missing feed entry say the same and link here.
 
 use crate::clock::Clock;
-use crate::settings::MarshalRow;
+use crate::settings::CrewshedRow;
 use crate::state::Context;
 use crate::summary::updating;
 use crate::text::{Gap, capitalised, plain};
@@ -82,7 +82,7 @@ pub struct UpdateState {
 }
 
 /// the key of the row on the page, which the jump to it names.
-pub(crate) const UPDATES_ROW: &str = "marshal:updates";
+pub(crate) const UPDATES_ROW: &str = "crewshed:updates";
 
 pub(crate) const PUBLISHING_ERROR: &str =
     "This is a publishing error: report it at github.com/axross/crewshed/issues.";
@@ -256,7 +256,7 @@ fn waiting(state: &UpdateState, version: &str) -> Lines {
 /// the first line of the update that did not install when the latest outcome is another
 /// one. A Mac copy that cannot replace itself is not named while an update waits or
 /// drains, because that check found the copy replaceable.
-pub(crate) fn row(context: &Context<'_>) -> MarshalRow {
+pub(crate) fn row(context: &Context<'_>) -> CrewshedRow {
     let default = UpdateState::default();
     let info = context.input.updates.unwrap_or(&default);
     let draining = updating(context, Gap::NoBreak);
@@ -289,7 +289,7 @@ pub(crate) fn row(context: &Context<'_>) -> MarshalRow {
         Some(Naming::Recorded(failed)) => Some(failed),
         _ => None,
     };
-    MarshalRow {
+    CrewshedRow {
         term: "Updates".to_string(),
         value: lines.first,
         path: false,

@@ -690,7 +690,7 @@ async fn a_copy_outside_applications_reaches_and_starts_no_agent_and_quits_alone
     assert_eq!(
         available,
         [
-            crewshed_view::Action::OpenMarshal,
+            crewshed_view::Action::OpenCrewshed,
             crewshed_view::Action::Quit
         ]
     );

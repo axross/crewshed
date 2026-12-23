@@ -61,7 +61,7 @@ pub fn choose(item: &MenuItem, main_window_shown: bool) -> Chosen {
         return Chosen::Nothing;
     }
     let then = match &item.action {
-        Action::OpenMarshal => return Chosen::Open,
+        Action::OpenCrewshed => return Chosen::Open,
         Action::TryAgain => return Chosen::TryAgain,
         Action::StartAll => Then::Act(Act::StartAll),
         Action::StopAll => Then::Act(Act::StopAll),

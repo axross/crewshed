@@ -198,7 +198,7 @@ fn both_items_link_to_the_updates_row_and_the_row_carries_the_key_they_name() {
             link.opens,
             Destination::Jump {
                 tab: Tab::Settings,
-                target: "marshal:updates".to_string()
+                target: "crewshed:updates".to_string()
             }
         );
         // the page reads the destination as this
@@ -206,25 +206,25 @@ fn both_items_link_to_the_updates_row_and_the_row_carries_the_key_they_name() {
             serde_json::to_value(&link).expect("JSON"),
             json!({
                 "label": "Show Updates",
-                "opens": { "jump": { "tab": "settings", "target": "marshal:updates" } }
+                "opens": { "jump": { "tab": "settings", "target": "crewshed:updates" } }
             })
         );
         let view = view_of(&updates, false, WINDOWS);
         let keyed: Vec<_> = list(&view)
             .settings
-            .marshal
+            .crewshed
             .rows
             .iter()
             .filter_map(|row| Some((row.term.as_str(), row.key?)))
             .collect();
-        assert_eq!(keyed, [("Updates", "marshal:updates")]);
+        assert_eq!(keyed, [("Updates", "crewshed:updates")]);
     }
 }
 
 #[test]
 fn the_row_keeps_its_plain_words_beside_the_item() {
     let view = view_of(&failed(Reason::SignatureNotVerified), false, WINDOWS);
-    let row = &list(&view).settings.marshal.rows[1];
+    let row = &list(&view).settings.crewshed.rows[1];
     assert_eq!(
         row.value,
         "The update to 0.4.1 did not install: its download's signature did not verify."
@@ -334,7 +334,7 @@ fn an_item_shows_only_while_the_row_shows_the_same() {
             for reason in &reasons {
                 let updates = state(latest.clone(), reason.clone());
                 let view = view_of(&updates, drain, WINDOWS);
-                let row = &list(&view).settings.marshal.rows[1];
+                let row = &list(&view).settings.crewshed.rows[1];
                 let kinds: Vec<_> = items_of(&view).iter().map(|item| item.kind).collect();
                 let failure = row.value.starts_with("The update to") || !row.after.is_empty();
                 let no_entry = row.value.starts_with("The update feed has no entry");

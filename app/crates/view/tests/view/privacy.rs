@@ -209,7 +209,7 @@ fn connections() -> [Connection; 8] {
     };
     [
         Connection::Connected,
-        Connection::StartingMarshal,
+        Connection::StartingCrewshed,
         Connection::NoAgent,
         Connection::NotAnswering,
         Connection::LockHeld,

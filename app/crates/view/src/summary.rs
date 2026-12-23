@@ -293,7 +293,7 @@ fn phrase(context: &Context<'_>) -> Phrase {
         }
         Resident::Building { stopping: true } => "stopping the build".to_string(),
         Resident::Stopped(stop) => stop_phrase(stop, context),
-        Resident::StartingMarshal => "starting".to_string(),
+        Resident::StartingCrewshed => "starting".to_string(),
         Resident::NoAgent => "agent not reachable".to_string(),
         Resident::NotAnswering => "the agent is not answering".to_string(),
         Resident::LockHeld => "another Marshal is running".to_string(),
@@ -415,7 +415,7 @@ fn since_line(context: &Context<'_>) -> String {
             )
         }
         Resident::Unknown(_) => "The agent's state is not known to this version".to_string(),
-        Resident::StartingMarshal
+        Resident::StartingCrewshed
         | Resident::NoAgent
         | Resident::NotAnswering
         | Resident::LockHeld

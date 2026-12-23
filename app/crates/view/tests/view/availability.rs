@@ -128,7 +128,7 @@ fn rows() -> Vec<Row> {
         },
         Row {
             state: "starting Marshal",
-            view: view_in(Connection::StartingMarshal, None),
+            view: view_in(Connection::StartingCrewshed, None),
             start: No,
             stop: No,
             build: No,
@@ -211,7 +211,7 @@ fn the_menu_follows_the_availability_table_in_every_state() {
         );
         let open_and_quit = !row.state.contains("quitting");
         assert_eq!(
-            menu_item(&row.view, &Action::OpenMarshal).available,
+            menu_item(&row.view, &Action::OpenCrewshed).available,
             open_and_quit,
             "open in {}",
             row.state
@@ -387,7 +387,7 @@ fn nothing_but_try_again_and_the_two_always_there_is_available_without_control()
     let running = load("running");
     let cases = [
         (
-            Connection::StartingMarshal,
+            Connection::StartingCrewshed,
             None,
             "Unavailable: Marshal is starting.",
         ),
@@ -460,7 +460,7 @@ fn try_again_is_offered_only_where_the_table_gives_it() {
             false,
         ),
         (Connection::LockHeld, false),
-        (Connection::StartingMarshal, false),
+        (Connection::StartingCrewshed, false),
         (Connection::Quitting, false),
     ] {
         let view = view_in(connection, Some(&running));
@@ -556,7 +556,7 @@ fn the_questions_asked_before_the_actions_that_cost_something() {
 fn the_quit_question_while_marshal_reaches_its_agent_says_it_waits_and_quits_it() {
     let running = load("running");
     let reaching = [
-        view_in(Connection::StartingMarshal, None),
+        view_in(Connection::StartingCrewshed, None),
         view_in(
             Connection::LostContact {
                 last_heard_ms: at(3, 50, 0),

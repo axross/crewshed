@@ -17,7 +17,7 @@ fn menu(summary: &str, stop_available: bool) -> Menu {
     Menu {
         summary: summary.to_string(),
         items: vec![
-            item(Action::OpenMarshal, "Open Marshal", true),
+            item(Action::OpenCrewshed, "Open Marshal", true),
             item(Action::StopAll, "Stop all runners", stop_available),
             item(Action::Quit, "Quit Marshal", true),
         ],
@@ -77,6 +77,6 @@ fn a_change_of_the_tooltip_alone_sets_the_tooltip_only() {
 #[test]
 fn the_menus_actions_have_ids_and_the_token_actions_have_none() {
     assert_eq!(menu_id(&Action::Quit), Some("quit"));
-    assert_eq!(menu_id(&Action::OpenMarshal), Some("open_marshal"));
+    assert_eq!(menu_id(&Action::OpenCrewshed), Some("open_crewshed"));
     assert_eq!(menu_id(&Action::SetToken("o/r".to_string())), None);
 }

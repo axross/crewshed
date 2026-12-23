@@ -3,7 +3,7 @@
 
 use crewshed_core::agent::snapshot::Snapshot;
 use crewshed_view::{
-    Cause, CheckFailureReason as Check, Clock, Connection, FailedUpdate, Input, MarshalRow,
+    Cause, CheckFailureReason as Check, Clock, Connection, CrewshedRow, FailedUpdate, Input,
     UpdateFailureReason as Reason, UpdateOutcome as Outcome, UpdateState, build,
 };
 use serde_json::json;
@@ -60,9 +60,9 @@ fn agent(waiting: Option<u32>) -> Snapshot {
     })
 }
 
-fn row_of(updates: &UpdateState, snapshot: &Snapshot, clock: Clock) -> MarshalRow {
+fn row_of(updates: &UpdateState, snapshot: &Snapshot, clock: Clock) -> CrewshedRow {
     let view = build(&Input::new(Connection::Connected, Some(snapshot), clock).updates(updates));
-    let row = list(&view).settings.marshal.rows[1].clone();
+    let row = list(&view).settings.crewshed.rows[1].clone();
     assert_eq!(row.term, "Updates");
     row
 }
@@ -85,7 +85,7 @@ fn a_check_not_made_and_a_check_with_no_news_say_so_with_the_time() {
         now(),
     ));
     assert_eq!(
-        list(&view).settings.marshal.rows[1].value,
+        list(&view).settings.crewshed.rows[1].value,
         "Not checked yet."
     );
     assert_eq!(
@@ -335,7 +335,7 @@ fn a_failed_update_raises_no_chip_and_the_row_is_the_same_whatever_locks_the_set
         let view = build(&input);
         let tab = &list(&view).settings;
         assert_eq!(tab.chip.is_some(), chip, "{connection:?}");
-        rows.push(tab.marshal.rows[1].clone());
+        rows.push(tab.crewshed.rows[1].clone());
     }
     assert!(rows.windows(2).all(|pair| pair[0] == pair[1]));
     assert_eq!(rows[0].note.as_deref(), Some(AGAIN));

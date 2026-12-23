@@ -28,7 +28,7 @@ const FILE = {
   pools: [{ name: "a", repository: "owner/a", runners: 2 }],
 };
 
-const MARSHAL = {
+const CREWSHED = {
   title: "Marshal",
   rows: [
     {
@@ -90,7 +90,7 @@ function shown({ editor = true, settingsReason = null, checked = true } = {}) {
         unavailable: settingsReason,
         reason_in_intro: false,
         groups: [{ title: "Sleep and network", rows: [{ ...ROW, checked }] }],
-        marshal: MARSHAL,
+        crewshed: CREWSHED,
         chip: null,
       },
     }),

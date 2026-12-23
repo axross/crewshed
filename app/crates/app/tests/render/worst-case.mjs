@@ -14,7 +14,7 @@ const JUMPS = {
   "Show the token": {
     jump: { tab: "tokens", target: "row:owner/app:primary" },
   },
-  "Show Updates": { jump: { tab: "settings", target: "marshal:updates" } },
+  "Show Updates": { jump: { tab: "settings", target: "crewshed:updates" } },
 };
 
 function message(

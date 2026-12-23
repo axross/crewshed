@@ -326,7 +326,7 @@ fn unconfigured_line(names: &[&str], words: &HostWords) -> String {
 fn after_moved(context: &Context<'_>) -> Option<Banner> {
     let in_control = !matches!(
         context.resident,
-        Resident::StartingMarshal
+        Resident::StartingCrewshed
             | Resident::NoAgent
             | Resident::NotAnswering
             | Resident::LockHeld
@@ -886,7 +886,7 @@ pub(crate) fn state_message(context: &Context<'_>) -> Option<Banner> {
             cause,
         } => Some(lost_contact(context, *last_heard_ms, *cause)),
         Resident::Unknown(state) => Some(unknown_state(state)),
-        Resident::StartingMarshal
+        Resident::StartingCrewshed
         | Resident::NoAgent
         | Resident::NotAnswering
         | Resident::LockHeld

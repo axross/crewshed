@@ -280,7 +280,7 @@ fn a_banner_whose_words_change_with_time_is_still_one_banner() {
 fn a_full_window_state_is_announced_with_its_heading_and_text() {
     let mut announcer = Announcer::new();
     let view = |connection| build(&Input::new(connection, None, now()));
-    announcer.update(&view(Connection::StartingMarshal), at(3, 52, 0));
+    announcer.update(&view(Connection::StartingCrewshed), at(3, 52, 0));
     let spoken = announcer.update(&view(Connection::NotAnswering), at(3, 52, 5));
     assert_eq!(
         spoken.messages,

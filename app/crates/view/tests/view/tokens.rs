@@ -636,7 +636,7 @@ fn token_actions_are_unavailable_with_the_reason_while_the_agent_is_unreachable(
             "Unavailable: another Marshal is running.",
         ),
         (
-            Connection::StartingMarshal,
+            Connection::StartingCrewshed,
             "Unavailable: Marshal is starting.",
         ),
         (

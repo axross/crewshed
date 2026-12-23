@@ -204,7 +204,7 @@ fn the_list_never_shows_while_contact_is_lost_or_no_agent_answers() {
             last_heard_ms: at(3, 51, 0),
             cause: crewshed_view::Cause::Dropped,
         },
-        Connection::StartingMarshal,
+        Connection::StartingCrewshed,
         Connection::NoAgent,
         Connection::NotAnswering,
         Connection::Quitting,

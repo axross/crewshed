@@ -80,7 +80,7 @@ fn connection(name: &str) -> Result<Connection, Failure> {
     };
     Ok(match name {
         "connected" => Connection::Connected,
-        "starting" => Connection::StartingMarshal,
+        "starting" => Connection::StartingCrewshed,
         "dropped" => lost(Cause::Dropped),
         "restart-failed" => lost(Cause::RestartFailed),
         "busy" => lost(Cause::Busy),

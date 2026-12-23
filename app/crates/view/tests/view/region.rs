@@ -378,7 +378,7 @@ fn each_item_keeps_its_heading_lines_link_and_announcement() {
         let link = banner.link.as_ref();
         let expected = match banner.kind {
             BannerKind::UpdateFailed | BannerKind::FeedMissing => {
-                Some(("Show Updates", jumps(Tab::Settings, "marshal:updates")))
+                Some(("Show Updates", jumps(Tab::Settings, "crewshed:updates")))
             }
             BannerKind::NotListening => Some((
                 "Show the token",

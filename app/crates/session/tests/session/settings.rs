@@ -497,7 +497,7 @@ async fn a_refused_settings_announcement_and_log_line_name_the_step_for_the_agen
 }
 
 #[tokio::test(start_paused = true)]
-async fn the_marshal_group_names_the_apps_version_and_the_notices_the_session_was_given() {
+async fn the_crewshed_group_names_the_apps_version_and_the_notices_the_session_was_given() {
     let (agent, link) = Agent::new();
     let world = World::default();
     world.then(Answer::Agent(link));
@@ -506,7 +506,7 @@ async fn the_marshal_group_names_the_apps_version_and_the_notices_the_session_wa
         value["agent"]["version"] = json!("0.3.2");
     }));
     session.settle().await;
-    let group = settings(&session).marshal;
+    let group = settings(&session).crewshed;
     let row = |term: &str| group.rows.iter().find(|row| row.term == term).unwrap();
     assert_eq!(row("Version").value, "0.4.0");
     assert_eq!(

@@ -25,7 +25,7 @@ pub enum Cause {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Connection {
     /// Marshal is starting, or connecting to its agent.
-    StartingMarshal,
+    StartingCrewshed,
     /// the snapshot is the agent's latest.
     Connected,
     /// the connection ended; the last snapshot stays, with when it was last heard.

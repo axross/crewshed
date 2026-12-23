@@ -115,7 +115,7 @@ fn exercise(cx: &mut App) {
             assert!(screen.read(cx).question.is_none());
         });
         let expected = build(&Input::new(
-            Connection::StartingMarshal,
+            Connection::StartingCrewshed,
             None,
             Clock::new(0, 0),
         ));

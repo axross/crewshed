@@ -74,7 +74,7 @@ impl Stop {
 /// the states of the plan's availability table, with the app's own beside the agent's.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Resident {
-    StartingMarshal,
+    StartingCrewshed,
     NoAgent,
     NotAnswering,
     LockHeld,
@@ -289,7 +289,7 @@ impl<'a> Context<'a> {
         self.snapshot.is_some()
             && !matches!(
                 self.resident,
-                Resident::StartingMarshal
+                Resident::StartingCrewshed
                     | Resident::NoAgent
                     | Resident::NotAnswering
                     | Resident::LockHeld
@@ -328,7 +328,7 @@ impl<'a> Context<'a> {
 
 fn resident_of(input: &Input<'_>) -> Resident {
     match input.connection {
-        Connection::StartingMarshal => Resident::StartingMarshal,
+        Connection::StartingCrewshed => Resident::StartingCrewshed,
         Connection::NoAgent => Resident::NoAgent,
         Connection::NotAnswering => Resident::NotAnswering,
         Connection::LockHeld => Resident::LockHeld,
@@ -343,7 +343,7 @@ fn resident_of(input: &Input<'_>) -> Resident {
         },
         Connection::Connected => input
             .snapshot
-            .map_or(Resident::StartingMarshal, agent_state),
+            .map_or(Resident::StartingCrewshed, agent_state),
     }
 }
 

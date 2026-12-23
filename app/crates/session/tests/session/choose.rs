@@ -23,9 +23,9 @@ fn item(action: Action, available: bool, asks: bool) -> MenuItem {
 }
 
 #[test]
-fn open_marshal_opens_the_window() {
+fn open_crewshed_opens_the_window() {
     assert_eq!(
-        choose(&item(Action::OpenMarshal, true, false), false),
+        choose(&item(Action::OpenCrewshed, true, false), false),
         Chosen::Open
     );
 }
@@ -130,7 +130,7 @@ fn an_unavailable_item_does_nothing() {
     for action in [
         Action::StopAll,
         Action::Quit,
-        Action::OpenMarshal,
+        Action::OpenCrewshed,
         Action::BuildImage,
     ] {
         assert_eq!(choose(&item(action, false, true), true), Chosen::Nothing);

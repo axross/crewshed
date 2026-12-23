@@ -247,7 +247,7 @@ pub struct SettingGroup {
 
 /// one fact of the "Marshal" group, a term with its value.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct MarshalRow {
+pub struct CrewshedRow {
     pub term: String,
     pub value: String,
     /// whether the value is a path, which the page lets wrap only after a `\` or a `/`.
@@ -265,9 +265,9 @@ pub struct MarshalRow {
 /// the "Marshal" group: facts about the app, in rows, and the button that opens the log
 /// folder. It changes no setting, so it is the same whatever `unavailable` says.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct MarshalGroup {
+pub struct CrewshedGroup {
     pub title: String,
-    pub rows: Vec<MarshalRow>,
+    pub rows: Vec<CrewshedRow>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -281,7 +281,7 @@ pub struct SettingsTab {
     pub reason_in_intro: bool,
     pub groups: Vec<SettingGroup>,
     /// the group after the settings; it never sets `chip`.
-    pub marshal: MarshalGroup,
+    pub crewshed: CrewshedGroup,
     /// [`NEEDS_ATTENTION`] while something on the tab needs the user.
     pub chip: Option<String>,
 }
@@ -606,7 +606,7 @@ fn row(
     (row, refused || startup_off || login_attention)
 }
 
-fn marshal_group(context: &Context<'_>) -> MarshalGroup {
+fn crewshed_group(context: &Context<'_>) -> CrewshedGroup {
     let input = context.input;
     let words = &input.words;
     // the agent's own word, when it gave one and it is not the app's
@@ -615,7 +615,7 @@ fn marshal_group(context: &Context<'_>) -> MarshalGroup {
         .map(|snapshot| snapshot.agent.version.as_str())
         .filter(|version| !version.is_empty() && *version != input.app_version)
         .map(|version| format!("The agent runs version {}.", plain(version)));
-    let row = |term: &str, value: &str, path: bool| MarshalRow {
+    let row = |term: &str, value: &str, path: bool| CrewshedRow {
         term: term.to_string(),
         value: value.to_string(),
         path,
@@ -624,15 +624,15 @@ fn marshal_group(context: &Context<'_>) -> MarshalGroup {
         button: None,
         key: None,
     };
-    MarshalGroup {
+    CrewshedGroup {
         title: "Marshal".to_string(),
         rows: vec![
-            MarshalRow {
+            CrewshedRow {
                 note: agent,
                 ..row("Version", input.app_version, false)
             },
             update_row::row(context),
-            MarshalRow {
+            CrewshedRow {
                 note: words.notices_note.map(str::to_string),
                 ..row(
                     "Licence notices",
@@ -640,7 +640,7 @@ fn marshal_group(context: &Context<'_>) -> MarshalGroup {
                     true,
                 )
             },
-            MarshalRow {
+            CrewshedRow {
                 button: Some(MessageLink::log_folder()),
                 ..row("Logs", words.log_folder, true)
             },
@@ -672,7 +672,7 @@ pub fn tab(context: &Context<'_>) -> SettingsTab {
         reason_in_intro: unavailable.as_ref().is_some_and(|reason| reason.in_intro),
         unavailable: unavailable.map(|reason| reason.words),
         groups,
-        marshal: marshal_group(context),
+        crewshed: crewshed_group(context),
         chip: attention.then(|| NEEDS_ATTENTION.to_string()),
     }
 }

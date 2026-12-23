@@ -3,7 +3,7 @@
 //! setting can be changed.
 
 use crewshed_view::{
-    Cause, Connection, HostWords, Input, LoginItemState, MACOS, MarshalGroup, MarshalRow,
+    Cause, Connection, CrewshedGroup, CrewshedRow, HostWords, Input, LoginItemState, MACOS,
     NEEDS_ATTENTION, NoteTone, OPEN_LOGIN_ITEMS, Platform, SettingResult, SettingRow, SettingsTab,
     SettingsUi, WINDOWS, build, setting_label,
 };
@@ -716,17 +716,17 @@ fn group_of(
     snapshot: &crewshed_core::agent::snapshot::Snapshot,
     app: &str,
     words: HostWords,
-) -> MarshalGroup {
+) -> CrewshedGroup {
     let view = build(
         &Input::new(Connection::Connected, Some(snapshot), now())
             .words(words)
             .app_version(app),
     );
-    settings(&view).marshal.clone()
+    settings(&view).crewshed.clone()
 }
 
 /// the row of the group called `term`.
-fn fact<'a>(group: &'a MarshalGroup, term: &str) -> &'a MarshalRow {
+fn fact<'a>(group: &'a CrewshedGroup, term: &str) -> &'a CrewshedRow {
     group
         .rows
         .iter()
@@ -735,7 +735,7 @@ fn fact<'a>(group: &'a MarshalGroup, term: &str) -> &'a MarshalRow {
 }
 
 #[test]
-fn the_marshal_group_has_its_four_rows_in_order_on_both_hosts() {
+fn the_crewshed_group_has_its_four_rows_in_order_on_both_hosts() {
     let snapshot = with_lifecycle(|value| value["agent"]["version"] = json!("0.4.0"));
     for (words, notices, note, logs) in [
         (
@@ -825,6 +825,6 @@ fn the_group_is_the_same_in_every_state_and_raises_no_chip() {
         // the chip is the settings' alone, and the group is the same with and without it
         assert_eq!(tab.chip.is_some(), chip, "{state}");
         assert_eq!(list(&view).header.settings_chip.is_some(), chip, "{state}");
-        assert_eq!(tab.marshal, expected, "{state}");
+        assert_eq!(tab.crewshed, expected, "{state}");
     }
 }

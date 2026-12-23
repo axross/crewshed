@@ -10,7 +10,7 @@ use crewshed_view::{Action, Menu};
 #[must_use]
 pub fn menu_id(action: &Action) -> Option<&'static str> {
     match action {
-        Action::OpenMarshal => Some("open_marshal"),
+        Action::OpenCrewshed => Some("open_crewshed"),
         Action::StartAll => Some("start_all"),
         Action::StopAll => Some("stop_all"),
         Action::BuildImage => Some("build_image"),

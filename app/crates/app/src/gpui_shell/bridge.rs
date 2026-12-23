@@ -133,7 +133,7 @@ mod tests {
                 .map(|message| (*message).to_owned())
                 .collect(),
             view: crewshed_view::build(&Input::new(
-                Connection::StartingMarshal,
+                Connection::StartingCrewshed,
                 None,
                 Clock::new(0, 0),
             )),

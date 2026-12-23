@@ -57,7 +57,7 @@ does not take a build for a host that has run it:
   the app starting its own executable in agent mode and connecting to it, and quitting
   it; a second app reusing the first's agent; the exporter child against `fake-docker`; a silent
   channel shown as not answering after 5 s with Quit ending only the app; a channel
-  that does not answer version 2 shown as another Marshal, asked again every 5 s; an
+  that does not answer version 2 shown as another Crewshed, asked again every 5 s; an
   agent at its connection limit retried until it answers; a token reaching the agent's
   store trimmed and appearing in no view and no log line; and the Windows-only code
   (the pipe a test squats on, the registry reads of the taskbar's mode and the time

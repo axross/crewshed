@@ -97,9 +97,9 @@ note each with no action, so they show after the others.
 The images have one item each, in the snapshot's order, none while the latest build is building
 that image, and none for an image that is not built or not used. The view judges the rest by the
 check's verdict and the warnings the agent reports for the image, and gives at most one item for
-an image. An image that does not match Marshal is an error item, "The runner image does not match
+an image. An image that does not match Crewshed is an error item, "The runner image does not match
 Crewshed" ("The golden VM", "The golden macOS VM"), whose first line says what it has and what
-Marshal needs (the image contract on Windows, the golden VM version and the image contract
+Crewshed needs (the image contract on Windows, the golden VM version and the image contract
 for the Linux golden VM, the version for the golden macOS VM), or, for a verdict the view
 cannot take apart, "Its check found: " and the verdict. An image whose warnings say it is
 out of date (`image_old` or `packages_old`) is a warning item, "... is out of date". Any other

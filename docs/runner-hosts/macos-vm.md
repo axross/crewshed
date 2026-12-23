@@ -6,6 +6,9 @@ description: "Configure the macOS base and disk, update an aging image and diagn
 
 # Size and maintain macOS guest pools
 
+This page describes `main`. For an installed Marshal `v0.3.0`, use
+[this page at that tag](https://github.com/axross/crewshed/blob/v0.3.0/docs/runner-hosts/macos-vm.md).
+
 ## The Golden macOS VM and macOS Pools
 
 A pool with `os: "macos"` runs each job in a macOS VM cloned from the golden macOS

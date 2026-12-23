@@ -6,6 +6,9 @@ description: "Identify the golden Linux VM, the network and Docker socket visibl
 
 # Linux job VM contract
 
+This page describes `main`. For an installed Marshal `v0.3.0`, use
+[this page at that tag](https://github.com/axross/crewshed/blob/v0.3.0/docs/runner-hosts/linux-vm.md).
+
 ## The Golden VM Contract
 
 Each Linux job VM is cloned from the golden Ubuntu VM. [macOS guest pools](./macos-vm.md#the-golden-macos-vm-and-macos-pools) use a separate base. This section is the

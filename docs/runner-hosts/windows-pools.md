@@ -6,6 +6,9 @@ description: "Set pool resources and routing, set up an on-demand pool, migrate 
 
 # Configure Windows runner pools
 
+This page describes `main`. For an installed Marshal `v0.3.0`, use
+[this page at that tag](https://github.com/axross/crewshed/blob/v0.3.0/docs/runner-hosts/windows-pools.md).
+
 ## The Host Configuration
 
 Marshal reads its configuration from `%LOCALAPPDATA%\marshal\config.toml`, which its

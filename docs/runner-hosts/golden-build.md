@@ -6,6 +6,9 @@ description: "Check capacity, session and lock ownership before building, and de
 
 # Build the golden Linux VM
 
+This page describes `main`. For an installed Marshal `v0.3.0`, use
+[this page at that tag](https://github.com/axross/crewshed/blob/v0.3.0/docs/runner-hosts/golden-build.md).
+
 ## Building the Golden VM
 
 `build` on the axmc profile builds the golden VM and replaces the previous one only

@@ -6,6 +6,9 @@ description: "Configure repository or organisation pools, set up an on-demand Li
 
 # Run pools on the Mac
 
+This page describes `main`. For an installed Marshal `v0.3.0`, use
+[this page at that tag](https://github.com/axross/crewshed/blob/v0.3.0/docs/runner-hosts/mac-pools.md).
+
 ## Running the Host
 
 ### The host configuration

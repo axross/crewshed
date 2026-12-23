@@ -6,6 +6,9 @@ description: "Where must Marshal be installed, and how is it upgraded or removed
 
 # Installing the Mac app
 
+This page describes `main`. For an installed Marshal `v0.3.0`, use
+[this page at that tag](https://github.com/axross/crewshed/blob/v0.3.0/docs/marshal/mac-installation.md).
+
 These steps apply to the [Marshal app bundle](../marshal/mac-app.md#the-bundle-and-the-disk-image).
 
 ## Installing, Upgrading and Uninstalling
@@ -58,7 +61,7 @@ each:
 | The configuration and the agent's state | `rm -r ~/Library/Application\ Support/marshal`                                                                                                                                                                                     |
 | The logs                                | `rm -r ~/Library/Logs/marshal`                                                                                                                                                                                                     |
 | The web view's data                     | `rm -r ~/Library/WebKit/app.axross.marshal ~/Library/Caches/app.axross.marshal`                                                                                                                                                    |
-| The golden VMs                          | `tart delete <name>` for each `marshal-golden-linux-...` and, with a macOS pool, `marshal-golden-macos-...` that `tart list --source local` shows                                                                                  |
+| The golden VMs                          | `tart delete <name>` for each `crewshed-golden-linux-...` and, with a macOS pool, `crewshed-golden-macos-...` that `tart list --source local` shows                                                                                |
 | The bases in Tart's cache               | `tart delete <source>` for each `ghcr.io/cirruslabs/ubuntu` and `ghcr.io/cirruslabs/macos-tahoe-base` entry that `tart list --source oci` shows; the macOS base alone is a download of about 26 GB, and more once unpacked on disk |
 | The login item                          | Turn "Open Marshal when I log in" (`start_at_login`) off in the Settings tab before quitting, or remove Marshal in System Settings under General, Login Items & Extensions; a login item left behind shows there without its app   |
 | The instance lock                       | `rm /Users/Shared/.marshal-instance.lock`, once no Marshal, the app or the command line, runs on the Mac                                                                                                                           |

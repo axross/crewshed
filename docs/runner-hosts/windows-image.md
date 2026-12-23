@@ -6,6 +6,9 @@ description: "Build an image from the installed release, distinguish an OS refre
 
 # Build and update the Windows host’s runner image
 
+This page describes `main`. For an installed Marshal `v0.3.0`, use
+[this page at that tag](https://github.com/axross/crewshed/blob/v0.3.0/docs/runner-hosts/windows-image.md).
+
 ## Building the Runner Image
 
 Build the image once at install, after every update of Marshal, and at each routine

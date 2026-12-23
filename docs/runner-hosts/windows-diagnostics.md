@@ -6,6 +6,9 @@ description: "Prepare a private sink, recover retained containers and verify tha
 
 # Collect and recover private diagnostics
 
+This page describes `main`. For an installed Marshal `v0.3.0`, use
+[this page at that tag](https://github.com/axross/crewshed/blob/v0.3.0/docs/runner-hosts/windows-diagnostics.md).
+
 ## Collecting private diagnostics
 
 Diagnostics are off by default. Enable them only for the entry whose evidence

@@ -332,7 +332,53 @@ pub struct Preparation {
 /// why a pool's stale containers were not cleared.
 enum NotCleared {
     Marshal(MarshalState),
+    /// the pool's containers could not be listed.
+    Listing(String),
     Pool(String),
+}
+
+/// what preparing one pool came to.
+pub(crate) enum Outcome {
+    /// it can run.
+    Ready,
+    /// Marshal's lock was not free, so nothing of it was removed or created, and it is
+    /// not marked skipped yet.
+    Refused(MarshalState),
+    /// its containers could not be listed, for the reason given, so nothing was done
+    /// and a later try may succeed; it is not marked skipped yet.
+    Unlisted(String),
+    /// it cannot run, and is marked skipped with a warning.
+    Skipped,
+}
+
+/// removes `pool`'s stale containers and prepares its volumes.
+pub(crate) async fn prepare_one<B: Backend>(
+    backend: &B,
+    pool: &PoolSpec,
+    marshal: &MarshalLock,
+    log: &dyn Log,
+    board: &Board,
+) -> Outcome {
+    board.set_pool(&pool.name, PoolState::Preparing);
+    let outcome = match clear_stale_containers(backend, pool, marshal, log).await {
+        Ok(()) => backend
+            .prepare_volumes(&pool.image, &pool.volumes)
+            .await
+            .map_err(|error| error.to_string()),
+        Err(NotCleared::Marshal(found)) => return Outcome::Refused(found),
+        Err(NotCleared::Listing(reason)) => return Outcome::Unlisted(reason),
+        Err(NotCleared::Pool(reason)) => Err(reason),
+    };
+    match outcome {
+        Ok(()) => {
+            board.set_pool(&pool.name, PoolState::Running);
+            Outcome::Ready
+        }
+        Err(reason) => {
+            skip(log, board, pool, &reason);
+            Outcome::Skipped
+        }
+    }
 }
 
 /// the second step, once the engine answers: removes each admitted pool's stale
@@ -350,24 +396,11 @@ pub async fn prepare_admitted<B: Backend>(
 ) -> Result<Preparation, NoPoolStartable> {
     let mut preparation = Preparation::default();
     for pool in admitted {
-        board.set_pool(&pool.name, PoolState::Preparing);
-        let outcome = match clear_stale_containers(backend, &pool, marshal, log).await {
-            Ok(()) => backend
-                .prepare_volumes(&pool.image, &pool.volumes)
-                .await
-                .map_err(|error| error.to_string()),
-            Err(NotCleared::Marshal(found)) => {
-                preparation.refused.push((pool, found));
-                continue;
-            }
-            Err(NotCleared::Pool(reason)) => Err(reason),
-        };
-        match outcome {
-            Ok(()) => {
-                board.set_pool(&pool.name, PoolState::Running);
-                preparation.prepared.push(pool);
-            }
-            Err(reason) => skip(log, board, &pool, &reason),
+        match prepare_one(backend, &pool, marshal, log, board).await {
+            Outcome::Ready => preparation.prepared.push(pool),
+            Outcome::Refused(found) => preparation.refused.push((pool, found)),
+            Outcome::Unlisted(reason) => skip(log, board, &pool, &reason),
+            Outcome::Skipped => {}
         }
     }
     if preparation.prepared.is_empty() && preparation.refused.is_empty() {
@@ -425,7 +458,7 @@ async fn clear_stale_containers<B: Backend>(
     if found != MarshalState::Free {
         return Err(NotCleared::Marshal(found));
     }
-    let listing = listing.map_err(NotCleared::Pool)?;
+    let listing = listing.map_err(NotCleared::Listing)?;
     // the per-job probe path looks for this CLI's label only, so a probe Marshal
     // left would keep holding its slot's name
     for name in listing

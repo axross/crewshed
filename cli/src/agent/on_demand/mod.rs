@@ -27,7 +27,7 @@ use crate::scaleset::{
 use crate::validate::PoolTarget;
 
 use demand::Demand;
-pub(crate) use listener::Failure;
+pub(crate) use listener::{Failure, old_registrations_left};
 pub(crate) use recovery::{PendingSession, PendingSessionCell, SessionRecovery};
 pub(crate) use slot::run_on_demand_slot;
 
@@ -183,6 +183,8 @@ struct State {
     last_recreation: Option<SystemTime>,
     queue_refreshed: bool,
     stop_deadline: Option<Instant>,
+    /// set once the open in hand has said that old registrations are left.
+    said_left: bool,
 }
 
 /// one instance is shared by the listener future and all of its slot futures; it spawns nothing.
@@ -270,6 +272,7 @@ impl<'a, T: TokenSource, K: Clock> Coordinator<'a, T, K> {
                 last_recreation: None,
                 queue_refreshed: false,
                 stop_deadline: None,
+                said_left: false,
             }),
             changed: watch::Sender::new(0),
             wake: Notify::new(),

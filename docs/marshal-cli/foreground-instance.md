@@ -193,7 +193,10 @@ It runs:
 
 - first in a start, a restart, an automatic resume and the runtime core's restart
   after a failure, in an image or golden VM build, and in a configuration change
-  that adds runners or restarts a pool while the runners run;
+  that would start runners while the runners run: one that adds a pool or runners,
+  restarts a pool, or lowers the runners of a pool that is stopped or whose restart
+  is put off;
+- again before each golden VM's build pulls its base image;
 - again directly before each pool's leftovers are removed, the first time included,
   after the wait for Docker;
 - directly before an on-demand pool deletes offline registrations; and
@@ -209,9 +212,12 @@ operator asked:
 | Refused                                            | What happens                                                                                                          | Where it shows                      |
 | -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
 | A start, restart, resume or core restart           | The runners are stopped, with Marshal as the reason even when the image would be refused too                          | The instance's or the agent's state |
-| A pool, while other pools run                      | It waits, looks again every 15 s and starts by itself once Marshal has ended                                          | The pool                            |
+| A pool, while other pools run                      | It waits, looks again every 15 s and starts by itself once Marshal has ended and the engine answers                   | The pool                            |
 | An image or golden VM build                        | It is refused before it starts, or fails before its result takes effect, with the earlier image or golden VM in place | The answer to the request           |
 | A configuration change that would start or restart | It is refused as a whole: the file and the running pools stay as they were                                            | The answer to the request           |
+
+A pool that waited for Marshal goes on waiting while its containers cannot be
+listed. Any other reason to refuse it ends the wait, as it does at a start.
 
 Pools that already run go on, and take further jobs. An on-demand pool leaves old
 offline registrations as they are while the lock is held. A CPU probe container

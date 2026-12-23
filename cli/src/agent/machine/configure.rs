@@ -269,13 +269,7 @@ impl<B: Backend, K: Clock, R: Registrar, D: ImageBuilder, M: Monitor> Agent<'_, 
         let prepared = self.prepare(request)?;
         // a change that would start something is refused whole while Marshal's lock is
         // not free, and before the image it names is looked at
-        let starts = prepared.effects.iter().any(|effect| {
-            matches!(
-                effect.change,
-                Change::Added | Change::Restarted | Change::RunnersAdded
-            )
-        });
-        if starts {
+        if self.would_start(&prepared.effects) {
             self.refuse_change_for_marshal()?;
         }
         let in_use = self
@@ -295,7 +289,7 @@ impl<B: Backend, K: Clock, R: Registrar, D: ImageBuilder, M: Monitor> Agent<'_, 
             };
             // Marshal may have started during the check, and is the reason ahead of the
             // image's
-            if starts {
+            if self.would_start(&prepared.effects) {
                 self.refuse_change_for_marshal()?;
             }
             if let Some(refusal) = found.refusal(image) {
@@ -315,6 +309,15 @@ impl<B: Backend, K: Clock, R: Registrar, D: ImageBuilder, M: Monitor> Agent<'_, 
             self.board.record_image(&image, &found);
         }
         Ok(result)
+    }
+
+    /// whether applying `effects` would start a runner, as the core takes them.
+    fn would_start(&self, effects: &[Effect]) -> bool {
+        effects.iter().any(|effect| match effect.change {
+            Change::Added | Change::Restarted | Change::RunnersAdded => true,
+            Change::RunnersRemoved => self.down.borrow().contains(&effect.pool),
+            Change::Unchanged | Change::Removed => false,
+        })
     }
 
     fn refuse_change_for_marshal(&self) -> Result<(), ApiError> {

@@ -21,7 +21,7 @@ use marshal_cli::instance::marshal::{MarshalState, Remedy};
 use marshal_cli::instance::protocol::{Outcome, Request};
 use marshal_cli::instance::runtime_core::RuntimeCore;
 use marshal_cli::profile::Profile;
-use marshal_cli::runtime::backend::Backend;
+use marshal_cli::runtime::backend::{Backend, BackendError};
 use marshal_cli::runtime::fake::{
     Call, FakeBackend, FakeClock, FakeContainer, FakeRegistrar, MemoryLog,
 };
@@ -186,6 +186,29 @@ impl CoreRig {
                     | Call::RunContainer(_)
             )
         })
+    }
+
+    fn count(&self, call: &Call) -> usize {
+        self.backend
+            .calls()
+            .iter()
+            .filter(|made| *made == call)
+            .count()
+    }
+
+    /// Marshal starts as `pool`'s containers are first listed, and runs until it is
+    /// taken from what this returns.
+    fn marshal_starts_at(&self, pool: &'static str) -> Rc<RefCell<Option<marshal::Running>>> {
+        let running: Rc<RefCell<Option<marshal::Running>>> = Rc::default();
+        let held = Rc::clone(&running);
+        let root = self.scratch.path().to_path_buf();
+        let mut once = true;
+        self.backend.state.borrow_mut().on_list = Some(Box::new(move |listed| {
+            if listed == pool && std::mem::take(&mut once) {
+                *held.borrow_mut() = Some(marshal::run(&root));
+            }
+        }));
+        running
     }
 
     fn logged(&self, text: &str) -> bool {
@@ -389,6 +412,85 @@ async fn a_pool_waiting_for_marshal_ends_at_a_stop() {
         until("alpha running", || rig.started("alpha") == 1).await;
         stop.send_replace(true);
         // what a stop of the instance does to the containers that still run
+        rig.backend
+            .remove_containers(&[], Duration::ZERO)
+            .await
+            .unwrap();
+    };
+    let both = async { tokio::join!(core.run(&plan, receiver), script) };
+    let stopped = tokio::select! {
+        (result, ()) = both => result,
+        () = tokio::time::sleep(Duration::from_secs(10)) => panic!("the stop did not end the core"),
+    };
+    assert!(stopped.is_ok());
+    assert_eq!(rig.started("beta"), 0);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_held_pool_waits_for_the_engine_and_stays_held_until_its_containers_are_listed() {
+    let rig = CoreRig::new();
+    let running = rig.marshal_starts_at("beta");
+    let gate = Rc::new(Notify::new());
+    let core = rig.core();
+    let plan = rig.plan(&["alpha", "beta"]);
+    let (_stop, receiver) = watch::channel(false);
+    let listed = || rig.count(&Call::ListPoolContainers("beta".to_string()));
+
+    let script = async {
+        until("alpha running", || rig.started("alpha") == 1).await;
+        rig.backend.state.borrow_mut().available_gate = Some(Rc::clone(&gate));
+        let waits = rig.count(&Call::WaitUntilAvailable);
+        running.borrow_mut().take();
+        until("the wait for the engine", || {
+            rig.count(&Call::WaitUntilAvailable) > waits
+        })
+        .await;
+        tokio::time::sleep(Duration::from_millis(60)).await;
+        assert_eq!(listed(), 1, "listed before the engine answered");
+
+        *running.borrow_mut() = Some(marshal::run(rig.scratch.path()));
+        gate.notify_one();
+        tokio::time::sleep(Duration::from_millis(60)).await;
+        assert_eq!(listed(), 1, "listed although Marshal started meanwhile");
+
+        rig.backend.state.borrow_mut().list_error = Some(BackendError::new("no listing"));
+        running.borrow_mut().take();
+        until("the failed listing", || {
+            gate.notify_one();
+            rig.logged("is not started and gets no slots: no listing")
+        })
+        .await;
+        rig.backend.state.borrow_mut().list_error = None;
+        until("beta running", || {
+            gate.notify_one();
+            rig.started("beta") == 1
+        })
+        .await;
+    };
+    tokio::select! {
+        result = core.run(&plan, receiver) => panic!("the core ended: {result:?}"),
+        () = script => {}
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_held_pool_that_waits_for_the_engine_ends_at_a_stop() {
+    let rig = CoreRig::new();
+    let running = rig.marshal_starts_at("beta");
+    let core = rig.core();
+    let plan = rig.plan(&["alpha", "beta"]);
+    let (stop, receiver) = watch::channel(false);
+    let script = async {
+        until("alpha running", || rig.started("alpha") == 1).await;
+        // a gate nothing opens: the engine never answers
+        rig.backend.state.borrow_mut().available_gate = Some(Rc::new(Notify::new()));
+        let waits = rig.count(&Call::WaitUntilAvailable);
+        running.borrow_mut().take();
+        until("the wait for the engine", || {
+            rig.count(&Call::WaitUntilAvailable) > waits
+        })
+        .await;
+        stop.send_replace(true);
         rig.backend
             .remove_containers(&[], Duration::ZERO)
             .await

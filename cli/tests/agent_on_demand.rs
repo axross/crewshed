@@ -2587,6 +2587,31 @@ async fn a_start_removes_only_its_own_offline_runners() {
         .await;
 }
 
+/// how often the log said that a pool's old registrations are left.
+fn said_left(rig: &Rig) -> usize {
+    let line = format!(
+        ": old offline runner registrations are left, since {}'s lock is not free.",
+        support::marshal::PRODUCT
+    );
+    rig.log
+        .lines()
+        .iter()
+        .filter(|logged| logged.starts_with("INFO: pool ") && logged.ends_with(&line))
+        .count()
+}
+
+/// how many sessions the listener has asked the service for.
+fn sessions_asked_for(service: &Service) -> usize {
+    service
+        .state
+        .lock()
+        .unwrap()
+        .requests
+        .iter()
+        .filter(|(method, path, _)| method == "POST" && path.ends_with("sessions"))
+        .count()
+}
+
 #[tokio::test(flavor = "current_thread")]
 async fn offline_runners_are_left_when_marshal_starts_before_they_are_listed() {
     let service = service_with_leftovers().await;
@@ -2603,7 +2628,16 @@ async fn offline_runners_are_left_when_marshal_starts_before_they_are_listed() {
             })
             .await;
             let _running = support::marshal::run(rig.root.path());
-            service.state.lock().unwrap().fail_listing = false;
+            {
+                let mut state = service.state.lock().unwrap();
+                state.fail_listing = false;
+                state.create_status = Some(409);
+            }
+            // the open that skips the listing fails, and its retry says nothing more
+            conn.eventually("the open failed", || sessions_asked_for(service) == 1)
+                .await;
+            assert_eq!(said_left(rig), 1);
+            service.state.lock().unwrap().create_status = None;
             conn.until("the listener listening", |snapshot| {
                 snapshot.pools[0]
                     .on_demand
@@ -2622,6 +2656,7 @@ async fn offline_runners_are_left_when_marshal_starts_before_they_are_listed() {
                     .registrations
                     .contains_key(&LEFTOVER.0)
             );
+            assert_eq!(said_left(rig), 1);
             conn.ok("quit").await;
         })
         .await;
@@ -2665,6 +2700,13 @@ async fn no_offline_runner_is_deleted_once_marshal_has_started() {
                     attempted,
                     "stop at once: {stop_at_once}"
                 );
+                // a stop sent at once may come before the listener tries again, and then
+                // nothing is left until the next start
+                if stop_at_once {
+                    assert!(said_left(rig) <= 1);
+                } else {
+                    assert_eq!(said_left(rig), 1);
+                }
                 assert!(
                     service
                         .state
@@ -2677,6 +2719,68 @@ async fn no_offline_runner_is_deleted_once_marshal_has_started() {
             })
             .await;
     }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_found_registration_still_pending_is_left_when_marshal_starts_after_a_start() {
+    let service = service_with_leftovers().await;
+    service.state.lock().unwrap().fail_deletion = true;
+    let rig = rig(&service);
+    // at the next start the listener's pool waits for its cleanup, one pool is
+    // prepared, and Marshal starts as the last one is looked at
+    rig.write_toml(&format!(
+        "{CONFIG}\n[[pool]]\nname = \"alpha\"\nrepository = \"o/d\"\nrunners = 1\n\
+         \n[[pool]]\nname = \"zeta\"\nrepository = \"o/e\"\nrunners = 1\n"
+    ));
+    rig.store_token("o", "d", TOKEN);
+    rig.store_token("o", "e", TOKEN);
+    let (rig, service) = (&rig, &service);
+    let (_, ()) = rig
+        .drive(Launch::Running, |conn| async move {
+            conn.until("the deletion failure backing off", |snapshot| {
+                snapshot.pools.iter().any(|pool| {
+                    pool.on_demand
+                        .as_ref()
+                        .is_some_and(|listener| listener.state == "backing_off")
+                })
+            })
+            .await;
+            rig.mark_running();
+            conn.ok("stop_all").await;
+            conn.until_state("stopped").await;
+            service.state.lock().unwrap().fail_deletion = false;
+            let attempted = deletions_attempted(service);
+            let said = said_left(rig);
+            let running: Arc<Mutex<Option<support::marshal::Running>>> = Arc::default();
+            {
+                let running = Arc::clone(&running);
+                let root = rig.root.path().to_path_buf();
+                rig.backend.state.borrow_mut().on_list = Some(Box::new(move |pool| {
+                    let mut running = running.lock().unwrap();
+                    if pool == "zeta" && running.is_none() {
+                        *running = Some(support::marshal::run(&root));
+                    }
+                }));
+            }
+            conn.ok("start_all").await;
+            conn.eventually("the old registration left", || said_left(rig) == said + 1)
+                .await;
+            rig.mark_running();
+            conn.ok("stop_all").await;
+            conn.until_state("stopped").await;
+            assert!(running.lock().unwrap().is_some(), "Marshal never started");
+            assert_eq!(deletions_attempted(service), attempted);
+            assert!(
+                service
+                    .state
+                    .lock()
+                    .unwrap()
+                    .registrations
+                    .contains_key(&LEFTOVER.0)
+            );
+            conn.ok("quit").await;
+        })
+        .await;
 }
 
 #[tokio::test(flavor = "current_thread")]

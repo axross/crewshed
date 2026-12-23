@@ -314,14 +314,19 @@ impl<T: TokenSource, K: Clock> Coordinator<'_, T, K> {
     /// forgets the old registrations not yet deleted, which Marshal's runners may be
     /// among, so they are listed again at the next open.
     fn leave_old_registrations(&self, cleaned: &mut bool) {
-        self.log.info(&format!(
-            "pool {}: old offline runner registrations are left, since Marshal's lock is not \
-             free.",
-            self.pool.logical_name
-        ));
+        self.say_old_registrations_are_left();
         self.state.borrow_mut().owned.remove(&0);
         *cleaned = false;
         self.publish();
+    }
+
+    /// logged once for each open, however often it is retried.
+    fn say_old_registrations_are_left(&self) {
+        let said = std::mem::replace(&mut self.state.borrow_mut().said_left, true);
+        if !said {
+            self.log
+                .info(&old_registrations_left(&self.pool.logical_name));
+        }
     }
 
     /// cleanup precedes the first session, and only offline whole-name matches are adopted.
@@ -354,7 +359,9 @@ impl<T: TokenSource, K: Clock> Coordinator<'_, T, K> {
         if self.halted() {
             return Err(Failure::Halted);
         }
-        if !*cleaned && self.controls.marshal.is_free() {
+        if !*cleaned && !self.controls.marshal.is_free() {
+            self.say_old_registrations_are_left();
+        } else if !*cleaned {
             let runners = self
                 .client
                 .list_runners(&self.pool.owner, &self.pool.repository, &pat)
@@ -446,6 +453,7 @@ impl<T: TokenSource, K: Clock> Coordinator<'_, T, K> {
         });
         self.pending_session.borrow_mut().take();
         self.state.borrow_mut().view.session_cleanup_incomplete = false;
+        self.state.borrow_mut().said_left = false;
         Ok(())
     }
 
@@ -622,4 +630,11 @@ impl<T: TokenSource, K: Clock> Coordinator<'_, T, K> {
             capacity,
         }
     }
+}
+
+/// the line for a pool whose old registrations are neither listed nor deleted.
+pub(crate) fn old_registrations_left(pool: &str) -> String {
+    format!(
+        "pool {pool}: old offline runner registrations are left, since Marshal's lock is not free."
+    )
 }

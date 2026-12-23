@@ -5,7 +5,7 @@
 //! only the slots it changes while the others run on.
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::future::{Future, poll_fn};
 use std::pin::{Pin, pin};
 use std::rc::Rc;
@@ -25,8 +25,8 @@ use crate::runtime::clock::Clock;
 use crate::runtime::log::Log;
 use crate::runtime::name::parse_stamp;
 use crate::runtime::pool::{
-    NoPoolStartable, PoolSpec, Preparation, SlotSpec, admit_pool, image_name, pools_from_plan,
-    prepare_admitted, skip,
+    NoPoolStartable, Outcome, PoolSpec, Preparation, SlotSpec, admit_pool, image_name,
+    pools_from_plan, prepare_admitted, prepare_one, skip,
 };
 use crate::runtime::registration::Registrar;
 use crate::runtime::worker::{Backoff, Services, run_slot_with, wait_for_stop};
@@ -35,7 +35,7 @@ use crate::validate::{Plan, PoolTarget};
 use super::config::{Change, Effect};
 use super::on_demand::{
     Controls, Coordinator, Failure as ListenerFailure, ListenerState, PendingSession, Pool,
-    SessionRecovery, View as ListenerView, retry_delay, run_on_demand_slot,
+    SessionRecovery, View as ListenerView, old_registrations_left, retry_delay, run_on_demand_slot,
 };
 use super::tokens::StoreTokens;
 
@@ -82,6 +82,9 @@ pub struct AgentCore<'a, B, K, R> {
     pub host: &'a str,
     /// looked at before anything of a pool starts or is cleared.
     pub marshal: &'a MarshalLock,
+    /// the pools that any change of their runners would start again, kept as the run
+    /// goes; see `is_down`.
+    pub down: &'a RefCell<BTreeSet<String>>,
 }
 
 /// a slot that runs, with its own stop and a flag set when its worker has ended.
@@ -400,6 +403,7 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
         orders: mpsc::UnboundedReceiver<ApplyOrder>,
     ) -> Result<(), CoreFailure> {
         self.board.clear();
+        self.down.borrow_mut().clear();
         self.listeners.send_modify(|views| {
             views.retain(|_, view| view.has_pending_cleanup());
         });
@@ -455,6 +459,13 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
             }
             let mut workers = running.workers.borrow_mut();
             workers.retain_mut(|worker| worker.as_mut().poll(context).is_pending());
+            *self.down.borrow_mut() = running
+                .wanted
+                .borrow()
+                .iter()
+                .filter(|pool| is_down(&running, &pool.name))
+                .map(|pool| pool.name.clone())
+                .collect();
             for listener in running.listeners.borrow().values() {
                 let view = listener.coordinator.view();
                 self.listeners.send_if_modified(|views| {
@@ -513,8 +524,12 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
         // the old registrations a listener found, rather than made, may be of runners
         // Marshal has since registered under the same names
         if !self.marshal.is_free() {
+            let found = view.incomplete_registrations.len();
             view.incomplete_registrations
                 .retain(|pending| pending.slot != 0);
+            if view.incomplete_registrations.len() < found {
+                self.log.info(&old_registrations_left(&view.logical_name));
+            }
         }
         let deadline = Instant::now() + self.times.exit_deadline;
         let result = tokio::select! {
@@ -717,8 +732,9 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
         running.held_added.notify_one();
     }
 
-    /// starts each pool that was refused for Marshal's lock once it is free, until the
-    /// stop; a lock taken again meanwhile holds the pool again.
+    /// starts each pool that was refused for Marshal's lock once it is free and the
+    /// engine answers, until the stop; a lock taken again meanwhile, or containers that
+    /// cannot be listed, hold the pool again.
     async fn start_held(&self, running: &Running<'a, K>, stop: &watch::Receiver<bool>) {
         let mut stopping = stop.clone();
         loop {
@@ -736,14 +752,50 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
             if *self.drain.borrow() || !self.marshal.is_free() {
                 continue;
             }
+            // without the turn, so that an edit is applied while the engine is away
+            let mut drain = self.drain.subscribe();
+            tokio::select! {
+                biased;
+                () = wait_for_stop(&mut stopping) => return,
+                _ = drain.wait_for(|draining| *draining) => continue,
+                () = self.backend.wait_until_available() => {}
+            }
+            if !self.marshal.is_free() {
+                continue;
+            }
             let _turn = running.turn.lock().await;
             if *stop.borrow() || *self.drain.borrow() {
                 continue;
             }
             let held = running.held.take();
             let ready = self.admit_again(held, running);
-            self.prepare_and_start(ready, running, stop).await;
+            self.prepare_held(ready, running, stop).await;
         }
+    }
+
+    /// [`prepare_and_start`](Self::prepare_and_start) for pools that waited for
+    /// Marshal's lock: one whose containers cannot be listed goes on waiting.
+    async fn prepare_held(
+        &self,
+        pools: Vec<PoolSpec>,
+        running: &Running<'a, K>,
+        stop: &watch::Receiver<bool>,
+    ) {
+        let mut refused = Vec::new();
+        let mut unlisted = Vec::new();
+        for pool in pools {
+            match prepare_one(self.backend, &pool, self.marshal, self.log, self.board).await {
+                Outcome::Ready => self.start_slots(pool.slot_specs(), running, stop),
+                Outcome::Refused(found) => refused.push((pool, found)),
+                Outcome::Unlisted(reason) => {
+                    skip(self.log, self.board, &pool, &reason);
+                    unlisted.push(pool);
+                }
+                Outcome::Skipped => {}
+            }
+        }
+        self.hold(refused, running);
+        running.held.borrow_mut().extend(unlisted);
     }
 
     /// applies each order in turn until the stop.
@@ -986,30 +1038,17 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
     /// what the apply does to a pool, from its effect and whether it runs slots or
     /// waits for its token.
     fn step(&self, effect: &Effect, running: &Running<'a, K>) -> Step {
-        let deferred = running
-            .deferred
-            .borrow()
-            .iter()
-            .any(|pool| pool.name == effect.pool);
-        if deferred {
-            return match effect.change {
-                Change::Unchanged => Step::Nothing,
-                Change::Removed => Step::Remove,
-                _ => Step::Restart,
-            };
-        }
-        let waits = keeps_waiting(running, &effect.pool);
-        let runs = running
-            .slots
-            .borrow()
-            .keys()
-            .any(|(pool, _)| *pool == effect.pool);
+        let down = is_down(running, &effect.pool);
         match effect.change {
             Change::Unchanged => Step::Nothing,
             Change::Removed => Step::Remove,
             Change::Added | Change::Restarted => Step::Restart,
-            Change::RunnersAdded | Change::RunnersRemoved if waits => Step::Rewait,
-            Change::RunnersAdded | Change::RunnersRemoved if !runs => Step::Restart,
+            Change::RunnersAdded | Change::RunnersRemoved if down => Step::Restart,
+            Change::RunnersAdded | Change::RunnersRemoved
+                if keeps_waiting(running, &effect.pool) =>
+            {
+                Step::Rewait
+            }
             Change::RunnersAdded => Step::StartNew,
             Change::RunnersRemoved => Step::StopAbove(effect.runners_after),
         }
@@ -1247,6 +1286,18 @@ fn keeps_waiting<K: Clock>(running: &Running<'_, K>, name: &str) -> bool {
         .iter()
         .chain(running.held.borrow().iter())
         .any(|pool| pool.name == name)
+}
+
+/// whether the core runs no slot of `name`'s pool and does not keep it waiting, or has
+/// put its restart off, so that any change of its runners starts it again.
+fn is_down<K: Clock>(running: &Running<'_, K>, name: &str) -> bool {
+    running
+        .deferred
+        .borrow()
+        .iter()
+        .any(|pool| pool.name == name)
+        || !(keeps_waiting(running, name)
+            || running.slots.borrow().keys().any(|(pool, _)| pool == name))
 }
 
 /// drops the board's golden macOS VM record and leftover VMs when `plan` has no

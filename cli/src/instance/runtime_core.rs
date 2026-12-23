@@ -20,8 +20,8 @@ use crate::runtime::clock::Clock;
 use crate::runtime::image::check_images;
 use crate::runtime::log::Log;
 use crate::runtime::pool::{
-    NoPoolStartable, PoolSpec, Preparation, SlotSpec, admit_pools, image_name, pools_from_plan,
-    prepare_admitted, skip,
+    NoPoolStartable, Outcome, PoolSpec, Preparation, SlotSpec, admit_pools, image_name,
+    pools_from_plan, prepare_admitted, prepare_one, skip,
 };
 use crate::runtime::registration::Registrar;
 use crate::runtime::select::Runtime;
@@ -108,10 +108,11 @@ impl<'a, B: Backend, K: Clock, R: Registrar> RuntimeCore<'a, B, K, R> {
         }
     }
 
-    /// waits for Marshal's lock to be free, prepares `pool`, and runs its slots until
-    /// the stop; a lock taken again meanwhile starts the wait over.
+    /// waits for Marshal's lock to be free and for the engine to answer, prepares
+    /// `pool`, and runs its slots until the stop. a lock taken again meanwhile, or
+    /// containers that cannot be listed, start the wait over.
     async fn run_once_free(&self, pool: PoolSpec, mut stop: watch::Receiver<bool>) {
-        let prepared = loop {
+        loop {
             tokio::select! {
                 biased;
                 () = wait_for_stop(&mut stop) => return,
@@ -120,27 +121,36 @@ impl<'a, B: Backend, K: Clock, R: Registrar> RuntimeCore<'a, B, K, R> {
             if !self.marshal.is_free() {
                 continue;
             }
-            let preparation = tokio::select! {
+            tokio::select! {
                 biased;
                 () = wait_for_stop(&mut stop) => return,
-                preparation = prepare_admitted(
+                () = self.backend.wait_until_available() => {}
+            }
+            if !self.marshal.is_free() {
+                continue;
+            }
+            let outcome = tokio::select! {
+                biased;
+                () = wait_for_stop(&mut stop) => return,
+                outcome = prepare_one(
                     self.backend,
-                    vec![pool.clone()],
+                    &pool,
                     &self.marshal,
                     self.log,
                     &self.board,
-                ) => preparation,
+                ) => outcome,
             };
-            match preparation {
-                Ok(Preparation { prepared, refused }) if prepared.is_empty() => {
-                    self.skip_refused(&refused, Remedy::Wait);
+            match outcome {
+                Outcome::Ready => break,
+                Outcome::Refused(found) => {
+                    self.skip_refused(&[(pool.clone(), found)], Remedy::Wait);
                 }
-                Ok(Preparation { prepared, .. }) => break prepared,
+                Outcome::Unlisted(reason) => skip(self.log, &self.board, &pool, &reason),
                 // the preparation has said why the pool is skipped
-                Err(NoPoolStartable) => return,
+                Outcome::Skipped => return,
             }
-        };
-        let slots: Vec<_> = prepared.iter().flat_map(|pool| pool.slot_specs()).collect();
+        }
+        let slots = pool.slot_specs();
         run_all(self.workers(&slots, &stop)).await;
     }
 

@@ -293,6 +293,8 @@ pub struct Agent<'a, B, K, R, D, M = NoMonitor> {
     force: watch::Sender<bool>,
     /// whether the pools of the latest start are admitted and prepared.
     admitted: watch::Sender<bool>,
+    /// see [`AgentCore::down`].
+    down: RefCell<BTreeSet<String>>,
     /// true while the agent drains for an update.
     drain: watch::Sender<bool>,
     /// what `ending` says when the agent ends for an update.
@@ -427,6 +429,7 @@ impl<'a, B: Backend, K: Clock, R: Registrar, D: ImageBuilder, M: Monitor> Agent<
             orders: RefCell::new(None),
             applied: watch::Sender::new(None),
             admitted: watch::Sender::new(false),
+            down: RefCell::default(),
             drain: watch::Sender::new(false),
             update: RefCell::new(None),
             stopped_in_drain: Cell::new(false),
@@ -789,6 +792,7 @@ impl<'a, B: Backend, K: Clock, R: Registrar, D: ImageBuilder, M: Monitor> Agent<
             session_recovery: &self.session_recovery,
             host: self.settings.profile.name(),
             marshal: self.marshal,
+            down: &self.down,
         }
     }
 

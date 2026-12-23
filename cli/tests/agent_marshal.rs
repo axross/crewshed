@@ -18,11 +18,13 @@ use std::time::Duration;
 use marshal_cli::agent::CallError;
 use marshal_cli::agent::machine::Launch;
 use marshal_cli::image::check::ImageCheck;
+use marshal_cli::instance::lifecycle::StopTimes;
 use marshal_cli::macos::network::NetworkReading;
+use marshal_cli::runtime::backend::BackendError;
 use marshal_cli::runtime::fake::{Call, FakeContainer};
 use marshal_cli::windows_host::network::{Kind, primary};
-use serde_json::Value;
-use support::agent::{ONE_POOL, ONE_POOL_TOML, Rig, TOKEN, TWO_POOLS};
+use serde_json::{Value, json};
+use support::agent::{Conn, ONE_POOL, ONE_POOL_TOML, Rig, TOKEN, TWO_POOLS};
 use support::marshal;
 use tokio::sync::Notify;
 
@@ -313,6 +315,271 @@ async fn a_change_that_adds_runners_is_refused_whole_while_marshal_runs() {
             rig,
             &format!("The configuration change was refused: {refusal}.")
         ));
+        conn.ok("quit").await;
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_held_pool_waits_for_the_engine_and_stays_held_until_its_containers_are_listed() {
+    let rig = Rig::new(TWO_POOLS);
+    rig.store_token("o", "r", TOKEN);
+    rig.hold_jobs();
+    let rig = &rig;
+    rig.drive(Launch::Running, |conn| async move {
+        conn.until_runner_runs().await;
+        let running = marshal::run(rig.root.path());
+        conn.set_token("o/d", TOKEN).await.unwrap();
+        conn.eventually("the refused pool", || logged(rig, "gets no slots: "))
+            .await;
+        let listed = Call::ListPoolContainers("d".to_string());
+        let count = |call: &Call| {
+            rig.backend
+                .calls()
+                .iter()
+                .filter(|made| *made == call)
+                .count()
+        };
+        let gate = Rc::new(Notify::new());
+        rig.backend.state.borrow_mut().available_gate = Some(Rc::clone(&gate));
+        let (waits, listings) = (count(&Call::WaitUntilAvailable), count(&listed));
+        drop(running);
+        conn.eventually("the wait for the engine", || {
+            count(&Call::WaitUntilAvailable) > waits
+        })
+        .await;
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert_eq!(
+            count(&listed),
+            listings,
+            "listed before the engine answered"
+        );
+
+        // an edit is applied while the engine is away
+        rig.mark_running();
+        edit(&conn, &set("pool[0].runners", json!(2)), false)
+            .await
+            .unwrap();
+        conn.eventually("the second runner", || runs(rig, "r") == 2)
+            .await;
+
+        let running = marshal::run(rig.root.path());
+        gate.notify_one();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert_eq!(
+            count(&listed),
+            listings,
+            "listed although Marshal started meanwhile"
+        );
+
+        rig.backend.state.borrow_mut().list_error = Some(BackendError::new("no listing"));
+        drop(running);
+        conn.eventually("the failed listing", || {
+            gate.notify_one();
+            logged(rig, "gets no slots: no listing")
+        })
+        .await;
+        rig.backend.state.borrow_mut().list_error = None;
+        conn.eventually("the pool starting", || {
+            gate.notify_one();
+            runs(rig, "d") == 1
+        })
+        .await;
+        rig.mark_running();
+        conn.ok("quit").await;
+    })
+    .await;
+}
+
+/// calls `config_edit` with one edit at the file's current revision.
+async fn edit(conn: &Conn, edit: &Value, check: bool) -> Result<Value, CallError> {
+    let revision = conn.config_revision().await;
+    conn.call(
+        "config_edit",
+        json!({"revision": revision, "check": check, "edits": [edit]}),
+    )
+    .await
+}
+
+fn set(path: &str, value: Value) -> Value {
+    json!({"op": "set", "path": path, "value": value})
+}
+
+fn assert_refused_for_marshal(answer: Result<Value, CallError>, what: &str) {
+    let Err(CallError::Agent(error)) = answer else {
+        panic!("not refused: {what}");
+    };
+    let refusal = marshal::held(marshal::CHANGE_AGAIN);
+    assert_eq!(
+        (error.code.as_str(), error.message.as_str()),
+        ("refused", refusal.as_str()),
+        "{what}"
+    );
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_change_that_adds_or_restarts_a_pool_is_refused_whole_while_marshal_runs() {
+    let rig = rig();
+    let rig = &rig;
+    rig.drive(Launch::Running, |conn| async move {
+        conn.until_runner_runs().await;
+        rig.mark_running();
+        let file = rig.root.path().join("config.toml");
+        let before = std::fs::read(&file).unwrap();
+        let _running = marshal::run(rig.root.path());
+        let added = json!({"op": "add_entry", "array": "pool",
+            "values": {"name": "n", "repository": "o/n", "runners": 1}});
+        for change in [added, set("pool[0].labels", json!(["big"]))] {
+            for check in [true, false] {
+                let what = format!("{change}, check {check}");
+                assert_refused_for_marshal(edit(&conn, &change, check).await, &what);
+            }
+        }
+        assert_eq!(std::fs::read(&file).unwrap(), before);
+        assert_eq!(runs(rig, "r"), 1);
+        conn.ok("quit").await;
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn marshal_starting_during_the_image_check_of_a_change_refuses_it() {
+    let rig = rig();
+    let rig = &rig;
+    rig.drive(Launch::Running, |conn| async move {
+        conn.until_runner_runs().await;
+        rig.mark_running();
+        let file = rig.root.path().join("config.toml");
+        let before = std::fs::read(&file).unwrap();
+        let gate = Rc::new(Notify::new());
+        rig.backend.state.borrow_mut().image_gate = Some(Rc::clone(&gate));
+        let held = RefCell::new(None);
+        let change = set("image_name", json!("other:1"));
+        let (answer, ()) = tokio::join!(edit(&conn, &change, false), async {
+            conn.eventually("the image check of the change", || {
+                let checked = &rig.backend.state.borrow().image_checks;
+                checked.iter().any(|image| image == "other:1")
+            })
+            .await;
+            *held.borrow_mut() = Some(marshal::run(rig.root.path()));
+            gate.notify_one();
+        });
+        assert_refused_for_marshal(answer, "a new image");
+        assert_eq!(std::fs::read(&file).unwrap(), before);
+        conn.ok("quit").await;
+    })
+    .await;
+}
+
+/// two pools with runners to spare, so that lowering one keeps the pool.
+const SEVERAL_RUNNERS: &str = r#"schema_version = 1
+routing_label = "axpc"
+image_name = "actions-runner:local"
+
+[[pool]]
+name = "r"
+repository = "o/r"
+runners = 2
+
+[[pool]]
+name = "d"
+repository = "o/d"
+runners = 3
+"#;
+
+#[tokio::test(flavor = "current_thread")]
+async fn lowering_runners_is_refused_only_where_it_would_start_a_pool() {
+    let rig = rig();
+    rig.write_toml(SEVERAL_RUNNERS);
+    let rig = &rig;
+    rig.drive(Launch::Running, |conn| async move {
+        conn.until("the first pool", |snapshot| snapshot.runners_up == 2)
+            .await;
+        rig.mark_running();
+        let file = rig.root.path().join("config.toml");
+
+        // a pool that waits for its token goes on waiting, so nothing would start
+        let running = marshal::run(rig.root.path());
+        edit(&conn, &set("pool[1].runners", json!(2)), false)
+            .await
+            .unwrap();
+        conn.until("the apply done", |snapshot| {
+            snapshot
+                .configuration
+                .last_apply
+                .as_ref()
+                .is_some_and(|apply| apply.outcome == "applied")
+        })
+        .await;
+        drop(running);
+
+        // the pool's preparation fails, so it runs nothing and waits for nothing
+        rig.backend.state.borrow_mut().list_error = Some(BackendError::new("no listing"));
+        conn.set_token("o/d", TOKEN).await.unwrap();
+        conn.until("the failed pool", |snapshot| {
+            snapshot.pools[1].reason.as_deref() == Some("no listing")
+        })
+        .await;
+        rig.backend.state.borrow_mut().list_error = None;
+
+        let _running = marshal::run(rig.root.path());
+        let before = std::fs::read(&file).unwrap();
+        let lowered = set("pool[1].runners", json!(1));
+        for check in [true, false] {
+            let what = format!("the failed pool, check {check}");
+            assert_refused_for_marshal(edit(&conn, &lowered, check).await, &what);
+        }
+        assert_eq!(std::fs::read(&file).unwrap(), before);
+
+        edit(&conn, &set("pool[0].runners", json!(1)), false)
+            .await
+            .unwrap();
+        conn.until("one slot left", |snapshot| snapshot.runners_up == 1)
+            .await;
+        rig.mark_running();
+        conn.ok("quit").await;
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn lowering_the_runners_of_a_deferred_pool_is_refused_while_marshal_runs() {
+    let rig = rig();
+    rig.write_toml(SEVERAL_RUNNERS);
+    rig.times.set(StopTimes {
+        exit_deadline: Duration::from_secs(1),
+        ..StopTimes::default()
+    });
+    let rig = &rig;
+    rig.drive(Launch::Running, |conn| async move {
+        conn.until("the first pool", |snapshot| snapshot.runners_up == 2)
+            .await;
+        rig.mark_running();
+        rig.backend.state.borrow_mut().stop_hangs = true;
+        edit(&conn, &set("pool[0].labels", json!(["big"])), false)
+            .await
+            .unwrap();
+        conn.until("the deferred pool", |snapshot| {
+            snapshot.pools[0]
+                .reason
+                .as_deref()
+                .is_some_and(|reason| reason.starts_with("the edit restarts it once"))
+        })
+        .await;
+        conn.until("the apply done", |snapshot| {
+            snapshot
+                .configuration
+                .last_apply
+                .as_ref()
+                .is_some_and(|apply| apply.outcome == "applied")
+        })
+        .await;
+
+        let _running = marshal::run(rig.root.path());
+        let lowered = set("pool[0].runners", json!(1));
+        assert_refused_for_marshal(edit(&conn, &lowered, false).await, "the deferred pool");
+        rig.backend.state.borrow_mut().stop_hangs = false;
+        rig.mark_running();
         conn.ok("quit").await;
     })
     .await;

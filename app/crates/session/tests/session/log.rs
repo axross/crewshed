@@ -57,7 +57,7 @@ fn the_agents_files_are_never_pruned_and_never_count() {
     // the agent's files, named as the agent names them
     for index in 0..12 {
         fs::write(
-            logs.join(format!("marshal-2026110400000{index:04}-1.log")),
+            logs.join(format!("crewshed-2026110400000{index:04}-1.log")),
             b"agent",
         )
         .unwrap();
@@ -70,7 +70,7 @@ fn the_agents_files_are_never_pruned_and_never_count() {
     assert_eq!(
         names
             .iter()
-            .filter(|name| name.starts_with("marshal-"))
+            .filter(|name| name.starts_with("crewshed-"))
             .count(),
         12
     );

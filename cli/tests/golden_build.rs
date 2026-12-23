@@ -12,6 +12,7 @@
 
 mod support;
 
+use std::os::unix::fs::PermissionsExt;
 use std::time::{Duration, Instant};
 
 use marshal_cli::golden::pins::{BASE_REFERENCE, DOCKER_KEY_FINGERPRINT, RETIRED_BASE_PINS};
@@ -235,6 +236,88 @@ fn the_build_vm_is_not_resized() {
         let rig = Rig::new();
         rig.run().await.unwrap();
         assert!(rig.position("set ").is_none(), "{:?}", rig.calls());
+    });
+}
+
+#[test]
+fn marshal_starting_before_the_commit_deletes_the_build_vm_and_keeps_the_old_golden_vm() {
+    big_stack(|| async {
+        let mut rig = Rig::new();
+        rig.marshal_starts_at = Some("Provisioning the golden VM");
+        let error = rig.run().await.unwrap_err();
+        assert!(
+            error.starts_with("the build VM was not renamed to "),
+            "{error}"
+        );
+        assert!(
+            error.ends_with(&support::marshal::held(support::marshal::BUILD_AGAIN)),
+            "{error}"
+        );
+        // the image was built, and only the rename was refused
+        assert!(rig.position("docker build").is_some());
+        assert!(rig.position("rename ").is_none(), "{:?}", rig.calls());
+        assert_eq!(rig.build_vms(), Vec::<String>::new(), "{error}");
+        assert_eq!(rig.golden_vms(), [old_golden()], "{error}");
+    });
+}
+
+#[test]
+fn marshal_running_before_the_build_begins_pulls_clones_and_boots_nothing() {
+    big_stack(|| async {
+        let rig = Rig::new();
+        rig.fake.seed(&[
+            (&old_golden(), "stopped", "local"),
+            (LEFTOVER, "stopped", "local"),
+        ]);
+        let _running = support::marshal::run(rig.root.path());
+        assert_eq!(
+            rig.run().await,
+            Err(support::marshal::held(support::marshal::BUILD_AGAIN))
+        );
+        for prefix in ["delete ", "pull ", "clone ", "run ", "rename "] {
+            assert!(
+                rig.position(prefix).is_none(),
+                "{prefix}: {:?}",
+                rig.calls()
+            );
+        }
+        assert_eq!(rig.golden_vms(), [old_golden()]);
+        assert!(rig.local_vms().contains(&LEFTOVER.to_string()));
+    });
+}
+
+#[test]
+fn marshal_starting_between_two_leftover_deletions_leaves_the_second() {
+    big_stack(|| async {
+        let mut rig = Rig::new();
+        rig.fake.seed(&[
+            (&old_golden(), "stopped", "local"),
+            (LEFTOVER, "stopped", "local"),
+            ("crewshed-build-linux-20240101000000001", "stopped", "local"),
+        ]);
+        rig.marshal_starts_at = Some("Deleting the build VM ");
+        assert_eq!(
+            rig.run().await,
+            Err(support::marshal::held(support::marshal::BUILD_AGAIN))
+        );
+        assert_eq!(rig.calls_starting("delete ").len(), 1, "{:?}", rig.calls());
+        assert_eq!(rig.build_vms().len(), 1, "{:?}", rig.build_vms());
+    });
+}
+
+#[test]
+fn marshal_starting_during_the_clean_up_after_the_commit_leaves_the_rest() {
+    big_stack(|| async {
+        let mut rig = Rig::new();
+        rig.fake.seed(&[
+            (&old_golden(), "stopped", "local"),
+            (RETIRED, "stopped", "OCI"),
+        ]);
+        rig.retired = vec![RETIRED];
+        rig.marshal_starts_at = Some("Deleting the old golden VM ");
+        assert_eq!(rig.run().await, Ok(()));
+        assert_eq!(rig.golden_vms().len(), 1, "{:?}", rig.golden_vms());
+        assert!(rig.oci_images().contains(&RETIRED.to_string()));
     });
 }
 
@@ -1011,6 +1094,41 @@ fn a_failed_linux_build_keeps_the_old_golden_vm_still_runs_the_macos_build_and_e
     assert!(stderr.contains("MARSHAL_TEST_RUNNER"), "{stderr}");
     assert_eq!(rig.golden_vms(), [old_golden()]);
     assert!(rig.local_vms().iter().any(|name| name == macos_golden));
+}
+
+#[test]
+fn marshal_starting_during_the_linux_build_leaves_the_macos_vm_uncloned() {
+    let rig = Rig::new();
+    // the macOS build asks for this Mac's version, and only a Mac has `sw_vers`
+    let sw_vers = rig.softnet.directory("bin").join("sw_vers");
+    std::fs::write(&sw_vers, "#!/bin/sh\necho 27.0\n").unwrap();
+    std::fs::set_permissions(&sw_vers, std::fs::Permissions::from_mode(0o755)).unwrap();
+    support::settle_executable(&sw_vers, |_| {});
+    rig.docker_script("build_waits", "");
+    let config = rig.config("axmc-shared-label-different-os.json");
+    let mut spawned = rig.spawn_build(&config);
+    wait_for_call_blocking(&rig, "docker build");
+    let _running = support::marshal::run(&rig.state());
+    std::fs::remove_file(rig.fake.dir.path().join("docker/build_waits")).unwrap();
+    assert_eq!(
+        spawned.finish(Duration::from_secs(60)),
+        Some(1),
+        "{}",
+        spawned.stderr()
+    );
+    let stderr = spawned.stderr();
+    let refusal = support::marshal::held(support::marshal::BUILD_AGAIN);
+    // the Linux build is refused its rename, and the macOS build is refused outright
+    assert!(
+        stderr.contains(&format!("since {refusal}; {refusal}")),
+        "{stderr}"
+    );
+    let calls = rig.calls();
+    assert!(
+        !calls.iter().any(|call| call.contains("macos")),
+        "{calls:?}"
+    );
+    assert_eq!(rig.golden_vms(), [old_golden()]);
 }
 
 #[test]

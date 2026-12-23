@@ -180,6 +180,7 @@ fn stop_words(stop: &Stop, context: &Context<'_>, gap: Gap) -> (String, Option<S
         Stop::NoConfiguration => ("stopped", "there is no configuration".to_string()),
         Stop::InvalidConfiguration => ("stopped", "the configuration is not valid".to_string()),
         Stop::ImageUnusable => ("stopped", format!("the {} cannot run jobs", words.image)),
+        Stop::MarshalRunning => ("stopped", "Marshal may be running".to_string()),
         Stop::NoPoolStarted => ("stopped", "no pool could start".to_string()),
         Stop::RestartLimit => (
             "stopped",

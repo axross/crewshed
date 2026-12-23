@@ -47,6 +47,8 @@ struct Rig {
     _softnet: SoftnetHost,
     log: MemoryLog,
     host_macos: String,
+    /// Marshal starts when a log line holds this.
+    marshal_starts_at: Option<&'static str>,
 }
 
 impl Rig {
@@ -65,6 +67,7 @@ impl Rig {
             _softnet: softnet,
             log: MemoryLog::default(),
             host_macos: "27.0".to_string(),
+            marshal_starts_at: None,
         }
     }
 
@@ -77,6 +80,11 @@ impl Rig {
         &self,
         stop: tokio::sync::watch::Receiver<Option<tokio::time::Instant>>,
     ) -> Result<(), String> {
+        let log = support::marshal::StartsAt::new(
+            &self.log,
+            self.fake.dir.path(),
+            self.marshal_starts_at,
+        );
         Box::pin(
             GoldenMacosBuild {
                 client: self.fake.client.clone(),
@@ -91,7 +99,8 @@ impl Rig {
                     os: Os::Macos,
                 }],
                 host_macos: self.host_macos.clone(),
-                log: &self.log,
+                log: &log,
+                marshal: &support::marshal::lock(self.fake.dir.path()),
                 timings: quick_timings(),
                 softnet_owner_mode: Some(OwnerMode {
                     uid: 0,
@@ -180,6 +189,82 @@ fn the_build_provisions_the_base_and_commits_the_golden_macos_vm() {
         .find(|call| describe(&call.arguments) == "exec crewshed-install-launcher")
         .unwrap();
     assert_eq!(launcher_call.stdin.as_deref(), Some(LAUNCHER.as_bytes()));
+}
+
+#[test]
+fn marshal_starting_before_the_commit_deletes_the_build_vm_and_keeps_the_old_golden_vm() {
+    let mut rig = Rig::new();
+    rig.marshal_starts_at = Some("Provisioning the golden macOS VM");
+    let error = build(&rig).unwrap_err();
+    assert!(
+        error.ends_with(&support::marshal::held(support::marshal::BUILD_AGAIN)),
+        "{error}"
+    );
+    let calls = rig.calls();
+    assert!(
+        calls
+            .iter()
+            .any(|call| call.starts_with("exec crewshed-install-runner")),
+        "{calls:?}"
+    );
+    assert!(
+        !calls.iter().any(|call| call.starts_with("rename ")),
+        "{calls:?}"
+    );
+    let locals = rig.local_vms();
+    assert!(locals.contains(&old_golden()), "{locals:?}");
+    assert!(
+        !locals
+            .iter()
+            .any(|name| name.starts_with("crewshed-build-macos-")),
+        "{locals:?}"
+    );
+}
+
+#[test]
+fn marshal_running_before_the_build_begins_pulls_clones_and_boots_nothing() {
+    let rig = Rig::new();
+    // the leftover and the running macOS VM fill the limit, and Marshal is the reason
+    // all the same
+    rig.fake.seed(&[
+        (&old_golden(), "stopped", "local"),
+        (LEFTOVER, "stopped", "local"),
+        ("someone-elses-mac", "running", "local"),
+    ]);
+    let _running = support::marshal::run(rig.fake.dir.path());
+    assert_eq!(
+        build(&rig),
+        Err(support::marshal::held(support::marshal::BUILD_AGAIN))
+    );
+    let calls = rig.calls();
+    for prefix in ["delete ", "pull ", "clone ", "run ", "rename "] {
+        assert!(
+            !calls.iter().any(|call| call.starts_with(prefix)),
+            "{prefix}: {calls:?}"
+        );
+    }
+    assert!(rig.local_vms().contains(&old_golden()));
+    assert!(rig.local_vms().contains(&LEFTOVER.to_string()));
+}
+
+#[test]
+fn marshal_starting_during_the_clean_up_after_the_commit_leaves_the_rest() {
+    let mut rig = Rig::new();
+    let older = old_golden().replace("2.336.0", "2.335.0");
+    rig.fake.seed(&[
+        (&old_golden(), "stopped", "local"),
+        (&older, "stopped", "local"),
+        (LINUX_GOLDEN, "stopped", "local"),
+        (UBUNTU, "stopped", "OCI"),
+    ]);
+    rig.marshal_starts_at = Some("Deleting the old golden macOS VM ");
+    assert_eq!(build(&rig), Ok(()), "{:?}", rig.log.lines());
+    let calls = rig.calls();
+    let deletions = calls
+        .iter()
+        .filter(|call| call.starts_with("delete "))
+        .count();
+    assert_eq!(deletions, 1, "{calls:?}");
 }
 
 #[test]

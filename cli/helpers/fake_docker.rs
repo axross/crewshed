@@ -56,7 +56,8 @@
 //!   tag before it hangs), `build_fails`, `build_stderr` (lines a build prints to
 //!   standard error), `tag_hangs` (holding `after` to tag
 //!   before it hangs), `tag_fails`, `image_rm_fails`, `prune_hangs` and
-//!   `prune_fails` change what those calls do.
+//!   `prune_fails` change what those calls do; a build holds its success back while
+//!   the file `build_waits` exists.
 //!
 //! diagnostic exports:
 //!
@@ -801,6 +802,7 @@ fn build(dir: &Path, arguments: &[&str]) -> Result<u8, String> {
         sleep_while(|| true);
         return Ok(1);
     }
+    sleep_while(|| exists(dir, "build_waits"));
     Ok(0)
 }
 

@@ -1,7 +1,7 @@
 //! the Mac's Keychain store: one generic password per repository or organization in
-//! the user's login keychain, with the service `app.axross.marshal`, the account
+//! the user's login keychain, with the service `app.axross.crewshed`, the account
 //! `github.com/<owner>/<name>` or `github.com/<org>`, and the label
-//! `Marshal: <owner>/<name>` or `Marshal: <org> (organisation)`. The agent adds
+//! `Crewshed: <owner>/<name>` or `Crewshed: <org> (organisation)`. The agent adds
 //! each item itself, so macOS gives it the default access of an item a signed program
 //! adds, and the store turns the Keychain's user interaction off for as long as it
 //! lives, so a call that would prompt fails instead; `docs/marshal-cli/token-store.md` and
@@ -18,8 +18,8 @@ use crate::runtime::secret::Secret;
 
 use super::{StoreError, StoreErrorKind, TokenKey, TokenStore};
 
-/// the service every Marshal item carries: F0's signing identifier.
-pub const SERVICE: &str = "app.axross.marshal";
+/// the service every item carries; it is not the signing identifier, which stays.
+pub const SERVICE: &str = "app.axross.crewshed";
 
 const ITEM_NOT_FOUND: i32 = -25300;
 
@@ -39,9 +39,9 @@ pub fn account(key: &TokenKey) -> String {
 pub fn label(key: &TokenKey) -> String {
     // only a repository's key holds a slash
     if key.as_str().contains('/') {
-        format!("Marshal: {key}")
+        format!("Crewshed: {key}")
     } else {
-        format!("Marshal: {key} (organisation)")
+        format!("Crewshed: {key} (organisation)")
     }
 }
 
@@ -171,14 +171,15 @@ mod tests {
     fn an_item_is_named_for_the_lower_case_repository() {
         let key = TokenKey::of("Axross", "Crewshed");
         assert_eq!(account(&key), "github.com/axross/crewshed");
-        assert_eq!(label(&key), "Marshal: axross/crewshed");
+        assert_eq!(SERVICE, "app.axross.crewshed");
+        assert_eq!(label(&key), "Crewshed: axross/crewshed");
     }
 
     #[test]
     fn an_item_is_named_for_the_lower_case_organization() {
         let key = TokenKey::parse_organization("Axross").unwrap();
         assert_eq!(account(&key), "github.com/axross");
-        assert_eq!(label(&key), "Marshal: axross (organisation)");
+        assert_eq!(label(&key), "Crewshed: axross (organisation)");
     }
 
     #[test]
@@ -203,7 +204,7 @@ mod tests {
         assert!(words.contains("locked, or another build"), "{words}");
         assert!(
             words.contains(
-                "security delete-generic-password -s app.axross.marshal -a github.com/axross/crewshed"
+                "security delete-generic-password -s app.axross.crewshed -a github.com/axross/crewshed"
             ),
             "{words}"
         );

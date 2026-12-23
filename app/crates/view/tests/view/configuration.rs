@@ -10,7 +10,7 @@ use serde_json::json;
 
 use crate::support::*;
 
-const PATH: &str = r"C:\Users\<user>\AppData\Local\marshal\config.toml";
+const PATH: &str = r"C:\Users\<user>\AppData\Local\crewshed\config.toml";
 
 /// `running` with its configuration part replaced.
 fn running_with(configuration: serde_json::Value) -> marshal_cli::agent::snapshot::Snapshot {
@@ -261,7 +261,7 @@ fn no_configuration_with_a_pending_migration_says_to_launch_marshal_again() {
     assert_eq!(banner.heading, "Set up Marshal");
     assert_eq!(
         steps_of(banner)[0].2,
-        r"C:\Users\<user>\AppData\Local\marshal\config.toml does not exist. Marshal migrates config.json when it next starts: quit Marshal and launch it again."
+        r"C:\Users\<user>\AppData\Local\crewshed\config.toml does not exist. Marshal migrates config.json when it next starts: quit Marshal and launch it again."
     );
 }
 
@@ -284,7 +284,7 @@ fn a_config_json_refused_at_its_migration_is_named_with_its_problems() {
         banner.lines,
         [
             "repositories[1].slots: must be an integer from 1 to 16",
-            r"Fix C:\Users\<user>\AppData\Local\marshal\config.json, then quit Marshal and launch it again."
+            r"Fix C:\Users\<user>\AppData\Local\crewshed\config.json, then quit Marshal and launch it again."
         ]
     );
 }

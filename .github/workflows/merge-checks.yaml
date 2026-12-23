@@ -115,6 +115,14 @@ jobs:
         env:
           MARSHAL_EXPECT_RELEASE: "1"
         run: cargo test --locked --release --test base_address --test instance_roots --test build_definition --test release_overrides --test agent_overrides --test scaleset_client
+      # a release build looks for a running Marshal at its real lock, whatever test
+      # root it is given; this names the lock without opening it. the release
+      # workflow's Windows job runs the same tests.
+      - name: Test That A Release Build Looks For Marshal At Its Real Lock
+        if: runner.os == 'macOS'
+        env:
+          MARSHAL_EXPECT_RELEASE: "1"
+        run: cargo test --locked --release --test instance_roots
       # the real-Docker tests need the base stage and a daemon; the Windows and macOS
       # hosted runners have no Linux daemon, and a missing daemon or image fails each
       # test, so it cannot be skipped unseen. the image is never pushed, so the job

@@ -99,7 +99,7 @@ web view.
   an agent from a file that is missing, that it could not read when it started, or
   that is no longer the file the app started from.
 - **Sign-in.** While `start_at_login` is on in `config.toml`'s `[lifecycle]`, the
-  agent keeps the current user's Run value `Marshal`, which starts the app with
+  agent keeps the current user's Run value `Crewshed`, which starts the app with
   `--sign-in` (see [CLI](../marshal-cli/agent-lifecycle.md#the-agents-signals)). Signing in with
   it on is unverified on axpc until W3's out-of-tree check. The installer's uninstall
   removes the value, and an absent value is not an error.
@@ -151,8 +151,8 @@ web view.
   start removes the ended agent's containers.
 - **Busy.** An agent that answers `busy` is retried every 5 s.
 - **Another process holds the lock** when the lock is held and this user's channel
-  does not answer protocol version 2, for example a stray copy of the command line's
-  `start`. The window says so, offers no action and checks again every 5 s.
+  does not answer protocol version 2, for example an agent another user runs. The
+  window says so, offers no action and checks again every 5 s.
 - **The agent ends** in one of two ways the app tells apart by the `ending` message's
   reason. `quit` and `executable_changed` end the app as well: the first because the
   user asked for it, the second because the file the agent started from was moved,
@@ -190,8 +190,8 @@ connection, shows as not removed, with the token still stored.
 
 ## Logs
 
-The agent writes its log where `start` does, `%LOCALAPPDATA%\marshal\logs\`, in files
-named `marshal-<time>-<pid>.log`, continued in a new file at 10 MiB with the newest
+The agent writes its log where `start` does, `%LOCALAPPDATA%\crewshed\logs\`, in files
+named `crewshed-<time>-<pid>.log`, continued in a new file at 10 MiB with the newest
 ten kept. The app writes to the same folder under its own name, `app-<time>-<pid>.log`,
 with the same limits. A log that cannot write stops and drops its lines for 30 s
 before it tries a new file, as the agent's does, so a full disk does not replace the

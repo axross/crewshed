@@ -21,7 +21,7 @@ const KEPT_FILES: usize = 10;
 
 const FULL_LINE: &str = "The log file reached 10 MiB, so nothing more is written to it.\n";
 
-const FILE_PREFIX: &str = "marshal-";
+const FILE_PREFIX: &str = "crewshed-";
 const FILE_SUFFIX: &str = ".log";
 
 /// why the log file could not be opened.
@@ -351,6 +351,8 @@ mod tests {
         let parent = scratch("private");
         let directory = parent.join("logs");
         let path = open_log_file(&directory).unwrap().path;
+        let name = path.file_name().unwrap().to_str().unwrap();
+        assert!(name.starts_with("crewshed-"), "{name}");
         let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode(&directory), 0o700);
         assert_eq!(mode(&path), 0o600);

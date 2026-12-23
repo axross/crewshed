@@ -12,6 +12,7 @@ use tokio::sync::watch;
 use tokio::time::Instant;
 
 use crate::golden::steps::GuestCall;
+use crate::instance::marshal::{MarshalLock, Remedy};
 use crate::macos::prerequisites::{
     Check, VERSION_BUDGET, check_softnet, check_softnet_with, check_tart,
 };
@@ -69,6 +70,7 @@ pub(super) fn text_of(error: &impl std::fmt::Display) -> String {
 
 /// what a golden build shares with its build VM's steps.
 pub(super) struct BuildVm<'a> {
+    pub(super) marshal: &'a MarshalLock,
     pub(super) client: &'a TartClient,
     pub(super) launcher: &'a VmLauncher,
     pub(super) log: &'a dyn Log,
@@ -137,10 +139,29 @@ impl BuildVm<'_> {
         }
     }
 
+    /// refuses the build while Marshal's lock is not free.
+    pub(super) fn check_marshal(&self) -> Result<(), Abort> {
+        self.marshal
+            .refusal(Remedy::Build)
+            .map_or(Ok(()), |refusal| Err(Abort::Refused(refusal)))
+    }
+
+    /// whether Marshal's lock is free for one deletion of a clean-up; when it is not,
+    /// logs that `what` is left, with the rest of it, for the next build.
+    pub(super) fn may_delete(&self, what: &str) -> bool {
+        let free = self.marshal.is_free();
+        if !free {
+            self.log.info(&format!(
+                "{what} is left, with the rest of the clean-up, since Marshal's lock is not free."
+            ));
+        }
+        free
+    }
+
     /// deletes the build VMs an earlier build left, which a killed CLI leaves to its
     /// shim and a killed shim leaves to this; `leftovers` picks them from the listing
     /// and `what` names one, such as "the build VM". A VM that cannot be deleted is a
-    /// warning.
+    /// warning. Marshal's lock is looked at directly before each deletion.
     pub(super) async fn delete_leftovers(
         &self,
         leftovers: impl Fn(&[VmEntry]) -> Vec<&VmEntry>,
@@ -153,6 +174,9 @@ impl BuildVm<'_> {
             .map_err(|error| format!("the VMs could not be listed ({})", text_of(&error)))?;
         for leftover in leftovers(&entries) {
             let name = &leftover.name;
+            if !self.may_delete(&format!("{what} {name}")) {
+                break;
+            }
             self.log.info(&format!(
                 "Deleting {what} {name}, left by an earlier build."
             ));
@@ -277,15 +301,20 @@ impl BuildVm<'_> {
         .await
     }
 
-    /// renames the build VM to the golden name, which commits the build. A rename cut
-    /// short by a stop gets a few seconds to finish, and a listing then says whether
-    /// it took effect.
+    /// renames the build VM to the golden name, which commits the build, unless
+    /// Marshal's lock is not free by then. A rename cut short by a stop gets a few
+    /// seconds to finish, and a listing then says whether it took effect.
     pub(super) async fn commit(
         &self,
         session: &mut Session,
         vm: &str,
         golden: &str,
     ) -> Result<(), Abort> {
+        if let Some(refusal) = self.marshal.refusal(Remedy::Build) {
+            return Err(Abort::Refused(format!(
+                "the build VM was not renamed to {golden}, since {refusal}"
+            )));
+        }
         self.log
             .info(&format!("Renaming the build VM {vm} to {golden}."));
         let timings = self.timings;

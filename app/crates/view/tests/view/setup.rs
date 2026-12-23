@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use crate::images::image;
 use crate::support::*;
 
-const PATH: &str = r"C:\Users\<user>\AppData\Local\marshal\config.toml";
+const PATH: &str = r"C:\Users\<user>\AppData\Local\crewshed\config.toml";
 const NOT_KNOWN: &str = "Not known until the configuration is read";
 
 /// a snapshot of an agent in `state`, stopped for `code` unless it is empty, with `images`, and
@@ -145,6 +145,7 @@ fn table() -> Vec<Row> {
         row(stopped("an invalid configuration", "invalid_configuration"), "missing", m, Some(InvalidConfiguration)),
         row(stopped("an invalid configuration, none listed", "invalid_configuration"), "none", none, Some(InvalidConfiguration)),
         row(stopped("no pool could start", "no_pool_started"), "missing", m, Some(NoPoolStarted)),
+        row(stopped("the other product runs", concat!("mar", "shal_running")), "missing", m, Some(MarshalRunning)),
         row(stopped("a code this reader does not know", "an_unknown_code"), "missing", m, Some(StoppedForAnotherReason)),
         row(stopped("a stop with no reason", ""), "missing", m, Some(StoppedForAnotherReason)),
         row(state("running", "running"), "missing", m, None),

@@ -2581,8 +2581,8 @@ try {
         );
       // each host's words name its own folder, in the message and in the failure
       const folder = {
-        axpc: "%LOCALAPPDATA%\\marshal\\logs\\",
-        axmc: "~/Library/Logs/marshal/",
+        axpc: "%LOCALAPPDATA%\\crewshed\\logs\\",
+        axmc: "~/Library/Logs/crewshed/",
       }[profile];
       const failure =
         profile === "axpc"

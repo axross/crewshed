@@ -16,6 +16,7 @@ use crate::golden::macos::{
 use crate::golden::steps::GuestCall;
 use crate::image::macos_base::{BASE_REPOSITORY, MacosBase, host_refusal};
 use crate::image::runner::DeclaredRunner;
+use crate::instance::marshal::MarshalLock;
 use crate::macos::count::{ConfiguredPool, count_macos_vms, listed_vms};
 use crate::macos::name::{GOLDEN_MACOS_VM_VERSION, GoldenMacosName, build_name, is_build_name};
 use crate::macos::softnet::OwnerMode;
@@ -46,6 +47,8 @@ pub struct GoldenMacosBuild<'a> {
     /// this Mac's macOS version, as `sw_vers -productVersion` prints it.
     pub host_macos: String,
     pub log: &'a dyn Log,
+    /// Marshal's lock, looked at before the build VM takes the golden name.
+    pub marshal: &'a MarshalLock,
     pub timings: GoldenTimings,
     /// the owner and mode Softnet's file is judged to have, as a test gives it.
     pub softnet_owner_mode: Option<OwnerMode>,
@@ -55,6 +58,7 @@ pub struct GoldenMacosBuild<'a> {
 impl GoldenMacosBuild<'_> {
     fn vm(&self) -> BuildVm<'_> {
         BuildVm {
+            marshal: self.marshal,
             client: &self.client,
             launcher: &self.launcher,
             log: self.log,
@@ -82,9 +86,13 @@ impl GoldenMacosBuild<'_> {
                     .delete_leftovers(leftover_macos_build_vms, "the macOS build VM"),
             )
             .await?;
+        // ahead of the count, which a leftover the clean-up left for Marshal is part of
+        self.vm().check_marshal()?;
         // counted after the clean-up, so a leftover build VM this build deleted
         // never refuses it
         self.vm().check(self.check_limit()).await?;
+        // looked at again after the count, directly before the pull
+        self.vm().check_marshal()?;
         let base = self.base.reference();
         self.log.info(&format!("Pulling {base}."));
         self.vm()
@@ -234,6 +242,9 @@ impl GoldenMacosBuild<'_> {
             _ => None,
         });
         for (name, what) in doomed {
+            if !self.vm().may_delete(&format!("{what} {name}")) {
+                break;
+            }
             self.log.info(&format!("Deleting {what} {name}."));
             if let Err(error) = self.client.delete(name, self.timings.leftover).await {
                 self.log.warn(&format!(

@@ -22,6 +22,17 @@ built: its names, modes, and checks.
   can also replace the file while an instance holds it, so a second instance can
   start: the [Unix residual case](../marshal-cli/foreground-instance.md#single-instance-lock). Both
   are accepted on a single-user host, and `start` reports a held lock.
+- Marshal, the product this one was renamed from, holds another lock, so this lock
+  does not keep a start of one from removing the other's job containers.
+  [The check for Marshal](../marshal-cli/foreground-instance.md#the-check-for-marshal)
+  MUST refuse to prepare a pool or to build while Marshal's lock is held or cannot
+  be looked at, MUST look without creating the lock and without connecting to the
+  pipe, and MUST NOT take that lock for longer than the look. It does not protect
+  against a Marshal that starts later, which can remove this product's job and
+  retained diagnostic containers and the registrations of on-demand runners that are
+  not connected yet; that is accepted on a single-user host. Another local user can
+  make the check refuse by holding Marshal's lock or name, as they can hold this
+  product's own.
 - The control channel is per user: only the instance's own user can reach it, and
   no remote client can. Another user who takes this user's pipe name first stops
   the channel from opening, which is also accepted on a single-user host.
@@ -46,9 +57,10 @@ built: its names, modes, and checks.
   mode, refusal of remote clients and the only-user descriptor from one function,
   `instance::windows::control_pipe_options`, so the two cannot differ. A test on
   Windows shows a second pipe of the same name is refused as taken.
-- Only a debug build can move the lock, the channel, the log directory, or their
-  roots, for the tests; a release build always uses the host's fixed locations,
-  and a CI step checks in the release profile that it ignores the request. The
+- Only a debug build can move the lock, the channel, the log directory, the lock
+  looked at for Marshal, or their roots, for the tests; a release build always uses
+  the host's fixed locations, and CI steps check in the release profile that it
+  ignores the request. The
   `instance-helper` binary that the tests and CI run does nothing in a release
   build, including its mode that runs the agent. The `commands-helper` binary,
   which runs the library's foreground `start`, `build` and clients for the tests,
@@ -63,8 +75,8 @@ control channel. [CLI](../marshal-cli/token-store.md#the-token-store) owns how t
 named and used.
 
 - On Windows a token is a generic credential in the user's Credential Manager,
-  named `app.axross.marshal:github.com/<owner>/<name>` for a repository or
-  `app.axross.marshal:github.com/<org>` for an organization, with **local** persistence.
+  named `app.axross.crewshed:github.com/<owner>/<name>` for a repository or
+  `app.axross.crewshed:github.com/<org>` for an organization, with **local** persistence.
   The crate's default persistence is the enterprise one, which roams with the user's
   profile and so would carry a repository's token to other machines of a domain
   account; the store asks for the local one, and a test on Windows reads the
@@ -72,9 +84,9 @@ named and used.
   can read a token file the user owns: the Credential Manager is not a boundary
   against the user's other programs.
 - On macOS a token is a generic password in the user's login keychain, with the
-  service `app.axross.marshal` and the account `github.com/<owner>/<name>` for a
+  service `app.axross.crewshed` and the account `github.com/<owner>/<name>` for a
   repository or `github.com/<org>` for an organization; its label, which Keychain
-  Access shows, is `Marshal: <owner>/<name>` or `Marshal: <org> (organisation)`. The
+  Access shows, is `Crewshed: <owner>/<name>` or `Crewshed: <org> (organisation)`. The
   agent is its only writer and reader. It adds each item with no access object of its
   own, so macOS trusts the adding program by its designated requirement and its
   team's partition, `teamid:<team>`. The requirement names the identifier

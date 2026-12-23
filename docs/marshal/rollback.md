@@ -8,8 +8,12 @@ description: "What does the MSI install, and when can a host safely return to a 
 
 ## Install Layout
 
-W1's MSI creates this layout, as [the installer contract](../marshal-cli/release-artifacts.md#installers) describes, and the build
-leg's installer test measures it on every run; no host has it installed yet.
+W1's MSI creates this layout, as [the installer contract](../marshal-cli/release-artifacts.md#installers) describes; no host
+has it installed yet. The build leg's installer test on `main` checks the Crewshed
+installer, so it measures only part of this table on every run: the app, licence
+notices and Start menu entry rows, and, for the web view data row, that an uninstall
+keeps the folder. It does not measure the configuration, logs or tokens rows of
+Marshal; for the first two it uses Crewshed's folders.
 
 | What                                  | Where                                                                                                               |
 | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |

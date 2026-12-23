@@ -11,7 +11,7 @@ import { installDocument } from "./document.mjs";
 import { banner, listView, regionOf } from "./view.mjs";
 
 const SENTENCE =
-  "The log folder %LOCALAPPDATA%\\marshal\\logs\\ does not exist.";
+  "The log folder %LOCALAPPDATA%\\crewshed\\logs\\ does not exist.";
 const LINK = "banner-link:restart_limit:log_folder";
 const STOP = {
   title: "Stop all runners?",
@@ -181,7 +181,7 @@ test("OK closes it the same way", async () => {
 
 test("the folder's other failure sentence is the body as it comes", async () => {
   refusal =
-    "The log folder %LOCALAPPDATA%\\marshal\\logs\\ did not open: Access is denied. (os error 5)";
+    "The log folder %LOCALAPPDATA%\\crewshed\\logs\\ did not open: Access is denied. (os error 5)";
   try {
     await fail();
     assert.equal(

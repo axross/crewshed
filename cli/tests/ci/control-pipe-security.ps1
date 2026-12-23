@@ -31,7 +31,7 @@ function Test-ControlPipe {
             throw "The helper did not open the control pipe; it printed: $name"
         }
         $user = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
-        if (-not $name.StartsWith("${prefix}marshal-control-$($user.Value)")) {
+        if (-not $name.StartsWith("${prefix}crewshed-control-$($user.Value)")) {
             throw "The control pipe $name is not named for the current user $($user.Value)."
         }
         Write-Output "Control pipe: $name"

@@ -75,6 +75,11 @@ and runs it as its own step after `mise run check`;
 The [merge workflow](../../.github/workflows/merge-checks.yaml) lists the remaining steps. [App](../marshal/configuration.md#the-configuration-editor) describes the
 checks and their limits.
 
+One of those steps runs on macOS only: it builds `cli/tests/instance_roots.rs`
+in the release profile, because only a release build fixes the lock that is
+looked at for [a running Marshal](../marshal-cli/foreground-instance.md#the-check-for-marshal).
+The release workflow runs the same tests on Windows.
+
 The Mac app's signing steps, the `sign-macos` and `verify-macos` jobs of
 `release.yaml`, add these checks to `mise run check`:
 

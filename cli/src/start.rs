@@ -281,7 +281,8 @@ async fn serve_instance<B: Backend, M: Monitor>(
     sender: mpsc::UnboundedSender<Incoming>,
 ) -> u8 {
     let log: &dyn Log = &*parts.log;
-    let core = RuntimeCore::new(backend, &SystemClock, parts.registrar, log);
+    let marshal = parts.roots.marshal_lock();
+    let core = RuntimeCore::new(backend, &SystemClock, parts.registrar, log, marshal);
     let source = FileSource::new(parts.config_path, parts.settings.profile, log);
     let instance = Instance::new(parts.settings, backend, &SystemClock, &core, &source, log)
         .with_monitor(monitor);
@@ -317,6 +318,10 @@ async fn serve_instance<B: Backend, M: Monitor>(
         }
         Ending::PrerequisiteRefused => {
             log.warn("The instance ended because a host prerequisite refused.");
+            EXIT_FAILED
+        }
+        Ending::MarshalRefused => {
+            log.warn("The instance ended because Marshal's lock is not free.");
             EXIT_FAILED
         }
         Ending::Ordinary if ended.containers_removed && ended.kept.is_empty() => {

@@ -227,7 +227,13 @@ arrives as a registration completes starts no container. Time and sleeping
 come through a `Clock` seam, so the tests do not wait.
 
 Preparing the pools puts the image check between the wait for Docker and the
-pools' cleanup. A pool whose token file is
+pools' cleanup. Each pool's cleanup begins with
+[the check for Marshal](./foreground-instance.md#the-check-for-marshal), after the
+pool's containers are listed, and it looks again directly before each removal of an
+unlabelled one and once before the labelled ones are finalised or stopped; a pool
+it refuses is not prepared. While other pools run, a refused pool waits and
+starts once Marshal has ended; a start in which every pool it could prepare is
+refused stops with that reason. A pool whose token file is
 missing or blank is skipped with a warning that names the pool and the reason, and
 never the token. Docker is waited for once. Each remaining pool's own stale
 containers are cleaned up and its volumes prepared; a pool that fails either is
@@ -244,7 +250,8 @@ The listings by Marshal's two labels handle what Marshal 0.3.0 left under the po
 names, and a failed one skips the pool too. A diagnostic container that Marshal left
 is never stopped, removed or adopted, and the pool is refused, with the pool's
 diagnostics on or off. A CPU probe container that Marshal left, of any slot of the
-pool, holds no evidence and is removed here. The removal before and after a probe
+pool, holds no evidence and is removed here, where Marshal's lock was just found
+free. The removal before and after a probe
 looks for this CLI's label only, so it never takes one of Marshal's.
 
 ### What the Tests Cover

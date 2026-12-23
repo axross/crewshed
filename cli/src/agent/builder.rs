@@ -13,6 +13,7 @@ use crate::build::steps::{BuildLimits, BuildOutput, Steps};
 use crate::build::{GoldenVmProgress, GoldenVms, covered_golden_vms};
 use crate::image::archive::context_archive;
 use crate::image::definition::resolve_definition;
+use crate::instance::marshal::MarshalLock;
 use crate::macos::count::ConfiguredPool;
 use crate::runtime::log::Log;
 use crate::runtime::tart::{TartClient, TartConfig, VmLauncher};
@@ -46,6 +47,8 @@ pub struct DockerImageBuilder {
     /// names a test definition to build instead of the embedded one; a debug build
     /// only.
     pub definition: Option<PathBuf>,
+    /// Marshal's lock, looked at before a build takes effect.
+    pub marshal: MarshalLock,
 }
 
 impl ImageBuilder for DockerImageBuilder {
@@ -67,6 +70,7 @@ impl ImageBuilder for DockerImageBuilder {
             log,
             limits: BuildLimits::default(),
             output: BuildOutput::Log,
+            marshal: &self.marshal,
             stop,
         }
         .run()
@@ -83,6 +87,8 @@ pub struct GoldenImageBuilder {
     /// names a test definition to build instead of the embedded one; a debug build
     /// only.
     pub definition: Option<PathBuf>,
+    /// Marshal's lock, looked at before a build takes effect.
+    pub marshal: MarshalLock,
 }
 
 impl ImageBuilder for GoldenImageBuilder {
@@ -109,6 +115,7 @@ impl ImageBuilder for GoldenImageBuilder {
                 context,
                 pools: pools.to_vec(),
                 log,
+                marshal: &self.marshal,
                 stop,
                 progress,
             }

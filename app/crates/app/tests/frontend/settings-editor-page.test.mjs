@@ -33,7 +33,7 @@ const MARSHAL = {
   rows: [
     {
       term: "Logs",
-      value: "%LOCALAPPDATA%\\marshal\\logs\\",
+      value: "%LOCALAPPDATA%\\crewshed\\logs\\",
       path: true,
       note: null,
       after: [],
@@ -428,7 +428,7 @@ test("the Marshal group's Open Log Folder stays usable under every reason the ch
     2,
   );
   const refusal =
-    "The log folder %LOCALAPPDATA%\\marshal\\logs\\ does not exist.";
+    "The log folder %LOCALAPPDATA%\\crewshed\\logs\\ does not exist.";
   page.agent.openLogFolderError = refusal;
   page.byKey(LOG_BUTTON).focus();
   const spoken = page.spoken();

@@ -408,6 +408,43 @@ fn a_failed_build_leaves_the_name_untouched_and_exits_1() {
 }
 
 #[test]
+fn a_build_is_refused_before_any_docker_call_while_marshal_runs() {
+    let host = host();
+    let _running = support::marshal::run(&host.state());
+    let output = build(&host);
+    let (_, stderr) = texts(&output);
+    assert_eq!(output.status.code(), Some(1), "{stderr}");
+    assert!(
+        stderr.contains(&support::marshal::held(support::marshal::BUILD_AGAIN)),
+        "{stderr}"
+    );
+    assert_eq!(host.invocations(), Vec::<Vec<String>>::new());
+}
+
+#[test]
+fn marshal_starting_during_a_build_leaves_the_name_and_removes_the_temporary_tag() {
+    let host = host();
+    host.script("build_waits", "");
+    let started = spawn_build(&host);
+    wait_for(&host, &["build"], BUILT_WITHIN);
+    let _running = support::marshal::run(&host.state());
+    fs::remove_file(host.docker().join("build_waits")).unwrap();
+    let finished = started.finish(Duration::from_secs(40));
+    assert_eq!(finished.status.code(), Some(1), "{}", finished.stderr);
+    let refusal = format!(
+        "actions-runner:local keeps its previous image, since {}",
+        support::marshal::held(support::marshal::BUILD_AGAIN)
+    );
+    assert!(finished.stderr.contains(&refusal), "{}", finished.stderr);
+    assert!(calls_of(&host, "tag").is_empty());
+    assert!(temporary_tags(&host).is_empty(), "{:?}", images(&host));
+    assert_eq!(
+        id_of(&host, "actions-runner:local").as_deref(),
+        Some("sha256:previous")
+    );
+}
+
+#[test]
 fn a_failed_retag_removes_the_temporary_tag_leaves_the_name_untouched_and_exits_1() {
     let host = host();
     host.script("tag_fails", "");

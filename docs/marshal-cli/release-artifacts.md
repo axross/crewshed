@@ -199,12 +199,12 @@ administrator rights, and:
   Reinstalling the very same MSI over itself is a maintenance run, which starts
   nothing either.
 - on an uninstall that is not part of an upgrade, deletes the HKCU Run value
-  `Marshal` (under `Software\Microsoft\Windows\CurrentVersion\Run`), which W3's
+  `Crewshed` (under `Software\Microsoft\Windows\CurrentVersion\Run`), which W3's
   sign-in start writes. It runs `reg.exe delete` from the system folder as the user,
   last in the uninstall's script and only when the value exists, so an absent value is not an error, and a failure to delete it does not
   fail the uninstall. An upgrade keeps it.
 - keeps the configuration, the tokens in Credential Manager, any old token files,
-  the logs in `%LOCALAPPDATA%\marshal\` and the web view's data folder,
+  the logs in `%LOCALAPPDATA%\crewshed\` and the web view's data folder,
   `%LOCALAPPDATA%\app.axross.marshal\`, when it is uninstalled.
 
 It has no dialogs and no UI extension. Its custom actions are the downgrade message,
@@ -230,7 +230,7 @@ arguments and its user and exits, and checks:
 - a lower version over a higher one fails with the message, keeps the higher one, and
   starts nothing;
 - an uninstall with `AUTOLAUNCHAPP=True` on its line starts nothing, removes the Run
-  value `Marshal` and leaves another Run value, and an uninstall without the value
+  value `Crewshed` and leaves another Run value, and an uninstall without the value
   passes;
 - that `msiexec /a` extracts from the release MSI `marshal-app.exe`, with the release
   executable's SHA-256, the notices and nothing else;

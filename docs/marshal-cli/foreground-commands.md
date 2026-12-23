@@ -43,7 +43,8 @@ A fresh `start` does these in order:
 4. It contains its children, builds the HTTPS client, and opens the control
    channel. A failure of any of them, including a TLS setup failure, exits 1.
 5. It runs the instance on the backend of the profile: Docker on axpc, Tart on
-   axmc. On axmc, a host prerequisite that refuses ends the instance first, as
+   axmc. [The check for Marshal](./foreground-instance.md#the-check-for-marshal)
+   comes first: unless Marshal's lock is free, the instance ends and `start` exits 1. On axmc, a host prerequisite that refuses ends the instance first, as
    [Host Prerequisites](./tart-backend.md#host-prerequisites) says. The runtime core waits for the
    engine every 5 s (Docker, or Tart), checks the image as
    [The Image Contract](./runner-images.md#the-image-contract) describes, prepares the pools
@@ -194,12 +195,12 @@ also keeps Ctrl+Break from it is unverified.
 
 ### The Log
 
-Each `start` writes one file, `marshal-<yyyyMMddHHmmssfff>-<pid>.log` in UTC, in a
+Each `start` writes one file, `crewshed-<yyyyMMddHHmmssfff>-<pid>.log` in UTC, in a
 private per-user directory:
 
-- **Windows.** `%LOCALAPPDATA%\marshal\logs\`, created when missing. Its access
+- **Windows.** `%LOCALAPPDATA%\crewshed\logs\`, created when missing. Its access
   control list is not checked, because no safe call reads it.
-- **macOS.** `~/Library/Logs/marshal/`, created `0700` when missing and refused
+- **macOS.** `~/Library/Logs/crewshed/`, created `0700` when missing and refused
   when it is not a directory owned by the user with that mode. A file is created
   new, set to `0600` whatever the umask, and checked.
 

@@ -6,13 +6,16 @@ description: "Control pools from Marshal and recognize a healthy host in GitHub,
 
 # Start and monitor Windows runners
 
+This page describes `main`. For an installed Marshal `v0.3.0`, use
+[this page at that tag](https://github.com/axross/crewshed/blob/v0.3.0/docs/runner-hosts/windows-running.md).
+
 ## Running the Host
 
 Start Marshal from the Start menu entry Marshal. A launch starts its agent, which runs
 the pools, and the notification-area icon shows their state; the agent keeps running
 when the window or the app closes. The agent checks the configuration as
 [The Host Configuration](./windows-pools.md#the-host-configuration) describes, writes its log under
-`%LOCALAPPDATA%\marshal\logs\`, waits for Docker, checks the image, prepares every
+`%LOCALAPPDATA%\crewshed\logs\`, waits for Docker, checks the image, prepares every
 pool, and then runs every slot until it is stopped. With a configuration that cannot
 be used, an image that cannot run jobs, or no pool able to start, it stays running
 and stopped, and the window names the problem. Unless
@@ -61,6 +64,22 @@ remote check was not run, by the maintainer's decision.
 records what this protects.
 
 For the order of registration, container startup and cleanup behind each reported slot state, see [How a Container Picks Up a Job](./windows-job.md#how-a-container-picks-up-a-job).
+
+### While Marshal v0.3.0 Runs
+
+A build of `main` and an installed Marshal `v0.3.0` hold separate runner locks, but
+both name job containers after the pool. While the installed Marshal runs on the
+host, the build of `main` starts no runner and builds no image, and a change to the
+configuration that would add runners or restart a pool is refused. The window and
+the log say that Marshal is running. Quit Marshal `v0.3.0`, then start the runners,
+the build or the change again. A pool that was refused while other pools run starts
+by itself within a minute after Marshal ends.
+
+Do not start Marshal `v0.3.0` while the runners of a build of `main` run. That build
+cannot stop it, and its start removes their job containers and the retained
+diagnostic containers.
+[The check for Marshal](../marshal-cli/foreground-instance.md#the-check-for-marshal)
+says what else it can remove and what the check covers.
 
 ## Health Checks
 

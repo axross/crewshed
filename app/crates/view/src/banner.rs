@@ -30,6 +30,7 @@ pub enum BannerKind {
     InvalidConfiguration,
     ImageCannotRunJobs,
     BuildFailed,
+    MarshalRunning,
     NoPoolStarted,
     RestartLimit,
     StoppedForAnotherReason,
@@ -428,6 +429,18 @@ fn stopped(context: &Context<'_>, stop: &Stop) -> Banner {
             )
         }
         Stop::ImageBuildFailed => build_failed(context),
+        // the agent's words say what to do, whether Marshal runs or cannot be ruled out
+        Stop::MarshalRunning => {
+            let heading = "Stopped: Marshal may be running";
+            let lead = agent_words(message);
+            banner(
+                BannerKind::MarshalRunning,
+                Tone::Error,
+                heading,
+                vec![lead.clone()],
+                spoken(heading, &lead),
+            )
+        }
         Stop::NoPoolStarted => {
             let heading = "Stopped: no pool could start";
             let (lead, lines) = if context.every_pool_lacks_a_token() {

@@ -218,7 +218,7 @@ Open Log Folder's failure is the one exception. When the folder does not exist o
 opened, from a banner's link, the full-window message's link or the Settings tab's "Marshal" group
 button, the window's in-page dialog opens as an alert dialog, `aria-modal`, named by the heading
 "Marshal could not open the log folder" and described by the app's sentence, which names the folder
-(`The log folder %LOCALAPPDATA%\marshal\logs\ does not exist.`, for one). Its one
+(`The log folder %LOCALAPPDATA%\crewshed\logs\ does not exist.`, for one). Its one
 button, "OK", is neutral and 32 px, carries no icon and holds focus. Nothing is written to the live
 region for it and the header's notice line stays empty, so the sentence is not read twice. Tab and
 Shift+Tab stay on OK, and OK and Esc close the dialog. The page behind is inert only while it shows.
@@ -298,15 +298,15 @@ brackets where it is not neutral: Building (busy), Build failed (error), Does no
 Not built, Not used, Not checked, Out of date (warning), Ready. The rows follow as terms with their
 values, each row at least 32 px high, with the 112 px term column of the Settings groups:
 
-| State              | Windows                                                                                        | The Mac's golden VM                                              | The golden macOS VM                                                |
-| ------------------ | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------ |
-| Ready, Out of date | Built, Contract, Runner                                                                        | VM, Built, Contract, Runner                                      | VM, Built, Version, Runner, macOS base                             |
-| Does not match     | Built, Contract "2, and Marshal needs 3", Runner                                               | VM, Built, then the Version and the Contract that differ, Runner | VM, Built, Version "0, and Marshal needs 1", Runner, macOS base    |
-| Not built          | Build "Build Image in the header builds it."                                                   | the same                                                         | the same                                                           |
-| Not checked        | Check "Marshal checks the image when the runners start."                                       | Check "Marshal checks the golden VM when the runners start."     | Check "Marshal checks the golden macOS VM when the runners start." |
-| Not used           | none                                                                                           | Use "No pool runs on Linux."                                     | Use "No pool runs on macOS."                                       |
-| Building           | Started "today 03:43", So far "9 min 0 s"                                                      | the same                                                         | the same                                                           |
-| Build failed       | Failed "today 03:45, after 2 min 41 s", Details "In the log in `%LOCALAPPDATA%\marshal\logs\`" | Details "In the log in ~/Library/Logs/marshal/"                  | the same                                                           |
+| State              | Windows                                                                                         | The Mac's golden VM                                              | The golden macOS VM                                                |
+| ------------------ | ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Ready, Out of date | Built, Contract, Runner                                                                         | VM, Built, Contract, Runner                                      | VM, Built, Version, Runner, macOS base                             |
+| Does not match     | Built, Contract "2, and Marshal needs 3", Runner                                                | VM, Built, then the Version and the Contract that differ, Runner | VM, Built, Version "0, and Marshal needs 1", Runner, macOS base    |
+| Not built          | Build "Build Image in the header builds it."                                                    | the same                                                         | the same                                                           |
+| Not checked        | Check "Marshal checks the image when the runners start."                                        | Check "Marshal checks the golden VM when the runners start."     | Check "Marshal checks the golden macOS VM when the runners start." |
+| Not used           | none                                                                                            | Use "No pool runs on Linux."                                     | Use "No pool runs on macOS."                                       |
+| Building           | Started "today 03:43", So far "9 min 0 s"                                                       | the same                                                         | the same                                                           |
+| Build failed       | Failed "today 03:45, after 2 min 41 s", Details "In the log in `%LOCALAPPDATA%\crewshed\logs\`" | Details "In the log in ~/Library/Logs/crewshed/"                 | the same                                                           |
 
 The Built row reads "today" on the build's own day, then "1 day ago" and "`<n>` days ago", from
 the agent's `image-built` line, which counts days, with no clock time; it reads "unknown" where the
@@ -651,6 +651,7 @@ brackets.
 | Stopped with no configuration, or one that is not valid    | `stopped, there is no configuration`, or `stopped, the configuration is not valid`                                        |
 | Stopped because the image cannot run jobs                  | `stopped, the runner image cannot run jobs` (`stopped, the golden VM cannot run jobs`)                                    |
 | Stopped because no pool could start                        | `stopped, no pool could start`                                                                                            |
+| Stopped because Marshal's lock was not free                | `stopped, Marshal may be running`                                                                                         |
 | Stopped after the runtime core failed four times           | `stopped, the runtime core failed 4 times`                                                                                |
 | Stopped after a failed build of the image                  | `stopped, the image build failed` (`stopped, the golden VM build failed`)                                                 |
 | Stopped by a sleep or a network change, a resume armed     | `stopped after a sleep, the runners start again on the network they stopped on`, or `after a network change` in its place |

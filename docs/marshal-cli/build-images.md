@@ -22,7 +22,9 @@ these in order:
 
 1. It takes the instance lock. When the lock is held it exits 1 and changes
    nothing, naming the instance's state when this user's channel answers within
-   5 s, and otherwise giving `start`'s message for a lock held elsewhere.
+   5 s, and otherwise giving `start`'s message for a lock held elsewhere. It then
+   makes [the check for Marshal](./foreground-instance.md#the-check-for-marshal):
+   unless Marshal's lock is free, it exits 1 before any Docker or `tart` call.
 2. It validates the configuration as `validate` does; an invalid one exits 1.
    `--profile axmc` then builds the golden VM instead, as
    [The Golden VM Build](#the-golden-vm-build) describes. An image name given by
@@ -44,7 +46,8 @@ these in order:
    The temporary tag is `<repository>:crewshed-build-<yyyyMMddHHmmssfff>` in UTC,
    where the repository is the name without its tag: everything before the last
    `:` that follows the last `/`, so a registry port stays.
-7. It tags the build as the configured name, which commits it. It then removes the
+7. It makes the check for Marshal again, and a lock that is not free fails the
+   build as step 8 says. It tags the build as the configured name, which commits it. It then removes the
    temporary tag, and prunes the dangling images that carry the image label. A failed tag removal is a warning naming the
    tag, which the next `build` removes, and a failed prune is a warning; both still
    exit 0.
@@ -191,6 +194,21 @@ with the listing failing too the deletion cannot be confirmed, so `build` warns 
 next build deletes it if it is still there. The 5 s grace, the 4 s listing and the 15 s
 clean-up fit inside the 28 s deadline, and a unit test holds the constants to that. After
 the rename, a stop skips the rest of the clean-up, and `build` exits 0.
+
+**Marshal before the pull.** Before each golden VM's build pulls its base image, the
+build makes [the check for Marshal](./foreground-instance.md#the-check-for-marshal),
+so a Marshal that started while the golden Linux VM was built leaves the golden macOS
+VM uncloned.
+
+**Marshal during a clean-up.** The build makes the check again directly before each
+removal of a leftover temporary tag or build VM, and, after a golden VM's commit, of
+an old golden VM or retired base. Once the lock is not free, the rest of that
+clean-up is left for the next build. A committed build stays successful.
+
+**Marshal at the commit.** Directly before `tart rename`, the build makes the check
+again, for the golden Linux VM and the golden macOS VM alike. Unless Marshal's lock is free, the
+build VM is not renamed: it is deleted as after any failure, the earlier golden VM
+stays, and `build` exits 1 with the refusal.
 
 **A CLI that dies.** A build VM is held by a [VM shim](./tart-backend.md#the-vm-shim), so a CLI that is
 killed, or crashes, leaves its build VM to the shim, which stops and deletes it within

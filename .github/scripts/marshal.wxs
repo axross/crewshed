@@ -5,7 +5,7 @@
   notices for Windows) and MarshalVersion (X.Y.Z, from installer-version.sh). it
   has no dialogs and no UI extension. besides the downgrade message, its custom
   actions start the installed app after an install when the msiexec line sets
-  AUTOLAUNCHAPP=True, and delete the HKCU Run value Marshal on an uninstall that is
+  AUTOLAUNCHAPP=True, and delete the HKCU Run value Crewshed on an uninstall that is
   not part of an upgrade. docs/marshal-cli/release-artifacts.md describes it.
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
@@ -43,7 +43,7 @@
         Id="MarshalRunValue"
         Root="HKCU"
         Key="Software\Microsoft\Windows\CurrentVersion\Run"
-        Name="Marshal"
+        Name="Crewshed"
         Type="raw"
       />
     </Property>
@@ -73,7 +73,7 @@
     <CustomAction
       Id="RemoveRunValue"
       Directory="System64Folder"
-      ExeCommand="&quot;[System64Folder]reg.exe&quot; delete &quot;HKCU\Software\Microsoft\Windows\CurrentVersion\Run&quot; /v Marshal /f"
+      ExeCommand="&quot;[System64Folder]reg.exe&quot; delete &quot;HKCU\Software\Microsoft\Windows\CurrentVersion\Run&quot; /v Crewshed /f"
       Execute="deferred"
       Impersonate="yes"
       Return="ignore"

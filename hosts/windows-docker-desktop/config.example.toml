@@ -1,5 +1,5 @@
 # An example config.toml for an axpc host. The agent reads it from
-# %LOCALAPPDATA%\marshal\config.toml. Copy it there and replace every value.
+# %LOCALAPPDATA%\crewshed\config.toml. Copy it there and replace every value.
 # Tokens are not kept here: the agent reads each pool's token from the
 # Credential Manager, by the pool's repository.
 schema_version = 1

@@ -59,7 +59,7 @@ fn a_token_is_a_local_machine_credential_that_round_trips_and_goes() {
     let key = TokenKey::of(&format!("Marshal-Test-{}", std::process::id()), "Repo");
     let _cleanup = Cleanup(key.clone());
     let target = target_name(&key);
-    assert!(target.starts_with("app.axross.marshal:github.com/marshal-test-"));
+    assert!(target.starts_with("app.axross.crewshed:github.com/marshal-test-"));
 
     assert!(store.get(&key).unwrap().is_none());
     store.set(&key, &Secret::new(FAKE.to_string())).unwrap();
@@ -106,7 +106,7 @@ fn an_organization_token_is_a_credential_named_for_the_login_that_round_trips_an
     assert_eq!(
         target,
         format!(
-            "app.axross.marshal:github.com/{}",
+            "app.axross.crewshed:github.com/{}",
             login.to_ascii_lowercase()
         )
     );

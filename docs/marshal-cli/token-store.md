@@ -20,8 +20,8 @@ units, which keeps it inside the Credential Manager's 2560 bytes.
 
 - **Windows.** The Credential Manager of the current user, through
   `windows-native-keyring-store`, as one generic credential per key named
-  `app.axross.marshal:github.com/<owner>/<name>` for a repository, or
-  `app.axross.marshal:github.com/<org>` for an organization, with the token as
+  `app.axross.crewshed:github.com/<owner>/<name>` for a repository, or
+  `app.axross.crewshed:github.com/<org>` for an organization, with the token as
   UTF-16 and with local persistence. The crate's default persistence is the enterprise one, which
   roams with the user's profile, so the store asks for the local one.
   `tests/token_store_windows.rs` sets, reads and removes a real credential of each
@@ -41,10 +41,10 @@ units, which keeps it inside the Credential Manager's 2560 bytes.
   tests set its pause to no wait, so a test that goes through the agent can pass a
   no-entry answer that a read of its own would show.
 - **macOS.** The user's login keychain, through `security-framework`, as one generic
-  password per key with the service `app.axross.marshal`. A repository's item has the
-  account `github.com/<owner>/<name>` and the label `Marshal: <owner>/<name>`, and an
+  password per key with the service `app.axross.crewshed`. A repository's item has the
+  account `github.com/<owner>/<name>` and the label `Crewshed: <owner>/<name>`, and an
   organization's the account `github.com/<org>` and the label
-  `Marshal: <org> (organisation)`; Keychain Access shows the label. Only a
+  `Crewshed: <org> (organisation)`; Keychain Access shows the label. Only a
   repository's account has a slash after `github.com/`, so the two kinds never share
   an item. These names are a contract K3, M4, X1 and X2 build on, and change only
   through a revision of M2's plan. The store is the file-based login keychain, the
@@ -76,7 +76,7 @@ which code an item another build of Marshal added returns, a `needs_user` failur
 words name both causes, a locked login keychain or another build's item, and the
 fix: unlock the keychain in Keychain Access, or enter the token again. A refused
 delete also gives the one command the window shows,
-`security delete-generic-password -s app.axross.marshal -a github.com/<owner>/<name>`
+`security delete-generic-password -s app.axross.crewshed -a github.com/<owner>/<name>`
 (`-a github.com/<org>` for an organisation's item). The kind and the code appear in the `store_failed` error (see Errors), in
 the reason of a pool skipped because the store failed (`the token store failed: ...
 (kind needs_user, code 1312)`), and in the log line of a registration that failed

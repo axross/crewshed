@@ -347,7 +347,7 @@ Apply the lens for each kind of file in the diff.
   image `marshal-<v>-macos-arm64.dmg`, the Mac update archive
   `marshal-<v>-macos-arm64.app.tar.gz`, the update feed `latest.json` and `SHA256SUMS`, such as a helper binary or a command-line file, an MSI custom action
   that runs code other than the start of the installed app under
-  `AUTOLAUNCHAPP=True` and the uninstall's deletion of the HKCU Run value `Marshal`,
+  `AUTOLAUNCHAPP=True` and the uninstall's deletion of the HKCU Run value `Crewshed`,
   an MSI that asks for elevation, writes `PATH`, or shares the command line's upgrade
   code or a component code, a download that is none of the pinned WiX package, the
   recorded Rust toolchain exception, the recorded `tauri-cli` exception installed at

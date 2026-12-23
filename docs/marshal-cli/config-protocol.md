@@ -47,6 +47,15 @@ configuration in use.
   unusable. While it waits for that check, `lifecycle_set` is refused as `busy`, so a
   reload cannot put out of effect a setting saved meanwhile. A check changes no
   setting in effect and no waiting resume.
+- **While Marshal's lock is not free,** a `config_edit` or `config_reload` on a
+  running agent that would add a pool, add runners or restart a pool is `refused`,
+  as is one that lowers the runners of a pool that is stopped or whose restart is put
+  off, or of any pool while the runtime core prepares its pools, since applying it
+  starts the pool,
+  with [the refusal](./foreground-instance.md#the-check-for-marshal) as its message,
+  and neither the file nor the running pools change. The lock is looked at before the
+  image check and after it. A change that only removes a pool, or runners of a pool
+  that runs or waits to, and any change on a stopped agent, is not refused for it.
 - **The answer** lists each pool's `effects`: `pool`, `change`, `runners_before`,
   `runners_after` and `stops_runners`, true when the change stops runners the pool has, which fails
   the jobs on them, on a running agent only. `repositories_released` lists the

@@ -100,7 +100,7 @@ each setting's `on` and `defaulted`, the sign-in item (`registered`,
 while the program supplied no request, or `off`), and after a signal stop with
 `resume_after_stop` on, `resume` (`waiting`, or `no_gateway`) with `resume_cause`,
 the stop's code. The agent keeps the sign-in item, the current user's Run key value
-`Marshal` (`MarshalTest` in a debug build), in step with `start_at_login` at each
+`Crewshed` (`CrewshedTest` in a debug build), in step with `start_at_login` at each
 configuration it reads and at each
 `lifecycle_set` of that key; it holds the quoted path of the program it runs from
 and `--sign-in`, at most 260 characters.
@@ -117,7 +117,9 @@ The resume (`instance::resume`) follows a signal stop while `resume_after_stop` 
 - While a resume waits, the stopped agent reads the network through the monitor's
   `next_reading`, every 5 s. Once two readings in a row match the record, with the
   gateway's hardware address read in both, it takes `start_all`'s path: the
-  configuration is read again and the image checked.
+  configuration is read again,
+  [Marshal's lock is looked at](./foreground-instance.md#the-check-for-marshal) and
+  the image checked.
 - `stop_all`, `quit`, `build`, `start_all`, `launch` and turning the setting off,
   by `lifecycle_set` or by an applied `config_edit` or `config_reload`, cancel it. A
   check cancels nothing. A `stop_all` that cancels one leaves the agent stopped `by_you`, and so

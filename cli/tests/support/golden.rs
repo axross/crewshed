@@ -84,6 +84,8 @@ pub struct Rig {
     /// the `PATH` the build's `tart` calls carry.
     pub path: std::ffi::OsString,
     pub log: MemoryLog,
+    /// Marshal starts when a log line holds this.
+    pub marshal_starts_at: Option<&'static str>,
     pub timings: GoldenTimings,
     pub retired: Vec<&'static str>,
     pub launcher: VmLauncher,
@@ -123,6 +125,7 @@ impl Rig {
             softnet,
             path,
             log: MemoryLog::default(),
+            marshal_starts_at: None,
             timings: quick_timings(),
             retired: RETIRED_BASE_PINS.to_vec(),
             launcher: VmLauncher::Direct,
@@ -155,6 +158,8 @@ impl Rig {
         &self,
         stop: tokio::sync::watch::Receiver<Option<tokio::time::Instant>>,
     ) -> Result<(), String> {
+        let log =
+            super::marshal::StartsAt::new(&self.log, self.root.path(), self.marshal_starts_at);
         // boxed as the command boxes it, so the test's own future stays small
         Box::pin(
             GoldenBuild {
@@ -162,7 +167,8 @@ impl Rig {
                 launcher: self.launcher.clone(),
                 image: IMAGE,
                 context: b"the build context".to_vec(),
-                log: &self.log,
+                log: &log,
+                marshal: &super::marshal::lock(self.root.path()),
                 timings: self.timings,
                 retired: &self.retired,
                 softnet_owner_mode: Some(self.owner_mode),

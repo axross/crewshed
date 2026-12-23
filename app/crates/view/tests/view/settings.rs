@@ -742,9 +742,9 @@ fn the_marshal_group_has_its_four_rows_in_order_on_both_hosts() {
             WINDOWS,
             WINDOWS_NOTICES,
             None,
-            "%LOCALAPPDATA%\\marshal\\logs\\",
+            "%LOCALAPPDATA%\\crewshed\\logs\\",
         ),
-        (MACOS, MAC_NOTICES, Some(FINDER), "~/Library/Logs/marshal/"),
+        (MACOS, MAC_NOTICES, Some(FINDER), "~/Library/Logs/crewshed/"),
     ] {
         let group = group_of(&snapshot, "0.4.0", words);
         assert_eq!(group.title, "Marshal");

@@ -81,7 +81,7 @@ explains how contributors choose new terms.
 
 **Diagnostics** — A pool’s diagnostic bundles: the evidence a **Diagnostic Container** leaves, exported to the pool’s private sink. The window’s Diagnostics section lists them. They are not the **Logs**. [Diagnostic finalization](./marshal-cli/diagnostics.md#diagnostics).
 
-**Logs** — The files the app and the agent write in the host’s own log folder, `%LOCALAPPDATA%\marshal\logs\` on Windows and `~/Library/Logs/marshal/` on the Mac. A bug report’s material is the logs. [Windows folder](./marshal/session.md#logs), [Mac folder](./marshal/mac-app.md#the-macs-words-and-states).
+**Logs** — The files the app and the agent write in the host’s own log folder, `%LOCALAPPDATA%\crewshed\logs\` on Windows and `~/Library/Logs/crewshed/` on the Mac. A bug report’s material is the logs. [Windows folder](./marshal/session.md#logs), [Mac folder](./marshal/mac-app.md#the-macs-words-and-states).
 
 **Availability** — In the Marshal pages, one of two things. _Marshal’s availability_ is which parts of Marshal exist and what has been tested on a host. [Marshal availability](./marshal/availability.md). _A control’s availability_ is whether a button of the window or an item of the icon’s menu can be chosen now; one that cannot stays in place, and the window says why. [The icon’s menu](./marshal/window.md#the-icons-click-menu-and-tooltip), [the window’s controls](./marshal/window.md#the-windows-page) and [the Settings tab’s checkboxes](./marshal/settings.md#the-settings-tab).
 

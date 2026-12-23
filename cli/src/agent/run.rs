@@ -127,6 +127,7 @@ where
         Executable::wait_for_change(watched, CHECK_EVERY).await;
         changed.send_replace(true);
     });
+    let marshal = resident.roots.marshal_lock();
     let agent = Agent::new(
         resident.settings,
         Seams {
@@ -136,6 +137,7 @@ where
             builder: resident.builder,
             tokens: &tokens,
             log: resident.log,
+            marshal: &marshal,
             monitor: resident.monitor,
             in_effect: resident.in_effect,
             sign_in: resident.sign_in,
@@ -470,6 +472,7 @@ async fn run_on_host<K: Clock, R: Registrar, M: Monitor>(
                 program: host.docker,
                 environment: host.environment,
                 definition: host.definition,
+                marshal: resident.roots.marshal_lock(),
             };
             let monitor = resident.monitor;
             run_resident(resident.on(&backend, &builder, monitor)).await
@@ -499,6 +502,7 @@ async fn run_on_host<K: Clock, R: Registrar, M: Monitor>(
                 tart,
                 launcher,
                 definition: host.definition,
+                marshal: resident.roots.marshal_lock(),
             };
             run_resident(resident.on(&backend, &builder, &monitor)).await
         }

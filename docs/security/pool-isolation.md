@@ -194,7 +194,9 @@ own the operator procedure.
   different pool's identity or volume namespace.
 - Startup runner cleanup MUST remove only offline runners whose whole name
   matches that pool's scale-set runner-name format. It MUST NOT delete online
-  runners or claim another set by prefix alone. Job-container cleanup uses the
+  runners or claim another set by prefix alone. It MUST leave them while
+  [Marshal's lock](../marshal-cli/foreground-instance.md#the-check-for-marshal) is
+  not free, since Marshal names a pool's runners alike. Job-container cleanup uses the
   same whole-name rule and retains the configured logical pool's older always-on
   container cleanup under the existing diagnostics rules. Registration cleanup
   after a job, failed launch, abnormal exit or stop MUST use the exact owned
@@ -365,7 +367,7 @@ Marshal's agent on Windows keeps that rule when the machine moves
   signal stop arms none.
 - The app's restart of a lost agent and the start after an update keep a signal stop,
   so neither starts the runners on another network.
-- The agent writes one value, `Marshal` under the current user's Run key, holding the
+- The agent writes one value, `Crewshed` under the current user's Run key, holding the
   quoted path of the program it runs from and `--sign-in`, only while
   `start_at_login` is on, and removes it when the setting is off. It needs no
   administrator rights, and the value names no token, network or address.

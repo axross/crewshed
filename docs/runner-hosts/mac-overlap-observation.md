@@ -6,6 +6,9 @@ description: "Collect the approved read-only evidence from a stuck Linux job VM 
 
 # Observe a Linux job VM whose network overlaps Docker's bridge
 
+This page describes `main`. For an installed Marshal `v0.3.0`, use
+[this page at that tag](https://github.com/axross/crewshed/blob/v0.3.0/docs/runner-hosts/mac-overlap-observation.md).
+
 [#124](https://github.com/axross/runners/issues/124) tracks a Linux job VM on axmc
 whose Softnet address and gateway, which is also its DNS server, fell inside Docker's
 default bridge range, so the runner container in it could not reach DNS. The cause is a
@@ -190,7 +193,7 @@ printf 'skipped: marshal status, the Mac app runs the pools\n' >>"$EVIDENCE"
 
 ```bash
 obs tart list --source local
-obs sh -c 'grep -hF -e "<pool> slot <slot>: booting job VM" -e "<pool> slot <slot>: starting container" ~/Library/Logs/marshal/*.log | tail -n 2'
+obs sh -c 'grep -hF -e "<pool> slot <slot>: booting job VM" -e "<pool> slot <slot>: starting container" ~/Library/Logs/crewshed/*.log | tail -n 2'
 ```
 
 The two log lines name the VM the slot booted and the container it started, and so

@@ -39,7 +39,7 @@ if ! grep -qx locked "$work_dir/holder.out"; then
   echo "The helper did not take the lock." >&2
   exit 1
 fi
-ls -l "$work_dir/root/.marshal-instance.lock"
+ls -l "$work_dir/root/.crewshed-instance.lock"
 
 status=0
 output="$(sudo -n -u nobody "$work_dir/instance-helper" try --root "$work_dir/root" 2>&1)" \

@@ -96,7 +96,7 @@ GUI with known arguments, and reads back the actual Windows process arguments.
    no other Docker client. The repository's stand-in supplies the expected image
    contract and records engine calls. No Docker daemon, runner registration or job is required.
 2. Copy `tests/host-configuration/toml/accepted/windows-minimal.toml` from the
-   checkout to `%LOCALAPPDATA%\marshal\config.toml`, creating the directory first.
+   checkout to `%LOCALAPPDATA%\crewshed\config.toml`, creating the directory first.
    Keep the one example pool and leave `start_runners_on_launch` at its default of
    true. Install **only the baseline** from PowerShell:
    ```powershell
@@ -140,7 +140,7 @@ GUI with known arguments, and reads back the actual Windows process arguments.
    py -3 $helper snapshot --expect-agent $state
    (Get-Item $app).VersionInfo.ProductVersion
    Get-FileHash $app
-   Test-Path "$env:LOCALAPPDATA\marshal\update-stopped-by-you.json"
+   Test-Path "$env:LOCALAPPDATA\crewshed\update-stopped-by-you.json"
    ```
    Expect two new PIDs, one GUI and one agent at the installed path, version
    1.2.1 and the newer EXE's hash. The helper compares decoded GUI argv including

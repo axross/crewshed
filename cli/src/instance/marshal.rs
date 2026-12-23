@@ -160,8 +160,9 @@ impl MarshalLock {
         }
     }
 
-    /// asks for the pipe by its name, which connects to nothing. the whole list of
-    /// pipes is read in parts, so it can leave this pipe out while others come and go.
+    /// asks for the pipe by its name, which connects to nothing. in tests, a
+    /// look through the whole list of pipes did not always read a held lock as held while
+    /// others came and went.
     #[cfg(windows)]
     #[must_use]
     pub fn state(&self) -> MarshalState {
@@ -169,7 +170,8 @@ impl MarshalLock {
         match winsafe::HFINDFILE::FindFirstFile(&self.pipe_name(), &mut found) {
             Ok((_search, true)) => MarshalState::Held,
             // winsafe answers "nothing found" for every failure, so the reason is read
-            // here, before the search is closed
+            // here. this relies on winsafe's free of its copy of the name keeping the
+            // last error
             Ok((_search, false)) => not_found(winsafe::GetLastError()),
             Err(error) => not_found(error),
         }

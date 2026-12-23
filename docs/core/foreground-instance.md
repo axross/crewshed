@@ -180,7 +180,8 @@ The check looks at Marshal's lock and creates nothing:
 
 - **Windows.** It asks Windows for the one pipe named
   `\\.\pipe\marshal-instance` and connects to nothing. It does not read the whole
-  list of pipes, which can leave a pipe out while others come and go.
+  list of pipes: in tests, a look that did so did not always read a held lock as held
+  while other pipes came and went.
 - **Unix.** It opens `/Users/Shared/.marshal-instance.lock` read-only, never
   creating it, with `O_NOFOLLOW` and `O_NONBLOCK`, requires a regular file, tries a
   shared lock without waiting, and drops it at once.

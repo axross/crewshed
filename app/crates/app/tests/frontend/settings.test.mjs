@@ -315,7 +315,10 @@ test("the Updates row draws its note in the low tone, and its other lines in the
     ],
   };
   const rows = [row, ...CREWSHED.rows.slice(2)];
-  const panel = settingsPanel(tab({ crewshed: { title: "Crewshed", rows } }), {});
+  const panel = settingsPanel(
+    tab({ crewshed: { title: "Crewshed", rows } }),
+    {},
+  );
   assert.deepEqual(
     factRows(panel)[0]
       .find("dd")

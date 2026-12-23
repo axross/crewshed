@@ -38,7 +38,9 @@ function settings(updates) {
       title: "Crewshed",
       rows: [
         marshalRow("Version", "0.4.0"),
-        ...(updates ? [marshalRow("Updates", updates, "crewshed:updates")] : []),
+        ...(updates
+          ? [marshalRow("Updates", updates, "crewshed:updates")]
+          : []),
       ],
     },
     chip: null,
@@ -120,7 +122,10 @@ test("Enter does the same from another tab", async () => {
 test("focus holds on the row across a redraw, whatever the view changes", async () => {
   await show(
     viewOf({
-      lines: ["Its installer did not start.", "Crewshed checks again at 05:15."],
+      lines: [
+        "Its installer did not start.",
+        "Crewshed checks again at 05:15.",
+      ],
       updates: "The update to 0.4.1 did not install.",
     }),
   );

@@ -40,7 +40,7 @@ Do not start unless all of the following hold:
 - **The affected job VM still exists.** `tart list --source local` shows it, as
   [Health checks](./mac-pools.md#health-checks) describes.
 - **A usable access route to axmc.** You have a terminal as the macOS user that runs
-  Marshal, because Tart lists and runs only that user's VMs. How to reach axmc from
+  Crewshed, because Tart lists and runs only that user's VMs. How to reach axmc from
   elsewhere is open on #124, and this page does not choose a route.
 - **The maintainer's approval at the time.** #124's decisions require it for this
   observation and for each operation on axmc.
@@ -104,7 +104,7 @@ Nothing guarantees how long a stuck VM stays. In the first incident it stayed un
 
 ## Collecting the Evidence
 
-Run each command in the terminal of the macOS user that runs Marshal. Replace the
+Run each command in the terminal of the macOS user that runs Crewshed. Replace the
 `<placeholders>` with your values, and keep them out of anything you post, except the
 addresses that [Post the Evidence](#post-the-evidence) says stay. Each command goes
 through `tart exec`, which runs it in the VM as `admin` directly and without a shell.

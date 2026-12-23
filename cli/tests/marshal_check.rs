@@ -60,7 +60,31 @@ fn a_held_lock_is_held_until_its_holder_ends() {
     assert_eq!(lock.state(), MarshalState::Held);
 }
 
-/// a listing that skips a pipe while others come and go would read a held lock as free.
+#[cfg(windows)]
+#[test]
+fn a_pipe_whose_name_only_holds_the_locks_name_is_not_the_lock() {
+    use interprocess::os::windows::named_pipe::{PipeListenerOptions, PipeMode, pipe_mode};
+
+    let root = TempDir::new();
+    let lock = marshal::lock(root.path());
+    let name = lock.pipe_name();
+    let longer = [
+        format!("{name}-1"),
+        name.replace(r"\\.\pipe\", r"\\.\pipe\my-"),
+    ];
+    let _others = longer.map(|other| {
+        PipeListenerOptions::new()
+            .path(std::ffi::OsStr::new(&other))
+            .mode(PipeMode::Bytes)
+            .create_duplex::<pipe_mode::Bytes>()
+            .unwrap()
+    });
+    assert_eq!(lock.state(), MarshalState::Free);
+    let _running = marshal::run(root.path());
+    assert_eq!(lock.state(), MarshalState::Held);
+}
+
+/// a look that misses the pipe while others come and go would read a held lock as free.
 #[cfg(windows)]
 #[test]
 fn a_held_pipe_is_never_missed_while_other_pipes_come_and_go() {
@@ -111,16 +135,19 @@ fn a_held_pipe_is_never_missed_while_other_pipes_come_and_go() {
         let _running = marshal::run(root.path());
         let before = made.load(Ordering::Relaxed);
         let end = Instant::now() + LOOKING;
-        let (mut looks, mut missed) = (0_usize, 0_usize);
+        let (mut looks, mut missed) = (0_usize, Vec::new());
         while Instant::now() < end {
             looks += 1;
-            missed += usize::from(lock.state() != MarshalState::Held);
+            let state = lock.state();
+            if state != MarshalState::Held {
+                missed.push(state);
+            }
         }
         done.store(true, Ordering::Relaxed);
         (looks, missed, made.load(Ordering::Relaxed) - before)
     });
-    println!("{looks} looks, {missed} missed, {made_meanwhile} other pipes made meanwhile");
-    assert_eq!(missed, 0, "of {looks} looks");
+    println!("{looks} looks, {made_meanwhile} other pipes made meanwhile");
+    assert!(missed.is_empty(), "{missed:?} in {looks} looks");
     assert!(looks > 10 && made_meanwhile > 100, "too little happened");
 }
 

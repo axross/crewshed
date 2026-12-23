@@ -69,10 +69,10 @@ A Linux pool can be on-demand, with each runner in a Tart Linux VM started for a
 job instead of idle between jobs. A native macOS pool cannot: the agent's
 configuration check rejects `scale_set` on an `os = "macos"` pool and reports it at
 `pool[<i>].scale_set`. On-demand pools run in the resident agent
-of a Marshal that contains them, from its TOML configuration. No published release
+of a build that contains them, from its TOML configuration. No published release
 does yet: the last command-line release's program tree predates on-demand pools
 ([The Last Command-Line Release](../core/release-artifacts.md#the-last-command-line-release)),
-and it reads only the JSON form, so these pools need a Marshal release that
+and it reads only the JSON form, so these pools need a release that
 includes them.
 
 In `~/Library/Application Support/crewshed/config.toml`, add `scale_set` to the
@@ -131,7 +131,7 @@ explains listener errors and recovery. Stopping the pool closes the listener and
 deletes its job VMs without deleting the scale set, so a job queued meanwhile can
 wait for **Start All Runners**.
 
-For `another_listener`, leave Marshal to retry with back-off; a crashed session can
+For `another_listener`, leave Crewshed to retry with back-off; a crashed session can
 take time to expire. For `scale-set label mismatch`, follow
 [Retained Scale Sets and Label Mismatch](../core/on-demand-pools.md#retained-scale-sets-and-label-mismatch).
 
@@ -175,7 +175,7 @@ slot is `registering` while its VM is cloned, booted and probed,
 slot, whose job runs in its VM with no container), `backing off` after a failure, and
 `held: <reason>` when a prerequisite refuses its next boot. A macOS slot shows
 `waiting for the macOS VM limit` while two macOS VMs count, and
-`waiting for VM <name> to be deleted` while Marshal deletes again, every 5 s, a job VM
+`waiting for VM <name> to be deleted` while Crewshed deletes again, every 5 s, a job VM
 it failed to delete. A slot that is held boots
 nothing and tries again on its backoff, while jobs on other slots finish; fix the
 cause, such as Softnet's SUID bit after a `brew upgrade`, and the slot boots again.

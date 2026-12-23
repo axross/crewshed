@@ -126,7 +126,7 @@ function Invoke-CpuProbeDocker {
         if ($Clock.ElapsedMilliseconds -ge $readDeadline) { throw 'CPU discovery: deadline spent.' }
         if ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) {
             Initialize-DiagnosticProcessContainment
-            $clientJob = New-Object Runners.DiagnosticJob
+            $clientJob = New-Object Crewshed.DiagnosticJob
         }
         $process = Invoke-DiagnosticDocker -Arguments $Arguments
         if ($null -ne $clientJob) { $clientJob.Assign($process.Handle) }

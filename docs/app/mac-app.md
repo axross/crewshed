@@ -1,10 +1,10 @@
 ---
 type: Specification
-title: "Marshal on macOS"
+title: "Crewshed on macOS"
 description: "Which bundle, Keychain and process states does the Mac app expose?"
 ---
 
-# Marshal on macOS
+# Crewshed on macOS
 
 ## The Mac App
 
@@ -24,12 +24,12 @@ owns the Keychain store.
 | Executable           | `Marshal.app/Contents/MacOS/` holds the one executable and nothing else                                                                                                                                                                                                                                        |
 | Version              | `CFBundleShortVersionString` and `CFBundleVersion` are the release's `X.Y.Z`, or `0.0.0` for a dry run, since `0.0.0-dryrun.<n>` is not a valid bundle version; the `app-macos` job of `release-build.yaml` passes it to Tauri's build, and builds at `0.0.0` in the dry run. File names keep the full version |
 | Minimum system       | `LSMinimumSystemVersion` is `26.0`; the executable is arm64 only                                                                                                                                                                                                                                               |
-| Menu bar app         | `LSUIElement` is `true`, so Marshal starts with no Dock icon; it becomes a regular app while its main window is open, and an accessory again when it closes                                                                                                                                                    |
+| Menu bar app         | `LSUIElement` is `true`, so Crewshed starts with no Dock icon; it becomes a regular app while its main window is open, and an accessory again when it closes                                                                                                                                                   |
 | Resources            | `icon.icns`, and the macOS licence notices as `THIRD-PARTY-NOTICES.txt`                                                                                                                                                                                                                                        |
 | Not in the bundle    | a command line, a helper, a launch agent, a framework, a plug-in, an installer package; the login item is the app itself, which [the session](./session.md#the-agent-and-the-apps-session) registers with `SMAppService`                                                                                       |
 | Signature            | Since 0.3.0, the first release after M2's pull request 3: Developer ID Application, hardened runtime, secure timestamp, no entitlements, signed inside-out without `--deep`; the app has no stapled ticket of its own, since notarizing the disk image notarizes it                                            |
 
-While its main window is open, Marshal shows its own menus in place of Tauri's
+While its main window is open, Crewshed shows its own menus in place of Tauri's
 default: Marshal (About Marshal, with the name and version only; Hide Marshal, Hide
 Others, Show All; Quit Crewshed with Command-Q, which asks W1's question and quits as
 the icon menu's Quit does), Edit (Undo, Redo, Cut, Copy, Paste, Select All, whose key equivalents are the web view's editing shortcuts, such as Command-V in the token field), Runners (Start All Runners, Stop
@@ -89,7 +89,7 @@ Then choose Stop All and Start All to start the skipped pools. Keychain Access's
 to unlock at sign-in. The VMs need the unlocked keychain too, as
 [The Signed-In Session](../runner-hosts/mac-setup.md#the-signed-in-session) says.
 
-For an item another build stored, enter the token again: Marshal deletes the old item
+For an item another build stored, enter the token again: Crewshed deletes the old item
 and adds one this build may read. If the delete is refused, the window gives the one
 command it shows, `security delete-generic-password -s app.axross.crewshed -a
 github.com/<owner>/<name>`, or delete the item labelled `Crewshed: <owner>/<name>` in
@@ -111,7 +111,7 @@ other's settings.
 For macOS runners (M3, [#80](https://github.com/axross/runners/issues/80)), the
 window shows a slot waiting for the macOS VM limit or for a VM's deletion, the golden
 macOS VM after the Linux one with its runner-age and base-age warnings, and a leftover
-VM of a pool no longer configured, which Marshal never deletes, pointing to
+VM of a pool no longer configured, which Crewshed never deletes, pointing to
 [Removing the VMs of a Pool No Longer Configured](../runner-hosts/mac-pools.md#removing-the-vms-of-a-pool-no-longer-configured).
 A Linux pool with `scale_set` shows the same on-demand line as on Windows, from the
 same view code, with the Mac's words for the rest of its card

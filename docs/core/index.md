@@ -1,6 +1,6 @@
 # crewshed-core
 
-The [crewshed-core library](../../cli) supplies the agent in [Marshal](../app/index.md). The current workspace has no command-line target. Its foreground commands run through a test helper. The last command-line release, the CLI recovery release, keeps its installers and operating procedures at its own tag; [The Last Command-Line Release](./release-artifacts.md#the-last-command-line-release) identifies it. Since 0.3.0, the Mac app runs axmc's runners; running it on a real Mac has not been verified yet. See [macOS with Tart](../runner-hosts/index.md#macos-with-tart).
+The [crewshed-core library](../../cli) supplies the agent in [Crewshed's app](../app/index.md). The current workspace has no command-line target. Its foreground commands run through a test helper. The last command-line release, the CLI recovery release, keeps its installers and operating procedures at its own tag; [The Last Command-Line Release](./release-artifacts.md#the-last-command-line-release) identifies it. Since 0.3.0, the Mac app runs axmc's runners; running it on a real Mac has not been verified yet. See [macOS with Tart](../runner-hosts/index.md#macos-with-tart).
 
 ## Entry points and configuration
 
@@ -8,7 +8,7 @@ The [crewshed-core library](../../cli) supplies the agent in [Marshal](../app/in
 - [Which host profile, checkout boundary and validation errors apply to a JSON configuration?](./json-validation.md)
 - [Which TOML keys, validation errors, conversions and comment-preserving edits are supported?](./toml-configuration.md)
 - [What does the agent do when a client reads, edits or reloads configuration?](./config-protocol.md)
-- [Which names on a host are new since Marshal 0.3.0, which are shared with it, and which stay?](./host-names.md)
+- [Which names on a host differ from those of Marshal 0.3.0, which do both share, and where does the old name remain?](./host-names.md)
 
 ## Pools, images and diagnostics
 

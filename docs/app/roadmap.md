@@ -1,10 +1,10 @@
 ---
 type: Architecture
-title: "Marshal roadmap responsibilities"
-description: "Which roadmap child owns a change to a Marshal capability?"
+title: "Crewshed roadmap responsibilities"
+description: "Which roadmap child owns a change to a Crewshed capability?"
 ---
 
-# Marshal roadmap responsibilities
+# Crewshed roadmap responsibilities
 
 ## Capability owners
 

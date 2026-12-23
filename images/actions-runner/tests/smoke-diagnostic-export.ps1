@@ -155,7 +155,7 @@ function Export-RunnerDiagnostic {
     $sink = Assert-PrivateDiagnosticDirectory -Path $Directory
     $hash = [Security.Cryptography.SHA256]::Create()
     try { $key = [BitConverter]::ToString($hash.ComputeHash([Text.Encoding]::UTF8.GetBytes("$sink|$EntryName"))).Replace('-', '') } finally { $hash.Dispose() }
-    $mutex = New-Object Threading.Mutex $false, "runners-diagnostics-$key"
+    $mutex = New-Object Threading.Mutex $false, "crewshed-diagnostics-$key"
     $locked = $false
     try {
         try { $locked = $mutex.WaitOne(500) } catch [Threading.AbandonedMutexException] { $locked = $true }
@@ -214,8 +214,8 @@ function Invoke-BoundedDiagnosticExport {
     $assigned = $false
     try {
         $windows = [Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT
-        if ($windows -and -not ('Runners.DiagnosticJob' -as [type])) { throw 'diagnostic containment unavailable' }
-        try { if ($windows) { $jobObject = New-Object Runners.DiagnosticJob } }
+        if ($windows -and -not ('Crewshed.DiagnosticJob' -as [type])) { throw 'diagnostic containment unavailable' }
+        try { if ($windows) { $jobObject = New-Object Crewshed.DiagnosticJob } }
         catch { throw 'diagnostic containment unavailable' }
         $null = $process.Start()
         $started = $true

@@ -6,7 +6,7 @@ description: "Install Docker Desktop and Marshal, check the release available fo
 
 # Prepare a Windows runner host
 
-Marshal runs ephemeral GitHub Actions runners for one or more repositories on a Windows machine with Docker Desktop. Set up the host here, then [register its pools](./registration.md#the-fine-grained-token), [configure them](./windows-pools.md#the-host-configuration), [build the image](./windows-image.md#building-the-runner-image) and [start the runners](./windows-running.md#running-the-host). Each consumer repository owns what its jobs install and build. The image is defined under
+Crewshed runs ephemeral GitHub Actions runners for one or more repositories on a Windows machine with Docker Desktop. Set up the host here, then [register its pools](./registration.md#the-fine-grained-token), [configure them](./windows-pools.md#the-host-configuration), [build the image](./windows-image.md#building-the-runner-image) and [start the runners](./windows-running.md#running-the-host). Each consumer repository owns what its jobs install and build. The image is defined under
 [`images/actions-runner/`](../../images/actions-runner/README.md), and the example
 host configuration, with the reference for every field, is under
 [`hosts/windows-docker-desktop/`](../../hosts/windows-docker-desktop/README.md).
@@ -34,11 +34,11 @@ diagnostics, and its own run on axpc is recorded on
   [Docker's system requirements](https://docs.docker.com/desktop/setup/install/windows-install/)),
   with hardware virtualization enabled and the WSL 2 feature on.
 - **The machine stays powered on, signed in, and online.** Locked is fine; signed
-  out is not. Marshal runs as the signed-in user, from its notification-area icon.
+  out is not. Crewshed runs as the signed-in user, from its notification-area icon.
   It starts at sign-in only while `start_at_login` is on in `config.toml`'s
   `[lifecycle]`; otherwise, after a reboot or a sign-out the pools stay down until you
-  start Marshal from the Start menu again. A job whose labels match no runner
-  waits in the queue until GitHub cancels it.
+  start Crewshed again from its Start menu entry, Marshal. A job whose labels match
+  no runner waits in the queue until GitHub cancels it.
 - **Docker Desktop** with the WSL 2 backend. This procedure does not use the
   Hyper-V backend or a Docker Engine inside a WSL distribution.
 - **Windows PowerShell 5.1** (shipped with Windows) or PowerShell 7, for the
@@ -48,7 +48,7 @@ diagnostics, and its own run on axpc is recorded on
 
 1. Install Docker Desktop and accept the WSL 2 backend.
 2. Under **Settings, General**, enable **Start Docker Desktop when you sign in to
-   your computer**, which is off by default. Marshal's runners wait for the Docker
+   your computer**, which is off by default. Crewshed's runners wait for the Docker
    daemon, trying every 5 s, so it does not matter which of the two starts first.
    Build image does not wait: Docker must answer within 30 s.
 3. Confirm `docker info` exits 0 in a terminal.
@@ -80,7 +80,7 @@ workflows with. The [LAN egress policy](../security/pool-isolation.md#lan-egress
 The machine needs outbound HTTPS to `github.com` and `api.github.com`,
 `actions.githubusercontent.com` and `*.actions.githubusercontent.com`, `ghcr.io` and its blob storage (the base image
 pull), and whatever each repository's jobs reach on a GitHub-hosted runner. The
-image build, whenever Marshal builds the image, also reaches the Ubuntu package archives
+image build, whenever Crewshed builds the image, also reaches the Ubuntu package archives
 that the base image's apt sources name, over port 80 or 443 (by default
 `archive.ubuntu.com` and `security.ubuntu.com`; check the base image's sources
 before filtering). It also needs HTTPS to `download.docker.com` for the Docker

@@ -1,10 +1,10 @@
 ---
 type: Specification
-title: "Marshal availability and verification"
-description: "Which parts of Marshal exist, and what has been tested on a host?"
+title: "Crewshed availability and verification"
+description: "Which parts of Crewshed exist, and what has been tested on a host?"
 ---
 
-# Marshal availability and verification
+# Crewshed availability and verification
 
 ## What Exists
 

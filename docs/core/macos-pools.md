@@ -200,7 +200,7 @@ log show them under [macOS Status](#macos-status).
 
 ### VM Names
 
-The `macos::name` module writes and reads the names of the macOS VMs Marshal
+The `macos::name` module writes and reads the names of the macOS VMs Crewshed
 makes. The job VM form and the Linux forms are M1's, in `runtime::tart::names`,
 and the macOS count reads job, Linux golden and Linux build VMs with M1's readers.
 Each form is read strictly: the whole name matches, nothing precedes or follows
@@ -244,15 +244,15 @@ operating systems, and an OS lookup that stands in for `tart get`, and calls no
 process itself. The lookup answers macOS, Linux, or unreadable, which covers a
 failed call and an answer the reader does not know.
 
-| Counts                                                                                                                                      | Does not count                                                                |
-| ------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| A job VM of a configured macOS pool, or a macOS build VM, by its name form, in any state                                                    | The golden macOS VM while it is stopped                                       |
-| A Marshal job VM of a pool that is no longer configured, or whose `os` changed, in any state, when the lookup reports macOS                 | Linux golden and build VMs, by their name forms                               |
-| Any other running or suspended VM the lookup reports as macOS, including the golden macOS VM if someone boots it by hand                    | A job VM of a configured Linux pool, unless the lookup reports macOS          |
-| Any running or suspended VM whose operating system is unreadable, and a Marshal job VM of a pool that is no longer configured, in any state | Other VMs the lookup reports as Linux, and stopped VMs Marshal did not create |
+| Counts                                                                                                                                       | Does not count                                                                 |
+| -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| A job VM of a configured macOS pool, or a macOS build VM, by its name form, in any state                                                     | The golden macOS VM while it is stopped                                        |
+| A Crewshed job VM of a pool that is no longer configured, or whose `os` changed, in any state, when the lookup reports macOS                 | Linux golden and build VMs, by their name forms                                |
+| Any other running or suspended VM the lookup reports as macOS, including the golden macOS VM if someone boots it by hand                     | A job VM of a configured Linux pool, unless the lookup reports macOS           |
+| Any running or suspended VM whose operating system is unreadable, and a Crewshed job VM of a pool that is no longer configured, in any state | Other VMs the lookup reports as Linux, and stopped VMs Crewshed did not create |
 
 - **The lookup is asked only what the names leave open**, once for each such VM:
-  a Marshal job VM in any state whose pool is not a configured macOS pool, and any
+  a Crewshed job VM in any state whose pool is not a configured macOS pool, and any
   other running or suspended VM that is not a Linux golden or build VM. A VM the
   name and the configured pools already decide is never asked about.
 - **Unreadable counts** because over-counting only makes a job wait, while

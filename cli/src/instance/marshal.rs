@@ -4,10 +4,6 @@
 //! nothing here starts runners or cleans up a pool while Marshal runs;
 //! `docs/core/foreground-instance.md` describes the check and its limits.
 
-#[cfg(any(windows, test))]
-use std::ffi::OsString;
-#[cfg(any(windows, test))]
-use std::io;
 #[cfg(unix)]
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -164,37 +160,34 @@ impl MarshalLock {
         }
     }
 
-    /// looks for the pipe among the pipes' names, which connects to none of them.
+    /// asks for the pipe by its name, which connects to nothing. in tests, a
+    /// look through the whole list of pipes did not always read a held lock as held while
+    /// others came and went.
     #[cfg(windows)]
     #[must_use]
     pub fn state(&self) -> MarshalState {
-        match std::fs::read_dir(r"\\.\pipe\") {
-            Ok(pipes) => among(
-                pipes.map(|pipe| pipe.map(|pipe| pipe.file_name())),
-                &self.pipe,
-            ),
-            Err(error) => unlisted(&error),
+        let mut found = winsafe::WIN32_FIND_DATA::default();
+        match winsafe::HFINDFILE::FindFirstFile(&self.pipe_name(), &mut found) {
+            Ok((_search, true)) => MarshalState::Held,
+            // winsafe answers "nothing found" for every failure, so the reason is read
+            // here. this relies on winsafe's free of its copy of the name keeping the
+            // last error
+            Ok((_search, false)) => not_found(winsafe::GetLastError()),
+            Err(error) => not_found(error),
         }
     }
 }
 
-/// whether the pipe `sought` is among `names`; pipe names ignore case, and a listing
-/// that fails before naming it cannot tell.
-#[cfg(any(windows, test))]
-fn among(names: impl IntoIterator<Item = io::Result<OsString>>, sought: &str) -> MarshalState {
-    for name in names {
-        match name {
-            Ok(name) if name.eq_ignore_ascii_case(sought) => return MarshalState::Held,
-            Ok(_) => {}
-            Err(error) => return unlisted(&error),
-        }
-    }
-    MarshalState::Free
-}
+/// what a look that found no pipe says, by the reason Windows gave. for a pipe that is
+/// not there, that is "no more files" rather than the "file not found" of a folder.
+#[cfg(windows)]
+fn not_found(reason: winsafe::co::ERROR) -> MarshalState {
+    use winsafe::co::ERROR;
 
-#[cfg(any(windows, test))]
-fn unlisted(error: &io::Error) -> MarshalState {
-    MarshalState::Unknown(format!("the named pipes cannot be listed: {error}"))
+    match reason {
+        ERROR::NO_MORE_FILES | ERROR::FILE_NOT_FOUND => MarshalState::Free,
+        error => MarshalState::Unknown(format!("the named pipe cannot be looked for: {error}")),
+    }
 }
 
 #[cfg(test)]
@@ -205,39 +198,20 @@ mod tests {
     /// this test together.
     const PRODUCT: &str = concat!("Mar", "shal");
 
-    fn listed(names: &[&str]) -> Vec<io::Result<OsString>> {
-        names.iter().map(|name| Ok(OsString::from(name))).collect()
-    }
-
+    #[cfg(windows)]
     #[test]
-    fn a_pipe_is_found_by_its_whole_name_in_any_case() {
-        let sought = "example-instance";
-        assert_eq!(
-            among(listed(&["other", "Example-Instance"]), sought),
-            MarshalState::Held
-        );
-        assert_eq!(
-            among(
-                listed(&["example-instance-test-1", "my-example-instance"]),
-                sought
-            ),
-            MarshalState::Free
-        );
-        assert_eq!(among(listed(&[]), sought), MarshalState::Free);
-    }
+    fn only_a_pipe_that_is_not_there_is_free() {
+        use winsafe::co::ERROR;
 
-    #[test]
-    fn a_listing_that_fails_cannot_tell() {
-        let names = vec![
-            Ok(OsString::from("other")),
-            Err(io::Error::other("the listing broke")),
-        ];
-        assert_eq!(
-            among(names, "example-instance"),
-            MarshalState::Unknown(
-                "the named pipes cannot be listed: the listing broke".to_string()
-            )
-        );
+        for reason in [ERROR::NO_MORE_FILES, ERROR::FILE_NOT_FOUND] {
+            assert_eq!(not_found(reason), MarshalState::Free);
+        }
+        for reason in [ERROR::ACCESS_DENIED, ERROR::PATH_NOT_FOUND, ERROR::SUCCESS] {
+            assert!(
+                matches!(not_found(reason), MarshalState::Unknown(_)),
+                "{reason}"
+            );
+        }
     }
 
     #[test]

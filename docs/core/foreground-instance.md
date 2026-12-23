@@ -178,8 +178,10 @@ library prepares no pool and builds no image.
 
 The check looks at Marshal's lock and creates nothing:
 
-- **Windows.** It lists the names of the named pipes and looks for
-  `\\.\pipe\marshal-instance` among them. It connects to none of them.
+- **Windows.** It asks Windows for the one pipe named
+  `\\.\pipe\marshal-instance` and connects to nothing. It does not read the whole
+  list of pipes: in tests, a look that did so did not always read a held lock as held
+  while other pipes came and went.
 - **Unix.** It opens `/Users/Shared/.marshal-instance.lock` read-only, never
   creating it, with `O_NOFOLLOW` and `O_NONBLOCK`, requires a regular file, tries a
   shared lock without waiting, and drops it at once.

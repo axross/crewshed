@@ -11,14 +11,14 @@ This page describes `main`. For an installed Marshal `v0.3.0`, use
 
 ## Building the Runner Image
 
-Build the image once at install, after every update of Marshal, and at each routine
-rebuild. Building is refused while runners run, so from Marshal's menu choose
+Build the image once at install, after every update of Crewshed, and at each routine
+rebuild. Building is refused while runners run, so from Crewshed's menu choose
 **Stop all runners**, then **Build image**, and when the build has finished,
 **Start all runners**. A build needs a configuration in use; it uses that
 configuration's image name and reads no file.
 
 The build builds the image definition embedded in the installed
-Marshal, under the configured global `imageName`, with
+Crewshed, under the configured global `imageName`, with
 `docker build --pull --no-cache`, and reads nothing from a checkout or the working
 directory. The runner version and base image digest come from that definition, so
 a newer runner needs a newer release; see [Updating the Runner](#updating-the-runner).
@@ -63,7 +63,7 @@ For an authorized image update, rollback, or fixed-image comparison:
    the image ID actually used. Existing containers finish on their original image;
    subsequent containers use the retagged or rebuilt one. The image check before
    each job accepts the retagged image only when its contract label matches the
-   installed Marshal; see [CLI](../core/runner-images.md#the-image-check).
+   installed Crewshed; see [CLI](../core/runner-images.md#the-image-check).
 4. A retag alone lasts only until the next image build, which builds the
    definition the installed release embeds. Install the release intended for
    subsequent builds before resuming the routine rebuild.
@@ -89,7 +89,7 @@ No task rebuilds the image, so the operating-system packages in it are only as
 fresh as its last build. Rebuild it weekly, and also whenever the window or the
 agent's log shows a build-age warning: from 7 days that the image should be rebuilt,
 and from 21 days that its operating-system packages are that old. An image that
-Marshal did not build, such as one built by CI or by hand, has an unknown build age
+Crewshed did not build, such as one built by CI or by hand, has an unknown build age
 and a warning that says so. At a quiet time, choose **Stop all runners**, then
 **Build image**, then **Start all runners**.
 
@@ -100,7 +100,7 @@ previous image, and the runners run on it.
 The runner-release-age warning,
 `runner <v> was released <d> days ago, ...`, is different: a rebuild does not clear
 it. The runner version comes from the image definition embedded in the installed
-Marshal, so a rebuild with the same release builds the same runner. That warning
+Crewshed, so a rebuild with the same release builds the same runner. That warning
 requires [updating the runner](#updating-the-runner).
 
 ## Updating the Runner
@@ -116,16 +116,16 @@ as [Cutting a Release](../releases/publish.md#cutting-a-release) says.
    [Version Rules](../releases/versions.md#version-rules) describes.
 2. The maintainer dispatches `release.yaml` on main, as
    [Each Release](../releases/publish.md#each-release) describes.
-3. Quit Marshal from its menu, which stops its runners, then install that release
+3. Quit Crewshed from its menu, which stops its runners, then install that release
    with the procedure in [CLI](../core/install-on-windows.md#installing-updating-and-rolling-back). A
    host that still runs the command line moves to the app first, as
    [Installing Marshal](./windows-setup.md#installing-marshal) describes.
-4. Start Marshal, build the image from its menu, then start the runners. Containers
-   already running when Marshal stopped them have ended; the next ones start on the
-   new image.
+4. Start Crewshed from its Start menu entry, Marshal. Build the image from the app's
+   menu, then start the runners. Containers already running when Crewshed stopped them
+   have ended; the next ones start on the new image.
 
 Once releases resume, merge runner bumps promptly, then release, install and build the image soon after.
-The runner in the image never updates itself: Marshal registers every runner through
+The runner in the image never updates itself: Crewshed registers every runner through
 GitHub's JIT configuration, which disables automatic updates, so the runner stays at
 the version the image was built with. GitHub stops assigning jobs to a runner that is
 not updated within 63 days of a newer release and, when a critical security update

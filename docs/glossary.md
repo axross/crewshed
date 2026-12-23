@@ -1,7 +1,7 @@
 ---
 type: Definition
 title: Project glossary
-description: Names used by runner operators, Marshal clients and contributors, with routes to the contracts that define their behavior.
+description: Names used by runner operators, Crewshed clients and contributors, with routes to the contracts that define their behavior.
 ---
 
 # Glossary
@@ -15,9 +15,9 @@ explains how contributors choose new terms.
 
 ### Pools and registration
 
-**Runner** — A GitHub Actions self-hosted runner process that takes and executes a workflow job. An **Ephemeral Runner** registers for one job and is then removed. Marshal uses this lifecycle. Persistent volumes have their own lifetime. [Runner registration](./core/pool-runtime.md#registration).
+**Runner** — A GitHub Actions self-hosted runner process that takes and executes a workflow job. An **Ephemeral Runner** registers for one job and is then removed. Crewshed uses this lifecycle. Persistent volumes have their own lifetime. [Runner registration](./core/pool-runtime.md#registration).
 
-**JIT Config** — The single-use encoded credential GitHub issues when registering a runner for a repository or an organisation’s runner group. Marshal passes it to the new runner at start. It stays out of the repository. [Registration](./core/pool-runtime.md#registration).
+**JIT Config** — The single-use encoded credential GitHub issues when registering a runner for a repository or an organisation’s runner group. Crewshed passes it to the new runner at start. It stays out of the repository. [Registration](./core/pool-runtime.md#registration).
 
 **Runner Host** — The machine that builds or stores a runner’s image and starts containers or VMs for its jobs. The **Host Profile** selects platform rules, path forms and labels. The two profiles are `axpc` (Windows with Docker Desktop) and `axmc` (macOS with Tart). [Host profiles](./core/json-validation.md#profiles).
 
@@ -31,7 +31,7 @@ explains how contributors choose new terms.
 
 **Target Repository** — The GitHub repository served by a repository pool. Its pools use the same repository-scoped token. Foreground configurations may name a token file; the resident agent uses the OS credential store. [Token scope](./security/pool-isolation.md#a-token-carries-only-its-pool-kinds-permissions).
 
-**Organisation Pool** — An execution pool whose TOML `organization` and `runner_group` select a **Runner Group**. This GitHub group admits repositories to runners. Marshal requires a selected-repositories, non-default, non-inherited group with public access disabled. Its pools use the organisation token and have no persistent volumes. [Runner group trust](./security/pool-isolation.md#organisation-pools-share-a-runner-groups-trust-boundary).
+**Organisation Pool** — An execution pool whose TOML `organization` and `runner_group` select a **Runner Group**. This GitHub group admits repositories to runners. Crewshed requires a selected-repositories, non-default, non-inherited group with public access disabled. Its pools use the organisation token and have no persistent volumes. [Runner group trust](./security/pool-isolation.md#organisation-pools-share-a-runner-groups-trust-boundary).
 
 **Routing Label** — A `runs-on` label selecting a pool. For an always-on pool, in JSON, missing or empty host `labels` falls back to the host label; an explicit list replaces it. TOML requires `routing_label`. A **Custom Label** adds a pool-specific choice alongside the runner’s platform labels. [Label selection](./core/toml-configuration.md#schema-version-1).
 
@@ -41,17 +41,19 @@ explains how contributors choose new terms.
 
 **Shared Fixtures** — Configuration inputs under `tests/host-configuration/` used by the CLI tests. Their `expectations.json` records the required result for each input. [Configuration fixture contract](./core/configuration-fixtures.md#fixtures-and-tests).
 
-### Marshal and the agent
+<a id="marshal-and-the-agent"></a>
+
+### Crewshed and the agent
 
 **CLI** — The `crewshed-core` library under `cli/`, still called the CLI after the historic `marshal` command. Its `validate`, `build` and `start` implement validation, image builds and foreground supervision. Current main exposes the library to the app and test helpers. [Library entry points](./core/entry-points.md).
 
-**Supervisor** — The host process that keeps slots filled by requesting JIT credentials and starting a fresh runner after each job. This is the resident agent in Marshal or the foreground `start` in command-line releases. [Registration and the slot loop](./core/pool-runtime.md#names-and-the-slot-loop).
+**Supervisor** — The host process that keeps slots filled by requesting JIT credentials and starting a fresh runner after each job. This is the resident agent in Crewshed or the foreground `start` in command-line releases. [Registration and the slot loop](./core/pool-runtime.md#names-and-the-slot-loop).
 
 **Resident Agent** — The long-running supervisor controlled over the local channel. It starts and stops runners, builds images and can remain up after a configuration, image or pool failure. It shares the foreground instance’s lock, channel and log directory, so they cannot run together. [Resident agent lifecycle](./core/resident-agent.md#the-agent).
 
-**Update Drain** — The resident agent’s wait, at the Marshal App’s request, for the jobs already running to finish before an update installs. [The update drain](./core/agent-lifecycle.md#the-update-drain).
+**Update Drain** — The resident agent’s wait, at the Crewshed App’s request, for the jobs already running to finish before an update installs. [The update drain](./core/agent-lifecycle.md#the-update-drain).
 
-**Marshal App** — The desktop client and its executable under `app/`. On Windows the notification-area menu opens the main window. The executable’s `agent` mode runs the resident agent as a separate process that outlives the window. The client uses protocol version 2; the agent owns configuration, credentials and runner operations. [Executable and process roles](./app/session.md#the-executable-and-its-modes).
+**Crewshed App** — The desktop client and its executable under `app/`, whose file and bundle names are still [Marshal’s](./core/host-names.md#where-the-old-names-remain). On Windows the notification-area menu opens the main window. The executable’s `agent` mode runs the resident agent as a separate process that outlives the window. The client uses protocol version 2; the agent owns configuration, credentials and runner operations. [Executable and process roles](./app/session.md#the-executable-and-its-modes).
 
 **Instance State** — The foreground instance’s running, stopping, stopped-with-reason or resuming state, or `building` when a build holds the lock. It determines which requests the instance accepts. [Foreground state and requests](./core/foreground-instance.md#instance-state).
 
@@ -69,9 +71,11 @@ explains how contributors choose new terms.
 
 **Diagnostic Container** — A container whose collector is enabled, with the `crewshed.diagnostic-lifecycle=1` label and without `--rm`. It retains its original settings after a job until the supervisor exports evidence to the pool’s private sink and removes it. [Diagnostic finalization](./core/diagnostics.md#diagnostics).
 
-### Words in the Marshal window and pages
+<a id="words-in-the-marshal-window-and-pages"></a>
 
-**Runner N** — How the Marshal window names a runner: by its **Slot**, so `Runner 2` is slot 2 of its pool, whether or not a runner is registered in it at that moment. A slot holds at most one runner, so the window’s count of runners up is also a count of slots, those of the always-on pools: a running on-demand runner is named in the context line and is not in the count. The window keeps the word _runner_ because the operator compares it with GitHub’s runner list; the configuration’s `runners` setting is the pool’s slot count. [Window rows](./app/window.md#the-windows-page).
+### Words in the Crewshed window and pages
+
+**Runner N** — How the Crewshed window names a runner: by its **Slot**, so `Runner 2` is slot 2 of its pool, whether or not a runner is registered in it at that moment. A slot holds at most one runner, so the window’s count of runners up is also a count of slots, those of the always-on pools: a running on-demand runner is named in the context line and is not in the count. The window keeps the word _runner_ because the operator compares it with GitHub’s runner list; the configuration’s `runners` setting is the pool’s slot count. [Window rows](./app/window.md#the-windows-page).
 
 **Skipped** — A pool the agent did not start, for a reason it states, such as a missing token, a token it knows is stored but could not read, or a token store that failed. The window shows the pool as Skipped with that reason, including a pool that the agent lists as stopped but still gives a skip reason. Other pools keep running, and a pool skipped for a token starts once a token is saved. [Skipped pools](./core/resident-agent.md#agent-state).
 
@@ -83,9 +87,9 @@ explains how contributors choose new terms.
 
 **Logs** — The files the app and the agent write in the host’s own log folder, `%LOCALAPPDATA%\crewshed\logs\` on Windows and `~/Library/Logs/crewshed/` on the Mac. A bug report’s material is the logs. [Windows folder](./app/session.md#logs), [Mac folder](./app/mac-app.md#the-macs-words-and-states).
 
-**Availability** — In the Marshal pages, one of two things. _Marshal’s availability_ is which parts of Marshal exist and what has been tested on a host. [Marshal availability](./app/availability.md). _A control’s availability_ is whether a button of the window or an item of the icon’s menu can be chosen now; one that cannot stays in place, and the window says why. [The icon’s menu](./app/window.md#the-icons-click-menu-and-tooltip), [the window’s controls](./app/window.md#the-windows-page) and [the Settings tab’s checkboxes](./app/settings.md#the-settings-tab).
+**Availability** — In the Crewshed pages, one of two things. _Crewshed’s availability_ is which parts of Crewshed exist and what has been tested on a host. [Crewshed availability](./app/availability.md). _A control’s availability_ is whether a button of the window or an item of the icon’s menu can be chosen now; one that cannot stays in place, and the window says why. [The icon’s menu](./app/window.md#the-icons-click-menu-and-tooltip), [the window’s controls](./app/window.md#the-windows-page) and [the Settings tab’s checkboxes](./app/settings.md#the-settings-tab).
 
-**Session** — In the Marshal pages, one of two things. _The app’s session_ is its connection to its own agent: starting it, reconnecting to it and ending it with the app. [The app’s session](./app/session.md#the-agent-and-the-apps-session). _A message session_ is the connection a **Runner Scale Set** opens with GitHub to receive job demand for an **On-Demand Pool**. [Listening and admission](./core/on-demand-pools.md#listening-and-admission).
+**Session** — In the Crewshed pages, one of two things. _The app’s session_ is its connection to its own agent: starting it, reconnecting to it and ending it with the app. [The app’s session](./app/session.md#the-agent-and-the-apps-session). _A message session_ is the connection a **Runner Scale Set** opens with GitHub to receive job demand for an **On-Demand Pool**. [Listening and admission](./core/on-demand-pools.md#listening-and-admission).
 
 ### Virtual machines on axmc
 
@@ -93,23 +97,23 @@ explains how contributors choose new terms.
 
 **Golden macOS VM** — The template built for a configured macOS pool from the digest-pinned Cirrus Labs base. It contains the runner and launcher directly and names them with `crewshed-golden-macos-g<golden VM version>-r<runner version>-<time>`. [Golden macOS build](./core/macos-pools.md#the-golden-macos-vm-build).
 
-**Image on axmc** — What the Marshal window’s Build Image makes and calls the golden VM: the **Golden VM** when the configuration has a Linux pool and the **Golden macOS VM** when it has a macOS pool. Build Image on the Mac therefore builds one or two golden VMs. [Build](./core/build-images.md).
+**Image on axmc** — What the Crewshed window’s Build Image makes and calls the golden VM: the **Golden VM** when the configuration has a Linux pool and the **Golden macOS VM** when it has a macOS pool. Build Image on the Mac therefore builds one or two golden VMs. [Build](./core/build-images.md).
 
 **Job VM** — A per-job clone named `crewshed-job-<pool>-<slot>-<time>`. A slot boots it to wait for work. It uses Softnet, has no shared folder, clipboard, audio, USB accessories or Rosetta and is deleted after its job. Linux and macOS pools select different golden VMs. [Per-job isolation](./security/vm-isolation.md).
 
 **Build VM** — The temporary `crewshed-build-linux-<time>` or `crewshed-build-macos-<time>` used to make a new golden VM. The rename commits the new golden VM. After an interrupted build, cleanup can fall to the shim or the next build, and the outcome of an interrupted rename can be unknown. [Interrupted builds and cleanup](./core/build-images.md#stop-and-failure).
 
-**macOS VM Limit** — The two concurrent macOS VMs allowed on a Mac by Apple’s licence. Marshal counts a macOS build VM in any state, including when it is stopped. Linux build VMs are excluded. A macOS slot checks the count before cloning and waits when both places are occupied. [Capacity and waiting](./core/macos-pools.md#the-two-vm-count).
+**macOS VM Limit** — The two concurrent macOS VMs allowed on a Mac by Apple’s licence. Crewshed counts a macOS build VM in any state, including when it is stopped. Linux build VMs are excluded. A macOS slot checks the count before cloning and waits when both places are occupied. [Capacity and waiting](./core/macos-pools.md#the-two-vm-count).
 
 **VM-Local Docker Socket** — The `/var/run/docker.sock` of the Docker Engine inside a Linux Job VM. From Image Contract Version 2 the runner container may use that VM’s socket. The VM serves one job and is then deleted; axpc mounts no host socket. [Docker socket boundary](./security/vm-isolation.md#the-vm-local-docker-socket).
 
-**Softnet** — Tart’s network filter. Job VMs can reach globally routable IPv4 destinations and their gateway for DNS only. Marshal also blocks multicast. Marshal checks Softnet’s SUID bit before every boot; the operator sets it. [Softnet setup](./runner-hosts/mac-setup.md#setting-up-softnet).
+**Softnet** — Tart’s network filter. Job VMs can reach globally routable IPv4 destinations and their gateway for DNS only. Crewshed also blocks multicast. Crewshed checks Softnet’s SUID bit before every boot; the operator sets it. [Softnet setup](./runner-hosts/mac-setup.md#setting-up-softnet).
 
 **Primary Network** — On macOS, the interface holding the IPv4 default route, its router and the router’s hardware address. The instance records this when it starts running. Two consecutive readings that differ from the recorded network stop every runner. User-facing state names interfaces without disclosing network names or addresses. [Network-change stop conditions](./runner-hosts/mac-resume.md#what-stops-every-runner).
 
 ### Release names
 
-**Marshal Release** — A `v<version>` tag on main and its GitHub release. The maintainer dispatches `release.yaml`; semantic-release chooses the version from the commits since the previous `v*` tag, as [Version Rules](./releases/versions.md#version-rules) describes. A release carries the Windows app executable, the unsigned per-user MSI that holds it, the signed and notarized Mac disk image, the update feed `latest.json` and `SHA256SUMS`, except `v0.1.0` and the CLI recovery release, the last command-line release, which carry the CLI binaries and, for the recovery release, its MSI and macOS pkg. The Mac update archive `marshal-<version>-macos-arm64.app.tar.gz`, which the Mac app updates from, comes from the second pull request of milestone M4 ([#235](https://github.com/axross/runners/pull/235)) on, so 0.3.0 has none and a feed with a Windows entry only ([availability record](./app/availability.md)). [Release record](./security/release-authority.md#a-release-is-published-only-from-a-dispatch-on-main).
+**Crewshed Release** — A `v<version>` tag on main and its GitHub release. The releases so far are of Marshal, and their files carry that name. The maintainer dispatches `release.yaml`; semantic-release chooses the version from the commits since the previous `v*` tag, as [Version Rules](./releases/versions.md#version-rules) describes. A release carries the Windows app executable, the unsigned per-user MSI that holds it, the signed and notarized Mac disk image, the update feed `latest.json` and `SHA256SUMS`, except `v0.1.0` and the CLI recovery release, the last command-line release, which carry the CLI binaries and, for the recovery release, its MSI and macOS pkg. The Mac update archive `marshal-<version>-macos-arm64.app.tar.gz`, which the Mac app updates from, comes from the second pull request of milestone M4 ([#235](https://github.com/axross/runners/pull/235)) on, so 0.3.0 has none and a feed with a Windows entry only ([availability record](./app/availability.md)). [Release record](./security/release-authority.md#a-release-is-published-only-from-a-dispatch-on-main).
 
 **Marshal Installer** — In the app installation procedure, the unsigned, per-user Windows MSI containing `marshal-app.exe`, its licence notices and a Start menu entry. Its version is the release’s `X.Y.Z` or `0.0.0` for a dry run. [App installer](./core/install-on-windows.md#installing).
 
@@ -117,7 +121,7 @@ explains how contributors choose new terms.
 
 **Release Environment** — The GitHub Environment `release`, which holds the Apple secrets and the variable `APPLE_TEAM_ID`, of which `sign-macos` reads the secrets it needs and no job reads the Installer secret, and [the update-feed key’s two secrets](./security/release-authority.md#a-release-is-published-only-from-a-dispatch-on-main), read by `sign-update`. It admits main and requires the maintainer’s approval. `sign-update` and `sign-macos` each declare it and each waits for an approval. The maintainer controls its settings. [Signing contracts](./core/signing.md#the-signing-contracts).
 
-**Update Feed** — The file `latest.json` that names a release’s version and, for each platform, the address of the file to install and its minisign signature. The Marshal App reads it from the latest release. The release run signs the build’s MSI and the Mac update archive, writes it, checks it against the release-verification key and publishes it with the release. [Signed updates](./app/updates.md#updates).
+**Update Feed** — The file `latest.json` that names a release’s version and, for each platform, the address of the file to install and its minisign signature. The Crewshed App reads it from the latest release. The release run signs the build’s MSI and the Mac update archive, writes it, checks it against the release-verification key and publishes it with the release. [Signed updates](./app/updates.md#updates).
 
 **Mac Update Archive** — The file `marshal-<version>-macos-arm64.app.tar.gz`, the signed, notarized `Marshal.app` of the disk image packed for the Mac updater, the file of the feed’s `darwin-aarch64` entry. `sign-macos` packs it, `sign-update` signs it and `assemble-signed` publishes it in the signed set only. [The Mac update archive](./core/release-artifacts.md#the-mac-update-archive).
 

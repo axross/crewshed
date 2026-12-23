@@ -100,7 +100,7 @@ of an Apple tool as the source prints it, and not on a run:
 - An on-demand Linux pool on a Mac with Tart: that a job's VM boots after GitHub reports
   the demand, how long that takes, that the VM is deleted after the job, and that a
   stop, a sleep or a hard kill leave no VM, as the always-on checks above record. No
-  published release contains on-demand pools, so a run needs a Marshal build that does.
+  published release contains on-demand pools, so a run needs a build that does.
 - The guest agent runs commands as `admin`, and `admin` is in the `docker` group in a
   job VM without `sudo` (from the guest agent's source, not from a running VM).
 - In the build VM, the image build works with `sudo -n docker`, and the build creates

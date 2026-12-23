@@ -72,7 +72,7 @@ the code. The Keychain's codes `errSecInteractionNotAllowed` (-25308),
 `errSecInteractionRequired` (-25315) and `errSecAuthFailed` (-25293), which a locked
 keychain returns, are `needs_user`; `errSecItemNotFound` (-25300) is no token, not a
 failure; every other code is `other`, with Apple's code. Until the Mac run shows
-which code an item another build of Marshal added returns, a `needs_user` failure's
+which code an item another build of Crewshed added returns, a `needs_user` failure's
 words name both causes, a locked login keychain or another build's item, and the
 fix: unlock the keychain in Keychain Access, or enter the token again. A refused
 delete also gives the one command the window shows,

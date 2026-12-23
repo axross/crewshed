@@ -1,10 +1,10 @@
 ---
 type: Definition
-title: "Marshal host names"
-description: "Which names on a host are new since Marshal 0.3.0, which are shared with it, and which stay?"
+title: "Crewshed host names"
+description: "Which names on a host differ from those of Marshal 0.3.0, which do both share, and where does the old name remain?"
 ---
 
-# Marshal host names
+# Crewshed host names
 
 ## Renaming the CLI
 
@@ -15,12 +15,6 @@ rename to Crewshed gave them new values.
 
 The app's executable is `marshal-app.exe`, a name of its own, so Task Manager tells it
 from a leftover `marshal.exe`; the host names do not derive from it.
-
-The `runners` names still in the repository were taken from the repository name, not
-the binary's: the `.cache/runners` directory, the CI image tag
-`runners-docker-test:ci`, the login-profile markers in `.agents/setup`, the
-`repository=runners` telemetry attribute in `.claude/settings.example.json`, and the
-Amp continuation marker.
 
 ## Names that differ from Marshal 0.3.0
 
@@ -81,3 +75,75 @@ On axpc both products use the same Docker Engine, so a build by either one repla
 the image under a shared tag. The other product then refuses that image and registers
 no runner until it builds again. On axmc each product builds the image inside a golden
 VM of its own, so neither replaces the other's image.
+
+## Where the old names remain
+
+The product, its library and this repository are Crewshed. The names below keep
+`marshal`, the old repository name `runners`, or text that shows one of them. Each
+stays until the change in its last column.
+
+| Where the old name remains                                                                                                                                                                                                                                                                                                                                            | Why it stays                                                  | Ends with                                                                                                                                                                                               |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The Tauri shell in `app/crates/app`: its package and executable `marshal-app`, its text, identifiers, tests and test variables, and documents that name them                                                                                                                                                                                                          | The shell is to be deleted, not renamed                       | [#272](https://github.com/axross/crewshed/issues/272)                                                                                                                                                   |
+| The whole GPUI trial in the same crate: its text, identifiers and `marshal-gui` pipe                                                                                                                                                                                                                                                                                  | The trial is renamed as one piece                             | [#370](https://github.com/axross/crewshed/issues/370)                                                                                                                                                   |
+| Installer, bundle, signing, update feed and release: identifiers such as `app.axross.marshal`, folders, registry keys, asset and artifact names, `marshal-feed-check`, the headers of the licence notices that ship with the app and their generator, their scripts and tests, and the text that names them                                                           | The system, the updater and the releases know the app by them | [#366](https://github.com/axross/crewshed/issues/366) and [#374](https://github.com/axross/crewshed/issues/374), which replace them                                                                     |
+| The shell's package, executable and bundle names wherever else they appear, such as `marshal-app.exe` and `Marshal.app` in shared crates, tests, tasks and workflows, and an instruction that sends an operator to that file, bundle, Start menu entry, login item or process                                                                                         | That is the name the operator finds                           | [#272](https://github.com/axross/crewshed/issues/272); where the definition outlives it, [#366](https://github.com/axross/crewshed/issues/366) or [#374](https://github.com/axross/crewshed/issues/374) |
+| What the library must know about Marshal: the check and the handling of leftover containers, with the two lock names, the two container labels, their identifiers, tests and messages; the tests of old images and VMs; the recovery for a diagnostic container; this page; and the notes on a shared image tag                                                       | Marshal can still run on the same computer                    | A later change, which [#369](https://github.com/axross/crewshed/issues/369) makes possible                                                                                                              |
+| Statements about Marshal's releases and what was observed with them, the pages on installing, updating and removing the released app, hosts that still run it, and links to history, `github.com/axross/runners` links and the anchors that keep old links to a renamed heading working among them, with the release record's rule that no repository takes that name | They describe what exists under that name                     | [#369](https://github.com/axross/crewshed/issues/369) for the hosts; history stays                                                                                                                      |
+| Text in documents and comments that quotes what the Tauri shell or the GPUI trial shows or logs, such as its menu entries                                                                                                                                                                                                                                             | A quotation matches the program                               | The shell, [#272](https://github.com/axross/crewshed/issues/272), or the trial, [#370](https://github.com/axross/crewshed/issues/370)                                                                   |
+| Third-party text, such as the .NET class `Marshal` and the names in licence notices                                                                                                                                                                                                                                                                                   | The names are not this project's                              | Stays                                                                                                                                                                                                   |
+
+### Searching for the old name
+
+From the repository root, list the tracked paths that hold `marshal`, in any case,
+then the scripts that hold it, and then the lines of the other tracked files:
+
+```sh
+git ls-files | grep -i marshal
+
+git grep -lia marshal -- .github/scripts
+
+git grep -nia marshal -- . ':!app/crates/app' ':!app/notices' ':!docs/core/host-names.md' \
+  ':!.github/scripts' ':!cli/*marshal*.rs' |
+  sed -E 's/(marshal-app|Marshal\.app|app\.axross\.marshal|marshal-(feed-check|release|macos|<v|[0-9]))//g' |
+  grep -iE '^[^:]+:[0-9]+:.*marshal'
+```
+
+Every script that the second command lists must build, install, sign, release or test
+the app. The third command leaves out those scripts and the paths that are wholly an
+exception: the licence notices and their generator, this page, and the files of the
+check for Marshal. It leaves out `app/crates/app` too, which has a search of its own
+below. It also strips the shell's file and bundle names and some of the release's
+asset and artifact names. Where a change uses `marshal-app` or `app.axross.marshal`
+for anything but the shell and its bundle, the search does not show it.
+
+Read every line that remains against the table. A line about a running Marshal, its
+lock, its labels, its containers or its images belongs to the check, and so does an
+identifier for one of them, such as `MarshalLock`. A line
+about `v0.3.0`, an earlier release or the released command line belongs to the
+releases, and so does a page that describes installing or removing the released app.
+A line that names an installer, a bundle, a release file or an entry must use the name
+that is there. A line that only calls the product, its agent, its library or its
+window Marshal fits no exception, on a page about updates or signing too: rename it.
+
+Inside `app/crates/app`, only the shell's and the trial's own names are an exception. A
+name that belongs to the library or to a shared crate, such as a settings key, a
+folder or a type, follows the rename there too. Read every line that this search
+finds against the first three rows of the table:
+
+```sh
+git grep -nia marshal -- app/crates/app
+```
+
+The tests of the check build the old names from parts, so that a bulk rename cannot
+change a test with the code. The searches above miss those names, and this one
+finds them:
+
+```sh
+git grep -nE '"(shal|ners)'
+```
+
+`runners` is also an ordinary word, a TOML key and part of a GitHub API path, so no
+search can tell the old repository name apart. It remains only in the rows above:
+Marshal 0.3.0's image and container labels, the links to history and the release
+record's rule.

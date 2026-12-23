@@ -1,10 +1,10 @@
 ---
 type: Specification
-title: "Marshal configuration and pool editor"
+title: "Crewshed configuration and pool editor"
 description: "How do token entry, file diagnostics and applying or discarding a pool edit work?"
 ---
 
-# Marshal configuration and pool editor
+# Crewshed configuration and pool editor
 
 ## Configuration and Tokens
 
@@ -75,10 +75,10 @@ them. It adds no state; the wording lives in the `crewshed-view` crate.
   [setup list](./window.md) names `config.toml`, and says to launch Crewshed again when
   `config.json` waits to be migrated. When `config.json` broke the rules at its migration, the invalid
   configuration banner names `config.json`, its problems in the JSON wording, and that
-  a fix takes effect when Marshal starts again. The other banners for a stop for the
+  a fix takes effect when Crewshed starts again. The other banners for a stop for the
   file end with the next step below.
 - **The next step.** Every place that names the step after `config.toml` is fixed, or
-  the step that makes Marshal read an edit made in the file, names the same one: the
+  the step that makes Crewshed read an edit made in the file, names the same one: the
   configuration's items, the [Settings tab's](./settings.md#the-settings-tab) introduction,
   unavailable reason and notes, the announcement and log line of a refused setting, and
   the banners of a stop for the file. While a migration of `config.json` is pending, or

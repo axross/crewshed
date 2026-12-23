@@ -1,5 +1,5 @@
 {
-  "name": "runners-release",
+  "name": "crewshed-release",
   "private": true,
   "description": "The semantic-release tooling that release.yaml runs to tag and publish the CLI's releases",
   "devDependencies": {

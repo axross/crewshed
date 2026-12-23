@@ -47,7 +47,7 @@ repository entry with the same runner name. Organisation status keeps the same
 freshness and held-value rules as repository status.
 
 A pool's card says when job names are hidden or could not be read, and when GitHub
-cannot answer for its repository, with the last check's time and when Marshal tries
+cannot answer for its repository, with the last check's time and when Crewshed tries
 again; a token cause W1's card already gives is not said twice, and a repository with
 no stored token shows nothing from GitHub. The footer's first line is the request
 budget, "not known yet" before any answer, and says when checks are slowed; it is the
@@ -59,7 +59,7 @@ agent has no room for another subscription", with the line "Asking again every 6
 one with no room for the subscription, which the window asks again every 60 s; and "GitHub's
 state cannot be shown for `<n>` runners: the agent's report is too large" for an oversize
 report that left runners out. The full window has no region, so it shows none of the three:
-it already says why Marshal does not control the runners. The summary line counts running
+it already says why Crewshed does not control the runners. The summary line counts running
 jobs; the menu, the icon and its tooltip do not.
 
 The live region says the running-jobs count with the summary, at most once per 5 s,
@@ -153,7 +153,7 @@ The listener states are listening, another listener, rejected, store error,
 backing off and stopped. The card shows the applicable non-secret reason, HTTP
 status, refused host, or token-store error kind and code; a status or host the
 reason already names is not added a second time. The state word is the plain
-"Rejected", because the reason says whether GitHub or Marshal refused the pool.
+"Rejected", because the reason says whether GitHub or Crewshed refused the pool.
 The view draws the line for any snapshot that carries `on_demand`, whatever the
 host, so a Mac window draws it for a Linux pool with `scale_set` in the same words.
 A Mac window shows none for a native macOS pool, because the Mac agent's

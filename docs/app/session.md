@@ -1,14 +1,14 @@
 ---
 type: Architecture
-title: "Marshal executable and agent session"
+title: "Crewshed executable and agent session"
 description: "Which process owns the agent, how does the app connect, and where can I find logs?"
 ---
 
-# Marshal executable and agent session
+# Crewshed executable and agent session
 
 ## The Executable and Its Modes
 
-Marshal is one executable, `marshal-app.exe` once it is built for Windows. Its first
+Crewshed is one executable, `marshal-app.exe` once it is built for Windows. Its first
 argument decides its mode before Tauri starts, in the `crewshed-modes` crate:
 
 | Arguments                                  | Mode                                                                                         |
@@ -108,20 +108,20 @@ web view.
   `start_at_login` is on in effect; the agent leaves the snapshot's sign-in item unset
   on macOS. The app reconciles at launch, when a snapshot's settings in effect change,
   and once after each Start all, whether or not that left the settings unchanged: it
-  registers when the setting is on and macOS reports Marshal not registered, or not
-  found, which is what macOS 27 reports for a Marshal that has never registered, and
-  unregisters when it is off and Marshal is registered or waiting for approval. Only a
-  Marshal in `/Applications` or `~/Applications` does either. It never registers over
+  registers when the setting is on and macOS reports Crewshed not registered, or not
+  found, which is what macOS 27 reports for an app that has never registered, and
+  unregisters when it is off and Crewshed is registered or waiting for approval. Only a
+  copy in `/Applications` or `~/Applications` does either. It never registers over
   "requires approval", and it keeps the empty file `login-item-registered-by-crewshed`
   in the configuration folder after registering, so a later "not registered" counts as
   the maintainer turning Marshal off in Login Items; turning the setting off clears
-  it. The file is written only after Marshal registers itself. An item that is enabled
+  it. The file is written only after Crewshed registers itself. An item that is enabled
   without it, because the maintainer added Marshal by hand with "+" in Login Items or
   because writing the file failed, is not remembered as the maintainer's choice: a later
   removal there is not recognised, and the next launch, Start all or change of a
-  setting registers Marshal again while the setting is on. Showing the window reads
+  setting registers Crewshed again while the setting is on. Showing the window reads
   macOS's status again, so a removal or an approval made
-  in Login Items while Marshal runs shows then; it registers and unregisters nothing,
+  in Login Items while Crewshed runs shows then; it registers and unregisters nothing,
   and it keeps a failed registration's code until macOS reports another state, and a
   failed unregistration's code while macOS still holds the item. A failed call is
   logged with its code and tried again at the next launch, Start all or change of a

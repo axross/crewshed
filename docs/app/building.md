@@ -1,10 +1,10 @@
 ---
 type: Procedure
-title: "Building Marshal"
+title: "Building Crewshed"
 description: "Which build, manifest and tool pin produce the app on each platform?"
 ---
 
-# Building Marshal
+# Building Crewshed
 
 ## Building the App
 
@@ -38,7 +38,7 @@ check and the launcher for child processes.
 
 The GPUI shell owns a Tokio runtime for the session. The foreground event loop
 owns the presentation state. Closing the last window leaves the session running.
-On Windows, click the notification icon to open Marshal, or right-click for its
+On Windows, click the notification icon to open Crewshed, or right-click for its
 menu. On macOS, use the menu bar icon. Launching the executable again asks the
 resident GUI to show its window. **Quit Crewshed** uses the session's runner
 policy from either menu. A sign-in launch keeps the session in the tray until

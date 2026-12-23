@@ -10,7 +10,7 @@ routing_label = "axpc"
 # refuses that image and registers no runner until it builds again.
 image_name = "actions-runner:local"
 
-# how Marshal behaves around sign-in, sleep and the network. Each key is optional;
+# how Crewshed behaves around sign-in, sleep and the network. Each key is optional;
 # remove the leading # to set one. The values shown are the Windows defaults.
 # [lifecycle]
 # start_at_login = false

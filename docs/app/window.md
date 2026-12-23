@@ -72,7 +72,7 @@ resolves and one that rejects. It also clears every open token field when the ap
 sends `marshal:hidden`, which it does at every place it hides the window, and when
 the web view reports the page hidden, a second route; the form stays open and empty.
 
-When Marshal does not control the runners, one message stands in place of the list, with
+When Crewshed does not control the runners, one message stands in place of the list, with
 at most one action, such as Try Again.
 
 Otherwise one region, "Messages", leads every tab's list, drawn as one card. Its visible heading
@@ -91,7 +91,7 @@ the images (below), the configuration (the last valid configuration or
 `config.json` run, then a migration that waits), GitHub status (the running agent does not report
 it, the agent has no room for another subscription and asks again every 60 s, or an oversize
 report left runners out), a failed update, a missing update feed entry (both with the link Show
-Updates, see [Updates](./updates.md#updates)). Marshal moved and the GitHub status items are the neutral items, a
+Updates, see [Updates](./updates.md#updates)). Crewshed moved and the GitHub status items are the neutral items, a
 note each with no action, so they show after the others.
 
 The images have one item each, in the snapshot's order, none while the latest build is building
@@ -109,7 +109,7 @@ heading, each item lists the sentence of each of its warnings in the agent's ord
 the step: "Choose Build Image to build it again." while the runners are stopped or a build runs,
 "It still runs jobs. To build it again, stop the runners, then choose Build Image." for an
 out-of-date image that runs jobs, and "Stop the runners, then choose Build Image." for one that
-does not match, with the agent's last state used while contact is lost or Marshal quits. An item that may be out of
+does not match, with the agent's last state used while contact is lost or Crewshed quits. An item that may be out of
 date has no step. None has a button: Build Image stays in the header and the tray menu
 as before. Each has the link Show the image, which jumps to the image card, and the link
 adds nothing to the announcement, which is the heading and the first line, once for an image whatever
@@ -136,7 +136,7 @@ and is not announced, and the tone word is not part of the announcement. `tests/
 pins the order, the words, the count, the tone words, the empty region and the announcements, and
 `tests/frontend/region-page.test.mjs` pins how the page draws the region.
 
-While Marshal has no configuration, or no image exists yet, the state message is the setup list in
+While Crewshed has no configuration, or no image exists yet, the state message is the setup list in
 place of the stop's own message: "Set up Crewshed", a note whose steps are an ordered list,
 **Configuration**, **Runner image** (**Golden VMs** on the Mac), **Tokens** and **Start All**, each
 with its state in words. No image exists when an image the configuration needs is not built by the
@@ -187,7 +187,7 @@ to the message's announcement. On both hosts' words the messages that have it ar
 full-window message that says the agent did not start or did not come back, and these
 banners: the image build failed, the runtime core's restart limit, lost contact after a failed
 restart (not after a drop or a busy agent), restarting, containers or VMs left behind that
-Marshal's next start removes, on their own or folded into Runners stopped by you, and
+Crewshed's next start removes, on their own or folded into Runners stopped by you, and
 building the image (not stopping it), in the setup list too. A banner that names only VMs of
 pools no longer configured names the host's document and not the log folder, so it has no link.
 `tests/view/states.rs` pins this set on both hosts' words.
@@ -444,7 +444,7 @@ confirmation window's dialog has to lie wholly inside its window, with nothing s
 ## The Icons
 
 The notification-area icon has five states, all up, some not up, stopped, stopped by
-an error and Marshal not in control of the runners, each in white for a dark taskbar
+an error and Crewshed not in control of the runners, each in white for a dark taskbar
 and in near-black for a light one, at 16, 20, 24, 28 and 32 px. The images are
 masks in text, [`white.txt`](../../app/crates/tray/glyphs/white.txt) and
 [`near-black.txt`](../../app/crates/tray/glyphs/near-black.txt) under
@@ -542,7 +542,7 @@ place where the line can break, after `on-`.
 | Draining for an update                                  | `Updating to 1.4.0: waiting for 2 runners to finish`, as the phrase, with a capital                                                                           |
 | Lost contact, or a state this version lacks             | `Last heard from the agent at 03:52`, or `The agent's state is not known to this version`                                                                     |
 
-A reason that the agent or the system worded, and Marshal did not write, starts a message's
+A reason that the agent or the system worded, and Crewshed did not write, starts a message's
 line, and follows the heading's full stop in the message's announcement, with a capital: a
 stop's reason, the agent's reason that the runner image cannot run jobs, and a failed
 build's message. After a colon it keeps its source's case, so
@@ -658,7 +658,7 @@ brackets.
 | Stopped by a sleep or a network change, no resume armed    | `stopped after a sleep`, or `stopped after a network change`                                                              |
 | Stopped after resuming too often                           | `stopped, the runners resumed too often`                                                                                  |
 | Stopped for another reason                                 | `runners stopped`                                                                                                         |
-| The app is starting Marshal's agent                        | `starting`                                                                                                                |
+| The app is starting Crewshed's agent                       | `starting`                                                                                                                |
 | No agent, or one that does not answer                      | `agent not reachable`, or `the agent is not answering`                                                                    |
 | Another Crewshed process holds the runner lock             | `another Crewshed is running`                                                                                             |
 | The Mac app is running from outside Applications           | `not in Applications`                                                                                                     |
@@ -702,4 +702,4 @@ limitations, and none of them is tested.
   buttons. Both follow from the code's sizes and have not been rendered.
 - **Mac.** No documented route was found that lets a third-party app follow the system's text size, so
   the window does not. The display scaling ("Larger Text") and the Zoom feature enlarge
-  the whole screen, so they are expected to enlarge Marshal with it.
+  the whole screen, so they are expected to enlarge Crewshed with it.

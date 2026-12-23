@@ -49,7 +49,7 @@ settings have no field there.
   announcement and the log line repeat the note with the agent's state when it
   answered. A change the agent does not answer in 10 s says it may still be saved, and
   the checkbox follows the snapshot.
-- **Unavailable.** While Marshal has lost contact, is quitting, does not know the
+- **Unavailable.** While Crewshed has lost contact, is quitting, does not know the
   agent's state, `config.toml` is missing, unreadable or has problems, a setting is
   being saved, or the agent reports no `lifecycle` part, every checkbox
   reports itself disabled, stays focusable, does not toggle and takes the neutral
@@ -75,7 +75,7 @@ settings have no field there.
   for the network the runners stopped on, or not armed for want of a gateway hardware
   address; and resuming too often.
 - **"Needs attention"** marks the tab while something there needs the user: Startup
-  apps blocking Marshal, a refused change, or `config.toml` with problems. A note that
+  apps blocking Crewshed, a refused change, or `config.toml` with problems. A note that
   only informs, such as a waiting resume, does not.
 - **The "Crewshed" group** follows the two settings groups
   ([#239](https://github.com/axross/runners/issues/239)). It changes no setting, so

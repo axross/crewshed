@@ -1,10 +1,12 @@
 ---
 type: Policy
-title: "Marshal app and update trust"
+title: "Crewshed app and update trust"
 description: "Review a change to the desktop client, its web view or the feed used to offer updates."
 ---
 
-# Marshal app and update trust
+<a id="marshal-app-and-update-trust"></a>
+
+# Crewshed app and update trust
 
 The app presents the resident agent’s state and accepts operator input. Review the web-view boundary here and the [agent’s token handling](./local-agent.md#the-agent-keeps-tokens-in-the-operating-systems-store) at its owner.
 
@@ -115,7 +117,7 @@ the app may do with that reach. [App](../app/index.md) owns how it works.
   on the Mac the app reads `CREWSHED_TEST_ANY_LOCATION`, which lifts the rule that
   only a copy in Applications controls an agent. A release build ignores all of them,
   so no environment can move the lock, channel, log, configuration, `docker` or
-  `tart` program or GitHub address of an installed Marshal, or let a copy outside
+  `tart` program or GitHub address of an installed Crewshed, or let a copy outside
   Applications start an agent, as for the CLI under
   [One Instance per Machine](./local-agent.md#one-instance-per-machine-reached-only-by-its-user). The
   `app-macos` job of `release-build.yaml` tests the location rule in the release profile with the variable
@@ -139,7 +141,7 @@ Residual risks, accepted on a single-user host:
   Store](./local-agent.md#the-agent-keeps-tokens-in-the-operating-systems-store) says the same of the
   store.
 - An agent that hangs cannot be ended by Quit, so the goal that quitting leaves no
-  Marshal container or process holds only while the agent answers. A Quit the agent
+  Crewshed container or process holds only while the agent answers. A Quit the agent
   never answers keeps the app saying it is quitting until the agent's `ending` or the
   connection's end, so the user ends `marshal-app.exe` in Task Manager. The window
   says how only for an agent that does not answer its handshake. The next start
@@ -231,7 +233,7 @@ runs; these are the rules it is reviewed against.
   Default builds use the committed feed, key and address rules. The feed crate tests
   the prohibition on enabling rehearsal in default features, workflows and mise tasks.
 - **The record across an update holds no secret.** It is a version and a time in
-  Marshal's local data folder, applies for 30 minutes to that version only, and every
+  Crewshed's local data folder, applies for 30 minutes to that version only, and every
   launch removes it.
 
 Residual risks, accepted:

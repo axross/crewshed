@@ -1,7 +1,7 @@
 {
   "env": {
     "OTEL_METRICS_INCLUDE_ENTRYPOINT": "true",
-    "OTEL_RESOURCE_ATTRIBUTES": "repository=runners"
+    "OTEL_RESOURCE_ATTRIBUTES": "repository=crewshed"
   },
   "permissions": {
     "allow": [

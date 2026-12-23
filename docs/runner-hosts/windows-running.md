@@ -1,7 +1,7 @@
 ---
 type: Procedure
 title: "Start and monitor Windows runners"
-description: "Control pools from Marshal and recognize a healthy host in GitHub, on the machine and in the agent log."
+description: "Control pools from Crewshed and recognize a healthy host in GitHub, on the machine and in the agent log."
 ---
 
 # Start and monitor Windows runners
@@ -11,7 +11,7 @@ This page describes `main`. For an installed Marshal `v0.3.0`, use
 
 ## Running the Host
 
-Start Marshal from the Start menu entry Marshal. A launch starts its agent, which runs
+Start Crewshed from its Start menu entry, Marshal. A launch starts its agent, which runs
 the pools, and the notification-area icon shows their state; the agent keeps running
 when the window or the app closes. The agent checks the configuration as
 [The Host Configuration](./windows-pools.md#the-host-configuration) describes, writes its log under
@@ -19,7 +19,7 @@ when the window or the app closes. The agent checks the configuration as
 pool, and then runs every slot until it is stopped. With a configuration that cannot
 be used, an image that cannot run jobs, or no pool able to start, it stays running
 and stopped, and the window names the problem. Unless
-`start_at_login` is on, nothing starts Marshal at sign-in: after a reboot or a sign-out
+`start_at_login` is on, nothing starts Crewshed at sign-in: after a reboot or a sign-out
 the pools stay down until you start it again.
 
 From the notification-area icon's menu:
@@ -40,7 +40,7 @@ ordinary containers their grace period, and finalises each diagnostic container,
 [Collecting private diagnostics](./windows-diagnostics.md#collecting-private-diagnostics) describes. Closing
 the window, or ending the app, leaves the agent and its runners running, and the next
 launch reconnects to them. A sign-out or shutdown gives the agent no event it can act
-on, so its containers wait for the next start, which removes them. If Marshal does
+on, so its containers wait for the next start, which removes them. If Crewshed does
 not answer, end `marshal-app.exe` in Task Manager; the next start removes the
 containers it left.
 
@@ -88,11 +88,11 @@ says what else it can remove and what the check covers.
   one is running, because each slot registers a runner before it starts a
   container. Each registration carries exactly `self-hosted`, `linux`, `x64`, and
   the entry's labels, `axpc` by default. Fewer runners than that sum, and none in
-  particular, mean Marshal's runners are not running or one or more pools are
+  particular, mean Crewshed's runners are not running or one or more pools are
   failing. Compare
   runner-name prefixes with each entry's `name` and `slots` to identify the affected
   pool; see Recovery.
-- **Marshal:** the window shows the runners running, every pool running, and no
+- **Crewshed:** the window shows the runners running, every pool running, and no
   image problem. A pool that did not start shows its reason. A message in the
   window's Messages region saying the image is out of date or may be is a freshness
   warning; one saying it does not match Crewshed is an error. See

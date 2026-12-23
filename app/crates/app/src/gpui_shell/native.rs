@@ -13,6 +13,7 @@ use muda::{MenuEvent, MenuItem, PredefinedMenuItem};
 use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
 
 use super::bridge::{Bridge, Effect};
+use super::desktop;
 
 pub(super) struct Tray {
     icon: TrayIcon,
@@ -89,8 +90,10 @@ impl Tray {
             _poll,
         })
     }
+}
 
-    pub(super) fn show(&mut self, view: &View, _cx: &mut App) {
+impl desktop::Tray for Tray {
+    fn show(&mut self, view: &View, _cx: &mut App) {
         replace(&self.icon, self.watch.borrow_mut().set_state(view.icon));
         let changes = self.surface.show(&view.menu, &view.tooltip);
         if let Some(menu) = changes.menu {

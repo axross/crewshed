@@ -7,14 +7,15 @@ use marshal_session::{Act, Handle, Then};
 use marshal_view::Confirmation;
 
 use super::Screen;
+use super::window_state::{self, InWindow, WindowState};
 
 pub(super) enum Pending {
     InMain(AnyWindowHandle, Entity<Question>),
     Separate(AnyWindowHandle),
 }
 
-impl Pending {
-    pub(super) fn window(&self) -> AnyWindowHandle {
+impl InWindow for Pending {
+    fn window(&self) -> AnyWindowHandle {
         match self {
             Self::InMain(window, _) | Self::Separate(window) => *window,
         }
@@ -29,18 +30,19 @@ pub(super) struct Question {
     main: Option<WeakEntity<Screen>>,
 }
 
-pub(super) fn ask(
-    screen: &mut Screen,
-    words: Confirmation,
-    then: Then,
-    cx: &mut Context<Screen>,
-) -> Result<(), Box<dyn std::error::Error>> {
-    if let Some(pending) = &screen.question {
-        pending
+pub(super) fn ask(screen: &mut Screen, words: Confirmation, then: Then, cx: &mut Context<Screen>) {
+    if screen.quitting || screen.question.is_opening() {
+        return;
+    }
+    if let Some(pending) = screen.question.open() {
+        match pending
             .window()
-            .update(cx, |_, window, _| window.activate_window())?;
-        cx.activate(true);
-        return Ok(());
+            .update(cx, |_, window, _| window.activate_window())
+        {
+            Ok(()) => cx.activate(true),
+            Err(error) => screen.cannot_show_question(&error, cx),
+        }
+        return;
     }
     let cancel = cx.focus_handle();
     let mut question = Question {
@@ -50,41 +52,74 @@ pub(super) fn ask(
         handle: screen.handle.clone(),
         main: None,
     };
+    // a main window that is still opening is not shown, so the question has its own.
     if matches!(then, Then::Act(Act::StopAll | Act::StopBuild))
         && screen.visible
-        && let Some(main) = screen.main
+        && let Some(&main) = screen.main.open()
     {
         question.main = Some(cx.weak_entity());
         let question = cx.new(|_| question);
-        main.update(cx, |_, window, cx| {
+        match main.update(cx, |_, window, cx| {
             window.activate_window();
             cancel.focus(window, cx);
-        })?;
-        screen.question = Some(Pending::InMain(main, question));
+        }) {
+            Ok(()) => {
+                screen.question = WindowState::Open(Pending::InMain(main, question));
+                cx.activate(true);
+            }
+            Err(error) => screen.cannot_show_question(&error, cx),
+        }
     } else {
-        let options = WindowOptions {
-            titlebar: Some(TitlebarOptions {
-                title: Some("Marshal".into()),
-                ..Default::default()
-            }),
-            window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
-                None,
-                size(px(440.), px(240.)),
-                cx,
-            ))),
-            kind: WindowKind::Floating,
-            is_resizable: false,
-            is_minimizable: false,
-            ..Default::default()
-        };
-        let (window, _) = gpui_kit::open_window(options, cx, |window, cx| {
-            cancel.focus(window, cx);
-            cx.new(|_| question)
-        })?;
-        screen.question = Some(Pending::Separate(window));
+        open_own_window(screen, question, cancel, cx);
     }
-    cx.activate(true);
-    Ok(())
+}
+
+fn open_own_window(
+    screen: &mut Screen,
+    question: Question,
+    cancel: FocusHandle,
+    cx: &mut Context<Screen>,
+) {
+    let options = WindowOptions {
+        titlebar: Some(TitlebarOptions {
+            title: Some("Marshal".into()),
+            ..Default::default()
+        }),
+        window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
+            None,
+            size(px(440.), px(240.)),
+            cx,
+        ))),
+        kind: WindowKind::Floating,
+        is_resizable: false,
+        is_minimizable: false,
+        ..Default::default()
+    };
+    let owner = cx.entity();
+    let request = window_state::request(options, cx, move |window, cx| {
+        if !owner.update(cx, |screen, _| {
+            screen.question.built(window.window_handle())
+        }) {
+            window_state::discard(window, cx);
+        }
+        cancel.focus(window, cx);
+        cx.new(|_| question)
+    });
+    let opening = cx.spawn(async move |screen, cx| {
+        let opened = request.await;
+        let _ = screen.update(cx, |screen, cx| match opened {
+            Ok((window, _)) => {
+                screen.question = WindowState::Open(Pending::Separate(window));
+                cx.activate(true);
+                screen.log.info("Marshal opened a question window.");
+            }
+            Err(error) => {
+                screen.question = WindowState::Closed;
+                screen.cannot_show_question(&error, cx);
+            }
+        });
+    });
+    screen.question = WindowState::opening(opening);
 }
 
 impl Question {
@@ -92,7 +127,7 @@ impl Question {
         let Some(then) = self.then.take() else { return };
         if let Some(main) = &self.main {
             let _ = main.update(cx, |screen, cx| {
-                screen.question = None;
+                screen.question = WindowState::Closed;
                 cx.notify();
             });
         } else {

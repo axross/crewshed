@@ -77,6 +77,15 @@ fn logged(rig: &Rig, text: &str) -> bool {
     rig.log.lines().iter().any(|line| line.contains(text))
 }
 
+/// how many warnings hold `text`.
+fn warned(rig: &Rig, text: &str) -> usize {
+    rig.log
+        .lines()
+        .iter()
+        .filter(|line| line.starts_with("WARN: ") && line.contains(text))
+        .count()
+}
+
 #[tokio::test(flavor = "current_thread")]
 async fn a_start_is_refused_while_marshal_runs_and_succeeds_once_it_has_ended() {
     let rig = rig();
@@ -373,10 +382,16 @@ async fn a_held_pool_waits_for_the_engine_and_stays_held_until_its_containers_ar
         );
 
         rig.backend.state.borrow_mut().list_error = Some(BackendError::new("no listing"));
+        let listings = count(&listed);
         drop(running);
-        conn.eventually("the failed listing", || {
+        conn.eventually("the listing failing again and again", || {
             gate.notify_one();
-            logged(rig, "gets no slots: no listing")
+            count(&listed) >= listings + 3
+        })
+        .await;
+        assert_eq!(warned(rig, "gets no slots: no listing"), 1);
+        conn.until("the failed pool", |snapshot| {
+            snapshot.pools[1].reason.as_deref() == Some("no listing")
         })
         .await;
         rig.backend.state.borrow_mut().list_error = None;
@@ -386,6 +401,103 @@ async fn a_held_pool_waits_for_the_engine_and_stays_held_until_its_containers_ar
         })
         .await;
         rig.mark_running();
+        conn.ok("quit").await;
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_held_pool_refused_again_and_again_for_marshal_is_warned_of_once() {
+    let rig = Rig::new(TWO_POOLS);
+    rig.store_token("o", "r", TOKEN);
+    rig.hold_jobs();
+    let rig = &rig;
+    rig.drive(Launch::Running, |conn| async move {
+        conn.until_runner_runs().await;
+        let running = Rc::new(RefCell::new(Some(marshal::run(rig.root.path()))));
+        conn.set_token("o/d", TOKEN).await.unwrap();
+        let refusal = marshal::held(marshal::BY_ITSELF);
+        let warning = format!("gets no slots: {refusal}");
+        conn.eventually("the refused pool", || logged(rig, &warning))
+            .await;
+        {
+            let running = Rc::clone(&running);
+            let root = rig.root.path().to_path_buf();
+            rig.backend.state.borrow_mut().on_list = Some(Box::new(move |pool| {
+                if pool == "d" && running.borrow().is_none() {
+                    *running.borrow_mut() = Some(marshal::run(&root));
+                }
+            }));
+        }
+        let listed = || {
+            rig.backend
+                .calls()
+                .iter()
+                .filter(|call| **call == Call::ListPoolContainers("d".to_string()))
+                .count()
+        };
+        let listings = listed();
+        // Marshal ends between the looks and is back at each listing
+        conn.eventually("the pool refused again and again", || {
+            running.borrow_mut().take();
+            listed() >= listings + 3
+        })
+        .await;
+        assert_eq!(warned(rig, &warning), 1);
+        conn.until("the refused pool shown", |snapshot| {
+            snapshot.pools[1].reason.as_deref() == Some(refusal.as_str())
+        })
+        .await;
+        assert_eq!(runs(rig, "d"), 0);
+        rig.mark_running();
+        conn.ok("quit").await;
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn lowering_runners_is_refused_while_a_restarted_core_prepares_its_pools() {
+    let rig = rig();
+    rig.write_toml(SEVERAL_RUNNERS);
+    let rig = &rig;
+    rig.drive(Launch::Running, |conn| async move {
+        conn.until("the first pool", |snapshot| snapshot.runners_up == 2)
+            .await;
+        rig.mark_running();
+        let file = rig.root.path().join("config.toml");
+        let before = std::fs::read(&file).unwrap();
+        // long enough to shut the engine before the core starts again
+        rig.clock.pause.set(Duration::from_millis(500));
+        let mut broken = false;
+        rig.backend.state.borrow_mut().on_run = Some(Box::new(move || {
+            assert!(std::mem::replace(&mut broken, true), "the core broke");
+        }));
+        rig.end_jobs().await;
+        conn.eventually("the failed core", || {
+            logged(rig, "Restarting the runtime core in")
+        })
+        .await;
+        let gate = Rc::new(Notify::new());
+        rig.backend.state.borrow_mut().available_gate = Some(Rc::clone(&gate));
+        let waits = || {
+            rig.backend
+                .calls()
+                .iter()
+                .filter(|call| **call == Call::WaitUntilAvailable)
+                .count()
+        };
+        let waited = waits();
+        conn.eventually("the preparation of the restarted core", || waits() > waited)
+            .await;
+
+        let _running = marshal::run(rig.root.path());
+        let lowered = set("pool[0].runners", json!(1));
+        for check in [true, false] {
+            let what = format!("a pool being prepared, check {check}");
+            assert_refused_for_marshal(edit(&conn, &lowered, check).await, &what);
+        }
+        assert_eq!(std::fs::read(&file).unwrap(), before);
+        gate.notify_one();
         conn.ok("quit").await;
     })
     .await;

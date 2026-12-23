@@ -229,8 +229,11 @@ come through a `Clock` seam, so the tests do not wait.
 Preparing the pools puts the image check between the wait for Docker and the
 pools' cleanup. Each pool's cleanup begins with
 [the check for Marshal](./foreground-instance.md#the-check-for-marshal), after the
-pool's containers are listed and before any of them is removed; a pool it refuses is
-not prepared, waits, and starts once Marshal has ended. A pool whose token file is
+pool's containers are listed, and it looks again directly before each removal of an
+unlabelled one and once before the labelled ones are finalised or stopped; a pool
+it refuses is not prepared. While other pools run, a refused pool waits and
+starts once Marshal has ended; a start in which every pool it could prepare is
+refused stops with that reason. A pool whose token file is
 missing or blank is skipped with a warning that names the pool and the reason, and
 never the token. Docker is waited for once. Each remaining pool's own stale
 containers are cleaned up and its volumes prepared; a pool that fails either is

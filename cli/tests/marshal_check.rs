@@ -15,20 +15,22 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use marshal_cli::image::check::ImageCheck;
-use marshal_cli::instance::fake::CoreStep;
-use marshal_cli::instance::lifecycle::{Core, CoreFailure, Ending};
+use marshal_cli::instance::fake::{CoreStep, FakeSource};
+use marshal_cli::instance::lifecycle::{Core, CoreFailure, Ending, Instance, StopTimes};
 use marshal_cli::instance::marshal::{MarshalState, Remedy};
 use marshal_cli::instance::protocol::{Outcome, Request};
 use marshal_cli::instance::runtime_core::RuntimeCore;
 use marshal_cli::profile::Profile;
 use marshal_cli::runtime::backend::{Backend, BackendError};
+use marshal_cli::runtime::board::Board;
 use marshal_cli::runtime::fake::{
     Call, FakeBackend, FakeClock, FakeContainer, FakeRegistrar, MemoryLog,
 };
+use marshal_cli::runtime::pool::{pools_from_plan, prepare_admitted};
 use marshal_cli::validate::{Plan, validate};
 use support::TempDir;
 use support::agent::PacedClock;
-use support::instance::Rig;
+use support::instance::{Rig, drive};
 use support::marshal;
 use tokio::sync::{Notify, watch};
 
@@ -186,6 +188,14 @@ impl CoreRig {
                     | Call::RunContainer(_)
             )
         })
+    }
+
+    fn warned(&self, text: &str) -> usize {
+        self.log
+            .lines()
+            .iter()
+            .filter(|line| line.starts_with("WARN: ") && line.contains(text))
+            .count()
     }
 
     fn count(&self, call: &Call) -> usize {
@@ -455,11 +465,16 @@ async fn a_held_pool_waits_for_the_engine_and_stays_held_until_its_containers_ar
 
         rig.backend.state.borrow_mut().list_error = Some(BackendError::new("no listing"));
         running.borrow_mut().take();
-        until("the failed listing", || {
+        until("the listing failing again and again", || {
             gate.notify_one();
-            rig.logged("is not started and gets no slots: no listing")
+            listed() >= 4
         })
         .await;
+        assert_eq!(
+            rig.warned("is not started and gets no slots: no listing"),
+            1
+        );
+        assert!(shows(&core, "beta", "skipped: no listing"));
         rig.backend.state.borrow_mut().list_error = None;
         until("beta running", || {
             gate.notify_one();
@@ -505,6 +520,171 @@ async fn a_held_pool_that_waits_for_the_engine_ends_at_a_stop() {
     assert_eq!(rig.started("beta"), 0);
 }
 
+/// whether `status` shows `pool` in `state`.
+fn shows(core: &impl Core, pool: &str, state: &str) -> bool {
+    core.report()
+        .iter()
+        .any(|(_, value)| value.starts_with(pool) && value.contains(state))
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_pool_refused_again_and_again_for_marshal_is_warned_of_once() {
+    let rig = CoreRig::new();
+    let running: Rc<RefCell<Option<marshal::Running>>> = Rc::default();
+    {
+        let running = Rc::clone(&running);
+        let root = rig.scratch.path().to_path_buf();
+        rig.backend.state.borrow_mut().on_list = Some(Box::new(move |pool| {
+            if pool == "beta" && running.borrow().is_none() {
+                *running.borrow_mut() = Some(marshal::run(&root));
+            }
+        }));
+    }
+    let core = rig.core();
+    let plan = rig.plan(&["alpha", "beta"]);
+    let (_stop, receiver) = watch::channel(false);
+    let refusal = marshal::held(marshal::BY_ITSELF);
+    let script = async {
+        // Marshal ends between the looks and is back at each listing
+        until("beta refused again and again", || {
+            running.borrow_mut().take();
+            rig.count(&Call::ListPoolContainers("beta".to_string())) >= 4
+        })
+        .await;
+        assert_eq!(rig.warned(&format!("gets no slots: {refusal}")), 1);
+        assert!(shows(&core, "beta", &format!("skipped: {refusal}")));
+        assert_eq!(rig.started("beta"), 0);
+    };
+    tokio::select! {
+        result = core.run(&plan, receiver) => panic!("the core ended: {result:?}"),
+        () = script => {}
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_restart_of_an_instance_reports_marshal_ahead_of_a_missing_image() {
+    let rig = CoreRig::new();
+    let core = rig.core();
+    let plan = rig.plan(&["alpha"]);
+    let source = FakeSource::new(plan.clone());
+    // the fake's held runs outlast the container steps, so the stop ends by its deadline
+    let instance = Instance::new(
+        Rig::settings(),
+        &rig.backend,
+        &rig.clock,
+        &core,
+        &source,
+        &rig.log,
+    )
+    .with_stop_times(StopTimes {
+        exit_deadline: Duration::from_millis(500),
+        ..StopTimes::default()
+    });
+    let rig = &rig;
+    drive(
+        &instance,
+        plan,
+        Duration::from_secs(10),
+        |control| async move {
+            until("alpha running", || rig.started("alpha") == 1).await;
+            let _running = marshal::run(rig.scratch.path());
+            rig.backend
+                .state
+                .borrow_mut()
+                .image_answers
+                .push_back(ImageCheck::Missing);
+            let restart = control.ask(Request::Restart).await;
+            assert_eq!(restart.outcome, Outcome::Refused);
+            let status = control.ask(Request::Status).await;
+            let refusal = marshal::held(marshal::START_AGAIN);
+            assert_eq!(status.field("reason"), Some(refusal.as_str()));
+            control.stop().await;
+        },
+    )
+    .await;
+}
+
+/// the leftovers of one pool: two probes Marshal left, two containers of its own and
+/// one that holds evidence.
+const LEFTOVERS: [&str; 5] = [
+    "alpha-cpu-probe-1",
+    "alpha-cpu-probe-2",
+    "alpha-1-20240101000000000",
+    "alpha-2-20240101000000000",
+    "alpha-3-20240101000000000",
+];
+
+/// prepares `alpha` over `leftovers`, with Marshal starting at the first log line that
+/// holds `at`, and returns what was removed, what was stopped and whether the pool was
+/// refused for Marshal.
+async fn clean(
+    leftovers: &[&str],
+    unexported: bool,
+    at: Option<&str>,
+) -> (Vec<String>, Vec<String>, bool) {
+    let rig = CoreRig::new();
+    {
+        let mut state = rig.backend.state.borrow_mut();
+        state.unexported = unexported;
+        for name in leftovers {
+            if name.contains("cpu-probe") {
+                state.marshal_probes.push((*name).to_string());
+            } else {
+                state.containers.push(FakeContainer {
+                    name: (*name).to_string(),
+                    diagnostic: name.starts_with("alpha-3-"),
+                });
+            }
+        }
+    }
+    let log = marshal::StartsAt::new(&rig.log, rig.scratch.path(), at);
+    let preparation = prepare_admitted(
+        &rig.backend,
+        pools_from_plan(&rig.plan(&["alpha"])).unwrap(),
+        &marshal::lock(rig.scratch.path()),
+        &log,
+        &Board::default(),
+    )
+    .await;
+    let refused = preparation.is_ok_and(|preparation| !preparation.refused.is_empty());
+    let mut removed = Vec::new();
+    let mut stopped = Vec::new();
+    for call in rig.backend.calls() {
+        match call {
+            Call::RemoveContainers(names) => removed.extend(names),
+            Call::StopContainers(request) => stopped.extend(request.names),
+            _ => {}
+        }
+    }
+    (removed, stopped, refused)
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn nothing_more_of_a_pools_leftovers_is_touched_once_marshal_starts() {
+    let (removed, stopped, refused) = clean(&LEFTOVERS, false, None).await;
+    assert_eq!(removed, LEFTOVERS[..4]);
+    assert_eq!(stopped, LEFTOVERS[4..]);
+    assert!(!refused);
+
+    // Marshal starts as each removal in turn is logged, which still ends
+    for (at, name) in LEFTOVERS[..4].iter().enumerate() {
+        let line = format!("Removing stale container '{name}'");
+        let (removed, stopped, refused) = clean(&LEFTOVERS, false, Some(&line)).await;
+        assert_eq!(removed, LEFTOVERS[..=at], "{name}");
+        assert!(stopped.is_empty(), "{name}: {stopped:?}");
+        assert!(refused, "{name}");
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn no_further_job_vm_is_deleted_once_marshal_starts() {
+    let vms = &LEFTOVERS[2..4];
+    let line = format!("Deleting job VM '{}'", vms[0]);
+    let (removed, _, refused) = clean(vms, true, Some(&line)).await;
+    assert_eq!(removed, vms[..1]);
+    assert!(refused);
+}
+
 #[tokio::test(flavor = "current_thread")]
 async fn a_start_while_marshal_runs_ends_the_instance_before_the_core_runs() {
     let rig = Rig::new();
@@ -524,14 +704,14 @@ async fn a_restart_while_marshal_runs_leaves_the_instance_stopped_with_the_refus
     rig.core
         .marshal_checks
         .borrow_mut()
-        .extend([Ok(()), Err("Marshal refuses".to_string())]);
+        .extend([Ok(()), Err("the lock is not free".to_string())]);
     let (_, ()) = rig
         .drive(|control| async move {
             let restart = control.ask(Request::Restart).await;
             assert_eq!(restart.outcome, Outcome::Refused);
             let status = control.ask(Request::Status).await;
             assert_eq!(status.field("state"), Some("stopped"));
-            assert_eq!(status.field("reason"), Some("Marshal refuses"));
+            assert_eq!(status.field("reason"), Some("the lock is not free"));
             // stopping works whether or not Marshal runs
             assert_eq!(control.stop().await.outcome, Outcome::Ok);
         })
@@ -547,7 +727,7 @@ async fn a_resume_reports_marshal_ahead_of_an_unusable_image() {
     rig.core.marshal_checks.borrow_mut().extend([
         Ok(()),
         Ok(()),
-        Err("Marshal refuses".to_string()),
+        Err("the lock is not free".to_string()),
     ]);
     rig.core
         .image_checks
@@ -557,7 +737,7 @@ async fn a_resume_reports_marshal_ahead_of_an_unusable_image() {
         .drive(|control| async move {
             control.ask(Request::Restart).await;
             let status = control.ask(Request::Status).await;
-            assert_eq!(status.field("reason"), Some("Marshal refuses"));
+            assert_eq!(status.field("reason"), Some("the lock is not free"));
             control.stop().await;
         })
         .await;
@@ -571,12 +751,12 @@ async fn a_core_restart_refused_for_marshal_stops_the_instance() {
             "the core broke",
         ));
     rig.core
-        .push(CoreStep::RefuseMarshal("Marshal refuses".to_string()));
+        .push(CoreStep::RefuseMarshal("the lock is not free".to_string()));
     let (_, ()) = rig
         .drive(|control| async move {
             control.wait_for_state("stopped").await;
             let status = control.ask(Request::Status).await;
-            assert_eq!(status.field("reason"), Some("Marshal refuses"));
+            assert_eq!(status.field("reason"), Some("the lock is not free"));
             control.stop().await;
         })
         .await;

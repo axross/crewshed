@@ -50,7 +50,8 @@ configuration in use.
 - **While Marshal's lock is not free,** a `config_edit` or `config_reload` on a
   running agent that would add a pool, add runners or restart a pool is `refused`,
   as is one that lowers the runners of a pool that is stopped or whose restart is put
-  off, since applying it starts the pool,
+  off, or of any pool while the runtime core prepares its pools, since applying it
+  starts the pool,
   with [the refusal](./foreground-instance.md#the-check-for-marshal) as its message,
   and neither the file nor the running pools change. The lock is looked at before the
   image check and after it. A change that only removes a pool, or runners of a pool

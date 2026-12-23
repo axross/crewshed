@@ -195,18 +195,24 @@ It runs:
   after a failure, in an image or golden VM build, and in a configuration change
   that would start runners while the runners run: one that adds a pool or runners,
   restarts a pool, or lowers the runners of a pool that is stopped or whose restart
-  is put off;
+  is put off, or of any pool while the runtime core prepares its pools;
 - again before each golden VM's build pulls its base image;
-- again directly before each pool's leftovers are removed, the first time included,
-  after the wait for Docker;
-- directly before an on-demand pool deletes offline registrations; and
+- again after a pool's leftovers are listed, which follows the wait for Docker:
+  directly before each removal of a probe, job VM or unlabelled container, and once
+  before the labelled containers are finalised or stopped, which is done for all of
+  them together;
+- directly before a build removes each leftover build VM or temporary tag, and,
+  after a golden VM's commit, each old golden VM or retired base;
+- directly before each deletion of an old offline registration of an on-demand pool;
+  and
 - directly before a build moves the image tag or renames a golden VM.
 
 It does not run when this library takes its own lock. An agent stays up and a stop
 works whether or not Marshal runs.
 
 A refusal names Marshal, gives the shared job container names as the reason, and
-says what to do. It is written to the log each time, and it shows where the
+says what to do. It is written to the log each time, except that a pool that waits
+and is refused again for the same reason is not logged again, and it shows where the
 operator asked:
 
 | Refused                                            | What happens                                                                                                          | Where it shows                      |
@@ -217,7 +223,8 @@ operator asked:
 | A configuration change that would start or restart | It is refused as a whole: the file and the running pools stay as they were                                            | The answer to the request           |
 
 A pool that waited for Marshal goes on waiting while its containers cannot be
-listed. Any other reason to refuse it ends the wait, as it does at a start.
+listed, and is warned of again only when the reason changes. Any other reason to
+refuse it ends the wait, as it does at a start.
 
 Pools that already run go on, and take further jobs. An on-demand pool leaves old
 offline registrations as they are while the lock is held. A CPU probe container

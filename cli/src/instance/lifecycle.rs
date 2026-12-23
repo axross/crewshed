@@ -216,11 +216,8 @@ pub trait Core {
     fn check_image(&self, plan: &Plan) -> impl Future<Output = Result<(), String>>;
 
     /// looks whether Marshal runs; returns the refusal's message when it does or that
-    /// cannot be told, so nothing may start. A core that shares nothing with Marshal
-    /// passes.
-    fn check_marshal(&self) -> Result<(), String> {
-        Ok(())
-    }
+    /// cannot be told, so nothing may start.
+    fn check_marshal(&self) -> Result<(), String>;
 
     /// checks the host prerequisites of the pools `plan` runs once, without waiting for
     /// anything; returns the refusal's message, or `Ok` when they pass or nothing in

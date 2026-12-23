@@ -1406,6 +1406,55 @@ mod http {
         json!({"id": 99, "name": RUNNER, "status": "offline", "busy": false})
     }
 
+    #[cfg(unix)]
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_recovery_deletes_its_own_registration_and_no_found_one_while_marshal_runs() {
+        let root = std::env::temp_dir().join(format!("crewshed-recovery-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let marshal = crate::instance::roots::Roots::for_tests(&root).marshal_lock();
+        let held = std::fs::File::create(marshal.file()).unwrap();
+        held.lock().unwrap();
+
+        let fake = Fake::new().await;
+        let registration = |slot, id, name: &str| IncompleteRegistration {
+            slot,
+            runner_id: Some(id),
+            name: name.to_owned(),
+        };
+        let channels = Channels::new(1);
+        let tokens = Tokens::new();
+        let client = fake.client();
+        let clock = SystemClock;
+        let log = MemoryLog::default();
+        let mut view =
+            Coordinator::new(pool(), &client, &tokens, &clock, &log, channels.controls()).view();
+        view.incomplete_registrations = vec![
+            registration(0, 100, "example-linux-2-20260102030405007"),
+            registration(0, 101, "example-linux-3-20260102030405008"),
+            registration(1, 99, RUNNER),
+        ];
+        let replies = vec![
+            Reply::json("GET", "runners/99", 200, runner()),
+            Reply::empty("DELETE", "runners/99"),
+        ];
+        let (_, cleaned) = tokio::join!(
+            fake.serve(replies),
+            view.retry_registration_cleanup(&client, &tokens, &marshal, &log)
+        );
+        held.unlock().unwrap();
+        let _ = std::fs::remove_dir_all(&root);
+
+        cleaned.unwrap();
+        assert!(view.incomplete_registrations.is_empty());
+        assert_eq!(fake.count("DELETE", "runners/"), 1);
+        let left = log
+            .lines()
+            .iter()
+            .filter(|line| line.contains("old offline runner registrations are left"))
+            .count();
+        assert_eq!(left, 1, "{:?}", log.lines());
+    }
+
     #[tokio::test(flavor = "current_thread")]
     async fn jit_followed_by_drain_is_owned_and_cleaned_without_releasing_its_seat_early() {
         let fake = Fake::new().await;

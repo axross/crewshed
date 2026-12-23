@@ -1,6 +1,8 @@
 use tokio::time::{Instant, timeout_at};
 
+use crate::instance::marshal::MarshalLock;
 use crate::runtime::clock::Clock;
+use crate::runtime::log::Log;
 use crate::runtime::name::{is_own_container_name, slot_of_container_name};
 use crate::runtime::registration::{JitRequest, Registrar, RegistrationError};
 use crate::runtime::secret::Secret;
@@ -9,7 +11,7 @@ use crate::runtime::worker::INITIAL_BACKOFF;
 
 use crate::scaleset::{Client, Error};
 
-use super::listener::Failure;
+use super::listener::{Failure, old_registrations_left};
 use super::{Coordinator, REFRESH_BEFORE, Reservation, View, is_permanent};
 
 const MAX_CREDENTIAL_ROTATIONS: u32 = 3;
@@ -70,14 +72,25 @@ pub(super) async fn settle_runner(
 
 impl View {
     /// recovery uses the originating repository even after its configuration entry is gone.
+    /// Marshal's lock is looked at directly before each deletion of a registration that was
+    /// found rather than made, in slot 0: Marshal may since have registered a runner under
+    /// its name. Once the lock is not free, those left are dropped, to be listed again.
     pub async fn retry_registration_cleanup<T: TokenSource>(
         &mut self,
         client: &crate::scaleset::Client,
         tokens: &T,
+        marshal: &MarshalLock,
+        log: &dyn Log,
     ) -> Result<(), String> {
         let target = self.target();
         while let Some(pending) = self.incomplete_registrations.first_mut() {
             let pat = tokens.token(&target, None)?;
+            if pending.slot == 0 && !marshal.is_free() {
+                self.incomplete_registrations
+                    .retain(|pending| pending.slot != 0);
+                log.info(&old_registrations_left(&self.logical_name));
+                continue;
+            }
             settle_runner(
                 client,
                 &self.owner,

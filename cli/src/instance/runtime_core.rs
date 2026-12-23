@@ -12,7 +12,7 @@ use tokio::sync::watch;
 use crate::image::check::{ImageCheck, freshness_warnings};
 use crate::image::macos_base::MACOS_BASE;
 use crate::image::macos_golden;
-use crate::instance::marshal::{MarshalLock, MarshalState, RETRY_EVERY, Remedy};
+use crate::instance::marshal::{MarshalLock, RETRY_EVERY, Remedy};
 use crate::profile::Os;
 use crate::runtime::backend::Backend;
 use crate::runtime::board::Board;
@@ -21,7 +21,7 @@ use crate::runtime::image::check_images;
 use crate::runtime::log::Log;
 use crate::runtime::pool::{
     NoPoolStartable, Outcome, PoolSpec, Preparation, SlotSpec, admit_pools, image_name,
-    pools_from_plan, prepare_admitted, prepare_one, skip,
+    pools_from_plan, prepare_admitted, prepare_one, skip_again, skip_refused,
 };
 use crate::runtime::registration::Registrar;
 use crate::runtime::select::Runtime;
@@ -94,23 +94,16 @@ impl<'a, B: Backend, K: Clock, R: Registrar> RuntimeCore<'a, B, K, R> {
             && let Some((_, found)) = preparation.refused.first()
             && let Some(refusal) = found.refusal(Remedy::Start)
         {
-            self.skip_refused(&preparation.refused, Remedy::Start);
+            skip_refused(self.log, &self.board, &preparation.refused, Remedy::Start);
             return Err(failure(refusal, Ending::MarshalRefused));
         }
         Ok(preparation)
     }
 
-    fn skip_refused(&self, refused: &[(PoolSpec, MarshalState)], remedy: Remedy) {
-        for (pool, found) in refused {
-            if let Some(reason) = found.refusal(remedy) {
-                skip(self.log, &self.board, pool, &reason);
-            }
-        }
-    }
-
     /// waits for Marshal's lock to be free and for the engine to answer, prepares
     /// `pool`, and runs its slots until the stop. a lock taken again meanwhile, or
-    /// containers that cannot be listed, start the wait over.
+    /// containers that cannot be listed, start the wait over, warned of only when the
+    /// reason is another one than before.
     async fn run_once_free(&self, pool: PoolSpec, mut stop: watch::Receiver<bool>) {
         loop {
             tokio::select! {
@@ -129,6 +122,7 @@ impl<'a, B: Backend, K: Clock, R: Registrar> RuntimeCore<'a, B, K, R> {
             if !self.marshal.is_free() {
                 continue;
             }
+            let before = self.board.pool_state(&pool.name);
             let outcome = tokio::select! {
                 biased;
                 () = wait_for_stop(&mut stop) => return,
@@ -140,14 +134,15 @@ impl<'a, B: Backend, K: Clock, R: Registrar> RuntimeCore<'a, B, K, R> {
                     &self.board,
                 ) => outcome,
             };
-            match outcome {
+            let waits = match outcome {
                 Outcome::Ready => break,
-                Outcome::Refused(found) => {
-                    self.skip_refused(&[(pool.clone(), found)], Remedy::Wait);
-                }
-                Outcome::Unlisted(reason) => skip(self.log, &self.board, &pool, &reason),
+                Outcome::Refused(found) => found.refusal(Remedy::Wait),
+                Outcome::Unlisted(reason) => Some(reason),
                 // the preparation has said why the pool is skipped
                 Outcome::Skipped => return,
+            };
+            if let Some(reason) = waits {
+                skip_again(self.log, &self.board, &pool, before.as_ref(), &reason);
             }
         }
         let slots = pool.slot_specs();
@@ -272,7 +267,7 @@ impl<B: Backend, K: Clock, R: Registrar> Core for RuntimeCore<'_, B, K, R> {
             prepared = self.prepare(pools, image) => prepared?,
             () = wait_for_stop(&mut stop) => return Ok(()),
         };
-        self.skip_refused(&refused, Remedy::Wait);
+        skip_refused(self.log, &self.board, &refused, Remedy::Wait);
         let slots: Vec<_> = prepared.iter().flat_map(|pool| pool.slot_specs()).collect();
         let mut workers = self.workers(&slots, &stop);
         for (pool, _) in refused {

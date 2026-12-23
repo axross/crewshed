@@ -84,6 +84,10 @@ pub struct FakeState {
     pub calls: Vec<Call>,
     pub containers: Vec<FakeContainer>,
     pub list_error: Option<BackendError>,
+    /// the CPU probes Marshal left, which a listing of their pool names.
+    pub marshal_probes: Vec<String>,
+    /// whether leftovers are job VMs, which are deleted without an export.
+    pub unexported: bool,
     /// runs as a pool's containers are listed.
     pub on_list: Option<OnList>,
     pub remove_error: Option<BackendError>,
@@ -313,6 +317,10 @@ impl Backend for FakeBackend {
             .unwrap_or_else(|| ImageCheck::Matching(matching_labels()))
     }
 
+    fn deletes_leftovers_unexported(&self) -> bool {
+        self.state.borrow().unexported
+    }
+
     async fn list_pool_containers(&self, pool: &str) -> Result<PoolContainers, BackendError> {
         let mut state = self.state.borrow_mut();
         state.calls.push(Call::ListPoolContainers(pool.to_string()));
@@ -339,7 +347,12 @@ impl Backend for FakeBackend {
                 .map(|container| container.name.clone())
                 .collect(),
             marshal_diagnostic: Vec::new(),
-            marshal_probes: Vec::new(),
+            marshal_probes: state
+                .marshal_probes
+                .iter()
+                .filter(|name| name.starts_with(&needle))
+                .cloned()
+                .collect(),
         })
     }
 

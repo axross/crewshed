@@ -26,7 +26,7 @@ use crate::runtime::log::Log;
 use crate::runtime::name::parse_stamp;
 use crate::runtime::pool::{
     NoPoolStartable, Outcome, PoolSpec, Preparation, SlotSpec, admit_pool, image_name,
-    pools_from_plan, prepare_admitted, prepare_one, skip,
+    pools_from_plan, prepare_admitted, prepare_one, skip_again, skip_refused,
 };
 use crate::runtime::registration::Registrar;
 use crate::runtime::worker::{Backoff, Services, run_slot_with, wait_for_stop};
@@ -35,7 +35,7 @@ use crate::validate::{Plan, PoolTarget};
 use super::config::{Change, Effect};
 use super::on_demand::{
     Controls, Coordinator, Failure as ListenerFailure, ListenerState, PendingSession, Pool,
-    SessionRecovery, View as ListenerView, old_registrations_left, retry_delay, run_on_demand_slot,
+    SessionRecovery, View as ListenerView, retry_delay, run_on_demand_slot,
 };
 use super::tokens::StoreTokens;
 
@@ -338,14 +338,6 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
         }
     }
 
-    fn skip_refused(&self, refused: &[(PoolSpec, MarshalState)], remedy: Remedy) {
-        for (pool, found) in refused {
-            if let Some(reason) = found.refusal(remedy) {
-                skip(self.log, self.board, pool, &reason);
-            }
-        }
-    }
-
     /// looks at Marshal's lock, admits the pools, waits for Docker, checks the image,
     /// and prepares the pools, in that order; the pools skipped for want of a token are
     /// returned too. a lock held by the end of the wait is reported ahead of the image,
@@ -387,7 +379,7 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
             && let Some((_, found)) = preparation.refused.first()
             && let Some(refusal) = found.refusal(Remedy::Start)
         {
-            self.skip_refused(&preparation.refused, Remedy::Start);
+            skip_refused(self.log, self.board, &preparation.refused, Remedy::Start);
             return Err(failure(refusal, Ending::MarshalRefused));
         }
         Ok((preparation, waiting))
@@ -417,6 +409,10 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
         self.board.expect_image(image);
         let mut drain = self.drain.subscribe();
         let wanted = pools.clone();
+        // until the pools are prepared none runs, so a change of any pool's runners starts it
+        self.down
+            .borrow_mut()
+            .extend(wanted.iter().map(|pool| pool.name.clone()));
         let prepared = tokio::select! {
             prepared = self.prepare(pools, image) => prepared?,
             () = wait_for_stop(&mut stop) => return Ok(()),
@@ -521,21 +517,14 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
     ) {
         let Ok(client) = self.client else { return };
         let mut stopping = stop.clone();
-        // the old registrations a listener found, rather than made, may be of runners
-        // Marshal has since registered under the same names
-        if !self.marshal.is_free() {
-            let found = view.incomplete_registrations.len();
-            view.incomplete_registrations
-                .retain(|pending| pending.slot != 0);
-            if view.incomplete_registrations.len() < found {
-                self.log.info(&old_registrations_left(&view.logical_name));
-            }
-        }
         let deadline = Instant::now() + self.times.exit_deadline;
         let result = tokio::select! {
             biased;
             () = wait_for_stop(&mut stopping) => None,
-            result = timeout_at(deadline, view.retry_registration_cleanup(client, self.tokens)) => Some(result),
+            result = timeout_at(
+                deadline,
+                view.retry_registration_cleanup(client, self.tokens, self.marshal, self.log),
+            ) => Some(result),
         };
         if !matches!(result, Some(Ok(Ok(())))) {
             self.log.warn(&format!(
@@ -724,7 +713,7 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
         if refused.is_empty() {
             return;
         }
-        self.skip_refused(&refused, Remedy::Wait);
+        skip_refused(self.log, self.board, &refused, Remedy::Wait);
         running
             .held
             .borrow_mut()
@@ -768,34 +757,44 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
                 continue;
             }
             let held = running.held.take();
+            // read before the pools are admitted again, which shows them anew
+            let before = held
+                .iter()
+                .filter_map(|pool| Some((pool.name.clone(), self.board.pool_state(&pool.name)?)))
+                .collect();
             let ready = self.admit_again(held, running);
-            self.prepare_held(ready, running, stop).await;
+            self.prepare_held(ready, &before, running, stop).await;
         }
     }
 
     /// [`prepare_and_start`](Self::prepare_and_start) for pools that waited for
-    /// Marshal's lock: one whose containers cannot be listed goes on waiting.
+    /// Marshal's lock: one refused again, or whose containers cannot be listed, goes on
+    /// waiting, warned of only when its reason differs from the one in `before`.
     async fn prepare_held(
         &self,
         pools: Vec<PoolSpec>,
+        before: &BTreeMap<String, PoolState>,
         running: &Running<'a, K>,
         stop: &watch::Receiver<bool>,
     ) {
-        let mut refused = Vec::new();
-        let mut unlisted = Vec::new();
         for pool in pools {
-            match prepare_one(self.backend, &pool, self.marshal, self.log, self.board).await {
-                Outcome::Ready => self.start_slots(pool.slot_specs(), running, stop),
-                Outcome::Refused(found) => refused.push((pool, found)),
-                Outcome::Unlisted(reason) => {
-                    skip(self.log, self.board, &pool, &reason);
-                    unlisted.push(pool);
+            let outcome =
+                prepare_one(self.backend, &pool, self.marshal, self.log, self.board).await;
+            let waits = match outcome {
+                Outcome::Ready => {
+                    self.start_slots(pool.slot_specs(), running, stop);
+                    continue;
                 }
-                Outcome::Skipped => {}
+                Outcome::Refused(found) => found.refusal(Remedy::Wait),
+                Outcome::Unlisted(reason) => Some(reason),
+                Outcome::Skipped => continue,
+            };
+            if let Some(reason) = waits {
+                let said = before.get(&pool.name);
+                skip_again(self.log, self.board, &pool, said, &reason);
+                running.held.borrow_mut().push(pool);
             }
         }
-        self.hold(refused, running);
-        running.held.borrow_mut().extend(unlisted);
     }
 
     /// applies each order in turn until the stop.

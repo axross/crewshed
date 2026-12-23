@@ -3,6 +3,11 @@
 Choose the machine that runs the pools. A Windows host runs each job in a Docker
 container. An Apple silicon Mac runs each job in a fresh Tart VM.
 
+These pages describe `main`, whose virtual machine names, image and container labels
+and golden VM launcher differ from the released Marshal's. For an installed Marshal
+`v0.3.0`, use
+[the runner host pages at that tag](https://github.com/axross/crewshed/tree/v0.3.0/docs/runner-hosts).
+
 ## Windows with Docker Desktop
 
 - [Prepare Windows, Docker Desktop and Marshal and check which releases can run on axpc.](./windows-setup.md)

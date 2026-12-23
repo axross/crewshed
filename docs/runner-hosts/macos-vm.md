@@ -6,10 +6,13 @@ description: "Configure the macOS base and disk, update an aging image and diagn
 
 # Size and maintain macOS guest pools
 
+This page describes `main`. For an installed Marshal `v0.3.0`, use
+[this page at that tag](https://github.com/axross/crewshed/blob/v0.3.0/docs/runner-hosts/macos-vm.md).
+
 ## The Golden macOS VM and macOS Pools
 
 A pool with `os: "macos"` runs each job in a macOS VM cloned from the golden macOS
-VM, `marshal-golden-macos-g<golden VM version>-r<runner version>-<yyyyMMddHHmmss>`.
+VM, `crewshed-golden-macos-g<golden VM version>-r<runner version>-<yyyyMMddHHmmss>`.
 `build` makes it from the pinned Cirrus Labs base
 `ghcr.io/cirruslabs/macos-tahoe-base` when a macOS pool is configured. With both Linux and macOS pools, the Linux build runs first. A macOS-only configuration goes directly to [the golden macOS VM build](../marshal-cli/macos-pools.md#the-golden-macos-vm-build).
 Build it again when the runtime reports it missing or mismatched, and when its

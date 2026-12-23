@@ -84,7 +84,7 @@ async fn registration_sends_the_request_and_reads_the_response() {
     assert_eq!(request.header("content-type"), Some("application/json"));
     assert_eq!(
         request.header("user-agent"),
-        Some(&*format!("marshal/{}", env!("CARGO_PKG_VERSION")))
+        Some(&*format!("crewshed/{}", env!("CARGO_PKG_VERSION")))
     );
     let Value::Object(body) = json::parse(&request.body).unwrap() else {
         panic!("the body is not an object");

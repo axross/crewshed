@@ -224,18 +224,18 @@ fn axmc_pools(scratch: &TempDir) -> Vec<PoolSpec> {
 async fn start_deletes_the_leftover_job_vms_of_configured_pools_and_nothing_else() {
     let rig = Rig::new();
     let golden = golden_name();
-    let build = format!("marshal-build-linux-{STAMP}");
+    let build = format!("crewshed-build-linux-{STAMP}");
     let leftovers = [
-        format!("marshal-job-alpha-1-{STAMP}"),
-        format!("marshal-job-alpha-2-{STAMP}"),
-        format!("marshal-job-bravo-1-{STAMP}"),
+        format!("crewshed-job-alpha-1-{STAMP}"),
+        format!("crewshed-job-alpha-2-{STAMP}"),
+        format!("crewshed-job-bravo-1-{STAMP}"),
     ];
     let kept = [
         golden.clone(),
-        format!("marshal-job-charlie-1-{STAMP}"),
+        format!("crewshed-job-charlie-1-{STAMP}"),
         build,
-        "marshal-job-alpha-1-nonsense".to_string(),
-        format!("marshal-job-alpha-x-{STAMP}"),
+        "crewshed-job-alpha-1-nonsense".to_string(),
+        format!("crewshed-job-alpha-x-{STAMP}"),
         "someone-elses-vm".to_string(),
     ];
     let mut vms: Vec<(&str, &str, &str)> = kept
@@ -245,7 +245,7 @@ async fn start_deletes_the_leftover_job_vms_of_configured_pools_and_nothing_else
     vms.push((&leftovers[0], "stopped", "local"));
     vms.push((&leftovers[1], "running", "local"));
     vms.push((&leftovers[2], "stopped", "local"));
-    let cached = format!("marshal-job-alpha-9-{STAMP}");
+    let cached = format!("crewshed-job-alpha-9-{STAMP}");
     vms.push((&cached, "stopped", "OCI"));
     rig.fake.seed(&vms);
 
@@ -259,7 +259,7 @@ async fn start_deletes_the_leftover_job_vms_of_configured_pools_and_nothing_else
     let mut left = rig.fake.vm_names();
     left.sort();
     let mut expected: Vec<String> = kept.to_vec();
-    expected.push(format!("marshal-job-alpha-9-{STAMP}"));
+    expected.push(format!("crewshed-job-alpha-9-{STAMP}"));
     expected.sort();
     assert_eq!(left, expected);
 
@@ -299,7 +299,7 @@ async fn start_deletes_the_leftover_job_vms_of_configured_pools_and_nothing_else
 #[tokio::test(flavor = "current_thread")]
 async fn a_leftover_job_vm_that_cannot_be_deleted_skips_its_pool_and_the_others_start() {
     let rig = Rig::new();
-    let leftover = format!("marshal-job-alpha-1-{STAMP}");
+    let leftover = format!("crewshed-job-alpha-1-{STAMP}");
     rig.fake.seed(&[
         (golden_name().as_str(), "stopped", "local"),
         (&leftover, "stopped", "local"),
@@ -345,7 +345,7 @@ async fn a_leftover_job_vm_that_cannot_be_deleted_skips_its_pool_and_the_others_
 #[tokio::test(flavor = "current_thread")]
 async fn a_leftover_diagnostic_job_vm_that_cannot_be_deleted_reports_its_gap_and_skips_its_pool() {
     let rig = Rig::new();
-    let leftover = format!("marshal-job-bravo-1-{STAMP}");
+    let leftover = format!("crewshed-job-bravo-1-{STAMP}");
     rig.fake.seed(&[
         (golden_name().as_str(), "stopped", "local"),
         (&leftover, "stopped", "local"),
@@ -399,7 +399,7 @@ async fn a_slot_cycle_clones_the_newest_golden_vm_sets_it_boots_it_and_waits_for
     prepared(&rig).await;
 
     let vm = job_vm();
-    assert_eq!(vm, format!("marshal-job-{POOL}-{SLOT}-{STAMP}"));
+    assert_eq!(vm, format!("crewshed-job-{POOL}-{SLOT}-{STAMP}"));
     let calls = rig.tart_calls();
     assert_eq!(calls[0], ["--version"]);
     assert_eq!(calls[1], ["list", "--format", "json"]);
@@ -1708,6 +1708,36 @@ async fn a_macos_only_image_check_is_unavailable_while_tart_does_not_list() {
     );
 }
 
+/// VMs Marshal made are not booted, listed as leftovers or deleted, and a build is
+/// asked for.
+#[tokio::test(flavor = "current_thread")]
+async fn vms_marshal_left_are_neither_used_nor_deleted() {
+    let rig = Rig::new();
+    let golden = concat!("mar", "shal-golden-linux-g3-c4-r2.337.0-20240101000000");
+    let job = concat!("mar", "shal-job-example-repo-one-2-20240101000000000");
+    rig.fake
+        .seed(&[(golden, "stopped", "local"), (job, "stopped", "local")]);
+
+    assert_eq!(
+        rig.backend.check_image(IMAGE).await,
+        ImageCheck::Golden(GoldenCheck::Missing),
+        "a build is asked for"
+    );
+    let error = failed(rig.backend.prepare_job_host(&request()).await);
+    assert!(error.contains("no golden VM that runs here"), "{error}");
+    let listing = rig.backend.list_pool_containers(POOL).await.unwrap();
+    assert!(listing.names.is_empty(), "{listing:?}");
+    assert_eq!(rig.fake.vm_names(), [golden, job]);
+    assert!(
+        rig.fake
+            .invocations()
+            .iter()
+            .all(|call| !matches!(call.arguments[0].as_str(), "clone" | "delete" | "stop")),
+        "{:?}",
+        rig.fake.invocations()
+    );
+}
+
 #[tokio::test(flavor = "current_thread")]
 async fn a_macos_slot_without_a_golden_macos_vm_fails_only_its_own_preparation() {
     let rig = Rig::with_pools(vec![
@@ -1723,7 +1753,7 @@ async fn a_macos_slot_without_a_golden_macos_vm_fails_only_its_own_preparation()
     let error = failed(rig.backend.prepare_job_host(&request()).await);
     assert!(
         error.contains(
-            "the golden macOS VM is missing; this CLI needs one with golden VM version 1"
+            "the golden macOS VM is missing; this CLI needs one with golden VM version 2"
         ),
         "{error}"
     );
@@ -1740,11 +1770,11 @@ async fn a_macos_slot_without_a_golden_macos_vm_fails_only_its_own_preparation()
         .iter()
         .map(|fields| fields.join("\t"))
         .collect();
-    vms.push("marshal-golden-macos-g2-r2.337.0-20240101000000\tstopped\tlocal\t\t\t".to_string());
+    vms.push("crewshed-golden-macos-g3-r2.337.0-20240101000000\tstopped\tlocal\t\t\t".to_string());
     rig.fake.script("vms", &vms.join("\n"));
     let error = failed(rig.backend.prepare_job_host(&request()).await);
     assert!(
-        error.contains("has golden VM version 2, but this CLI needs golden VM version 1"),
+        error.contains("has golden VM version 3, but this CLI needs golden VM version 2"),
         "{error}"
     );
     let linux = HostRequest {

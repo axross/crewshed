@@ -93,8 +93,8 @@ const container = (mac) =>
     mac ? "A VM could not be removed" : "Some containers could not be removed",
     mac
       ? [
-          "marshal-job-app-1-20261104033907412 remains; the next start removes it. The log in ~/Library/Logs/marshal/ says why.",
-          "marshal-job-old-1-20261104033907555 is from a pool no longer configured, so Marshal does not delete it; macOS Runner Host says how to delete it.",
+          "crewshed-job-app-1-20261104033907412 remains; the next start removes it. The log in ~/Library/Logs/marshal/ says why.",
+          "crewshed-job-old-1-20261104033907555 is from a pool no longer configured, so Marshal does not delete it; macOS Runner Host says how to delete it.",
         ]
       : [
           "app-1-20261104033907412 and site-2-20261104033907555 remain; the next start removes them. The log in %LOCALAPPDATA%\\marshal\\logs\\ says why.",

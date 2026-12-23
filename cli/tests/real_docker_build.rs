@@ -29,7 +29,7 @@ use support::{COMMANDS_HELPER, TempDir};
 
 const REPOSITORY: &str = "marshal-build-test";
 
-const LABEL_PREFIX: &str = "com.github.axross.runners.";
+const LABEL_PREFIX: &str = "com.github.axross.crewshed.";
 
 /// the labels the definition's Dockerfile declares, keyed without
 /// [`LABEL_PREFIX`].

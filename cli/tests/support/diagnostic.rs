@@ -19,7 +19,7 @@ use super::TempDir;
 use super::docker::Fake;
 
 pub const NAME: &str = "d-1-20240305060708009";
-pub const LABEL: &str = "runners.diagnostic-lifecycle=1";
+pub const LABEL: &str = "crewshed.diagnostic-lifecycle=1";
 
 pub fn fake_holds_ended_diagnostic_containers(fake: &Fake, names: &[&str]) {
     let lines: Vec<String> = names

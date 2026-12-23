@@ -6,6 +6,9 @@ description: "Configure repository or organisation pools, set up an on-demand Li
 
 # Run pools on the Mac
 
+This page describes `main`. For an installed Marshal `v0.3.0`, use
+[this page at that tag](https://github.com/axross/crewshed/blob/v0.3.0/docs/runner-hosts/mac-pools.md).
+
 ## Running the Host
 
 ### The host configuration
@@ -113,8 +116,8 @@ rules for the key.
    with no demand has no registered runner and no job VM after successful cleanup;
    an incomplete-cleanup report is not a healthy zero-runner result. With no job
    running for this pool, `tart list --source local` shows no VM named
-   `marshal-job-example-linux-<slot>-<17 digits>`, which is this pool's name, a slot
-   number and the time. The prefix `marshal-job-example-linux-` alone is not the
+   `crewshed-job-example-linux-<slot>-<17 digits>`, which is this pool's name, a slot
+   number and the time. The prefix `crewshed-job-example-linux-` alone is not the
    check, because a pool named `example-linux-2` has VMs that begin with it too.
 4. In the target repository's workflow, use `runs-on: axmc-example-linux` for this
    example, not `[axmc, linux]`. The scale-set name is the only label.
@@ -202,7 +205,7 @@ instance.
   `golden-vm:` with the golden VM's name. A `warning:` line is a freshness warning, a
   newer patch of Tart or Softnet, or a keep-awake hold that is lost.
 - **The machine:** `tart list --source local` shows the golden VM and, for each slot,
-  one running `marshal-job-<pool>-<slot>-<time>` VM, which is an idle runner or one
+  one running `crewshed-job-<pool>-<slot>-<time>` VM, which is an idle runner or one
   with a job. A VM left after a stop is a leftover.
 - **The log:** `~/Library/Logs/marshal/marshal-<time>-<pid>.log` keeps the newest ten
   runs. `Using Tart <v> and Softnet <v>.` records the versions in use.
@@ -226,18 +229,18 @@ gives the steps in the repository's settings, which are the same on both hosts.
 
 The runtime deletes leftover job VMs only for pools that are configured, so a VM of a
 pool that was removed from the configuration stays. Cleanup at `start` matches a job
-VM by the exact name form `marshal-job-<pool>-<slot>-<yyyyMMddHHmmssfff>` and a
+VM by the exact name form `crewshed-job-<pool>-<slot>-<yyyyMMddHHmmssfff>` and a
 configured pool's name, and it never touches a golden VM, a build VM or any other VM.
 List the local VMs, and delete a removed pool's job VMs by name with Tart:
 
 ```bash
 tart list --source local
-tart delete marshal-job-<pool>-<slot>-<time>
+tart delete crewshed-job-<pool>-<slot>-<time>
 ```
 
 A job VM of a removed macOS pool also counts toward the two macOS VMs, so
 the status names it on a `leftover-vm` line, and the log names it once, with
-the `tart delete` command. Delete only VMs whose names begin `marshal-job-` followed
+the `tart delete` command. Delete only VMs whose names begin `crewshed-job-` followed
 by the removed pool's name and a slot number, and none that is running; a running one is a VM of an instance
 that still uses that name, so stop the instance first. Never delete the golden VM by
 hand while the runtime runs; `build` replaces it.

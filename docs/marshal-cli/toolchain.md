@@ -39,7 +39,8 @@ agent-overrides, and scale-set client tests again with `--release` and
 [`images/actions-runner`](../../images/actions-runner), tagged and never pushed;
 the `real_docker` test with `--ignored`, pointed at that tag by
 `MARSHAL_REAL_DOCKER_IMAGE`, which also exports a container's evidence through the
-exporter child from a real `docker cp` stream; and the `real_docker_build` test with
+exporter child from a real `docker cp` stream, and runs the commands of the recovery
+for a diagnostic container that Marshal left; and the `real_docker_build` test with
 `--ignored`,
 which removes the image it builds. The Windows and macOS hosted runners have no
 Linux Docker daemon, and each test fails rather than skips when one is missing.

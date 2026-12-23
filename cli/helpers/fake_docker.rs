@@ -13,6 +13,8 @@
 //!   and `run` read and change; a container labelled as diagnostics evidence runs
 //!   without `--rm`, so ending it leaves it in the file with the state `exited`,
 //!   while ending any other removes it;
+//! - a `ps_label_fails` that holds a `label=` filter fails only the listings with
+//!   that filter, and any other fails every listing by a label;
 //! - the files `info_failures` (a count, decremented per call, each failure
 //!   saying on standard error that the daemon cannot be reached), `ps_fails`,
 //!   `ps_label_fails`, `rm_fails`, `rm_hangs`, `stop_fails`, `stop_hangs`,
@@ -89,8 +91,8 @@ use marshal_cli::image::definition::declared_label;
 
 use fake_support::{JIT_VARIABLE, claim_invocation, exists, publish_arguments, sleep_while, text};
 
-const PROBE_LABEL: &str = "runners.cpu-probe=1";
-const DIAGNOSTIC_LABEL: &str = "runners.diagnostic-lifecycle=1";
+const PROBE_LABEL: &str = "crewshed.cpu-probe=1";
+const DIAGNOSTIC_LABEL: &str = "crewshed.diagnostic-lifecycle=1";
 const EXITED: &str = "exited";
 const LONG_LINE_BYTES: usize = 150_000;
 
@@ -259,10 +261,12 @@ fn running(dir: &Path, name: &str) -> bool {
 }
 
 fn ps(dir: &Path, arguments: &[&str]) -> Result<u8, String> {
-    let wants_label = arguments
-        .iter()
-        .any(|argument| argument.starts_with("label="));
-    if exists(dir, "ps_fails") || (wants_label && exists(dir, "ps_label_fails")) {
+    let only = text(dir, "ps_label_fails").filter(|only| only.starts_with("label="));
+    let label_fails = exists(dir, "ps_label_fails")
+        && arguments.iter().any(|argument| {
+            argument.starts_with("label=") && only.as_deref().is_none_or(|only| only == *argument)
+        });
+    if exists(dir, "ps_fails") || label_fails {
         return Ok(1);
     }
     let filters: Vec<&str> = arguments

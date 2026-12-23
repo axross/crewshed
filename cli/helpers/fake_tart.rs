@@ -23,7 +23,7 @@
 //!   exits with `exec_exit`. It refuses `-t`, and a VM that is not running. With a
 //!   `docker_program` file that names the fake `docker`, it instead runs that program
 //!   in the VM's place for a command that starts with `docker`, or with the launcher
-//!   `/usr/local/bin/marshal-launch`, or with `sudo -n docker`, which the golden VM's
+//!   `/usr/local/bin/crewshed-launch`, or with `sudo -n docker`, which the golden VM's
 //!   image build runs as root: the program gets the command's arguments, its
 //!   `FAKE_DOCKER_DIR` is the `docker` directory beside this one, shared by all VMs,
 //!   and it exits when this call ends. The launcher's standard input becomes the
@@ -37,7 +37,7 @@
 //!   Docker, so a `docker` command in it fails with exit code 127;
 //! - a provisioning call, which runs `bash -c <script> <name>` (after `sudo -n` when it
 //!   is privileged), takes its script from files that carry its `<name>`, such as
-//!   `marshal-list-key`: `exec_stdout-<name>` and `exec_exit-<name>` replace the
+//!   `crewshed-list-key`: `exec_stdout-<name>` and `exec_exit-<name>` replace the
 //!   generic `exec_stdout` and `exec_exit`, and `fail-exec-<name>`, `hang-exec-<name>`
 //!   and `flood-exec-<name>` work as the subcommand scripts below do;
 //! - `run` marks its VM running and holds until the VM is no longer running, then
@@ -68,7 +68,7 @@ use std::time::{Duration, Instant};
 
 use fake_support::{JIT_VARIABLE, exists, record, scripted, sleep_while, text};
 
-const LAUNCHER: &str = "/usr/local/bin/marshal-launch";
+const LAUNCHER: &str = "/usr/local/bin/crewshed-launch";
 const RECORDED_VARIABLES: [&str; 2] = ["TART_NO_AUTO_PRUNE", "PATH"];
 const DEFAULT_VERSION: &str = "2.41.1\n";
 const MAX_STDIN_BYTES: u64 = 1024 * 1024;
@@ -384,7 +384,7 @@ fn macos_runner(dir: &Path, vm_name: &str, input: &[u8]) -> u8 {
     if input.is_empty() {
         let _ = writeln!(
             std::io::stderr(),
-            "marshal-launch: standard input held no jit configuration"
+            "crewshed-launch: standard input held no jit configuration"
         );
         return 64;
     }
@@ -433,7 +433,7 @@ fn forward_to_docker(dir: &Path, command: &[&str], input: &[u8]) -> Result<Optio
             if jit.is_empty() {
                 let _ = writeln!(
                     std::io::stderr(),
-                    "marshal-launch: standard input held no jit configuration"
+                    "crewshed-launch: standard input held no jit configuration"
                 );
                 return Ok(Some(64));
             }

@@ -8,7 +8,7 @@ The [marshal-cli library](../../cli) supplies the agent in [Marshal](../marshal/
 - [Which host profile, checkout boundary and validation errors apply to a JSON configuration?](./json-validation.md)
 - [Which TOML keys, validation errors, conversions and comment-preserving edits are supported?](./toml-configuration.md)
 - [What does the agent do when a client reads, edits or reloads configuration?](./config-protocol.md)
-- [Which lock, channel and log names identify the same host across releases?](./host-names.md)
+- [Which names on a host are new since Marshal 0.3.0, which are shared with it, and which stay?](./host-names.md)
 
 ## Pools, images and diagnostics
 

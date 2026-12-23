@@ -213,11 +213,15 @@ pub enum HostWait {
 pub const RELEASE_WITHIN: Duration = Duration::from_secs(30);
 
 /// a pool's containers a name filter found, and which of them carry the
-/// diagnostics label.
+/// diagnostics label or a label of Marshal.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PoolContainers {
     pub names: Vec<String>,
     pub diagnostic: Vec<String>,
+    /// those with Marshal's diagnostics label, which are never stopped or removed.
+    pub marshal_diagnostic: Vec<String>,
+    /// those with Marshal's CPU probe label.
+    pub marshal_probes: Vec<String>,
 }
 
 /// a request to stop containers: each gets `grace` to end before it is killed, and
@@ -287,8 +291,8 @@ pub trait Backend {
     }
 
     /// lists the containers whose names contain `pool` and a hyphen, which Docker's
-    /// filter matches anywhere in a name, and those carrying the diagnostics label;
-    /// callers keep only the names [`is_own_name`](Backend::is_own_name) accepts.
+    /// filter matches anywhere in a name, and those carrying the diagnostics label or
+    /// a label of Marshal; callers keep only the names [`is_own_name`](Backend::is_own_name) accepts.
     fn list_pool_containers(
         &self,
         pool: &str,

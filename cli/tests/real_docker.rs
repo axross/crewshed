@@ -14,7 +14,7 @@ use std::process::Command;
 use std::rc::Rc;
 
 use marshal_cli::diagnostics::exporter::COMPLETE_TEXT;
-use marshal_cli::diagnostics::identity::IDENTITY_HEADER;
+use marshal_cli::diagnostics::identity::{IDENTITY_HEADER, identity_text};
 use marshal_cli::runtime::backend::{
     Backend, ContainerSpec, CpuRequest, Deadlines, DiagnosticRecord, ExportOutcome, Mount,
 };
@@ -147,7 +147,7 @@ async fn a_container_and_the_cpu_probe_run_through_the_backend_and_leave_nothing
             "--name",
             &probe,
             "--label",
-            "runners.cpu-probe=1",
+            "crewshed.cpu-probe=1",
             &image,
             "true",
         ])
@@ -222,7 +222,7 @@ async fn a_real_copy_stream_is_exported_into_a_bundle_and_the_container_removed(
             "--name",
             &name,
             "--label",
-            "runners.diagnostic-lifecycle=1",
+            "crewshed.diagnostic-lifecycle=1",
             "--cpus",
             "1",
             "--memory",
@@ -300,4 +300,101 @@ async fn a_real_copy_stream_is_exported_into_a_bundle_and_the_container_removed(
         Vec::<String>::new(),
         "the exported container was not removed"
     );
+}
+
+/// runs one `docker` command that must succeed, and returns what it printed.
+fn docker(arguments: &[&str]) -> String {
+    let output = Command::new("docker").args(arguments).output().unwrap();
+    assert!(
+        output.status.success(),
+        "docker {arguments:?} failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8(output.stdout).unwrap()
+}
+
+/// the recovery for a diagnostics container Marshal left, command by command as
+/// "Recover a diagnostic container that Marshal left" in the Windows Runner Host
+/// document states it.
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "needs a Docker daemon and MARSHAL_REAL_DOCKER_IMAGE; CI runs it in its own step"]
+async fn a_diagnostic_container_marshal_left_is_listed_apart_and_recovered_by_hand() {
+    let image = required_image();
+    let pool = format!("marshal-it-recover-{}", std::process::id());
+    let cleanup = Cleanup {
+        pool: pool.clone(),
+        volume: format!("{pool}-unused"),
+    };
+    let name = format!("{pool}-1-20240305060708009");
+    // built from parts, so that a search and replace cannot change it with the code.
+    let label = concat!("run", "ners.diagnostic-lifecycle=1");
+    docker(&[
+        "run",
+        "--detach",
+        "--name",
+        &name,
+        "--label",
+        label,
+        &image,
+        "sh",
+        "-c",
+        "trap 'exit 0' TERM; mkdir -p /tmp/runner-diagnostics && printf 'sample=1\\nfinal=observed\\n' > /tmp/runner-diagnostics/metrics.txt; sleep 300 & wait",
+    ]);
+    let written = (0..100).any(|_| {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        Command::new("docker")
+            .args([
+                "exec",
+                &name,
+                "test",
+                "-s",
+                "/tmp/runner-diagnostics/metrics.txt",
+            ])
+            .output()
+            .is_ok_and(|output| output.status.success())
+    });
+    assert!(written, "the container wrote no evidence");
+
+    let backend = DockerBackend::new(
+        DockerConfig::default(),
+        SystemClock,
+        Rc::new(StderrLog::default()),
+    );
+    let listing = backend.list_pool_containers(&pool).await.unwrap();
+    assert_eq!(listing.marshal_diagnostic, [name.as_str()]);
+    assert!(listing.diagnostic.is_empty());
+
+    let found = docker(&[
+        "ps",
+        "-a",
+        "--filter",
+        &format!("name={pool}-"),
+        "--filter",
+        &format!("label={label}"),
+        "--format",
+        "{{.Names}}",
+    ]);
+    assert_eq!(found.lines().collect::<Vec<_>>(), [name.as_str()]);
+    docker(&["stop", &name]);
+    let private = std::env::temp_dir().join(format!("{pool}-evidence"));
+    std::fs::create_dir(&private).unwrap();
+    let copy = private.join(&name);
+    docker(&[
+        "cp",
+        &format!("{name}:/tmp/runner-diagnostics/."),
+        copy.to_str().unwrap(),
+    ]);
+    let identity = docker(&[
+        "inspect",
+        "--format",
+        "{{.Image}}|{{.HostConfig.NanoCpus}}|{{.HostConfig.Memory}}|{{.HostConfig.MemorySwap}}|{{.HostConfig.CpuQuota}}|{{.HostConfig.CpuPeriod}}|{{.HostConfig.CpusetCpus}}|{{.State.OOMKilled}}|{{.State.ExitCode}}",
+        &name,
+    ]);
+    docker(&["rm", "-f", &name]);
+
+    let metrics = std::fs::read_to_string(copy.join("metrics.txt"));
+    let _ = std::fs::remove_dir_all(&private);
+    assert_eq!(metrics.unwrap(), "sample=1\nfinal=observed\n");
+    assert!(identity_text(identity.as_bytes()).is_ok(), "{identity}");
+    assert_eq!(cleanup.leftovers(), Vec::<String>::new());
 }

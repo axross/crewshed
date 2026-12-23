@@ -461,10 +461,10 @@ mod tests {
     fn the_format_prints_one_json_value_per_label() {
         assert_eq!(
             labels_format(),
-            "[{{json (index .Config.Labels \"com.github.axross.runners.contract\")}},\
-             {{json (index .Config.Labels \"com.github.axross.runners.built\")}},\
-             {{json (index .Config.Labels \"com.github.axross.runners.runner-version\")}},\
-             {{json (index .Config.Labels \"com.github.axross.runners.runner-released\")}}]"
+            "[{{json (index .Config.Labels \"com.github.axross.crewshed.contract\")}},\
+             {{json (index .Config.Labels \"com.github.axross.crewshed.built\")}},\
+             {{json (index .Config.Labels \"com.github.axross.crewshed.runner-version\")}},\
+             {{json (index .Config.Labels \"com.github.axross.crewshed.runner-released\")}}]"
         );
     }
 
@@ -697,7 +697,7 @@ mod tests {
     fn a_golden_vm_reads_as_status_shows_it_and_its_old_runner_asks_for_a_rebuild() {
         let found = labels(&CONTRACT_VERSION.to_string());
         let matching = ImageCheck::Golden(GoldenCheck::Matching {
-            name: "marshal-golden-linux-g1-c1-r2.337.0-19700101001640".to_string(),
+            name: "crewshed-golden-linux-g1-c1-r2.337.0-19700101001640".to_string(),
             labels: found.clone(),
         });
         let now = at(date_seconds("2026-10-26").unwrap());
@@ -707,7 +707,7 @@ mod tests {
             fields[4],
             (
                 "golden-vm",
-                "marshal-golden-linux-g1-c1-r2.337.0-19700101001640".to_string()
+                "crewshed-golden-linux-g1-c1-r2.337.0-19700101001640".to_string()
             )
         );
         let warnings = freshness_warnings(&matching, now);
@@ -720,7 +720,7 @@ mod tests {
         let newer_golden_version = GOLDEN_VM_VERSION + 1;
         let mismatched = ImageCheck::Golden(GoldenCheck::Mismatched {
             name: format!(
-                "marshal-golden-linux-g{newer_golden_version}-c1-r2.337.0-19700101001640"
+                "crewshed-golden-linux-g{newer_golden_version}-c1-r2.337.0-19700101001640"
             ),
             golden_version: newer_golden_version,
             contract_version: 1,

@@ -132,7 +132,7 @@ async fn a_cycle_boots_a_vm_probes_it_registers_runs_and_deletes_the_vm_before_t
     assert!(
         !at_registration
             .iter()
-            .any(|call| call.contains(&"marshal-launch".to_string())
+            .any(|call| call.contains(&"crewshed-launch".to_string())
                 || call.contains(&"-i".to_string())),
         "nothing ran in the VM before the registration"
     );
@@ -140,7 +140,7 @@ async fn a_cycle_boots_a_vm_probes_it_registers_runs_and_deletes_the_vm_before_t
     let calls = rig.tart_calls();
     let run_in_vm = calls
         .iter()
-        .position(|call| call.contains(&"/usr/local/bin/marshal-launch".to_string()))
+        .position(|call| call.contains(&"/usr/local/bin/crewshed-launch".to_string()))
         .expect("the runner container started through the launcher");
     let first_delete = calls
         .iter()

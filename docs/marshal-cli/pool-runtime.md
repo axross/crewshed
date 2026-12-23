@@ -128,7 +128,7 @@ compares what the summary prints with what the pools carry.
 The probe is a short container with no network, no mounts, no registration and no
 pull, which prints the CPUs it may use. A leftover probe of the same name is
 removed first, and only when `docker ps` finds it by its exact name and the
-`runners.cpu-probe=1` label and prints exactly that name. The probe has a budget of
+`crewshed.cpu-probe=1` label and prints exactly that name. The probe has a budget of
 30 s, of which 1 s is kept to end a client that overran it. Removing a leftover
 probe has 5 s. Output is capped at 64 KiB, and one byte more is refused. Standard
 error is discarded. The removal runs again after the probe whatever happened, and a
@@ -154,7 +154,7 @@ to `https://api.github.com`, with these headers
 (`name`, `runner_group_id` 1, and the pool's labels). It reads `encoded_jit_config`;
 a response without one is a failure. The client also:
 
-- it sends `User-Agent: marshal/<version>`;
+- it sends `User-Agent: crewshed/<version>`;
 - it follows no redirect, so a redirect is a failure;
 - it fails a connection after 10 s and a whole request after 30 s;
 - it fails a response larger than 1 MiB, whether the size is declared or streamed.
@@ -233,12 +233,19 @@ never the token. Docker is waited for once. Each remaining pool's own stale
 containers are cleaned up and its volumes prepared; a pool that fails either is
 skipped. When no pool is left there is nothing to run. Stale cleanup removes only
 containers that match the pool's own pattern and do not carry the
-`runners.diagnostic-lifecycle=1` label; a failed removal is a warning only, and a
+`crewshed.diagnostic-lifecycle=1` label; a failed removal is a warning only, and a
 failed listing skips the pool. The backend's own retained containers keep their
 records and are left alone. Any other labelled container is finalised with the
 pool's current settings when the pool's diagnostics are on; when they are off it
 gets a bounded stop and the pool is refused, as [Diagnostics](./diagnostics.md#diagnostics)
 describes.
+
+The listings by Marshal's two labels handle what Marshal 0.3.0 left under the pool's
+names, and a failed one skips the pool too. A diagnostic container that Marshal left
+is never stopped, removed or adopted, and the pool is refused, with the pool's
+diagnostics on or off. A CPU probe container that Marshal left, of any slot of the
+pool, holds no evidence and is removed here. The removal before and after a probe
+looks for this CLI's label only, so it never takes one of Marshal's.
 
 ### What the Tests Cover
 
@@ -285,8 +292,9 @@ to the VM and the registration. `tart_on_demand.rs` runs an on-demand Linux pool
 runner against the same fakes: its binding to the VM of its configured pool and slot,
 the stop and release, a runner whose name has the form of a job VM's, and the
 start-time cleanup against other pools' and lookalike VMs. All three are Unix only. `real_docker.rs` runs a container and the
-probe through a real Docker daemon on Linux, and exports a container's small
-`metrics.txt` through the exporter child from a real `docker cp` stream; it is
+probe through a real Docker daemon on Linux, exports a container's small
+`metrics.txt` through the exporter child from a real `docker cp` stream, and runs the
+commands of the recovery for a diagnostic container that Marshal left; it is
 `#[ignore]`d for a local `cargo test`, and CI runs it in its own step, where it
 fails when Docker or the image is missing. Not verified by these tests: a real
 Docker daemon outside that CI step, a real Tart, Softnet and guest agent (the fakes

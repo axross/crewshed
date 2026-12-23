@@ -27,7 +27,8 @@ use super::backend::{
 use super::clock::Clock;
 use super::docker_args::{
     JIT_VARIABLE, RUN_COMMAND, image_inspect_arguments, image_list_arguments, info_arguments,
-    job_run_arguments, kill_arguments, pool_diagnostic_list_arguments, pool_list_arguments,
+    job_run_arguments, kill_arguments, marshal_diagnostic_list_arguments,
+    marshal_probe_list_arguments, pool_diagnostic_list_arguments, pool_list_arguments,
     probe_find_arguments, probe_run_arguments, remove_arguments, stop_arguments,
     volume_chown_arguments, volume_create_arguments,
 };
@@ -417,6 +418,24 @@ impl<C: Clock> DockerBackend<C> {
             })
     }
 
+    /// the containers a listing by a diagnostics label finds. a listing that fails
+    /// refuses the cleanup, which would otherwise take evidence for a stale container.
+    async fn list_diagnostic_containers(
+        &self,
+        arguments: &[String],
+    ) -> Result<Vec<String>, BackendError> {
+        self.capture(arguments, self.config.limits.command_budget)
+            .await
+            .ok()
+            .filter(Captured::succeeded)
+            .map(|captured| names_of(&captured))
+            .ok_or_else(|| {
+                BackendError::new(
+                    "Diagnostic lifecycle identification unavailable; stale cleanup refused.",
+                )
+            })
+    }
+
     /// removes a leftover CPU probe of this exact name, and only one that carries
     /// the probe label.
     async fn remove_probe(&self, probe: &str) -> Result<(), BackendError> {
@@ -506,6 +525,15 @@ enum CappedFailure {
     /// the client could not start, overran its cap or its budget, or its output could
     /// not be read.
     Unavailable,
+}
+
+/// the container names a `ps` listing printed, one a line.
+fn names_of(captured: &Captured) -> Vec<String> {
+    captured
+        .stdout
+        .lines()
+        .map(|line| line.trim_end_matches('\r').to_string())
+        .collect()
 }
 
 fn strip_line_end(text: &str) -> &str {
@@ -669,28 +697,22 @@ impl<C: Clock> Backend for DockerBackend<C> {
             .capture_checked(&pool_list_arguments(pool), "Failed to list containers")
             .await?;
         let diagnostic = self
-            .capture(
-                &pool_diagnostic_list_arguments(pool),
-                self.config.limits.command_budget,
+            .list_diagnostic_containers(&pool_diagnostic_list_arguments(pool))
+            .await?;
+        let marshal_diagnostic = self
+            .list_diagnostic_containers(&marshal_diagnostic_list_arguments(pool))
+            .await?;
+        let marshal_probes = self
+            .capture_checked(
+                &marshal_probe_list_arguments(pool),
+                "Failed to list containers",
             )
-            .await
-            .ok()
-            .filter(Captured::succeeded)
-            .ok_or_else(|| {
-                BackendError::new(
-                    "Diagnostic lifecycle identification unavailable; stale cleanup refused.",
-                )
-            })?;
-        let lines = |captured: &Captured| -> Vec<String> {
-            captured
-                .stdout
-                .lines()
-                .map(|line| line.trim_end_matches('\r').to_string())
-                .collect()
-        };
+            .await?;
         Ok(PoolContainers {
-            names: lines(&all),
-            diagnostic: lines(&diagnostic),
+            names: names_of(&all),
+            diagnostic,
+            marshal_diagnostic,
+            marshal_probes: names_of(&marshal_probes),
         })
     }
 

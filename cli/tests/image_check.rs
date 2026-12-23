@@ -501,8 +501,8 @@ mod backend {
         fake.script(
             "images",
             &format!(
-                "runner:other\tsha256:a\tcom.github.axross.runners.contract={CONTRACT_VERSION}\n\
-                 localhost:5000/team/runner:v2\tsha256:b\tcom.github.axross.runners.contract={CONTRACT_VERSION}"
+                "runner:other\tsha256:a\tcom.github.axross.crewshed.contract={CONTRACT_VERSION}\n\
+                 localhost:5000/team/runner:v2\tsha256:b\tcom.github.axross.crewshed.contract={CONTRACT_VERSION}"
             ),
         );
         assert_eq!(
@@ -539,10 +539,10 @@ mod backend {
         fake.script(
             "images",
             &format!(
-                "good:1\tsha256:a\tcom.github.axross.runners.contract={CONTRACT_VERSION}\t\
-                 com.github.axross.runners.built=1709000000\t\
-                 com.github.axross.runners.runner-version=2.337.0\tcom.github.axross.runners.runner-released=2026-08-26\n\
-                 old:1\tsha256:b\tcom.github.axross.runners.contract=0\n\
+                "good:1\tsha256:a\tcom.github.axross.crewshed.contract={CONTRACT_VERSION}\t\
+                 com.github.axross.crewshed.built=1709000000\t\
+                 com.github.axross.crewshed.runner-version=2.337.0\tcom.github.axross.crewshed.runner-released=2026-08-26\n\
+                 old:1\tsha256:b\tcom.github.axross.crewshed.contract=0\n\
                  bare:1\tsha256:c"
             ),
         );
@@ -563,6 +563,25 @@ mod backend {
             fake.backend.check_image("bare:1").await,
             ImageCheck::Mismatched(ImageLabels::default())
         );
+    }
+
+    /// an image Marshal built carries its labels only, under this CLI's contract
+    /// number or not, so a build is asked for.
+    #[tokio::test(flavor = "current_thread")]
+    async fn an_image_with_marshals_labels_only_is_asked_to_be_built() {
+        let fake = Fake::new();
+        let prefix = concat!("com.github.axross.run", "ners.");
+        fake.script(
+            "images",
+            &format!(
+                "actions-runner:local\tsha256:a\t{prefix}contract={CONTRACT_VERSION}\t\
+                 {prefix}built=1709000000\t{prefix}runner-version=2.337.0\t\
+                 {prefix}runner-released=2026-08-26"
+            ),
+        );
+        let check = fake.backend.check_image("actions-runner:local").await;
+        assert_eq!(check, ImageCheck::Mismatched(ImageLabels::default()));
+        assert!(check.refusal("actions-runner:local").is_some());
     }
 
     #[tokio::test(flavor = "current_thread")]
@@ -599,7 +618,7 @@ mod process {
     fn a_mismatched_or_missing_image_makes_start_exit_1_naming_build_then_start() {
         for (images, expected) in [
             (
-                "actions-runner:local\tsha256:a\tcom.github.axross.runners.contract=0",
+                "actions-runner:local\tsha256:a\tcom.github.axross.crewshed.contract=0",
                 "has image contract 0, but this CLI needs image contract",
             ),
             ("", "is missing"),
@@ -668,8 +687,8 @@ mod process {
         host.script(
             "images",
             &format!(
-                "actions-runner:local\tsha256:a\tcom.github.axross.runners.contract={CONTRACT_VERSION}\t\
-                 com.github.axross.runners.runner-version=2.337.0\tcom.github.axross.runners.runner-released=2020-01-01"
+                "actions-runner:local\tsha256:a\tcom.github.axross.crewshed.contract={CONTRACT_VERSION}\t\
+                 com.github.axross.crewshed.runner-version=2.337.0\tcom.github.axross.crewshed.runner-released=2020-01-01"
             ),
         );
         let stub = Stub::start(vec![registered()]);

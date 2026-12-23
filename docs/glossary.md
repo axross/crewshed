@@ -35,7 +35,7 @@ explains how contributors choose new terms.
 
 **Routing Label** — A `runs-on` label selecting a pool. For an always-on pool, in JSON, missing or empty host `labels` falls back to the host label; an explicit list replaces it. TOML requires `routing_label`. A **Custom Label** adds a pool-specific choice alongside the runner’s platform labels. [Label selection](./marshal-cli/toml-configuration.md#schema-version-1).
 
-**Runner Image** — The container image carrying the runner and job tools, built from a Dockerfile under `images/<name>/`. Its **Image Contract Version** is the positive integer in `com.github.axross.runners.contract`. The CLI compares it with the embedded Dockerfile’s contract before accepting the launcher, arguments and labels. [Image compatibility](./marshal-cli/runner-images.md#the-image-contract).
+**Runner Image** — The container image carrying the runner and job tools, built from a Dockerfile under `images/<name>/`. Its **Image Contract Version** is the positive integer in `com.github.axross.crewshed.contract`. The CLI compares it with the embedded Dockerfile’s contract before accepting the launcher, arguments and labels. [Image compatibility](./marshal-cli/runner-images.md#the-image-contract).
 
 **Shared Volume** — Storage mounted by successive runner containers, such as a package-cache volume. An ephemeral runner can leave data there for a later job. [Shared-storage threat model](./security/pool-isolation.md#shared-runner-storage-is-a-cache-poisoning-surface).
 
@@ -67,7 +67,7 @@ explains how contributors choose new terms.
 
 **Request Budget** — Remaining hourly GitHub requests, read from `x-ratelimit-*` headers on status reads. Polling slows at or below 25% remaining and pauses at or below 10% or when GitHub reports that the limit has been reached. Registration consumes the same budget without supplying these observations. [Polling limits](./marshal-cli/github-status.md#github-status).
 
-**Diagnostic Container** — A container whose collector is enabled, with the `runners.diagnostic-lifecycle=1` label and without `--rm`. It retains its original settings after a job until the supervisor exports evidence to the pool’s private sink and removes it. [Diagnostic finalization](./marshal-cli/diagnostics.md#diagnostics).
+**Diagnostic Container** — A container whose collector is enabled, with the `crewshed.diagnostic-lifecycle=1` label and without `--rm`. It retains its original settings after a job until the supervisor exports evidence to the pool’s private sink and removes it. [Diagnostic finalization](./marshal-cli/diagnostics.md#diagnostics).
 
 ### Words in the Marshal window and pages
 
@@ -91,13 +91,13 @@ explains how contributors choose new terms.
 
 **Golden VM** — The Tart Ubuntu template built by `build --profile axmc` for Linux job VMs. It contains Docker Engine, the launcher and the runner image. Its name identifies the golden VM version, image contract, runner version and build time without booting it; only `build` deletes it. [Linux VM contract](./runner-hosts/linux-vm.md#the-golden-vm-contract).
 
-**Golden macOS VM** — The template built for a configured macOS pool from the digest-pinned Cirrus Labs base. It contains the runner and launcher directly and names them with `marshal-golden-macos-g<golden VM version>-r<runner version>-<time>`. [Golden macOS build](./marshal-cli/macos-pools.md#the-golden-macos-vm-build).
+**Golden macOS VM** — The template built for a configured macOS pool from the digest-pinned Cirrus Labs base. It contains the runner and launcher directly and names them with `crewshed-golden-macos-g<golden VM version>-r<runner version>-<time>`. [Golden macOS build](./marshal-cli/macos-pools.md#the-golden-macos-vm-build).
 
 **Image on axmc** — What the Marshal window’s Build Image makes and calls the golden VM: the **Golden VM** when the configuration has a Linux pool and the **Golden macOS VM** when it has a macOS pool. Build Image on the Mac therefore builds one or two golden VMs. [Build](./marshal-cli/build-images.md).
 
-**Job VM** — A per-job clone named `marshal-job-<pool>-<slot>-<time>`. A slot boots it to wait for work. It uses Softnet, has no shared folder, clipboard, audio, USB accessories or Rosetta and is deleted after its job. Linux and macOS pools select different golden VMs. [Per-job isolation](./security/vm-isolation.md).
+**Job VM** — A per-job clone named `crewshed-job-<pool>-<slot>-<time>`. A slot boots it to wait for work. It uses Softnet, has no shared folder, clipboard, audio, USB accessories or Rosetta and is deleted after its job. Linux and macOS pools select different golden VMs. [Per-job isolation](./security/vm-isolation.md).
 
-**Build VM** — The temporary `marshal-build-linux-<time>` or `marshal-build-macos-<time>` used to make a new golden VM. The rename commits the new golden VM. After an interrupted build, cleanup can fall to the shim or the next build, and the outcome of an interrupted rename can be unknown. [Interrupted builds and cleanup](./marshal-cli/build-images.md#stop-and-failure).
+**Build VM** — The temporary `crewshed-build-linux-<time>` or `crewshed-build-macos-<time>` used to make a new golden VM. The rename commits the new golden VM. After an interrupted build, cleanup can fall to the shim or the next build, and the outcome of an interrupted rename can be unknown. [Interrupted builds and cleanup](./marshal-cli/build-images.md#stop-and-failure).
 
 **macOS VM Limit** — The two concurrent macOS VMs allowed on a Mac by Apple’s licence. Marshal counts a macOS build VM in any state, including when it is stopped. Linux build VMs are excluded. A macOS slot checks the count before cloning and waits when both places are occupied. [Capacity and waiting](./marshal-cli/macos-pools.md#the-two-vm-count).
 

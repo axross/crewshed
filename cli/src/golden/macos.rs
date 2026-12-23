@@ -52,7 +52,7 @@ pub fn runner_archive_url(version: &str) -> String {
 pub fn remove_runner_call() -> GuestCall {
     script_call(
         true,
-        "marshal-remove-runner",
+        "crewshed-remove-runner",
         REMOVE_RUNNER,
         &[RUNNER_DIRECTORY],
         None,
@@ -67,7 +67,7 @@ pub fn install_runner_call(runner: &DeclaredRunner) -> GuestCall {
     let url = runner_archive_url(&runner.version);
     script_call(
         true,
-        "marshal-install-runner",
+        "crewshed-install-runner",
         INSTALL_RUNNER,
         &[&url, &runner.osx_arm64_sha256, RUNNER_DIRECTORY, GUEST_USER],
         None,
@@ -80,7 +80,7 @@ pub fn install_runner_call(runner: &DeclaredRunner) -> GuestCall {
 pub fn install_launcher_call() -> GuestCall {
     script_call(
         true,
-        "marshal-install-launcher",
+        "crewshed-install-launcher",
         INSTALL_LAUNCHER,
         &[LAUNCHER_PATH],
         Some(LAUNCHER.as_bytes().to_vec()),
@@ -94,7 +94,7 @@ pub fn install_launcher_call() -> GuestCall {
 pub fn disable_remote_access_call() -> GuestCall {
     script_call(
         true,
-        "marshal-disable-remote-access",
+        "crewshed-disable-remote-access",
         DISABLE_REMOTE_ACCESS,
         &[],
         None,
@@ -108,7 +108,7 @@ pub fn disable_remote_access_call() -> GuestCall {
 pub fn disable_updates_call() -> GuestCall {
     script_call(
         true,
-        "marshal-disable-updates",
+        "crewshed-disable-updates",
         DISABLE_UPDATES,
         &[],
         None,
@@ -121,7 +121,7 @@ pub fn disable_updates_call() -> GuestCall {
 /// VM stopped without this.
 #[must_use]
 pub fn flush_disk_call() -> GuestCall {
-    script_call(true, "marshal-flush-disk", "sync", &[], None, FLUSH_BUDGET)
+    script_call(true, "crewshed-flush-disk", "sync", &[], None, FLUSH_BUDGET)
 }
 
 /// the probe of a booted job VM: the launcher, the runner's version and the disk,
@@ -130,7 +130,7 @@ pub fn flush_disk_call() -> GuestCall {
 pub fn probe_call(budget: Duration) -> GuestCall {
     script_call(
         false,
-        "marshal-probe",
+        "crewshed-probe",
         PROBE,
         &[LAUNCHER_PATH, RUNNER_DIRECTORY],
         None,
@@ -180,7 +180,7 @@ mod tests {
                 words(&["sudo", "-n", "bash", "-c"]),
                 vec![INSTALL_RUNNER.to_string()],
                 words(&[
-                    "marshal-install-runner",
+                    "crewshed-install-runner",
                     "https://github.com/actions/runner/releases/download/v2.337.0/actions-runner-osx-arm64-2.337.0.tar.gz",
                     "5a2cd92908a93d7276a194e1de6008099f3e7946f3f8e14aa7a1a7b4a31fdec2",
                     "/Users/admin/actions-runner",
@@ -209,7 +209,7 @@ mod tests {
             remove_runner_call().command,
             script(
                 REMOVE_RUNNER,
-                "marshal-remove-runner",
+                "crewshed-remove-runner",
                 &["/Users/admin/actions-runner"]
             )
         );
@@ -217,26 +217,26 @@ mod tests {
             install_launcher_call().command,
             script(
                 INSTALL_LAUNCHER,
-                "marshal-install-launcher",
-                &["/usr/local/bin/marshal-launch"]
+                "crewshed-install-launcher",
+                &["/usr/local/bin/crewshed-launch"]
             )
         );
         assert_eq!(
             disable_remote_access_call().command,
-            script(DISABLE_REMOTE_ACCESS, "marshal-disable-remote-access", &[])
+            script(DISABLE_REMOTE_ACCESS, "crewshed-disable-remote-access", &[])
         );
         assert_eq!(
             disable_updates_call().command,
-            script(DISABLE_UPDATES, "marshal-disable-updates", &[])
+            script(DISABLE_UPDATES, "crewshed-disable-updates", &[])
         );
         assert_eq!(
             flush_disk_call().command,
-            script("sync", "marshal-flush-disk", &[])
+            script("sync", "crewshed-flush-disk", &[])
         );
         assert_eq!(
             launch_command(),
             words(&[
-                "/usr/local/bin/marshal-launch",
+                "/usr/local/bin/crewshed-launch",
                 "/Users/admin/actions-runner"
             ])
         );

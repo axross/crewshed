@@ -245,7 +245,7 @@ impl Host {
             .into_iter()
             .find(|(_, words)| {
                 words.first().map(String::as_str) == Some("run")
-                    && !words.iter().any(|word| word == "runners.cpu-probe=1")
+                    && !words.iter().any(|word| word == "crewshed.cpu-probe=1")
             })
             .expect("no job container was run");
         fs::read_to_string(argv.with_extension("pid"))

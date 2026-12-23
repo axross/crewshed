@@ -1086,6 +1086,8 @@ impl<C: Clock> Backend for TartBackend<C> {
                 .map(|entry| entry.name.clone())
                 .collect(),
             diagnostic: Vec::new(),
+            marshal_diagnostic: Vec::new(),
+            marshal_probes: Vec::new(),
         })
     }
 

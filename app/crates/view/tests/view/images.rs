@@ -17,8 +17,8 @@ const WINDOWS_LOG: &str = "%LOCALAPPDATA%\\marshal\\logs\\";
 const MAC_LOG: &str = "~/Library/Logs/marshal/";
 const BUILT: &str = "Built: 2 days ago";
 const RUNNER: &str = "Runner: 2.338.2, released 9 days ago";
-const GOLDEN_VM: &str = "VM: marshal-golden-g1-r2.338.2-20261102000000";
-const MACOS_VM: &str = "VM: marshal-golden-macos-g1-r2.338.2-20261101000000";
+const GOLDEN_VM: &str = "VM: crewshed-golden-g1-r2.338.2-20261102000000";
+const MACOS_VM: &str = "VM: crewshed-golden-macos-g1-r2.338.2-20261101000000";
 const BASE: &str = "macOS base: published 2026-09-20, 45 days ago";
 const TART_MISMATCH: &str = "mismatch (golden VM version 1 and image contract 2, CLI golden VM version 2 and image contract 3)";
 const BUILD_ROW: &str = "Build: Build Image in the header builds it.";
@@ -53,7 +53,7 @@ pub fn linux_vm(contract: &str, warning: Option<&str>) -> Value {
     image["lines"]
         .as_array_mut()
         .unwrap()
-        .push(json!({"name": "golden-vm", "value": "marshal-golden-g1-r2.338.2-20261102000000"}));
+        .push(json!({"name": "golden-vm", "value": "crewshed-golden-g1-r2.338.2-20261102000000"}));
     image
 }
 
@@ -66,7 +66,7 @@ pub fn macos_vm(version: &str, warning: Option<&str>) -> Value {
     json!({
         "name": "golden macOS VM",
         "lines": lines(&[
-            ("name", "marshal-golden-macos-g1-r2.338.2-20261101000000"),
+            ("name", "crewshed-golden-macos-g1-r2.338.2-20261101000000"),
             ("golden-vm-version", version),
             ("image-built", "2 days ago"),
             ("runner-version", "2.338.2, released 9 days ago"),

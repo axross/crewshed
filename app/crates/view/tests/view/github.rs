@@ -1265,7 +1265,7 @@ fn listener_changes_are_announced_once_and_assigned_count_changes_are_silent() {
 }
 
 /// a native macOS pool's job VM, which GitHub does not list.
-const MAC_VM: &str = "marshal-job-native-1-20261104033000000";
+const MAC_VM: &str = "crewshed-job-native-1-20261104033000000";
 /// the name that pool's runner registers under, which GitHub lists.
 const MAC_REGISTERED: &str = "native-1-20261104033000000";
 

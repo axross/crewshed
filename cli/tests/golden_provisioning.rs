@@ -17,7 +17,7 @@ use marshal_cli::golden::steps::{
 };
 use support::tart::{Fake, Invocation};
 
-const VM: &str = "marshal-build-linux-20240305060708009";
+const VM: &str = "crewshed-build-linux-20240305060708009";
 const KEY_LISTING: &str = include_str!("../src/golden/fixtures/docker-key-listing.txt");
 
 async fn run(fake: &Fake, call: &GuestCall) -> String {
@@ -71,12 +71,12 @@ async fn the_calls_run_in_order_with_the_launcher_and_the_source_on_standard_inp
     assert_eq!(
         script_names(&calls),
         [
-            "marshal-prepare",
-            "marshal-fetch-key",
-            "marshal-list-key",
-            "marshal-install-docker",
-            "marshal-install-launcher",
-            "marshal-disable-ssh",
+            "crewshed-prepare",
+            "crewshed-fetch-key",
+            "crewshed-list-key",
+            "crewshed-install-docker",
+            "crewshed-install-launcher",
+            "crewshed-disable-ssh",
         ]
     );
     for call in &calls {
@@ -89,7 +89,7 @@ async fn the_calls_run_in_order_with_the_launcher_and_the_source_on_standard_inp
     assert_eq!(stdin[4].as_deref(), Some(LAUNCHER.as_bytes()));
     assert_eq!(
         calls[4].arguments.last().unwrap(),
-        "/usr/local/bin/marshal-launch"
+        "/usr/local/bin/crewshed-launch"
     );
     assert!(
         calls
@@ -114,7 +114,11 @@ async fn a_key_with_another_fingerprint_stops_the_build_before_anything_is_insta
     assert!(matches!(error, KeyCheckError::Mismatch { .. }));
     assert_eq!(
         script_names(&exec_calls(&fake)),
-        ["marshal-prepare", "marshal-fetch-key", "marshal-list-key"]
+        [
+            "crewshed-prepare",
+            "crewshed-fetch-key",
+            "crewshed-list-key"
+        ]
     );
 }
 

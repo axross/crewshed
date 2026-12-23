@@ -39,9 +39,9 @@ these in order:
    label, which an earlier `build` that was killed left. A failed removal is a
    warning.
 6. It runs one
-   `docker build --pull --no-cache --label com.github.axross.runners.image=actions-runner --label com.github.axross.runners.built=<s> --tag <temporary> -`,
+   `docker build --pull --no-cache --label com.github.axross.crewshed.image=actions-runner --label com.github.axross.crewshed.built=<s> --tag <temporary> -`,
    with the context on standard input and the client's output on the terminal.
-   The temporary tag is `<repository>:marshal-build-<yyyyMMddHHmmssfff>` in UTC,
+   The temporary tag is `<repository>:crewshed-build-<yyyyMMddHHmmssfff>` in UTC,
    where the repository is the name without its tag: everything before the last
    `:` that follows the last `/`, so a registry port stays.
 7. It tags the build as the configured name, which commits it. It then removes the
@@ -109,14 +109,14 @@ does these in order:
    or [Setting Up Softnet](../runner-hosts/mac-setup.md#setting-up-softnet)). A warning, such
    as a newer patch version, is logged and the build runs. `build` does not wait for
    Tart, as it does not wait for Docker.
-2. **Leftovers.** Every local VM whose name is `marshal-build-linux-<yyyyMMddHHmmssfff>`
+2. **Leftovers.** Every local VM whose name is `crewshed-build-linux-<yyyyMMddHHmmssfff>`
    is stopped forcibly and deleted, within 15 s each. These are the build VMs of
    a CLI that died: its [VM shim](./tart-backend.md#the-vm-shim) deletes its VM when the CLI is gone,
    and this deletes any that the shim could not. A VM that cannot be deleted is a
    warning.
 3. **Pull and clone.** `tart pull` of the base image by its pinned digest
    (`golden::pins::BASE_REFERENCE`), within 30 min, and `tart clone` of it to a new
-   build VM, `marshal-build-linux-<yyyyMMddHHmmssfff>`. The name is recorded before
+   build VM, `crewshed-build-linux-<yyyyMMddHHmmssfff>`. The name is recorded before
    the clone runs, so a clone that fails halfway is deleted. The build VM keeps the
    base's CPUs, memory and 20 GB disk: the build does not run `tart set`, because no
    job needs more than the image build takes, and every job VM is sized from the pool
@@ -137,7 +137,7 @@ does these in order:
    embedded in the binary, with the context on the standard input of
    `tart exec -i`, and follows the axpc flow as far as a new VM needs: the one
    `docker build` with exactly axpc's arguments under the temporary tag
-   `<repository>:marshal-build-<yyyyMMddHHmmssfff>` in UTC, a `docker image inspect` of
+   `<repository>:crewshed-build-<yyyyMMddHHmmssfff>` in UTC, a `docker image inspect` of
    the labels that requires this CLI's image contract, a `docker tag` to the configured
    `imageName`, and the removal of the temporary tag (a failure of the removal is a
    warning). It does not remove earlier temporary tags or prune dangling images,
@@ -146,7 +146,7 @@ does these in order:
 7. **Commit.** `sync`, then `sync -f /`, as root in the build VM, within 2 min, then `tart stop` of the
    build VM with a 60 s wait, within 90 s, then the wait for `tart run` to end, then
    `tart rename` to the golden name,
-   `marshal-golden-linux-g<golden VM version>-c<image contract version>-r<runner version>-<yyyyMMddHHmmss>`
+   `crewshed-golden-linux-g<golden VM version>-c<image contract version>-r<runner version>-<yyyyMMddHHmmss>`
    with the build time: the time taken just before the in-VM `docker build`, the same
    value as the temporary tag's and the `built` label's, not the start of the build.
    **The rename is the commit.** `tart stop` ends the VM at once, with no shutdown

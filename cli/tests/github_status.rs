@@ -368,7 +368,7 @@ fn registered_as(snapshot: &Snapshot, registered: &str) -> Arc<Snapshot> {
 
 #[tokio::test(flavor = "current_thread", start_paused = true)]
 async fn a_repository_runner_is_looked_up_under_its_registered_name_not_its_job_vms() {
-    const VM: &str = "marshal-job-app-1-20261112000000000";
+    const VM: &str = "crewshed-job-app-1-20261112000000000";
     const REGISTERED: &str = "app-1-20261112000000000";
     let world = World::new(|path, _, _| match path {
         RUNNERS => Ok(json(&runners(&[(REGISTERED, "online", false)]), "\"p1\"")),
@@ -392,7 +392,7 @@ async fn a_repository_runner_is_looked_up_under_its_registered_name_not_its_job_
 
 #[tokio::test(flavor = "current_thread", start_paused = true)]
 async fn an_organization_runner_is_looked_up_under_its_registered_name_not_its_job_vms() {
-    const VM: &str = "marshal-job-pool-0-1-20261112000000000";
+    const VM: &str = "crewshed-job-pool-0-1-20261112000000000";
     const REGISTERED: &str = "pool-0-1-20261112000000000";
     let world = organization_world(|path, _, _| match path {
         ORGANIZATION_RUNNERS => Ok(json(&runners(&[(REGISTERED, "online", true)]), "\"p1\"")),
@@ -486,10 +486,10 @@ async fn a_repository_without_a_registered_runner_or_a_token_is_not_asked() {
 
 #[tokio::test(flavor = "current_thread", start_paused = true)]
 async fn a_runner_waiting_for_its_vms_deletion_is_not_looked_up_under_the_vms_name() {
-    const VM: &str = "marshal-job-app-2-20261112000000000";
+    const VM: &str = "crewshed-job-app-2-20261112000000000";
     const REGISTERED: &str = "app-1-20261112000000000";
     let rows = format!(
-        r#"{{"slot":1,"state":"running","workload":"marshal-job-app-1-x","registered_name":"{REGISTERED}","since":{START_MS}}},
+        r#"{{"slot":1,"state":"running","workload":"crewshed-job-app-1-x","registered_name":"{REGISTERED}","since":{START_MS}}},
            {{"slot":2,"state":"waiting_for_vm_deletion","workload":"{VM}","workload_kind":"vm","since":{START_MS}}}"#
     );
     let waiting: Arc<Snapshot> = Arc::new(

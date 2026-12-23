@@ -32,7 +32,7 @@ impl Launcher {
     /// with `docker_exit`.
     fn new(docker_exit: i32) -> Self {
         let dir = TempDir::new();
-        let script = dir.write("marshal-launch", LAUNCHER.as_bytes());
+        let script = dir.write("crewshed-launch", LAUNCHER.as_bytes());
         let docker = dir.write(
             "bin/docker",
             format!(

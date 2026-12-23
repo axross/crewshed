@@ -8,11 +8,11 @@ set -eu
 limit=65536
 jit=$(head -c "$((limit + 1))")
 if [ -z "$jit" ]; then
-  echo "marshal-launch: standard input held no jit configuration" >&2
+  echo "crewshed-launch: standard input held no jit configuration" >&2
   exit 64
 fi
 if [ "${#jit}" -gt "$limit" ]; then
-  echo "marshal-launch: the jit configuration on standard input is longer than $limit bytes" >&2
+  echo "crewshed-launch: the jit configuration on standard input is longer than $limit bytes" >&2
   exit 64
 fi
 ACTIONS_RUNNER_INPUT_JITCONFIG=$jit

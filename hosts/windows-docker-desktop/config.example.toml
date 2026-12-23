@@ -5,6 +5,9 @@
 schema_version = 1
 # added to the runners of a pool that lists no labels
 routing_label = "axpc"
+# the tag the runner image is built under. Marshal 0.3.0 and a later build share
+# it: a build by either one replaces the image under this tag, and the other then
+# refuses that image and registers no runner until it builds again.
 image_name = "actions-runner:local"
 
 # how Marshal behaves around sign-in, sleep and the network. Each key is optional;

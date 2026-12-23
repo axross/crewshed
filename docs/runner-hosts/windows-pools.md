@@ -6,6 +6,9 @@ description: "Set pool resources and routing, set up an on-demand pool, migrate 
 
 # Configure Windows runner pools
 
+This page describes `main`. For an installed Marshal `v0.3.0`, use
+[this page at that tag](https://github.com/axross/crewshed/blob/v0.3.0/docs/runner-hosts/windows-pools.md).
+
 ## The Host Configuration
 
 Marshal reads its configuration from `%LOCALAPPDATA%\marshal\config.toml`, which its
@@ -243,7 +246,7 @@ observations can also create overlap. No CPU is reserved or exclusive.
 Discovery waits at most 30 seconds, and removing a leftover probe at most 5
 seconds; [CLI](../marshal-cli/pool-runtime.md#cpu-placement) gives the exact budgets. Each slot uses one
 stable probe name, `<name>-cpu-probe-<index>`, and immutable marker
-`runners.cpu-probe=1`. A retry or restart removes that exact marked probe before
+`crewshed.cpu-probe=1`. A retry or restart removes that exact marked probe before
 creating another. Malformed/empty output, insufficient capacity, timeout, or
 unconfirmed cleanup fails the attempt before JIT registration. An unavailable
 daemon can prevent confirmed deletion; the deadline bounds waiting, not guaranteed

@@ -111,9 +111,11 @@ git grep -nia marshal -- . ':!app/crates/app' ':!app/notices' ':!docs/core/host-
 
 Every script that the second command lists must build, install, sign, release or test
 the app. The third command leaves out those scripts and the paths that are wholly an
-exception: the shell and the trial, the licence notices and their generator, this
-page, and the files of the check for Marshal. It also strips the shell's file and
-bundle names and some of the release's asset and artifact names.
+exception: the licence notices and their generator, this page, and the files of the
+check for Marshal. It leaves out `app/crates/app` too, which has a search of its own
+below. It also strips the shell's file and bundle names and some of the release's
+asset and artifact names. Where a change uses `marshal-app` or `app.axross.marshal`
+for anything but the shell and its bundle, the search does not show it.
 
 Read every line that remains against the table. A line about a running Marshal, its
 lock, its labels, its containers or its images belongs to the check, and so does an
@@ -125,12 +127,12 @@ that is there. A line that only calls the product, its agent, its library or its
 window Marshal fits no exception, on a page about updates or signing too: rename it.
 
 Inside `app/crates/app`, only the shell's and the trial's own names are an exception. A
-name that belongs to the library or to a shared crate follows the rename there too.
-This search for such names finds only `MARSHAL_TEST_MSI`, which belongs to the
-installer's test:
+name that belongs to the library or to a shared crate, such as a settings key, a
+folder or a type, follows the rename there too. Read every line that this search
+finds against the first three rows of the table:
 
 ```sh
-git grep -nE 'marshal[-_](cli|feed|view|session|tray|modes|updater|job|golden|build|control|instance)|MARSHAL_(EXPECT|REAL|TEST)' -- app/crates/app
+git grep -nia marshal -- app/crates/app
 ```
 
 The tests of the check build the old names from parts, so that a bulk rename cannot

@@ -176,11 +176,14 @@ impl MarshalLock {
     }
 }
 
-/// what a look that found no pipe says, by the reason Windows gave.
+/// what a look that found no pipe says, by the reason Windows gave. for a pipe that is
+/// not there, that is "no more files" rather than the "file not found" of a folder.
 #[cfg(windows)]
 fn not_found(reason: winsafe::co::ERROR) -> MarshalState {
+    use winsafe::co::ERROR;
+
     match reason {
-        winsafe::co::ERROR::FILE_NOT_FOUND => MarshalState::Free,
+        ERROR::NO_MORE_FILES | ERROR::FILE_NOT_FOUND => MarshalState::Free,
         error => MarshalState::Unknown(format!("the named pipe cannot be looked for: {error}")),
     }
 }
@@ -198,7 +201,9 @@ mod tests {
     fn only_a_pipe_that_is_not_there_is_free() {
         use winsafe::co::ERROR;
 
-        assert_eq!(not_found(ERROR::FILE_NOT_FOUND), MarshalState::Free);
+        for reason in [ERROR::NO_MORE_FILES, ERROR::FILE_NOT_FOUND] {
+            assert_eq!(not_found(reason), MarshalState::Free);
+        }
         for reason in [ERROR::ACCESS_DENIED, ERROR::PATH_NOT_FOUND, ERROR::SUCCESS] {
             assert!(
                 matches!(not_found(reason), MarshalState::Unknown(_)),

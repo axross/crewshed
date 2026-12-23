@@ -32,13 +32,8 @@ fn build(app: &AppHandle, view: Option<&Menu>) -> tauri::Result<TauriMenu<tauri:
         version: Some(env!("CARGO_PKG_VERSION").to_string()),
         ..AboutMetadata::default()
     };
-    let quit = item_for(
-        app,
-        view,
-        &Action::Quit,
-        "Quit Marshal",
-        Some("CmdOrCtrl+Q"),
-    )?;
+    let [.., quit_label] = crewshed_view::HOST.menu;
+    let quit = item_for(app, view, &Action::Quit, quit_label, Some("CmdOrCtrl+Q"))?;
     let marshal = Submenu::with_items(
         app,
         "Marshal",

@@ -31,7 +31,7 @@ owns the Keychain store.
 
 While its main window is open, Marshal shows its own menus in place of Tauri's
 default: Marshal (About Marshal, with the name and version only; Hide Marshal, Hide
-Others, Show All; Quit Marshal with Command-Q, which asks W1's question and quits as
+Others, Show All; Quit Crewshed with Command-Q, which asks W1's question and quits as
 the icon menu's Quit does), Edit (Undo, Redo, Cut, Copy, Paste, Select All, whose key equivalents are the web view's editing shortcuts, such as Command-V in the token field), Runners (Start All Runners, Stop
 All Runners, Build Image, under the icon menu's rules) and Window (Minimize, Close with
 Command-W, which hides the window). The icon menu's items are in title case on the Mac.

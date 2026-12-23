@@ -201,7 +201,7 @@ mod tests {
     #[test]
     fn a_log_that_stopped_makes_no_file_before_its_retry_time() {
         let directory =
-            std::env::temp_dir().join(format!("marshal-app-log-retry-{}", std::process::id()));
+            std::env::temp_dir().join(format!("crewshed-app-log-retry-{}", std::process::id()));
         fs::create_dir_all(&directory).unwrap();
         let logs = directory.join("logs");
         let log = AppLog::open(&logs, 64).unwrap();

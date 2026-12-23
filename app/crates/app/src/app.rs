@@ -221,7 +221,7 @@ pub fn run() -> ExitCode {
                         api, code: None, ..
                     } => api.prevent_exit(),
                     // opening Marshal again from the Finder or Spotlight while it runs
-                    // shows the window, from a task as the icon menu's Open Marshal does
+                    // shows the window, from a task as the icon menu's Open Crewshed does
                     #[cfg(target_os = "macos")]
                     RunEvent::Reopen { .. } => {
                         let handle = handle.clone();

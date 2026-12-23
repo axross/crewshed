@@ -14,7 +14,7 @@ says where things go.
 
 Each path listed in [The Layout](#the-layout) holds what its row says. A change
 that adds, removes, or repurposes a runner image, host configuration, library,
-app, release, or agent-host path MUST update that table in the same change;
+app, or release path MUST update that table in the same change;
 [Documentation](./documentation.md)'s invalidation table names every other
 document such a change corrects. Repository tooling, such as `docs/`, `tests/`,
 `.github/`, and the agent directories, is outside the table.
@@ -41,5 +41,3 @@ document such a change corrects. Repository tooling, such as `docs/`, `tests/`,
 | `app/`                          | The Marshal desktop app and its resident agent, including the Windows notification-area icon and the Mac bundle; [Marshal](../marshal/index.md) owns it                     | Present |
 | `release/`                      | The pinned semantic-release tooling that `release.yaml` runs to tag and publish the app's releases                                                                          | Present |
 | `hosts/macos/`                  | An example configuration for the macOS host profile, `axmc`, whose Linux and macOS pools run in Tart VMs; see [macOS Runner Host](../runner-hosts/index.md#macos-with-tart) | Present |
-| `agent-hosts/claude-code/`      | WSL 2 service units and templates for Claude Code Remote Control                                                                                                            | Planned |
-| `agent-hosts/amp/`              | WSL 2 service units and templates for Amp runners                                                                                                                           | Planned |

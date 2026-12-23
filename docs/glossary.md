@@ -7,8 +7,8 @@ description: Names used by runner operators, Marshal clients and contributors, w
 # Glossary
 
 A runner executes a GitHub Actions job. A resident agent supervises runners.
-An agent host serves an AI coding session. Use these distinctions when reading
-operator procedures, UI labels or change records. The [naming convention](./conventions/documentation.md#project-names)
+Use these distinctions when reading operator procedures, UI labels or change
+records. The [naming convention](./conventions/documentation.md#project-names)
 explains how contributors choose new terms.
 
 ## Runners
@@ -125,13 +125,9 @@ explains how contributors choose new terms.
 
 **Placeholder Version** — The `0.0.0-dev` in the CLI and app manifests and lockfiles on main. The release build writes the version into its runner checkout; the stamp is not committed. [Release versioning](./marshal-cli/release-artifacts.md#releases).
 
-## Agent Hosts
-
-**Agent Host** — A planned long-running environment for reaching an AI coding agent from another device. Its proposed WSL 2 configurations are `agent-hosts/{claude-code,amp}/`. **Remote Control** is Claude Code’s `claude remote-control` mode. An **Amp Runner** waits for work using `amp --no-tui --runner-id`. The **Authoring Host** in a change record identifies the product used to write the change. [Repository layout and planned paths](./conventions/directory-structure.md#the-layout).
-
 ## Change Loop
 
-**Authoring Host** — Claude Code, Codex, Amp or “manual” when no agent is involved. It selects the post-push review provider and is recorded with that provider so another session can resume the run. [Selecting review](./agent-work/independent-review.md#the-post-push-review).
+**Authoring Host** — The agent host, meaning the product that runs an agent session, used to write a change: Claude Code, Codex or Amp. It is “manual” when no agent is involved. It selects the post-push review provider and is recorded with that provider so another session can resume the run. [Selecting review](./agent-work/independent-review.md#the-post-push-review).
 
 **Standing Delivery Grant** — The maintainer’s adopted authorization for a named set of delivery effects. Every run holds it within its specified targets, conditions and exclusions. [Grant scope and adoption](./agent-work/delivery-grant.md#authorizing-delivery-operations).
 

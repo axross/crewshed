@@ -1,8 +1,7 @@
 # runners
 
 Generic GitHub Actions self-hosted runner images and Marshal, the Windows app that
-runs them, and later the host configuration for Claude Code Remote Control and Amp
-runner agent hosts on WSL 2.
+runs them.
 
 The repository holds one runner image, the Rust library `marshal-cli` that runs it
 for several repositories, and Marshal, a Windows notification-area app whose
@@ -22,8 +21,7 @@ golden VMs. Since 0.3.0 the Mac app in its signed, notarized disk image is the w
 runs its runners; running it on a real Mac has not been verified yet. The first release
 after M4's pull request 2 also carries the update archive that the Mac app updates from.
 [macOS Runner Host](./docs/runner-hosts/index.md#macos-with-tart) owns that runtime and
-states what has and has not been run on the Mac. The agent-host configuration is
-not here yet.
+states what has and has not been run on the Mac.
 
 This repository is public. Its GitHub Actions CI and review jobs run on
 GitHub-hosted runners, never on a self-hosted one; see

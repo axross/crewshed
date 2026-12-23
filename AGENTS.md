@@ -4,14 +4,13 @@
 
 - **runners** holds generic GitHub Actions self-hosted runner images, the
   `marshal-cli` library under `cli/` that runs them, and Marshal, the app under
-  `app/` that runs that library's resident agent; the WSL 2 host configuration
-  for Claude Code Remote Control and Amp runner agent hosts is still planned. It
-  is being extracted from the runner setup of a private application repository,
-  in steps. [README.md](./README.md) introduces the project and its current
-  status, and [Development Setup](./docs/operations/development-setup.md) owns
-  setup. [Directory Structure](./docs/conventions/directory-structure.md) owns
-  the layout and the technologies, including the toolchain and the format and
-  lint tools.
+  `app/` that runs that library's resident agent. It is being extracted from the
+  runner setup of a private application repository, in steps.
+  [README.md](./README.md) introduces the project and its current status, and
+  [Development Setup](./docs/operations/development-setup.md) owns setup.
+  [Directory Structure](./docs/conventions/directory-structure.md) owns the
+  layout and the technologies, including the toolchain and the format and lint
+  tools.
 - [Testing](./docs/conventions/testing.md) is the authoritative record of this
   project's check commands. It is not a skill, so skill discovery never
   surfaces it on its own.

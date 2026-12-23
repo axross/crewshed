@@ -232,8 +232,8 @@ arguments and its user and exits, and checks:
 - an uninstall with `AUTOLAUNCHAPP=True` on its line starts nothing, removes the Run
   value `Marshal` and leaves another Run value, and an uninstall without the value
   passes;
-- the extraction the optional check relies on, which holds `marshal-app.exe` and the
-  notices and nothing else;
+- that `msiexec /a` extracts from the release MSI `marshal-app.exe`, with the release
+  executable's SHA-256, the notices and nothing else;
 - that the MSI's custom actions are those three, with the deletion started from the
   system folder, that it writes no environment
   variable, and that no table names a machine, account or workspace;
@@ -254,7 +254,7 @@ the assemble job run, the app must carry the product version
 `0.0.0-dryrun.<run number>`, the MSI is built and tested, and the `marshal-release`
 artifact, with its `SHA256SUMS` and its two files, is uploaded to the run, as is
 `marshal-macos-app`, but nothing is attested or published, and no job references an
-Environment. The `Install Blocks` job then runs the documented install blocks against
+Environment. The `Install Blocks` job then runs the documented uninstall block against
 that artifact, as [What the Install Tests Cover](./install-on-windows.md#what-the-install-tests-cover)
 describes. [`release.yaml`](../../.github/workflows/release.yaml) runs only on a
 manual dispatch on main, in nine jobs on the dispatched commit. Every job but `plan`

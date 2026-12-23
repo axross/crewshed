@@ -79,8 +79,10 @@ description: "Diagnose startup, image and registration problems and decide wheth
 Roll back when a release misbehaves on the host. Rolling back means uninstalling the
 installed release and installing the previous one: it needs an earlier release to go
 back to, so a host on the first release has none, and a fault in it is fixed forward
-in a new release. Pick a quiet time, because quitting Marshal stops its runners and
-a job in flight fails.
+in a new release;
+[no release is dispatched](../releases/publish.md#cutting-a-release) before the first
+Crewshed CLI release. Pick a quiet time, because quitting Marshal stops its runners
+and a job in flight fails.
 
 1. Select the target release and verify that it supports this host's profile and
    configuration before uninstalling anything. If no compatible target is

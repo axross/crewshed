@@ -102,7 +102,8 @@ requires [updating the runner](#updating-the-runner).
 ## Updating the Runner
 
 A newer runner reaches the host only through a new release, because the app embeds
-the image definition:
+the image definition. No release is dispatched before the first Crewshed CLI release,
+as [Cutting a Release](../releases/publish.md#cutting-a-release) says.
 
 1. Merge the Dependabot pull request that bumps the `FROM` line in
    `images/actions-runner/Dockerfile`, with the edits it needs by hand; see
@@ -119,7 +120,7 @@ the image definition:
    already running when Marshal stopped them have ended; the next ones start on the
    new image.
 
-Merge runner bumps promptly, then release, install and build the image soon after.
+Once releases resume, merge runner bumps promptly, then release, install and build the image soon after.
 The runner in the image never updates itself: Marshal registers every runner through
 GitHub's JIT configuration, which disables automatic updates, so the runner stays at
 the version the image was built with. GitHub stops assigning jobs to a runner that is

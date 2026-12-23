@@ -378,23 +378,23 @@ description: "Published section names and their current pages in the marshal-cli
 
 ## Installing, Updating and Rolling Back
 
-[Checking and installing the Windows app MSI](../marshal-cli/install-on-windows.md#installing-updating-and-rolling-back)
+[Installing the Windows app MSI](../marshal-cli/install-on-windows.md#installing-updating-and-rolling-back)
 
 ### Installing
 
-[Checking and installing the Windows app MSI](../marshal-cli/install-on-windows.md#installing)
+[Installing the Windows app MSI](../marshal-cli/install-on-windows.md#installing)
 
 ### Checking the Download
 
-[Checking and installing the Windows app MSI](../marshal-cli/install-on-windows.md#checking-the-download)
+[Installing the Windows app MSI](../marshal-cli/install-on-windows.md#checking-the-download)
 
 ### Updating, Repairing, Uninstalling and Rolling Back
 
-[Checking and installing the Windows app MSI](../marshal-cli/install-on-windows.md#updating-repairing-uninstalling-and-rolling-back)
+[Installing the Windows app MSI](../marshal-cli/install-on-windows.md#updating-repairing-uninstalling-and-rolling-back)
 
 ### What the Install Tests Cover
 
-[Checking and installing the Windows app MSI](../marshal-cli/install-on-windows.md#what-the-install-tests-cover)
+[Installing the Windows app MSI](../marshal-cli/install-on-windows.md#what-the-install-tests-cover)
 
 ## Dependencies
 

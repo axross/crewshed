@@ -113,7 +113,7 @@ explains how contributors choose new terms.
 
 **Marshal Installer** — In the app installation procedure, the unsigned, per-user Windows MSI containing `marshal-app.exe`, its licence notices and a Start menu entry. Its version is the release’s `X.Y.Z` or `0.0.0` for a dry run. [App installer](./marshal-cli/install-on-windows.md#installing).
 
-**Check Block** — An optional download-verification block. The app MSI check verifies checksums, the tag commit on main, attestation and the app inside the MSI without installing anything. A failure reports `refused:` and its cause. The guide at the last command-line release’s tag has the block for a CLI artifact. [App download checks](./marshal-cli/install-on-windows.md#checking-the-download).
+**Check Block** — An optional download-verification block for a CLI artifact, in the guide at the last command-line release’s tag. The app installer has none: [nothing checks it before it runs](./marshal-cli/install-on-windows.md#checking-the-download).
 
 **Release Environment** — The GitHub Environment `release`, which holds the Apple secrets and the variable `APPLE_TEAM_ID`, of which `sign-macos` reads the secrets it needs and no job reads the Installer secret, and [the update-feed key’s two secrets](./security/release-authority.md#a-release-is-published-only-from-a-dispatch-on-main), read by `sign-update`. It admits main and requires the maintainer’s approval. `sign-update` and `sign-macos` each declare it and each waits for an approval. The maintainer controls its settings. [Signing contracts](./marshal-cli/signing.md#the-signing-contracts).
 

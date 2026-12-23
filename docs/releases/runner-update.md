@@ -111,4 +111,6 @@ new runner only once it has a binary built after the bump. Keep the pull request
 `build(deps)` title when merging: it releases a patch, as
 [Version Rules](./versions.md#version-rules) describes. After the bump merges, the
 maintainer dispatches a release, and each such host updates to it with the procedure in
-[CLI](../marshal-cli/install-on-windows.md#installing-updating-and-rolling-back).
+[CLI](../marshal-cli/install-on-windows.md#installing-updating-and-rolling-back). No
+release is dispatched before the first Crewshed CLI release, as
+[Cutting a Release](./publish.md#cutting-a-release) says.

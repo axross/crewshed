@@ -176,12 +176,11 @@ unsigned set, and hands the archive's SHA-256 over as the workflow output
 job of any workflow but `release.yaml`'s `sign-update` and `sign-macos` declares one. It holds
 `contents: read`, and nothing is attested or published; [CLI](../marshal-cli/release-artifacts.md#releases)
 describes the build. Its `Install Blocks` job runs on Windows, needs that dry run,
-and holds `contents: read`. It downloads the dry run's artifact and runs the check and
-uninstall blocks that [CLI](../marshal-cli/install-on-windows.md#installing-updating-and-rolling-back) documents:
+and holds `contents: read`. It downloads the dry run's artifact and runs the
+uninstall block that [CLI](../marshal-cli/install-on-windows.md#installing-updating-and-rolling-back) documents:
 against stand-ins, under Windows PowerShell 5.1 and PowerShell 7, and then against
-the dry run's real MSI with only `gh` stubbed. A standard local user without
-administrator rights also runs the check block, installs the MSI and runs the
-uninstall block. A pull request from a fork runs without
+the dry run's real MSI. A standard local user without administrator rights also
+installs the MSI and runs the uninstall block. A pull request from a fork runs without
 repository secrets.
 [`rust-advisories.yaml`](../../.github/workflows/rust-advisories.yaml) checks the
 CLI's locked crates and, in a second step, the app's, against the RustSec advisory

@@ -276,9 +276,11 @@ there. Do not publish tokens, full inspect output, or raw private diagnostics.
 There is no configuration switch to disable affinity, and every release applies
 it, so there is no supported way back to placement without affinity. The
 PowerShell scripts that once offered one remain only in this repository's history,
-unsupported, and a fault in affinity is fixed forward in a new release. The feature
-changes no WSL allocation and no Windows process-affinity setting. A failed runtime
-readback blocks rollout, not independent pool work.
+unsupported, and a fault in affinity is fixed forward in a new release, and
+[no release is dispatched](../releases/publish.md#cutting-a-release) before the first
+Crewshed CLI release. The feature changes no WSL allocation and no Windows
+process-affinity setting. A failed runtime readback blocks rollout, not independent
+pool work.
 
 ## Cache Volumes
 

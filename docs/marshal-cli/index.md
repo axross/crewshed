@@ -40,4 +40,4 @@ The [marshal-cli library](../../cli) supplies the agent in [Marshal](../marshal/
 - [Which artifacts and jobs does the release workflow build, check and publish?](./release-artifacts.md)
 - [Which signatures and identities bind the CLI, package and app artifacts?](./signing.md)
 - [Which roadmap slice may extend the release graph, and what else must change with it?](./release-extensions.md)
-- [How does an operator verify, install, repair or remove an app release?](./install-on-windows.md)
+- [How does an operator install, repair or remove an app release?](./install-on-windows.md)

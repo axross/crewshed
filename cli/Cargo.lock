@@ -146,6 +146,7 @@ name = "crewshed-core"
 version = "0.0.0-dev"
 dependencies = [
  "clap",
+ "crewshed-client",
  "interprocess",
  "keyring-core",
  "libc",
@@ -162,6 +163,16 @@ dependencies = [
  "win32job",
  "windows-native-keyring-store",
  "winsafe",
+]
+
+[[package]]
+name = "crewshed-service"
+version = "0.0.0-dev"
+dependencies = [
+ "crewshed-client",
+ "crewshed-core",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]

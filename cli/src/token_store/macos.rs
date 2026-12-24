@@ -89,6 +89,12 @@ impl KeychainTokenStore {
         self
     }
 
+    /// whether the store is the one of [`replacing_other_builds`](Self::replacing_other_builds).
+    #[cfg(all(test, feature = "service"))]
+    pub(crate) fn replaces_other_builds(&self) -> bool {
+        self.replaces_other_builds
+    }
+
     fn item(&self, account: &str) -> PasswordOptions {
         PasswordOptions::new_generic_password(&self.service, account)
     }

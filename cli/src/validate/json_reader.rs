@@ -147,7 +147,7 @@ pub(crate) fn key_name(key: Key) -> &'static str {
 }
 
 /// the path as `repositories[0].labels`; the root is `configuration`.
-fn path_text(path: &KeyPath) -> String {
+pub(super) fn path_text(path: &KeyPath) -> String {
     if path.segments().is_empty() {
         return "configuration".to_string();
     }

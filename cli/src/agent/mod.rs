@@ -34,3 +34,5 @@ pub use run::{AgentOptions, Resident, run, run_resident};
 /// the reasons the agent is stopped for; a reader of the snapshot compares a `reason`'s
 /// `code` with its constants.
 pub use state::Reason as StopReason;
+#[cfg(feature = "service")]
+pub(crate) use view::migration_failure_text;

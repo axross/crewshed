@@ -1,0 +1,295 @@
+//! the executable as a real process: it starts, takes the lock and the channel,
+//! answers a client, and stops. every run is given a test root of its own, which
+//! moves the lock, the channel, the log and the configuration there and stands an
+//! in-memory store in for the token store. a release build takes no test root, so
+//! these tests are a debug build's.
+#![cfg(debug_assertions)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing
+)]
+
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::{Duration, Instant};
+
+use crewshed_client::connection::{CallError, ConnectError, Connection, connect};
+use crewshed_client::params::ClientInfo;
+use crewshed_client::places::Places;
+use serde_json::{Value, json};
+
+/// how long a core may take to do what a test waits for.
+const WITHIN: Duration = Duration::from_secs(60);
+
+const PLANTED: &str = "ghp_plantedplantedplantedplantedplanted";
+
+/// a folder that is removed when dropped.
+struct Folder(PathBuf);
+
+impl Folder {
+    fn new() -> Self {
+        static MADE: AtomicU32 = AtomicU32::new(0);
+        let number = MADE.fetch_add(1, Ordering::SeqCst);
+        let path = std::env::temp_dir().join(format!("csp-{}-{number}", std::process::id()));
+        std::fs::create_dir_all(&path).unwrap();
+        // a socket's path must be the real one, which on macOS has a link in it
+        let path = if cfg!(windows) {
+            path
+        } else {
+            path.canonicalize().unwrap()
+        };
+        Self(path)
+    }
+
+    /// every file under the folder that can be read, as text.
+    fn contents(&self) -> String {
+        fn read(folder: &Path, into: &mut String) {
+            for entry in std::fs::read_dir(folder).unwrap().flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    read(&path, into);
+                } else if let Ok(bytes) = std::fs::read(&path) {
+                    into.push_str(&String::from_utf8_lossy(&bytes));
+                }
+            }
+        }
+        let mut text = String::new();
+        read(&self.0, &mut text);
+        text
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// a core that a test started; it is killed when dropped, if it still runs.
+struct Core(Child);
+
+impl Core {
+    fn start(root: &Path, more: &[&str]) -> Self {
+        let child = Command::new(env!("CARGO_BIN_EXE_crewshed-core"))
+            .arg("--test-root")
+            .arg(root)
+            .args(more)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        Self(child)
+    }
+
+    /// waits for the process to end, and gives its status and what it wrote.
+    fn ended(mut self) -> (ExitStatus, String, String) {
+        let deadline = Instant::now() + WITHIN;
+        let status = loop {
+            if let Some(status) = self.0.try_wait().unwrap() {
+                break status;
+            }
+            assert!(Instant::now() < deadline, "the core did not end");
+            std::thread::sleep(Duration::from_millis(20));
+        };
+        let (mut out, mut err) = (String::new(), String::new());
+        let mut stdout = self.0.stdout.take().unwrap();
+        stdout.read_to_string(&mut out).unwrap();
+        let mut stderr = self.0.stderr.take().unwrap();
+        stderr.read_to_string(&mut err).unwrap();
+        (status, out, err)
+    }
+
+    /// a connection to the core, once it has opened its channel.
+    async fn connected(&mut self, root: &Path) -> Connection {
+        let places = Places::for_tests(root);
+        let client = ClientInfo {
+            kind: "command_line".to_string(),
+            name: "test".to_string(),
+            version: "1".to_string(),
+        };
+        let deadline = Instant::now() + WITHIN;
+        loop {
+            match connect(&places, client.clone()).await {
+                Ok((connection, _)) => return connection,
+                Err(ConnectError::NoCore | ConnectError::Failed(_)) => {}
+                Err(error) => panic!("the core refused: {error:?}"),
+            }
+            if let Some(status) = self.0.try_wait().unwrap() {
+                let mut said = String::new();
+                let _ = self.0.stderr.take().unwrap().read_to_string(&mut said);
+                panic!("the core ended with {status}: {said}");
+            }
+            assert!(Instant::now() < deadline, "the core did not start");
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
+}
+
+impl Drop for Core {
+    fn drop(&mut self) {
+        if matches!(self.0.try_wait(), Ok(None)) {
+            let _ = self.0.kill();
+        }
+        let _ = self.0.wait();
+    }
+}
+
+async fn call(connection: &Connection, method: &str, params: Value) -> Result<Value, CallError> {
+    connection.call::<_, Value>(method, &params).await
+}
+
+async fn stop(connection: &Connection) {
+    let stopped = call(connection, "core.stop", json!({})).await.unwrap();
+    assert_eq!(stopped["operation"]["state"], "succeeded", "{stopped}");
+}
+
+#[tokio::test]
+async fn the_core_starts_answers_and_stops() {
+    let root = Folder::new();
+    let mut core = Core::start(&root.0, &[]);
+    let connection = core.connected(&root.0).await;
+    assert_eq!(connection.hello().version, 3);
+    assert_eq!(connection.hello().topics, ["state"]);
+    let state = call(&connection, "state.get", json!({})).await.unwrap();
+    assert_eq!(state["run_id"], json!(connection.hello().run_id));
+    assert_eq!(state["configuration"]["status"], "missing");
+    assert_eq!(state["runners"]["reason"]["code"], "no_configuration");
+    assert_eq!(state["runners"]["running"], false);
+    stop(&connection).await;
+    let (status, out, err) = core.ended();
+    assert_eq!(status.code(), Some(0), "{err}");
+    assert_eq!((out.as_str(), err.as_str()), ("", ""));
+    #[cfg(unix)]
+    assert!(!Places::for_tests(&root.0).socket_path().exists());
+    let log = root.contents();
+    assert!(log.contains("The core is running."), "{log}");
+    assert!(log.contains("The core has stopped."), "{log}");
+}
+
+#[tokio::test]
+async fn a_core_does_not_start_while_the_lock_is_held() {
+    let root = Folder::new();
+    let mut first = Core::start(&root.0, &[]);
+    let connection = first.connected(&root.0).await;
+    let (status, _, err) = Core::start(&root.0, &[]).ended();
+    assert_eq!(status.code(), Some(6), "{err}");
+    assert!(err.contains("lock is taken"), "{err}");
+    // the first one is not disturbed
+    call(&connection, "core.ping", json!({})).await.unwrap();
+    stop(&connection).await;
+    assert_eq!(first.ended().0.code(), Some(0));
+    // and its lock is free again
+    let mut next = Core::start(&root.0, &[]);
+    let connection = next.connected(&root.0).await;
+    stop(&connection).await;
+    assert_eq!(next.ended().0.code(), Some(0));
+}
+
+#[test]
+fn a_core_whose_token_store_cannot_be_used_does_not_start() {
+    let root = Folder::new();
+    let (status, _, err) = Core::start(&root.0, &["--test-store", "unusable"]).ended();
+    assert_eq!(status.code(), Some(12), "{err}");
+    assert!(err.contains("the token store cannot be used"), "{err}");
+    assert!(err.contains("the stand-in store is unusable"), "{err}");
+    let log = root.contents();
+    assert!(log.contains("The core does not run"), "{log}");
+    assert!(!log.contains("The core is running."), "{log}");
+}
+
+#[tokio::test]
+async fn a_planted_token_is_in_no_answer_state_or_log() {
+    let root = Folder::new();
+    let config = format!(
+        "schema_version = 1\nrouting_label = \"axpc\"\nimage_name = \"i\"\n{PLANTED} = 1\n\n\
+         [[pool]]\nname = \"r\"\nrepository = \"o/r\"\nrunners = 1\n{PLANTED} = \"{PLANTED}\"\n"
+    );
+    std::fs::write(root.0.join("config.toml"), &config).unwrap();
+    let mut core = Core::start(&root.0, &[]);
+    let connection = core.connected(&root.0).await;
+    let mut said = Vec::new();
+    for (method, params) in [
+        ("state.get", json!({})),
+        ("core.status", json!({})),
+        ("core.stop", json!({PLANTED: true})),
+        ("core.stop", json!({"mode": PLANTED})),
+        (PLANTED, json!({})),
+        ("operations.get", json!({"operation": PLANTED})),
+        ("events.unsubscribe", json!({"subscription": PLANTED})),
+        ("core.stop", json!({})),
+    ] {
+        said.push(match call(&connection, method, params).await {
+            Ok(result) => result.to_string(),
+            Err(CallError::Core(error)) => serde_json::to_string(&error).unwrap(),
+            Err(error) => panic!("{method}: {error:?}"),
+        });
+    }
+    assert!(said[0].contains("unknown key"), "{}", said[0]);
+    let (status, out, err) = core.ended();
+    assert_eq!(status.code(), Some(0), "{err}");
+    said.extend([out, err]);
+    for text in &said {
+        assert!(!text.contains(PLANTED), "{text}");
+    }
+    // the folder holds the configuration, which has the token, and the logs
+    std::fs::remove_file(root.0.join("config.toml")).unwrap();
+    let written = root.contents();
+    assert!(written.contains("Configuration problem"), "{written}");
+    assert!(!written.contains(PLANTED), "{written}");
+}
+
+/// the hidden modes in which the runtime starts its own executable again are served,
+/// and take no lock.
+#[test]
+fn a_hidden_mode_is_not_the_core() {
+    let output = Command::new(env!("CARGO_BIN_EXE_crewshed-core"))
+        .arg("export")
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    let said = String::from_utf8(output.stderr).unwrap();
+    assert!(said.contains("--pool"), "{said}");
+}
+
+/// the current GUI's sign-in entry is left as it is.
+#[cfg(windows)]
+#[tokio::test]
+async fn the_core_does_not_touch_the_sign_in_entry() {
+    fn entries() -> Vec<(Option<i32>, Vec<u8>)> {
+        ["Crewshed", "CrewshedTest"]
+            .iter()
+            .flat_map(|name| {
+                [
+                    r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run",
+                    r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run",
+                ]
+                .map(|key| {
+                    let output = Command::new("reg")
+                        .args(["query", key, "/v", name])
+                        .output()
+                        .unwrap();
+                    (output.status.code(), output.stdout)
+                })
+            })
+            .collect()
+    }
+    let root = Folder::new();
+    // a configuration that the core converts, whose settings the app would apply
+    let json = r#"{"imageName":"actions-runner:local","repositories":[
+        {"owner":"o","repository":"r","name":"r","slots":1,"tokenPath":"C:\\no-such.token","volumes":[]}]}"#;
+    std::fs::write(root.0.join("config.json"), json).unwrap();
+    let before = entries();
+    let mut core = Core::start(&root.0, &[]);
+    let connection = core.connected(&root.0).await;
+    let state = call(&connection, "state.get", json!({})).await.unwrap();
+    assert_eq!(state["configuration"]["migration"]["state"], "migrated");
+    stop(&connection).await;
+    assert_eq!(core.ended().0.code(), Some(0));
+    assert_eq!(entries(), before);
+}

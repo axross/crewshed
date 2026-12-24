@@ -7,6 +7,8 @@
 mod budget;
 mod entry;
 mod fields;
+#[cfg(feature = "service")]
+pub(crate) mod findings;
 mod json_reader;
 mod labels;
 mod limits;

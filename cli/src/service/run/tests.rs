@@ -1,0 +1,50 @@
+use super::*;
+
+/// a frame of the stack that a Windows main thread does not have.
+fn deep(frames: usize) -> usize {
+    let frame = std::hint::black_box([1_u8; 64 * 1024]);
+    if frames == 0 {
+        return usize::from(frame[0]);
+    }
+    deep(frames - 1) + usize::from(frame[frame.len() - 1])
+}
+
+#[test]
+fn the_core_works_on_a_stack_of_a_size_of_its_own() {
+    // 4 MiB of frames, twice what a test thread and four times what a Windows main
+    // thread has
+    assert_eq!(on_core_stack(|| deep(63)).unwrap().unwrap(), 64);
+    assert_eq!(STACK_BYTES, 8 * 1024 * 1024);
+    let name = on_core_stack(|| std::thread::current().name().map(str::to_string));
+    assert_eq!(name.unwrap().unwrap().as_deref(), Some("core"));
+}
+
+#[test]
+fn a_fault_of_the_core_is_an_error_and_not_an_abort_of_the_caller() {
+    let fault = on_core_stack(|| panic!("test")).unwrap();
+    assert!(fault.is_err());
+}
+
+#[test]
+fn a_run_id_is_16_hexadecimal_digits_that_change() {
+    let first = run_id();
+    assert_eq!(first.len(), super::super::operations::RUN_ID_DIGITS);
+    assert!(first.bytes().all(|byte| byte.is_ascii_hexdigit()));
+    assert_ne!(first, run_id());
+}
+
+#[test]
+fn an_unusable_token_store_gives_the_reason_the_fix_and_exit_12() {
+    let failure = unusable(&StoreError::new("it is locked"));
+    assert_eq!(failure.code, 12);
+    assert!(
+        failure.message.contains("it is locked"),
+        "{}",
+        failure.message
+    );
+    assert!(
+        failure.message.contains("start the core again") || failure.message.contains("Run the"),
+        "{}",
+        failure.message
+    );
+}

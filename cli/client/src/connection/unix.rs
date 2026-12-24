@@ -61,3 +61,36 @@ fn current_uid() -> io::Result<u32> {
     }
     Err(last)
 }
+
+// the folder a test gives the places is a debug build's
+#[cfg(test)]
+#[cfg(debug_assertions)]
+mod tests {
+    use std::fs::Permissions;
+    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::net::UnixListener;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn a_socket_in_a_directory_that_others_reach_is_not_connected_to() {
+        let root = std::env::temp_dir().join(format!("crewshed-client-dir-{}", std::process::id()));
+        let places = Places::for_tests(&root);
+        fs::create_dir_all(places.channel_directory()).unwrap();
+        fs::set_permissions(places.channel_directory(), Permissions::from_mode(0o700)).unwrap();
+        let listener = UnixListener::bind(places.socket_path()).unwrap();
+        listener.set_nonblocking(true).unwrap();
+        connect(&places).await.unwrap();
+        listener.accept().unwrap();
+
+        fs::set_permissions(places.channel_directory(), Permissions::from_mode(0o750)).unwrap();
+        let refused = connect(&places).await;
+        let none = listener.accept();
+        fs::remove_dir_all(&root).unwrap();
+        assert!(
+            matches!(refused, Err(ConnectError::Failed(_))),
+            "{refused:?}"
+        );
+        assert!(none.is_err(), "the client connected");
+    }
+}

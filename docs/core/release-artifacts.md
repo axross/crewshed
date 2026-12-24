@@ -45,8 +45,8 @@ own crates and `crewshed-core` by path. The script refuses, changing no file, un
 
 - the version is `X.Y.Z` or `X.Y.Z-<prerelease>`;
 - each of those two manifests has exactly one such version line;
-- every package under `cli/` says `version.workspace = true`, and the CLI's lockfile
-  lists it;
+- every `Cargo.toml` under `cli/` is a package that says `version.workspace = true`,
+  and the CLI's lockfile lists it;
 - the app's lockfile lists `marshal-app` and `crewshed-core`;
 - every line it would change holds the placeholder.
 

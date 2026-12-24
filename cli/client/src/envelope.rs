@@ -2,9 +2,11 @@
 
 use std::fmt;
 
-use serde::{Deserialize, Serialize};
-use serde_json::{Number, Value};
+use serde::de::{Error as _, MapAccess, SeqAccess, Visitor};
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::{Map, Number, Value};
 
+use crate::catalogue::METHODS;
 use crate::error::RpcError;
 
 /// the `jsonrpc` member of every message.
@@ -15,16 +17,29 @@ pub enum JsonRpc {
     V2,
 }
 
-/// a request's `id`, which its answer repeats.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// a request's `id`, which its answer repeats. `Debug` leaves out a text one.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Id {
     Number(Number),
     Text(String),
 }
 
-/// what a client sends. `Debug` leaves out the params, since they may hold a token.
-/// an error of reading one can quote the line, so it is not to be shown.
+impl fmt::Debug for Id {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Number(number) => f.debug_tuple("Number").field(number).finish(),
+            Self::Text(_) => f.write_str("Text(<redacted>)"),
+        }
+    }
+}
+
+/// what a client sends. `Debug` leaves out the params, since they may hold a token,
+/// and a method that is not one of this version.
+///
+/// it is read from the line's text, and an error of that reading is a line that is not
+/// JSON or a message that is not a valid request, as `serde_json::Error::classify`
+/// tells. the error can quote the line, so it is not to be shown.
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Request {
     pub jsonrpc: JsonRpc,
@@ -32,17 +47,93 @@ pub struct Request {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<Id>,
     pub method: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "unique_members"
+    )]
     pub params: Option<Value>,
 }
 
 impl fmt::Debug for Request {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let method = if METHODS.contains(&self.method.as_str()) {
+            &self.method
+        } else {
+            "<redacted>"
+        };
         f.debug_struct("Request")
             .field("id", &self.id)
-            .field("method", &self.method)
+            .field("method", &method)
             .field("params", &"<redacted>")
             .finish()
+    }
+}
+
+/// `params` as they are read: an object that names a member twice, at any depth, is
+/// refused here, before a map keeps only the last one. the error holds no name.
+fn unique_members<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Value>, D::Error> {
+    Ok(Option::<Unique>::deserialize(deserializer)?.map(|unique| unique.0))
+}
+
+/// a value in which no object names a member twice.
+struct Unique(Value);
+
+impl<'de> Deserialize<'de> for Unique {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_any(UniqueVisitor).map(Self)
+    }
+}
+
+struct UniqueVisitor;
+
+impl<'de> Visitor<'de> for UniqueVisitor {
+    type Value = Value;
+
+    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("a JSON value")
+    }
+
+    fn visit_unit<E>(self) -> Result<Value, E> {
+        Ok(Value::Null)
+    }
+
+    fn visit_bool<E>(self, value: bool) -> Result<Value, E> {
+        Ok(value.into())
+    }
+
+    fn visit_i64<E>(self, value: i64) -> Result<Value, E> {
+        Ok(value.into())
+    }
+
+    fn visit_u64<E>(self, value: u64) -> Result<Value, E> {
+        Ok(value.into())
+    }
+
+    fn visit_f64<E>(self, value: f64) -> Result<Value, E> {
+        Ok(value.into())
+    }
+
+    fn visit_str<E>(self, value: &str) -> Result<Value, E> {
+        Ok(value.into())
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Value, A::Error> {
+        let mut items = Vec::new();
+        while let Some(Unique(item)) = seq.next_element()? {
+            items.push(item);
+        }
+        Ok(Value::Array(items))
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Value, A::Error> {
+        let mut members = Map::new();
+        while let Some((name, Unique(value))) = map.next_entry::<String, Unique>()? {
+            if members.insert(name, value).is_some() {
+                return Err(A::Error::custom("an object names a member twice"));
+            }
+        }
+        Ok(Value::Object(members))
     }
 }
 

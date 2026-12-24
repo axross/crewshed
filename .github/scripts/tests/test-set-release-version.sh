@@ -232,14 +232,16 @@ refuse "a CLI Cargo.lock without a later package" "has no path package version l
 refuse "a CLI Cargo.lock with one package at another version" "holds crewshed-client=0.1.0 as path package version" \
   "$cli_manifest" "$(stamped "$cli_lockfile" 0.1.0 18)" "$app_manifest" "$app_lockfile"
 
-# refuse_package <case> <manifest of the deeper package>: a package that does not
-# take the workspace's version is refused, whatever it holds, and no file changes.
+# refuse_package <case> <manifest of the deeper package> [<cause>]: a package that
+# does not take the workspace's version, or that the script reads no name of, is
+# refused, whatever it holds, and no file changes.
 refuse_package() {
-  local name="$1"
+  local name="$1" cause="${3:-}"
+  [[ -n "$cause" ]] || cause="does not take the workspace's version"
   case_dir="${work}/${name//[^a-zA-Z0-9]/-}"
   fixture "$case_dir"
   printf '%s' "$2" >"${case_dir}/cli/tools/extra/Cargo.toml"
-  if expect "$name" 1 "tools/extra/Cargo.toml does not take the workspace's version" 1.2.3 "$case_dir" \
+  if expect "$name" 1 "tools/extra/Cargo.toml ${cause}" 1.2.3 "$case_dir" \
     && unchanged "$name" "$case_dir" \
     && holds "$name" "${case_dir}/cli/tools/extra/Cargo.toml" "$2"; then
     echo "ok   ${name}"
@@ -252,6 +254,12 @@ refuse_package "a CLI package with its own placeholder" \
   "${extra_manifest/version.workspace = true/version = \"0.0.0-dev\"}"
 refuse_package "a CLI package without a version" \
   "${extra_manifest/version.workspace = true/publish = false}"
+# cargo reads these two, and the script reads no package from them.
+single_quoted="'crewshed-extra'"
+refuse_package "a CLI package with a comment after its table's header" \
+  "${extra_manifest/\[package\]/[package] # an executable}" "names no package"
+refuse_package "a CLI package with a single-quoted name" \
+  "${extra_manifest/\"crewshed-extra\"/$single_quoted}" "names no package"
 
 crlf() { printf '%s' "$1" | sed 's/$/\r/'; }
 case_dir="${work}/crlf"

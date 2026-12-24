@@ -31,10 +31,11 @@ One part of the design exists. The client library,
   `events.unsubscribe`, `operations.list`, `operations.get`, `operations.wait`,
   `operations.cancel`, `runners.start`, `runners.stop`, `runners.restart`,
   `tokens.list`, `tokens.set` and `tokens.remove`;
-- the `state` topic, with `events.update`, `events.ended` and `core.ending`.
+- the `state` topic and its `events.update`.
 
-The types hold the words and fields that these need today. Nothing serves or uses
-them yet.
+It also holds the types of `events.ended` and `core.ending`, which have no
+schema. The types hold the words and fields that these need today. Nothing serves
+or uses them yet.
 
 ## Transport
 
@@ -645,6 +646,8 @@ one code, `-32000`.
 | `-32602` | An unknown parameter or word, or a parameter with a wrong value | `unsupported` or `invalid_input` |
 | `-32603` | A fault of the core                                             | `internal`                       |
 | `-32000` | Every other error                                               | Any                              |
+
+A request is also invalid when an object in its `params` names a member twice.
 
 Every error carries the same `data`:
 

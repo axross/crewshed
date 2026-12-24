@@ -102,10 +102,8 @@ pub struct InUse {
 pub struct Migration {
     /// `migrated`, `failed` or `pending`.
     pub state: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<String>,
     /// why it failed; plain text.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
 }
 
@@ -124,7 +122,6 @@ pub struct Pool {
     /// can be added.
     pub state: String,
     /// why the pool is skipped, also while it is listed stopped.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
     pub has_token: bool,
     pub runners_up: u32,
@@ -135,7 +132,6 @@ pub struct Pool {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub labels: Option<Vec<String>>,
     /// present for a pool with diagnostics on.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub diagnostics: Option<Diagnostics>,
     /// present for an on-demand pool.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -153,7 +149,6 @@ pub struct Runner {
     pub state: String,
     /// the container or VM that runs the job, or the VM a `waiting_for_vm_deletion`
     /// runner waits for.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub workload: Option<String>,
     /// `vm` when the workload is a VM; absent for a container.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -162,7 +157,6 @@ pub struct Runner {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub registered_name: Option<String>,
     /// plain text that says more about the state.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
     pub since: String,
 }
@@ -175,7 +169,6 @@ pub struct Diagnostics {
     /// bundles admitted during this run of the core.
     pub written: u32,
     /// the pool's bundles in its sink as the latest export counted them.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub in_sink: Option<u32>,
     pub containers: Vec<DiagnosticContainer>,
     pub findings: Vec<DiagnosticFinding>,
@@ -223,6 +216,7 @@ pub struct OnDemand {
     pub store_error_code: Option<i64>,
     /// some session or registration cleanup has not been confirmed.
     pub cleanup_incomplete: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub registrations: Vec<PendingRegistration>,
 }
 
@@ -230,7 +224,6 @@ pub struct OnDemand {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct PendingRegistration {
     pub slot: u32,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub runner_id: Option<u64>,
     pub name: String,
 }

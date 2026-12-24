@@ -19,6 +19,29 @@ use crate::result::{
 };
 use crate::state::State;
 
+/// the methods of this version, in the order [`describe`] lists them.
+pub(crate) const METHODS: [&str; 19] = [
+    "core.hello",
+    "core.ping",
+    "core.status",
+    "core.describe",
+    "core.stop",
+    "state.get",
+    "state.wait",
+    "events.subscribe",
+    "events.unsubscribe",
+    "operations.list",
+    "operations.get",
+    "operations.wait",
+    "operations.cancel",
+    "runners.start",
+    "runners.stop",
+    "runners.restart",
+    "tokens.list",
+    "tokens.set",
+    "tokens.remove",
+];
+
 /// the result of `core.describe`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Description {
@@ -114,6 +137,7 @@ fn read<T: JsonSchema>() -> Value {
     SchemaSettings::draft2020_12()
         .for_deserialize()
         .with_transform(RecursiveTransform(close))
+        .with_transform(RecursiveTransform(bound))
         .into_generator()
         .into_root_schema_for::<T>()
         .into()
@@ -132,4 +156,15 @@ fn close(schema: &mut Schema) {
     if schema.get("type").and_then(Value::as_str) == Some("object") {
         schema.insert("additionalProperties".to_string(), Value::Bool(false));
     }
+}
+
+/// an integer is at most what its type holds, which `format` names and no other
+/// keyword says.
+fn bound(schema: &mut Schema) {
+    let most = match schema.get("format").and_then(Value::as_str) {
+        Some("uint32") => u64::from(u32::MAX),
+        Some("uint64") => u64::MAX,
+        _ => return,
+    };
+    schema.insert("maximum".to_string(), Value::from(most));
 }

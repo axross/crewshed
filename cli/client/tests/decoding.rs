@@ -7,7 +7,8 @@
     clippy::indexing_slicing
 )]
 
-use crewshed_client::envelope::{Id, JsonRpc, Request};
+use crewshed_client::catalogue::describe;
+use crewshed_client::envelope::{Id, JsonRpc, Outcome, Request, Response};
 use crewshed_client::error::{Category, RpcError};
 use crewshed_client::loss::{Accept, Loss, RunnerRef};
 use crewshed_client::params::{
@@ -329,16 +330,71 @@ fn good_parameters_are_read() {
 }
 
 #[test]
-fn the_debug_form_of_a_request_leaves_out_its_params() {
-    let request = Request {
+fn a_name_repeated_in_params_makes_the_request_invalid() {
+    let line = |params: &str| {
+        format!(r#"{{"jsonrpc":"2.0","id":1,"method":"core.stop","params":{params}}}"#)
+    };
+    for params in [
+        r#"{"accept":"none","accept":"any"}"#,
+        r#"{"Planted":1,"Planted":1}"#,
+        // the same name, once escaped.
+        r#"{"Planted":1,"\u0050lanted":2}"#,
+        r#"{"accept":{"loss":{"build":true,"build":false}}}"#,
+        r#"{"accept":{"loss":{"runners":[{"pool":"a","slot":1},{"Planted":1,"Planted":2}]}}}"#,
+        r#"[[{"mode":"now","mode":"now"}]]"#,
+    ] {
+        let error = serde_json::from_str::<Request>(&line(params)).unwrap_err();
+        // not a fault of the JSON: an invalid request.
+        assert!(error.is_data(), "{params}: {error}");
+        for form in [error.to_string(), format!("{error:?}")] {
+            assert!(form.contains("names a member twice"), "{form}");
+            for name in ["Planted", "accept", "build", "mode"] {
+                assert!(!form.contains(name), "{form}");
+            }
+        }
+    }
+    // the same name in two objects is no repeat, and every value is kept.
+    let params = concat!(
+        r#"{"a":[{"b":1},{"b":-1}],"b":{"b":1.5,"c":null,"d":true,"#,
+        r#""e":"x","f":18446744073709551615}}"#
+    );
+    let request: Request = serde_json::from_str(&line(params)).unwrap();
+    assert_eq!(
+        request.params,
+        Some(serde_json::from_str::<Value>(params).unwrap())
+    );
+    let request: Request = serde_json::from_str(&line("null")).unwrap();
+    assert_eq!(request.params, None);
+}
+
+#[test]
+fn the_debug_form_of_a_request_shows_no_text_of_the_request_but_a_known_method() {
+    let request = |id: Id, method: &str| Request {
         jsonrpc: JsonRpc::V2,
-        id: Some(Id::Number(3.into())),
-        method: "tokens.set".to_string(),
+        id: Some(id),
+        method: method.to_string(),
         params: Some(json!({"repository": "o/r", "token": PLANTED})),
     };
-    for form in [format!("{request:?}"), format!("{request:#?}")] {
+    let text = || Id::Text(PLANTED.to_string());
+    let response = Response {
+        jsonrpc: JsonRpc::V2,
+        id: Some(text()),
+        outcome: Outcome::Result(json!({})),
+    };
+    for form in [
+        format!("{:?}", request(text(), PLANTED)),
+        format!("{:#?}", request(text(), PLANTED)),
+        format!("{:?}", text()),
+        format!("{response:?}"),
+        format!("{response:#?}"),
+    ] {
         assert!(!form.contains("Planted"), "{form}");
-        assert!(form.contains("tokens.set"), "{form}");
         assert!(form.contains("<redacted>"), "{form}");
+    }
+    for method in describe().methods {
+        let form = format!("{:?}", request(Id::Number(3.into()), &method.name));
+        assert!(form.contains(&method.name), "{form}");
+        assert!(form.contains("Number(Number(3))"), "{form}");
+        assert!(!form.contains("Planted"), "{form}");
     }
 }

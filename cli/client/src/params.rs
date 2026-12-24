@@ -187,6 +187,15 @@ impl Params for HelloParams {}
 
 /// `core.stop`, `runners.stop` and `runners.restart`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+// the schema's form of what `check` refuses: a limit, other than `null`, needs
+// `after_jobs`.
+#[schemars(extend(
+    "if" = {
+        "required": ["wait_limit_seconds"],
+        "properties": {"wait_limit_seconds": {"type": "integer"}}
+    },
+    "then" = {"required": ["mode"], "properties": {"mode": {"const": "after_jobs"}}}
+))]
 pub struct StopParams {
     #[serde(default, skip_serializing_if = "is_default")]
     pub mode: StopMode,

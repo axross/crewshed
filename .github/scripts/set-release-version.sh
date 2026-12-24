@@ -120,12 +120,17 @@ cli_package() {
   ' "$1"
 }
 
-# every package under cli/ is one of its workspace's: each takes the one version
-# written here, and cli/Cargo.lock must list it.
+# every Cargo.toml under cli/ is a package of its workspace: each takes the one version
+# written here, and cli/Cargo.lock must list it. a manifest that yields no name here is
+# refused, not skipped: cargo reads forms of TOML that this does not.
 cli_packages=""
 while IFS= read -r manifest; do
   IFS='|' read -r name inherits <<<"$(cli_package "$manifest")"
-  [[ -n "$name" ]] || continue
+  if [[ -z "$name" ]]; then
+    echo "error: ${manifest} names no package: it needs a line '[package]' and, in that table, a name in double quotes" >&2
+    failed=1
+    continue
+  fi
   cli_packages="${cli_packages} ${name}"
   if [[ "$inherits" -ne 1 ]]; then
     echo "error: ${manifest} does not take the workspace's version: its [package] table has no 'version.workspace = true' line" >&2

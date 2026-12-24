@@ -67,7 +67,13 @@ fn check(
     let fail = |why: &str| Err(format!("{why}: {value}"));
     for (keyword, rule) in rules {
         match keyword.as_str() {
-            "$schema" | "$defs" | "title" | "description" | "format" | "default" | "writeOnly" => {}
+            "$schema" | "$defs" | "title" | "description" | "format" | "default" | "writeOnly"
+            | "then" => {}
+            "if" => {
+                if check(root, rule, value, &mut Vec::new()).is_ok() {
+                    check(root, &rules["then"], value, declared)?;
+                }
+            }
             "$ref" => {
                 let name = rule.as_str().unwrap().strip_prefix("#/$defs/").unwrap();
                 check(root, &root["$defs"][name], value, declared)?;
@@ -174,13 +180,49 @@ fn written<T: Serialize>(value: &T) -> Value {
     serde_json::to_value(value).unwrap()
 }
 
-/// parameters as a client writes them, each also read back as the core reads them.
+/// `value` once for each object in it, with that object given one name more.
+fn with_an_extra_name(value: &Value) -> Vec<Value> {
+    let mut all = Vec::new();
+    match value {
+        Value::Object(members) => {
+            let mut extra = value.clone();
+            extra["an_extra_name"] = json!(1);
+            all.push(extra);
+            for (name, member) in members {
+                for changed in with_an_extra_name(member) {
+                    let mut copy = value.clone();
+                    copy[name] = changed;
+                    all.push(copy);
+                }
+            }
+        }
+        Value::Array(items) => {
+            for (index, item) in items.iter().enumerate() {
+                for changed in with_an_extra_name(item) {
+                    let mut copy = value.clone();
+                    copy[index] = changed;
+                    all.push(copy);
+                }
+            }
+        }
+        _ => {}
+    }
+    all
+}
+
+/// parameters as a client writes them, each also read back as the core reads them,
+/// and refused with one name more in any of its objects. a parameter type that
+/// flattens another would take that name.
 fn params<P: Params + PartialEq + std::fmt::Debug>(samples: &[P]) -> Vec<Value> {
     samples
         .iter()
         .map(|sample| {
             let value = written(sample);
             assert_eq!(&decode::<P>(Some(&value)).unwrap(), sample);
+            for changed in with_an_extra_name(&value) {
+                let refused = decode::<P>(Some(&changed)).map_err(|error| error.reason());
+                assert_eq!(refused, Err(ReasonCode::UnknownParameter), "{changed}");
+            }
             value
         })
         .collect()
@@ -700,6 +742,109 @@ fn each_methods_schemas_agree_with_what_is_written() {
     }
 }
 
+/// every schema of an integer within `schema`.
+fn integers<'a>(schema: &'a Value, found: &mut Vec<&'a Value>) {
+    match schema {
+        Value::Object(rules) => {
+            let is = |name: &Value| name == "integer";
+            if rules.get("type").is_some_and(|names| {
+                is(names) || names.as_array().is_some_and(|names| names.iter().any(is))
+            }) {
+                found.push(schema);
+            }
+            // `if` is a condition on a value and not the value's schema.
+            for (keyword, rule) in rules {
+                if keyword != "if" {
+                    integers(rule, found);
+                }
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                integers(item, found);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// the schema of the method's parameters takes exactly what decoding them takes.
+fn agree<P: Params + std::fmt::Debug>(method: &str, cases: &[(Value, bool)]) {
+    let description = describe();
+    let schema = &description
+        .methods
+        .iter()
+        .find(|listed| listed.name == method)
+        .unwrap()
+        .params;
+    for (params, taken) in cases {
+        let by_schema = wrong(schema, schema, params);
+        assert_eq!(
+            by_schema.is_ok(),
+            *taken,
+            "{method} {params}: {by_schema:?}"
+        );
+        let decoded = decode::<P>(Some(params));
+        assert_eq!(decoded.is_ok(), *taken, "{method} {params}: {decoded:?}");
+    }
+}
+
+#[test]
+fn the_parameter_schemas_take_what_decoding_takes() {
+    let most = u64::from(u32::MAX);
+    for method in ["core.stop", "runners.stop", "runners.restart"] {
+        agree::<StopParams>(
+            method,
+            &[
+                (json!({}), true),
+                (json!({"mode": "after_jobs"}), true),
+                (json!({"mode": "after_jobs", "wait_limit_seconds": 1}), true),
+                (json!({"wait_limit_seconds": null}), true),
+                (json!({"mode": "now", "wait_limit_seconds": null}), true),
+                (json!({"wait_limit_seconds": 1}), false),
+                (json!({"mode": "now", "wait_limit_seconds": 1}), false),
+                (json!({"mode": "if_idle", "wait_limit_seconds": 1}), false),
+                (json!({"accept": {"max_failed_jobs": most}}), true),
+                (json!({"accept": {"max_failed_jobs": most + 1}}), false),
+                (
+                    json!({"accept": {"loss": {"runners": [{"pool": "a", "slot": most + 1}]}}}),
+                    false,
+                ),
+            ],
+        );
+    }
+    agree::<HelloParams>(
+        "core.hello",
+        &[
+            (json!({"versions": [most], "client": client()}), true),
+            (json!({"versions": [most + 1], "client": client()}), false),
+        ],
+    );
+    let past_u64: Value = serde_json::from_str("18446744073709551616").unwrap();
+    agree::<StateWaitParams>(
+        "state.wait",
+        &[
+            (json!({"state_revision": u64::MAX}), true),
+            (json!({"state_revision": past_u64}), false),
+        ],
+    );
+    agree::<CancelParams>(
+        "operations.cancel",
+        &[(
+            json!({"operation": "r", "accept": {"max_failed_jobs": most + 1}}),
+            false,
+        )],
+    );
+    // later integers too: none is without the range of its type.
+    for method in describe().methods {
+        let mut found = Vec::new();
+        integers(&method.params, &mut found);
+        for schema in found {
+            assert!(schema.get("maximum").is_some(), "{}: {schema}", method.name);
+        }
+    }
+}
+
 #[test]
 fn the_topics_schema_agrees_with_what_is_written() {
     let schema = &describe().topics[0].update;
@@ -818,7 +963,12 @@ fn only_the_token_of_tokens_set_is_write_only() {
         }
     }
     assert_eq!(write_only, [("tokens.set", "params")]);
-    let set = &description.methods[17].params;
+    let set = &description
+        .methods
+        .iter()
+        .find(|method| method.name == "tokens.set")
+        .unwrap()
+        .params;
     assert_eq!(set["properties"]["token"]["$ref"], "#/$defs/Token");
     assert_eq!(set["$defs"]["Token"]["writeOnly"], true);
     assert_eq!(set["$defs"]["Token"]["type"], "string");

@@ -4,7 +4,8 @@
 //! name, so none of them is kept.
 //!
 //! a place holds object keys as they stand in the request, so no parameter may be a
-//! map with keys of the caller's own.
+//! map with keys of the caller's own. nor may a parameter type use `#[serde(flatten)]`:
+//! serde then keeps an unknown name to itself, and it is not refused here.
 
 use std::fmt;
 

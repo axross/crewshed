@@ -19,7 +19,10 @@ use crewshed_client::params::{
     StopMode, StopParams, SubscribeParams, Topic,
 };
 use crewshed_client::result::{OneOperation, OrPreview, TokenChanged};
-use crewshed_client::state::{Activity, Leftover, Pool, Runner, Runners, StopReason};
+use crewshed_client::state::{
+    Activity, Diagnostics, Leftover, Migration, OnDemand, PendingRegistration, Pool, Runner,
+    Runners, StopReason,
+};
 use crewshed_client::token::{Owner, Token, TokenEntry, TokenError};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -356,9 +359,11 @@ fn a_notification_of_each_method() {
             r#""activity":{"word":"none","since":"2026-01-02T03:04:05Z"},"#,
             r#""runners":{"running":false,"wanted":false,"up":0,"slots":1,"#,
             r#""reason":{"code":"by_you","message":"stopped"}},"#,
-            r#""pools":[{"name":"web","repository":"o/r","state":"stopped","has_token":true,"#,
-            r#""runners_up":0,"slots":1,"runners":[{"slot":1,"state":"stopped","#,
-            r#""since":"2026-01-02T03:04:05Z"}],"labels":["self-hosted"]}],"leftovers":[]},"#,
+            r#""pools":[{"name":"web","repository":"o/r","state":"stopped","reason":null,"#,
+            r#""has_token":true,"runners_up":0,"slots":1,"runners":[{"slot":1,"#,
+            r#""state":"stopped","workload":null,"reason":null,"#,
+            r#""since":"2026-01-02T03:04:05Z"}],"labels":["self-hosted"],"#,
+            r#""diagnostics":null}],"leftovers":[]},"#,
             r#""removed":{"pools":["old"],"operations":[],"repositories":[],"organizations":[]}}"#
         ),
     );
@@ -387,6 +392,56 @@ fn a_notification_of_each_method() {
             .unwrap(),
         },
         r#"{"jsonrpc":"2.0","method":"core.ending","params":{"reason":"stopped"}}"#,
+    );
+}
+
+/// the snapshot of version 2 writes these `null` where there is nothing, and leaves
+/// out the others and an empty list of registrations.
+#[test]
+fn the_fields_taken_over_from_the_snapshot_are_written_as_today() {
+    exactly(
+        &Migration {
+            state: "pending".to_string(),
+            at: None,
+            reason: None,
+        },
+        r#"{"state":"pending","at":null,"reason":null}"#,
+    );
+    exactly(
+        &Diagnostics {
+            limit: 1,
+            written: 0,
+            in_sink: None,
+            containers: Vec::new(),
+            findings: Vec::new(),
+            manual_recovery: Vec::new(),
+        },
+        concat!(
+            r#"{"limit":1,"written":0,"in_sink":null,"containers":[],"findings":[],"#,
+            r#""manual_recovery":[]}"#
+        ),
+    );
+    exactly(
+        &PendingRegistration {
+            slot: 1,
+            runner_id: None,
+            name: "n".to_string(),
+        },
+        r#"{"slot":1,"runner_id":null,"name":"n"}"#,
+    );
+    exactly(
+        &OnDemand {
+            name: "s".to_string(),
+            state: "listening".to_string(),
+            status: None,
+            refused_host: None,
+            reason: None,
+            store_error_kind: None,
+            store_error_code: None,
+            cleanup_incomplete: false,
+            registrations: Vec::new(),
+        },
+        r#"{"name":"s","state":"listening","cleanup_incomplete":false}"#,
     );
 }
 

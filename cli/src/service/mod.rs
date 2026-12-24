@@ -40,8 +40,7 @@ fn is_hidden_mode(word: &OsStr) -> bool {
 }
 
 fn command() -> Command {
-    let command = Command::new("crewshed-core")
-        .about("The core service of Crewshed, which runs the runners of this computer");
+    let command = Command::new("crewshed-core").about("The core service of Crewshed");
     // the folders and stand-ins of the tests, which a release build does not take
     #[cfg(debug_assertions)]
     let command = command

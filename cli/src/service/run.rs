@@ -106,7 +106,10 @@ fn resident(options: Options) -> Result<(), Failure> {
         .map_err(|error| failed(&error))?;
     hide_panic_messages();
     serve(&roots, &lock, options.store, &log).inspect_err(|failure| {
-        log.warn(&format!("The core does not run: {}.", failure.message));
+        log.warn(&format!(
+            "The core does not run: {}.",
+            failure.message.trim_end_matches('.')
+        ));
     })
 }
 

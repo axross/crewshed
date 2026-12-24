@@ -370,7 +370,6 @@ impl Session {
                 }
                 () = writer.closed() => false,
                 () = at(handshake) => self.close_with(errors::handshake_required()).await,
-                () = at(Some(silent)) => false,
                 Some(answer) = self.answers.recv() => self.answer(answer).await,
                 changed = self.state.changed() => {
                     // the core has ended when its state goes, and says so next
@@ -397,6 +396,9 @@ impl Session {
                     Some(Incoming::TooLong) => self.close_with(errors::message_too_long()).await,
                     Some(Incoming::Closed) | None => false,
                 },
+                // after the lines, so that a message that waited while the core was
+                // writing counts before the connection is called silent
+                () = at(Some(silent)) => false,
             };
             if !goes {
                 return;

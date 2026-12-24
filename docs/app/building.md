@@ -52,11 +52,13 @@ the session, while a window is opening leaves none. A window that cannot open is
 logged, the app stays in the tray, and the next request tries again. On Windows
 the app releases the display when no window is open or opening.
 
-The main window shows the first pool the agent reports, or the note that says why
-there is none. A routing label is read from the configuration, edited, reviewed
-and then applied. A refused change keeps the unsaved label and says why, and an
-unsaved label also survives closing and reopening the window. An action that
-cannot be taken now stays reachable with Tab and shows its reason.
+The main window shows the first pool the agent reports. When the configuration is
+missing or cannot be read, a note says so instead. A routing label is read from
+the configuration, edited, reviewed and then applied. A refused change keeps the
+unsaved label and says why. An unsaved label also survives closing and reopening
+the window; with nothing unsaved, the reopened window offers to read the label
+again. An action that cannot be taken now stays reachable with Tab and shows its
+reason.
 
 The app's log records these, in every build:
 

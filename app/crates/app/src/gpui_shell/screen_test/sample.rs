@@ -5,12 +5,15 @@
 //! the shell's own element sets, and reads the fill and the border painted on the frame.
 //! widths are made up too: GPUI's test platform gives every character the same one.
 
+use std::time::Duration;
+
 use crewshed_session::{Act, Then};
-use crewshed_view::{Clock, Connection, Input as ViewInput};
-use gpui_kit::{ElementId, Hsla, Rgba, ScaledPixels, ScrollDelta, Styled as _, point, px, size};
+use gpui_kit::{
+    ElementId, Hsla, Rgba, Role, ScaledPixels, ScrollDelta, Styled as _, point, px, size,
+};
 
 use super::super::test_support::question;
-use super::super::{DarkWindows, Delivery, button, palette, panel, unavailable};
+use super::super::{DarkWindows, button, palette, panel, unavailable};
 use super::*;
 
 /// whether two rectangles are the same to the device pixel.
@@ -100,16 +103,6 @@ fn whole(window: &Window, id: &'static str) -> bool {
     inside && shown.is_some_and(|shown| near(shown, bounds))
 }
 
-/// the window as it is when no agent answers, which leaves nothing to read.
-fn disconnect(shell: &Shell, cx: &mut TestAppContext) {
-    let input = ViewInput::new(Connection::NoAgent, None, Clock::new(0, 0)).editor(true);
-    let view = Box::new(crewshed_view::build(&input));
-    shell.screen.update(cx, |screen, cx| {
-        screen.deliver(Delivery::Snapshot(view), cx);
-    });
-    shell.settle(cx);
-}
-
 fn unavailable_now(shell: &Shell, id: &'static str, cx: &mut TestAppContext) {
     let disabled = shell.act(cx, |window, _| window.find(id).disabled());
     assert_eq!(disabled, Some(true), "{id} is unavailable");
@@ -129,7 +122,7 @@ fn the_reviews_actions_stay_inside_a_narrow_window(cx: &mut TestAppContext) {
         });
     };
     let first_line = |shell: &Shell, cx: &mut TestAppContext| {
-        shell.act(cx, |window, _| {
+        shell.drawn(cx, |window| {
             window.find("routing-effect-label").bounds().top()
         })
     };
@@ -258,7 +251,8 @@ fn tab_through(shell: &Shell, ids: &[&'static str], cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn tab_reaches_each_control_in_order_and_paints_the_ring(cx: &mut TestAppContext) {
     let shell = Shell::launch(cx);
-    disconnect(&shell, cx);
+    // with no agent there is nothing to read
+    deliver(&shell, view_of_no_agent(true), cx);
     unavailable_now(&shell, "read-routing", cx);
     shell.act(cx, |window, cx| {
         let ring = palette(window, cx).ring;
@@ -354,7 +348,8 @@ fn contrast_sample(cx: &mut TestAppContext) -> Hsla {
         (plain, on_button, face.style().text.color.unwrap_or(plain))
     });
 
-    disconnect(&shell, cx);
+    // with no agent there is nothing to read
+    deliver(&shell, view_of_no_agent(true), cx);
     readable(&shell, plain, &["summary", "read-routing-reason"], cx);
     readable(&shell, on_unavailable, &["read-routing"], cx);
     ringed(&shell, "read-routing", cx);
@@ -481,9 +476,16 @@ fn an_unavailable_action_says_why_and_no_key_or_click_activates_it(cx: &mut Test
     assert!(shell.reads(why, cx));
     shell.act(cx, |window, _| {
         let action = window.find("review-routing");
+        assert_eq!(action.role(), Some(Role::Button));
+        assert_eq!(action.label(), Some("Review routing label"));
         assert_eq!(action.description(), Some(why));
         assert_eq!(action.disabled(), Some(true));
     });
+    shell.act(cx, |window, cx| window.hover("review-routing", cx));
+    cx.executor().advance_clock(Duration::from_secs(1));
+    shell.settle(cx);
+    // the words in it are the description above, and no frame reports them
+    assert_eq!(shell.labels("Tooltip", cx).len(), 1);
     for by in ["space", "enter", "click"] {
         activate(by, cx);
         assert_eq!(shell.requests().len(), 4, "{by}");

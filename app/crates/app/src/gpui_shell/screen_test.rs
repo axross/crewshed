@@ -12,7 +12,7 @@ use crewshed_session::{
     AgentInfo, ConfigAnswer, ConfigRequest, Connected, Dial, DialError, Failure, Link, Method,
     Pushed,
 };
-use crewshed_view::View;
+use crewshed_view::{Clock, Connection, Input as ViewInput, View};
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
     AnyWindowHandle, App, AppContext as _, Entity, Focusable as _, TestAppContext,
@@ -22,7 +22,7 @@ use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot};
 
 use super::test_support::{Lines, session};
-use super::{Bridge, Desktop, Effect, Resident, Screen, Tray, attach, bridge};
+use super::{Bridge, Delivery, Desktop, Effect, Resident, Screen, Tray, attach, bridge};
 
 type Answer = Result<ConfigAnswer, Failure>;
 
@@ -195,6 +195,29 @@ impl Shell {
         self.agent.state().requests.clone()
     }
 
+    /// reads what the window last drew by itself. `act` draws it anew first, which would
+    /// hide a change that never asked for a frame.
+    fn drawn<R>(&self, cx: &mut TestAppContext, read: impl FnOnce(&mut Window) -> R) -> R {
+        cx.update_window(self.window, |_, window, _| read(window))
+            .unwrap()
+    }
+
+    /// the labels of the accessibility nodes with `role`.
+    fn labels(&self, role: &str, cx: &mut TestAppContext) -> Vec<String> {
+        let tree = self.act(cx, |window, _| window.debug_a11y_tree_json().unwrap());
+        let tree: Value = serde_json::from_str(&tree).unwrap();
+        let nodes = tree["nodes"].as_object().unwrap().values();
+        nodes
+            .filter(|node| node["aria"]["role"] == role)
+            .map(|node| {
+                node["aria"]["label"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_owned()
+            })
+            .collect()
+    }
+
     /// renders a frame, then runs `act` on the window and everything that follows.
     fn act<R>(&self, cx: &mut TestAppContext, act: impl FnOnce(&mut Window, &mut App) -> R) -> R {
         let done = cx
@@ -271,6 +294,24 @@ fn values(tree: &Value, words: &str) -> usize {
         Value::Array(list) => list.iter().map(|value| values(value, words)).sum(),
         _ => 0,
     }
+}
+
+fn current_view(shell: &Shell, cx: &mut TestAppContext) -> Box<View> {
+    cx.read(|cx| shell.screen.read(cx).view.clone().unwrap())
+}
+
+/// the view while no agent answers, with the editor the shell asks for or without one.
+fn view_of_no_agent(editor: bool) -> Box<View> {
+    let input = ViewInput::new(Connection::NoAgent, None, Clock::new(0, 0)).editor(editor);
+    Box::new(crewshed_view::build(&input))
+}
+
+/// hands the window a view, as the session's presenter does.
+fn deliver(shell: &Shell, view: Box<View>, cx: &mut TestAppContext) {
+    shell.screen.update(cx, |screen, cx| {
+        screen.deliver(Delivery::Snapshot(view), cx);
+    });
+    shell.settle(cx);
 }
 
 fn read(revision: &str, settings: Value) -> Answer {
@@ -397,12 +438,17 @@ fn a_label_is_edited_and_saved_by_keyboard_alone(cx: &mut TestAppContext) {
     shell.press("enter", cx);
     assert_eq!(shell.field(cx).as_deref(), Some("initial"));
     assert!(shell.field_focused(cx));
+    assert_eq!(shell.labels("TextInput", cx), ["Routing label"]);
 
     retype(&shell, "pool-b", cx);
     shell.press("tab", cx);
     assert!(shell.focused("review-routing", cx));
     shell.press("space", cx);
     assert!(shell.focused("cancel-routing", cx));
+    assert_eq!(shell.labels("Dialog", cx), ["Apply routing label change?"]);
+    assert_eq!(shell.labels("Group", cx), ["Configuration changes"]);
+    assert!(!shell.shows("routing-status", cx));
+    assert!(shell.reads("Routing label: pool-b", cx));
     assert!(shell.reads("Applies now.", cx));
     assert!(shell.reads("worker-0: restarted (0 → 0 runners).", cx));
     shell.press("tab", cx);
@@ -554,11 +600,43 @@ fn a_cleared_label_is_sent_as_a_removal_and_kept_when_refused(cx: &mut TestAppCo
     assert_eq!(shell.requests()[1..], [removal]);
     assert!(shell.reads("not now", cx));
     assert_eq!(shell.field(cx).as_deref(), Some(""));
+
+    shell.answer([Err(Failure::Lost)]);
+    shell.click("review-routing", cx);
+    assert!(shell.reads("Edited routing label: empty", cx));
 }
 
 #[gpui_kit::test]
 fn a_click_on_quit_reaches_the_agent(cx: &mut TestAppContext) {
     let mut shell = Shell::launch(cx);
+    let quit = |shell: &Shell, cx: &mut TestAppContext| {
+        shell.act(cx, |window, _| {
+            let quit = window.find("quit");
+            (
+                quit.label().map(str::to_owned),
+                quit.description().map(str::to_owned),
+            )
+        })
+    };
+    let item = |cx: &mut TestAppContext| {
+        cx.read(|cx| {
+            let view = shell.screen.read(cx).view.as_deref().unwrap();
+            let mut items = view.menu.items.iter();
+            let quit = items.find(|item| item.action == crewshed_view::Action::Quit);
+            let quit = quit.unwrap();
+            (Some(quit.label.clone()), quit.reason.clone())
+        })
+    };
+    // as the window is before the session has presented a view
+    shell.screen.update(cx, |screen, cx| {
+        screen.view = None;
+        cx.notify();
+    });
+    let waiting = Some("Waiting for the agent's state.".to_owned());
+    assert_eq!(quit(&shell, cx), (Some("Quit Marshal".to_owned()), waiting));
+    shell.report("quitting", cx);
+    let quitting = item(cx);
+    assert_eq!(quit(&shell, cx), quitting);
     shell.report("running", cx);
     shell.click("quit", cx);
     // Quit asks first, in a window of its own

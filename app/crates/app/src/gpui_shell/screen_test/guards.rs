@@ -2,6 +2,7 @@
 //! and where the keyboard is left after a request.
 
 use crewshed_session::{Act, Then};
+use gpui_kit::{InputEvent as _, MouseDownEvent, MouseUpEvent, Role};
 
 use super::super::test_support::question;
 use super::*;
@@ -110,6 +111,84 @@ fn a_state_that_makes_the_editor_unavailable_closes_the_review(cx: &mut TestAppC
     assert!(!shell.shows("cancel-routing", cx));
     // the keyboard goes back to the action, which says why it cannot be taken
     assert!(shell.focused("review-routing", cx));
+
+    // an agent that offers no editor takes the review with it
+    shell.report("running", cx);
+    shell.answer([change("r2", 1)]);
+    shell.click("review-routing", cx);
+    let offered = current_view(&shell, cx);
+    deliver(&shell, view_of_no_agent(false), cx);
+    deliver(&shell, offered, cx);
+    assert!(shell.shows("review-routing", cx));
+    assert!(!shell.shows("cancel-routing", cx));
+}
+
+/// a click where `id` was last drawn, with no frame drawn first: input can reach a window
+/// before it shows what the last input or the agent changed.
+fn click_drawn(window: &mut Window, id: &'static str, cx: &mut App) {
+    let position = window.find(id).bounds().center();
+    let down = MouseDownEvent {
+        position,
+        click_count: 1,
+        ..Default::default()
+    };
+    window.dispatch_event(down.to_platform_input(), cx);
+    let up = MouseUpEvent {
+        position,
+        click_count: 1,
+        ..Default::default()
+    };
+    window.dispatch_event(up.to_platform_input(), cx);
+}
+
+#[gpui_kit::test]
+fn a_click_on_a_frame_that_is_out_of_date_sends_nothing(cx: &mut TestAppContext) {
+    let shell = Shell::launch(cx);
+    shell.report("running", cx);
+    let twice = |id: &'static str, cx: &mut TestAppContext| {
+        shell.act(cx, |window, cx| {
+            click_drawn(window, id, cx);
+            click_drawn(window, id, cx);
+        });
+    };
+    // the state turns as the click arrives: the action is drawn as available still
+    let turned = |id: &'static str, cx: &mut TestAppContext| {
+        let offered = current_view(&shell, cx);
+        let screen = shell.screen.clone();
+        shell.act(cx, |window, cx| {
+            screen.update(cx, |screen, cx| {
+                screen.deliver(Delivery::Snapshot(view_of_no_agent(true)), cx);
+            });
+            click_drawn(window, id, cx);
+        });
+        deliver(&shell, offered, cx);
+    };
+
+    turned("read-routing", cx);
+    assert!(shell.requests().is_empty());
+
+    shell.answer([read("r1", json!({"routing_label": "initial"}))]);
+    let release = shell.hold();
+    twice("read-routing", cx);
+    assert_eq!(shell.requests().len(), 1);
+    drop(release);
+    shell.settle(cx);
+
+    shell.click("routing-input", cx);
+    retype(&shell, "pool-b", cx);
+    turned("review-routing", cx);
+    assert_eq!(shell.requests().len(), 1);
+
+    shell.answer([change("r2", 1)]);
+    twice("review-routing", cx);
+    assert_eq!(shell.requests().len(), 2);
+
+    // Apply, where it was until the Cancel just before
+    shell.act(cx, |window, cx| {
+        click_drawn(window, "cancel-routing", cx);
+        click_drawn(window, "apply-routing", cx);
+    });
+    assert_eq!(shell.requests().len(), 2);
 }
 
 #[gpui_kit::test]
@@ -125,6 +204,8 @@ fn a_question_that_takes_the_window_over_closes_the_review(cx: &mut TestAppConte
     let shell = reviewed([change("r2", 1)], cx);
     assert!(shell.shows("cancel-routing", cx));
     ask_to_stop(&shell, cx);
+    assert!(shell.reads("Stop?", cx));
+    assert!(shell.reads("A runner is working.", cx));
     shell.click("cancel", cx);
     assert!(!shell.shows("cancel-routing", cx));
     // the keyboard goes back to what had it, or to what stands in its place
@@ -141,6 +222,12 @@ fn a_question_that_takes_the_window_over_closes_the_review(cx: &mut TestAppConte
     ask_to_stop(&shell, cx);
     shell.click("cancel", cx);
     assert!(shell.focused("quit", cx));
+
+    // nothing was stopped until it was confirmed
+    assert!(shell.agent.state().calls.is_empty());
+    ask_to_stop(&shell, cx);
+    shell.click("confirm", cx);
+    assert_eq!(shell.agent.state().calls, ["StopAll"]);
 }
 
 /// a check is running, `meanwhile` happens, and its answer opens no review. the test
@@ -355,6 +442,13 @@ fn a_refused_apply_leaves_the_keyboard_on_the_review_action(cx: &mut TestAppCont
     assert!(shell.focused("review-routing", cx));
     shell.report("running", cx);
     assert!(shell.focused("review-routing", cx));
+    assert!(shell.reads("refused", cx));
+
+    let checked = || change("r2", 1);
+    shell.answer([checked(), checked(), read("r2", json!({}))]);
+    shell.click("review-routing", cx);
+    shell.click("apply-routing", cx);
+    assert!(shell.reads("Unexpected configuration response.", cx));
 }
 
 /// while a request runs its action is unavailable, keeps the keyboard and sends nothing,
@@ -369,6 +463,8 @@ fn inert_while_running(shell: &Shell, id: &'static str, running: &str, cx: &mut 
     shell.click(id, cx);
     assert_eq!(shell.requests().len(), sent);
     assert_eq!(shell.times_read(running, cx), 1);
+    let role = shell.act(cx, |window, _| window.find("routing-status").role());
+    assert_eq!(role, Some(Role::Status));
 }
 
 #[gpui_kit::test]
@@ -382,6 +478,7 @@ fn a_running_request_holds_its_action_and_leaves_focus_where_moved(cx: &mut Test
     inert_while_running(&shell, "read-routing", "Reading configuration…", cx);
     drop(release);
     shell.settle(cx);
+    assert!(shell.drawn(cx, |window| window.try_find("routing-input").is_some()));
 
     retype(&shell, "pool-b", cx);
     shell.press("tab", cx);
@@ -395,6 +492,7 @@ fn a_running_request_holds_its_action_and_leaves_focus_where_moved(cx: &mut Test
     assert!(shell.focused("quit", cx));
     drop(release);
     shell.settle(cx);
+    assert!(shell.drawn(cx, |window| window.try_find("routing-input").is_some()));
     assert!(!shell.unavailable("review-routing", cx));
     assert!(shell.focused("quit", cx));
 
@@ -416,5 +514,6 @@ fn a_running_request_holds_its_action_and_leaves_focus_where_moved(cx: &mut Test
     assert!(!shell.shows("routing-input", cx));
     drop(write);
     shell.settle(cx);
+    assert!(shell.drawn(cx, |window| window.try_find("routing-input").is_some()));
     assert!(shell.reads("Routing label saved.", cx));
 }

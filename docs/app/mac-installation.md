@@ -22,8 +22,9 @@ to Applications", and offers only Open Crewshed and Quit Crewshed; quitting it e
 only that copy. A copy that is moved, renamed or replaced while it runs is a
 changed executable, so its agent stops every runner and ends, and the next copy
 opened from Applications says why it ended: "The last agent ended because Crewshed was
-moved". The ending copy leaves an empty marker, `agent-ended-moved`, in
-`~/Library/Application Support/crewshed`, and that next copy removes it.
+moved". The ending copy leaves an empty marker, `agent-ended-moved`, in the
+[configuration folder](../core/file-locations.md#configuration), and that next copy
+removes it.
 
 Crewshed updates itself from the signed feed once a release carries the Mac's entry, which
 the first release after M4's pull request 2 will do; 0.3.0's feed has a Windows entry only, and its

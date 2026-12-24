@@ -7,7 +7,8 @@ description: "Where are the configuration, logs, private state, diagnostics and 
 # File locations
 
 This page says where today's app keeps its files, as the current source builds it.
-The released Marshal uses other folders, and some names here are still Marshal's;
+The released Marshal keeps its configuration and logs in other folders, and some
+names here are still Marshal's;
 [Crewshed host names](./host-names.md) compares them. The configuration and log
 folders stay as they are for the [command line](./command-line.md), which is
 designed, not built.
@@ -47,24 +48,27 @@ created and checked.
 
 The app keeps these for itself:
 
-| File or folder                      | What it is for                                                                                                                           | Windows                               | macOS                                                                             |
-| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- | --------------------------------------------------------------------------------- |
-| `update-stopped-by-you.json`        | Says whether the runners start after an [update](../app/updates.md#updates)                                                              | In the configuration folder           | In the configuration folder                                                       |
-| `agent-ended-moved`                 | Says that the last agent ended because [the app was moved or replaced](../app/mac-installation.md#installing-upgrading-and-uninstalling) | Not written                           | In the configuration folder                                                       |
-| `login-item-registered-by-crewshed` | Records that the app registered its [login item](../app/session.md#the-agent-and-the-apps-session)                                       | Not written                           | In the configuration folder                                                       |
-| Installer staging folder            | Holds the verified MSI while an [update installs](../app/updates.md#updates)                                                             | `%LOCALAPPDATA%\Marshal MSI staging\` | None                                                                              |
-| Web view data                       | Holds what the app's web view stores                                                                                                     | `%LOCALAPPDATA%\app.axross.marshal\`  | `~/Library/WebKit/app.axross.marshal/` and `~/Library/Caches/app.axross.marshal/` |
+| File or folder                      | What it is for                                                                                                                           | Windows                               | macOS                                                                                                       |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `update-stopped-by-you.json`        | Says whether the runners start after an [update](../app/updates.md#updates)                                                              | In the configuration folder           | In the configuration folder                                                                                 |
+| `agent-ended-moved`                 | Says that the last agent ended because [the app was moved or replaced](../app/mac-installation.md#installing-upgrading-and-uninstalling) | Not written                           | In the configuration folder                                                                                 |
+| `login-item-registered-by-crewshed` | Records that the app registered its [login item](../app/session.md#the-agent-and-the-apps-session)                                       | Not written                           | In the configuration folder                                                                                 |
+| Update staging                      | Holds the files of an [update](../app/updates.md#updates) while it installs                                                              | `%LOCALAPPDATA%\Marshal MSI staging\` | Folders in the system's temporary folder, or beside the app when it is on another volume                    |
+| Previous version of the app         | Kept only when an update on the Mac could neither [install nor be undone](../app/updates.md#updates)                                     | None                                  | `Marshal (previous version).app` beside the app, or in the home folder, or in the system's temporary folder |
+| Web view data                       | Holds what the app's web view stores                                                                                                     | `%LOCALAPPDATA%\app.axross.marshal\`  | `~/Library/WebKit/app.axross.marshal/` and `~/Library/Caches/app.axross.marshal/`                           |
 
 ## Lock and control channel
 
-| Item            | Windows                                               | macOS                                      |
-| --------------- | ----------------------------------------------------- | ------------------------------------------ |
-| Instance lock   | The named pipe `\\.\pipe\crewshed-instance`           | `/Users/Shared/.crewshed-instance.lock`    |
-| Control channel | The named pipe `\\.\pipe\crewshed-control-<user SID>` | `control.sock` in the configuration folder |
+| Item                     | Windows                                               | macOS                                      |
+| ------------------------ | ----------------------------------------------------- | ------------------------------------------ |
+| Instance lock            | The named pipe `\\.\pipe\crewshed-instance`           | `/Users/Shared/.crewshed-instance.lock`    |
+| Control channel          | The named pipe `\\.\pipe\crewshed-control-<user SID>` | `control.sock` in the configuration folder |
+| Second launch of the app | A named mutex                                         | `/tmp/app_axross_marshal_si.sock`          |
 
 [Single-Instance Lock](./foreground-instance.md#single-instance-lock) and
 [Control Channel](./foreground-instance.md#control-channel) say how each is built
-and who can reach it.
+and who can reach it. The last row lets a second launch of the app find the running
+one.
 
 ## Diagnostics
 

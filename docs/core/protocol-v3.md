@@ -79,11 +79,11 @@ operation. This is what the client says of itself, not proof.
 | `accept`             | [The accepted loss](#preview-and-accepted-loss) | Each destructive method                               |
 
 A method that returns an operation answers `{operation}`, an
-[Operation](#operations), and the configuration methods answer it beside other
-fields. With `preview`, a destructive method answers `{preview}`, a
-[loss](#preview-and-accepted-loss), and changes nothing. In the tables below,
-"shared" names the parameters of this table that a method takes, and `?` marks
-an optional field.
+[Operation](#operations), and `config.edit`, `config.apply` and `config.reload`
+answer it beside other fields. With `preview`, a destructive method answers
+`{preview}`, a [loss](#preview-and-accepted-loss), and changes nothing. In the
+tables below, "shared" names the parameters of this table that a method takes,
+and `?` marks an optional field.
 
 ### Core
 
@@ -94,7 +94,7 @@ an optional field.
 | `core.status`   | none                                                                                               | The core status                                                          |
 | `core.describe` | none                                                                                               | `methods`, `topics`, `errors`; see [Self-description](#self-description) |
 | `core.stop`     | shared: `mode`, `wait_limit_seconds`, `preview`, `accept`, `request_key`                           | `{operation}`                                                            |
-| `core.replace`  | `version`, `images`, `at_login?`; shared: `wait_limit_seconds`, `preview`, `accept`, `request_key` | `{operation}`                                                            |
+| `core.replace`  | `version`, `images`, `at_login?`; shared: `wait_limit_seconds`, `preview`, `accept`, `request_key` | `{operation}`; its result is that of `core.stop`                         |
 | `core.attach`   | `operation`, `check?`                                                                              | `version`, `accept`, `at_login`, `runners`                               |
 
 The core status holds `state_revision`, `core_version`, `run_id`, the
@@ -129,8 +129,9 @@ pools can be added later within version 3.
 
 The [forms of a start](./core-service.md#forms-of-a-start) differ in what they
 make wanted. `removed` names what the start removed of what an earlier core
-left. `leftovers` names what a stop could not remove. `failed_jobs` lists the
-runners (`pool`, `slot`) whose job failed by the operation or by an
+left. `leftovers` names what a stop could not remove. An entry of either has a
+`kind` and a `name`, as today's leftovers do. `failed_jobs` lists the runners
+(`pool`, `slot`) whose job failed by the operation or by an
 [event during it](#events-during-an-operation).
 
 ### Images
@@ -159,7 +160,9 @@ whether build output travels as progress or through the logs.
 
 - `config.read` returns the values, the problems and a revision. `status`,
   `settings`, `pools` and each problem (`path`, `line`, `message`) are
-  [as today](./config-protocol.md#editing-the-configuration).
+  [as today](./config-protocol.md#editing-the-configuration). Every list of
+  problems, also in the state and in an error, has this form and the first 100,
+  as today, and `problems_omitted` beside it counts the rest.
 - `config.edit` changes named values, pools and volumes, and addresses a pool by
   its name. `config.apply` replaces the file with a complete one, `file`, the
   TOML text, or creates it when the caller says with `create` that none exists.
@@ -264,11 +267,11 @@ operation. It goes on when the requester disconnects.
 
 | Field                        | Holds                                                                                                           |
 | ---------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `id`                         | A string that names this run of the core                                                                        |
+| `id`                         | A string that identifies the operation and names this run of the core                                           |
 | `method`, `origin`           | What was asked, and by whom: `kind`, `name`, `version`                                                          |
 | `started_at`, `finished_at?` | Times                                                                                                           |
 | `state`                      | `running`, `succeeded`, `failed` or `cancelled`                                                                 |
-| `progress?`                  | How far it is                                                                                                   |
+| `progress?`                  | `message`, plain text that says how far it is; a method can add fields                                          |
 | `result?`                    | What the operation did, also on a failed or cancelled one that did something, such as `failed_jobs` or `images` |
 | `error?`                     | [Error data](#errors), on a failed one                                                                          |
 | `cancelled_by?`              | The request that ended it: `method`, `origin`                                                                   |
@@ -279,7 +282,7 @@ operation. It goes on when the requester disconnects.
 | `operations.list`   | none                                     | `operations`                        |
 | `operations.get`    | `operation`, an id                       | The operation                       |
 | `operations.wait`   | `operation`                              | The operation, once it has finished |
-| `operations.cancel` | `operation`; shared: `preview`, `accept` | The operation                       |
+| `operations.cancel` | `operation`; shared: `preview`, `accept` | The operation, once it has finished |
 
 - Operations live as long as this run of the core, which keeps the last 100
   finished ones. An id names its run, so an id of an earlier run is reported as
@@ -290,10 +293,14 @@ operation. It goes on when the requester disconnects.
 - Every answer to a changing method names the state revision that includes its
   effect, as `state_revision`. For an operation, the finished operation names
   it.
-- The command line learns the end of a core stop from the
-  [ending notice](#events-and-notices) and the free lock, and the success of a
-  replacement from the version of the core that answers. A replacement that
-  fails is an operation of the older core, which still answers.
+- Before a core ends, it answers every waiting `operations.wait` with the
+  finished stop or replacement, and then sends the
+  [ending notice](#events-and-notices). So failed jobs and leftovers reach the
+  client. If that answer is lost, the notice and the free lock still show the
+  end of a core stop, and the client says that the details are missing.
+- A replacement has succeeded when the newer core answers, which the client sees
+  from its version. A replacement that fails is an operation of the older core,
+  which still answers.
 
 ### Cancelling
 
@@ -329,13 +336,14 @@ runs. `runners.stop` leaves a build alone.
 
 ## Overlapping requests
 
-The core does one of these things at a time, besides running runners or not.
-"Waiting" means that a stop, a restart or a core stop waits for jobs, or a core
-stop for a build. "Stopping" and "Starting" also cover the two halves of a
-restart, and "Starting" covers the wait to start again after a runtime failure.
-The table says what a method does in each, and its `runners.start` is the plain
-form. A stop during a replacement makes runners not wanted and changes how the
-older core ends them, but the state stays "Being replaced".
+The core does one thing at a time, besides running runners or not. The columns
+below name what it can be doing. "Waiting" means that a stop, a restart or a
+core stop waits for jobs, or a core stop for a build. "Stopping" and "Starting"
+also cover the two halves of a restart, and "Starting" covers the wait to start
+again after a runtime failure. The table says what a method does in each, and
+its `runners.start` is the plain form. A stop during a replacement makes runners
+not wanted and changes how the older core ends them, but the state stays "Being
+replaced".
 
 | Method                                         | Stopped                                               | Starting                      | Running          | Waiting                  | Stopping                                                      | Building                                           | Being replaced                             |
 | ---------------------------------------------- | ----------------------------------------------------- | ----------------------------- | ---------------- | ------------------------ | ------------------------------------------------------------- | -------------------------------------------------- | ------------------------------------------ |
@@ -358,9 +366,10 @@ older core ends them, but the state stays "Being replaced".
   collected, a stop of the runners or the core is accepted: the apply is
   abandoned and keeps the written file, its operation ends as `cancelled` with
   `applied` false, and the collection finishes first, within the 24 seconds of
-  [today's rules](./diagnostics.md#diagnostics), after which a container that
-  was not removed stays held. Every other change, `settings.set` included, is
-  `busy`, except of a token and the two noted forms of a start.
+  [today's rules](./diagnostics.md#diagnostics), after which a container or
+  virtual machine that was not removed stays held. Every other change,
+  `settings.set` included, is `busy`, except of a token and the two noted forms
+  of a start.
 - Apart from that, `settings.set` is answered in every state. The token methods
   are always answered, and so are reading, `config.check`, `host.check` and
   `operations.cancel`.
@@ -409,8 +418,9 @@ These methods can be destructive: `core.stop`, `core.replace`, `runners.stop`,
 `images.build`, `settings.set`, `operations.cancel`, `tokens.remove` and
 `diagnostics.collect`. `images.build` and `settings.set` can end only a wait to
 resume. With `preview`, each method of the list changes nothing and returns what
-would be lost. A preview of a request that the core would answer with `busy` or
-`refused` gets that same answer. The loss has these fields:
+would be lost. A preview of a request that the core would refuse for another
+reason, such as `busy`, `refused` or `conflict`, gets that same answer. The loss
+has these fields:
 
 | Field of the loss | Holds                                                          |
 | ----------------- | -------------------------------------------------------------- |
@@ -453,20 +463,21 @@ one is the removal of the
 
 The start names what it removed. Until a start has run after a crash, the status
 and every stop of the runners or the core say that some may remain
-(`leftovers_possible`), with or without a core. Without a core the message of
-the error `core_not_running` says it.
+(`leftovers_possible`), with or without a core. Without a core, the client's own
+result of a stop has the field, and the message of the error `core_not_running`
+says it.
 
 ## State
 
 `state.get` returns the state. `state.wait` takes `state_revision` and returns
 the state once it has reached that revision.
 
-| Method               | Parameters                         | Result         |
-| -------------------- | ---------------------------------- | -------------- |
-| `state.get`          | none                               | The state      |
-| `state.wait`         | `state_revision`                   | The state      |
-| `events.subscribe`   | `topic`: `state`, `github`, `logs` | `subscription` |
-| `events.unsubscribe` | `subscription`                     | `{}`           |
+| Method               | Parameters                                                               | Result         |
+| -------------------- | ------------------------------------------------------------------------ | -------------- |
+| `state.get`          | none                                                                     | The state      |
+| `state.wait`         | `state_revision`                                                         | The state      |
+| `events.subscribe`   | `topic`: `state`, `github`, `logs`; `log?` for `logs`, as in `logs.read` | `subscription` |
+| `events.unsubscribe` | `subscription`                                                           | `{}`           |
 
 | Field                             | Holds                                                                                                                                                                |
 | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -475,7 +486,7 @@ the state once it has reached that revision.
 | `activity`                        | `word`: `none`, `starting`, `waiting`, `stopping`, `building`, `being_replaced`, `applying` or `collecting`; `since`; `operation?`                                   |
 | `runners`                         | `running` and `wanted` (booleans), `up` and `slots` (numbers of runners), `reason?` (`code`, `message`), `resume?` (`state`, `cause`), `return_due?`, `restart_due?` |
 | `configuration`                   | `path`, `status`, `problems`, `in_use?`, `migration?`, `last_apply?`, [as today](./agent-protocol.md#the-snapshot), and the new `revision?`                          |
-| `repositories`, `organizations`   | Each name, `has_token` and its `pools`                                                                                                                               |
+| `repositories`, `organizations`   | Each `repository` or `organization`, `has_token` and its `pools`                                                                                                     |
 | `pools`                           | [Today's pool fields](./agent-protocol.md#the-snapshot), from `name` and target to `runners`, `labels`, `diagnostics` and `on_demand`                                |
 | `images`                          | As `images.list`                                                                                                                                                     |
 | `build?`                          | [Today's](./agent-protocol.md#the-snapshot) latest build, with `golden_vms` on a Mac                                                                                 |
@@ -486,17 +497,21 @@ the state once it has reached that revision.
 
 The `reason` of `runners` says why they are stopped, with
 [today's codes](./resident-agent.md#agent-state) and `return_not_started`, for a
-return that did not come. No field holds a token or a JIT configuration.
+return that did not come. `resume` has the `state` `waiting`, or `no_gateway`
+when the network cannot be recognized and none waits, and the `cause` `slept` or
+`network_changed`. `return_due` is the time when a return after a crash ends,
+and `restart_due` the time of the next start after a runtime failure. No field
+holds a token or a JIT configuration.
 
 ## Events and notices
 
 The core sends these as JSON-RPC notifications.
 
-| Notification    | Parameters                                                                            |
-| --------------- | ------------------------------------------------------------------------------------- |
-| `events.update` | `subscription`, `topic`, and one of `snapshot`, `github`, or `changed` with `removed` |
-| `events.ended`  | `subscription`, `reason`, such as `too_large`                                         |
-| `core.ending`   | `reason`, such as `stopped` or `replaced`                                             |
+| Notification    | Parameters                                                                                                                                                  |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `events.update` | `subscription`, `topic`; for `state`, `state_revision` and either `snapshot`, or `previous_state_revision`, `changed` and `removed`; for `github`, `github` |
+| `events.ended`  | `subscription`, `reason`, such as `too_large`                                                                                                               |
+| `core.ending`   | `reason`, such as `stopped` or `replaced`                                                                                                                   |
 
 - A subscription to `state` begins with a full `snapshot`. Each update names its
   revision (`state_revision`) and the one before it (`previous_state_revision`),
@@ -506,8 +521,9 @@ The core sends these as JSON-RPC notifications.
 - `changed` has the fields of the [state](#state). In `pools`, `images`,
   `operations`, `repositories` and `organizations` it carries only the entries
   that changed, and every other field whole. `removed` has the same five fields,
-  each a list of keys. The key of an entry is its `id` for an operation and its
-  `name` for the others.
+  each a list of keys. The key of an entry is the `id` of an operation, the
+  `repository` or `organization` of those two, and the `name` of a pool or
+  image.
 - Changes within 250 ms are joined. A client that falls behind gets a new full
   snapshot, never a gap. Revisions belong to one run of the core.
 - A `github` update carries the whole `github.get` value, in `github`. What a
@@ -533,17 +549,18 @@ nobody is subscribed.
 
 ## Limits
 
-| Limit                           | Value                  | When it is passed                                                |
-| ------------------------------- | ---------------------- | ---------------------------------------------------------------- |
-| Connections                     | 32                     | The next one gets an error and is closed                         |
-| Subscriptions                   | 16 for each connection | The next one is refused                                          |
-| From connecting to `core.hello` | 5 seconds              | The connection gets an error and is closed                       |
-| Writing one message             | 10 seconds             | The connection is closed, with an error where it still takes one |
-| Silence from a client           | 90 seconds             | The connection is closed, and its subscriptions end              |
-| A message to the core           | 4 MiB                  | The connection gets an error and is closed                       |
-| A message from the core: answer | 16 MiB                 | The answer is an error that says it does not fit                 |
-| A message from the core: event  | 16 MiB                 | The subscription ends with a notice that says so                 |
-| Finished operations kept        | 100                    | The oldest is forgotten, and its id is `not_found`               |
+| Limit                                   | Value                  | When it is passed                                                |
+| --------------------------------------- | ---------------------- | ---------------------------------------------------------------- |
+| Connections                             | 32                     | The next one gets an error and is closed                         |
+| Subscriptions                           | 16 for each connection | The next one is refused                                          |
+| From connecting to `core.hello`         | 5 seconds              | The connection gets an error and is closed                       |
+| Writing one message                     | 10 seconds             | The connection is closed, with an error where it still takes one |
+| Silence from a client                   | 90 seconds             | The connection is closed, and its subscriptions end              |
+| A message to the core                   | 4 MiB                  | The connection gets an error and is closed                       |
+| A message from the core: answer         | 16 MiB                 | The answer is an error that says it does not fit                 |
+| A message from the core: event          | 16 MiB                 | The subscription ends with a notice that says so                 |
+| Finished operations kept                | 100                    | The oldest is forgotten, and its id is `not_found`               |
+| Problems of a configuration in one list | 100                    | `problems_omitted` counts the rest                               |
 
 4 MiB holds a configuration file of the largest size. Nothing is left out
 silently.
@@ -585,7 +602,7 @@ configuration adds `problems`, and a token store failure adds `store` (`kind`,
 | ----------------------- | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `internal`              | `no`           | `invalid_message`, `core_fault`                                                                                                                     |
 | `unsupported`           | `after_change` | `unknown_method`, `unknown_parameter`, `unknown_word`, `no_common_version`                                                                          |
-| `invalid_input`         | `after_change` | `invalid_parameter`, `config_invalid`, `config_unusable`, `token_invalid`, `message_too_long`                                                       |
+| `invalid_input`         | `after_change` | `invalid_parameter`, `config_invalid`, `config_unusable`, `no_configuration`, `token_invalid`, `message_too_long`                                   |
 | `confirmation_required` | `after_change` | `loss_not_accepted`, `runners_would_stay_stopped`                                                                                                   |
 | `refused`               | `later`        | `jobs_running`, `build_running`, `stop_waiting`, `core_stopping`, `being_replaced`, `too_many_connections`, `too_slow`                              |
 | `refused`               | `after_change` | `handshake_required`, `runners_running`, `marshal_running`, `use_settings`, `fixed_key`, `config_file_form`, `image_unusable`, `subscription_limit` |
@@ -595,13 +612,19 @@ configuration adds `problems`, and a token store failure adds `store` (`kind`,
 | `not_found`             | `no`           | `unknown_operation`, `earlier_run`, `unknown_pool`, `unknown_log`                                                                                   |
 | `unavailable`           | `later`        | `docker_unreachable`, `tart_unreachable`, `github_unreachable`, `newer_core_missing`                                                                |
 | `credential`            | `after_change` | `token_missing`, `token_rejected`, `token_unreadable`, `store_failed`                                                                               |
-| `failed`                | `after_change` | `operation_failed`, `config_unwritable`, and the stop reason of an event, such as `slept`                                                           |
+| `failed`                | `after_change` | `operation_failed`, `no_pool_started`, `config_unwritable`, and the stop reason of an event, such as `slept`                                        |
 | `failed`                | `no`           | `answer_too_large`                                                                                                                                  |
 | `cancelled`             | `later`        | `cancelled`                                                                                                                                         |
 | `usage`                 | `after_change` | `invalid_arguments`, `not_a_terminal`                                                                                                               |
 | `core_not_running`      | `after_change` | `no_core`                                                                                                                                           |
 | `core_blocked`          | `after_change` | `access_denied`, `sandboxed`                                                                                                                        |
 | `outcome_unknown`       | `after_change` | `answer_lost`                                                                                                                                       |
+
+A start fails with `no_configuration` without a file, and with `config_invalid`
+or `config_unusable` for a file that it cannot use. When no pool can start, the
+error is the one that all pools share, such as `token_missing` or
+`docker_unreachable`, and otherwise `no_pool_started`. The issue that builds a
+method states when each of its codes applies.
 
 The client library adds the errors that only it can know: the last four rows,
 and these in the categories above.

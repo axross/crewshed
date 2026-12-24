@@ -37,8 +37,8 @@ its clients. It alone owns:
 - the reaction to sleep and network changes.
 
 Only the core writes tokens. On macOS a stored token trusts the program that
-stored it, so a token that another program wrote would need a dialog before the
-core could read it.
+stored it, so a token that another program created would need a dialog before
+the core could read it.
 
 ## Finding the core
 
@@ -80,10 +80,10 @@ found that the way today's app starts its agent on Windows does not outlive
 every terminal.
 
 Both packages sign the core with the same identifier and team, for good, because
-macOS ties token access to them. The same experiments found that a newer build
-can read and update a token that an older build stored, but cannot delete it.
-[#361](https://github.com/axross/crewshed/issues/361) decides how such a token
-is replaced and removed, and how
+macOS ties token access to them. The same experiments found that on macOS a
+newer build can read and update a token that an older build stored, but cannot
+delete it. [#361](https://github.com/axross/crewshed/issues/361) decides how
+such a token is replaced and removed, and how
 [protocol version 2](./agent-protocol.md#protocol-version-2) lives beside
 version 3 until [#272](https://github.com/axross/crewshed/issues/272).
 
@@ -95,16 +95,16 @@ command line or the GUI, and opening the GUI starts none. The setting
 `start_runners_on_launch` goes away. The command line and the GUI can both
 change start at login.
 
-| Event                                                             | Core                                     | Runners                                                 |
-| ----------------------------------------------------------------- | ---------------------------------------- | ------------------------------------------------------- |
-| Login, with start at login on                                     | Starts if absent                         | Start, also in a core that already runs                 |
-| Login, with start at login off                                    | Is not started by the core's login entry | Do not start                                            |
-| `runners start` or `runners restart`, or Start in the GUI         | Starts if absent                         | Start                                                   |
-| `core start`, a GUI launch, or another command that starts a core | Starts if absent                         | Do not start                                            |
-| The GUI opens at login by its own setting (#370)                  | As a GUI launch                          | Do not start                                            |
-| Automatic restart after a crash                                   | Starts if absent                         | Start if still wanted, also in a core that already runs |
-| Replacement                                                       | The newer one takes over                 | Start if still wanted                                   |
-| End of a sleep or network stop                                    | Runs on                                  | Start if still wanted and the resume setting is on      |
+| Event                                                                                             | Core                                     | Runners                                                 |
+| ------------------------------------------------------------------------------------------------- | ---------------------------------------- | ------------------------------------------------------- |
+| Login, with start at login on                                                                     | Starts if absent                         | Start, also in a core that already runs                 |
+| Login, with start at login off                                                                    | Is not started by the core's login entry | Do not start                                            |
+| `runners start` or `runners restart`, or Start in the GUI                                         | Starts if absent                         | Start                                                   |
+| `core start`, a GUI launch, or another command that starts a core                                 | Starts if absent                         | Do not start                                            |
+| The GUI opens at login by its own setting ([#370](https://github.com/axross/crewshed/issues/370)) | As a GUI launch                          | Do not start                                            |
+| Automatic restart after a crash                                                                   | Starts if absent                         | Start if still wanted, also in a core that already runs |
+| Replacement                                                                                       | The newer one takes over                 | Start if still wanted                                   |
+| End of a sleep or network stop                                                                    | Runs on                                  | Start if still wanted and the resume setting is on      |
 
 A command that changes something starts the core when none runs, and says so. It
 never starts runners by that. A command that only reads never starts the core. A
@@ -126,8 +126,8 @@ state and every event:
    a recovery after a crash or a runtime failure. So none of them starts runners
    after an explicit stop.
 
-While the core waits to resume, none of them starts runners either. Only the
-resume does, or a plain start, a restart or a login, which end the wait.
+While the core waits to resume, only the resume starts runners, or a plain
+start, a restart or a login, which end the wait.
 
 ### Changes to the value
 

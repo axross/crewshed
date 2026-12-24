@@ -27,9 +27,9 @@ The command line is `crewshed`, a client of the
 
 ## Commands
 
-A command is `crewshed`, a subject and a verb, such as `crewshed runners stop`.
-"Client" below means that the command line does the work itself. In the
-synopses, these stand for groups of options:
+A command is `crewshed`, a subject and a verb, such as `crewshed runners stop`,
+except `licenses` and `describe`. "Client" below means that the command line
+does the work itself. In the synopses, these stand for groups of options:
 
 | Name     | Options                                                                   |
 | -------- | ------------------------------------------------------------------------- |
@@ -104,21 +104,21 @@ The rule is under
 [What starts the core and the runners](./core-service.md#what-starts-the-core-and-the-runners).
 This table applies it to each command.
 
-| Commands                                                                                                                                                                                        | What happens                                                                                   |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `core start`, `runners start`, `runners restart`, `images build`, the configuration commands that write, `tokens set`, `tokens remove`, `settings set`, `settings unset`, `diagnostics collect` | The core starts, after any confirmation                                                        |
-| `runners stop`, `core stop`, while a return of the runners is due or waits to resume                                                                                                            | They need the confirmation and end the return. `--preview` works and shows it                  |
-| `runners stop`, `core stop`, otherwise; `images cancel`                                                                                                                                         | Nothing to do; the command and its `--preview` say so and succeed                              |
-| `config show`, `config check`, the `logs` commands, `diagnostics path`, `licenses`, `describe`, `core version`, `update check`                                                                  | They work                                                                                      |
-| `update install`                                                                                                                                                                                | It installs, and starts no core. Its `--preview` succeeds and shows that nothing would be lost |
-| Every other command, and every other `--preview`                                                                                                                                                | Exit code 3, with `core start` as the next step                                                |
+| Commands                                                                                                                                                                                        | What happens                                                                                                                                                                                       |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `core start`, `runners start`, `runners restart`, `images build`, the configuration commands that write, `tokens set`, `tokens remove`, `settings set`, `settings unset`, `diagnostics collect` | The core starts, after any confirmation                                                                                                                                                            |
+| `runners stop`, `core stop`, while a return of the runners is due or waits to resume                                                                                                            | They need the confirmation and end the return. `--preview` works and shows it                                                                                                                      |
+| `runners stop`, `core stop`, otherwise; `images cancel`                                                                                                                                         | Nothing to do; the command and its `--preview` say so and succeed. After a crash a stop also says that [some containers or virtual machines may remain](./protocol-v3.md#losses-without-a-preview) |
+| `config show`, `config check`, the `logs` commands, `diagnostics path`, `licenses`, `describe`, `core version`, `update check`                                                                  | They work, and the client reads the files itself                                                                                                                                                   |
+| `update install`                                                                                                                                                                                | It installs, and starts no core. Its `--preview` succeeds and shows that nothing would be lost                                                                                                     |
+| Every other command, and every other `--preview`                                                                                                                                                | Exit code 3, with `core start` as the next step                                                                                                                                                    |
 
 [Stopping when no core runs](./core-service.md#stopping-when-no-core-runs) says
 how a stop is kept without a core.
 
 ## Older, newer and other cores
 
-| What the command line finds                           | What a command does                                                                                      |
+| What the command line finds                           | What a command that needs the core does                                                                  |
 | ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | No core                                               | [The table above](#without-a-running-core)                                                               |
 | Access to the core blocked by the system or a sandbox | Exit code 4, and says that it cannot tell whether a core runs                                            |
@@ -137,9 +137,10 @@ it needs something that the older core lacks. Such a command ends with exit code
 common version. Of the commands that call the core, only these then work: status
 (`core status`), stopping (`core stop`, `runners stop`), replacing
 (`core start`), and following or cancelling an operation (`operations show`,
-`operations follow`, `operations cancel`). A command that needs another method
-ends with exit code 15. What the client does itself, and `core version`, always
-work. The [version rules](./protocol-v3.md#version-rules) say why.
+`operations follow`, `operations cancel`, `images cancel`). A command that needs
+another method ends with exit code 15. What the client does itself always works,
+also in the other cases of the table, and so does `core version` with any core
+that answers. The [version rules](./protocol-v3.md#version-rules) say why.
 
 A newer copy replaces an older core
 [at a start action only](./core-service.md#replacing-the-core). A sandbox can
@@ -152,6 +153,10 @@ command line then says to start it outside.
   Interrupting a follow changes nothing.
 - A command waits for its [operation](./protocol-v3.md#operations) and shows
   progress. `--no-wait` prints the operation instead.
+- `core start` and `update install`, after a replacement, print the older core's
+  finished operation and the version of the core that now answers.
+- `operations cancel` and `images cancel` wait until the operation has ended,
+  print it and succeed, also when it had finished its work first.
 - Interrupting the wait leaves the operation running and prints its id.
 - `--request-key` passes the caller's key.
 
@@ -163,12 +168,12 @@ command line then says to start it outside.
 - Where a method is behind the command, the document has that method's result
   type. The other documents have types in the client library, and `describe`
   prints every schema.
-- A command that waits prints the finished
-  [operation](./protocol-v3.md#operations), and with `--no-wait` the operation
-  as it is then. A configuration command prints its method's result, with that
-  operation in it.
-- With `--follow` the first line is the whole value, and each later line is the
-  content of one [update](./protocol-v3.md#events-and-notices).
+- In that result, the `operation` of a command that waits is the finished
+  [operation](./protocol-v3.md#operations), and with `--no-wait` it is the
+  operation as it is then.
+- With `--follow` each line is the parameters of one
+  [`events.update`](./protocol-v3.md#events-and-notices), and the first carries
+  the whole value.
 - A result that no method returns, such as that of a stop without a core, has a
   type of its own.
 - Nothing prompts unless both standard input and standard error are a terminal.

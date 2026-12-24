@@ -202,6 +202,37 @@ with PSScriptAnalyzer.
   that reading the copies would have caught.
 - **Upstream status:** no request is filed. No skill defect is claimed.
 
+### Deviation - links to installed skills stay relative
+
+- **Status:** Active.
+- **Rule:** `technical-writing`'s Portable targets section, in
+  [`references/links.md`](../../.claude/skills/technical-writing/references/links.md#portable-targets):
+  "Outside the set or in a lone document, use fixed, durable URLs. Never use
+  relative or branch-relative links there." This is the installed copy at
+  `axross/skills` commit `1d021a20a58eed1762129cac9a7909d430c1d83b`.
+- **Counterexample:** the documents and entry files link to the installed copies
+  so that a reader opens the text in effect in the checkout. A URL fixed to a
+  commit keeps showing the old text after a refresh, and the link checks do not
+  notice when the skill file moves.
+- **Alternative behaviour:** a document or an entry file links to an installed
+  skill by relative path. A standalone export still needs fixed URLs.
+- **Rationale:** the merge checks catch a broken relative link, as they did for
+  the three links to skills that `technical-writing` replaced.
+- **Adoption evidence:** the maintainer's decision of 2026-12-24 in the session's
+  question tool, recorded at
+  [#391 comment 8024715857](https://github.com/axross/crewshed/issues/391#issuecomment-8024715857);
+  the plan approval of the same day, recorded at
+  [#391 comment 8025514573](https://github.com/axross/crewshed/issues/391#issuecomment-8025514573);
+  and adopted by the maintainer's merge of the pull request for part 3 of
+  [#391](https://github.com/axross/crewshed/issues/391).
+- **Scope:** links from `docs/`, `AGENTS.md`, `CLAUDE.md` and `REVIEW.md` to
+  files under `.claude/skills/`. The maintainer declined the same exception for
+  other files outside `docs/` on 2026-12-24, and
+  [#400](https://github.com/axross/crewshed/issues/400) converts those links.
+- **Reassessment:** when the library's rule on links or the maintainer's personal
+  skill set changes.
+- **Upstream status:** no request is filed. No skill defect is claimed.
+
 <a id="deviation---a-failed-claude-ci-inline-publication-gets-a-failure-notice"></a>
 
 ### Claude CI plugin review

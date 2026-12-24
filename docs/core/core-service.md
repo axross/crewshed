@@ -1,7 +1,9 @@
 ---
 type: Architecture
 title: "The core service"
-description: "What will the core service own, what will start it and the runners, and how will one core replace another?"
+description:
+  "What will the core service own, what will start it and the runners, and how
+  will one core replace another?"
 ---
 
 # The core service
@@ -56,9 +58,9 @@ replaces the core. The version check is the
 A build of the current GUI excludes the core, because its agent takes the same
 lock and channel.
 
-A running [Marshal](./foreground-instance.md#the-check-for-marshal) does not stop
-the core from answering. It stops the core from starting runners and building
-images, as today.
+A running [Marshal](./foreground-instance.md#the-check-for-marshal) does not
+stop the core from answering. It stops the core from starting runners and
+building images, as today.
 
 ## Where a core runs
 
@@ -67,21 +69,21 @@ tool, so it does not end with them.
 
 - It either can read stored tokens or refuses to start and gives the reason.
 - A core does not run inside a sandbox of its caller, because it would keep the
-  limits of that sandbox. It refuses to start there, and the client says to start
-  it outside.
+  limits of that sandbox. It refuses to start there, and the client says to
+  start it outside.
 
 [#361](https://github.com/axross/crewshed/issues/361) finds the mechanism: how
 each system starts a process that outlives its parent, and how a core detects a
 sandbox. The
 [platform experiments](https://github.com/axross/crewshed/issues/361#issuecomment-8017315891)
-found that the way today's app starts its agent on Windows does not outlive every
-terminal.
+found that the way today's app starts its agent on Windows does not outlive
+every terminal.
 
 Both packages sign the core with the same identifier and team, for good, because
 macOS ties token access to them. The same experiments found that a newer build
 can read and update a token that an older build stored, but cannot delete it.
-[#361](https://github.com/axross/crewshed/issues/361) decides how such a token is
-replaced and removed, and how
+[#361](https://github.com/axross/crewshed/issues/361) decides how such a token
+is replaced and removed, and how
 [protocol version 2](./agent-protocol.md#protocol-version-2) lives beside
 version 3 until [#272](https://github.com/axross/crewshed/issues/272).
 
@@ -90,8 +92,8 @@ version 3 until [#272](https://github.com/axross/crewshed/issues/272).
 One setting, start at login (`start_at_login`), decides whether login starts the
 core and the runners. Otherwise runners start only on an explicit start from the
 command line or the GUI, and opening the GUI starts none. The setting
-`start_runners_on_launch` goes away. The command line and the GUI can both change
-start at login.
+`start_runners_on_launch` goes away. The command line and the GUI can both
+change start at login.
 
 | Event                                                             | Core                                     | Runners                                                 |
 | ----------------------------------------------------------------- | ---------------------------------------- | ------------------------------------------------------- |
@@ -106,22 +108,22 @@ start at login.
 
 A command that changes something starts the core when none runs, and says so. It
 never starts runners by that. A command that only reads never starts the core. A
-stop, a cancel, a `--preview` and `update install` start no core either, although
-a stop and an installation change something: there is nothing to start a core
-for. The [command line](./command-line.md#without-a-running-core) lists each
-case.
+stop, a cancel, a `--preview` and `update install` start no core either,
+although a stop and an installation change something: there is nothing to start
+a core for. The [command line](./command-line.md#without-a-running-core) lists
+each case.
 
 ## When runners are wanted
 
-The core keeps on disk whether runners are wanted. Two rules hold for every state
-and every event:
+The core keeps on disk whether runners are wanted. Two rules hold for every
+state and every event:
 
 1. **The latest explicit request decides.** `runners.start`, `runners.restart`
    and a login make runners wanted. `runners.stop` and `core.stop` make them not
    wanted from the moment they are accepted, whatever else is under way.
 2. **The core looks at the value at the moment it would start runners.** That
-   covers the second half of a restart, the end of a replacement, a resume, and a
-   recovery after a crash or a runtime failure. So none of them starts runners
+   covers the second half of a restart, the end of a replacement, a resume, and
+   a recovery after a crash or a runtime failure. So none of them starts runners
    after an explicit stop.
 
 While the core waits to resume, none of them starts runners either. Only the
@@ -134,10 +136,10 @@ resume does, or a plain start, a restart or a login, which end the wait.
 - A sleep or network stop while runners are wanted leaves the value and adds a
   wait to resume when the resume setting (`resume_after_stop`) is on. While they
   are not wanted it adds none. With the setting off, or where
-  [today's rules](./agent-lifecycle.md#the-agents-signals) arm no resume, runners
-  are no longer wanted.
-- A build, or turning the resume setting off, ends the wait and makes runners not
-  wanted. After a crash the wait goes on.
+  [today's rules](./agent-lifecycle.md#the-agents-signals) arm no resume,
+  runners are no longer wanted.
+- A build, or turning the resume setting off, ends the wait and makes runners
+  not wanted. After a crash the wait goes on.
 - An error stop makes them not wanted, and so does any start that cannot run,
   such as one without an image. The state keeps the reason.
 - A start that waits for Docker, as today, still counts as starting. So "wanted"
@@ -145,15 +147,16 @@ resume does, or a plain start, a restart or a login, which end the wait.
   waiting to resume.
 
 The value lasts until the user signs out of the computer or the host restarts.
-The end of a terminal, an SSH session or a tool does not end it. After a sign-out
-or a reboot only the login entry, with start at login on, makes runners wanted.
+The end of a terminal, an SSH session or a tool does not end it. After a
+sign-out or a reboot only the login entry, with start at login on, makes runners
+wanted.
 
 ### After a crash
 
 A core that a client starts after a crash, other than to replace one, starts no
-runners and shows that their return is due. The automatic restart then finds that
-core and asks it to go on. If it has not come after 10 minutes, the return ends:
-runners are no longer wanted, and the state says why.
+runners and shows that their return is due. The automatic restart then finds
+that core and asks it to go on. If it has not come after 10 minutes, the return
+ends: runners are no longer wanted, and the state says why.
 
 What a crash can leave behind is under
 [Losses without a preview](./protocol-v3.md#losses-without-a-preview).
@@ -177,8 +180,9 @@ is asked. This is the one change that needs no core, and it starts none.
 
 The login entry starts the core, or asks an older one to be replaced. It then
 sends the `at_login` form once to the core that answers, also when the
-replacement was refused. [Overlapping requests](./protocol-v3.md#overlapping-requests)
-says why nothing has to send `at_login` or `if_wanted` again.
+replacement was refused.
+[Overlapping requests](./protocol-v3.md#overlapping-requests) says why nothing
+has to send `at_login` or `if_wanted` again.
 
 ## A lost core
 
@@ -208,13 +212,13 @@ version refuses to be replaced. So does a core that is already being replaced.
    client may leave.
 4. Before the older core begins to wait, the attached newer core checks the rule
    below.
-5. The older core waits for running jobs and a running build up to the limit, and
-   ends. The newer core takes the lock and starts the runners if they are still
-   wanted, or goes on waiting to resume.
+5. The older core waits for running jobs and a running build up to the limit,
+   and ends. The newer core takes the lock and starts the runners if they are
+   still wanted, or goes on waiting to resume.
 
 The newer core attaches to the older one for two reasons. A client that had to
-start it after the older core ended could leave first. An older core that started
-it would run a program that a request names.
+start it after the older core ended could leave first. An older core that
+started it would run a program that a request names.
 
 ### Every runner comes back, or the loss was accepted
 
@@ -226,8 +230,8 @@ started meanwhile. It starts from the configuration file, so a difference from
 the configuration in use counts.
 
 If the rule does not hold, the operation fails as `confirmation_required` with
-the reason, and the older core goes on. A replacement asked at login is judged as
-if runners were wanted.
+the reason, and the older core goes on. A replacement asked at login is judged
+as if runners were wanted.
 
 ### An image that has to be built again
 
@@ -241,8 +245,8 @@ The preview says that the runners stay stopped until the image is built and they
 are started again, and this is a loss to accept, when both of these hold:
 
 - runners are wanted, or the replacement is asked at login; and
-- that image is missing, or its presence is not known because Docker or Tart does
-  not answer.
+- that image is missing, or its presence is not known because Docker or Tart
+  does not answer.
 
 A replacement that accepts no loss is then refused, the older core goes on, and
 the refusal names the build as the reason. After an accepted one, the newer core
@@ -260,12 +264,12 @@ under [Updates](./command-line.md#updates).
 - The newer core ends when the operation has failed or was cancelled, or when a
   core stop took its place.
 - If another core takes the lock between the two, the newer one sends it the
-  `if_wanted` form of a start, ends and names it. That core treats wanted runners
-  as a return that is due, so it starts them.
+  `if_wanted` form of a start, ends and names it. That core treats wanted
+  runners as a return that is due, so it starts them.
 - When the lock is held and no core answers, a client holds it for a moment, and
-  the newer core tries again. A stop that a client makes in that moment is
-  kept on disk, also when no runners are wanted: after a `core stop` the newer
-  core ends, and after a `runners stop` it leaves the runners stopped.
+  the newer core tries again. A stop that a client makes in that moment is kept
+  on disk, also when no runners are wanted: after a `core stop` the newer core
+  ends, and after a `runners stop` it leaves the runners stopped.
 - If the newer core dies after the older one began to end, that counts as a
   crash.
 - If the older core crashes while the newer one waits, the newer one takes the
@@ -280,7 +284,7 @@ or an image, has no limit. A GUI asks in its own window or sets no limit.
 ## Installed files
 
 - Replacing the installed files alone fails no running job.
-- Removing the last copy stops the core now, as today, so running jobs fail.
+- Removing the last copy stops the core at once, as today, so running jobs fail.
 - An uninstaller that can ask, asks first
   ([#366](https://github.com/axross/crewshed/issues/366)).
 

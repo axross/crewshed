@@ -67,7 +67,7 @@ explains how contributors choose new terms.
 
 **Protocol Version 3** — The designed JSON-RPC 2.0 protocol between the **Core Service** and its two clients, the **Command Line** and the GUI. It is not built; today’s is **Protocol Version 2**. [Protocol version 3](./core/protocol-v3.md).
 
-**Command Line** — The designed `crewshed` command, a client of the **Core Service** for every operation. It is not built, and it is not the **CLI**, which is the library. [The command line](./core/command-line.md).
+**Command Line** — The designed `crewshed` command, a client of the **Core Service**. It is not built, and it is not the **CLI**, which is the library. [The command line](./core/command-line.md).
 
 **Snapshot** — The local state returned by `status` and the `state` topic. It includes state and reason, pools, runners, images and stop residue, without credentials. Its serialized size fits the 64 KiB message budget including its envelope. [Snapshot fields and truncation](./core/agent-protocol.md#the-snapshot).
 

@@ -1,7 +1,9 @@
 ---
 type: Specification
 title: "The command line"
-description: "Which commands will the command line have, what will each confirm and print, and which exit code will it end with?"
+description:
+  "Which commands will the command line have, what will each confirm and print,
+  and which exit code will it end with?"
 ---
 
 # The command line
@@ -15,20 +17,19 @@ and host checks), [#364](https://github.com/axross/crewshed/issues/364) (logs,
 diagnostics and GitHub status),
 [#365](https://github.com/axross/crewshed/issues/365) (login and replacement),
 [#366](https://github.com/axross/crewshed/issues/366) (the package) and
-[#367](https://github.com/axross/crewshed/issues/367) (updates). Today the app is
-the client, over [protocol version 2](./agent-protocol.md#protocol-version-2),
-and the library's foreground commands run through
-[a test helper](./entry-points.md#running-it).
+[#367](https://github.com/axross/crewshed/issues/367) (updates). Today the app
+is the client, over
+[protocol version 2](./agent-protocol.md#protocol-version-2), and the library's
+foreground commands run through [a test helper](./entry-points.md#running-it).
 
 The command line is `crewshed`, a client of the
-[core service](./core-service.md) over
-[protocol version 3](./protocol-v3.md).
+[core service](./core-service.md) over [protocol version 3](./protocol-v3.md).
 
 ## Commands
 
 A command is `crewshed`, a subject and a verb, such as `crewshed runners stop`.
-"Client" below means that the command line does the work itself. In the synopses,
-these stand for groups of options:
+"Client" below means that the command line does the work itself. In the
+synopses, these stand for groups of options:
 
 | Name     | Options                                                                   |
 | -------- | ------------------------------------------------------------------------- |
@@ -92,7 +93,7 @@ Every command also takes `--json`.
   but `config create` takes `--revision <revision>`.
 - A `<file>` is a complete configuration, and `-` reads it from standard input.
   A `<key>` is a [configuration key](./protocol-v3.md#configuration), and
-  `labels` takes several values.
+  `labels` takes several values, in `config add-pool` separated by commas.
 - A settings `<name>` is `start_at_login`, `keep_awake`,
   `stop_on_network_change` or `resume_after_stop`.
 - A `<duration>` is a number with `s`, `m` or `h`, such as `30m`.
@@ -107,7 +108,7 @@ This table applies it to each command.
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | `core start`, `runners start`, `runners restart`, `images build`, the configuration commands that write, `tokens set`, `tokens remove`, `settings set`, `settings unset`, `diagnostics collect` | The core starts, after any confirmation                                                        |
 | `runners stop`, `core stop`, while a return of the runners is due or waits to resume                                                                                                            | They need the confirmation and end the return. `--preview` works and shows it                  |
-| `runners stop`, `core stop`, otherwise                                                                                                                                                          | Nothing to do; the command and its `--preview` say so and succeed                              |
+| `runners stop`, `core stop`, otherwise; `images cancel`                                                                                                                                         | Nothing to do; the command and its `--preview` say so and succeed                              |
 | `config show`, `config check`, the `logs` commands, `diagnostics path`, `licenses`, `describe`, `core version`, `update check`                                                                  | They work                                                                                      |
 | `update install`                                                                                                                                                                                | It installs, and starts no core. Its `--preview` succeeds and shows that nothing would be lost |
 | Every other command, and every other `--preview`                                                                                                                                                | Exit code 3, with `core start` as the next step                                                |
@@ -117,26 +118,28 @@ how a stop is kept without a core.
 
 ## Older, newer and other cores
 
-| What the command line finds                           | What a command does                                                            |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------ |
-| No core                                               | [The table above](#without-a-running-core)                                     |
-| Access to the core blocked by the system or a sandbox | Exit code 4, and says that it cannot tell whether a core runs                  |
-| A core that does not answer                           | Exit code 11                                                                   |
-| A core of another user                                | Exit code 6                                                                    |
-| The agent of the current GUI                          | Exit code 6, and says to quit the Crewshed app                                 |
-| An older core                                         | Works with it and says that a newer one is available; `core start` replaces it |
-| A newer core                                          | Works with it                                                                  |
+| What the command line finds                           | What a command does                                                                                      |
+| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| No core                                               | [The table above](#without-a-running-core)                                                               |
+| Access to the core blocked by the system or a sandbox | Exit code 4, and says that it cannot tell whether a core runs                                            |
+| A core that does not answer                           | Exit code 11                                                                                             |
+| A core of another user                                | Exit code 6                                                                                              |
+| The agent of the current GUI                          | Exit code 6, and says to quit the Crewshed app                                                           |
+| An older core                                         | Works with it, within the limits below, and says that a newer one is available; `core start` replaces it |
+| A newer core                                          | Works with it, within the limits below                                                                   |
 
 While Marshal runs, the core answers, and a command that would start runners or
 build an image is [refused](./core-service.md#finding-the-core).
 
 A command works with a core that is one protocol version older or newer, unless
 it needs something that the older core lacks. Such a command ends with exit code
-15 and says that a newer core is available. With a greater distance only these
-work: status (`core status`), stopping (`core stop`, `runners stop`), replacing
+15 and says that a newer core is available. With a greater distance there is no
+common version. Of the commands that call the core, only these then work: status
+(`core status`), stopping (`core stop`, `runners stop`), replacing
 (`core start`), and following or cancelling an operation (`operations show`,
-`operations follow`, `operations cancel`). The
-[version rules](./protocol-v3.md#version-rules) say why.
+`operations follow`, `operations cancel`). A command that needs another method
+ends with exit code 15. What the client does itself, and `core version`, always
+work. The [version rules](./protocol-v3.md#version-rules) say why.
 
 A newer copy replaces an older core
 [at a start action only](./core-service.md#replacing-the-core). A sandbox can
@@ -145,8 +148,8 @@ command line then says to start it outside.
 
 ## Waiting and following
 
-- `runners status`, `github status` and `logs show` take `--follow`. Interrupting
-  a follow changes nothing.
+- `runners status`, `github status` and `logs show` take `--follow`.
+  Interrupting a follow changes nothing.
 - A command waits for its [operation](./protocol-v3.md#operations) and shows
   progress. `--no-wait` prints the operation instead.
 - Interrupting the wait leaves the operation running and prints its id.
@@ -158,8 +161,14 @@ command line then says to start it outside.
 - `--json` prints one document, or one per line with `--follow`, and errors as
   JSON on standard error.
 - Where a method is behind the command, the document has that method's result
-  type. The others are defined in the same place, and `describe` prints every
-  schema.
+  type. The other documents have types in the client library, and `describe`
+  prints every schema.
+- A command that waits prints the finished
+  [operation](./protocol-v3.md#operations), and with `--no-wait` the operation
+  as it is then. A configuration command prints its method's result, with that
+  operation in it.
+- With `--follow` the first line is the whole value, and each later line is the
+  content of one [update](./protocol-v3.md#events-and-notices).
 - A result that no method returns, such as that of a stop without a core, has a
   type of its own.
 - Nothing prompts unless both standard input and standard error are a terminal.
@@ -184,14 +193,15 @@ two exceptions.
 | With `--preview`                        | Shows the preview and stops                                     |
 
 `--max-failed-jobs` limits what `--yes` accepts. A `--wait-limit` can fail the
-jobs that still run at the limit, so the command asks for that loss.
+jobs that still run at the limit, and for `core stop` end a build, so the
+command asks for that loss.
 
 The rule covers cancelling a build or a start. It asks nothing:
 
-- for a `runners stop` when no runner runs, starts, is due to return or waits to
-  resume;
-- for a restart or a configuration change that makes no job fail, takes no runner
-  away, removes no held evidence and ends no wait to resume; or
+- for a `runners stop` when no runner runs, starts, is noted to start, is due to
+  return or waits to resume;
+- for a restart or a configuration change that makes no job fail, takes no
+  runner away, removes no held evidence and ends no wait to resume; or
 - for cancelling a wait.
 
 A runner whose job state is not known counts as busy.
@@ -203,8 +213,8 @@ waits at most 6 hours. With `--after-jobs` they accept no job failure and wait
 without a limit, so a running job or build needs no confirmation.
 
 Without a core, `tokens remove` and `diagnostics collect` ask by name before the
-core starts. When a core runs and no build does, `images cancel` says that there
-is nothing to do and succeeds.
+core starts. `images cancel` without a build says that there is nothing to do
+and succeeds.
 
 `--revision` names the configuration that the caller read, so that a change in
 between is a `conflict`. `config apply` requires it, and `config create` is the
@@ -213,8 +223,8 @@ way to write a first file. For the other commands it is an option.
 ## Updates
 
 `update check` and `update install` are the client's work, and only the
-replacement is the core's. `update install` previews and asks, installs, and then
-[replaces the core](./core-service.md#replacing-the-core). If the core then
+replacement is the core's. `update install` previews and asks, installs, and
+then [replaces the core](./core-service.md#replacing-the-core). If the core then
 refuses, the result says that the update is installed and that the older core
 still runs, with the reason and `core start` as the next step. The exit code is
 that of the refusal.
@@ -223,8 +233,8 @@ that of the refusal.
 
 - `tokens set` reads the token from standard input.
 - When standard input and standard error are both a terminal, it prompts and
-  turns the echo off. When only standard input is one, it refuses
-  with exit code 2.
+  turns the echo off. When only standard input is one, it refuses with exit
+  code 2.
 - There is no option, argument or environment variable for the token.
 - A usage error never repeats an argument's value.
 

@@ -2,10 +2,6 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import {
-  JOB_TOKEN,
-  mentions,
-} from "../../actions/relock-actions-lock/relock-spec-support.mjs";
 import { readWorkflow } from "../workflow-reader.mjs";
 
 const path = ".github/workflows/claude-review.yaml";
@@ -125,15 +121,19 @@ test("the checkout, PR target and restored configuration must agree", () => {
   }
 });
 
-test("only the target verification receives the job token", () => {
+test("the workflow names the job token only in the target verification", () => {
   assert.equal(verify.env.GH_TOKEN, "${{ github.token }}");
   // counted over the whole file, so a run:, a with: or another job counts too.
-  // the secrets context is the same token's other name.
+  // this covers what the file names; actions' own defaults still read the token.
+  // the runner accepts either context in any case, dotted or bracketed.
   const source = readFileSync(path, "utf8");
-  assert.equal(mentions(source, JOB_TOKEN), 1);
+  const count = (pattern) => (source.match(pattern) ?? []).length;
   assert.equal(
-    mentions(
-      source,
+    count(/\bgithub\s*(?:\.\s*token\b|\[\s*['"]token['"]\s*\])/gi),
+    1,
+  );
+  assert.equal(
+    count(
       /\bsecrets\s*(?:\.\s*github_token\b|\[\s*['"]github_token['"]\s*\])/gi,
     ),
     0,

@@ -487,14 +487,20 @@ fn an_unsaved_draft_survives_closing_and_reopening_the_window(cx: &mut TestAppCo
     let mut shell = with_label("initial", cx);
     shell.click("routing-input", cx);
     retype(&shell, "pool-b", cx);
+    // closed with a review open: the review goes with the window, the draft does not
+    shell.answer([change("r2", 1)]);
+    shell.click("review-routing", cx);
+    assert!(shell.shows("cancel-routing", cx));
 
     close(&shell, cx);
     reopen(&mut shell, cx);
+    assert!(!shell.shows("cancel-routing", cx));
     assert_eq!(shell.field(cx).as_deref(), Some("pool-b"));
 
     shell.answer([change("r2", 1)]);
     shell.click("review-routing", cx);
-    assert_eq!(shell.requests()[1..], [edit("r1", "pool-b", true)]);
+    let check = || edit("r1", "pool-b", true);
+    assert_eq!(shell.requests()[1..], [check(), check()]);
 }
 
 #[gpui_kit::test]

@@ -136,6 +136,24 @@ fn the_reviews_actions_stay_inside_a_narrow_window(cx: &mut TestAppContext) {
     shell.answer([change("r2", 1)]);
     shell.click("review-routing", cx);
     actions(&shell, cx);
+    // a border is all that shows where the dialog ends: a line above what it holds and one
+    // below
+    shell.act(cx, |window, cx| {
+        let border = palette(window, cx).border;
+        let scale = window.scale_factor();
+        let title = window.find("routing-title").bounds().scale(scale);
+        let apply = window.find("apply-routing").bounds().scale(scale);
+        // GPUI paints a square border as a fill cut to a strip along each side
+        let lines: Vec<_> = window
+            .painted_quads()
+            .iter()
+            .filter(|quad| quad.background.as_solid() == Some(border))
+            .map(|quad| quad.bounds.intersect(&quad.content_mask.bounds))
+            .filter(|line| line.size.height.0 <= scale && line.size.width >= title.size.width)
+            .collect();
+        assert!(lines.iter().any(|line| line.bottom() <= title.top()));
+        assert!(lines.iter().any(|line| line.top() >= apply.bottom()));
+    });
     shell.press("escape", cx);
 
     shell.answer([change("r2", 50)]);
@@ -151,10 +169,17 @@ fn the_reviews_actions_stay_inside_a_narrow_window(cx: &mut TestAppContext) {
 
     // the keyboard scrolls them too, and Escape closes the review
     shell.press("shift-tab", cx);
+    assert!(shell.act(cx, |window, _| whole(window, "routing-effects")));
     let end = first_line(&shell, cx);
     shell.press("home", cx);
     let home = first_line(&shell, cx);
     assert!(home > end);
+    for (on, back) in [("down", "up"), ("pagedown", "pageup")] {
+        shell.press(on, cx);
+        assert!(first_line(&shell, cx) < home, "{on}");
+        shell.press(back, cx);
+        assert_eq!(first_line(&shell, cx), home, "{back}");
+    }
     shell.press("end", cx);
     assert!(first_line(&shell, cx) < home);
     shell.press("escape", cx);
@@ -168,6 +193,43 @@ fn the_reviews_actions_stay_inside_a_narrow_window(cx: &mut TestAppContext) {
     shell.click("apply-routing", cx);
     assert!(shell.reads("The effects changed. Review them again.", cx));
     actions(&shell, cx);
+}
+
+#[gpui_kit::test]
+fn tab_brings_each_control_into_a_short_window(cx: &mut TestAppContext) {
+    let shell = with_label("initial", cx);
+    shell.click("routing-input", cx);
+    retype(&shell, "pool-b", cx);
+    cx.simulate_window_resize(shell.window, size(px(300.), px(240.)));
+
+    // `key` moves to each of `ids` in turn, and what it reaches is painted whole
+    let reaches = |key: &str, ids: &[&'static str], cx: &mut TestAppContext| {
+        for &id in ids {
+            shell.press(key, cx);
+            if id == "routing-input" {
+                assert!(shell.field_focused(cx), "{key} to {id}");
+            } else {
+                assert!(shell.focused(id, cx), "{key} to {id}");
+            }
+            let seen = shell.act(cx, |window, _| whole(window, id));
+            assert!(seen, "{id} is in view after {key}");
+        }
+    };
+    let round = ["review-routing", "quit", "routing-input", "review-routing"];
+    reaches("tab", &round, cx);
+    reaches(
+        "shift-tab",
+        &["routing-input", "quit", "review-routing"],
+        cx,
+    );
+    // with the reason why an action is unavailable under it
+    shell.report("building", cx);
+    reaches("tab", &["quit", "routing-input", "review-routing"], cx);
+    reaches(
+        "shift-tab",
+        &["routing-input", "quit", "review-routing"],
+        cx,
+    );
 }
 
 /// Tab moves to each of `ids` in turn and round again, and only the focused one wears

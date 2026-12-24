@@ -62,6 +62,34 @@ fn an_apply_whose_effects_changed_writes_nothing_and_shows_them(cx: &mut TestApp
 }
 
 #[gpui_kit::test]
+fn cancelling_a_review_writes_nothing_and_keeps_the_field(cx: &mut TestAppContext) {
+    let shell = reviewed([change("r2", 1)], cx);
+    for by in ["click", "enter", "space"] {
+        if !shell.shows("cancel-routing", cx) {
+            shell.answer([change("r2", 1)]);
+            shell.click("review-routing", cx);
+        }
+        assert!(shell.focused("cancel-routing", cx), "{by}");
+        let sent = shell.requests();
+        // what an apply would take, were Cancel to apply
+        shell.answer([change("r2", 1), change("r2", 1)]);
+        if by == "click" {
+            shell.click("cancel-routing", cx);
+        } else {
+            shell.press(by, cx);
+        }
+        assert!(!shell.shows("cancel-routing", cx), "{by}");
+        assert!(shell.focused("review-routing", cx), "{by}");
+        assert_eq!(shell.requests(), sent, "{by}");
+        shell.agent.state().answers.clear();
+    }
+    // it is still the field the label was typed into, so the typing can be undone
+    shell.click("routing-input", cx);
+    shell.press("secondary-z", cx);
+    assert_ne!(shell.field(cx).as_deref(), Some("pool-b"));
+}
+
+#[gpui_kit::test]
 fn a_state_that_makes_the_editor_unavailable_closes_the_review(cx: &mut TestAppContext) {
     let shell = reviewed([change("r2", 1)], cx);
     assert!(shell.shows("cancel-routing", cx));
@@ -354,4 +382,17 @@ fn a_running_request_holds_its_action_and_leaves_focus_where_moved(cx: &mut Test
     shell.settle(cx);
     assert!(!shell.unavailable("review-routing", cx));
     assert!(shell.focused("quit", cx));
+
+    // an apply's second check closes the dialog, and the keyboard goes to the review action
+    let checked = || change("r2", 1);
+    shell.answer([checked(), checked(), checked()]);
+    shell.click("review-routing", cx);
+    shell.press("tab", cx);
+    assert!(shell.focused("apply-routing", cx));
+    let release = shell.hold();
+    shell.press("enter", cx);
+    inert_while_running(&shell, "review-routing", checking, cx);
+    drop(release);
+    shell.settle(cx);
+    assert!(shell.reads("Routing label saved.", cx));
 }

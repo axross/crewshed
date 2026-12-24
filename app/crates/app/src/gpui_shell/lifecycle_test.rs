@@ -1,24 +1,16 @@
-//! Exercise the real foreground event loop with Pre's display-free Linux windows.
+//! exercise the real foreground event loop with the engine's display-free Linux windows.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use std::path::PathBuf;
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
-use crewshed_core::{agent::Launch, instance::roots::Roots};
-use crewshed_session::{
-    Act, Library, Log, NoUpdates, OwnExecutable, Present, Seams, Session, Shown, Then, WallClock,
-};
-use crewshed_view::{Clock, Confirmation, Connection, Input, build};
-use gpui_kit::{App, KeyUpEvent, Keystroke, PlatformInput, QuitMode};
+use crewshed_session::{Act, Present, Shown, Then};
+use crewshed_view::{Clock, Connection, Input, build};
+use gpui_kit::{App, AsyncApp, KeyUpEvent, Keystroke, PlatformInput, QuitMode};
 
-use super::{Delivery, Effect, Resident, attach, bridge, open, question::Pending};
-
-struct Silent;
-impl Log for Silent {
-    fn info(&self, _: &str) {}
-    fn warn(&self, _: &str) {}
-}
+use super::test_support::{Lines, idle_handle, question};
+use super::window_state::InWindow as _;
+use super::{Delivery, Desktop, Effect, Resident, attach, bridge, question::Pending};
 
 #[test]
 fn a_closed_window_reopens_on_the_latest_view() {
@@ -33,86 +25,73 @@ fn a_closed_window_reopens_on_the_latest_view() {
     foreground.join().unwrap();
 }
 
+/// a window opens after its request, and a message arrives after it is sent. the
+/// outer test bounds the complete event loop.
+async fn until(cx: &mut AsyncApp, ready: impl Fn(&App) -> bool) {
+    while !cx.update(|cx| ready(cx)) {
+        cx.background_executor()
+            .timer(Duration::from_millis(10))
+            .await;
+    }
+}
+
 fn exercise(cx: &mut App) {
     gpui_kit::init(cx);
     let (bridge, inbox) = bridge::channel();
-    // The session is never run. Reads resolve as disconnected while the test
-    // delivers the same messages a live session would send to its presenter.
-    let (_, handle) = Session::new(Seams {
-        dial: Library::new(Roots::for_tests(&std::env::temp_dir()), "test"),
-        launcher: Arc::new(OwnExecutable::at(PathBuf::new(), Arc::new(Silent))),
-        present: bridge.clone(),
-        log: Arc::new(Silent),
-        time: Arc::new(WallClock::new(|| 0)),
-        version: "test".into(),
-        agent_version: "test".into(),
-        launch: Launch::Stopped,
-        fresh: false,
-        updater: None,
-        processes: Arc::new(NoUpdates),
-        record: Arc::new(NoUpdates),
-        words: crewshed_view::HOST,
-        login_item: None,
-    });
-    attach(handle, bridge.clone(), inbox, true, cx).unwrap();
+    let handle = idle_handle(bridge.clone());
+    let desktop = Desktop::of_this_platform(bridge.clone(), cx).unwrap();
+    let log = Arc::new(Lines::default());
+    attach(handle, bridge.clone(), inbox, true, log, desktop, cx);
     let screen = cx.global::<Resident>().screen.clone();
     assert!(cx.windows().is_empty());
-    let question = |then| {
-        Delivery::Effect(Effect::Question {
-            question: Confirmation {
-                title: "Stop?".into(),
-                body: "A runner is working.".into(),
-                confirm: "Stop".into(),
-                cancel: "Cancel".into(),
-            },
-            then,
-        })
-    };
-    let standalone = screen.update(cx, |screen, cx| {
-        screen.deliver(question(Then::Quit), cx);
-        let pending = screen.question.as_ref().unwrap().window();
-        screen.deliver(question(Then::Act(Act::StopAll)), cx);
-        assert_eq!(screen.question.as_ref().unwrap().window(), pending);
-        pending
+    screen.update(cx, |screen, cx| {
+        screen.deliver(Delivery::Effect(question(Then::Quit)), cx);
+        screen.deliver(Delivery::Effect(question(Then::Act(Act::StopAll))), cx);
+        assert!(screen.question.is_opening());
     });
-    assert_eq!(cx.windows(), [standalone]);
-    standalone
-        .update(cx, |_, window, cx| {
-            let keystroke = Keystroke::parse("enter").unwrap();
-            window.dispatch_keystroke(keystroke.clone(), cx);
-            window.dispatch_event(PlatformInput::KeyUp(KeyUpEvent { keystroke }), cx);
-        })
-        .unwrap();
-    assert!(screen.read(cx).question.is_none());
-    assert!(cx.windows().is_empty());
-    bridge.send(Effect::Show);
     cx.spawn(async move |cx| {
-        let first = loop {
-            if let Some(first) = cx.update(|cx| screen.read(cx).main) {
-                break first;
-            }
-            cx.background_executor()
-                .timer(Duration::from_millis(10))
-                .await;
-        };
+        until(cx, |cx| screen.read(cx).question.open().is_some()).await;
+        let standalone = cx.update(|cx| {
+            let standalone = screen.read(cx).question.open().unwrap().window();
+            assert_eq!(cx.windows(), [standalone]);
+            standalone
+        });
+        standalone
+            .update(cx, |_, window, cx| {
+                let keystroke = Keystroke::parse("enter").unwrap();
+                window.dispatch_keystroke(keystroke.clone(), cx);
+                window.dispatch_event(PlatformInput::KeyUp(KeyUpEvent { keystroke }), cx);
+            })
+            .unwrap();
         cx.update(|cx| {
-            // The headless platform reports every window hidden. Deliver the
-            // same visibility change as a desktop window becoming visible.
+            assert!(screen.read(cx).question.open().is_none());
+            assert!(cx.windows().is_empty());
+        });
+        bridge.send(Effect::Show);
+        until(cx, |cx| screen.read(cx).main.open().is_some()).await;
+        let first = cx.update(|cx| {
+            let first = *screen.read(cx).main.open().unwrap();
+            // the headless platform reports every window hidden. deliver the same
+            // visibility change as a desktop window becoming visible.
             screen.update(cx, |screen, cx| {
                 screen.deliver(Delivery::Effect(Effect::WindowShown), cx);
-                screen.deliver(question(Then::Act(Act::StopAll)), cx);
-                assert!(matches!(screen.question, Some(Pending::InMain(_, _))));
-                screen.deliver(question(Then::Quit), cx);
-                assert!(matches!(screen.question, Some(Pending::InMain(_, _))));
+                for then in [Then::Act(Act::StopAll), Then::Quit] {
+                    screen.deliver(Delivery::Effect(question(then)), cx);
+                    assert!(matches!(
+                        screen.question.open(),
+                        Some(Pending::InMain(_, _))
+                    ));
+                }
             });
             assert_eq!(cx.windows(), [first]);
+            first
         });
         first
             .update(cx, |_, window, _| window.remove_window())
             .unwrap();
         cx.update(|cx| {
-            assert!(screen.read(cx).main.is_none());
-            assert!(screen.read(cx).question.is_none());
+            assert!(screen.read(cx).main.open().is_none());
+            assert!(screen.read(cx).question.open().is_none());
         });
         let expected = build(&Input::new(
             Connection::StartingCrewshed,
@@ -124,22 +103,18 @@ fn exercise(cx: &mut App) {
             view: expected.clone(),
             announce: vec!["while closed".into()],
         });
-        // Wait for the foreground mailbox to deliver the snapshot independently
-        // of any window. The outer test bounds the complete event loop.
-        while !cx.update(|cx| screen.read(cx).view.is_some()) {
-            cx.background_executor()
-                .timer(Duration::from_millis(10))
-                .await;
-        }
+        // the foreground mailbox delivers the snapshot independently of any window.
+        until(cx, |cx| screen.read(cx).view.is_some()).await;
+        cx.update(|cx| screen.update(cx, |screen, cx| screen.show(cx)));
+        until(cx, |cx| screen.read(cx).main.open().is_some()).await;
         cx.update(|cx| {
-            open(&screen, cx).unwrap();
             let state = screen.read(cx);
             assert_eq!(state.view.as_deref(), Some(&expected));
-            assert_ne!(state.main.unwrap(), first);
+            assert_ne!(state.main.open(), Some(&first));
             assert!(state.announcements.is_empty());
             assert!(state.announced.is_empty());
         });
-        bridge.send(bridge::Effect::Shutdown);
+        bridge.send(Effect::Shutdown);
     })
     .detach();
 }

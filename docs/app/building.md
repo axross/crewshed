@@ -31,8 +31,8 @@ cargo build --locked -p marshal-app --bin marshal-app --no-default-features --fe
 ```
 
 The default feature is `tauri-shell`, which the release workflows use. The
-experimental build selects GPUI Kit 0.12.0 with Base and the Pre 0.3.15 engine.
-Both shells dispatch the agent, diagnostic exporter and Unix shims before
+experimental build takes GPUI Kit's unstyled Base layer on the official `gpui`
+engine, as [The GPUI Engine](#the-gpui-engine) records. Both shells dispatch the agent, diagnostic exporter and Unix shims before
 starting a graphical runtime. They share the session, the installation-location
 check and the launcher for child processes.
 
@@ -43,8 +43,51 @@ menu. On macOS, use the menu bar icon. Launching the executable again asks the
 resident GUI to show its window. **Quit Crewshed** uses the session's runner
 policy from either menu. A sign-in launch keeps the session in the tray until
 a window is requested.
-The GPUI merge checks build and exercise the executable on both native hosts.
-Release installers and updates continue to use the Tauri build.
+
+A window opens some time after it is asked for, so each of the shell's two
+windows, the main one and a question's own, is closed, opening or open. Requests
+that arrive while one is opening lead to that window. A question that arrives
+while the main window is opening has a window of its own. A quit, or the end of
+the session, while a window is opening leaves none. A window that cannot open is
+logged, the app stays in the tray, and the next request tries again. On Windows
+the app releases the display when no window is open or opening.
+
+The app's log records these, in every build:
+
+- `Marshal finished launching.` once the tray exists and any window that the
+  launch asked for has opened or failed to.
+- `Marshal opened its window.` or `Marshal opened a question window.`
+- On Windows, `Marshal released the display.` once the release has finished.
+- Each failure to open a window, or to attach or release the display, in a line
+  that starts `Marshal cannot`.
+
+The merge checks lint, test, build and launch this build on Windows and macOS, as
+[Testing](../conventions/testing.md#check-commands) sets out. Release installers
+and updates continue to use the Tauri build.
+
+### The GPUI Engine
+
+The shell takes one engine and one layer: GPUI Kit's unstyled Base layer on the
+official `gpui` 0.3.0 engine, with `gpui-kit` pinned at exactly 1.1.0. The
+maintainer chose the engine on 2026-12-22, for the
+[trial](https://github.com/axross/crewshed/issues/265) of whether GPUI can carry
+the app.
+
+- **The official engine.** Kit 1.0.0 made it the default, and 1.1.0 keeps it. The
+  Cargo feature that selects it is still called `gpui-pre`, after the engine that
+  Kit used before.
+- **Not the `gpui-pre` crates.** Kit no longer supports them after 0.13.
+- **Not GPUI Fast.** It offers the same API with rendering optimisations from
+  Kit's authors, but adds a licence exception on macOS and a fork between the app
+  and upstream, for a speed gain that nobody has measured here. Kit can switch
+  engines later through a Cargo feature.
+- **Not the styled component layer.** The app draws its own controls on Base.
+- **A young release.** Kit 1.1.0 was one day old when it was chosen. Kit 1.0.0
+  uses the same engine, if 1.1.0 has to be left.
+
+The merge checks fail if the component layer, GPUI Fast or a `gpui-pre` engine
+crate enters the build. `gpui-pre-macros` is allowed: Kit 1.1.0 takes its own
+derive and test macros from it at compile time, whichever engine it runs on.
 
 ### The Build Script and the Test Manifest
 

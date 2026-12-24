@@ -108,6 +108,7 @@ fn another_builds_item_is_replaced_and_removed_only_by_the_store_told_to() {
         store().get(&key).unwrap().unwrap().expose(),
         "replacing-token"
     );
+    assert!(attributes_of(item.0).contains("0x00000007 <blob>=\"Crewshed: owner/another-build\""));
     store().remove(&key).unwrap();
 
     other.stores_a_token();

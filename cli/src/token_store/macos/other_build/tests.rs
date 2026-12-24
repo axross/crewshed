@@ -18,6 +18,8 @@ type Read = Result<Option<&'static str>, i32>;
 /// it was asked. a probe's account is recorded as `probe`, since each one differs.
 struct Scripted {
     delete: Result<(), i32>,
+    /// what a delete answers once `security` ran.
+    delete_after_security: Result<(), i32>,
     probe_add: Result<(), i32>,
     probe_delete: Result<(), i32>,
     security: Ended,
@@ -31,6 +33,7 @@ impl Scripted {
     fn another_builds_item() -> Self {
         Self {
             delete: Err(ANOTHER_BUILDS_ITEM),
+            delete_after_security: Ok(()),
             probe_add: Ok(()),
             probe_delete: Ok(()),
             security: Ended::Exited(Some(0)),
@@ -49,15 +52,19 @@ impl Scripted {
     }
 
     fn set(&self) -> Result<(), StoreError> {
-        set(self, SERVICE, &key(), &Secret::new(TOKEN.to_string()))
+        set(self, &key(), &Secret::new(TOKEN.to_string()))
     }
 
     fn remove(&self) -> Result<(), StoreError> {
-        remove(self, SERVICE, &key())
+        remove(self, &key())
     }
 }
 
 impl System for Scripted {
+    fn service(&self) -> &str {
+        SERVICE
+    }
+
     fn read(&self, account: &str) -> Result<Option<Vec<u8>>, Error> {
         self.record(format!("read {account}"));
         let answer = self.reads.borrow_mut().pop_front().expect("one more read");
@@ -87,8 +94,13 @@ impl System for Scripted {
             self.record("delete probe");
             self.probe_delete
         } else {
+            let after = self.asked().contains(&format!("security {account}"));
             self.record(format!("delete {account}"));
-            self.delete
+            if after {
+                self.delete_after_security
+            } else {
+                self.delete
+            }
         };
         answer.map_err(Error::from_code)
     }
@@ -115,15 +127,31 @@ fn refused(result: Result<(), StoreError>) -> (StoreErrorKind, Option<i64>, Stri
 }
 
 #[test]
-fn an_item_this_build_may_delete_or_that_is_gone_asks_nothing_more() {
-    for delete in [Ok(()), Err(ITEM_NOT_FOUND)] {
-        let system = Scripted {
-            delete,
-            ..Scripted::another_builds_item()
-        };
-        system.remove().unwrap();
-        assert_eq!(system.asked(), [format!("delete {ACCOUNT}")]);
-    }
+fn an_item_this_build_may_delete_asks_nothing_more() {
+    let system = Scripted {
+        delete: Ok(()),
+        ..Scripted::another_builds_item()
+    };
+    system.remove().unwrap();
+    assert_eq!(system.asked(), [format!("delete {ACCOUNT}")]);
+}
+
+#[test]
+fn an_item_that_is_left_after_security_ran_is_not_removed_and_nothing_is_stored() {
+    let system = Scripted {
+        delete_after_security: Err(ANOTHER_BUILDS_ITEM),
+        ..Scripted::another_builds_item()
+    };
+    let (_, code, words) = refused(system.set());
+    assert_eq!(code, Some(i64::from(ANOTHER_BUILDS_ITEM)));
+    assert!(words.contains("did not remove every item"), "{words}");
+    assert!(words.contains(COMMAND), "{words}");
+    assert!(
+        !system
+            .asked()
+            .iter()
+            .any(|call| call.starts_with("add github"))
+    );
 }
 
 #[test]
@@ -141,6 +169,7 @@ fn another_builds_item_is_deleted_by_security_after_the_lock_check() {
                 "add probe",
                 "delete probe",
                 &format!("security {ACCOUNT}"),
+                &format!("delete {ACCOUNT}"),
             ]
         );
     }
@@ -150,6 +179,9 @@ fn another_builds_item_is_deleted_by_security_after_the_lock_check() {
 fn each_lock_check_uses_an_account_of_its_own() {
     struct Accounts(RefCell<Vec<String>>);
     impl System for Accounts {
+        fn service(&self) -> &str {
+            SERVICE
+        }
         fn read(&self, _: &str) -> Result<Option<Vec<u8>>, Error> {
             Ok(None)
         }
@@ -270,6 +302,7 @@ fn a_token_is_set_after_the_old_item_is_removed() {
             "add probe",
             "delete probe",
             &format!("security {ACCOUNT}"),
+            &format!("delete {ACCOUNT}"),
             &format!("add {ACCOUNT}"),
             &format!("read {ACCOUNT}"),
         ]

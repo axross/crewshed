@@ -92,6 +92,29 @@ impl KeychainTokenStore {
     fn item(&self, account: &str) -> PasswordOptions {
         PasswordOptions::new_generic_password(&self.service, account)
     }
+
+    /// the item's value, or `None` when the account has no item.
+    fn read_item(&self, account: &str) -> Result<Option<Vec<u8>>, Error> {
+        match generic_password(self.item(account)) {
+            Ok(bytes) => Ok(Some(bytes)),
+            Err(error) if error.code() == ITEM_NOT_FOUND => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    fn add_item(&self, account: &str, label: &str, value: &[u8]) -> Result<(), Error> {
+        let mut options = self.item(account);
+        options.set_label(label);
+        set_generic_password_options(value, options)
+    }
+
+    /// succeeds as well when the account has no item.
+    fn delete_item(&self, account: &str) -> Result<(), Error> {
+        match delete_generic_password_options(self.item(account)) {
+            Err(error) if error.code() == ITEM_NOT_FOUND => Ok(()),
+            result => result,
+        }
+    }
 }
 
 /// what a code that needs the user may mean: a read returns -25293 both for a locked
@@ -130,11 +153,11 @@ fn kind_of(code: i32) -> StoreErrorKind {
 
 impl TokenStore for KeychainTokenStore {
     fn get(&self, key: &TokenKey) -> Result<Option<Secret>, StoreError> {
-        match generic_password(self.item(&account(key))) {
-            Ok(bytes) => String::from_utf8(bytes)
+        match self.read_item(&account(key)) {
+            Ok(Some(bytes)) => String::from_utf8(bytes)
                 .map(|token| Some(Secret::new(token)))
                 .map_err(|_| StoreError::new("the stored token is not UTF-8")),
-            Err(error) if error.code() == ITEM_NOT_FOUND => Ok(None),
+            Ok(None) => Ok(None),
             Err(error) => Err(failure(
                 "the token cannot be read from the Keychain",
                 || {
@@ -149,12 +172,10 @@ impl TokenStore for KeychainTokenStore {
 
     fn set(&self, key: &TokenKey, token: &Secret) -> Result<(), StoreError> {
         if self.replaces_other_builds {
-            return other_build::set(self, &self.service, key, token);
+            return other_build::set(self, key, token);
         }
         self.remove(key)?;
-        let mut options = self.item(&account(key));
-        options.set_label(&label(key));
-        set_generic_password_options(token.expose().as_bytes(), options)
+        self.add_item(&account(key), &label(key), token.expose().as_bytes())
             .map_err(|error| {
                 failure(
                     "the token cannot be added to the Keychain",
@@ -168,17 +189,15 @@ impl TokenStore for KeychainTokenStore {
 
     fn remove(&self, key: &TokenKey) -> Result<(), StoreError> {
         if self.replaces_other_builds {
-            return other_build::remove(self, &self.service, key);
+            return other_build::remove(self, key);
         }
-        match delete_generic_password_options(self.item(&account(key))) {
-            Ok(()) => Ok(()),
-            Err(error) if error.code() == ITEM_NOT_FOUND => Ok(()),
-            Err(error) => Err(failure(
+        self.delete_item(&account(key)).map_err(|error| {
+            failure(
                 "the token cannot be deleted from the Keychain",
                 || delete_by_hand(&self.service, key),
                 error,
-            )),
-        }
+            )
+        })
     }
 }
 

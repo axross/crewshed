@@ -81,7 +81,7 @@ A token is entered in the Tokens tab and kept in the login keychain; only the ag
 reads it, and it never shows a macOS prompt. While the login keychain is locked, a
 pool whose token the agent cannot read is skipped, a registration that cannot read
 it backs off, and a save is refused, each naming a locked keychain or an item another
-build of Crewshed stored, since macOS may give both one code. Unlock the login keychain
+build of Crewshed stored, since macOS gives a read of either the same code. Unlock the login keychain
 in Keychain Access, which asks for its password; never put the password in a script.
 Then choose Stop All and Start All to start the skipped pools. Keychain Access's
 "Lock after" and "Lock when sleeping" settings, under Change Settings for Keychain
@@ -89,10 +89,10 @@ Then choose Stop All and Start All to start the skipped pools. Keychain Access's
 to unlock at sign-in. The VMs need the unlocked keychain too, as
 [The Signed-In Session](../runner-hosts/mac-setup.md#the-signed-in-session) says.
 
-For an item another build stored, enter the token again: Crewshed deletes the old item
-and adds one this build may read. If the delete is refused, the window gives the one
-command it shows, `security delete-generic-password -s app.axross.crewshed -a
-github.com/<owner>/<name>`, or delete the item labelled `Crewshed: <owner>/<name>` in
+An item that another build stored cannot be replaced from the window: macOS refuses to
+let this build delete it, and the save fails with "the token cannot be deleted from the
+Keychain" and no command. Run `security delete-generic-password -s app.axross.crewshed
+-a github.com/<owner>/<name>` in a terminal, or delete the item labelled `Crewshed: <owner>/<name>` in
 Keychain Access, then enter the token again. An organisation's item has the account
 `github.com/<org>` and the label `Crewshed: <org> (organisation)`.
 

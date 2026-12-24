@@ -74,9 +74,9 @@ The Credential Manager's failures are all `other`, with the Windows error number
 the code. The Keychain's codes `errSecInteractionNotAllowed` (-25308),
 `errSecInteractionRequired` (-25315) and `errSecAuthFailed` (-25293), which a locked
 keychain returns, are `needs_user`; `errSecItemNotFound` (-25300) is no token, not a
-failure; every other code is `other`, with Apple's code. An item that another build
-added returns -25293 to a read and -25244 (`errSecInvalidOwnerEdit`), which is
-`other`, to a delete. A read cannot tell that -25293 from a locked keychain's, so a
+failure; every other code is `other`, with Apple's code. On macOS 27.2, an item that
+another ad-hoc build added returned -25293 to a read and -25244
+(`errSecInvalidOwnerEdit`), which is `other`, to a delete. A read cannot tell that -25293 from a locked keychain's, so a
 `needs_user` failure's words name both causes, a locked login keychain or another
 build's item, and the fix: unlock the keychain in Keychain Access, or enter the
 token again. A delete refused as `needs_user` also gives the one command the window
@@ -102,8 +102,8 @@ all loads the configuration again.
 
 ### Another Build's Item on macOS
 
-An item trusts the build that added it, and a later release that the same team
-signs under the same identifier. To a build the item does not trust, such as a
+An item trusts the build that added it and, for a build that a team signed, a later
+release that the same team signs under the same identifier. To a build the item does not trust, such as a
 rebuilt ad-hoc one, the Keychain refuses a read and a delete, and an update in place reports
 success and leaves an item that neither build can read.
 `KeychainTokenStore::replacing_other_builds` gives a store that can replace and
@@ -118,12 +118,15 @@ With it on:
   further.
 - The store then adds and removes an item that holds no token, under its own
   service, with the label `Crewshed: keychain check` and an account of its own,
-  `keychain-check/<process>-<time>-<count>`. A locked keychain refuses the add, and
-  then nothing else runs, because `security` is a process of its own whose prompts
+  `keychain-check/<process>-<time>-<count>`. A locked keychain is expected to
+  refuse the add, and then nothing else runs, because `security` is a process of its own whose prompts
   the store cannot turn off. A program that ends between the two leaves this item.
 - `/usr/bin/security delete-generic-password` deletes the item by its service and
   account. It gets no input, its output is discarded, and it is killed after 10 s.
-  Its exit status 0 is success, and so is 44, for an item that is already gone.
+  After its exit status 0, or 44 for an item that is already gone, the store's own
+  delete runs again. Only when that finds nothing it may not delete is the item
+  removed: `security` deletes one item, and another keychain in the search list may
+  hold a second one.
 - A set removes the old item this way, adds the new one and reads it back. A read
   that finds no entry or another value is made again, up to 2 times, 100 ms apart.
 - A failure keeps its kind and Apple's code. When the old item cannot be removed,

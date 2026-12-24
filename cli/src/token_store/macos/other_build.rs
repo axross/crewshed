@@ -8,14 +8,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use security_framework::base::Error;
-use security_framework::passwords::{
-    delete_generic_password_options, generic_password, set_generic_password_options,
-};
 
 use crate::runtime::secret::Secret;
 use crate::token_store::{REREAD_PAUSE, REREADS, StoreError, StoreErrorKind, TokenKey};
 
-use super::{ITEM_NOT_FOUND, KeychainTokenStore, account, kind_of, label};
+use super::{KeychainTokenStore, account, kind_of, label};
 
 /// `errSecInvalidOwnerEdit`, which a delete returns for an item that another build
 /// stored.
@@ -33,8 +30,11 @@ const PROBE_VALUE: &[u8] = b"no token";
 /// what replacing an item asks of the system; the tests answer in its place, since a
 /// real keychain cannot be made to give most of the answers.
 pub(super) trait System {
+    /// the service every item carries.
+    fn service(&self) -> &str;
     fn read(&self, account: &str) -> Result<Option<Vec<u8>>, Error>;
     fn add(&self, account: &str, label: &str, value: &[u8]) -> Result<(), Error>;
+    /// succeeds as well when the account has no item.
     fn delete(&self, account: &str) -> Result<(), Error>;
     fn delete_with_security(&self, account: &str) -> Ended;
     fn pause(&self, pause: Duration);
@@ -51,22 +51,20 @@ pub(super) enum Ended {
 }
 
 impl System for KeychainTokenStore {
+    fn service(&self) -> &str {
+        &self.service
+    }
+
     fn read(&self, account: &str) -> Result<Option<Vec<u8>>, Error> {
-        match generic_password(self.item(account)) {
-            Ok(bytes) => Ok(Some(bytes)),
-            Err(error) if error.code() == ITEM_NOT_FOUND => Ok(None),
-            Err(error) => Err(error),
-        }
+        self.read_item(account)
     }
 
     fn add(&self, account: &str, label: &str, value: &[u8]) -> Result<(), Error> {
-        let mut options = self.item(account);
-        options.set_label(label);
-        set_generic_password_options(value, options)
+        self.add_item(account, label, value)
     }
 
     fn delete(&self, account: &str) -> Result<(), Error> {
-        delete_generic_password_options(self.item(account))
+        self.delete_item(account)
     }
 
     fn delete_with_security(&self, account: &str) -> Ended {
@@ -83,13 +81,8 @@ impl System for KeychainTokenStore {
 }
 
 /// replaces `key`'s item, whichever build stored it, so that it trusts this one.
-pub(super) fn set(
-    system: &impl System,
-    service: &str,
-    key: &TokenKey,
-    token: &Secret,
-) -> Result<(), StoreError> {
-    remove(system, service, key).map_err(|error| {
+pub(super) fn set(system: &impl System, key: &TokenKey, token: &Secret) -> Result<(), StoreError> {
+    remove(system, key).map_err(|error| {
         StoreError::with(
             error.kind(),
             error.code(),
@@ -133,15 +126,10 @@ pub(super) fn set(
 }
 
 /// removes `key`'s item, whichever build stored it.
-pub(super) fn remove(
-    system: &impl System,
-    service: &str,
-    key: &TokenKey,
-) -> Result<(), StoreError> {
+pub(super) fn remove(system: &impl System, key: &TokenKey) -> Result<(), StoreError> {
     let account = account(key);
     let refused = match system.delete(&account) {
         Ok(()) => return Ok(()),
-        Err(error) if error.code() == ITEM_NOT_FOUND => return Ok(()),
         Err(error) => error.code(),
     };
     let not_removed = |code: i32, why: &str| {
@@ -149,7 +137,8 @@ pub(super) fn remove(
             kind_of(code),
             Some(i64::from(code)),
             format!(
-                "the stored token cannot be removed: {why}. Remove it with security delete-generic-password -s {service} -a {account}, or in Keychain Access"
+                "the stored token cannot be removed: {why}. Remove it with security delete-generic-password -s {} -a {account}, or in Keychain Access",
+                system.service()
             ),
         )
     };
@@ -176,7 +165,12 @@ pub(super) fn remove(
     }
 
     let failed = match system.delete_with_security(&account) {
-        Ended::Exited(Some(0 | SECURITY_ITEM_NOT_FOUND)) => return Ok(()),
+        // `security` deletes one item, and another keychain in the search list may hold
+        // a second one, which the add would update into one that no build can read
+        Ended::Exited(Some(0 | SECURITY_ITEM_NOT_FOUND)) => match system.delete(&account) {
+            Ok(()) => return Ok(()),
+            Err(_) => "did not remove every item under these names".to_string(),
+        },
         Ended::Exited(Some(status)) => format!("ended with status {status}"),
         Ended::Exited(None) => "was ended by a signal".to_string(),
         Ended::TimedOut => format!("did not end within {} seconds", SECURITY_LIMIT.as_secs()),

@@ -25,7 +25,7 @@ A skill should describe one unit of work that is loaded, applied, and revised to
 
 ## Mutual Exclusivity
 
-Mutual exclusivity prevents drift. When two skills need the same guidance, choose one source of truth and make the other skill link to it under a clear trigger condition.
+Mutual exclusivity prevents drift. When two skills need the same guidance, choose one source of truth and make the other skill name it under a clear trigger condition.
 
 **Guidelines:**
 
@@ -46,7 +46,7 @@ Use the following ownership map when a capability crosses these boundaries:
 | Approval state, phase transitions, required evidence contracts, and recovery meaning             | Change-loop capability                                              |
 | Project-specific delivery gates, post-push review independence, branch choices, and local limits | Project policy                                                      |
 | Tools, actor selection, workspaces, communication, waits, and runtime operations                 | Applicable host execution guidance                                  |
-| Requirements and acceptance criteria                                                             | Requirements-authoring capability                                   |
+| Requirements and acceptance criteria                                                             | Writing capability's requirements guidance                          |
 | Implementation and verification evidence generation                                              | Development capability                                              |
 | Change assessment and evidence sufficiency                                                       | Code-review and QA capabilities, respectively                       |
 | Technical rules for a domain                                                                     | That domain's capability                                            |
@@ -87,7 +87,7 @@ For each affected passage, record its current locator, content class, detailed o
 
 A self-contained skill authored for installation into other projects (a `skills/`-sourced skill) is a sanctioned exception to strict mutual exclusivity: it MAY restate a rule another skill owns, because it must stand alone where that owner is absent. The exception is bounded — the restating skill still defers to the owner when one is present, and it is not a license to duplicate freely.
 
-The exception covers two shapes. The familiar one is a portable skill restating a rule a **repo-native** skill owns. The second is one portable skill restating a rule **another portable skill** owns, which applies when the restating skill advertises self-containment and would otherwise ship a hole where the owner is not installed: a change-loop skill's condensed plan-document structure restates what a product-requirement skill owns in full, and defers to it by topic when that skill is present. What stays forbidden is duplication that buys nothing — the same rule in two skills where neither needs to stand alone.
+The exception covers two shapes. The familiar one is a portable skill restating a rule a **repo-native** skill owns. The second is one portable skill restating a rule **another portable skill** owns, which applies when the restating skill advertises self-containment and would otherwise ship a hole where the owner is not installed: a change-loop skill's condensed plan-document structure restates what a writing skill's requirements guidance owns in full, and defers to it by topic when that skill is present. What stays forbidden is duplication that buys nothing — the same rule in two skills where neither needs to stand alone.
 
 **Guidelines:**
 
@@ -99,9 +99,9 @@ The exception covers two shapes. The familiar one is a portable skill restating 
 
 ## Mechanism Beneath a Tool-Agnostic Owner
 
-A vendor- or runner-specific skill added beneath a tool-agnostic one inherits a boundary that is easy to state and easy to breach: the specific skill owns **mechanism** — the package, the option, the call signature, the command — while the tool-agnostic skill keeps **judgment**, meaning what is worth doing, when, and why. The breach is rarely deliberate. Explaining why a rule matters reads as helpful in any one section, and a skill that does it in nine becomes a second source of truth for rules it does not own, free to drift from the first.
+Give the specific skill the **mechanism** (package, option, signature, command). Keep **judgment** (what is worth doing, when and why) with the tool-agnostic owner. One helpful explanation per section soon becomes a second policy that can drift independently.
 
-Noticing the duplication while writing does not work, because each instance looks reasonable on its own. Enumerate instead:
+Classify the whole skill because each instance looks reasonable in isolation.
 
 1. List every section the new skill will carry.
 2. Classify each as **mechanism** — true only of this vendor or runner — or **judgment** — true of any tool in the category.
@@ -133,14 +133,14 @@ Within its declared scope, a skill should cover the practical cases an agent wil
 
 ## When to Split
 
-Splitting is a remedy for bloat or mixed topics, not a formatting preference. A split should make the skill easier to load selectively.
+Splitting is a remedy for bloat or mixed topics and situations, not a formatting preference. A split should make the skill easier to load selectively.
 
 **Example:**
 
 ```mermaid
 flowchart TD
-  A[Skill is hard to scan] --> B{Distinct topics?}
-  B -->|yes| C[Move topics to reference files]
+  A[Skill is hard to scan] --> B{Distinct topics or situations?}
+  B -->|yes| C[Move each to its own reference file]
   B -->|no| D[Tighten prose and bullets]
 ```
 
@@ -160,7 +160,7 @@ Consolidation removes dead-weight routing. Two skills that trigger on the same p
 - SHOULD consolidate skills whose descriptions trigger on the same prompts and whose bodies substantially overlap.
 - SHOULD consolidate a forwarding-only skill into the skill it forwards to.
 - MUST pick and document the source-of-truth skill during consolidation.
-- MUST update cross-references and index links in the same change.
+- MUST update cross-references and index entries in the same change.
 
 ## Section-Length Ceiling
 

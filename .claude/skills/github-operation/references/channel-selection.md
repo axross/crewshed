@@ -1,10 +1,10 @@
 # Channel Selection
 
-Apply this reference when qualifying a GitHub channel or handling a failure. A route is qualified for a particular operation in the current session, not for every operation on a named host.
+Qualify a channel or diagnose a failure per operation and session. Hosts can expose one method while restricting another.
 
 ## Qualify an Authenticated Route
 
-Use the harness's GitHub tool channel when it exposes the requested operation and can complete and verify it faithfully. Use another authenticated route already available in the session, such as GitHub CLI, only when the table permits it.
+Use the harness's GitHub channel when it exposes the operation and can complete and verify it faithfully. Switching can change identity. Use an already available authenticated alternative such as GitHub CLI only where allowed below.
 
 | Condition in this session                                                                                                              | Permitted action                                                                             | Required qualification                                                                                                                         |
 | -------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -12,8 +12,6 @@ Use the harness's GitHub tool channel when it exposes the requested operation an
 | The channel exists but does not expose the requested operation.                                                                        | Report the operation as unavailable. The only exception is an attachment-carrying CLI write. | For that write, satisfy every condition in [Qualify Attachment Uploads](#qualify-attachment-uploads).                                          |
 | The channel exposes the operation but cannot normally complete or verify it faithfully, such as a body read that strips HTML comments. | MAY use another authenticated route to complete or verify the exposed operation faithfully.  | Demonstrate the limitation during normal operation. Qualifying a read grants no write permission.                                              |
 | An invocation fails, for example with an authentication error, timeout, rate limit, or server error (5xx).                             | Report the failure and keep the same route and credentials.                                  | If a write may have taken effect, reconcile the stored state before any retry under [publication and recovery](./publication-and-recovery.md). |
-
-**Guidelines:**
 
 - MUST establish the alternative's presence and authenticated identity while keeping credentials out of commands, logs, and output.
 - MUST qualify the specific operation and target, required fidelity, and verification capability within the host's restrictions and with the least permission needed. A prohibited purpose stays prohibited on every route.
@@ -24,25 +22,21 @@ Use the harness's GitHub tool channel when it exposes the requested operation an
 
 Dedicated-command help describes that command, not every operation its CLI can perform. For example, `gh pr comment` and `gh pr review` lacking a thread-reply option does not establish API inability: [`gh api`](https://cli.github.com/manual/gh_api) carries authenticated REST and GraphQL requests. Browser login state does not establish that CLI's authenticated identity. Neither fact qualifies a write.
 
-**Guidelines:**
-
 - MUST check the installed API mechanism and the authoritative endpoint or schema before reporting API inability when that investigation is permitted; do not use a trial write to discover capability. When investigation is blocked or inconclusive, name the missing evidence instead of declaring the operation impossible.
 - MUST classify REST or GraphQL calls carried by a CLI as raw operations under the rules below, not as high-level commands merely because the CLI is authenticated.
 
 ## Qualify Attachment Uploads
 
-Attaching an image or video to an issue, pull request, or comment is a write the sanctioned tool channel may not expose. GitHub CLI 2.99.0 added `--attach` to `gh issue create|edit|comment` and `gh pr create|edit|comment`: it uploads the file, then either rewrites a relative reference in the body to a `user-attachments` URL or appends the attachment. The release notes, checked 2026-10-30, limit it to GitHub.com and GitHub Enterprise Cloud. Upload publishes the file under the target's access controls, so what it contains matters before it is sent.
+[GitHub CLI 2.99.0](https://github.com/cli/cli/releases/tag/v2.99.0) added `--attach` to `gh issue create|edit|comment` and `gh pr create|edit|comment`. It uploads an image or video, then replaces a relative reference with a `user-attachments` URL or appends the attachment. The release notes (checked 2026-10-30) limit support to GitHub.com and GitHub Enterprise Cloud.
 
-**Guidelines:**
-
-- MAY use the session's authenticated GitHub CLI, 2.99.0 or later, for the attachment-carrying write only, and only when the sanctioned channel exposes no attachment upload in this session, the CLI's authenticated account is the same operator account as the sanctioned channel's, checked before the write, and attachment is established for the target host in this session rather than assumed from the release notes: the installed CLI's help lists `--attach` for the command, its authenticated host is GitHub.com or a GitHub Enterprise Cloud host, and the post-write re-read in [body-integrity.md](./body-integrity.md) confirms the result.
-- MUST report attachment as unavailable when any of those conditions is unmet, or when the project's agent instructions or host restrictions forbid that CLI write.
-- MUST NOT extend this exception to any other CLI write, or to the raw operations below.
-- MUST inspect the file's content for credentials and personal data before uploading it.
+- MAY use the session's authenticated GitHub CLI (2.99.0+) only for the attachment write when the sanctioned channel lacks upload in this session. Before writing verify that the CLI and channel authenticate as the same operator account, installed help lists `--attach` for this command and the authenticated host is GitHub.com or GitHub Enterprise Cloud. Establish support for this host in this session beyond the release notes, including [confirmation by re-read](./body-integrity.md) after writing.
+- MUST report attachment unavailable if any condition fails or project instructions or host restrictions forbid this CLI write.
+- MUST NOT extend this exception to other CLI writes or raw operations. The gap concerns file transfer alone.
+- MUST inspect the file for credentials and personal data before uploading. The target's audience gains access.
 
 ## Keep Raw Operations Default-Deny
 
-A raw REST or GraphQL call is not authorized merely because a high-level command is unavailable. Some harnesses normally restrict GraphQL operations while serving REST reads. Establish that functional limitation rather than relabeling any high-level error as one.
+Raw calls can bypass safeguards in high-level commands. A missing command grants no REST or GraphQL access. Some harnesses restrict GraphQL while serving REST reads. Establish that limitation independently of invocation errors.
 
 The following consequences keep a raw operation denied:
 
@@ -59,8 +53,6 @@ Only the bounded inherent effects in these qualifications can be exceptions:
 - [Qualify Disposition Replies](#qualify-disposition-replies)
 - [Qualify Addressed-Thread Resolution](#qualify-addressed-thread-resolution)
 
-**Guidelines:**
-
 - MUST treat raw routes as default-deny. An eligible operation satisfies all of the following:
   - No consequence listed above, unless a bounded exception below qualifies the operation.
   - A purpose the sanctioned channel cannot serve under the channel-selection rules above.
@@ -71,15 +63,13 @@ Only the bounded inherent effects in these qualifications can be exceptions:
 
 ## Qualify New Review Publication
 
-New inline findings and advisory COMMENT reviews need their own qualification; the disposition-reply exception covers existing findings only. The following effects are inherent to publication, not general permission for raw comments:
+New inline findings and advisory COMMENT reviews need separate qualification. Replies address existing findings only. Publication inherently has these effects, which grant no general raw comment access.
 
 - storage
 - visibility under the target's existing access controls
 - ordinary GitHub notifications
 
 GitHub's [new review-comment](https://docs.github.com/en/rest/pulls/comments#create-a-review-comment-for-a-pull-request) and [review creation](https://docs.github.com/en/rest/pulls/reviews#create-a-review-for-a-pull-request) contracts document notifications.
-
-**Guidelines:**
 
 - SHOULD prefer an eligible authenticated high-level review-publication operation when one exists.
 - MAY qualify raw publication of genuine new inline findings or an advisory COMMENT review only when the channel-selection rules above permit the alternative and the actual host/tool permits the operation. Before writing, establish:
@@ -120,9 +110,7 @@ GitHub's [new review-comment](https://docs.github.com/en/rest/pulls/comments#cre
 
 ## Qualify Disposition Replies
 
-A disposition reply records the actual fixed, human-dismissed or outstanding state of a specific existing review finding. Publishing that reply stores content, makes it visible under the PR's existing access controls, and sends ordinary GitHub notifications. This exception names those inherent effects; it does not treat all comments as harmless or permit general raw publication. The [REST reply endpoint](https://docs.github.com/en/rest/pulls/comments#create-a-reply-for-a-review-comment) explicitly documents notifications.
-
-**Guidelines:**
+A disposition reply records one existing finding's actual state (fixed, human-dismissed or outstanding). It inherently stores content, exposes it under existing PR access controls and sends ordinary GitHub notifications. Other comments can trigger automation, so this exception grants no general raw publication. The [REST reply endpoint](https://docs.github.com/en/rest/pulls/comments#create-a-reply-for-a-review-comment) explicitly documents notifications.
 
 - SHOULD prefer an eligible authenticated high-level reply operation when one exists.
 - MAY qualify a raw disposition reply when the channel-selection rules above permit the alternative, the actual host/tool permits it, identity and target are established, the disposition has evidence under the change-loop owner's authority contract where present, and a valid grant covers reply publication and its inherent effects.
@@ -134,8 +122,6 @@ A disposition reply records the actual fixed, human-dismissed or outstanding sta
 
 Closing a substantively addressed review conversation updates the intended thread's resolved state, makes that state visible under the PR's existing access controls, and can satisfy a conversation-resolution merge condition. This exception permits only those inherent closure effects, including the granted condition, not additional outward-facing or costly effects, access expansion, a review verdict, protection changes, or concealing an outstanding finding.
 
-**Guidelines:**
-
 - SHOULD prefer an eligible authenticated high-level resolution operation when one exists.
 - MAY qualify raw resolution of a specific, substantively addressed review thread when the channel-selection rules above permit the alternative, the actual host/tool permits the operation, identity and target are established, and a valid grant covers resolution and its material downstream effects.
 - MUST establish disposition through the change-loop owner's authority contract where present; otherwise require an actual human closure decision covering the outstanding matters. A sufficiently specific human instruction can supply both that decision and the operation grant; do not invent a second approval. A generic instruction to handle review does not establish an informed dismissal.
@@ -145,9 +131,7 @@ Closing a substantively addressed review conversation updates the intended threa
 
 ## Assess Material Downstream Effects
 
-A failed administrative read does not establish a write rejection. It can still leave evidence missing that is necessary to qualify the route or its effects. For a new review or disposition reply, ordinary GitHub notifications differ from automation triggered by its content or a known event hook. Assess what matters to the proposed operation, not every conceivable automation.
-
-**Guidelines:**
+An administrative read failure can leave necessary evidence missing without proving a write would fail. For new reviews and disposition replies distinguish ordinary GitHub notifications from automation triggered by content or a known event hook. Focus on effects material to this write.
 
 - MUST assess documented or observable material downstream effects before qualification, including:
   - review/reply content for publication

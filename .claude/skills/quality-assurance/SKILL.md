@@ -1,37 +1,54 @@
 ---
 name: quality-assurance
-description: Reviewing whether a change was verified, including what evidence supports a visible UI change or a passing lint gate. Contributor verification guides the person exercising the change. Reviews cover manual checks for changed surfaces and states, command results, risks left by skipped checks, and whether a check could have caught a regression.
+description: Assessing evidence before merge against independent predictions, checking startup of artifacts (even intermediate stages) or tracing CI dependencies and skips in design or review. Development runs checks, code review scopes findings and delivery owns progression. Covers manual UI, lint, format, command results, sensitivity and risk.
 user-invocable: false
 ---
 
 # Quality Assurance
 
-Judge whether the evidence supports the change before merge. When a gap warrants a finding, point the author to the applicable contributor-verification rule.
+Test predictions. Mark inspections as no proof of runs.
 
-The severity labels used throughout (Critical, Major, Minor) are owned by the project's review severity model; consult it for each tier's definition, fixed floors, and verdict mapping.
+Artifacts and CI: follow project verification guidance else test risks. Honor runner trust. Use project commands and linter versions (prefer for CI logic). Findings vary by version.
 
-The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD", "SHOULD NOT", "RECOMMENDED", "MAY", and "OPTIONAL" in this document are to be interpreted as described in [RFC 2119](https://www.rfc-editor.org/rfc/rfc2119.html).
+Consult if available:
 
-## Manual Verification Evidence
+- Security on CI trust crossings or artifact credential, base provenance or privilege changes
+- Maintainability on duplicate stages/job logic or names hiding artifact origin
 
-See [manual-verification.md](./references/manual-verification.md) for:
+Compare repeated guards and consumers. Match sources, privileges, credentials, grants and resources per operation. Name unknowns.
 
-- Which checks apply to a changed view, route, data-driven state or other output surface
-- Evidence from each shipped platform, including simulator or emulator results and skips for unavailable runtimes or physical-device checks
-- Not-found behavior after routing changes, dev-server warnings and runtime errors
+## QA
 
-## Verification Evidence
+Cite contributor rules. Use project severity rules, floors and verdicts.
 
-See [verification-evidence.md](./references/verification-evidence.md) for:
+See [proof.md](./references/proof.md) for:
 
-- How to report a manual observation or command result and account for the risk of a skipped check
-- The decision flow for judging whether current evidence could distinguish the expected behavior from a regression on the claimed platform
-- Why loading instructions cannot prove the output meets them, and why someone reviewing another author's open pull request need not list successful skill loads or checks
-- Which gaps warrant review findings and when a Critical or Major fix needs a second verification pass
+- Claims, gaps, scope, skips, instruction loads, reports and rechecks
 
-## Lint and Format Gate
+See [manual.md](./references/manual.md) for:
 
-See [lint-and-format-gate.md](./references/lint-and-format-gate.md) for:
+- Output, routes, states, platforms and logs
 
-- Reviewing formatting drift, lint errors, new warnings, suppressions and escape-hatch casts
-- Checking that a changed gate configuration, hook or CI workflow still runs and fails on a violation
+See [gate.md](./references/gate.md) for:
+
+- Lint, format, casts, suppressions or QA review of gate, hook or CI edits
+
+## Build
+
+Start with shipped stage and consumer use. Others may pass. Give context, platform, expected output/behavior. Trace inputs via stage outputs, paths, exclusions, inheritance and copies to files, settings and process behavior. Report target, invocation, evidence.
+
+See [startup.md](./references/startup.md) for:
+
+- Startup, overrides, base, destination, mode, directory or user
+
+## CI
+
+Filters can leave checks pending, skips green. Compare edits to old paths, additions to needs. Trace event, activity, ref and paths through changed filters both ways, dependencies and job/step guards to commands and effects or skips. Trace changed steps' inputs via evaluation. Check receiver contracts even if producers skip/fail. Use event, ref, results, logs and artifacts.
+
+See [jobs.md](./references/jobs.md) for:
+
+- Dependencies or status guards
+
+See [result.md](./references/result.md) for:
+
+- Script shell, inputs and exits even unaided

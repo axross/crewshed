@@ -1,11 +1,11 @@
 # Changes to installed rules
 
-Use this reference when a loaded skill appears wrong, outdated, or silent
-on the case in front of you, or conflicts with a project's chosen behavior.
-For a distributable skill, feedback to the installation-source repository is
-the preferred first step for a generalizable finding. A proposal can improve the
-shared rule; a local exception addresses only the bounded case the human
-actually accepted. Neither requires changing a generated installed copy.
+Investigate a loaded rule that appears wrong, outdated, missing or in
+conflict with a project choice. Prefer feedback to the installation
+source first for generalizable defects in distributables. An upstream
+proposal can improve the shared rule. A local exception covers only
+the case the human accepted. Neither needs a direct edit to a
+generated copy.
 
 ## Route the finding, not an immediate edit
 
@@ -35,7 +35,7 @@ make it during the task that exposed the problem.
 
 ## Distinguish addition, exception, and proposal
 
-These are different kinds of authority, not stages every finding must pass:
+Classify by authority. A proposal and an exception can coexist.
 
 | Kind               | Meaning                                                                                      | What it does not establish                                       |
 | ------------------ | -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
@@ -61,8 +61,8 @@ An additional naming convention that conflicts with no rule needs no deviation.
 
 ## Deviation Register
 
-A project that wants its deviations in one place can keep a register. The format
-below is optional; adopting a deviation never depends on it.
+A register makes exceptions easier to find. Its format is optional.
+Human adoption never depends on keeping one.
 
 **Example:**
 
@@ -77,9 +77,9 @@ below is optional; adopting a deviation never depends on it.
 
 ## Publish a third-party proposal only with permission
 
-The third-party maintainer needs a request they can act on without access to
-your project. Drafting that request is not publishing it under the human's
-identity, and approval of a local exception is not approval of a public write.
+An issue lets the third-party maintainer choose the implementation.
+Make it actionable without project access. Neither drafting nor local
+exception approval authorizes public posting under the human's identity.
 
 **Guidelines:**
 

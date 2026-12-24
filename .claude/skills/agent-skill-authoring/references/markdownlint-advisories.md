@@ -46,12 +46,7 @@ bytes but do not add to the decoded description.
 | One parent's description               | Above 800 decoded bytes. AS001 separately enforces the 1,024-byte maximum.                                           |
 | Mean description size for a collection | Above 640 decoded bytes, when a complete collection measurement was requested.                                       |
 
-The displayed estimate uses `Math.round(rawBytes / 4.76)`. A 23,801-byte
-parent therefore warns even though its estimate still rounds to 5,000. On 29
-source parents at revision `7259ba3`, signed errors against `o200k_base` ranged
-from −15.71% to +10.30%, with a mean absolute error of 4.54%. Of those 29
-estimates, 18 fell within ±5%. Other documents and tokenizers can have a
-different error distribution.
+In Node, import `estimateTokens` from `scripts/token-estimate.mjs`. Calling it with rawBytes returns the displayed estimate, `Math.round(rawBytes / 4.76)`. A 23,801-byte parent warns even at 5,000 estimated tokens. On 29 source parents at `7259ba3` versus `o200k_base`, signed errors spanned −15.71% to +10.30% (18 within ±5%, mean absolute error 4.54%). Text and tokenizer matter.
 
 ## Measure a collection
 

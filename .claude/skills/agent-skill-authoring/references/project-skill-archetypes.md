@@ -55,7 +55,7 @@ The component skill owns construction strategy and mechanics. At full size it us
 
 ## UI-Design-Skill Pattern
 
-The UI/design skill is decision vocabulary, written in design language; its strongest tools are decision tables and budget rules rather than open-ended prose.
+Express UI/design decisions in design language. Tables beat open prose for repeatable choices. Budgets are testable. Extra cues survive color loss.
 
 **Patterns:**
 
@@ -69,7 +69,7 @@ The UI/design skill is decision vocabulary, written in design language; its stro
 - MUST express appearance choices as decision tables (role → use, decision shape → control) rather than open-ended prose.
 - MUST require a non-color channel (icon, wording, shape) alongside any color that carries meaning.
 - SHOULD state budget rules as countable limits an agent can verify on a rendered surface.
-- MUST keep the skill in design vocabulary and link the component skill for implementation mechanics, per the ownership triangle.
+- MUST keep the skill in design vocabulary and name the component skill for implementation mechanics, per the ownership triangle.
 
 ## Growth Guidance
 

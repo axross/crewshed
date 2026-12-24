@@ -1,10 +1,10 @@
 # Current External Documentation
 
-Use vendor documentation to check claims about a dependency's behavior, including read-only API questions. For commands that operate the project itself, see [project-docs.md](./project-docs.md).
+Check vendor behavior against vendor docs even for read-only API questions. For project commands use [project-docs.md](./project-docs.md).
 
 ## Check a Vendor Claim
 
-A vendor's default API reference lists a `timeout` parameter for the latest release. A project pinned to the previous major release still needs evidence that its version accepts `timeout`.
+The latest API reference may list `timeout` even if the project's previous major release rejects it. Match the installed version before relying on that parameter.
 
 **Guidelines:**
 
@@ -13,7 +13,7 @@ A vendor's default API reference lists a `timeout` parameter for the latest rele
 
 ## When to Refresh Docs
 
-The project's documentation identifies dependencies whose breaking changes or new defaults warrant a fresh lookup before an edit.
+Breaking changes and new defaults can invalidate yesterday's answer. Use the project's list to identify fast-moving dependencies.
 
 **Guidelines:**
 
@@ -22,7 +22,7 @@ The project's documentation identifies dependencies whose breaking changes or ne
 
 ## Configuration and Discovery Files
 
-Some files are especially sensitive because a small mismatch breaks tooling or agent discovery outright rather than degrading one document — a linter configuration, a formatter configuration, an agent skill's frontmatter, a hook or settings file. A change there fails globally, and it fails on syntax the vendor controls.
+A small syntax error in linter or formatter configuration, skill frontmatter, a hook or settings file can disable the tool for every output. The vendor controls that syntax.
 
 **Guidelines:**
 

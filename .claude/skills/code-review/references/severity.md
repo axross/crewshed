@@ -6,15 +6,12 @@ Apply these rules to label every finding before reporting it. Severity drives bo
 
 Four severities order every finding and drive the verdict. Each pairs a merge impact with the class of defect that earns it.
 
-- **Critical** — MUST block merge. A defect that will cause data loss, a security or privacy breach, a production outage, a broken main branch (a lint, build, or test failure), or a violation of a hard project rule that any user hits on a normal request.
-- **Major** — SHOULD block merge unless deferred deliberately with a stated reason. A defect that degrades correctness, performance, or reliability in a way users notice, or a violation of a strong convention with no documented justification.
+- **Critical** — must block merge. A defect that will cause data loss, a security or privacy breach, a production outage, a broken main branch (a lint, build, or test failure), or a violation of a hard project rule that any user hits on a normal request.
+- **Major** — should block merge unless deferred deliberately with a stated reason. A defect that degrades correctness, performance, or reliability in a way users notice, or a violation of a strong convention with no documented justification.
 - **Minor** — Non-blocking but worth addressing. Readability, naming, or small refactor opportunities; missing-but-non-critical test coverage; non-load-bearing convention drift.
 - **Nit** — Optional polish. Style preferences, alternative phrasings, micro-optimizations with no measurable benefit.
 
-**Guidelines:**
-
-- MUST classify every finding as exactly one of the four severities above.
-- MUST treat Critical as merge-blocking, and Major as merge-blocking unless the report states why it is safe to defer.
+Classify every finding as exactly one of the four severities above. Treat Critical as merge-blocking, and Major as merge-blocking unless the report states why it is safe to defer.
 
 ## Required Severity Floors
 
@@ -38,15 +35,13 @@ Some defect classes have a fixed minimum severity regardless of how small the di
 | Magic value introduced where a shared constant or token already exists                                        | Minor            |
 | Identifier or file naming that breaks the surrounding directory's established convention                      | Minor            |
 
-**Guidelines:**
-
-- MUST classify each listed category at no lower than its floor.
-- MAY raise a finding above its floor when the concrete impact is worse than the table's minimum.
-- SHOULD treat this table as a floor, not a ceiling or an exhaustive list — a defect absent from it still earns the severity its impact warrants.
+- Classify each listed category at no lower than its floor.
+- You may raise a finding above its floor when the concrete impact is worse than the table's minimum.
+- You should treat this table as a floor, not a ceiling or an exhaustive list: a defect absent from it still earns the severity its impact warrants.
 
 ## Verdict Mapping
 
-Count open findings for the internal verdict. A proposed deferral leaves a Major open. Once the report records the decision to defer and explains why it is safe to merge with the defect, keep the finding and its rationale under Major Findings and exclude it from the open count.
+Count open findings for the internal verdict. Three open Majors warrant revisiting the whole change. Proposed deferrals stay open. Exclude a Major once the report records deferral and why merging is safe. Keep the finding and rationale under Major Findings.
 
 - **Request Changes** — at least one open Critical or at least three open Majors.
 - **Approve with Nits** — at least one open finding, zero open Criticals and at most two open Majors.
@@ -62,17 +57,13 @@ Assume each row accounts for all findings in the review.
 | One Major safely deferred | Proceed with the documented deferral.              | Approve           |
 | Three open Majors         | Wait until each Major is fixed or safely deferred. | Request Changes   |
 
-**Guidelines:**
-
-- MUST apply the merge impact under Severity Definitions when recommending whether to merge, even when one or two open Majors yield Approve with Nits.
-- MUST derive the internal verdict from the open counts above.
-- MUST NOT approve a change with an unresolved Critical finding, whatever the surrounding pressure.
+- Apply the merge impact under Severity Definitions when recommending whether to merge, even when one or two open Majors yield Approve with Nits.
+- Derive the internal verdict from the open counts above.
+- Do not approve a change with an unresolved Critical finding, whatever the surrounding pressure.
 
 ## When in Doubt
 
 The two directions of misclassification are not symmetric: an over-labeled finding costs a little of the author's attention, while an under-labeled one can ship a production incident.
 
-**Guidelines:**
-
-- SHOULD escalate uncertain severity upward, not downward — a Major that turns out Minor wastes attention, a Critical mislabeled Minor causes an incident.
-- MUST state the assumption that drove the severity choice when it is uncertain, e.g., "Critical assuming this route is public; downgrade to Major if it is behind admin auth."
+- You should escalate uncertain severity upward, not downward: a Major that turns out Minor wastes attention, a Critical mislabeled Minor causes an incident.
+- State the assumption that drove the severity choice when it is uncertain, e.g., "Critical assuming this route is public; downgrade to Major if it is behind admin auth."

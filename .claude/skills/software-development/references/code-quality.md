@@ -1,12 +1,12 @@
 # Code Quality
 
-Apply these rules whenever you write or modify code.
+Check every code edit in its final form.
 
-The project's own format and lint commands are what these rules run; find them where the project documents them, per [project-docs.md](./project-docs.md), rather than assuming an invocation.
+Find the project's format and lint commands in [contributor documentation](./project-docs.md). Guessing can check the wrong files.
 
 ## Check Sequence
 
-The formatter sets the layout. The linter checks code quality and, in some toolchains, also checks formatting. A lint fix can change code the formatter has already processed.
+Format first so lint sees the intended layout. Lint can enforce formatting too, and even successful fixes can disturb it.
 
 For example, with ESLint's `eqeqeq` rule and Prettier handling layout, changing `left == right` to `left===right` satisfies the lint rule. Running Prettier again restores `left === right`, and ESLint checks that final expression.
 
@@ -35,7 +35,7 @@ flowchart LR
 
 ## Formatting
 
-Delegating whitespace and layout to the formatter keeps diffs free of style noise and ends manual formatting debates in review.
+Unformatted edits bury substantive changes in whitespace noise and invite style debates.
 
 **Guidelines:**
 
@@ -45,7 +45,7 @@ Delegating whitespace and layout to the formatter keeps diffs free of style nois
 
 ## Linting
 
-The linter catches correctness and quality problems the formatter cannot see (and, when it also enforces format rules, re-flags any that slipped past the formatter).
+Lint catches defects the formatter misses, including leftover layout errors. Unexplained suppressions hide future failures.
 
 **Guidelines:**
 
@@ -57,7 +57,7 @@ The linter catches correctness and quality problems the formatter cannot see (an
 
 ## Import Hygiene
 
-Stale imports misrepresent a module's real dependencies and can drag dead code — or another runtime's code — into the bundle.
+Stale imports hide dependencies and can bundle dead or runtime-specific code. Type-only imports signal what vanishes at runtime.
 
 **Guidelines:**
 

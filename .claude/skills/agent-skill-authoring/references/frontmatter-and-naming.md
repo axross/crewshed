@@ -4,7 +4,7 @@ Apply this reference when authoring or editing a `SKILL.md` frontmatter block or
 
 ## Required Fields
 
-The [Agent Skills specification](https://agentskills.io/specification) requires `name` and `description`. They form the portable discovery contract; an individual host accepting their omission does not relax that contract. The specification limits `description` to 1,024 characters; this skill's validator enforces the stricter 1,024-byte limit for compatibility, so non-ASCII text can reach that limit sooner.
+The [Agent Skills specification](https://agentskills.io/specification) requires `name` and `description`. They form the portable discovery contract; an individual host accepting their omission does not relax that contract. Its limit for `description` is 1,024 characters; the string form and byte cap below aid compatibility.
 
 **Example:**
 
@@ -15,11 +15,17 @@ description: The review methodology for pull requests and local diffs...
 ---
 ```
 
-[AS001](./markdownlint-execution.md#interpret-as001-and-as010) requires both fields as nonempty single-line strings. It checks that `name` is kebab-case, is at most 64 characters and matches the directory. It measures `description` after decoding its YAML scalar.
+**Guidelines:**
+
+- MUST write both fields as nonempty single-line plain or quoted strings.
+- MUST make `name` kebab-case, at most 64 characters and equal to its directory.
+- MUST keep `description` within 1,024 UTF-8 bytes after YAML decoding.
+
+[AS001](./markdownlint-execution.md#interpret-as001-and-as010) checks all three.
 
 ## Frontmatter Is YAML, and a Description Is a YAML Scalar
 
-Frontmatter is parsed as YAML, so a `description` is not free text: a handful of constructs make a parser read the value as structure rather than as prose. The failure is severe and quiet. A host either refuses the skill outright — `Nested mappings are not allowed in compact mappings` — or, worse, loads it carrying a value the author never wrote, because ` #` opens a comment and truncates everything after it and a leading `&` is read as an anchor and dropped.
+Frontmatter is parsed as YAML, so a `description` is not free text: a handful of constructs make a parser read the value as structure rather than as prose. The failure is severe and quiet. A host either refuses the skill outright — `Nested mappings are not allowed in compact mappings` — or, worse, loads it carrying a value the author never wrote, because a `#` after a space opens a comment and truncates the rest and a leading `&` is read as an anchor and dropped.
 
 **Example:**
 
@@ -31,7 +37,7 @@ description: The agentskills.io format: capability framing and discovery metadat
 description: "The agentskills.io format: capability framing and discovery metadata."
 ```
 
-The hazards are a colon before a space or at the end of the value, a `#` at the start or after a space, and an opening ``[ { ] } , & * ! | > % @ ` " '`` — or an opening `-`, `?`, or `:` before a space. A colon with no space after it is fine, which is why `Top 10:2025` needs no quoting.
+The hazards are a colon before a space or at the end of the value, a `#` at the start or after a space, and one of ``[ { ] } , & * ! | > % @ ` " '`` at the start — or an opening `-`, `?`, or `:` before a space. A colon with no space after it is fine, which is why `Top 10:2025` needs no quoting.
 
 Inside a double-quoted value only YAML's own escapes are legal: `\0`, `\a`, `\b`, `\t`, `\n`, `\v`, `\f`, `\r`, `\e`, `\"`, `\/`, `\\`, `\N`, `\_`, `\L`, `\P`, a literal escaped space, and the numeric `\xNN`, `\uNNNN`, and `\UNNNNNNNN` forms. Anything else — `\d`, `\s`, `\w` and the rest of the regex-flavored set a reader reaches for by habit — is a parse error, not a literal backslash.
 

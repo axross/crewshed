@@ -1,12 +1,12 @@
 # Verification
 
-Apply these guidelines to confirm that a change produces the correct output before considering the task done.
+Verify what consumers receive before calling a change done.
 
-This reference owns the **method** — how to decide what a change put at risk, and in what order to confirm it. It does not enumerate the concrete targets: each one belongs to the skill closest to the surface it protects, so whichever skill governs a surface is also the skill that says how to verify it. For the commands that run the project's gate, consult the project's own documentation per [project-docs.md](./project-docs.md).
+Start with what the change puts at risk and confirm it in the order below. The skill closest to each surface identifies its concrete targets and checks. Find gate commands in the [project's own documentation](./project-docs.md).
 
 ## Identifying Affected Output Surfaces
 
-A change is verified against what it can break, not against whatever was convenient to check. Deciding that mapping first is what keeps verification from defaulting to the command that happens to be easiest to run.
+An easy command can miss the very output that changed. Identify exposed behavior first so it determines which checks to run.
 
 **Guidelines:**
 
@@ -17,7 +17,7 @@ A change is verified against what it can break, not against whatever was conveni
 
 ## Plan Fragile Obligations Before Execution
 
-A fragile obligation is an applicable requirement that a plausible implementation can violate without an obvious failure. A dropped consumer style can type-check; duplicate safe-area clearance can disappear on a zero-inset fixture. Planning the distinguishing check first prevents the implementation's own output from becoming its expected result.
+A fragile obligation is an applicable requirement that a plausible implementation can violate without an obvious failure. Dropping a consumer style can type-check, and a zero-inset fixture can hide duplicate safe-area clearance. Set expectations before implementation so the result cannot define its own test.
 
 **Guidelines:**
 
@@ -29,7 +29,7 @@ When an expectation or method changes an approved plan, consult the project's ch
 
 ## Manual Verification
 
-Manual verification is the first line of confirmation; the automated gate is the second. Neither replaces the other — the gate cannot tell whether the content is correct, and reading cannot catch a broken link or a wrong exit code as reliably as a checker.
+Check the content manually first, then run the gate. Automation misses errors of meaning, while reading alone can miss a broken link or wrong exit code.
 
 **Guidelines:**
 
@@ -39,7 +39,7 @@ Manual verification is the first line of confirmation; the automated gate is the
 
 ### Device Checks
 
-Exercising a change on an iOS Simulator or an Android emulator satisfies a device check in principle: an agent whose host has the runtime performs the check itself and records what it observed, with no human handoff owed. Three exceptions send the check elsewhere. A more specific rule of the skill that owns the surface, such as one requiring a real device for a named behaviour, takes precedence over this default.
+An agent with an iOS Simulator or Android emulator exercises the change itself and records observations without human handoff, subject to the three exceptions below. Follow a more specific surface rule first, such as one requiring real hardware for a named behavior.
 
 | Exception                                                                                                                                                                                                                                                                                                                                                                       | Outcome                                          |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
@@ -57,9 +57,9 @@ A check sent to a human is reported as a skipped check with its residual risk, u
 
 #### Leaving the Target as Found
 
-A simulator, emulator or attached device is shared by every session on the machine, and builds of one app commonly share an app id across checkouts. An exercise that leaves a device-wide setting changed, or a build installed, hands the next session a state it did not choose. If a network check starts with one connection enabled and another disabled, turn off only the enabled one. Even if the check fails, restore that connection and verify both settings against their starting values.
+Sessions share simulators, emulators and attached devices. Checkouts can share an app ID, so changed settings and builds affect the next session. For a network check with one connection enabled and one disabled, turn off only the enabled one. Even on failure, restore it and verify both starting values.
 
-Coordinating who may change a target at all — claiming it before a change and what to do when another session holds it — belongs to the project's change-loop writing-coordination practices where present, and is not restated here. Uninstalling discards the app's data, such as a sign-in or a local database; what that costs is the project's call.
+Use project change-loop coordination where present for target claims and conflicts. The project decides the cost of uninstalling because it discards app data such as a login or local database.
 
 **Guidelines:**
 
@@ -69,13 +69,10 @@ Coordinating who may change a target at all — claiming it before a change and 
 
 ## Diagnose a Failed Check
 
-A failing command establishes a failed route, not its cause. The same error in
-the base and changed checkout can come from unchanged defective source or from
-local generated state shared by both. Calling it pre-existing from that
-comparison alone can conceal a repairable verification environment.
+A failed check identifies a blocked route. Even identical errors can trace to unchanged source or to stale local inputs shared across checkouts.
+Assuming a baseline defect can leave a repairable environment broken.
 
-Choose evidence that separates the credible explanations. The following are
-contrasts to guide diagnosis, not a requirement to run every comparison:
+Choose evidence that distinguishes plausible causes. The comparisons below are alternatives, not a checklist.
 
 | Explanation                              | Discriminating evidence                                                                                                                               | Consequence                                                                                                                                    |
 | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -118,7 +115,7 @@ gates and report the specific blocked action and available work.
 
 ## Check the Current Integrated Output
 
-Output conformity means that the inspected result follows its applicable governing rules and currently valid exceptions. Acquisition establishes which instructions reached an actor, not whether the actor followed them. A contribution can also be correct before integration and wrong afterward.
+Integration can invalidate a correct contribution. Check the combined result against current rules and valid exceptions independently of which instructions the actor received.
 
 When a claimed departure depends on a bounded exception, consult the project's installed-rule-change practices where present to establish its human adoption and current applicability. Without that optional owner, require evidence that the human accepted the identified departure and that its bounds still apply. An agent assertion, expired or out-of-scope exception, or unadopted upstream proposal does not justify the departure. Actual host priority and tool restrictions still apply.
 
@@ -134,7 +131,7 @@ When a claimed departure depends on a bounded exception, consult the project's i
 
 ## Bound the Evidence Claim
 
-Static inspection, web rendering, a simulator or emulator exercise and a physical-device exercise are four tiers of evidence, and each observes different properties. Evidence from before a relevant integration change cannot establish the affected current result. A reasoned skip accounts for a required check but leaves its claimed property unverified.
+Different checks see different properties. Integration can invalidate earlier evidence, and even a justified skip leaves the property unverified.
 
 **Guidelines:**
 
@@ -146,7 +143,7 @@ When evidence sufficiency is in question, consult the project's verification-evi
 
 ## Contrasting Checks
 
-These examples apply the governing component-style and navigator-edge contracts and the device-check routing above; they illustrate check selection, not new domain rules or reports of app execution. Compare the following conditions:
+These examples illustrate check selection under component-style, navigator-edge and device rules. They introduce no domain rules and report no app runs.
 
 | Conditions                                                                                                                                                                          | Independent expectation                                                                                                                                         | Evidence limit                                                                                                                                               |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -160,7 +157,7 @@ These examples apply the governing component-style and navigator-edge contracts 
 
 ## Verify the Correction Against the Purpose
 
-A symptom can disappear while the requested behavior regresses. [Product validation](https://www.nasa.gov/reference/5-4-product-validation) distinguishes meeting specified requirements from fulfilling the intended use; review remediation needs both. A list-freshness check alone cannot distinguish a correct cache update from a page reload that loses required editor state.
+A page reload can refresh a list while losing required editor state. Verify both specified requirements and intended use, as distinguished in [product validation](https://www.nasa.gov/reference/5-4-product-validation).
 
 The project's unit- or end-to-end-testing practices, where present, own regression-case and assertion design. Without them, the bounded default is a check of the reported failure and required preserved behavior, with expected results derived from the task or contract rather than the correction's output.
 

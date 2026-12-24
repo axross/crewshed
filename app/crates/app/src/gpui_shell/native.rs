@@ -1,5 +1,5 @@
 #[cfg(target_os = "macos")]
-mod app_menu;
+pub(super) mod app_menu;
 
 use std::cell::RefCell;
 use std::rc::Rc;

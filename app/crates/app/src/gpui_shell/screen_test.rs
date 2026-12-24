@@ -431,8 +431,9 @@ fn reviewed(answers: impl IntoIterator<Item = Answer>, cx: &mut TestAppContext) 
     shell
 }
 
-/// closes the main window, as the user does.
+/// closes the main window as its close button does: the window is asked, and then goes.
 fn close(shell: &Shell, cx: &mut TestAppContext) {
+    assert!(VisualTestContext::from_window(shell.window, cx).simulate_close());
     shell.act(cx, |window, _| window.remove_window());
     assert!(cx.update(|cx| cx.windows().is_empty()));
 }

@@ -106,16 +106,23 @@ impl Token {
         self.field.as_ref().map(|field| &field.input)
     }
 
-    /// empties the field, and with it its undo and redo history.
+    /// empties the field, and with it its undo and redo history, once the current
+    /// update ends: from wherever this is asked, the window is free by then.
     pub(super) fn clear(&self, cx: &mut App) {
-        let Some(field) = &self.field else { return };
+        if let Some(empty) = self.emptying() {
+            cx.defer(empty);
+        }
+    }
+
+    /// what empties the field, for a caller that cannot wait until then.
+    pub(super) fn emptying(&self) -> Option<impl FnOnce(&mut App) + use<>> {
+        let field = self.field.as_ref()?;
         let (input, window) = (field.input.clone(), field.window);
-        // from wherever this is asked, the window is free once the current update ends
-        cx.defer(move |cx| {
+        Some(move |cx: &mut App| {
             let _ = window.update(cx, |_, window, cx| {
                 input.update(cx, |input, cx| input.set_value("", window, cx));
             });
-        });
+        })
     }
 
     /// the main window has closed, and its field goes with it.

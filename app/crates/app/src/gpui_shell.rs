@@ -147,7 +147,14 @@ fn attach(
     // Windows session.
     let ending = screen.downgrade();
     cx.on_app_quit(move |cx| {
-        let _ = ending.update(cx, |screen, _| screen.stop_opening());
+        let empty = ending.update(cx, |screen, _| {
+            screen.stop_opening();
+            screen.token.emptying()
+        });
+        // the windows go next, so the token field is emptied now, not in a later turn
+        if let Ok(Some(empty)) = empty {
+            empty(cx);
+        }
         std::future::ready(())
     })
     .detach();
@@ -299,11 +306,11 @@ impl Screen {
                 Effect::ClearSecrets
             });
         };
-        // emptied before the window goes, so that nothing that still holds the field has
-        // the token
+        // the platform asks here for its close button; cmd-w comes through close_window
         let screen = cx.weak_entity();
-        window.on_window_should_close(cx, move |_, cx| {
-            let _ = screen.update(cx, |screen, cx| screen.token.clear(cx));
+        window.on_window_should_close(cx, move |window, cx| {
+            let id = window.window_handle().window_id();
+            let _ = screen.update(cx, |screen, cx| screen.closing(id, cx));
             true
         });
         set_visible(window.is_visible());
@@ -335,6 +342,14 @@ impl Screen {
     fn finish_launch(&mut self) {
         if std::mem::take(&mut self.launching) {
             self.log.info("Marshal finished launching.");
+        }
+    }
+
+    /// the user is closing `window`, which still stands. a main window has its token
+    /// field emptied before it goes, so that nothing that holds the field has the token.
+    fn closing(&mut self, window: WindowId, cx: &mut Context<Self>) {
+        if self.main.is_window(window) {
+            self.token.clear(cx);
         }
     }
 
@@ -444,6 +459,18 @@ impl Screen {
             Chosen::Nothing => {}
         }
     }
+}
+
+/// closes `window` as its close button does. the menu's Close and cmd-w come here,
+/// since a window that the app removes is not asked first.
+#[cfg(target_os = "macos")]
+fn close_window(window: AnyWindowHandle, cx: &mut App) {
+    let screen = cx.global::<Resident>().screen.clone();
+    screen.update(cx, |screen, cx| screen.closing(window.window_id(), cx));
+    // queued after the emptying, which needs the window
+    cx.defer(move |cx| {
+        let _ = window.update(cx, |_, window, _| window.remove_window());
+    });
 }
 
 /// while a test holds it, windows take the dark palette, since GPUI's test window is

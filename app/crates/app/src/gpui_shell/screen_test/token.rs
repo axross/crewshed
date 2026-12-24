@@ -3,12 +3,18 @@
 //! keeps it. a test that something is absent first shows that it could have been found.
 #![allow(clippy::indexing_slicing)]
 
+#[cfg(target_os = "macos")]
+use gpui_kit::OwnedMenuItem;
 use gpui_kit::base::input::{Input, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::{ClipboardItem, Context, EntityInputHandler as _, WindowVisibility, div};
 
 use super::guards::{ask_to_stop, click_drawn};
 use super::*;
+#[cfg(target_os = "macos")]
+use crate::gpui_shell::{native::app_menu, test_support::question, window_state::InWindow as _};
+#[cfg(target_os = "macos")]
+use crewshed_session::Then;
 
 /// plainly not a credential.
 const TOKEN: &str = "zq9-NOT-REAL-xj8-vk7-wy6";
@@ -403,11 +409,8 @@ fn a_closed_window_keeps_no_token(cx: &mut TestAppContext) {
     let mut shell = with_pool(cx);
     keys_work(&shell, cx);
     let old = typed(&shell, cx);
-    // as the close button does: the window is asked first, and then goes
-    assert!(VisualTestContext::from_window(shell.window, cx).simulate_close());
-    shell.settle(cx);
-    assert_eq!(held(&old, cx), "");
     close(&shell, cx);
+    assert_eq!(held(&old, cx), "");
     reopen(&mut shell, cx);
     gone(&shell, &old, cx);
     assert_ne!(field(&shell, cx), old);
@@ -436,6 +439,100 @@ fn a_closed_window_keeps_no_token(cx: &mut TestAppContext) {
     cx.simulate_window_visibility_change(shell.window, WindowVisibility::Hidden);
     shell.settle(cx);
     assert_eq!(held(&new, cx), "");
+
+    // a window that goes without being asked lets go of its field and what is in it
+    cx.simulate_window_visibility_change(shell.window, WindowVisibility::Visible);
+    shell.settle(cx);
+    let held_weakly = typed(&shell, cx).downgrade();
+    drop(new);
+    shell.act(cx, |window, _| window.remove_window());
+    assert!(held_weakly.upgrade().is_none());
+}
+
+/// the menu bar and key bindings the app installs on macOS.
+#[cfg(target_os = "macos")]
+fn install_menu(shell: &Shell, cx: &mut TestAppContext) {
+    let bridge = shell.bridge.clone();
+    cx.update(|cx| app_menu::install(bridge, cx));
+    shell.act(cx, |window, _| window.activate_window());
+}
+
+/// chooses the installed menu bar's `item`, as the system does for a click on it.
+#[cfg(target_os = "macos")]
+fn choose_item(shell: &Shell, menu: &str, item: &str, cx: &mut TestAppContext) {
+    let menus = cx.read(|cx| cx.get_menus().unwrap());
+    let items = &menus.iter().find(|it| it.name == menu).unwrap().items;
+    let action = items.iter().find_map(|it| match it {
+        OwnedMenuItem::Action { name, action, .. } if name == item => Some(action),
+        _ => None,
+    });
+    cx.update(|cx| cx.dispatch_action(action.unwrap().as_ref()));
+    shell.settle(cx);
+}
+
+#[cfg(target_os = "macos")]
+#[gpui_kit::test]
+fn cmd_w_and_the_menus_close_empty_the_field(cx: &mut TestAppContext) {
+    let mut shell = with_pool(cx);
+    install_menu(&shell, cx);
+    keys_work(&shell, cx);
+    // the Edit menu's items reach an ordinary field
+    shell.click("routing-input", cx);
+    retype(&shell, "pool-c", cx);
+    mark_clipboard(cx);
+    choose_item(&shell, "Edit", "Select All", cx);
+    choose_item(&shell, "Edit", "Copy", cx);
+    assert_eq!(clipboard(cx), "pool-c");
+
+    for by_menu in [false, true] {
+        shell.act(cx, |window, _| window.activate_window());
+        let old = typed(&shell, cx);
+        mark_clipboard(cx);
+        for item in ["Select All", "Copy", "Cut"] {
+            choose_item(&shell, "Edit", item, cx);
+        }
+        assert_eq!(clipboard(cx), MARKER);
+        assert_eq!(held(&old, cx), TOKEN);
+
+        if by_menu {
+            choose_item(&shell, "Window", "Close", cx);
+        } else {
+            shell.press("cmd-w", cx);
+        }
+        assert!(cx.update(|cx| cx.windows().is_empty()), "menu: {by_menu}");
+        assert_eq!(held(&old, cx), "", "menu: {by_menu}");
+        reopen(&mut shell, cx);
+        gone(&shell, &old, cx);
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[gpui_kit::test]
+fn cmd_w_on_a_question_window_leaves_the_field(cx: &mut TestAppContext) {
+    let shell = with_pool(cx);
+    install_menu(&shell, cx);
+    let input = typed(&shell, cx);
+    shell.bridge.send(question(Then::Quit));
+    shell.settle(cx);
+    let asked = cx.read(|cx| shell.screen.read(cx).question.open().unwrap().window());
+    cx.update_window(asked, |_, window, cx| {
+        window.activate_window();
+        window.render_frame(cx);
+        window.press("cmd-w", cx);
+    })
+    .unwrap();
+    shell.settle(cx);
+    assert_eq!(cx.update(|cx| cx.windows().len()), 1);
+    assert_eq!(held(&input, cx), TOKEN);
+}
+
+#[gpui_kit::test]
+fn the_end_of_the_app_empties_the_field(cx: &mut TestAppContext) {
+    let shell = with_pool(cx);
+    let input = typed(&shell, cx);
+    // what the platform runs for every quit, the end of the system's session included
+    cx.update(|cx| cx.shutdown());
+    assert_eq!(held(&input, cx), "");
 }
 
 #[gpui_kit::test]

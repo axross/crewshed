@@ -52,7 +52,7 @@ Every command also takes `--json`.
 |                  | `runners status [--follow]`                      | `state.get`; the `state` topic               |
 | Operations       | `operations list`                                | `operations.list`                            |
 |                  | `operations show <id>`                           | `operations.get`                             |
-|                  | `operations follow <id>`                         | `operations.wait`; events                    |
+|                  | `operations follow <id>`                         | `operations.wait`; the `state` topic         |
 |                  | `operations cancel <id> LOSS`                    | `operations.cancel`                          |
 | Configuration    | `config show`                                    | `config.read`                                |
 |                  | `config create <file>`                           | `config.apply` with `create`                 |
@@ -109,7 +109,7 @@ This table applies it to each command.
 | `core start`, `runners start`, `runners restart`, `images build`, the configuration commands that write, `tokens set`, `tokens remove`, `settings set`, `settings unset`, `diagnostics collect` | The core starts, after any confirmation                                                                                                                                                            |
 | `runners stop`, `core stop`, while a return of the runners is due or waits to resume                                                                                                            | They need the confirmation and end the return. `--preview` works and shows it                                                                                                                      |
 | `runners stop`, `core stop`, otherwise; `images cancel`                                                                                                                                         | Nothing to do; the command and its `--preview` say so and succeed. After a crash a stop also says that [some containers or virtual machines may remain](./protocol-v3.md#losses-without-a-preview) |
-| `config show`, `config check`, the `logs` commands, `diagnostics path`, `licenses`, `describe`, `core version`, `update check`                                                                  | They work, and the client reads the files itself                                                                                                                                                   |
+| `config show`, `config check`, the `logs` commands, `diagnostics path`, `licenses`, `describe`, `core version`, `update check`                                                                  | They work. `config show` and the `logs` commands then read the files themselves, and [#362](https://github.com/axross/crewshed/issues/362) decides where `config check` checks                     |
 | `update install`                                                                                                                                                                                | It installs, and starts no core. Its `--preview` succeeds and shows that nothing would be lost                                                                                                     |
 | Every other command, and every other `--preview`                                                                                                                                                | Exit code 3, with `core start` as the next step                                                                                                                                                    |
 
@@ -127,6 +127,10 @@ how a stop is kept without a core.
 | The agent of the current GUI                          | Exit code 6, and says to quit the Crewshed app                                                           |
 | An older core                                         | Works with it, within the limits below, and says that a newer one is available; `core start` replaces it |
 | A newer core                                          | Works with it, within the limits below                                                                   |
+
+`config show`, `config check` and the `logs` commands do not need the core. When
+the table gives an exit code for the core that they find, they work as
+[without a core](#without-a-running-core) and say so on standard error.
 
 While Marshal runs, the core answers, and a command that would start runners or
 build an image is [refused](./core-service.md#finding-the-core).
@@ -156,8 +160,13 @@ command line then says to start it outside.
 - `core start` and `update install`, after a replacement, print the older core's
   finished operation and the version of the core that now answers.
 - `operations cancel` and `images cancel` wait until the operation has ended,
-  print it and succeed, also when it had finished its work first.
+  print it and succeed, also when its work was done before the cancel took
+  effect. An operation that had already finished when asked refuses the cancel.
 - Interrupting the wait leaves the operation running and prints its id.
+- A command that waits, and `operations follow`, ends with the
+  [exit code](#exit-codes) of the operation's error, with 14 when the operation
+  was cancelled, and with 0 when it succeeded. `operations show` ends with 0
+  whatever the operation's state is.
 - `--request-key` passes the caller's key.
 
 ## Output
@@ -174,6 +183,11 @@ command line then says to start it outside.
 - With `--follow` each line is the parameters of one
   [`events.update`](./protocol-v3.md#events-and-notices), and the first carries
   the whole value.
+- An error is one document: the [error data](./protocol-v3.md#errors) with a
+  `message`. When an operation failed or was cancelled, standard output still
+  has the operation.
+- `host check` prints its result also when a check failed, and then ends with
+  exit code 13 and the reason `check_failed`.
 - A result that no method returns, such as that of a stop without a core, has a
   type of its own.
 - Nothing prompts unless both standard input and standard error are a terminal.

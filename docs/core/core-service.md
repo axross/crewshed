@@ -126,8 +126,8 @@ state and every event:
    a recovery after a crash or a runtime failure. So none of them starts runners
    after an explicit stop.
 
-While the core waits to resume, only the resume starts runners, or a plain
-start, a restart or a login, which end the wait.
+While the core waits to resume, only the resume, a plain start, a restart or a
+login starts runners, and the last three end the wait.
 
 ### Changes to the value
 
@@ -195,8 +195,10 @@ decides which copy login starts and how the core comes back after a crash.
 
 A newer copy replaces an older core at a start action only: `core start`, a GUI
 launch, login, or installing an update. Every other command works with the older
-core and says that a newer one is available. A core of the same or a newer
-version refuses to be replaced. So does a core that is already being replaced.
+core, within the
+[version limits](./command-line.md#older-newer-and-other-cores), and says that a
+newer one is available. A core of the same or a newer version refuses to be
+replaced. So does a core that is already being replaced.
 
 ### Steps
 
@@ -264,8 +266,8 @@ under [Updates](./command-line.md#updates).
 - The newer core ends when the operation has failed or was cancelled, or when a
   core stop took its place.
 - If another core takes the lock between the two, the newer one sends it the
-  `if_wanted` form of a start, ends and names it. That core treats wanted
-  runners as a return that is due, so it starts them.
+  `if_wanted` form of a start and ends, with a message that names that core.
+  That core treats wanted runners as a return that is due, so it starts them.
 - When the lock is held and no core answers, a client holds it for a moment, and
   the newer core tries again. A stop that a client makes in that moment is kept
   on disk, also when no runners are wanted: after a `core stop` the newer core

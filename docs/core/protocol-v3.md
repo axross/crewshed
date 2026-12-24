@@ -113,8 +113,9 @@ two methods are for.
 - `core.attach`: `operation` is the replacement's. `runners` lists each runner
   (`pool`, `slot`) that runs, waits to resume or is due to return. The newer
   core calls it again with `check`, `{"passed": true}`, or `passed` false with a
-  `reason` and the loss as `lost`. The older core begins to wait only after it
-  passed.
+  `reason`, a [reason code](#errors), and the loss as `lost`. The failed
+  replacement gives that reason as its `cause`. The older core begins to wait
+  only after it passed.
 
 ### Runners
 
@@ -150,19 +151,19 @@ whether build output travels as progress or through the logs.
 
 ### Configuration
 
-| Method          | Parameters                                                                           | Result                                                      |
-| --------------- | ------------------------------------------------------------------------------------ | ----------------------------------------------------------- |
-| `config.read`   | none                                                                                 | `revision?`, `status`, `settings`, `pools`, `problems`      |
-| `config.check`  | none; or `revision` and `edits`; or `file`                                           | `valid`, `problems`, `effects`                              |
-| `config.edit`   | `revision`, `edits`; shared: `preview`, `accept`, `request_key`                      | `revision`, `effects`, `repositories_released`, `operation` |
-| `config.apply`  | `file`, and `revision` or `create: true`; shared: `preview`, `accept`, `request_key` | As `config.edit`                                            |
-| `config.reload` | `revision`; shared: `preview`, `accept`, `request_key`                               | As `config.edit`                                            |
+| Method          | Parameters                                                                           | Result                                                                     |
+| --------------- | ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
+| `config.read`   | none                                                                                 | `revision?`, `status`, `settings`, `pools`, `problems`, `problems_omitted` |
+| `config.check`  | none; or `revision` and `edits`; or `file`                                           | `valid`, `problems`, `problems_omitted`, `effects`                         |
+| `config.edit`   | `revision`, `edits`; shared: `preview`, `accept`, `request_key`                      | `revision`, `effects`, `repositories_released`, `operation`                |
+| `config.apply`  | `file`, and `revision` or `create: true`; shared: `preview`, `accept`, `request_key` | As `config.edit`                                                           |
+| `config.reload` | `revision`; shared: `preview`, `accept`, `request_key`                               | As `config.edit`                                                           |
 
 - `config.read` returns the values, the problems and a revision. `status`,
   `settings`, `pools` and each problem (`path`, `line`, `message`) are
   [as today](./config-protocol.md#editing-the-configuration). Every list of
-  problems, also in the state and in an error, has this form and the first 100,
-  as today, and `problems_omitted` beside it counts the rest.
+  problems, also in the state and in an error, has this form. It holds the first
+  100, and `problems_omitted` beside it counts the rest.
 - `config.edit` changes named values, pools and volumes, and addresses a pool by
   its name. `config.apply` replaces the file with a complete one, `file`, the
   TOML text, or creates it when the caller says with `create` that none exists.
@@ -289,7 +290,9 @@ operation. It goes on when the requester disconnects.
   such.
 - A caller can give a key of its own, `request_key`. The same key with the same
   parameters returns the first operation. With other parameters it is a
-  `conflict`. A key also ends with the run.
+  `conflict`. The core keeps a key for the whole run, also after it has
+  forgotten the operation, and a repeat is then `not_found`. A key ends with the
+  run.
 - Every answer to a changing method names the state revision that includes its
   effect, as `state_revision`. For an operation, the finished operation names
   it.
@@ -422,17 +425,17 @@ would be lost. A preview of a request that the core would refuse for another
 reason, such as `busy`, `refused` or `conflict`, gets that same answer. The loss
 has these fields:
 
-| Field of the loss | Holds                                                          |
-| ----------------- | -------------------------------------------------------------- |
-| `runners`         | Runners that would stop and not return, each `pool` and `slot` |
-| `running_jobs`    | Runners whose job would fail                                   |
-| `unknown_jobs`    | Runners whose job state is not known                           |
-| `build`, `start`  | True when a build, or a start, would end                       |
-| `return`          | `due` or `resume`, when a return of the runners would end      |
-| `tokens`          | Each `repository` or `organization` whose token would go       |
-| `evidence`        | Held evidence, each `pool` and `name`                          |
-| `images_to_build` | For `core.replace`, each image's `kind` and `name`             |
-| `export_room`     | For `diagnostics.collect`, whether the export folder has room  |
+| Field of the loss | Holds                                                                         |
+| ----------------- | ----------------------------------------------------------------------------- |
+| `runners`         | Runners that would stop and not return, each `pool` and `slot`                |
+| `running_jobs`    | Runners whose job would fail                                                  |
+| `unknown_jobs`    | Runners whose job state is not known                                          |
+| `build`, `start`  | True when a build, or a start, would end                                      |
+| `return`          | `due` or `resume`, when a return of the runners would end                     |
+| `tokens`          | Each `repository` or `organization` whose token would go                      |
+| `evidence`        | Held evidence, each `pool` and `name`                                         |
+| `images_to_build` | For `core.replace`, each image's `kind` and `name`                            |
+| `export_room`     | For `diagnostics.collect`, each `pool` and whether its export folder has room |
 
 Each request says what loss it accepts, in `accept`:
 
@@ -479,21 +482,21 @@ the state once it has reached that revision.
 | `events.subscribe`   | `topic`: `state`, `github`, `logs`; `log?` for `logs`, as in `logs.read` | `subscription` |
 | `events.unsubscribe` | `subscription`                                                           | `{}`           |
 
-| Field                             | Holds                                                                                                                                                                |
-| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `state_revision`, `run_id`        | The revision, and the run of the core it belongs to                                                                                                                  |
-| `core_version`                    | The core's version                                                                                                                                                   |
-| `activity`                        | `word`: `none`, `starting`, `waiting`, `stopping`, `building`, `being_replaced`, `applying` or `collecting`; `since`; `operation?`                                   |
-| `runners`                         | `running` and `wanted` (booleans), `up` and `slots` (numbers of runners), `reason?` (`code`, `message`), `resume?` (`state`, `cause`), `return_due?`, `restart_due?` |
-| `configuration`                   | `path`, `status`, `problems`, `in_use?`, `migration?`, `last_apply?`, [as today](./agent-protocol.md#the-snapshot), and the new `revision?`                          |
-| `repositories`, `organizations`   | Each `repository` or `organization`, `has_token` and its `pools`                                                                                                     |
-| `pools`                           | [Today's pool fields](./agent-protocol.md#the-snapshot), from `name` and target to `runners`, `labels`, `diagnostics` and `on_demand`                                |
-| `images`                          | As `images.list`                                                                                                                                                     |
-| `build?`                          | [Today's](./agent-protocol.md#the-snapshot) latest build, with `golden_vms` on a Mac                                                                                 |
-| `leftovers`, `leftovers_possible` | What a stop could not remove, and whether a crash may have left more                                                                                                 |
-| `settings`, `login_entry`         | As `settings.get`                                                                                                                                                    |
-| `keep_awake`                      | `held`, `released`, `warning` with its text, or `off`                                                                                                                |
-| `operations`                      | The operations that run                                                                                                                                              |
+| Field                             | Holds                                                                                                                                                                                                 |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `state_revision`, `run_id`        | The revision, and the run of the core it belongs to                                                                                                                                                   |
+| `core_version`                    | The core's version                                                                                                                                                                                    |
+| `activity`                        | `word`: `none`, `starting`, `waiting`, `stopping`, `building`, `being_replaced`, `applying` or `collecting`; `since`; `operation?`                                                                    |
+| `runners`                         | `running` and `wanted` (booleans), `up` and `slots` (numbers of runners), `reason?` (`code`, `message`), `resume?` (`state`, `cause`), `return_due?`, `restart_due?`                                  |
+| `configuration`                   | `path`, `status`, `in_use?`, `migration?`, `last_apply?`, [as today](./agent-protocol.md#the-snapshot); `revision?`; `problems` and `problems_omitted`, as [`config.read`](#configuration) gives them |
+| `repositories`, `organizations`   | Each `repository` or `organization`, `has_token` and its `pools`                                                                                                                                      |
+| `pools`                           | [Today's pool fields](./agent-protocol.md#the-snapshot), from `name` and target to `runners`, `labels`, `diagnostics` and `on_demand`                                                                 |
+| `images`                          | As `images.list`                                                                                                                                                                                      |
+| `build?`                          | [Today's](./agent-protocol.md#the-snapshot) latest build, with `golden_vms` on a Mac                                                                                                                  |
+| `leftovers`, `leftovers_possible` | What a stop could not remove, and whether a crash may have left more                                                                                                                                  |
+| `settings`, `login_entry`         | As `settings.get`                                                                                                                                                                                     |
+| `keep_awake`                      | `held`, `released`, `warning` with its text, or `off`                                                                                                                                                 |
+| `operations`                      | The operations that run                                                                                                                                                                               |
 
 The `reason` of `runners` says why they are stopped, with
 [today's codes](./resident-agent.md#agent-state) and `return_not_started`, for a
@@ -595,8 +598,10 @@ Every error carries the same `data`:
 which says what each means. `reason` is a stable reason code. `retry` says
 whether a retry can help: `no`, `later` or `after_change`. `place` is the place
 in the input. A `confirmation_required` error adds `preview`, an invalid
-configuration adds `problems`, and a token store failure adds `store` (`kind`,
-`code`).
+configuration adds `problems` and `problems_omitted`, a refused or failed
+replacement adds `cause`, the reason code of what stands in the way, such as
+`token_unreadable` or `marshal_running`, and a token store failure adds `store`
+(`kind`, `code`).
 
 | `category`              | `retry`        | Reason codes                                                                                                                                        |
 | ----------------------- | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -622,9 +627,9 @@ configuration adds `problems`, and a token store failure adds `store` (`kind`,
 
 A start fails with `no_configuration` without a file, and with `config_invalid`
 or `config_unusable` for a file that it cannot use. When no pool can start, the
-error is the one that all pools share, such as `token_missing` or
-`docker_unreachable`, and otherwise `no_pool_started`. The issue that builds a
-method states when each of its codes applies.
+error is the one that all pools share, such as `token_missing`, and otherwise
+`no_pool_started`. A start that waits for Docker has not failed. The issue that
+builds a method states when each of its codes applies.
 
 The client library adds the errors that only it can know: the last four rows,
 and these in the categories above.
@@ -636,6 +641,7 @@ and these in the categories above.
 | The agent of the current GUI                   | `refused`               | `after_change` | `current_gui`   |
 | A command that the older core lacks            | `unsupported`           | `after_change` | `core_too_old`  |
 | A confirmation that is missing or was declined | `confirmation_required` | `after_change` | `not_confirmed` |
+| A host check that failed                       | `failed`                | `after_change` | `check_failed`  |
 
 After `outcome_unknown` the change may have happened, so a client does not
 simply send the request again. It first reads the state or the operations. A

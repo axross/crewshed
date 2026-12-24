@@ -32,6 +32,12 @@ The [crewshed-core library](../../cli) supplies the agent in [Crewshed's app](..
 - [Which messages and snapshot fields can a client rely on, including when versions differ?](./agent-protocol.md)
 - [Which runner and job states can polling establish, and when does it back off?](./github-status.md)
 
+## The core service, protocol version 3 and the command line, a design that is not built
+
+- [What will the core service own, what will start it and the runners, and how will one core replace another?](./core-service.md)
+- [Which methods, errors, limits and version rules will protocol version 3 have?](./protocol-v3.md)
+- [Which commands will the command line have, what will each confirm and print, and which exit code will it end with?](./command-line.md)
+
 ## Build, release and installation
 
 - [Which toolchain and CI gates exercise the library and app workspaces?](./toolchain.md)

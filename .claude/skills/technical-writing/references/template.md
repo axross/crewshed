@@ -1,0 +1,128 @@
+# Plan Document Template
+
+Also read [sections.md](./sections.md), even to check only the order or nesting.
+
+Use this skeleton for a complete PRD or tracking-issue plan. The conditional slots state their conditions briefly; read [sections.md](./sections.md) for the full ones and for how to record an omission.
+
+**Guidelines:**
+
+- MUST keep the section order and nesting exactly as the skeleton shows. Reviewers can find and compare matching sections across plans.
+- MUST fill every required slot, and either fill or explicitly omit-with-reason every conditional slot; do not leave a slot silently empty.
+- MUST delete the italic annotations before the document is considered final.
+- SHOULD right-size the whole document to the change: a small fix keeps every section to a line or two; a cross-cutting feature earns full detail. See [plan-wording.md › Right-Sizing Scope](./plan-wording.md#right-sizing-scope).
+
+## Skeleton
+
+Everything in `<…>` is a slot to fill, and everything in italics is an annotation to delete.
+
+```markdown
+## Summary
+
+<One paragraph explaining the work and its goal, readable standalone — a reader who
+stops here still understands what is being done and why.>
+_(See summary-todo.md → Summary.)_
+
+## Todo
+
+- <An actionable deliverable or change surface, written as an ordinary bullet.>
+- <Another thing to change or create, without completed behavior or verification
+  detail.>
+  _(Static after plan approval; not a progress checklist. See summary-todo.md →
+  Todo and plan-wording.md → Beneficiary Framing.)_
+
+## Background
+
+<Concise circumstances as bullets; add a diagram when it clarifies the situation
+better than prose.>
+_(See background.md.)_
+
+### Assumptions
+
+- <A belief the plan relies on that the reader might dispute. An unresolved blocking
+  decision is asked, never silently assumed.>
+  _(See assumptions.md → Assumptions vs. Open Questions.)_
+
+## Goals and Non-goals
+
+- Ensure <an achievable outcome that explains the work's purpose>.
+- Avoid <a plausible expansion that is deliberately excluded, without merely
+  negating a goal>.
+  _(One flat list without `Goal:` / `Non-goal:` labels or nested sections. A
+  two-column table is allowed only for directly corresponding items. See
+  goals.md.)_
+
+## Functional requirements
+
+_(Conditional — include when observable behavior changes or either design subsection
+is warranted. If this section only hosts a design subsection, state in one line that
+observable behavior is unchanged. If neither condition applies, omit with a one-line
+reason.)_
+
+- <A user-perspective requirement phrased as "what should be", not "what to do".>
+  _(See requirement.md and coverage.md.)_
+
+### UI design
+
+_(Conditional — include only for view-affected changes; otherwise omit with a stated
+reason. When a design-exploration step ran, this section carries the durable design
+record: the options considered, the one chosen, and links to the design artifacts
+(wireframe, hi-fi mockup, prototype), with an inline description or embedded image as
+a fallback.)_
+
+<Hierarchy, interaction states, accessibility and responsive intent, copy
+constraints — in spec terms.>
+_(See ui-design.md.)_
+
+### System design
+
+_(Conditional — include for boundary-crossing or hard-to-reverse changes, or for
+intricate minor-scoped mechanics where a diagram or snippet clarifies the mechanism;
+otherwise omit with a stated reason.)_
+
+<Key architecture/structure changes or the intricate mechanism, with a diagram or
+clarifying code snippet.>
+_(See system-design.md.)_
+
+#### Alternatives considered
+
+_(Conditional — include when a plausible competing approach exists.)_
+
+- <A realistic alternative that was seriously evaluated, and why it was rejected.>
+  _(See system-design.md → Alternatives Considered.)_
+
+## Non-functional requirements
+
+_(Conditional — include when technical, architectural, or security constraints
+matter beyond functional behavior; otherwise omit with a stated reason.)_
+
+- <A measurable target, not an adjective — e.g. "at most one additional query per
+  render", not "fast".>
+  _(See limits.md.)_
+
+## Acceptance criteria
+
+- <One observable happy-path behavior a reviewer can verify from the diff or the
+  running product without reading implementation code.>
+- <One relevant edge/disabled/empty/error-state behavior.>
+- <An explicit "X is unaffected" criterion stating the property that must survive,
+  when this change sits next to something that must stay untouched.>
+  _(Plain bullets, not `- [ ]` checkboxes. Every criterion traces to the sections
+  above. See criterion.md and criteria-list.md.)_
+
+## Verification strategy
+
+1. <An ordered, executable step showing the work is done — a command to run or an
+   observable check to make.>
+2. <The test coverage to add or update.>
+3. <The verification gates the changed surface requires — format/lint, the relevant
+   test suites, build — and why any is skipped.>
+   _(For a bug: open with the steps to reproduce the defect, then the post-fix
+   expectation. See verification.md.)_
+
+## Open questions
+
+- <An unresolved, non-blocking item — TBD is legitimate here — or a known risk with
+  its mitigation. "None" is a valid entry.>
+  _(See assumptions.md → Assumptions vs. Open Questions and → Open Questions and
+  Risks.)_
+```

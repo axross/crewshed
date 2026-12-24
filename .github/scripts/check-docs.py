@@ -11,7 +11,7 @@ import tempfile
 from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[2]
-SCRIPTS = ROOT / ".claude/skills/living-project-documentation/scripts"
+SCRIPTS = ROOT / ".claude/skills/technical-writing/scripts"
 CACHE = ROOT / "node_modules/.cache/crewshed-docs"
 REVISION = "527e81aff55992be21507e97004286789126f88c"
 DIGEST = "7f92df7d6a2118a5b7e5c388aa97de48f6ad31b942abc9e2fc7d344830661f49"

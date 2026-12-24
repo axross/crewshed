@@ -61,15 +61,6 @@
       "computedHash": "092c60b0d819cc4d41c16dc857953406dca2a0458b041e9eba1d2ab4f1f874d4",
       "installMode": "copy"
     },
-    "living-project-documentation": {
-      "source": "axross/skills",
-      "ref": "661af6a305457302c44f40e363387d99d9c2b228",
-      "commit": "661af6a305457302c44f40e363387d99d9c2b228",
-      "sourceType": "github",
-      "skillPath": "skills/living-project-documentation/SKILL.md",
-      "computedHash": "382557886529f45fe72a55d714a30e6a462c5202056e829a9364268dcc5b3078",
-      "installMode": "copy"
-    },
     "loop-engineering": {
       "source": "axross/skills",
       "ref": "974e22a53659bfb468677d25ab4144055dc86bb1",
@@ -86,15 +77,6 @@
       "sourceType": "github",
       "skillPath": "skills/multiagent-orchestration/SKILL.md",
       "computedHash": "6f8328237faa479d29cd568b602c9ad5bec06aa6855ea45b3208f5e75dfa09f7",
-      "installMode": "copy"
-    },
-    "product-requirement-document-authoring": {
-      "source": "axross/skills",
-      "ref": "661af6a305457302c44f40e363387d99d9c2b228",
-      "commit": "661af6a305457302c44f40e363387d99d9c2b228",
-      "sourceType": "github",
-      "skillPath": "skills/product-requirement-document-authoring/SKILL.md",
-      "computedHash": "c2c696df067ec1383fa8b0e2f9ee5c3672bfb615fedf083a67ba1fa2c10c22ca",
       "installMode": "copy"
     },
     "professional-behavior": {
@@ -124,12 +106,13 @@
       "computedHash": "768cd47ddd1f7b4254bc53c0c32152d974c4e99e32654c2e43e4164377a61216",
       "installMode": "copy"
     },
-    "technical-document-authoring": {
+    "technical-writing": {
       "source": "axross/skills",
-      "commit": "42795d63d857ea17367a5b28495066107f1db9eb",
+      "ref": "1d021a20a58eed1762129cac9a7909d430c1d83b",
+      "commit": "1d021a20a58eed1762129cac9a7909d430c1d83b",
       "sourceType": "github",
-      "skillPath": "skills/technical-document-authoring/SKILL.md",
-      "computedHash": "72909d0dda9f70713eea67c17da6b28e1511dd94b5815911edd75fb276385b3d",
+      "skillPath": "skills/technical-writing/SKILL.md",
+      "computedHash": "b78999d109156a33e4aee0f945c1333adddb608f07180fd3891394d139f946d5",
       "installMode": "copy"
     }
   }

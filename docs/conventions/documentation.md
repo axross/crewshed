@@ -29,7 +29,9 @@ result, an Architecture assigns responsibilities and a Definition settles the
 meaning of a term. Use a Procedure for ordered work, a Convention for a team
 choice and a Policy for the authority shared by several operations. Keep the
 constraint, reason and exception together at their owner. The
-[Living Project Documentation skill](../../.claude/skills/living-project-documentation/SKILL.md)
+[Technical Writing skill](../../.claude/skills/technical-writing/SKILL.md)
+covers how to write a page, and its
+[page format reference](../../.claude/skills/technical-writing/references/page-format.md#okf-v03-requirements)
 defines the OKF v0.3 format.
 
 ## Project names
@@ -62,6 +64,18 @@ the same change:
 | Mise task, tool pin or checkout setup                                                                       | [Verification commands](./testing.md) owns the task. [Development setup](../operations/development-setup.md) and the [project README](../../README.md) tell a contributor which tools to prepare.                                                                                                                                                                                                 |
 | Technology or image, host, library, app or release path                                                     | Update the [repository layout](./directory-structure.md) and the navigation entry for a new or removed document.                                                                                                                                                                                                                                                                                  |
 | A host’s supported operating mode                                                                           | [Project status](../../README.md), the [Windows or Mac operator route](../runner-hosts/index.md), [Crewshed availability](../app/availability.md#what-exists) and the [library entry points](../core/entry-points.md) distinguish source, released CLI and tested deployments.                                                                                                                    |
+
+## Links that leave docs/
+
+Write a new link from a page under `docs/` to a file outside it as follows:
+
+- MUST link to an installed skill by its relative path. This rule departs from
+  the Technical Writing skill, under an
+  [adopted exception](../agent-work/skill-exceptions.md#deviation---links-to-installed-skills-stay-relative).
+- MUST link to any other file by a URL fixed to a commit.
+
+The existing relative links to other files stay until
+[#400](https://github.com/axross/crewshed/issues/400) converts them.
 
 ## Checking a Documentation Change
 

@@ -159,8 +159,10 @@ with PSScriptAnalyzer.
   refresh's target commit and check where the entry records blockers.
   Recheck the workflow and its tests before changing the token. Reconcile
   the review identity across policy, trigger controls and the delivery grant.
-- **Upstream status:** the [trial register](https://github.com/axross/skills/blob/42795d63d857ea17367a5b28495066107f1db9eb/docs/operations/agent-skills.md#deviation--claude-app-token-and-the-actions-token-trial)
-  records the library's decision. No skill defect is claimed.
+- **Upstream status:** the library ended its trial of the job token and kept the
+  App token as [its own exception](https://github.com/axross/skills/blob/1d021a20a58eed1762129cac9a7909d430c1d83b/docs/operations/agent-skills.md#deviation--claude-app-token-and-the-actions-token-trial),
+  read on 2026-12-24. The library's decision supports this entry and changes nothing here. No skill
+  defect is claimed.
 
 ### Deviation - proven skill copies are not read in review
 
@@ -200,6 +202,46 @@ with PSScriptAnalyzer.
 - **Reassessment:** when the rule changes, when the comparison check or what it
   compares changes, or when a mistake in library text reaches this repository
   that reading the copies would have caught.
+- **Upstream status:** no request is filed. No skill defect is claimed.
+
+### Deviation - links to installed skills stay relative
+
+- **Status:** Active.
+- **Rule:** `technical-writing`'s Portable targets section, in
+  [`references/links.md`](../../.claude/skills/technical-writing/references/links.md#portable-targets):
+  "Outside the set or in a lone document, use fixed, durable URLs. Never use
+  relative or branch-relative links there." The skill repeats the rule in
+  [`doc-links.md`](../../.claude/skills/technical-writing/references/doc-links.md),
+  [`reader.md`](../../.claude/skills/technical-writing/references/reader.md),
+  [`operations.md`](../../.claude/skills/technical-writing/references/operations.md)
+  and its checks of a documentation set. This entry covers each of them, in the
+  installed copy at `axross/skills` commit `1d021a20a58eed1762129cac9a7909d430c1d83b`.
+- **Counterexample:** the documents and entry files link to the installed copies
+  so that a reader opens the text in effect in the checkout. A URL fixed to a
+  commit keeps showing the old text after a refresh, and the link checks do not
+  notice when the skill file moves.
+- **Alternative behaviour:** a document or an entry file links to an installed
+  skill by relative path. A standalone export still needs fixed URLs.
+- **Rationale:** the merge checks catch a link to a moved Markdown file of a
+  skill, and under `docs/` also a renamed heading. They did so for
+  the two links to a skill that `technical-writing` replaced.
+- **Adoption evidence:** the maintainer accepted relative links to installed
+  skills on 2026-12-24 in the session's question tool, first in place of names or
+  unlinked paths, recorded at
+  [#391 comment 8024715857](https://github.com/axross/crewshed/issues/391#issuecomment-8024715857),
+  and then in place of fixed URLs, recorded at
+  [#391 comment 8040080896](https://github.com/axross/crewshed/issues/391#issuecomment-8040080896);
+  the plan approval of the same day, recorded at
+  [#391 comment 8025514573](https://github.com/axross/crewshed/issues/391#issuecomment-8025514573);
+  and adopted by the maintainer's merge of the pull request for part 3 of
+  [#391](https://github.com/axross/crewshed/issues/391).
+- **Scope:** links from `docs/`, `AGENTS.md`, `CLAUDE.md` and `REVIEW.md` to
+  files under `.claude/skills/`. On 2026-12-24 the maintainer
+  [declined an exception](https://github.com/axross/crewshed/issues/391#issuecomment-8040080896)
+  for links from `docs/` to other repository files, and
+  [#400](https://github.com/axross/crewshed/issues/400) converts those.
+- **Reassessment:** when the library's rule on links or the maintainer's personal
+  skill set changes.
 - **Upstream status:** no request is filed. No skill defect is claimed.
 
 <a id="deviation---a-failed-claude-ci-inline-publication-gets-a-failure-notice"></a>

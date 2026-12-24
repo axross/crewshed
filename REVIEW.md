@@ -74,10 +74,12 @@ Amp uses Code Review's [two labels](./.claude/skills/code-review/references/post
 **Important** and **Nit**. Claude CI and Codex keep their native presentation.
 Preserve each posted finding with its original priority and citations.
 
-In this repository, a hard project rule includes every MUST rule of a
-skill whose `description` matches the changed files and every applicable MUST
-rule in project conventions, such as [Security](./docs/security/index.md),
-subject to registered deviations in the
+In this repository, a hard project rule is every rule that a skill whose
+`description` matches the changed files states as required, and every applicable
+rule that the project conventions, such as [Security](./docs/security/index.md),
+state as required. The rule counts with the word MUST or without it. A
+recommendation, such as SHOULD, is not a hard rule. Hard rules are subject to
+registered deviations in the
 [Agent Skills register](./docs/agent-work/skill-exceptions.md#the-register).
 Code Review's
 [Two-Label Severity](./.claude/skills/code-review/references/posted-review-policy.md#two-label-severity)

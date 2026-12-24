@@ -39,7 +39,7 @@ document, is the inventory. The runtime is Claude Code (`--agent claude-code`); 
 
 ```bash
 # refresh the skills this project manages, less the held ones below
-held='loop-engineering multiagent-orchestration professional-behavior conventional-commits'
+held='loop-engineering multiagent-orchestration'
 names=$(node -p "Object.keys(require('./skills-lock.json').skills).filter(s => process.argv[1].split(' ').indexOf(s) < 0).map(s => '--skill ' + s).join(' ')" "$held") &&
   npx --yes skills@1.9.1 add axross/skills --agent claude-code --yes --copy $(echo "$names")
 echo "$names"
@@ -58,17 +58,16 @@ changes.
 
 ### Held skills
 
-`loop-engineering`, `multiagent-orchestration`, `professional-behavior` and
-`conventional-commits` are **held** at the commits that `skills-lock.json`
-records. Version 2 of the library no longer has `loop-engineering`,
-`professional-behavior` and `conventional-commits`, and the CLI would skip those
-names. The library still has `multiagent-orchestration`, rewritten, and a refresh
-that names it would install that version here. The maintainer will keep that skill only in a personal set.
-Later parts of [#391](https://github.com/axross/crewshed/issues/391) will remove
-all four from this project.
+`loop-engineering` and `multiagent-orchestration` are **held** at the commits
+that `skills-lock.json` records. Version 2 of the library no longer has
+`loop-engineering`, and the CLI would skip that name. The library still has
+`multiagent-orchestration`, rewritten, and a refresh that names it would install
+that version here. The maintainer will keep that skill only in a personal set.
+The last part of [#391](https://github.com/axross/crewshed/issues/391) will
+remove both from this project.
 
-MUST leave them out of a refresh until then. The part that removes one also
-drops it from this section and from `held` in the command above.
+MUST leave them out of a refresh until then. That part also drops this
+section and `held` from the command above.
 
 ### The CLI version
 
@@ -134,9 +133,10 @@ Three checks cover different failures:
 
   Right after a refresh to the latest revision, every skill named in
   `skills-lock.json` MUST report `OK`, except the [held ones](#held-skills), which
-  report `DRIFT`. At other times `DRIFT` on any
-  other locked skill can mean only that the library has moved on. `check:skill-copies` is what
-  judges the copy. The command also reports `DRIFT ... no installed copy` for each
+  report `DRIFT`. At other times `DRIFT` on any other locked skill can mean only
+  that the library has moved on. `check:skill-copies` is what judges the copy, so
+  exit status 1 from this script alone is no reason to reinstall a skill, although
+  Agent Skill Management treats it as one. The command also reports `DRIFT ... no installed copy` for each
   library skill this project has not adopted; that is expected, because the
   project installs a subset, and it is not a fault. It needs a checkout of the
   library, so it is run by hand when refreshing or diagnosing, not in CI.

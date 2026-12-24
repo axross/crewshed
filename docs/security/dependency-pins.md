@@ -11,6 +11,11 @@ Resolve inputs before a workflow executes them. Review the accepted risk of
 [GitHub's own actions](#actions-stays-on-major-tags) and the policy for
 [app dependencies](#the-apps-dependencies).
 
+This page wins where an installed skill says otherwise. `application-security`
+advises a commit SHA for some actions, and `software-development` has every
+dependency added through npm. Here the lockfile fixes an action's commit, and
+each kind of dependency is added with the tool that owns its lock.
+
 ## Pinning Convention
 
 Name every action by its major tag and record its commit in

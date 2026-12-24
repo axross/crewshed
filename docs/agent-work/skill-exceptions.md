@@ -16,7 +16,7 @@ library does not have at all. Either way the installed skill is left exactly as
 it is, and the resolution is written down in this document.
 
 That matters because an unrecorded deviation reads to the next agent, and to a
-reviewer, as a plain violation of a MUST rule, and an unrecorded gap gets
+reviewer, as a plain violation of a required rule, and an unrecorded gap gets
 rediscovered from scratch by whoever hits it next.
 
 Agent Skill Management's
@@ -82,25 +82,22 @@ active deviations from their rules.
 
 ### Local guidance for Dockerfiles, scripts and workflows
 
-The three authoring skills added in
-[axross/skills#1030](https://github.com/axross/skills/pull/1030) remain
-outside this project's [installed inventory](../../skills-lock.json).
-Use the [pinned linters](../../mise.toml) for each file type and the
+Version 2 of the library has no skill for Dockerfiles, shell scripts or GitHub
+Actions workflows. Use the [pinned linters](../../mise.toml) for each file type and the
 [language-specific review criteria](../../REVIEW.md#language-lenses).
 
 Apply the general rules in `application-security` and `code-maintainability`.
+The second also covers scripts inside builds and workflows.
 [Security](../security/index.md) covers supply chains and runner trust
 boundaries. Ask the maintainer about questions these sources leave open.
 
 #### Dockerfiles and workflows
 
-For Dockerfiles, the upstream skill is `dockerfile-authoring` and the local
-linter is hadolint. For GitHub Actions workflows, the upstream skill is
-`github-actions-workflow-authoring` and the local linter is actionlint.
+The local linter for Dockerfiles is hadolint, and the one for GitHub Actions
+workflows is actionlint.
 
 #### Shell and PowerShell scripts
 
-The upstream `shell-script-authoring` skill covers shell scripts.
 This project checks shell scripts with shellcheck and PowerShell scripts
 with PSScriptAnalyzer.
 
@@ -111,8 +108,8 @@ with PSScriptAnalyzer.
   `references/posted-review-policy.md`, the guideline on scoping the reviewer's
   credentials to the least privilege it needs and never granting write access to
   repository contents. This is the installed copy at `axross/skills` commit
-  `661af6a305457302c44f40e363387d99d9c2b228`, where the guideline is unchanged
-  and `check-installed-copies.mjs` reported `OK` on 2026-12-07 (PST).
+  `1d021a20a58eed1762129cac9a7909d430c1d83b`, where the guideline asks for the
+  same.
 - **Counterexample:** the review job does not bound the token its `gh` uses. The
   action takes the installed Claude GitHub App's grant through an OpenID Connect
   exchange, so the job's `permissions:` block does not limit it, and that grant
@@ -169,9 +166,9 @@ with PSScriptAnalyzer.
 - **Status:** Active.
 - **Rule:** `code-review`'s Reading Surrounding Context section, in
   [`references/scoping.md`](../../.claude/skills/code-review/references/scoping.md#reading-surrounding-context):
-  "MUST read the full file containing each changed hunk, not only the hunk."
+  "Read the full file containing each changed hunk, not only the hunk."
   This is the installed copy at `axross/skills` commit
-  `661af6a305457302c44f40e363387d99d9c2b228`.
+  `1d021a20a58eed1762129cac9a7909d430c1d83b`.
 - **Counterexample:** the move to version 2 of the library changes 187
   generated files, and a posted review does not read a refresh of that size in
   full. The reviews of the refreshes in
@@ -214,8 +211,14 @@ with PSScriptAnalyzer.
   [`doc-links.md`](../../.claude/skills/technical-writing/references/doc-links.md),
   [`reader.md`](../../.claude/skills/technical-writing/references/reader.md),
   [`operations.md`](../../.claude/skills/technical-writing/references/operations.md)
-  and its checks of a documentation set. This entry covers each of them, in the
-  installed copy at `axross/skills` commit `1d021a20a58eed1762129cac9a7909d430c1d83b`.
+  and its checks of a documentation set. Two other skills forbid any link to a
+  skill from a document or an entry file, because a skill's files can move:
+  `agent-skill-authoring` in
+  [`cross-referencing.md`](../../.claude/skills/agent-skill-authoring/references/cross-referencing.md)
+  and `agent-skill-management` in
+  [`entry-file-contract.md`](../../.claude/skills/agent-skill-management/references/entry-file-contract.md).
+  This entry covers each of them, in the
+  installed copies at `axross/skills` commit `1d021a20a58eed1762129cac9a7909d430c1d83b`.
 - **Counterexample:** the documents and entry files link to the installed copies
   so that a reader opens the text in effect in the checkout. A URL fixed to a
   commit keeps showing the old text after a refresh, and the link checks do not
@@ -233,13 +236,13 @@ with PSScriptAnalyzer.
   [#391 comment 8040080896](https://github.com/axross/crewshed/issues/391#issuecomment-8040080896);
   the plan approval of the same day, recorded at
   [#391 comment 8025514573](https://github.com/axross/crewshed/issues/391#issuecomment-8025514573);
-  and adopted by the maintainer's merge of the pull request for part 3 of
+  and adopted by the maintainer's merge of the pull requests for parts 3 and 4 of
   [#391](https://github.com/axross/crewshed/issues/391).
 - **Scope:** links from `docs/`, `AGENTS.md`, `CLAUDE.md` and `REVIEW.md` to
   files under `.claude/skills/`. On 2026-12-24 the maintainer
   [declined an exception](https://github.com/axross/crewshed/issues/391#issuecomment-8040080896)
   for links from `docs/` to other repository files, and
-  [#400](https://github.com/axross/crewshed/issues/400) converts those.
+  [#400](https://github.com/axross/crewshed/issues/400) tracks those.
 - **Reassessment:** when the library's rule on links or the maintainer's personal
   skill set changes.
 - **Upstream status:** no request is filed. No skill defect is claimed.
@@ -252,7 +255,7 @@ The following exceptions become active for the Claude CI job only when
 the maintainer merges the pull request implementing
 [the approved #339 plan](https://github.com/axross/runners/issues/339).
 They apply to the [installed copies](../../skills-lock.json) from
-`axross/skills` at `661af6a305457302c44f40e363387d99d9c2b228`.
+`axross/skills` at `1d021a20a58eed1762129cac9a7909d430c1d83b`.
 Reassess them when those rules or the plugin, Action or review permissions
 change. No upstream change is requested.
 

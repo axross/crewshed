@@ -99,9 +99,11 @@ the table in [The Update Drain](./agent-lifecycle.md#the-update-drain) takes its
 | `building` | Cancels it, then `stopped` (by you)  | `busy`      | `busy`                                           | Cancels it, then ends      |
 | `stopping` | No change                            | `busy`      | `busy`                                           | Ends after the stop        |
 
-In the design that is not built,
-[`runners.stop` leaves a build alone](./protocol-v3.md#stop-modes), and
-[opening the GUI starts no runners](./core-service.md#what-starts-the-core-and-the-runners).
+In the [core service](./core-service.md) design, which is not built,
+[`runners.stop` leaves a build alone](./protocol-v3.md#stop-modes), unlike `stop_all`
+here, and
+[opening the GUI starts no runners](./core-service.md#what-starts-the-core-and-the-runners),
+unlike the `launch` request above.
 
 The agent stays up when something is wrong; it stops its runners and says why in the
 snapshot, as the reason of the `stopped` state:

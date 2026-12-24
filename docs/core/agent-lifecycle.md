@@ -9,8 +9,9 @@ description: "Which lifecycle settings and drain conditions govern stopping, res
 **This page describes today's app and
 [protocol version 2](./agent-protocol.md#protocol-version-2).** In a design that is
 not built, the [core service](./core-service.md#what-starts-the-core-and-the-runners)
-owns login start, `start_runners_on_launch` goes away, opening the GUI starts no
-runners, and the lifecycle settings change through
+owns login start, and `start_at_login` decides whether login starts both the core and
+the runners. `start_runners_on_launch` goes away, opening the GUI starts no runners,
+and the lifecycle settings change through
 [`settings.set`](./protocol-v3.md#settings).
 
 ## The Agent's Signals

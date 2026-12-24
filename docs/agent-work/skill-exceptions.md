@@ -222,11 +222,15 @@ with PSScriptAnalyzer.
   notice when the skill file moves.
 - **Alternative behaviour:** a document or an entry file links to an installed
   skill by relative path. A standalone export still needs fixed URLs.
-- **Rationale:** the merge checks catch a broken relative link, as they did for
+- **Rationale:** the merge checks catch a link to a moved Markdown file of a
+  skill, and under `docs/` also a renamed heading. They did so for
   the two links to a skill that `technical-writing` replaced.
-- **Adoption evidence:** the maintainer's decision of 2026-12-24 in the session's
-  question tool, recorded at
-  [#391 comment 8024715857](https://github.com/axross/crewshed/issues/391#issuecomment-8024715857);
+- **Adoption evidence:** the maintainer accepted relative links to installed
+  skills on 2026-12-24 in the session's question tool, first in place of names or
+  unlinked paths, recorded at
+  [#391 comment 8024715857](https://github.com/axross/crewshed/issues/391#issuecomment-8024715857),
+  and then in place of fixed URLs, recorded at
+  [#391 comment 8040080896](https://github.com/axross/crewshed/issues/391#issuecomment-8040080896);
   the plan approval of the same day, recorded at
   [#391 comment 8025514573](https://github.com/axross/crewshed/issues/391#issuecomment-8025514573);
   and adopted by the maintainer's merge of the pull request for part 3 of

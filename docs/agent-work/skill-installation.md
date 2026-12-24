@@ -40,9 +40,16 @@ document, is the inventory. The runtime is Claude Code (`--agent claude-code`); 
 ```bash
 # refresh the skills this project manages, less the held ones below
 held='loop-engineering multiagent-orchestration professional-behavior conventional-commits'
-npx --yes skills@1.9.1 add axross/skills --agent claude-code --yes --copy \
-  $(node -p "Object.keys(require('./skills-lock.json').skills).filter(s => process.argv[1].split(' ').indexOf(s) < 0).map(s => '--skill ' + s).join(' ')" "$held")
+names=$(node -p "Object.keys(require('./skills-lock.json').skills).filter(s => process.argv[1].split(' ').indexOf(s) < 0).map(s => '--skill ' + s).join(' ')" "$held") &&
+  npx --yes skills@1.9.1 add axross/skills --agent claude-code --yes --copy $(echo "$names")
+echo "$names"
 ```
+
+The CLI skips a name that the library does not have, refreshes the others and
+exits with 0. It fails only when no name resolves. After every refresh, MUST
+compare the skills that the CLI lists as installed with the names that the last
+line prints. A missing one was
+[renamed or removed upstream](#when-upstream-renames-a-skill).
 
 **Do not use `--skill '*'` here.** Against an external source it installs the
 library's _entire_ catalogue, not the subset in `skills-lock.json`. The command
@@ -54,10 +61,9 @@ changes.
 `loop-engineering`, `multiagent-orchestration`, `professional-behavior` and
 `conventional-commits` are **held** at the commits that `skills-lock.json`
 records. Version 2 of the library no longer has `loop-engineering`,
-`professional-behavior` and `conventional-commits`, and the CLI
-[skips such a name without failing](#when-upstream-renames-a-skill). It still has
-`multiagent-orchestration`, rewritten, and a refresh that names it would install
-that version here. The maintainer will keep that skill only in a personal set.
+`professional-behavior` and `conventional-commits`, and the CLI would skip those
+names. The library still has `multiagent-orchestration`, rewritten, and a refresh
+that names it would install that version here. The maintainer will keep that skill only in a personal set.
 Later parts of [#391](https://github.com/axross/crewshed/issues/391) will remove
 all four from this project.
 
@@ -128,8 +134,8 @@ Three checks cover different failures:
 
   Right after a refresh to the latest revision, every skill named in
   `skills-lock.json` MUST report `OK`, except the [held ones](#held-skills), which
-  report `DRIFT`. At other times `DRIFT` on one of them
-  can mean only that the library has moved on. `check:skill-copies` is what
+  report `DRIFT`. At other times `DRIFT` on any
+  other locked skill can mean only that the library has moved on. `check:skill-copies` is what
   judges the copy. The command also reports `DRIFT ... no installed copy` for each
   library skill this project has not adopted; that is expected, because the
   project installs a subset, and it is not a fault. It needs a checkout of the
@@ -188,11 +194,9 @@ split change.
 
 The refresh command above does not absorb a rename, and does not report it: the
 lockfile still holds the old name, so the `--skill` list it derives asks the
-library for a name that no longer resolves. The CLI skips that name, refreshes the
-others and exits with 0, and it fails only when no name resolves. After every
-refresh, compare the number of skills that the CLI reports as installed with the
-number that the command named. When they differ, run the install once by hand,
-naming every surviving skill that is not [held](#held-skills) plus the new name
+library for a name that no longer resolves, and the CLI skips it. When the
+[comparison after a refresh](#install-and-refresh) shows that, run the install once
+by hand, naming every surviving skill that is not [held](#held-skills) plus the new name
 explicitly:
 
 ```bash

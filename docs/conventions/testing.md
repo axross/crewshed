@@ -136,8 +136,13 @@ cargo test --locked -p marshal-app --no-default-features --features gpui-shell,f
 
 The tests drive the shell's windows on GPUI's test platform, with the tray, the
 display and a failed opening replaced, exercise the presentation bridge, and run
-the agent and exporter from that build of the executable. The process suite also
-invokes both Unix shims on macOS. On Linux, the matrix runs the library tests,
+the agent and exporter from that build of the executable. Window tests also run a
+session against a stand-in agent, use the window by key and pointer, and check in
+painted frames that the review's actions stay inside a narrow window, that Tab
+shows the focus ring, that text and ring keep their contrast in both palettes and
+that an unavailable action stays inert. A frame does not report the colour of
+drawn text, so a contrast check takes the colour the shell's element sets. The
+process suite also invokes both Unix shims on macOS. On Linux, the matrix runs the library tests,
 which add a run of the engine's display-free event loop: closing the last window,
 presenting a view and reopening the window.
 

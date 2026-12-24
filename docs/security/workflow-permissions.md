@@ -53,7 +53,8 @@ with the token's reach. `mise run test:actions-relock-workflow` pins the split, 
 every checkout in the workflow sets `persist-credentials: false`.
 
 [`claude-review.yaml`](../../.github/workflows/claude-review.yaml) grants its job
-only `contents: read` for checkout and `id-token: write` for the
+only `contents: read`, for checkout and the
+[pull request lookup](#trusted-review-instructions), and `id-token: write` for the
 [OpenID Connect exchange](https://github.com/anthropics/claude-code-action/blob/v1.0.298/src/github/token.ts).
 The source links in this document name release `v1.0.298` of the Action, the one
 read when its behaviour was recorded; the workflow names `@v1` and `actions.lock`
@@ -77,9 +78,11 @@ through `base_branch`.
 
 A comment identifies the pull request but cannot establish its target.
 Before launching Claude, the job checks the policy files and reads the pull
-request from GitHub's public API. It stops if the lookup fails or the target
-branch or commit differs from the trusted checkout. The log records the pull
-request number and target branch with the base and head commits.
+request from GitHub's API with the job token, under `contents: read`. An
+anonymous lookup would draw on a rate limit that the runner address shares. The
+job stops if the lookup fails or the target branch or commit differs from the
+trusted checkout. The log records the lookup's rate limit, and the pull request
+number and target branch with the base and head commits.
 
 Supporting another target requires
 explicit trust in the default-branch workflow and the same target for checkout

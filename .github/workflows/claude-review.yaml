@@ -27,7 +27,7 @@ jobs:
     # job's OIDC token, so the job needs no write scope; see
     # docs/security/workflow-permissions.md.
     permissions:
-      contents: read # actions/checkout reads the default branch
+      contents: read # the default branch checkout and the pull request lookup
       id-token: write # the OIDC token the action exchanges for the app token
     env:
       REVIEW_BRANCH: ${{ github.event.repository.default_branch }}
@@ -58,10 +58,12 @@ jobs:
           ref: refs/heads/${{ env.REVIEW_BRANCH }}
           persist-credentials: false
 
-      # issue_comment omits the merge target. this public lookup needs no
-      # additional token permissions.
+      # issue_comment omits the merge target. the job's contents: read covers
+      # this lookup, which sends the job token because anonymous requests share
+      # one rate limit per runner address.
       - name: Verify the pull request target
         env:
+          GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.issue.number }}
           CHECKOUT_SHA: ${{ steps.checkout.outputs.commit }}
         run: |
@@ -69,8 +71,14 @@ jobs:
           for file in AGENTS.md CLAUDE.md REVIEW.md .claude/skills/code-review/SKILL.md docs/agent-work/claude-ci-review.md; do
             test -s "$file" || { echo "Missing review instructions in $file" >&2; exit 1; }
           done
-          curl --fail --silent --show-error --max-time 30 \
-            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" |
+          # checked before the pipeline, where a failed expansion would not stop
+          # curl. stdin carries the header, which keeps the token out of the
+          # process list.
+          : "${GH_TOKEN:?}"
+          printf 'Authorization: Bearer %s\n' "$GH_TOKEN" |
+            curl --fail --silent --show-error --max-time 30 --header @- \
+              --write-out '%{stderr}rate limit: %header{x-ratelimit-remaining} of %header{x-ratelimit-limit} remaining\n' \
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" |
             jq -e --argjson pr "$PR_NUMBER" --arg branch "${REVIEW_BRANCH:?}" --arg checkout "${CHECKOUT_SHA:?}" '
               if .number == $pr and .base.ref == $branch and .base.sha == $checkout and (.head.sha | test("^[0-9a-f]{40}$"))
               then {pr: $pr, target: $branch, base: $checkout, head: .head.sha}

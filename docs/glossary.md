@@ -45,7 +45,7 @@ explains how contributors choose new terms.
 
 ### Crewshed and the agent
 
-**CLI** — The `crewshed-core` library under `cli/`, still called the CLI after the historic `marshal` command. Its `validate`, `build` and `start` implement validation, image builds and foreground supervision. Current main exposes the library to the app and test helpers. [Library entry points](./core/entry-points.md).
+**CLI** — The `crewshed-core` library under `cli/`, still called the CLI after the historic `marshal` command. It is the library, not the **Command Line**. Its `validate`, `build` and `start` implement validation, image builds and foreground supervision. Current main exposes the library to the app and test helpers. [Library entry points](./core/entry-points.md).
 
 **Supervisor** — The host process that keeps slots filled by requesting JIT credentials and starting a fresh runner after each job. This is the resident agent in Crewshed or the foreground `start` in command-line releases. [Registration and the slot loop](./core/pool-runtime.md#names-and-the-slot-loop).
 
@@ -62,6 +62,12 @@ explains how contributors choose new terms.
 **Token Store** — The resident agent’s credential store. Keys are lower-case `owner/name` for a repository and the lower-case login for an organisation. Windows uses locally persistent Credential Manager entries; macOS uses the login keychain. On Linux the agent skips pools because there is no store. [Host token store](./core/token-store.md#the-token-store).
 
 **Protocol Version 2** — The agent’s line-based JSON protocol. The first line must be `hello` before any request is accepted. It defines request/response messages, subscribed `state` and `github` topics, heartbeats and `ending`. Version 1 requests cannot bypass the handshake. [Protocol messages](./core/agent-protocol.md#protocol-version-2).
+
+**Core Service** — The designed resident process that alone owns runners, images, the configuration in use, tokens, login start and the reaction to sleep and network changes, and that outlives its clients. It is not built; today the **Resident Agent** supervises runners. [The core service](./core/core-service.md).
+
+**Protocol Version 3** — The designed JSON-RPC 2.0 protocol between the **Core Service** and its two clients, the **Command Line** and the GUI. It is not built; today’s is **Protocol Version 2**. [Protocol version 3](./core/protocol-v3.md).
+
+**Command Line** — The designed `crewshed` command, a client of the **Core Service**. It is not built, and it is not the **CLI**, which is the library. [The command line](./core/command-line.md).
 
 **Snapshot** — The local state returned by `status` and the `state` topic. It includes state and reason, pools, runners, images and stop residue, without credentials. Its serialized size fits the 64 KiB message budget including its envelope. [Snapshot fields and truncation](./core/agent-protocol.md#the-snapshot).
 

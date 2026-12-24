@@ -123,6 +123,9 @@ function openLibrary(cache, url, commits) {
       "refs/heads/main",
     ]).trim();
     const snapshot = join(cache, `${head}.git`);
+    // a kept clone that cannot read its own main is damaged; make way for this one.
+    if (!isOnMain(url, snapshot, head))
+      rmSync(snapshot, { recursive: true, force: true });
     try {
       renameSync(staging, snapshot);
       return { library: snapshot };

@@ -101,8 +101,8 @@ named and used.
     the same user can ask for one, and macOS then asks the user, naming its label:
     the Keychain is a boundary only as far as the user answers that dialog. That
     holds for reading an item, not for deleting it: on macOS 27.2,
-    `/usr/bin/security` deleted an item that another ad-hoc build added without
-    asking.
+    `/usr/bin/security` deleted, without asking, items that another ad-hoc build and a
+    test program signed with a Developer ID had added.
   - The library uses this in one way, which is off by default and which no program
     turns on yet: [a store that replaces another build's
     item](../core/token-store.md#another-builds-item-on-macos) has

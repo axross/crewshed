@@ -82,17 +82,18 @@ the code. The Keychain's codes `errSecInteractionNotAllowed` (-25308),
 keychain returns, are `needs_user`; `errSecItemNotFound` (-25300) is no token, not a
 failure; every other code is `other`, with Apple's code. On macOS 27.2, an item that
 another ad-hoc build added returned -25293 to a read and -25244
-(`errSecInvalidOwnerEdit`), which is `other`, to a delete. A locked keychain may give a read the same code, so the
-words of a read refused as `needs_user` name both causes, a locked login keychain or
-another build's item, and the fix: unlock the keychain in Keychain Access, or enter the
-token again. For another build's item, entering it again works only once the item is
-deleted, or with a store told to replace it. Those of a delete refused as `needs_user` do the same and give the command
-that deletes the item,
-`security delete-generic-password -s app.axross.crewshed -a github.com/<owner>/<name>`
-(`-a github.com/<org>` for an organisation's item). The kind and the code appear in the `store_failed` error (see Errors), in
-the reason of a pool skipped because the store failed (`the token store failed: ...
-(kind needs_user, code 1312)`), and in the log line of a registration that failed
-for the same reason. None of them ever holds a token.
+(`errSecInvalidOwnerEdit`), which is `other`, to a delete. A locked keychain may give
+a read the same code, so the words of a read refused as `needs_user` name both causes,
+a locked login keychain or another build's item, and the fix: unlock the keychain in
+Keychain Access, or enter the token again. In the store as the agent uses it, the
+words of a delete refused as `needs_user` do the same and give the command that
+deletes the item, `security delete-generic-password -s app.axross.crewshed -a
+github.com/<owner>/<name>` (`-a github.com/<org>` for an organisation's item). For
+another build's item, entering it again works only once the item is deleted, or with a
+store told to replace it. The kind and the code appear in the `store_failed` error
+(see Errors), in the reason of a pool skipped because the store failed (`the token
+store failed: ... (kind needs_user, code 1312)`), and in the log line of a
+registration that failed for the same reason. None of them ever holds a token.
 
 The agent reads a token from the store when a pool is admitted, in the presence check,
 again at each registration, and at each GitHub status check, so a `token_set` takes
@@ -130,26 +131,26 @@ it on.
 
 With it on:
 
-- A removal tries the store's own delete first. Only a refusal with -25244 goes
-  further.
-- The store then adds and removes an item that holds no token, under its own
-  service, with the label `Crewshed: keychain check` and an account of its own,
-  `keychain-check/<process>-<time>-<count>`. A locked keychain is expected to
-  refuse the add, and then nothing else runs, because `security` is a process of its own whose prompts
-  the store cannot turn off. A program that ends between the two leaves this item.
+- A removal tries the store's own delete first, until no item is left, since one
+  delete takes one item and another keychain in the search list may hold a second.
+  Only a refusal with -25244 goes further.
+- The store then adds and removes an item that holds no token, under its own service,
+  with the label `Crewshed: keychain check` and an account of its own,
+  `keychain-check/<process>-<time>-<count>`. A locked keychain is expected to refuse
+  the add, and then nothing else runs, because `security` is a process of its own
+  whose prompts the store cannot turn off. A program that ends between the two leaves
+  this item.
 - `/usr/bin/security delete-generic-password` deletes the item by its service and
   account. It gets no input, its output is discarded, and it is killed after 10 s.
   After its exit status 0, or 44 for an item that is already gone, the store's own
-  delete runs again. Only when that finds nothing it may not delete is the item
-  removed: `security` deletes one item, and another keychain in the search list may
-  hold a second one.
+  delete runs again in the same way. The removal succeeds only when no item is left.
 - A set removes the old item this way, adds the new one and reads it back. A read
   that finds no entry or another value is made again, up to 2 times, 100 ms apart.
 - A failure keeps its kind and Apple's code. When the old item cannot be removed,
   nothing is stored, and the words give the `security` command to run. When only the
-  check after `security` fails, they say that the old item may already be gone. When the old
-  item is gone and the new one cannot be added or read back, the words say that no
-  usable token is stored now, and to run `tokens set` again.
+  check after `security` fails, they say that the old item may already be gone. When
+  the old item is gone and the new one cannot be added or read back, the words say
+  that no usable token is stored now, and to run `tokens set` again.
 
 `tests/keychain_store.rs` stores an item with a copy of the test binary signed ad
 hoc under another identifier, and shows that the store refuses it without this way,

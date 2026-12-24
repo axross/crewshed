@@ -108,17 +108,18 @@ impl KeychainTokenStore {
         set_generic_password_options(value, options)
     }
 
-    /// succeeds as well when the account has no item.
-    fn delete_item(&self, account: &str) -> Result<(), Error> {
+    /// whether there was an item to delete.
+    fn delete_item(&self, account: &str) -> Result<bool, Error> {
         match delete_generic_password_options(self.item(account)) {
-            Err(error) if error.code() == ITEM_NOT_FOUND => Ok(()),
-            result => result,
+            Ok(()) => Ok(true),
+            Err(error) if error.code() == ITEM_NOT_FOUND => Ok(false),
+            Err(error) => Err(error),
         }
     }
 }
 
 /// what a code that needs the user may mean: a read returns -25293 for an item another
-/// build of Crewshed added, and may for a locked keychain, so the words name both.
+/// ad-hoc build of Crewshed added, and may for a locked keychain, so the words name both.
 const LOCKED_OR_OTHER_BUILD: &str =
     "the login keychain is locked, or another build of Crewshed stored this token";
 
@@ -201,7 +202,7 @@ impl TokenStore for KeychainTokenStore {
         if self.replaces_other_builds {
             return other_build::remove(self, key);
         }
-        self.delete_item(&account(key)).map_err(|error| {
+        self.delete_item(&account(key)).map(drop).map_err(|error| {
             failure(
                 "the token cannot be deleted from the Keychain",
                 || delete_by_hand(&self.service, key),

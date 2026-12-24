@@ -34,8 +34,8 @@ pub(super) trait System {
     fn service(&self) -> &str;
     fn read(&self, account: &str) -> Result<Option<Vec<u8>>, Error>;
     fn add(&self, account: &str, label: &str, value: &[u8]) -> Result<(), Error>;
-    /// succeeds as well when the account has no item.
-    fn delete(&self, account: &str) -> Result<(), Error>;
+    /// whether there was an item to delete.
+    fn delete(&self, account: &str) -> Result<bool, Error>;
     fn delete_with_security(&self, account: &str) -> Ended;
     fn pause(&self, pause: Duration);
 }
@@ -63,7 +63,7 @@ impl System for KeychainTokenStore {
         self.add_item(account, label, value)
     }
 
-    fn delete(&self, account: &str) -> Result<(), Error> {
+    fn delete(&self, account: &str) -> Result<bool, Error> {
         self.delete_item(account)
     }
 
@@ -128,7 +128,7 @@ pub(super) fn set(system: &impl System, key: &TokenKey, token: &Secret) -> Resul
 /// removes `key`'s item, whichever build stored it.
 pub(super) fn remove(system: &impl System, key: &TokenKey) -> Result<(), StoreError> {
     let account = account(key);
-    let refused = match system.delete(&account) {
+    let refused = match delete_every(system, &account) {
         Ok(()) => return Ok(()),
         Err(error) => error.code(),
     };
@@ -165,9 +165,7 @@ pub(super) fn remove(system: &impl System, key: &TokenKey) -> Result<(), StoreEr
     }
 
     let failed = match system.delete_with_security(&account) {
-        // `security` deletes one item, and another keychain in the search list may hold
-        // a second one, which the add would update into one that no build can read
-        Ended::Exited(Some(0 | SECURITY_ITEM_NOT_FOUND)) => match system.delete(&account) {
+        Ended::Exited(Some(0 | SECURITY_ITEM_NOT_FOUND)) => match delete_every(system, &account) {
             Ok(()) => return Ok(()),
             Err(error) if error.code() == ANOTHER_BUILDS_ITEM => {
                 "did not remove every item under these names".to_string()
@@ -183,7 +181,7 @@ pub(super) fn remove(system: &impl System, key: &TokenKey) -> Result<(), StoreEr
                     kind,
                     Some(i64::from(error.code())),
                     format!(
-                        "the stored token may already be gone, but the Keychain refused the check that none is left.{unlock} Run the command again"
+                        "the stored token may already be gone, but the Keychain refused the check that none is left.{unlock} Run tokens set or tokens remove again"
                     ),
                 ));
             }
@@ -208,7 +206,7 @@ fn none_stored(code: Option<i32>, why: &str) -> StoreError {
     )
 }
 
-/// a locked keychain refuses an add, so an item that holds no token is added and
+/// a locked keychain is expected to refuse an add, so an item that holds no token is added and
 /// removed under an account no other call uses.
 fn check_unlocked(system: &impl System) -> Result<(), Error> {
     static CHECKS: AtomicU64 = AtomicU64::new(0);
@@ -222,7 +220,15 @@ fn check_unlocked(system: &impl System) -> Result<(), Error> {
         CHECKS.fetch_add(1, Ordering::Relaxed)
     );
     system.add(&account, PROBE_LABEL, PROBE_VALUE)?;
-    system.delete(&account)
+    system.delete(&account).map(drop)
+}
+
+/// deletes until no item is left or one is refused. one delete takes one item, and
+/// another keychain in the search list may hold a second one, which an add would update
+/// into one that no build can read.
+fn delete_every(system: &impl System, account: &str) -> Result<(), Error> {
+    while system.delete(account)? {}
+    Ok(())
 }
 
 /// runs `program` with no input and with its output discarded, and kills and reaps it

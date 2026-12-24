@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 
 use super::*;
@@ -17,6 +17,8 @@ type Read = Result<Option<&'static str>, i32>;
 /// a stand-in for the Keychain and `security` that answers as scripted and records what
 /// it was asked. a probe's account is recorded as `probe`, since each one differs.
 struct Scripted {
+    /// how many items this build may delete, before `delete` answers.
+    own_items: Cell<u32>,
     delete: Result<(), i32>,
     /// what a delete answers once `security` ran.
     delete_after_security: Result<(), i32>,
@@ -32,6 +34,7 @@ impl Scripted {
     /// another build's item, which `security` removes, and a new one that reads back.
     fn another_builds_item() -> Self {
         Self {
+            own_items: Cell::new(0),
             delete: Err(ANOTHER_BUILDS_ITEM),
             delete_after_security: Ok(()),
             probe_add: Ok(()),
@@ -89,20 +92,24 @@ impl System for Scripted {
         answer.map_err(Error::from_code)
     }
 
-    fn delete(&self, account: &str) -> Result<(), Error> {
+    fn delete(&self, account: &str) -> Result<bool, Error> {
         let answer = if account.starts_with("keychain-check/") {
             self.record("delete probe");
             self.probe_delete
         } else {
             let after = self.asked().contains(&format!("security {account}"));
             self.record(format!("delete {account}"));
+            if self.own_items.get() > 0 {
+                self.own_items.set(self.own_items.get() - 1);
+                return Ok(true);
+            }
             if after {
                 self.delete_after_security
             } else {
                 self.delete
             }
         };
-        answer.map_err(Error::from_code)
+        answer.map(|()| false).map_err(Error::from_code)
     }
 
     fn delete_with_security(&self, account: &str) -> Ended {
@@ -129,11 +136,35 @@ fn refused(result: Result<(), StoreError>) -> (StoreErrorKind, Option<i64>, Stri
 #[test]
 fn an_item_this_build_may_delete_asks_nothing_more() {
     let system = Scripted {
+        own_items: Cell::new(1),
         delete: Ok(()),
         ..Scripted::another_builds_item()
     };
     system.remove().unwrap();
-    assert_eq!(system.asked(), [format!("delete {ACCOUNT}")]);
+    let delete = format!("delete {ACCOUNT}");
+    assert_eq!(system.asked(), [delete.as_str(), &delete]);
+}
+
+#[test]
+fn another_builds_item_behind_one_this_build_may_delete_is_deleted_too() {
+    let system = Scripted {
+        own_items: Cell::new(1),
+        ..Scripted::another_builds_item()
+    };
+    system.remove().unwrap();
+    let delete = format!("delete {ACCOUNT}");
+    let security = format!("security {ACCOUNT}");
+    assert_eq!(
+        system.asked(),
+        [
+            &delete,
+            &delete,
+            "add probe",
+            "delete probe",
+            &security,
+            &delete
+        ]
+    );
 }
 
 #[test]
@@ -168,7 +199,10 @@ fn a_check_after_security_that_fails_in_another_way_keeps_its_own_code() {
     assert!(words.starts_with("the token is not stored: "), "{words}");
     assert!(words.contains("may already be gone"), "{words}");
     assert!(words.contains("Unlock the login keychain"), "{words}");
-    assert!(words.ends_with("Run the command again"), "{words}");
+    assert!(
+        words.ends_with("Run tokens set or tokens remove again"),
+        "{words}"
+    );
 }
 
 #[test]
@@ -206,8 +240,8 @@ fn each_lock_check_uses_an_account_of_its_own() {
             self.0.borrow_mut().push(account.to_string());
             Ok(())
         }
-        fn delete(&self, _: &str) -> Result<(), Error> {
-            Ok(())
+        fn delete(&self, _: &str) -> Result<bool, Error> {
+            Ok(true)
         }
         fn delete_with_security(&self, _: &str) -> Ended {
             Ended::NotRun

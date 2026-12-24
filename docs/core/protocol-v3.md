@@ -288,7 +288,7 @@ operation. It goes on when the requester disconnects.
 
 `operations.cancel` ends:
 
-- a waiting stop or restart, with the runners going on;
+- a waiting stop, restart or core stop, with the core and the runners going on;
 - a replacement, with the runners as they are wanted, so that a stop accepted
   meanwhile still applies;
 - a start, with the runners stopped; and
@@ -299,7 +299,7 @@ that is not yet committed as it was, the result names each image that was
 replaced or whose state is not known, and a cancel after the last commit ends as
 `succeeded`. The same holds for a core stop that ends a build. Immediate stops,
 applying a configuration and collecting diagnostics take seconds to a few minutes
-and refuse it.
+and refuse it, and so does a finished operation.
 
 ## Stop modes
 
@@ -392,7 +392,9 @@ These methods can be destructive: `core.stop`, `core.replace`, `runners.stop`,
 `runners.restart`, `config.edit`, `config.apply`, `config.reload`,
 `images.build`, `settings.set`, `operations.cancel`, `tokens.remove` and
 `diagnostics.collect`. `images.build` and `settings.set` can end only a wait to
-resume. Each takes `preview`, changes nothing, and returns what would be lost:
+resume. Each takes `preview`, changes nothing, and returns what would be lost. A preview
+of a request that the core would answer with `busy` or `refused` gets that same
+answer. The loss has these fields:
 
 | Field of the loss | Holds                                                          |
 | ----------------- | -------------------------------------------------------------- |

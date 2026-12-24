@@ -103,14 +103,14 @@ The rule is under
 [What starts the core and the runners](./core-service.md#what-starts-the-core-and-the-runners).
 This table applies it to each command.
 
-| Commands                                                                                                                                                                                        | What happens                                                                  |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `core start`, `runners start`, `runners restart`, `images build`, the configuration commands that write, `tokens set`, `tokens remove`, `settings set`, `settings unset`, `diagnostics collect` | The core starts, after any confirmation                                       |
-| `runners stop`, `core stop`, while a return of the runners is due or waits to resume                                                                                                            | They need the confirmation and end the return. `--preview` works and shows it |
-| `runners stop`, `core stop`, otherwise                                                                                                                                                          | Nothing to do; the command and its `--preview` say so and succeed             |
-| `config show`, `config check`, the `logs` commands, `diagnostics path`, `licenses`, `describe`, `core version`, `update check`                                                                  | They work                                                                     |
-| `update install`                                                                                                                                                                                | It installs, and starts no core                                               |
-| Every other command, and every other `--preview`                                                                                                                                                | Exit code 3, with `core start` as the next step                               |
+| Commands                                                                                                                                                                                        | What happens                                                                                   |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `core start`, `runners start`, `runners restart`, `images build`, the configuration commands that write, `tokens set`, `tokens remove`, `settings set`, `settings unset`, `diagnostics collect` | The core starts, after any confirmation                                                        |
+| `runners stop`, `core stop`, while a return of the runners is due or waits to resume                                                                                                            | They need the confirmation and end the return. `--preview` works and shows it                  |
+| `runners stop`, `core stop`, otherwise                                                                                                                                                          | Nothing to do; the command and its `--preview` say so and succeed                              |
+| `config show`, `config check`, the `logs` commands, `diagnostics path`, `licenses`, `describe`, `core version`, `update check`                                                                  | They work                                                                                      |
+| `update install`                                                                                                                                                                                | It installs, and starts no core. Its `--preview` succeeds and shows that nothing would be lost |
+| Every other command, and every other `--preview`                                                                                                                                                | Exit code 3, with `core start` as the next step                                                |
 
 [Stopping when no core runs](./core-service.md#stopping-when-no-core-runs) says
 how a stop is kept without a core.
@@ -203,7 +203,8 @@ waits at most 6 hours. With `--after-jobs` they accept no job failure and wait
 without a limit, so a running job or build needs no confirmation.
 
 Without a core, `tokens remove` and `diagnostics collect` ask by name before the
-core starts.
+core starts. When a core runs and no build does, `images cancel` says that there
+is nothing to do and succeeds.
 
 `--revision` names the configuration that the caller read, so that a change in
 between is a `conflict`. `config apply` requires it, and `config create` is the
@@ -222,7 +223,8 @@ that of the refusal.
 
 - `tokens set` reads the token from standard input.
 - When standard input and standard error are both a terminal, it prompts and
-  turns the echo off. When only standard input is one, it refuses.
+  turns the echo off. When only standard input is one, it refuses
+  with exit code 2.
 - There is no option, argument or environment variable for the token.
 - A usage error never repeats an argument's value.
 
@@ -237,7 +239,7 @@ than a refusal.
 | 1    | `internal`              | A defect                                                                                                              |
 | 2    | `usage`                 | The command line is wrong                                                                                             |
 | 3    | `core_not_running`      | No core runs, also for `core status`                                                                                  |
-| 4    | `core_blocked`          | The system or a sandbox blocked access to the core                                                                    |
+| 4    | `core_blocked`          | The system or a sandbox blocked access to the core, or a sandbox kept a core from starting                            |
 | 5    | `confirmation_required` | A confirmation is missing or was declined; nothing changed, except that `update install` can have installed the files |
 | 6    | `refused`               | The state does not allow it, such as while Marshal or another user's core runs                                        |
 | 7    | `busy`                  | Another change is under way                                                                                           |
@@ -245,7 +247,7 @@ than a refusal.
 | 9    | `invalid_input`         | A value or the configuration breaks a rule                                                                            |
 | 10   | `not_found`             | The named thing does not exist                                                                                        |
 | 11   | `unavailable`           | Docker, Tart, GitHub or the core does not answer                                                                      |
-| 12   | `credential`            | A token is missing, refused or unreadable                                                                             |
+| 12   | `credential`            | A token is missing, refused or unreadable, also when a core does not start because of it                              |
 | 13   | `failed`                | The work ran and failed, also for a failed host check                                                                 |
 | 14   | `cancelled`             | The operation was cancelled                                                                                           |
 | 15   | `unsupported`           | The core's version lacks it                                                                                           |

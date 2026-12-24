@@ -263,8 +263,9 @@ under [Updates](./command-line.md#updates).
   `if_wanted` form of a start, ends and names it. That core treats wanted runners
   as a return that is due, so it starts them.
 - When the lock is held and no core answers, a client holds it for a moment, and
-  the newer core tries again. A stop that a client makes in that moment also
-  makes the newer core end or leave the runners stopped, as the stop asks.
+  the newer core tries again. A stop that a client makes in that moment is
+  kept on disk, also when no runners are wanted: after a `core stop` the newer
+  core ends, and after a `runners stop` it leaves the runners stopped.
 - If the newer core dies after the older one began to end, that counts as a
   crash.
 - If the older core crashes while the newer one waits, the newer one takes the

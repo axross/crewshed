@@ -324,6 +324,7 @@ fn an_unavailable_action_says_why_and_no_key_or_click_activates_it(cx: &mut Test
         shell.answer([change("r2", 1)]);
         activate(by, cx);
         assert_eq!(shell.requests().len(), sent, "{by}");
+        assert!(shell.act(cx, |window, _| window.try_find("cancel-routing").is_some()));
         shell.press("escape", cx);
     }
 

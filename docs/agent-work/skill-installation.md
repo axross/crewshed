@@ -91,8 +91,11 @@ Three checks cover different failures:
   case, other than as that exact prefix, a commit that is not on the library's
   main branch, and a lock entry without a full commit, with another source or
   skill path, or whose `ref` is neither `main` nor that commit, whole or cut to
-  seven characters or more. A copy that it proves is
-  [not required review reading](./independent-review.md#proven-skill-copies).
+  seven characters or more. On every review route, a copy that it proves, a file
+  that the copy's refresh removes and a skill removed together with its lock entry
+  are [not required reading](./independent-review.md#proven-skill-copies). Files
+  written here, the lockfile's changes and a pull request that changes this check
+  stay required.
 - The installed `agent-skill-management` skill ships a script that compares the
   copies with whatever a clone of the library holds now, which shows whether the
   library has moved on since the install. From such a clone, run it with the
@@ -105,8 +108,8 @@ Three checks cover different failures:
 
   Right after a refresh to the latest revision, every skill named in
   `skills-lock.json` MUST report `OK`. At other times `DRIFT` on one of them
-  means that the library has moved on, and `check:skill-copies` is what judges
-  the copy. The command also reports `DRIFT ... no installed copy` for each
+  can mean only that the library has moved on. `check:skill-copies` is what
+  judges the copy. The command also reports `DRIFT ... no installed copy` for each
   library skill this project has not adopted; that is expected, because the
   project installs a subset, and it is not a fault. It needs a checkout of the
   library, so it is run by hand when refreshing or diagnosing, not in CI.
@@ -136,10 +139,12 @@ unavailable rather than substituting a shell inventory for active loading.
 
 A refresh that brings document changes is delivered as a
 [split change](./change-delivery.md#a-change-delivered-in-several-pull-requests)
-under one tracking issue, so that the post-push review covers the documents. A
-pull request that holds the generated copies, often about a hundred files, and
-the document edits together gives the round that many files to read. The split
-keeps the documents from competing with the copies for it.
+under one tracking issue, so that the post-push review covers the documents. The
+round leaves out
+[proven copies](./independent-review.md#proven-skill-copies), but a refresh often
+changes about a hundred of them. The split keeps the document edits easy to find
+and the diff within the
+[size that GitHub shows](https://docs.github.com/en/repositories/creating-and-managing-repositories/repository-limits#diff-limits).
 
 - **The first part** carries the installed copies under `.claude/skills/`,
   `skills-lock.json`, and only the edits that keep the merge checks passing, such

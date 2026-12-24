@@ -36,6 +36,8 @@ const command = join(
 );
 const scratch = mkdtempSync(join(tmpdir(), "skill-copies-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
+// Git's default ignore file and the check's own calls look here.
+Object.assign(process.env, { HOME: scratch, XDG_CONFIG_HOME: scratch });
 
 const git = (root, ...args) =>
   execFileSync("git", ["-C", root, ...args], { encoding: "utf8" }).trim();
@@ -328,6 +330,10 @@ const ENTRIES = [
   ]),
 ];
 
+// what the comparison prints, which a refused entry must not get as far as.
+const REACHED_GIT =
+  /not on the library's main|library has no files|missing from the copy/;
+
 for (const [title, fields, message] of ENTRIES)
   test(`a lock entry with ${title} fails`, () => {
     const repositories = fixture();
@@ -335,6 +341,7 @@ for (const [title, fields, message] of ENTRIES)
     repositories.saveLock();
     commit(repositories.project);
     assertFails(repositories, message);
+    assert.doesNotMatch(check(repositories).output, REACHED_GIT);
   });
 
 test("an unsafe skill name fails and reaches neither a path nor Git", () => {
@@ -348,6 +355,7 @@ test("an unsafe skill name fails and reaches neither a path nor Git", () => {
   assert.equal(status, 1, output);
   assert.match(output, /"\.\.\/alpha" is not a skill name/);
   assert.match(output, /"--upload-pack=x" is not a skill name/);
+  assert.doesNotMatch(output, REACHED_GIT);
 });
 
 test("a commit that is not on the library's main branch fails", () => {
@@ -394,6 +402,19 @@ test("a commit newer than the kept clone is fetched again", () => {
   assertPasses(repositories);
   const kept = readdirSync(join(project, ".git/crewshed-skill-copies"));
   assert.equal(kept.length, 2, kept.join());
+});
+
+test("a damaged kept clone is replaced", () => {
+  const repositories = fixture();
+  assertPasses(repositories);
+  const cache = join(repositories.project, ".git/crewshed-skill-copies");
+  const [kept] = readdirSync(cache);
+  rmSync(join(cache, kept, "objects"), { recursive: true });
+  mkdirSync(join(cache, kept, "objects"));
+  assertPasses(repositories);
+  assert.deepEqual(readdirSync(cache), [kept]);
+  renameSync(repositories.library, `${repositories.library}-gone`);
+  assertPasses(repositories);
 });
 
 test("a linked worktree is checked and shares the kept clone", () => {

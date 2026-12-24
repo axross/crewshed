@@ -54,7 +54,7 @@ line prints. A missing one was
 **Do not use `--skill '*'` here.** Against an external source it installs the
 library's _entire_ catalogue, not the subset in `skills-lock.json`. The command
 above derives the list from the lockfile instead, so it stays correct as the set
-changes. This departs from Agent Skill Management under an
+changes. Naming each skill departs from Agent Skill Management under an
 [adopted exception](./skill-exceptions.md#deviation---procedures-that-keep-the-projects-own-way).
 
 ### Held skills

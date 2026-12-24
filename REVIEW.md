@@ -573,7 +573,8 @@ only that it is well-formed. Code Review's
 section states how far these exclusions reach for checks CI runs that are not
 listed, and its
 [Report Structure](./.claude/skills/code-review/references/evidence-and-reporting.md#report-structure)
-section says that an internal self-review still records such findings.
+section says that an internal self-review still records a finding that these
+exclusions keep out of a posted review.
 
 ## Reporting
 

@@ -263,7 +263,10 @@ with PSScriptAnalyzer.
      established or immutable action identity is required."
   3. `application-security`,
      [Build Securely](../../.claude/skills/application-security/references/supply-chain.md#build-securely):
-     "MUST confirm a permissive license (MIT / ISC / Apache-2.0)".
+     "MUST confirm a permissive license (MIT / ISC / Apache-2.0)". The same list in
+     [Dependency Quality Signals](../../.claude/skills/application-security/references/supply-chain.md#dependency-quality-signals)
+     is covered too. The rest of the rule, which rejects copyleft (GPL / AGPL)
+     where it is incompatible, still applies.
   4. `agent-skill-management`,
      [Installed-Copy Drift Check](../../.claude/skills/agent-skill-management/references/refresh-and-drift.md#installed-copy-drift-check):
      "Treat exit 1 as a missed reinstall or hand edit."
@@ -271,24 +274,27 @@ with PSScriptAnalyzer.
      [Install and Refresh](../../.claude/skills/agent-skill-management/SKILL.md#distributable-skills-install-and-refresh):
      "MUST refresh all managed skills with `--skill '*'` after broad changes."
 - **Counterexample:**
-  1. npm does not manage the tools, images, crates and actions used here.
+  1. Most tools, images, crates and actions used here are in no `package.json`.
   2. `check:action-references` fails on an action named by a commit SHA.
   3. The app needs crates under other licences, such as `MPL-2.0`.
   4. The drift script also exits with 1 when the library has moved on, or has a
      skill that is not adopted here.
   5. `--skill '*'` would install the library's whole catalogue.
 - **Alternative behaviour:**
-  1. A dependency outside npm is added in its own manifest and pinned as
-     [Dependency pins](../security/dependency-pins.md) states.
+  1. A dependency that no `package.json` lists is added in the file that lists it
+     and pinned as [Dependency pins](../security/dependency-pins.md) states.
   2. An action is named by its major tag, and `actions.lock` records its commit.
-  3. The accepted licences are the ones that Dependency pins names.
+  3. For crates only, the accepted licences are the ones that the `cargo-deny`
+     files under `cli/` and `app/` allow.
   4. `check:skill-copies` judges a copy, as
      [Skill installation](./skill-installation.md) states.
   5. The refresh command there names each skill.
 - **Rationale:**
-  1. Each manifest still moves together with its own lock.
-  2. The commit is fixed all the same, and a re-lock shows a new one as a diff.
-  3. Each further licence was reviewed, and its obligations are met.
+  1. Each pin still moves in the same change as its version.
+  2. The lockfile is documented to fix the commit all the same, and a re-lock
+     shows a new one as a diff.
+  3. Those files name each accepted licence, so a crate under any other one fails
+     the check.
   4. The check compares a copy with the commit that the lockfile records.
   5. Only the adopted skills are installed.
 - **Adoption evidence:** the maintainer's plan approval of 2026-12-24, recorded at

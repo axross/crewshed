@@ -13,10 +13,12 @@ Resolve inputs before a workflow executes them. Review the accepted risk of
 
 Some rules here differ from the installed skills, under an
 [adopted exception](../agent-work/skill-exceptions.md#deviation---procedures-that-keep-the-projects-own-way).
-An action is named by its major tag, and the lockfile fixes its commit. Only npm
-packages are added through npm. Every other dependency is added in its own
-manifest and pinned as this page states. The licences accepted here are the ones
-this page names.
+They concern [how an action is named](#pinning-convention), how a dependency is
+added and which crate licences are accepted. Only a dependency that a
+`package.json` lists is added through npm. Every other one, the `npm:` tools in
+`mise.toml` included, is added in the file that lists it and pinned as this page
+states. For the crates of the CLI and the app, the accepted licences are the ones
+that the `cargo-deny` files under `cli/` and `app/` allow.
 
 ## Pinning Convention
 

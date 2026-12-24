@@ -1,0 +1,256 @@
+---
+type: Specification
+title: "The command line"
+description: "Which commands will the command line have, what will each confirm and print, and which exit code will it end with?"
+---
+
+# The command line
+
+**This page describes a design that is not built.** These issues of
+[Epic #376](https://github.com/axross/crewshed/issues/376) build it:
+[#361](https://github.com/axross/crewshed/issues/361) (runners, tokens, output
+and confirmation), [#362](https://github.com/axross/crewshed/issues/362)
+(configuration), [#363](https://github.com/axross/crewshed/issues/363) (images
+and host checks), [#364](https://github.com/axross/crewshed/issues/364) (logs,
+diagnostics and GitHub status),
+[#365](https://github.com/axross/crewshed/issues/365) (login and replacement),
+[#366](https://github.com/axross/crewshed/issues/366) (the package) and
+[#367](https://github.com/axross/crewshed/issues/367) (updates). Today the app is
+the client, over [protocol version 2](./agent-protocol.md#protocol-version-2),
+and the library's foreground commands run through
+[a test helper](./entry-points.md#running-it).
+
+The command line is `crewshed`, a client of the
+[core service](./core-service.md) over
+[protocol version 3](./protocol-v3.md).
+
+## Commands
+
+A command is `crewshed`, a subject and a verb, such as `crewshed runners stop`.
+"Client" below means that the command line does the work itself. In the synopses,
+these stand for groups of options:
+
+| Name     | Options                                                                   |
+| -------- | ------------------------------------------------------------------------- |
+| `MODE`   | `--after-jobs` with an optional `--wait-limit <duration>`, or `--if-idle` |
+| `LOSS`   | `--preview`, `--yes`, `--max-failed-jobs <number>`                        |
+| `WAIT`   | `--no-wait`, `--request-key <key>`                                        |
+| `TARGET` | `--repository <owner/name>` or `--organization <login>`                   |
+
+Every command also takes `--json`.
+
+| Subject          | Command and arguments                            | Behind it                                    |
+| ---------------- | ------------------------------------------------ | -------------------------------------------- |
+| Core             | `core start [--after-jobs] LOSS WAIT`            | Client; `core.replace` for an older core     |
+|                  | `core stop MODE LOSS WAIT`                       | `core.stop`                                  |
+|                  | `core status`                                    | `core.status`                                |
+|                  | `core version`                                   | Client; the core's version from `core.hello` |
+| Runners          | `runners start WAIT`                             | `runners.start`                              |
+|                  | `runners stop MODE LOSS WAIT`                    | `runners.stop`                               |
+|                  | `runners restart MODE LOSS WAIT`                 | `runners.restart`                            |
+|                  | `runners status [--follow]`                      | `state.get`; the `state` topic               |
+| Operations       | `operations list`                                | `operations.list`                            |
+|                  | `operations show <id>`                           | `operations.get`                             |
+|                  | `operations follow <id>`                         | `operations.wait`; events                    |
+|                  | `operations cancel <id> LOSS`                    | `operations.cancel`                          |
+| Configuration    | `config show`                                    | `config.read`                                |
+|                  | `config create <file>`                           | `config.apply` with `create`                 |
+|                  | `config check [<file>]`                          | `config.check`                               |
+|                  | `config set <key> <value>... [--pool <name>]`    | `config.edit`                                |
+|                  | `config unset <key> [--pool <name>]`             | `config.edit`                                |
+|                  | `config add-pool <name> <key>=<value>...`        | `config.edit`                                |
+|                  | `config remove-pool <name>`                      | `config.edit`                                |
+|                  | `config add-volume <pool> <suffix> <mount-path>` | `config.edit`                                |
+|                  | `config remove-volume <pool> <suffix>`           | `config.edit`                                |
+|                  | `config apply <file> --revision <revision>`      | `config.apply`                               |
+|                  | `config reload`                                  | `config.reload`                              |
+| Tokens           | `tokens list`                                    | `tokens.list`                                |
+|                  | `tokens set TARGET`                              | `tokens.set`                                 |
+|                  | `tokens remove TARGET LOSS`                      | `tokens.remove`                              |
+|                  | `tokens verify [TARGET]`                         | `tokens.verify`                              |
+| Images           | `images list`                                    | `images.list`                                |
+|                  | `images build LOSS WAIT`                         | `images.build`                               |
+|                  | `images cancel LOSS`                             | `operations.cancel` on the build under way   |
+| GitHub status    | `github status [--follow]`                       | `github.get`; the `github` topic             |
+| Settings         | `settings list`                                  | `settings.get`                               |
+|                  | `settings set <name> <on\|off> LOSS`             | `settings.set`                               |
+|                  | `settings unset <name> LOSS`                     | `settings.set`                               |
+| Logs             | `logs path`                                      | Client                                       |
+|                  | `logs list`                                      | `logs.list`                                  |
+|                  | `logs show [<log>] [--follow]`                   | `logs.read`; the `logs` topic                |
+| Diagnostics      | `diagnostics path`                               | Client                                       |
+|                  | `diagnostics list`                               | `diagnostics.list`                           |
+|                  | `diagnostics collect LOSS WAIT`                  | `diagnostics.collect`                        |
+| Host             | `host check`                                     | `host.check`                                 |
+| Updates          | `update check`                                   | Client                                       |
+|                  | `update install [--after-jobs] LOSS WAIT`        | Client; only the replacement is the core's   |
+| The command line | `licenses`                                       | Client                                       |
+|                  | `describe`                                       | Client                                       |
+
+- Each command from `config create` to `config reload`, except `config check`,
+  writes the configuration. Each of those also takes `LOSS` and `WAIT`, and each
+  but `config create` takes `--revision <revision>`.
+- A `<file>` is a complete configuration, and `-` reads it from standard input.
+  A `<key>` is a [configuration key](./protocol-v3.md#configuration), and
+  `labels` takes several values.
+- A settings `<name>` is `start_at_login`, `keep_awake`,
+  `stop_on_network_change` or `resume_after_stop`.
+- A `<duration>` is a number with `s`, `m` or `h`, such as `30m`.
+
+## Without a running core
+
+The rule is under
+[What starts the core and the runners](./core-service.md#what-starts-the-core-and-the-runners).
+This table applies it to each command.
+
+| Commands                                                                                                                                                                                        | What happens                                                                  |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `core start`, `runners start`, `runners restart`, `images build`, the configuration commands that write, `tokens set`, `tokens remove`, `settings set`, `settings unset`, `diagnostics collect` | The core starts, after any confirmation                                       |
+| `runners stop`, `core stop`, while a return of the runners is due or waits to resume                                                                                                            | They need the confirmation and end the return. `--preview` works and shows it |
+| `runners stop`, `core stop`, otherwise                                                                                                                                                          | Nothing to do; the command and its `--preview` say so and succeed             |
+| `config show`, `config check`, the `logs` commands, `diagnostics path`, `licenses`, `describe`, `core version`, `update check`                                                                  | They work                                                                     |
+| `update install`                                                                                                                                                                                | It installs, and starts no core                                               |
+| Every other command, and every other `--preview`                                                                                                                                                | Exit code 3, with `core start` as the next step                               |
+
+[Stopping when no core runs](./core-service.md#stopping-when-no-core-runs) says
+how a stop is kept without a core.
+
+## Older, newer and other cores
+
+| What the command line finds                           | What a command does                                                            |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------ |
+| No core                                               | [The table above](#without-a-running-core)                                     |
+| Access to the core blocked by the system or a sandbox | Exit code 4, and says that it cannot tell whether a core runs                  |
+| A core that does not answer                           | Exit code 11                                                                   |
+| A core of another user                                | Exit code 6                                                                    |
+| The agent of the current GUI                          | Exit code 6, and says to quit the Crewshed app                                 |
+| An older core                                         | Works with it and says that a newer one is available; `core start` replaces it |
+| A newer core                                          | Works with it                                                                  |
+
+While Marshal runs, the core answers, and a command that would start runners or
+build an image is [refused](./core-service.md#finding-the-core).
+
+A command works with a core that is one protocol version older or newer, unless
+it needs something that the older core lacks. Such a command ends with exit code
+15 and says that a newer core is available. With a greater distance only these
+work: status (`core status`), stopping (`core stop`, `runners stop`), replacing
+(`core start`), and following or cancelling an operation (`operations show`,
+`operations follow`, `operations cancel`). The
+[version rules](./protocol-v3.md#version-rules) say why.
+
+A newer copy replaces an older core
+[at a start action only](./core-service.md#replacing-the-core). A sandbox can
+also stop a core from [starting](./core-service.md#where-a-core-runs), and the
+command line then says to start it outside.
+
+## Waiting and following
+
+- `runners status`, `github status` and `logs show` take `--follow`. Interrupting
+  a follow changes nothing.
+- A command waits for its [operation](./protocol-v3.md#operations) and shows
+  progress. `--no-wait` prints the operation instead.
+- Interrupting the wait leaves the operation running and prints its id.
+- `--request-key` passes the caller's key.
+
+## Output
+
+- Results go to standard output, and messages and errors to standard error.
+- `--json` prints one document, or one per line with `--follow`, and errors as
+  JSON on standard error.
+- Where a method is behind the command, the document has that method's result
+  type. The others are defined in the same place, and `describe` prints every
+  schema.
+- A result that no method returns, such as that of a stop without a core, has a
+  type of its own.
+- Nothing prompts unless both standard input and standard error are a terminal.
+
+## Stop modes
+
+`runners stop`, `runners restart` and `core stop` take `--after-jobs` or
+`--if-idle`, and `--wait-limit` with the first. Without them they stop now.
+[Stop modes](./protocol-v3.md#stop-modes) says what each does.
+
+## Confirmation
+
+A command that would lose something needs a confirmation, by the
+[definition of destructive](./protocol-v3.md#preview-and-accepted-loss) and its
+two exceptions.
+
+| Situation                               | What the command does                                           |
+| --------------------------------------- | --------------------------------------------------------------- |
+| On a terminal                           | Shows the preview, asks, and accepts exactly the loss it showed |
+| Without a terminal, and without `--yes` | Changes nothing and exits with code 5                           |
+| With `--yes`                            | Accepts any loss                                                |
+| With `--preview`                        | Shows the preview and stops                                     |
+
+`--max-failed-jobs` limits what `--yes` accepts. A `--wait-limit` can fail the
+jobs that still run at the limit, so the command asks for that loss.
+
+The rule covers cancelling a build or a start. It asks nothing:
+
+- for a `runners stop` when no runner runs, starts, is due to return or waits to
+  resume;
+- for a restart or a configuration change that makes no job fail, takes no runner
+  away, removes no held evidence and ends no wait to resume; or
+- for cancelling a wait.
+
+A runner whose job state is not known counts as busy.
+
+`core start` and `update install` ask when they would replace a core on which a
+job or a build runs, that holds evidence, or whose runners would not all start
+again. When the confirmed loss includes running jobs or a build, the replacement
+waits at most 6 hours. With `--after-jobs` they accept no job failure and wait
+without a limit, so a running job or build needs no confirmation.
+
+Without a core, `tokens remove` and `diagnostics collect` ask by name before the
+core starts.
+
+`--revision` names the configuration that the caller read, so that a change in
+between is a `conflict`. `config apply` requires it, and `config create` is the
+way to write a first file. For the other commands it is an option.
+
+## Updates
+
+`update check` and `update install` are the client's work, and only the
+replacement is the core's. `update install` previews and asks, installs, and then
+[replaces the core](./core-service.md#replacing-the-core). If the core then
+refuses, the result says that the update is installed and that the older core
+still runs, with the reason and `core start` as the next step. The exit code is
+that of the refusal.
+
+## Secrets
+
+- `tokens set` reads the token from standard input.
+- When standard input and standard error are both a terminal, it prompts and
+  turns the echo off. When only standard input is one, it refuses.
+- There is no option, argument or environment variable for the token.
+- A usage error never repeats an argument's value.
+
+## Exit codes
+
+Each error category has one exit code. A lost answer (16) has another category
+than a refusal.
+
+| Exit | Category                | Meaning                                                                                                               |
+| ---- | ----------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| 0    |                         | Done                                                                                                                  |
+| 1    | `internal`              | A defect                                                                                                              |
+| 2    | `usage`                 | The command line is wrong                                                                                             |
+| 3    | `core_not_running`      | No core runs, also for `core status`                                                                                  |
+| 4    | `core_blocked`          | The system or a sandbox blocked access to the core                                                                    |
+| 5    | `confirmation_required` | A confirmation is missing or was declined; nothing changed, except that `update install` can have installed the files |
+| 6    | `refused`               | The state does not allow it, such as while Marshal or another user's core runs                                        |
+| 7    | `busy`                  | Another change is under way                                                                                           |
+| 8    | `conflict`              | Something changed since the caller looked                                                                             |
+| 9    | `invalid_input`         | A value or the configuration breaks a rule                                                                            |
+| 10   | `not_found`             | The named thing does not exist                                                                                        |
+| 11   | `unavailable`           | Docker, Tart, GitHub or the core does not answer                                                                      |
+| 12   | `credential`            | A token is missing, refused or unreadable                                                                             |
+| 13   | `failed`                | The work ran and failed, also for a failed host check                                                                 |
+| 14   | `cancelled`             | The operation was cancelled                                                                                           |
+| 15   | `unsupported`           | The core's version lacks it                                                                                           |
+| 16   | `outcome_unknown`       | The answer was lost, and the change may have happened                                                                 |
+| 130  |                         | Interrupted                                                                                                           |
+
+What a client can learn from an error, `retry` included, is under
+[Errors](./protocol-v3.md#errors).

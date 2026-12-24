@@ -1,16 +1,20 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import {
+  JOB_TOKEN,
+  mentions,
+} from "../../actions/relock-actions-lock/relock-spec-support.mjs";
 import { readWorkflow } from "../workflow-reader.mjs";
 
-const workflow = readWorkflow(".github/workflows/claude-review.yaml");
+const path = ".github/workflows/claude-review.yaml";
+const workflow = readWorkflow(path);
 const job = workflow.jobs.review;
 const [isolation, checkout, verify, action] = job.steps;
 
 const commit = "a".repeat(40);
 const jobToken = "job-token";
-// stands in for curl: reports the arguments it got on descriptor 3 and its
-// standard input on descriptor 4, then answers with the fixture pull request.
 const curlStub = `curl() {
   printf '%s\\0' "$@" >&3
   cat >&4
@@ -123,19 +127,26 @@ test("the checkout, PR target and restored configuration must agree", () => {
 
 test("only the target verification receives the job token", () => {
   assert.equal(verify.env.GH_TOKEN, "${{ github.token }}");
-  const others = [
-    workflow,
-    job,
-    ...job.steps.filter((step) => step !== verify),
-  ];
-  for (const { env } of others)
-    for (const value of Object.values(env ?? {}))
-      assert.doesNotMatch(value, /github\.token|GITHUB_TOKEN/);
+  // counted over the whole file, so a run:, a with: or another job counts too.
+  // the secrets context is the same token's other name.
+  const source = readFileSync(path, "utf8");
+  assert.equal(mentions(source, JOB_TOKEN), 1);
+  assert.equal(
+    mentions(
+      source,
+      /\bsecrets\s*(?:\.\s*github_token\b|\[\s*['"]github_token['"]\s*\])/gi,
+    ),
+    0,
+  );
 });
 
 test("the target lookup takes the token on stdin and logs its rate limit", () => {
-  const { status, stderr, args, input } = runVerify();
+  const { status, stdout, stderr, args, input } = runVerify();
   assert.equal(status, 0, stderr);
+  assert.ok(
+    !(stdout + stderr).includes(jobToken),
+    "the step printed the token",
+  );
   assert.equal(input, `Authorization: Bearer ${jobToken}\n`);
   assert.equal(args[args.indexOf("--header") + 1], "@-");
   assert.ok(

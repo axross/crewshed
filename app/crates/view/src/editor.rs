@@ -1,8 +1,8 @@
 //! the configuration editor's fields and availability. The agent remains the only
 //! reader, validator and writer of the file; an absent value stays absent until set.
 
-use marshal_cli::agent::snapshot::Snapshot;
-use marshal_cli::profile::Profile;
+use crewshed_core::agent::snapshot::Snapshot;
+use crewshed_core::profile::Profile;
 use serde::Serialize;
 
 use crate::Connection;
@@ -46,7 +46,7 @@ pub fn editor_access(
 ) -> EditorAccess {
     let connected = matches!(connection, Connection::Connected);
     let read_reason =
-        (!connected).then(|| "Marshal is not answering. Your changes are kept.".into());
+        (!connected).then(|| "Crewshed is not answering. Your changes are kept.".into());
     let mut reason = read_reason.clone();
     if reason.is_none() {
         reason = snapshot.and_then(|snapshot| {
@@ -55,19 +55,19 @@ pub fn editor_access(
                     matches!(migration.state.as_str(), "pending" | "failed")
                 })
             {
-                return Some("The migration runs at Marshal's next start. Quit Marshal and launch it again.".into());
+                return Some("The migration runs at Crewshed's next start. Quit Crewshed and launch it again.".into());
             }
             if snapshot.agent.update.is_some() {
-                return Some("Unavailable while Marshal drains for an update.".into());
+                return Some("Unavailable while Crewshed drains for an update.".into());
             }
             if snapshot.agent.restart_due.is_some() {
                 return Some("Unavailable while the runtime waits to restart.".into());
             }
             if snapshot.configuration.last_apply.as_ref().is_some_and(|apply| apply.outcome == "applying") {
-                return Some("Marshal is applying the last change.".into());
+                return Some("Crewshed is applying the last change.".into());
             }
             (!matches!(snapshot.agent.state.as_str(), "running" | "stopped"))
-                .then(|| "Unavailable while Marshal starts, stops, builds or quits.".into())
+                .then(|| "Unavailable while Crewshed starts, stops, builds or quits.".into())
         }).or_else(|| snapshot.is_none().then(|| "Waiting for the agent's state.".into()));
     }
     let mac = profile == Profile::Axmc;

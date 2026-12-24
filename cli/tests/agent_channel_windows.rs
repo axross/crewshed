@@ -11,13 +11,13 @@ mod support;
 
 use std::sync::Arc;
 
-use marshal_cli::agent::AgentChannel;
-use marshal_cli::agent::server::Limits;
-use marshal_cli::agent::snapshot::Snapshot;
-use marshal_cli::instance::channel::ChannelError;
-use marshal_cli::instance::lock::InstanceLock;
-use marshal_cli::instance::roots::Roots;
-use marshal_cli::instance::windows::control_pipe_options;
+use crewshed_core::agent::AgentChannel;
+use crewshed_core::agent::server::Limits;
+use crewshed_core::agent::snapshot::Snapshot;
+use crewshed_core::instance::channel::ChannelError;
+use crewshed_core::instance::lock::InstanceLock;
+use crewshed_core::instance::roots::Roots;
+use crewshed_core::instance::windows::control_pipe_options;
 use support::TempDir;
 use tokio::sync::{mpsc, watch};
 
@@ -66,7 +66,7 @@ async fn a_client_connecting_to_a_real_agent_passes_the_check_of_the_server_s_us
     let _channel = AgentChannel::open(&lock, &roots, calls, snapshots, Limits::default()).unwrap();
     // the server is this process, which runs as this user, so the check lets it through
     let (client, _pushes) =
-        marshal_cli::agent::connect(&roots, &marshal_cli::agent::wire::ClientInfo::default())
+        crewshed_core::agent::connect(&roots, &crewshed_core::agent::wire::ClientInfo::default())
             .await
             .expect("the client refused the agent of its own user");
     assert_eq!(client.welcome.version, 2);

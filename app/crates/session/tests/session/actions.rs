@@ -1,12 +1,12 @@
 //! the actions of the window and the menu: each shows its transition at once, goes to the
 //! agent as one call, and is forgotten when the snapshot shows it or the agent refuses.
 
-use marshal_session::{Act, Failure};
-use marshal_view::{Action, BannerKind, IconState};
+use crewshed_session::{Act, Failure};
+use crewshed_view::{Action, BannerKind, IconState};
 
 use crate::support::{Agent, Answer, Called, NOW_MS, World, fixture, patched, secs, start, what};
 
-fn menu_available(view: &marshal_view::View, action: &Action) -> bool {
+fn menu_available(view: &crewshed_view::View, action: &Action) -> bool {
     view.menu
         .items
         .iter()
@@ -96,7 +96,7 @@ async fn stopping_the_build_is_the_agents_stop_all_and_shows_the_build_stopping(
     // the fixture's build is the first one, so the setup list says it is being stopped
     let view = session.screen.view();
     let banner = &view.banners()[0];
-    assert_eq!(banner.heading, "Set up Marshal");
+    assert_eq!(banner.heading, "Set up Crewshed");
     let image = banner.steps.iter().find(|step| step.name == "Runner image");
     assert_eq!(
         image.map(|step| step.state.as_str()),

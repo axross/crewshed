@@ -31,7 +31,7 @@ in `mise.toml`. `cargo-deny` and `cargo-about` are mise tools too.
 
 The first `mise run check:docs` needs Node and npm, Python 3 with `venv` and
 pip, and network access. It installs locked JavaScript parsers, PyYAML 6.0.3
-and the pinned OKF v0.3 validator under `node_modules/.cache/runners-docs/`.
+and the pinned OKF v0.3 validator under `node_modules/.cache/crewshed-docs/`.
 The [dependency pins](../security/dependency-pins.md#pinning-convention) identify
 the parser lockfile and approved PyYAML wheel hashes. Subsequent runs can use the cache
 offline. See [Checking a Documentation Change](../conventions/documentation.md#checking-a-documentation-change)

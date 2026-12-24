@@ -2,8 +2,8 @@
 //! first line and the tooltip say what the drain waits for, the live region hears it, and
 //! Start All and Build stay unavailable.
 
-use marshal_cli::agent::snapshot::Snapshot;
-use marshal_view::{Action, Connection, Input, Pending, PendingKind, Tracker, build};
+use crewshed_core::agent::snapshot::Snapshot;
+use crewshed_view::{Action, Connection, Input, Pending, PendingKind, Tracker, build};
 use serde_json::json;
 
 use crate::support::*;
@@ -34,7 +34,7 @@ fn a_drain_says_how_many_runners_it_waits_for() {
     );
     assert_eq!(
         view.tooltip,
-        "Marshal: updating to 1.4.0: waiting for 2 runners to finish"
+        "Crewshed: updating to 1.4.0: waiting for 2 runners to finish"
     );
     // the count of runners up is still the heading
     assert_eq!(view.summary.heading, "3 of 6 runners up");

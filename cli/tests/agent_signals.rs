@@ -14,12 +14,12 @@ mod support;
 use std::net::Ipv4Addr;
 use std::time::Duration;
 
-use marshal_cli::agent::Push;
-use marshal_cli::agent::machine::{Launch, UPDATE};
-use marshal_cli::agent::wire::UpdateEnding;
-use marshal_cli::macos::network::NetworkReading;
-use marshal_cli::runtime::fake::Call;
-use marshal_cli::windows_host::network::{Kind, primary};
+use crewshed_core::agent::Push;
+use crewshed_core::agent::machine::{Launch, UPDATE};
+use crewshed_core::agent::wire::UpdateEnding;
+use crewshed_core::macos::network::NetworkReading;
+use crewshed_core::runtime::fake::Call;
+use crewshed_core::windows_host::network::{Kind, primary};
 use serde_json::json;
 use support::agent::{Conn, ONE_POOL_TOML, Rig, TOKEN};
 
@@ -165,7 +165,7 @@ async fn a_sleep_during_a_drain_ends_the_agent_for_the_update_with_the_sleep_kep
 }
 
 fn resume_of(
-    snapshot: &marshal_cli::agent::snapshot::Snapshot,
+    snapshot: &crewshed_core::agent::snapshot::Snapshot,
 ) -> (Option<String>, Option<String>) {
     let lifecycle = snapshot.lifecycle.clone().unwrap();
     (lifecycle.resume, lifecycle.resume_cause)

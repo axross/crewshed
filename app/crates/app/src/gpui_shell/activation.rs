@@ -23,7 +23,12 @@ const SHOW_QUEUED: u8 = 1;
 pub(super) struct Primary(platform::Listener);
 
 pub(super) async fn claim() -> io::Result<Option<Primary>> {
-    claim_at(marshal_modes::Overrides::from_environment().root.as_deref()).await
+    claim_at(
+        crewshed_modes::Overrides::from_environment()
+            .root
+            .as_deref(),
+    )
+    .await
 }
 
 async fn claim_at(test_root: Option<&Path>) -> io::Result<Option<Primary>> {

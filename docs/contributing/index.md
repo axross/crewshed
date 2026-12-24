@@ -2,6 +2,7 @@
 
 - [Prepare a checkout and its pinned toolchain](../operations/development-setup.md).
 - [Select checks for a change and see what runs in CI](../conventions/testing.md#check-commands).
+- [Write and check a commit message or a pull request title](../conventions/commit-messages.md).
 - [Test a permission refusal on a privileged host](./permission-tests.md).
 - [Find a repository path or the technology used there](../conventions/directory-structure.md).
 - [Choose the page that owns a new claim](../conventions/documentation.md#choose-the-owning-subject).

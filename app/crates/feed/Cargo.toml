@@ -1,5 +1,5 @@
 [package]
-name = "marshal-feed"
+name = "crewshed-feed"
 description = "The update feed: which releases the app takes, and the check the release run makes of latest.json before it publishes it"
 version.workspace = true
 edition.workspace = true

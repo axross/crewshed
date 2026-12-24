@@ -126,7 +126,7 @@ function Invoke-CpuProbeDocker {
         if ($Clock.ElapsedMilliseconds -ge $readDeadline) { throw 'CPU discovery: deadline spent.' }
         if ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) {
             Initialize-DiagnosticProcessContainment
-            $clientJob = New-Object Runners.DiagnosticJob
+            $clientJob = New-Object Crewshed.DiagnosticJob
         }
         $process = Invoke-DiagnosticDocker -Arguments $Arguments
         if ($null -ne $clientJob) { $clientJob.Assign($process.Handle) }
@@ -177,7 +177,7 @@ function Invoke-CpuProbeRemoval {
     )
 
     $result = Invoke-CpuProbeDocker -Arguments @('ps', '-a', '--filter', "name=^${Name}$", '--filter',
-        'label=runners.cpu-probe=1', '--format', '{{.Names}}') -Clock $Clock -DeadlineMilliseconds $DeadlineMilliseconds
+        'label=crewshed.cpu-probe=1', '--format', '{{.Names}}') -Clock $Clock -DeadlineMilliseconds $DeadlineMilliseconds
     if ($result.ExitCode -ne 0) { throw 'CPU discovery: probe reconciliation unavailable.' }
     if ($result.Output.Length -eq 0) { return }
     if (($result.Output -replace '\r?\n\z', '') -cne $Name) { throw 'CPU discovery: unexpected probe identity.' }
@@ -198,7 +198,7 @@ function Get-SlotCpuAffinity {
     try {
         Invoke-CpuProbeRemoval -Name $ProbeName -Clock $clock -DeadlineMilliseconds $script:CpuProbeCleanupMilliseconds
         $arguments = @('run', '--rm', '--pull', 'never', '--network', 'none', '--name', $ProbeName,
-            '--label', 'runners.cpu-probe=1', $ImageName, 'bash', '-c', $reader)
+            '--label', 'crewshed.cpu-probe=1', $ImageName, 'bash', '-c', $reader)
         $result = Invoke-CpuProbeDocker -Arguments $arguments -Clock $clock -DeadlineMilliseconds $script:CpuProbeMilliseconds
         if ($result.ExitCode -ne 0) { throw 'CPU discovery: allowed CPU probe failed.' }
         $available = $result.Output -replace '\r?\n\z', ''
@@ -254,7 +254,7 @@ printf 'CPU affinity verified: %s\n' "$allowed"
         $launcher = $guard + "`n" + 'if [ -x /usr/local/bin/runner-diagnostics ]; then exec /usr/local/bin/runner-diagnostics' + $mode +
             '; else printf "Diagnostic gap: collector missing.\n" >&2; exec /home/runner/run.sh; fi'
         return @('run', '--pull', 'never', '--name', $Name,
-            '--label', 'runners.diagnostic-lifecycle=1',
+            '--label', 'crewshed.diagnostic-lifecycle=1',
             '--cpus', $Cpus, '--cpuset-cpus', $CpusetCpus, '--memory', "${MemoryGb}g", '--memory-swap', "${MemoryGb}g") + @($Mounts) +
             @('-e', $JitConfigVariable, $ImageName, 'bash', '-c', $launcher, '--', $CpusetCpus, $RunCommand)
     }

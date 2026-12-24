@@ -10,14 +10,14 @@ mod support;
 
 use std::time::Duration;
 
-use marshal_cli::image::check::ImageCheck;
-use marshal_cli::image::contract::CONTRACT_VERSION;
-use marshal_cli::instance::lifecycle::{Core, Ending};
-use marshal_cli::instance::runtime_core::RuntimeCore;
-use marshal_cli::profile::Profile;
-use marshal_cli::runtime::fake::{Call, FakeBackend, FakeClock, FakeRegistrar, MemoryLog};
-use marshal_cli::runtime::worker::stop_channel;
-use marshal_cli::validate::{Plan, validate};
+use crewshed_core::image::check::ImageCheck;
+use crewshed_core::image::contract::CONTRACT_VERSION;
+use crewshed_core::instance::lifecycle::{Core, Ending};
+use crewshed_core::instance::runtime_core::RuntimeCore;
+use crewshed_core::profile::Profile;
+use crewshed_core::runtime::fake::{Call, FakeBackend, FakeClock, FakeRegistrar, MemoryLog};
+use crewshed_core::runtime::worker::stop_channel;
+use crewshed_core::validate::{Plan, validate};
 use support::TempDir;
 
 const START: u64 = 1_709_618_828_009;
@@ -45,7 +45,13 @@ async fn no_startable_pool_is_a_failure_that_says_there_is_nothing_to_run() {
         FakeRegistrar::default(),
         MemoryLog::default(),
     );
-    let core = RuntimeCore::new(&backend, &clock, &registrar, &log);
+    let core = RuntimeCore::new(
+        &backend,
+        &clock,
+        &registrar,
+        &log,
+        support::marshal::lock(scratch.path()),
+    );
     let (_stop, receiver) = stop_channel();
     let failure = core.run(&plan(&scratch), receiver).await.unwrap_err();
     assert_eq!(failure.ending, Ending::NothingToRun);
@@ -76,7 +82,13 @@ async fn the_core_runs_each_slot_until_the_stop_and_reports_only_the_image_after
         FakeRegistrar::default(),
         MemoryLog::default(),
     );
-    let core = RuntimeCore::new(&backend, &clock, &registrar, &log);
+    let core = RuntimeCore::new(
+        &backend,
+        &clock,
+        &registrar,
+        &log,
+        support::marshal::lock(scratch.path()),
+    );
     let (stop, receiver) = stop_channel();
     backend.state.borrow_mut().stop_when_exits_run_out = Some(stop);
     core.run(&plan(&scratch), receiver).await.unwrap();
@@ -111,7 +123,13 @@ async fn the_core_waits_between_image_checks_for_the_interval_its_backend_provid
         MemoryLog::default(),
     );
     backend.engine_poll_interval = Some(Duration::from_secs(7));
-    let core = RuntimeCore::new(&backend, &clock, &registrar, &log);
+    let core = RuntimeCore::new(
+        &backend,
+        &clock,
+        &registrar,
+        &log,
+        support::marshal::lock(scratch.path()),
+    );
     let (stop, receiver) = stop_channel();
     {
         let mut state = backend.state.borrow_mut();

@@ -9,7 +9,7 @@
 
 use std::io;
 
-use marshal_cli::diagnostics::archive::{
+use crewshed_core::diagnostics::archive::{
     ArchiveError, EntrySink, MAX_ENTRIES, MAX_PAYLOAD_BYTES, read_archive,
 };
 

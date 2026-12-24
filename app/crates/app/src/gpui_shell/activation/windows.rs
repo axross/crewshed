@@ -5,11 +5,11 @@ use std::os::windows::fs::OpenOptionsExt;
 use std::os::windows::io::OwnedHandle;
 use std::path::Path;
 
-use interprocess::os::windows::named_pipe::tokio::{DuplexPipeStream, PipeListener};
-use interprocess::os::windows::named_pipe::{PipeListenerOptions, PipeMode, pipe_mode};
-use marshal_cli::instance::windows::{
+use crewshed_core::instance::windows::{
     current_user_sid, name_is_taken, only_user_descriptor, process_user_sid,
 };
+use interprocess::os::windows::named_pipe::tokio::{DuplexPipeStream, PipeListener};
+use interprocess::os::windows::named_pipe::{PipeListenerOptions, PipeMode, pipe_mode};
 
 type Client = DuplexPipeStream<pipe_mode::Bytes>;
 pub(super) type Listener = PipeListener<pipe_mode::Bytes, pipe_mode::Bytes>;

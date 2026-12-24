@@ -1,4 +1,4 @@
-//! the names of the macOS VMs Marshal makes: the golden macOS VM and a macOS build
+//! the names of the macOS VMs Crewshed makes: the golden macOS VM and a macOS build
 //! VM. a job VM's name is the same for both OSs, and `runtime::tart::names` writes
 //! and reads it with the Linux forms.
 
@@ -9,10 +9,10 @@ use crate::runtime::name::{DIGITS_IN_SECONDS_STAMP, DIGITS_IN_STAMP, stamp};
 
 /// the version of the golden macOS VM this CLI builds and accepts; it goes up
 /// whenever the base digest, the provisioning steps or the launcher change.
-pub const GOLDEN_MACOS_VM_VERSION: u32 = 1;
+pub const GOLDEN_MACOS_VM_VERSION: u32 = 2;
 
-const GOLDEN_PREFIX: &str = "marshal-golden-macos-g";
-const BUILD_PREFIX: &str = "marshal-build-macos-";
+const GOLDEN_PREFIX: &str = "crewshed-golden-macos-g";
+const BUILD_PREFIX: &str = "crewshed-build-macos-";
 
 /// what a golden macOS VM's name records, so `start` and `status` read it from
 /// Tart's list without booting the VM. A value always writes a name that
@@ -57,7 +57,7 @@ impl GoldenMacosName {
         &self.built
     }
 
-    /// reads a golden macOS VM's name: `marshal-golden-macos-g<golden VM
+    /// reads a golden macOS VM's name: `crewshed-golden-macos-g<golden VM
     /// version>-r<runner version>-<yyyyMMddHHmmss>`, with nothing before or after
     /// it. The version is a positive integer without a leading zero, and the runner
     /// version is three dot-separated numbers, as the runner record writes it.

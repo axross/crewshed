@@ -7,8 +7,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use marshal_cli::instance::roots::Roots;
-use marshal_session::{
+use crewshed_core::instance::roots::Roots;
+use crewshed_session::{
     Ended, Handle, Launcher, Library, Log, Present, Seams, Session, Shown, WallClock,
 };
 use tokio::task::JoinHandle;
@@ -50,7 +50,7 @@ impl Scratch {
     }
 
     /// the roots the agent and the app share: the agent reads them from
-    /// `MARSHAL_TEST_ROOT`, and the app's library is given them here.
+    /// `CREWSHED_TEST_ROOT`, and the app's library is given them here.
     pub fn roots(&self) -> Roots {
         Roots::for_tests(&self.path)
     }
@@ -69,14 +69,14 @@ impl Scratch {
     pub fn agent_environment(&self) -> Vec<(std::ffi::OsString, std::ffi::OsString)> {
         vec![
             (
-                "MARSHAL_TEST_ROOT".into(),
+                "CREWSHED_TEST_ROOT".into(),
                 self.path.clone().into_os_string(),
             ),
-            ("MARSHAL_TEST_DOCKER".into(), FAKE_DOCKER.into()),
+            ("CREWSHED_TEST_DOCKER".into(), FAKE_DOCKER.into()),
             ("FAKE_DOCKER_DIR".into(), self.docker().into_os_string()),
             // on macOS the agent runs Tart, never the host's own: every call fails, so a
             // pool waits for its host and no VM is made
-            ("MARSHAL_TEST_TART".into(), "/usr/bin/false".into()),
+            ("CREWSHED_TEST_TART".into(), "/usr/bin/false".into()),
         ]
     }
 }
@@ -193,11 +193,11 @@ pub fn run_session(roots: Roots, launcher: Arc<dyn Launcher>) -> Running {
         version: "test".to_string(),
         agent_version: "test".to_string(),
         updater: None,
-        processes: Arc::new(marshal_session::NoUpdates),
-        record: Arc::new(marshal_session::NoUpdates),
-        launch: marshal_cli::agent::Launch::Running,
+        processes: Arc::new(crewshed_session::NoUpdates),
+        record: Arc::new(crewshed_session::NoUpdates),
+        launch: crewshed_core::agent::Launch::Running,
         fresh: false,
-        words: marshal_view::HOST,
+        words: crewshed_view::HOST,
         login_item: None,
     });
     Running {
@@ -212,7 +212,7 @@ pub fn run_session(roots: Roots, launcher: Arc<dyn Launcher>) -> Running {
 pub struct NoLauncher;
 
 impl Launcher for NoLauncher {
-    fn start_agent(&self, _launch: marshal_cli::agent::Launch) -> Result<(), String> {
+    fn start_agent(&self, _launch: crewshed_core::agent::Launch) -> Result<(), String> {
         Err("this test starts no agent".to_string())
     }
 }
@@ -221,9 +221,9 @@ impl Launcher for NoLauncher {
 pub async fn wait_for_agent(scratch: &Scratch) {
     let started = Instant::now();
     loop {
-        let answered = marshal_cli::agent::connect(
+        let answered = crewshed_core::agent::connect(
             &scratch.roots(),
-            &marshal_cli::agent::wire::ClientInfo::default(),
+            &crewshed_core::agent::wire::ClientInfo::default(),
         )
         .await;
         if answered.is_ok() {
@@ -241,12 +241,12 @@ pub async fn wait_for_agent(scratch: &Scratch) {
 pub async fn wait_for_no_agent(scratch: &Scratch) {
     let started = Instant::now();
     loop {
-        let answered = marshal_cli::agent::connect(
+        let answered = crewshed_core::agent::connect(
             &scratch.roots(),
-            &marshal_cli::agent::wire::ClientInfo::default(),
+            &crewshed_core::agent::wire::ClientInfo::default(),
         )
         .await;
-        if matches!(answered, Err(marshal_cli::agent::ConnectError::NoAgent)) {
+        if matches!(answered, Err(crewshed_core::agent::ConnectError::NoAgent)) {
             return;
         }
         assert!(

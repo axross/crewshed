@@ -1,11 +1,11 @@
-//! where Marshal is, as one value the rest of the view reads: the agent's state from
+//! where Crewshed is, as one value the rest of the view reads: the agent's state from
 //! the snapshot, the app's own connection, and an action not yet in the snapshot.
 
-use marshal_cli::agent::StopReason;
-use marshal_cli::agent::machine::RESUME_WAITING;
-use marshal_cli::agent::snapshot::{PoolInfo, Reason, RunnerState, Snapshot};
-use marshal_cli::agent::tokens::NO_TOKEN;
-use marshal_cli::runtime::registration::REJECTED_MARK;
+use crewshed_core::agent::StopReason;
+use crewshed_core::agent::machine::RESUME_WAITING;
+use crewshed_core::agent::snapshot::{PoolInfo, Reason, RunnerState, Snapshot};
+use crewshed_core::agent::tokens::NO_TOKEN;
+use crewshed_core::runtime::registration::REJECTED_MARK;
 
 use crate::images::value;
 use crate::input::{Cause, Connection, Input, PendingKind};
@@ -19,6 +19,8 @@ pub enum Stop {
     NoConfiguration,
     InvalidConfiguration,
     ImageUnusable,
+    /// Marshal, the other product, runs on this computer or cannot be ruled out.
+    MarshalRunning,
     NoPoolStarted,
     RestartLimit,
     ImageBuildFailed,
@@ -38,6 +40,7 @@ impl Stop {
             StopReason::NO_CONFIGURATION => Self::NoConfiguration,
             StopReason::INVALID_CONFIGURATION => Self::InvalidConfiguration,
             StopReason::IMAGE_UNUSABLE => Self::ImageUnusable,
+            StopReason::MARSHAL_RUNNING => Self::MarshalRunning,
             StopReason::NO_POOL_STARTED => Self::NoPoolStarted,
             StopReason::RESTART_LIMIT => Self::RestartLimit,
             StopReason::IMAGE_BUILD_FAILED => Self::ImageBuildFailed,
@@ -71,7 +74,7 @@ impl Stop {
 /// the states of the plan's availability table, with the app's own beside the agent's.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Resident {
-    StartingMarshal,
+    StartingCrewshed,
     NoAgent,
     NotAnswering,
     LockHeld,
@@ -281,12 +284,12 @@ impl<'a> Context<'a> {
     }
 
     /// whether the window shows a list of pools, as against the whole window saying why
-    /// Marshal does not control the runners.
+    /// Crewshed does not control the runners.
     pub fn has_list(&self) -> bool {
         self.snapshot.is_some()
             && !matches!(
                 self.resident,
-                Resident::StartingMarshal
+                Resident::StartingCrewshed
                     | Resident::NoAgent
                     | Resident::NotAnswering
                     | Resident::LockHeld
@@ -325,7 +328,7 @@ impl<'a> Context<'a> {
 
 fn resident_of(input: &Input<'_>) -> Resident {
     match input.connection {
-        Connection::StartingMarshal => Resident::StartingMarshal,
+        Connection::StartingCrewshed => Resident::StartingCrewshed,
         Connection::NoAgent => Resident::NoAgent,
         Connection::NotAnswering => Resident::NotAnswering,
         Connection::LockHeld => Resident::LockHeld,
@@ -340,7 +343,7 @@ fn resident_of(input: &Input<'_>) -> Resident {
         },
         Connection::Connected => input
             .snapshot
-            .map_or(Resident::StartingMarshal, agent_state),
+            .map_or(Resident::StartingCrewshed, agent_state),
     }
 }
 

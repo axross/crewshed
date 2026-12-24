@@ -14,7 +14,7 @@ const JUMPS = {
   "Show the token": {
     jump: { tab: "tokens", target: "row:owner/app:primary" },
   },
-  "Show Updates": { jump: { tab: "settings", target: "marshal:updates" } },
+  "Show Updates": { jump: { tab: "settings", target: "crewshed:updates" } },
 };
 
 function message(
@@ -52,7 +52,7 @@ function message(
 }
 
 const RUNNER_LINE =
-  "Runner 2.330.0 was released 60 days ago and never updates itself; update Marshal to get a newer runner, then build the %IMAGE% again before GitHub stops sending jobs to it.";
+  "Runner 2.330.0 was released 60 days ago and never updates itself; update Crewshed to get a newer runner, then build the %IMAGE% again before GitHub stops sending jobs to it.";
 const STEP = "Stop the runners, then choose Build Image.";
 
 /**
@@ -61,11 +61,11 @@ const STEP = "Stop the runners, then choose Build Image.";
  */
 const imageDoesNotMatch = (mac) => {
   const heading = mac
-    ? "The golden VM does not match Marshal"
-    : "The runner image does not match Marshal";
+    ? "The golden VM does not match Crewshed"
+    : "The runner image does not match Crewshed";
   const first = mac
-    ? "It has golden VM version 0 and image contract 2, and Marshal needs golden VM version 1 and image contract 3."
-    : "It has image contract 2, and Marshal needs image contract 3.";
+    ? "It has golden VM version 0 and image contract 2, and Crewshed needs golden VM version 1 and image contract 3."
+    : "It has image contract 2, and Crewshed needs image contract 3.";
   return message(
     "image_does_not_match",
     "error",
@@ -93,11 +93,11 @@ const container = (mac) =>
     mac ? "A VM could not be removed" : "Some containers could not be removed",
     mac
       ? [
-          "marshal-job-app-1-20261104033907412 remains; the next start removes it. The log in ~/Library/Logs/marshal/ says why.",
-          "marshal-job-old-1-20261104033907555 is from a pool no longer configured, so Marshal does not delete it; macOS Runner Host says how to delete it.",
+          "crewshed-job-app-1-20261104033907412 remains; the next start removes it. The log in ~/Library/Logs/crewshed/ says why.",
+          "crewshed-job-old-1-20261104033907555 is from a pool no longer configured, so Crewshed does not delete it; macOS Runner Host says how to delete it.",
         ]
       : [
-          "app-1-20261104033907412 and site-2-20261104033907555 remain; the next start removes them. The log in %LOCALAPPDATA%\\marshal\\logs\\ says why.",
+          "app-1-20261104033907412 and site-2-20261104033907555 remain; the next start removes them. The log in %LOCALAPPDATA%\\crewshed\\logs\\ says why.",
         ],
     { link: "Open Log Folder" },
   );
@@ -138,7 +138,7 @@ export function worstCaseRegion(profile) {
     ),
     listener(
       "ci-shared",
-      "Another listener holds its scale set, for example Marshal on another computer.",
+      "Another listener holds its scale set, for example Crewshed on another computer.",
       false,
     ),
     ...(mac
@@ -153,14 +153,14 @@ export function worstCaseRegion(profile) {
             "warning",
             "The golden macOS VM may be out of date",
             [
-              "Runner 2.330.0 was released 60 days ago and never updates itself; update Marshal to get a newer runner, then build the golden macOS VM again before GitHub stops sending jobs to it.",
-              "The golden macOS VM's macOS base was published 45 days ago; update Marshal to get a newer base, then build the golden macOS VM again.",
+              "Runner 2.330.0 was released 60 days ago and never updates itself; update Crewshed to get a newer runner, then build the golden macOS VM again before GitHub stops sending jobs to it.",
+              "The golden macOS VM's macOS base was published 45 days ago; update Crewshed to get a newer base, then build the golden macOS VM again.",
             ],
             {
               link: "Show the image",
               key: "golden macOS VM",
               announcement:
-                "The golden macOS VM may be out of date. Runner 2.330.0 was released 60 days ago and never updates itself; update Marshal to get a newer runner, then build the golden macOS VM again before GitHub stops sending jobs to it.",
+                "The golden macOS VM may be out of date. Runner 2.330.0 was released 60 days ago and never updates itself; update Crewshed to get a newer runner, then build the golden macOS VM again before GitHub stops sending jobs to it.",
             },
           ),
         ]
@@ -168,7 +168,7 @@ export function worstCaseRegion(profile) {
     message(
       "configuration_last_valid",
       "warning",
-      "Marshal runs the configuration it read today 03:15",
+      "Crewshed runs the configuration it read today 03:15",
       [
         "config.toml is not valid (pool[1].slots: must be an integer from 1 to 16). Fix the file, then choose Reload config.toml.",
       ],
@@ -182,12 +182,12 @@ export function worstCaseRegion(profile) {
         : "The update to 0.4.1 did not install",
       mac
         ? [
-            "Marshal cannot replace itself: /Applications/Marshal.app belongs to another user, so it cannot be replaced without a password.",
+            "Crewshed cannot replace itself: /Applications/Marshal.app belongs to another user, so it cannot be replaced without a password.",
             "Nothing is downloaded or installed until you own Marshal.app and can change its folder, for example in ~/Applications, or until you install Marshal again from the disk image.",
           ]
         : [
             "Its download's signature did not verify.",
-            "Marshal checks again at 04:15.",
+            "Crewshed checks again at 04:15.",
           ],
       { link: "Show Updates" },
     ),
@@ -196,7 +196,7 @@ export function worstCaseRegion(profile) {
       "warning",
       "The update feed has no entry for this computer",
       [
-        "Marshal cannot update itself.",
+        "Crewshed cannot update itself.",
         "This is a publishing error: report it at github.com/axross/crewshed/issues.",
       ],
       { link: "Show Updates" },
@@ -204,9 +204,9 @@ export function worstCaseRegion(profile) {
     message(
       "after_moved",
       "neutral",
-      "The last agent ended because Marshal was moved",
+      "The last agent ended because Crewshed was moved",
       [
-        "Marshal was moved, renamed or replaced while it ran, so its agent stopped every runner and ended. This copy started a new agent.",
+        "Crewshed was moved, renamed or replaced while it ran, so its agent stopped every runner and ended. This copy started a new agent.",
       ],
     ),
     message(

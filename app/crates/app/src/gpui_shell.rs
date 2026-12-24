@@ -15,14 +15,14 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
+use crewshed_session::{Act, Chosen, Confirmable, Handle, Log, NoUpdates, Present, Then, choose};
+use crewshed_view::View;
 use gpui_kit::base::{Button, ColorTokens};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyWindowHandle, App, Context, Div, Entity, Global, QuitMode, Result as EngineResult, Role,
     Task, TitlebarOptions, Window, WindowAppearance, WindowId, WindowOptions, div,
 };
-use marshal_session::{Act, Chosen, Confirmable, Handle, Log, NoUpdates, Present, Then, choose};
-use marshal_view::View;
 use tokio::runtime::{Builder, Handle as RuntimeHandle};
 
 use crate::host::Host;
@@ -383,7 +383,7 @@ impl Screen {
             view.menu
                 .items
                 .iter()
-                .find(|item| marshal_tray::menu_id(&item.action) == Some(id))
+                .find(|item| crewshed_tray::menu_id(&item.action) == Some(id))
         }) else {
             return;
         };

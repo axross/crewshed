@@ -5,7 +5,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use marshal_cli::instance::roots::Roots;
+use crewshed_core::instance::roots::Roots;
 use tokio::io::AsyncWriteExt;
 use tokio::task::JoinHandle;
 
@@ -39,8 +39,8 @@ impl Drop for Squatter {
 
 #[cfg(unix)]
 pub fn squat(roots: &Roots, behaviour: Behaviour) -> Squatter {
-    let uid = marshal_cli::private::current_uid().unwrap();
-    marshal_cli::private::ensure_private_directory(roots.channel_directory(), uid).unwrap();
+    let uid = crewshed_core::private::current_uid().unwrap();
+    crewshed_core::private::ensure_private_directory(roots.channel_directory(), uid).unwrap();
     let listener = tokio::net::UnixListener::bind(roots.socket_path()).unwrap();
     let accepted = Arc::new(AtomicUsize::new(0));
     let counted = Arc::clone(&accepted);
@@ -61,7 +61,7 @@ pub fn squat(roots: &Roots, behaviour: Behaviour) -> Squatter {
 pub fn squat(roots: &Roots, behaviour: Behaviour) -> Squatter {
     use interprocess::os::windows::named_pipe::pipe_mode;
 
-    let (options, _) = marshal_cli::instance::windows::control_pipe_options(roots).unwrap();
+    let (options, _) = crewshed_core::instance::windows::control_pipe_options(roots).unwrap();
     let listener = options.create_tokio_duplex::<pipe_mode::Bytes>().unwrap();
     let accepted = Arc::new(AtomicUsize::new(0));
     let counted = Arc::clone(&accepted);

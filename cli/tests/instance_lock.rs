@@ -15,8 +15,8 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::{Mutex, MutexGuard, PoisonError, mpsc};
 use std::time::Duration;
 
-use marshal_cli::instance::lock::{InstanceLock, LockError};
-use marshal_cli::instance::roots::Roots;
+use crewshed_core::instance::lock::{InstanceLock, LockError};
+use crewshed_core::instance::roots::Roots;
 use support::TempDir;
 
 const HELPER: &str = env!("CARGO_BIN_EXE_instance-helper");

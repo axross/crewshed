@@ -2,9 +2,9 @@
 //! and kind order, each with its words, nothing drawn when it holds nothing, none in
 //! the full window, and each message announced once.
 
-use marshal_cli::agent::snapshot::Snapshot;
-use marshal_cli::github_status::GithubStatus;
-use marshal_view::{
+use crewshed_core::agent::snapshot::Snapshot;
+use crewshed_core::github_status::GithubStatus;
+use crewshed_view::{
     Announcer, BannerKind, Connection, Destination, FailedUpdate, GithubFeed, Input, Tab, Tone,
     UpdateFailureReason, UpdateOutcome, UpdateState, View, build,
 };
@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 
 use crate::support::{at, calm_running, list, load, load_json, now, patched};
 
-const LOG: &str = r"%LOCALAPPDATA%\marshal\logs\";
+const LOG: &str = r"%LOCALAPPDATA%\crewshed\logs\";
 
 /// the fixture of a running window whose every runner backs off, with the problems of the
 /// host as a whole in it: a container left, no token, a list cut short, a listener whose token
@@ -333,12 +333,12 @@ fn each_item_keeps_its_heading_lines_link_and_announcement() {
                 "The runner image may be out of date. Runner 2.338.2 was released 9 days ago, and a newer runner may exist."
             ),
             (
-                "Marshal runs the configuration it read today 01:05",
-                "Marshal runs the configuration it read today 01:05. config.toml is not valid (line 9: pool[0].runners: must be an integer). Fix the file, then quit Marshal and launch it again."
+                "Crewshed runs the configuration it read today 01:05",
+                "Crewshed runs the configuration it read today 01:05. config.toml is not valid (line 9: pool[0].runners: must be an integer). Fix the file, then quit Crewshed and launch it again."
             ),
             (
-                "Marshal migrates config.json when it next starts",
-                "Marshal migrates config.json when it next starts. Quit Marshal and launch it again."
+                "Crewshed migrates config.json when it next starts",
+                "Crewshed migrates config.json when it next starts. Quit Crewshed and launch it again."
             ),
             (
                 "The update to 0.4.1 did not install",
@@ -346,11 +346,11 @@ fn each_item_keeps_its_heading_lines_link_and_announcement() {
             ),
             (
                 "The update feed has no entry for this computer",
-                "The update feed has no entry for this computer. Marshal cannot update itself."
+                "The update feed has no entry for this computer. Crewshed cannot update itself."
             ),
             (
-                "The last agent ended because Marshal was moved",
-                "The last agent ended because Marshal was moved"
+                "The last agent ended because Crewshed was moved",
+                "The last agent ended because Crewshed was moved"
             ),
             (
                 "GitHub's state cannot be shown for 3 runners: the agent's report is too large",
@@ -378,7 +378,7 @@ fn each_item_keeps_its_heading_lines_link_and_announcement() {
         let link = banner.link.as_ref();
         let expected = match banner.kind {
             BannerKind::UpdateFailed | BannerKind::FeedMissing => {
-                Some(("Show Updates", jumps(Tab::Settings, "marshal:updates")))
+                Some(("Show Updates", jumps(Tab::Settings, "crewshed:updates")))
             }
             BannerKind::NotListening => Some((
                 "Show the token",
@@ -409,22 +409,22 @@ fn each_item_keeps_its_heading_lines_link_and_announcement() {
     assert_eq!(
         items[6].lines,
         [
-            "config.toml is not valid (line 9: pool[0].runners: must be an integer). Fix the file, then quit Marshal and launch it again."
+            "config.toml is not valid (line 9: pool[0].runners: must be an integer). Fix the file, then quit Crewshed and launch it again."
         ]
     );
-    assert_eq!(items[7].lines, ["Quit Marshal and launch it again."]);
+    assert_eq!(items[7].lines, ["Quit Crewshed and launch it again."]);
     assert_eq!(items[8].lines, ["Its download's signature did not verify."]);
     assert_eq!(
         items[9].lines,
         [
-            "Marshal cannot update itself.",
+            "Crewshed cannot update itself.",
             "This is a publishing error: report it at github.com/axross/crewshed/issues."
         ]
     );
     assert_eq!(
         items[10].lines,
         [
-            "Marshal was moved, renamed or replaced while it ran, so its agent stopped every runner and ended. This copy started a new agent."
+            "Crewshed was moved, renamed or replaced while it ran, so its agent stopped every runner and ended. This copy started a new agent."
         ]
     );
     assert!(items[11].lines.is_empty());

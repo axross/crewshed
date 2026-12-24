@@ -3,9 +3,9 @@
 //! leaves the maintainer's choice alone, where it changes nothing, when it tries again
 //! after a failure, and how showing the window reads its state again.
 
-use marshal_cli::agent::snapshot::Snapshot;
-use marshal_session::{Act, LoginItemRecord, LoginStatus, MarkerFile};
-use marshal_view::SettingRow;
+use crewshed_core::agent::snapshot::Snapshot;
+use crewshed_session::{Act, LoginItemRecord, LoginStatus, MarkerFile};
+use crewshed_view::SettingRow;
 use serde_json::json;
 
 use crate::support::{
@@ -65,14 +65,14 @@ async fn the_setting_on_registers_a_login_item_macos_reports_not_registered_and_
     assert_eq!(login.status_now(), LoginStatus::Enabled);
     assert!(
         login.recorded(),
-        "Marshal records that it registered itself"
+        "Crewshed records that it registered itself"
     );
     assert!(logged(&session, "registered its login item"));
 }
 
 #[tokio::test(start_paused = true)]
 async fn the_setting_on_registers_a_login_item_macos_has_never_seen_and_records_it() {
-    // macOS 27 reports a Marshal that has never registered as not found
+    // macOS 27 reports a Crewshed that has never registered as not found
     let login = FakeLoginItem::new(LoginStatus::NotFound, false);
     let (agent, session) = connected(&login, IN_APPLICATIONS).await;
     send(&agent, &session, settings(true, true)).await;
@@ -81,7 +81,7 @@ async fn the_setting_on_registers_a_login_item_macos_has_never_seen_and_records_
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_login_item_not_found_after_marshal_registered_it_counts_as_removed() {
+async fn a_login_item_not_found_after_crewshed_registered_it_counts_as_removed() {
     let login = FakeLoginItem::new(LoginStatus::NotFound, true);
     let (agent, session) = connected(&login, IN_APPLICATIONS).await;
     send(&agent, &session, settings(true, true)).await;
@@ -142,7 +142,7 @@ async fn the_setting_on_does_not_register_over_requires_approval() {
 
 #[tokio::test(start_paused = true)]
 async fn a_login_item_turned_off_in_login_items_stays_off_until_the_setting_is_turned_off_and_on() {
-    // Marshal registered it, and the maintainer turned it off in Login Items
+    // Crewshed registered it, and the maintainer turned it off in Login Items
     let login = FakeLoginItem::new(LoginStatus::NotRegistered, true);
     let (agent, session) = connected(&login, IN_APPLICATIONS).await;
     send(&agent, &session, settings(true, true)).await;
@@ -249,14 +249,14 @@ async fn a_start_all_leaves_what_the_maintainer_removed_in_login_items_removed()
 }
 
 #[tokio::test(start_paused = true)]
-async fn showing_the_window_reads_a_state_changed_outside_marshal_and_registers_nothing() {
+async fn showing_the_window_reads_a_state_changed_outside_crewshed_and_registers_nothing() {
     let login = FakeLoginItem::new(LoginStatus::NotRegistered, false);
     let (agent, session) = connected(&login, IN_APPLICATIONS).await;
     send(&agent, &session, settings(true, true)).await;
     assert_eq!(login.calls(), [LoginCall::Register]);
     assert_eq!(login_line(&session).as_deref(), Some("On"));
 
-    // the maintainer turns Marshal off in Login Items while it runs
+    // the maintainer turns Crewshed off in Login Items while it runs
     login.set_status(LoginStatus::NotRegistered);
     session.handle.window_shown(true);
     session.settle().await;
@@ -367,7 +367,7 @@ async fn a_failed_unregistration_is_logged_with_its_code_and_shown_as_not_remove
 fn a_marker_file_is_the_record_and_removing_it_twice_succeeds() {
     let directory = temp_dir("login-item-record");
     let record: &dyn LoginItemRecord =
-        &MarkerFile::new(directory.join("login-item-registered-by-marshal"));
+        &MarkerFile::new(directory.join("login-item-registered-by-crewshed"));
     assert!(!record.exists());
     record.write().unwrap();
     assert!(record.exists());
@@ -405,7 +405,7 @@ async fn showing_the_window_reads_an_item_still_registered_with_the_setting_off_
     assert_eq!(login_line(&session).as_deref(), Some("Off"));
     assert_eq!(open_button(&session), None);
 
-    // the maintainer adds it in Login Items while Marshal runs
+    // the maintainer adds it in Login Items while Crewshed runs
     login.set_status(LoginStatus::Enabled);
     session.handle.window_shown(true);
     session.settle().await;
@@ -426,7 +426,7 @@ async fn the_view_shows_the_login_items_state_on_the_mac_and_announces_each_chan
     let first_label = session.screen.view().list().unwrap().settings.groups[0].rows[0]
         .label
         .clone();
-    assert_eq!(first_label, "Open Marshal when I log in");
+    assert_eq!(first_label, "Open Crewshed when I log in");
 
     send(&agent, &session, settings(true, true)).await;
     assert_eq!(login_line(&session).as_deref(), Some("On"));

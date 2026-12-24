@@ -3,10 +3,10 @@
 //! golden macOS VM. The state is the first of Building, Build failed, Does not match, Not
 //! built, Not used, Not checked, Out of date and Ready that applies.
 
-use marshal_cli::agent::snapshot::{
+use crewshed_core::agent::snapshot::{
     BuildInfo, GoldenVmBuild, ImageInfo, ImageLine, Leftover, WarningKind,
 };
-use marshal_cli::image::macos_golden::IMAGE_NAME;
+use crewshed_core::image::macos_golden::IMAGE_NAME;
 use serde::Serialize;
 use std::sync::LazyLock;
 
@@ -31,8 +31,8 @@ const REMOVED_AT_THE_NEXT_START: &str = "the next start removes it.";
 
 /// the card's note while no configuration can be used, which is why no image name is known.
 const NO_CONFIGURATION_NOTE_WINDOWS: &str =
-    "The image's name comes from config.toml, which Marshal cannot use now.";
-const NO_CONFIGURATION_NOTE_MACOS: &str = "A golden VM's name comes from Marshal's version, the runner and the build time, not from config.toml.";
+    "The image's name comes from config.toml, which Crewshed cannot use now.";
+const NO_CONFIGURATION_NOTE_MACOS: &str = "A golden VM's name comes from Crewshed's version, the runner and the build time, not from config.toml.";
 
 /// how an image stands, as the card's state word says it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -353,7 +353,7 @@ fn built(image: &ImageInfo) -> String {
     age_words(built_days(image))
 }
 
-/// what an image has and what Marshal needs of one thing a check compares.
+/// what an image has and what Crewshed needs of one thing a check compares.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Compared<'a> {
     pub(crate) have: &'a str,
@@ -361,11 +361,11 @@ pub(crate) struct Compared<'a> {
 }
 
 impl Compared<'_> {
-    /// "<have>, and Marshal needs <need>", when the two differ.
+    /// "<have>, and Crewshed needs <need>", when the two differ.
     fn difference(self) -> Option<String> {
         (self.have != self.need).then(|| {
             format!(
-                "{}, and Marshal needs {}",
+                "{}, and Crewshed needs {}",
                 plain(self.have),
                 plain(self.need)
             )
@@ -433,7 +433,7 @@ fn field<'a>(text: &'a str, label: &str) -> Option<&'a str> {
     text.split_once(label)?.1.split(" and ").next()
 }
 
-/// the version and contract of a mismatch, each as "<have>, and Marshal needs <need>" when it
+/// the version and contract of a mismatch, each as "<have>, and Crewshed needs <need>" when it
 /// does not match.
 fn mismatch(verdict: &str) -> (Option<String>, Option<String>) {
     let Mismatch { version, contract } = Mismatch::of(verdict);
@@ -528,7 +528,7 @@ fn check_row(kind: Kind) -> ImageRow {
     row(
         "Check",
         format!(
-            "Marshal checks the {} when the runners start.",
+            "Crewshed checks the {} when the runners start.",
             kind.subject()
         ),
     )
@@ -554,7 +554,7 @@ fn unlisted(words: &HostWords) -> &'static [Kind] {
     }
 }
 
-/// whether a leftover is a VM of a pool no longer configured, which Marshal never deletes. The
+/// whether a leftover is a VM of a pool no longer configured, which Crewshed never deletes. The
 /// message of the leftovers and the card's lines tell it from one the next start removes by
 /// this alone, so a new kind of leftover is placed once.
 pub(crate) fn is_unconfigured_pool_vm(left: &Leftover) -> bool {
@@ -562,7 +562,7 @@ pub(crate) fn is_unconfigured_pool_vm(left: &Leftover) -> bool {
 }
 
 /// the leftovers of a snapshot as lines of the card, in the snapshot's order: a container or a
-/// VM that the next start removes, or a VM of a pool no longer configured, which Marshal never
+/// VM that the next start removes, or a VM of a pool no longer configured, which Crewshed never
 /// deletes and the host's document says how to delete.
 fn leftovers(context: &Context<'_>) -> Option<ImageLeftovers> {
     let words = &context.input.words;
@@ -678,7 +678,7 @@ pub(crate) fn card(context: &Context<'_>) -> ImageCard {
     let blocks = tracked
         .iter()
         .map(|each| {
-            // Windows' one unnamed image has no row to say Marshal checks it
+            // Windows' one unnamed image has no row to say Crewshed checks it
             let unnamed = !listed && each.kind == Kind::Image;
             let rows = if unnamed && each.state == ImageState::NotChecked {
                 Vec::new()

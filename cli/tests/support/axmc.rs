@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::time::{Duration, Instant, SystemTime};
 
-use marshal_cli::runtime::tart::names::GoldenVmName;
+use crewshed_core::runtime::tart::names::GoldenVmName;
 
 use super::docker::FAKE_DOCKER;
 use super::host::{Finished, Started, TOKEN, registered, texts};
@@ -269,7 +269,7 @@ impl MacHost {
         self.softnet.script("bin", file, content);
     }
 
-    /// the command for `marshal <args>` on this host.
+    /// the command for `crewshed <args>` on this host.
     pub fn command(&self, args: &[&str]) -> Command {
         self.command_of(COMMANDS_HELPER, args)
     }
@@ -280,11 +280,11 @@ impl MacHost {
         command
             .args(args)
             .current_dir(self.root.path())
-            .env("MARSHAL_TEST_ROOT", self.state())
-            .env("MARSHAL_TEST_TART", &self.tart_program)
-            .env("MARSHAL_TEST_SIGNALS", self.signals_dir())
+            .env("CREWSHED_TEST_ROOT", self.state())
+            .env("CREWSHED_TEST_TART", &self.tart_program)
+            .env("CREWSHED_TEST_SIGNALS", self.signals_dir())
             .env("FAKE_TART_DIR", self.tart_dir())
-            .env("MARSHAL_TEST_SOFTNET_OWNER_MODE", &self.owner_mode)
+            .env("CREWSHED_TEST_SOFTNET_OWNER_MODE", &self.owner_mode)
             .env("PATH", &self.path)
             .stdin(Stdio::null());
         command
@@ -317,7 +317,7 @@ impl MacHost {
         command
             .arg("--config")
             .arg(&self.config)
-            .env("MARSHAL_TEST_GITHUB_API", github)
+            .env("CREWSHED_TEST_GITHUB_API", github)
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         Started::spawn(command)
@@ -337,7 +337,7 @@ impl MacHost {
         command
             .arg("--config")
             .arg(&self.config)
-            .env("MARSHAL_TEST_GITHUB_API", github);
+            .env("CREWSHED_TEST_GITHUB_API", github);
         command.output().unwrap()
     }
 

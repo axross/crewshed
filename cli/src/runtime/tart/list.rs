@@ -14,7 +14,7 @@ pub const MAX_NAME_BYTES: usize = 512;
 /// where Tart keeps a VM.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VmSource {
-    /// a VM in Tart's local storage, which Marshal's own VMs are.
+    /// a VM in Tart's local storage, which Crewshed's own VMs are.
     Local,
     /// an image in Tart's cache of pulled images.
     Oci,

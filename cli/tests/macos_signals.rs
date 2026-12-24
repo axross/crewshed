@@ -13,18 +13,18 @@ use std::net::Ipv4Addr;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 #[cfg(debug_assertions)]
-use marshal_cli::macos::fake::FakeSignals;
+use crewshed_core::macos::fake::FakeSignals;
 #[cfg(debug_assertions)]
-use marshal_cli::macos::keep_awake::HoldEvent;
-use marshal_cli::macos::network::{
+use crewshed_core::macos::keep_awake::HoldEvent;
+use crewshed_core::macos::network::{
     HardwareAddress, NetworkReading, PrimaryNetwork, RouteEntry, parse_arp, parse_hardware_address,
     parse_route,
 };
-use marshal_cli::macos::reason::{network_change_reason, sleep_reason};
+use crewshed_core::macos::reason::{network_change_reason, sleep_reason};
 #[cfg(debug_assertions)]
-use marshal_cli::macos::signals::SignalSource;
-use marshal_cli::macos::sleep::{ClockSample, SLEEP_GAP, SleepDetector, slept_between};
-use marshal_cli::macos::watch::{NetworkChange, NetworkWatch, WatchOutcome};
+use crewshed_core::macos::signals::SignalSource;
+use crewshed_core::macos::sleep::{ClockSample, SLEEP_GAP, SleepDetector, slept_between};
+use crewshed_core::macos::watch::{NetworkChange, NetworkWatch, WatchOutcome};
 use support::macos::{ARP_ROUTER, ROUTE_WIFI};
 
 fn millis(count: u64) -> Duration {

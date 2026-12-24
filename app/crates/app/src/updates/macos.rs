@@ -11,12 +11,12 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 
-use marshal_session::{Children, Process, Processes, bundle_of};
+use crewshed_session::{Children, Process, Processes, bundle_of};
 use tauri_plugin_updater::Error;
 
 /// the bundle this app runs from, or why it has none. The plugin replaces the app at two
 /// parents above the executable and only requires the executable to sit in `Contents/MacOS`;
-/// `marshal_session::bundle_of` also requires a folder named `*.app` there, so the bundle it
+/// `crewshed_session::bundle_of` also requires a folder named `*.app` there, so the bundle it
 /// returns is always the one the plugin replaces.
 pub(super) fn own_bundle(executable: &Path) -> Result<PathBuf, String> {
     bundle_of(executable)

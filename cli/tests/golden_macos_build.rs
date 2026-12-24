@@ -13,23 +13,23 @@ mod support;
 
 use std::time::{Duration, UNIX_EPOCH};
 
-use marshal_cli::build::golden_macos::GoldenMacosBuild;
-use marshal_cli::golden::macos::LAUNCHER;
-use marshal_cli::image::macos_base::MACOS_BASE;
-use marshal_cli::image::runner::DeclaredRunner;
-use marshal_cli::macos::count::ConfiguredPool;
-use marshal_cli::macos::name::{GOLDEN_MACOS_VM_VERSION, GoldenMacosName};
-use marshal_cli::macos::softnet::OwnerMode;
-use marshal_cli::profile::Os;
-use marshal_cli::runtime::fake::MemoryLog;
-use marshal_cli::runtime::tart::VmLauncher;
+use crewshed_core::build::golden_macos::GoldenMacosBuild;
+use crewshed_core::golden::macos::LAUNCHER;
+use crewshed_core::image::macos_base::MACOS_BASE;
+use crewshed_core::image::runner::DeclaredRunner;
+use crewshed_core::macos::count::ConfiguredPool;
+use crewshed_core::macos::name::{GOLDEN_MACOS_VM_VERSION, GoldenMacosName};
+use crewshed_core::macos::softnet::OwnerMode;
+use crewshed_core::profile::Os;
+use crewshed_core::runtime::fake::MemoryLog;
+use crewshed_core::runtime::tart::VmLauncher;
 use support::golden::{describe, quick_timings};
 use support::softnet::Host as SoftnetHost;
 use support::tart::{Fake, invocations};
 
-const LINUX_GOLDEN: &str = "marshal-golden-linux-g2-c2-r2.337.0-20261112070106";
+const LINUX_GOLDEN: &str = "crewshed-golden-linux-g2-c2-r2.337.0-20261112070106";
 const UBUNTU: &str = "ghcr.io/cirruslabs/ubuntu@sha256:fb693c6ba8df94b4d89fa1d66b5eeb53a2bbcd66f8437d0b635099cd8906282d";
-const LEFTOVER: &str = "marshal-build-macos-20240101000000000";
+const LEFTOVER: &str = "crewshed-build-macos-20240101000000000";
 const SHA: &str = "5a2cd92908a93d7276a194e1de6008099f3e7946f3f8e14aa7a1a7b4a31fdec2";
 
 fn old_golden() -> String {
@@ -47,6 +47,8 @@ struct Rig {
     _softnet: SoftnetHost,
     log: MemoryLog,
     host_macos: String,
+    /// Marshal starts when a log line holds this.
+    marshal_starts_at: Option<&'static str>,
 }
 
 impl Rig {
@@ -65,6 +67,7 @@ impl Rig {
             _softnet: softnet,
             log: MemoryLog::default(),
             host_macos: "27.0".to_string(),
+            marshal_starts_at: None,
         }
     }
 
@@ -77,6 +80,11 @@ impl Rig {
         &self,
         stop: tokio::sync::watch::Receiver<Option<tokio::time::Instant>>,
     ) -> Result<(), String> {
+        let log = support::marshal::StartsAt::new(
+            &self.log,
+            self.fake.dir.path(),
+            self.marshal_starts_at,
+        );
         Box::pin(
             GoldenMacosBuild {
                 client: self.fake.client.clone(),
@@ -91,7 +99,8 @@ impl Rig {
                     os: Os::Macos,
                 }],
                 host_macos: self.host_macos.clone(),
-                log: &self.log,
+                log: &log,
+                marshal: &support::marshal::lock(self.fake.dir.path()),
                 timings: quick_timings(),
                 softnet_owner_mode: Some(OwnerMode {
                     uid: 0,
@@ -138,16 +147,16 @@ fn the_build_provisions_the_base_and_commits_the_golden_macos_vm() {
     let base = MACOS_BASE.reference();
     let order = [
         format!("pull {base}"),
-        format!("clone {base} marshal-build-macos-"),
+        format!("clone {base} crewshed-build-macos-"),
         "run ".to_string(),
-        "exec marshal-remove-runner".to_string(),
-        "exec marshal-install-runner".to_string(),
-        "exec marshal-install-launcher".to_string(),
-        "exec marshal-disable-remote-access".to_string(),
-        "exec marshal-disable-updates".to_string(),
-        "exec marshal-flush-disk".to_string(),
-        "stop marshal-build-macos-".to_string(),
-        "rename marshal-build-macos-".to_string(),
+        "exec crewshed-remove-runner".to_string(),
+        "exec crewshed-install-runner".to_string(),
+        "exec crewshed-install-launcher".to_string(),
+        "exec crewshed-disable-remote-access".to_string(),
+        "exec crewshed-disable-updates".to_string(),
+        "exec crewshed-flush-disk".to_string(),
+        "stop crewshed-build-macos-".to_string(),
+        "rename crewshed-build-macos-".to_string(),
     ];
     let mut at = 0;
     for prefix in &order {
@@ -169,7 +178,7 @@ fn the_build_provisions_the_base_and_commits_the_golden_macos_vm() {
     assert!(
         !rig.local_vms()
             .iter()
-            .any(|name| name.starts_with("marshal-build-macos-"))
+            .any(|name| name.starts_with("crewshed-build-macos-"))
     );
     assert!(rig.local_vms().contains(&LINUX_GOLDEN.to_string()));
     assert!(rig.fake.vm_names().contains(&UBUNTU.to_string()));
@@ -177,9 +186,85 @@ fn the_build_provisions_the_base_and_commits_the_golden_macos_vm() {
         .fake
         .invocations()
         .into_iter()
-        .find(|call| describe(&call.arguments) == "exec marshal-install-launcher")
+        .find(|call| describe(&call.arguments) == "exec crewshed-install-launcher")
         .unwrap();
     assert_eq!(launcher_call.stdin.as_deref(), Some(LAUNCHER.as_bytes()));
+}
+
+#[test]
+fn marshal_starting_before_the_commit_deletes_the_build_vm_and_keeps_the_old_golden_vm() {
+    let mut rig = Rig::new();
+    rig.marshal_starts_at = Some("Provisioning the golden macOS VM");
+    let error = build(&rig).unwrap_err();
+    assert!(
+        error.ends_with(&support::marshal::held(support::marshal::BUILD_AGAIN)),
+        "{error}"
+    );
+    let calls = rig.calls();
+    assert!(
+        calls
+            .iter()
+            .any(|call| call.starts_with("exec crewshed-install-runner")),
+        "{calls:?}"
+    );
+    assert!(
+        !calls.iter().any(|call| call.starts_with("rename ")),
+        "{calls:?}"
+    );
+    let locals = rig.local_vms();
+    assert!(locals.contains(&old_golden()), "{locals:?}");
+    assert!(
+        !locals
+            .iter()
+            .any(|name| name.starts_with("crewshed-build-macos-")),
+        "{locals:?}"
+    );
+}
+
+#[test]
+fn marshal_running_before_the_build_begins_pulls_clones_and_boots_nothing() {
+    let rig = Rig::new();
+    // the leftover and the running macOS VM fill the limit, and Marshal is the reason
+    // all the same
+    rig.fake.seed(&[
+        (&old_golden(), "stopped", "local"),
+        (LEFTOVER, "stopped", "local"),
+        ("someone-elses-mac", "running", "local"),
+    ]);
+    let _running = support::marshal::run(rig.fake.dir.path());
+    assert_eq!(
+        build(&rig),
+        Err(support::marshal::held(support::marshal::BUILD_AGAIN))
+    );
+    let calls = rig.calls();
+    for prefix in ["delete ", "pull ", "clone ", "run ", "rename "] {
+        assert!(
+            !calls.iter().any(|call| call.starts_with(prefix)),
+            "{prefix}: {calls:?}"
+        );
+    }
+    assert!(rig.local_vms().contains(&old_golden()));
+    assert!(rig.local_vms().contains(&LEFTOVER.to_string()));
+}
+
+#[test]
+fn marshal_starting_during_the_clean_up_after_the_commit_leaves_the_rest() {
+    let mut rig = Rig::new();
+    let older = old_golden().replace("2.336.0", "2.335.0");
+    rig.fake.seed(&[
+        (&old_golden(), "stopped", "local"),
+        (&older, "stopped", "local"),
+        (LINUX_GOLDEN, "stopped", "local"),
+        (UBUNTU, "stopped", "OCI"),
+    ]);
+    rig.marshal_starts_at = Some("Deleting the old golden macOS VM ");
+    assert_eq!(build(&rig), Ok(()), "{:?}", rig.log.lines());
+    let calls = rig.calls();
+    let deletions = calls
+        .iter()
+        .filter(|call| call.starts_with("delete "))
+        .count();
+    assert_eq!(deletions, 1, "{calls:?}");
 }
 
 #[test]
@@ -204,7 +289,7 @@ fn a_leftover_macos_build_vm_is_deleted_first_and_the_linux_vms_are_not() {
     assert!(
         !calls
             .iter()
-            .any(|c| c.starts_with("delete marshal-golden-linux-"))
+            .any(|c| c.starts_with("delete crewshed-golden-linux-"))
     );
 }
 
@@ -212,7 +297,7 @@ fn a_leftover_macos_build_vm_is_deleted_first_and_the_linux_vms_are_not() {
 fn a_runner_archive_that_fails_its_check_deletes_the_build_vm_and_keeps_the_old_golden_vm() {
     let rig = Rig::new();
     rig.fake.script(
-        "fail-exec-marshal-install-runner",
+        "fail-exec-crewshed-install-runner",
         "error: the runner archive's SHA-256 is 00, not the recorded 5a",
     );
     let outcome = build(&rig).unwrap_err();
@@ -228,12 +313,12 @@ fn a_runner_archive_that_fails_its_check_deletes_the_build_vm_and_keeps_the_old_
     assert!(
         !rig.local_vms()
             .iter()
-            .any(|name| name.starts_with("marshal-build-macos-"))
+            .any(|name| name.starts_with("crewshed-build-macos-"))
     );
     assert!(
         !rig.calls()
             .iter()
-            .any(|c| c.starts_with("exec marshal-install-launcher"))
+            .any(|c| c.starts_with("exec crewshed-install-launcher"))
     );
 }
 
@@ -243,20 +328,20 @@ fn a_failure_at_each_step_deletes_the_build_vm_and_keeps_both_golden_vms() {
         ("fail-pull", "pull "),
         ("fail-clone", "clone "),
         (
-            "fail-exec-marshal-remove-runner",
-            "exec marshal-remove-runner",
+            "fail-exec-crewshed-remove-runner",
+            "exec crewshed-remove-runner",
         ),
         (
-            "fail-exec-marshal-install-launcher",
-            "exec marshal-install-launcher",
+            "fail-exec-crewshed-install-launcher",
+            "exec crewshed-install-launcher",
         ),
         (
-            "fail-exec-marshal-disable-remote-access",
-            "exec marshal-disable-remote-access",
+            "fail-exec-crewshed-disable-remote-access",
+            "exec crewshed-disable-remote-access",
         ),
         (
-            "fail-exec-marshal-disable-updates",
-            "exec marshal-disable-updates",
+            "fail-exec-crewshed-disable-updates",
+            "exec crewshed-disable-updates",
         ),
         ("fail-rename", "rename "),
     ] {
@@ -281,7 +366,7 @@ fn a_failure_at_each_step_deletes_the_build_vm_and_keeps_both_golden_vms() {
         assert!(
             !local
                 .iter()
-                .any(|name| name.starts_with("marshal-build-macos-")),
+                .any(|name| name.starts_with("crewshed-build-macos-")),
             "{script}: {local:?}"
         );
     }
@@ -290,7 +375,7 @@ fn a_failure_at_each_step_deletes_the_build_vm_and_keeps_both_golden_vms() {
 #[test]
 fn a_stop_during_provisioning_deletes_the_build_vm_and_keeps_the_old_golden_vm() {
     let rig = Rig::new();
-    rig.fake.script("hang-exec-marshal-install-launcher", "");
+    rig.fake.script("hang-exec-crewshed-install-launcher", "");
     let outcome = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -302,7 +387,7 @@ fn a_stop_during_provisioning_deletes_the_build_vm_and_keeps_the_old_golden_vm()
                 while !rig
                     .calls()
                     .iter()
-                    .any(|call| call.starts_with("exec marshal-install-launcher"))
+                    .any(|call| call.starts_with("exec crewshed-install-launcher"))
                 {
                     assert!(
                         started.elapsed() < Duration::from_secs(10),
@@ -323,7 +408,7 @@ fn a_stop_during_provisioning_deletes_the_build_vm_and_keeps_the_old_golden_vm()
     assert!(
         !local
             .iter()
-            .any(|name| name.starts_with("marshal-build-macos-")),
+            .any(|name| name.starts_with("crewshed-build-macos-")),
         "{local:?}"
     );
 }
@@ -334,14 +419,14 @@ fn two_counting_macos_vms_refuse_the_build_before_anything_is_pulled() {
     rig.fake.seed(&[
         (&old_golden(), "stopped", "local"),
         ("someone-elses-mac", "running", "local"),
-        ("marshal-job-mac-1-20260101000000000", "stopped", "local"),
+        ("crewshed-job-mac-1-20260101000000000", "stopped", "local"),
         ("someone-elses-linux", "running", "local"),
     ]);
     rig.fake.script("os-someone-elses-linux", "linux");
     assert_eq!(
         build(&rig),
         Err("2 macOS VMs already count against the limit of 2 \
-             (marshal-job-mac-1-20260101000000000, someone-elses-mac), so no macOS build VM was \
+             (crewshed-job-mac-1-20260101000000000, someone-elses-mac), so no macOS build VM was \
              created; stop or delete one of them and build again"
             .to_string())
     );

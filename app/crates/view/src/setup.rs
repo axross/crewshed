@@ -16,7 +16,7 @@ use crate::state::{Context, Resident, Stop};
 use crate::text::{MIGRATES_ON_NEXT_START, counted};
 use crate::tokens::token_owners;
 
-const HEADING: &str = "Set up Marshal";
+const HEADING: &str = "Set up Crewshed";
 
 /// what a step says while an earlier one is not done, so that it has nothing to read yet.
 const NOT_KNOWN: &str = "Not known until the configuration is read";
@@ -139,7 +139,7 @@ fn configuration(context: &Context<'_>, configured: bool) -> Draft {
                 NextStep::QuitAndLaunch.choose()
             ),
             next => format!(
-                "{path} does not exist. Create it as Marshal's operations document describes, \
+                "{path} does not exist. Create it as Crewshed's operations document describes, \
                  then {}.",
                 next.choose()
             ),
@@ -361,7 +361,7 @@ pub(crate) fn list(context: &Context<'_>) -> Banner {
 
 #[cfg(test)]
 mod tests {
-    use marshal_cli::agent::snapshot::Snapshot;
+    use crewshed_core::agent::snapshot::Snapshot;
     use serde_json::{Value, json};
 
     use super::*;
@@ -462,13 +462,13 @@ mod tests {
         assert_eq!(progress(&unset), [Done, Done, Next, Later]);
         assert_eq!(
             unset.announcement,
-            "Set up Marshal. Next: Tokens, 3 repositories have no token. Set them on Tokens."
+            "Set up Crewshed. Next: Tokens, 3 repositories have no token. Set them on Tokens."
         );
         assert_eq!(unset.announce_key.as_deref(), Some("Tokens"));
         assert!(unset.action.is_none());
         let all_set = list_of(WINDOWS, &built, &owners(&[true]));
         assert_eq!(progress(&all_set), [Done, Done, Done, Later]);
-        assert_eq!(all_set.announcement, "Set up Marshal");
+        assert_eq!(all_set.announcement, "Set up Crewshed");
     }
 
     #[test]

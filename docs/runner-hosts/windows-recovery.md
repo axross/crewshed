@@ -6,6 +6,9 @@ description: "Diagnose startup, image and registration problems and decide wheth
 
 # Recover a Windows runner host
 
+This page describes `main`. For an installed Marshal `v0.3.0`, use
+[this page at that tag](https://github.com/axross/crewshed/blob/v0.3.0/docs/runner-hosts/windows-recovery.md).
+
 ## Recovery
 
 - **A container left by an unclean stop** (a closed window, a hard kill, a crash,
@@ -14,21 +17,28 @@ description: "Diagnose startup, image and registration problems and decide wheth
   are removed before the slots start. Labelled containers are exported and removed
   while the entry's diagnostics are on; with them off they refuse the entry until
   [Recover before disabling diagnostics](./windows-diagnostics.md#recover-before-disabling-diagnostics) is
-  done. By hand, `docker ps -a --filter "name=<name>-"` lists candidates and
-  `docker rm -f <name>` removes an ordinary one.
+  done. A diagnostic container that Marshal `v0.3.0` or earlier left is kept and
+  refuses the entry, with diagnostics on or off, until
+  [its evidence is copied out by hand](./windows-diagnostics.md#recover-a-diagnostic-container-that-marshal-left).
+  By hand, `docker ps -a --filter "name=<name>-" --format "{{.Names}} {{.Labels}}"`
+  lists candidates with their labels, and `docker rm -f <name>` removes an ordinary
+  one, which carries neither `crewshed.diagnostic-lifecycle=1` nor
+  `runners.diagnostic-lifecycle=1`.
 - **Docker Desktop restarts mid-job:** the container is gone, the job fails on
   GitHub's side, and re-running the workflow is the recovery. The agent keeps
   running: each slot's next attempt fails into its backoff while Docker does not
   answer, remeasures affinity, and resumes by itself when Docker is back.
 - **The pools are down after a reboot or a sign-out:** unless `start_at_login`
-  is on in `[lifecycle]`, nothing starts Marshal at sign-in. Start it from the Start menu once Docker Desktop is up, or straight
-  away, since the runners wait for Docker.
-- **Marshal does not answer, or a stop does not end:** the window says the agent is
+  is on in `[lifecycle]`, nothing starts Crewshed at sign-in. Start it
+  from its Start menu entry, Marshal, once Docker Desktop is up, or straight away,
+  since the runners wait for Docker.
+- **Crewshed does not answer, or a stop does not end:** the window says the agent is
   not answering, or keeps saying it is stopping. End `marshal-app.exe` in Task
   Manager; the next start removes the containers it left.
 - **One pool's entry will not start:** a missing token, a
-  volume that cannot be created, or stale containers that cannot be listed or that
-  carry the diagnostic label with diagnostics off skip that entry only. The agent
+  volume that cannot be created, stale containers that cannot be listed or that
+  carry the diagnostic label with diagnostics off, or a diagnostic container that
+  Marshal `v0.3.0` or earlier left skip that entry only. The agent
   logs a warning naming the entry and the reason (never a token), the window shows
   the pool's reason, and the other startable pools run, including a sibling for the
   same repository. A pool waiting for its token starts once the token is set in the
@@ -39,8 +49,8 @@ description: "Diagnose startup, image and registration problems and decide wheth
   not retried until the pools are prepared again.
 - **A rejected configuration:** the window names every offending key and keeps the
   last valid configuration in use, or stays stopped when there is none. Fix the
-  file, then take [the next step](../marshal/configuration.md#the-configuration-file)
-  the window names. When Marshal stopped for a missing or invalid file, a Reload or
+  file, then take [the next step](../app/configuration.md#the-configuration-file)
+  the window names. When Crewshed stopped for a missing or invalid file, a Reload or
   an edit that finds the file fixed leaves it stopped by you, so **Start all runners**
   is still the step that starts the runners.
 - **An image that cannot run jobs** (missing, or with another contract): the
@@ -69,7 +79,7 @@ description: "Diagnose startup, image and registration problems and decide wheth
   token still lacks the permission for that repository; check the token's
   **Repository access** and **Actions** setting as
   [Adding Actions: read for Job Names](./registration.md#adding-actions-read-for-job-names) describes.
-  Marshal asks again when a runner next becomes busy, at most once a minute.
+  Crewshed asks again when a runner next becomes busy, at most once a minute.
 - **The window says GitHub status is unavailable:** the running agent is an older one
   without GitHub status, or, for now, has no room for another subscription and the
   window asks again every 60 s. Runner states on this computer are unaffected.
@@ -88,13 +98,13 @@ and a job in flight fails.
    configuration before uninstalling anything. If no compatible target is
    verified, keep the installed app. When the last command-line release is the
    target, open the guide at its tag now, as
-   [The Last Command-Line Release](../marshal-cli/release-artifacts.md#the-last-command-line-release)
+   [The Last Command-Line Release](../core/release-artifacts.md#the-last-command-line-release)
    says. Use that tag’s install procedure.
    A retained diagnostic container survives the installation. If the target may handle
    it differently, [recover the marked containers](./windows-diagnostics.md#recover-before-disabling-diagnostics)
    with the installed release before uninstalling it.
 2. Follow the Windows procedure in
-   [CLI](../marshal-cli/install-on-windows.md#updating-repairing-uninstalling-and-rolling-back): remove the tokens
+   [CLI](../core/install-on-windows.md#updating-repairing-uninstalling-and-rolling-back): remove the tokens
    in the window only if you will not install Marshal again, quit Marshal, uninstall,
    then install the selected release's MSI, because the MSI refuses a lower version
    while a newer one is installed. For the last command-line release, install with the

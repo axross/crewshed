@@ -13,7 +13,7 @@ mod support;
 use std::ffi::OsString;
 use std::time::{Duration, Instant};
 
-use marshal_cli::macos::prerequisites::{
+use crewshed_core::macos::prerequisites::{
     Cause, Check, HOST_DOCUMENT, INSTALL_SECTION, Refusal, SIGNED_IN_SECTION, SOFTNET_SECTION,
     VERSION_BUDGET, check_tart, check_tart_within,
 };
@@ -241,10 +241,10 @@ async fn the_default_check_gives_tart_five_seconds() {
 mod softnet {
     use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 
-    use marshal_cli::macos::prerequisites::{
+    use crewshed_core::macos::prerequisites::{
         Cause, Check, VERSION_BUDGET, check_softnet, check_softnet_with,
     };
-    use marshal_cli::macos::softnet::{
+    use crewshed_core::macos::softnet::{
         FileKind, OwnerMode, SOFTNET_PROGRAM, TEST_OWNER_MODE_VARIABLE, find_on_path,
         read_file_facts,
     };
@@ -615,7 +615,7 @@ mod softnet {
         let refusal = refusal(check_softnet(Some(&path)).await);
         assert_eq!(refusal.cause, Cause::Setup);
         assert!(host.invocations("bin").is_empty());
-        assert_eq!(TEST_OWNER_MODE_VARIABLE, "MARSHAL_TEST_SOFTNET_OWNER_MODE");
+        assert_eq!(TEST_OWNER_MODE_VARIABLE, "CREWSHED_TEST_SOFTNET_OWNER_MODE");
         assert_eq!(VERSION_BUDGET, std::time::Duration::from_secs(5));
     }
 }

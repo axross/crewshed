@@ -88,7 +88,7 @@ mod tests {
     #[test]
     fn no_golden_vm_is_missing() {
         assert_eq!(
-            check_golden(&[entry("marshal-job-a-1-20240305060708009")]),
+            check_golden(&[entry("crewshed-job-a-1-20240305060708009")]),
             ImageCheck::Golden(GoldenCheck::Missing)
         );
         assert_eq!(clone_source(&[]), None);

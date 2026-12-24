@@ -23,8 +23,8 @@ name:
    never recalled. It is the digest the macOS golden VM's build checks the
    downloaded archive against.
 3. Set `DECLARED_RUNNER_VERSION` in the same file to the new version.
-4. Set the `com.github.axross.runners.runner-version` and
-   `com.github.axross.runners.runner-released` labels in the Dockerfile to the new
+4. Set the `com.github.axross.crewshed.runner-version` and
+   `com.github.axross.crewshed.runner-released` labels in the Dockerfile to the new
    version and that date.
 5. Set the `FROM` line and the two labels of
    [`cli/tests/build-definition/Dockerfile`](../../cli/tests/build-definition/Dockerfile)
@@ -56,14 +56,14 @@ update drain reads, `Listening for Jobs` and `Running job:`, in the same form: s
 for both strings in the new release's source on the
 [actions/runner](https://github.com/actions/runner) repository, at its tag. A runner
 that drops or rewords `Running job:` but keeps `Listening for Jobs` makes a drain
-stop busy runners mid-job, as [CLI](../marshal-cli/agent-lifecycle.md#the-update-drain) describes; if either
+stop busy runners mid-job, as [CLI](../core/agent-lifecycle.md#the-update-drain) describes; if either
 line changed, change the line marks in `cli/src/runtime/job_marks.rs` in the same
 pull request.
 
 A runner bump changes no part of the run contract, so the contract version stays.
 When the new runner changes something the run contract relies on, such as a path or
 the user it runs as, [REVIEW.md](../../REVIEW.md) asks for the contract version to
-be raised, as [CLI](../marshal-cli/runner-images.md#the-image-contract) describes. The `docker` group id
+be raised, as [CLI](../core/runner-images.md#the-image-contract) describes. The `docker` group id
 is one such thing: the Dockerfile fails the build when a new base gives the group
 an id other than `DOCKER_GROUP_ID`, which the golden VM's `docker` group has. A bump
 that changes it moves every place below together, and raises the Linux golden VM
@@ -76,7 +76,7 @@ A test reads these places, and fails when one is left behind:
 - The group check's `docker:x:<id>:*` pattern in
   [`images/actions-runner/Dockerfile`](../../images/actions-runner/Dockerfile) and in
   [`images/actions-runner/tests/smoke-test.sh`](../../images/actions-runner/tests/smoke-test.sh).
-- The id in the expected `marshal-install-docker` call of the golden Docker install
+- The id in the expected `crewshed-install-docker` call of the golden Docker install
   step's test, in `cli/src/golden/steps.rs`.
 
 A test also reads these two pairs, but it fails only when one half of a pair moves
@@ -85,7 +85,7 @@ without the other. No test fails when a pair is left unraised, so raise both by 
 - `GOLDEN_VM_VERSION` in `cli/src/runtime/tart/names.rs`, and the value that
   `the_golden_vm_name_records_the_versions_and_the_build_second` in
   `cli/tests/tart_client.rs` asserts for it.
-- The `com.github.axross.runners.contract` label in both Dockerfiles, and a new row
+- The `com.github.axross.crewshed.contract` label in both Dockerfiles, and a new row
   in `APPROVED_CONTRACTS` in `cli/src/image/contract.rs`. The run contract's arguments
   do not change with the id, so the new row repeats the fingerprint of the row before
   it, as the test failure prints it.
@@ -94,11 +94,11 @@ No test reads these places, so check each by hand:
 
 - The Dockerfile's comment above the Docker client install and the failure message of
   its group check, which state the id.
-- [CLI](../marshal-cli/tart-backend.md#golden-vm-provisioning) and
+- [CLI](../core/tart-backend.md#golden-vm-provisioning) and
   [Security](../security/vm-isolation.md#the-vm-local-docker-socket), which state
   the id.
 - The contract history in
-  [CLI](../marshal-cli/runner-images.md#the-image-contract), which gains a paragraph
+  [CLI](../core/runner-images.md#the-image-contract), which gains a paragraph
   for the new contract.
 - [The Golden VM Contract](../runner-hosts/linux-vm.md#the-golden-vm-contract), which
   states the Linux golden VM version and the contract version.
@@ -111,6 +111,6 @@ new runner only once it has a binary built after the bump. Keep the pull request
 `build(deps)` title when merging: it releases a patch, as
 [Version Rules](./versions.md#version-rules) describes. After the bump merges, the
 maintainer dispatches a release, and each such host updates to it with the procedure in
-[CLI](../marshal-cli/install-on-windows.md#installing-updating-and-rolling-back). No
+[CLI](../core/install-on-windows.md#installing-updating-and-rolling-back). No
 release is dispatched before the first Crewshed CLI release, as
 [Cutting a Release](./publish.md#cutting-a-release) says.

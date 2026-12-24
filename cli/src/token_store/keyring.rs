@@ -112,7 +112,7 @@ mod tests {
 
     fn by_key(key: &TokenKey) -> EntryName {
         EntryName {
-            service: "app.axross.marshal".to_string(),
+            service: "app.axross.crewshed".to_string(),
             user: key.to_string(),
             modifiers: Vec::new(),
         }

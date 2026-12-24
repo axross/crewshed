@@ -1,6 +1,6 @@
 //! just-in-time runner registration with GitHub, with a `User-Agent`, no redirect,
 //! and time and size limits; the token travels in a header marked sensitive and is
-//! replaced by `<token>` in every error text, as `docs/marshal-cli/pool-runtime.md` describes.
+//! replaced by `<token>` in every error text, as `docs/core/pool-runtime.md` describes.
 
 use std::fmt;
 use std::future::Future;
@@ -160,7 +160,7 @@ fn is_loopback_base(text: &str) -> bool {
 /// when the TLS provider cannot be installed or the client cannot be built.
 pub fn https_client(base_url: &str, limits: HttpLimits) -> Result<reqwest::Client, SetupError> {
     install_tls_provider()?;
-    let user_agent = format!("marshal/{}", env!("CARGO_PKG_VERSION"));
+    let user_agent = format!("crewshed/{}", env!("CARGO_PKG_VERSION"));
     let mut builder = reqwest::Client::builder()
         .user_agent(user_agent)
         .redirect(reqwest::redirect::Policy::none())

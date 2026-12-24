@@ -2,12 +2,12 @@
 //! snapshot that has none for the pool, nothing for an on-demand pool without any, and the
 //! line of words the page draws from them.
 
-use marshal_view::{Cause, Connection, PoolCard, PoolLabels};
+use crewshed_view::{Cause, Connection, PoolCard, PoolLabels};
 use serde_json::json;
 
 use crate::support::*;
 
-fn cards(snapshot: &marshal_cli::agent::snapshot::Snapshot) -> Vec<PoolCard> {
+fn cards(snapshot: &crewshed_core::agent::snapshot::Snapshot) -> Vec<PoolCard> {
     list(&view_of(snapshot)).pools.clone()
 }
 
@@ -130,7 +130,7 @@ fn the_labels_change_nothing_of_the_window_but_the_cards_line() {
 }
 
 /// the card's `labels` as the page receives it.
-fn line_of(snapshot: &marshal_cli::agent::snapshot::Snapshot, pool: usize) -> serde_json::Value {
+fn line_of(snapshot: &crewshed_core::agent::snapshot::Snapshot, pool: usize) -> serde_json::Value {
     serde_json::to_value(view_of(snapshot)).unwrap()["window"]["body"]["pools"][pool]["labels"]
         .clone()
 }

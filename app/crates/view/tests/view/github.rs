@@ -3,9 +3,9 @@
 //! rule, the job and its Open run, the pool notices, the budget, the pause, the summary's
 //! running jobs, and the announcements, queued and said once each.
 
-use marshal_cli::agent::snapshot::Snapshot;
-use marshal_cli::github_status::GithubStatus;
-use marshal_view::{
+use crewshed_core::agent::snapshot::Snapshot;
+use crewshed_core::github_status::GithubStatus;
+use crewshed_view::{
     BannerKind, Connection, GithubFeed, HIDDEN_NAMES, Input, MACOS, Tone, Tracker, View, WINDOWS,
     build, job_page,
 };
@@ -329,7 +329,7 @@ fn hidden_and_unreadable_job_names_are_said_on_the_pools_card() {
 }
 
 #[test]
-fn each_repository_cause_is_said_with_when_marshal_tries_again_and_the_states_keep_their_time() {
+fn each_repository_cause_is_said_with_when_crewshed_tries_again_and_the_states_keep_their_time() {
     for (word, text) in [
         (
             "token_rejected",
@@ -568,7 +568,7 @@ fn after_contact_is_lost_the_states_stay_and_open_run_is_not_offered() {
         &Input::new(
             Connection::LostContact {
                 last_heard_ms: at(3, 51, 50),
-                cause: marshal_view::Cause::Dropped,
+                cause: crewshed_view::Cause::Dropped,
             },
             Some(&snapshot),
             now(),
@@ -805,7 +805,7 @@ fn organisation_freshness_and_held_values_follow_the_window_and_runner_state() {
         &Input::new(
             Connection::LostContact {
                 last_heard_ms: at(3, 51, 50),
-                cause: marshal_view::Cause::Dropped,
+                cause: crewshed_view::Cause::Dropped,
             },
             Some(&snapshot),
             now(),
@@ -1007,9 +1007,9 @@ fn on_demand_cards_show_all_six_listener_states_and_keep_always_on_controls() {
     assert_eq!(baseline.menu.summary, "1 of 7 runners up");
     assert_eq!(
         view.tooltip,
-        "Marshal: 1 of 1 runners up, 5 on-demand pools not listening"
+        "Crewshed: 1 of 1 runners up, 5 on-demand pools not listening"
     );
-    assert_eq!(baseline.tooltip, "Marshal: 1 of 7 runners up");
+    assert_eq!(baseline.tooltip, "Crewshed: 1 of 7 runners up");
 }
 
 /// the reasons the agent reports are the `Display` of its scale-set client's error, which
@@ -1116,7 +1116,7 @@ fn assigned_count_requires_subscription_contact_and_all_three_identity_fields() 
         &Input::new(
             Connection::LostContact {
                 last_heard_ms: at(3, 51, 50),
-                cause: marshal_view::Cause::Dropped,
+                cause: crewshed_view::Cause::Dropped,
             },
             Some(&snapshot),
             now(),
@@ -1265,7 +1265,7 @@ fn listener_changes_are_announced_once_and_assigned_count_changes_are_silent() {
 }
 
 /// a native macOS pool's job VM, which GitHub does not list.
-const MAC_VM: &str = "marshal-job-native-1-20261104033000000";
+const MAC_VM: &str = "crewshed-job-native-1-20261104033000000";
 /// the name that pool's runner registers under, which GitHub lists.
 const MAC_REGISTERED: &str = "native-1-20261104033000000";
 

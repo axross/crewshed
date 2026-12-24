@@ -1,8 +1,8 @@
 //! each pool as a card: its state, its runners, its diagnostics, and what its
 //! repository's token needs.
 
-use marshal_cli::agent::snapshot::{OnDemandInfo, PoolInfo, RunnerInfo, RunnerState};
-use marshal_cli::github_status::clean;
+use crewshed_core::agent::snapshot::{OnDemandInfo, PoolInfo, RunnerInfo, RunnerState};
+use crewshed_core::github_status::clean;
 use serde::{Serialize, Serializer};
 
 use crate::control::Control;

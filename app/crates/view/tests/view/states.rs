@@ -1,14 +1,14 @@
 //! the window, tooltip, menu line and icon of each state in the boards' UI design,
 //! drawn and not drawn.
 
-use marshal_view::{
+use crewshed_view::{
     Action, BannerKind, Body, Cause, Connection, Destination, HostWords, IconState, ImageState,
     Input, Look, MACOS, Mark, Pending, PendingKind, Tone, View, WINDOWS, build,
 };
 
 use crate::support::*;
 
-const LOG: &str = r"%LOCALAPPDATA%\marshal\logs\";
+const LOG: &str = r"%LOCALAPPDATA%\crewshed\logs\";
 
 #[test]
 fn running_is_the_summary_the_pools_and_the_runners() {
@@ -19,7 +19,7 @@ fn running_is_the_summary_the_pools_and_the_runners() {
         view.summary.line,
         "Running since today 03:15 · 3\u{a0}pools, 1\u{a0}skipped"
     );
-    assert_eq!(view.tooltip, "Marshal: 3 of 6 runners up");
+    assert_eq!(view.tooltip, "Crewshed: 3 of 6 runners up");
     assert_eq!(view.menu.summary, "3 of 6 runners up");
     assert_eq!(view.icon, IconState::SomeNotUp);
     let list = list(&view);
@@ -93,11 +93,11 @@ fn running_is_the_summary_the_pools_and_the_runners() {
     );
     assert_eq!(
         footer.configuration,
-        r"Configuration: C:\Users\<user>\AppData\Local\marshal\config.toml"
+        r"Configuration: C:\Users\<user>\AppData\Local\crewshed\config.toml"
     );
     assert_eq!(
         footer.note,
-        "Closing this window keeps Marshal running in the notification area."
+        "Closing this window keeps Crewshed running in the notification area."
     );
 }
 
@@ -151,7 +151,7 @@ fn every_runner_up_says_all_and_shows_the_all_up_icon() {
     let snapshot = load("all_up");
     let view = view_of(&snapshot);
     assert_eq!(view.summary.heading, "All 3 runners up");
-    assert_eq!(view.tooltip, "Marshal: all 3 runners up");
+    assert_eq!(view.tooltip, "Crewshed: all 3 runners up");
     assert_eq!(view.icon, IconState::AllUp);
 }
 
@@ -161,7 +161,7 @@ fn stopped_by_you_says_since_when_and_what_it_takes_to_start() {
     let view = view_of(&snapshot);
     assert_eq!(view.summary.heading, "0 of 6 runners up");
     assert_eq!(view.summary.line, "Stopped by you since today 03:40");
-    assert_eq!(view.tooltip, "Marshal: stopped by you");
+    assert_eq!(view.tooltip, "Crewshed: stopped by you");
     assert_eq!(view.menu.summary, "Stopped by you");
     assert_eq!(view.icon, IconState::Stopped);
     let banner = first_banner(&view);
@@ -184,11 +184,11 @@ fn no_configuration_names_the_file_and_lists_no_pools() {
     let view = view_of(&snapshot);
     assert_eq!(view.summary.heading, "No runners up");
     assert_eq!(view.menu.summary, "No runners up");
-    assert_eq!(view.tooltip, "Marshal: stopped, there is no configuration");
+    assert_eq!(view.tooltip, "Crewshed: stopped, there is no configuration");
     assert_eq!(view.icon, IconState::StoppedByError);
     let banner = first_banner(&view);
     assert_eq!(banner.kind, BannerKind::SetUp);
-    assert_eq!(banner.heading, "Set up Marshal");
+    assert_eq!(banner.heading, "Set up Crewshed");
     assert_eq!(banner.tone, Tone::Neutral);
     assert_eq!(banner.tone_word, "Note: ");
     assert!(banner.lines.is_empty());
@@ -197,13 +197,13 @@ fn no_configuration_names_the_file_and_lists_no_pools() {
         (
             "Next: ",
             "Configuration",
-            r"C:\Users\<user>\AppData\Local\marshal\config.toml does not exist. Create it as Marshal's operations document describes, then choose Start All."
+            r"C:\Users\<user>\AppData\Local\crewshed\config.toml does not exist. Create it as Crewshed's operations document describes, then choose Start All."
                 .to_string()
         )
     );
     assert_eq!(
         banner.announcement,
-        r"Set up Marshal. Next: Configuration, C:\Users\<user>\AppData\Local\marshal\config.toml does not exist. Create it as Marshal's operations document describes, then choose Start All."
+        r"Set up Crewshed. Next: Configuration, C:\Users\<user>\AppData\Local\crewshed\config.toml does not exist. Create it as Crewshed's operations document describes, then choose Start All."
     );
     let list = list(&view);
     assert_eq!(
@@ -226,7 +226,7 @@ fn a_missing_configuration_without_a_path_names_the_default_location() {
     assert!(
         steps_of(first_banner(&view))[0]
             .2
-            .starts_with(r"%LOCALAPPDATA%\marshal\config.toml does not exist. ")
+            .starts_with(r"%LOCALAPPDATA%\crewshed\config.toml does not exist. ")
     );
 }
 
@@ -239,13 +239,13 @@ fn the_mac_names_its_own_default_configuration_when_the_agent_gives_none() {
     assert!(
         steps_of(first_banner(&view))[0]
             .2
-            .starts_with("~/Library/Application Support/marshal/config.toml does not exist. ")
+            .starts_with("~/Library/Application Support/crewshed/config.toml does not exist. ")
     );
 }
 
 #[test]
 fn the_mac_names_its_own_log_folder_and_no_windows_path() {
-    let mac_log = "~/Library/Logs/marshal/";
+    let mac_log = "~/Library/Logs/crewshed/";
     let in_banners = |name: &str| {
         let snapshot = load(name);
         let view = build(&Input::new(Connection::Connected, Some(&snapshot), now()).words(MACOS));
@@ -303,7 +303,7 @@ fn an_invalid_configuration_lists_each_problem_on_its_own_line() {
     let view = view_of(&snapshot);
     assert_eq!(
         view.tooltip,
-        "Marshal: stopped, the configuration is not valid"
+        "Crewshed: stopped, the configuration is not valid"
     );
     let banner = first_banner(&view);
     assert_eq!(banner.heading, "Stopped: the configuration is not valid");
@@ -312,7 +312,7 @@ fn an_invalid_configuration_lists_each_problem_on_its_own_line() {
         [
             "repositories[1].slots: must be an integer from 1 to 16",
             "repositories[2].owner: must not be empty",
-            r"Fix C:\Users\<user>\AppData\Local\marshal\config.toml, then choose Start All."
+            r"Fix C:\Users\<user>\AppData\Local\crewshed\config.toml, then choose Start All."
         ]
     );
     assert_eq!(
@@ -341,12 +341,12 @@ fn a_missing_image_shows_the_setup_list_with_build_image_as_the_one_solid_action
     let view = view_of(&snapshot);
     assert_eq!(
         view.tooltip,
-        "Marshal: stopped, the runner image cannot run jobs"
+        "Crewshed: stopped, the runner image cannot run jobs"
     );
     assert_eq!(view.icon, IconState::StoppedByError);
     let banner = first_banner(&view);
     assert_eq!(banner.kind, BannerKind::SetUp);
-    assert_eq!(banner.heading, "Set up Marshal");
+    assert_eq!(banner.heading, "Set up Crewshed");
     assert!(banner.lines.is_empty());
     assert_eq!(
         steps_of(banner),
@@ -389,7 +389,7 @@ fn an_image_that_does_not_match_keeps_the_stop_message_with_build_image_as_its_s
     let view = view_of(&snapshot);
     assert_eq!(
         view.tooltip,
-        "Marshal: stopped, the runner image cannot run jobs"
+        "Crewshed: stopped, the runner image cannot run jobs"
     );
     assert_eq!(view.icon, IconState::StoppedByError);
     let banner = first_banner(&view);
@@ -398,7 +398,7 @@ fn an_image_that_does_not_match_keeps_the_stop_message_with_build_image_as_its_s
     assert_eq!(
         banner.lines,
         [
-            "The image actions-runner:local has image contract 2, but Marshal needs image contract 3",
+            "The image actions-runner:local has image contract 2, but Crewshed needs image contract 3",
             "Build the runner image, then choose Start All."
         ]
     );
@@ -414,12 +414,39 @@ fn an_image_that_does_not_match_keeps_the_stop_message_with_build_image_as_its_s
 }
 
 #[test]
+fn a_stop_for_marshal_shows_the_agents_reason_as_one_the_operator_must_act_on() {
+    // built from parts, so that the app's own change of name leaves it
+    let other = concat!("Mar", "shal");
+    let message = format!(
+        "{other} is running on this computer, and both products name job containers after the \
+         pool; quit {other}, then start the runners again"
+    );
+    let snapshot = patched("stopped_image_mismatch", |value| {
+        value["agent"]["reason"] =
+            serde_json::json!({"code": concat!("mar", "shal_running"), "message": message});
+    });
+    let view = view_of(&snapshot);
+    assert_eq!(
+        view.tooltip,
+        format!("Crewshed: stopped, {other} may be running")
+    );
+    assert_eq!(view.icon, IconState::StoppedByError);
+    let banner = first_banner(&view);
+    assert_eq!(banner.kind, BannerKind::MarshalRunning);
+    assert_eq!(banner.tone, Tone::Error);
+    assert_eq!(banner.heading, format!("Stopped: {other} may be running"));
+    assert_eq!(banner.lines, [message.as_str()]);
+    assert!(banner.action.is_none());
+    assert!(header(&view, &Action::StartAll).available);
+}
+
+#[test]
 fn an_image_of_another_contract_gives_the_agents_reason() {
     let snapshot = load("stopped_image_mismatch");
     let view = view_of(&snapshot);
     assert_eq!(
         first_banner(&view).lines[0],
-        "The image actions-runner:local has image contract 2, but Marshal needs image contract 3"
+        "The image actions-runner:local has image contract 2, but Crewshed needs image contract 3"
     );
     let image = &list(&view).image_card.images[0];
     assert_eq!(image.state, ImageState::DoesNotMatch);
@@ -431,7 +458,7 @@ fn an_image_of_another_contract_gives_the_agents_reason() {
             .collect::<Vec<_>>(),
         [
             ("Built", "unknown"),
-            ("Contract", "2, and Marshal needs 3"),
+            ("Contract", "2, and Crewshed needs 3"),
             ("Runner", "unknown")
         ]
     );
@@ -449,7 +476,7 @@ fn the_first_build_shows_the_setup_list_with_its_elapsed_time_and_stop_the_build
         view.summary.line,
         "Building the runner image since today 03:43"
     );
-    assert_eq!(view.tooltip, "Marshal: building the runner image");
+    assert_eq!(view.tooltip, "Crewshed: building the runner image");
     assert_eq!(view.icon, IconState::Stopped);
     let banner = first_banner(&view);
     assert_eq!(banner.kind, BannerKind::SetUp);
@@ -476,7 +503,7 @@ fn the_first_build_shows_the_setup_list_with_its_elapsed_time_and_stop_the_build
     );
     assert_eq!(
         banner.announcement,
-        "Set up Marshal. Next: Runner image, Building: 1 min 42 s so far."
+        "Set up Crewshed. Next: Runner image, Building: 1 min 42 s so far."
     );
     let stop = banner.action.as_ref().expect("Stop the Build");
     assert_eq!(
@@ -506,7 +533,7 @@ fn a_rebuild_shows_its_elapsed_time_and_stop_the_build() {
         view.summary.line,
         "Building the runner image since today 03:43"
     );
-    assert_eq!(view.tooltip, "Marshal: building the runner image");
+    assert_eq!(view.tooltip, "Crewshed: building the runner image");
     assert_eq!(view.menu.summary, "Building the runner image");
     assert_eq!(view.icon, IconState::Stopped);
     let banner = first_banner(&view);
@@ -541,7 +568,7 @@ fn a_rebuild_shows_its_elapsed_time_and_stop_the_build() {
 fn a_failed_build_gives_its_time_its_reason_and_build_again() {
     let snapshot = load("build_failed");
     let view = view_of(&snapshot);
-    assert_eq!(view.tooltip, "Marshal: stopped, the image build failed");
+    assert_eq!(view.tooltip, "Crewshed: stopped, the image build failed");
     assert_eq!(view.icon, IconState::StoppedByError);
     let banner = first_banner(&view);
     assert_eq!(banner.kind, BannerKind::BuildFailed);
@@ -574,7 +601,7 @@ fn a_finished_build_says_the_image_is_ready_and_a_stopped_one_names_the_image() 
     let cancelled = view_of(&load("build_cancelled"));
     // a first build stopped before it finished leaves no image: the setup list, with the
     // stopped build beside it
-    assert_eq!(first_banner(&cancelled).heading, "Set up Marshal");
+    assert_eq!(first_banner(&cancelled).heading, "Set up Crewshed");
     let stopped = |view: &View| {
         view.banners()
             .into_iter()
@@ -639,7 +666,7 @@ fn once_stopped_the_out_of_date_image_offers_a_tonal_build_image() {
 }
 
 #[test]
-fn old_packages_and_an_image_not_built_by_marshal_are_worded_without_a_command() {
+fn old_packages_and_an_image_not_built_by_crewshed_are_worded_without_a_command() {
     let snapshot = load("packages_old");
     let view = view_of(&snapshot);
     let item = first_banner(&view);
@@ -648,14 +675,14 @@ fn old_packages_and_an_image_not_built_by_marshal_are_worded_without_a_command()
         item.lines,
         [
             "The image's operating-system packages are 30 days old; build the image again.",
-            "Runner 2.330.0 was released 40 days ago and never updates itself; update Marshal to get a newer runner, then build the image again before GitHub stops sending jobs to it.",
-            "The image was not built by Marshal, so its build age is unknown.",
+            "Runner 2.330.0 was released 40 days ago and never updates itself; update Crewshed to get a newer runner, then build the image again before GitHub stops sending jobs to it.",
+            "The image was not built by Crewshed, so its build age is unknown.",
             "It still runs jobs. To build it again, stop the runners, then choose Build Image."
         ]
     );
     for line in &item.lines {
         assert!(
-            !line.contains("marshal build") && !line.contains('`'),
+            !line.contains("crewshed build") && !line.contains('`'),
             "{line}"
         );
     }
@@ -670,13 +697,13 @@ fn waiting_for_docker_says_to_start_docker_desktop() {
         view.summary.line,
         "Waiting for Docker · running since today 03:15 · 3\u{a0}pools"
     );
-    assert_eq!(view.tooltip, "Marshal: waiting for Docker");
+    assert_eq!(view.tooltip, "Crewshed: waiting for Docker");
     assert_eq!(view.icon, IconState::SomeNotUp);
     let banner = first_banner(&view);
     assert_eq!(banner.heading, "Waiting for Docker");
     assert_eq!(
         banner.lines,
-        ["Start Docker Desktop. Marshal checks every 5 s."]
+        ["Start Docker Desktop. Crewshed checks every 5 s."]
     );
     assert_eq!(list(&view).pools[0].line, "Waiting for Docker · 0 of 2 up");
 }
@@ -689,7 +716,7 @@ fn starting_all_runners_is_the_resuming_state() {
         view.summary.line,
         "Starting since today 03:52 · 3\u{a0}pools"
     );
-    assert_eq!(view.tooltip, "Marshal: starting, 0 of 6 runners up");
+    assert_eq!(view.tooltip, "Crewshed: starting, 0 of 6 runners up");
     assert_eq!(view.menu.summary, "Starting, 0 of 6 runners up");
     assert_eq!(view.icon, IconState::SomeNotUp);
     let banner = first_banner(&view);
@@ -705,7 +732,7 @@ fn stopping_says_how_long_and_that_running_jobs_fail() {
     let snapshot = load("stopping");
     let view = view_of(&snapshot);
     assert_eq!(view.summary.line, "Stopping since today 03:52");
-    assert_eq!(view.tooltip, "Marshal: stopping, 3 of 6 runners up");
+    assert_eq!(view.tooltip, "Crewshed: stopping, 3 of 6 runners up");
     assert_eq!(view.menu.summary, "Stopping, 3 of 6 runners up");
     assert_eq!(view.icon, IconState::SomeNotUp);
     let banner = first_banner(&view);
@@ -728,10 +755,10 @@ fn stopping_says_how_long_and_that_running_jobs_fail() {
 fn quitting_comes_from_the_agent_or_the_app() {
     let snapshot = load("quitting");
     let from_agent = view_of(&snapshot);
-    assert_eq!(from_agent.tooltip, "Marshal: quitting, 3 of 6 runners up");
+    assert_eq!(from_agent.tooltip, "Crewshed: quitting, 3 of 6 runners up");
     assert_eq!(from_agent.menu.summary, "Quitting, 3 of 6 runners up");
     let banner = first_banner(&from_agent);
-    assert_eq!(banner.heading, "Quitting Marshal");
+    assert_eq!(banner.heading, "Quitting Crewshed");
     assert_eq!(
         banner.lines,
         [
@@ -741,17 +768,17 @@ fn quitting_comes_from_the_agent_or_the_app() {
     );
     let running = load("running");
     let from_app = view_in(Connection::Quitting, Some(&running));
-    assert_eq!(from_app.tooltip, "Marshal: quitting, 3 of 6 runners up");
+    assert_eq!(from_app.tooltip, "Crewshed: quitting, 3 of 6 runners up");
     assert_eq!(first_banner(&from_app).kind, BannerKind::Quitting);
     let without_a_list = view_in(Connection::Quitting, None);
-    assert_eq!(full_heading(&without_a_list), "Quitting Marshal");
+    assert_eq!(full_heading(&without_a_list), "Quitting Crewshed");
 }
 
 #[test]
 fn no_pool_could_start_for_want_of_tokens_says_so() {
     let snapshot = load("stopped_no_pool_started");
     let view = view_of(&snapshot);
-    assert_eq!(view.tooltip, "Marshal: stopped, no pool could start");
+    assert_eq!(view.tooltip, "Crewshed: stopped, no pool could start");
     assert_eq!(view.icon, IconState::StoppedByError);
     let banner = first_banner(&view);
     assert_eq!(banner.heading, "Stopped: no pool could start");
@@ -866,7 +893,7 @@ fn no_pool_could_start_for_another_reason_points_to_the_pools() {
 
 #[test]
 fn no_pool_could_start_for_tokens_stored_but_unreadable_points_to_the_pools_and_keeps_them_set() {
-    let reason = format!("{}.", marshal_cli::agent::tokens::STORED_UNREADABLE);
+    let reason = format!("{}.", crewshed_core::agent::tokens::STORED_UNREADABLE);
     let snapshot = patched("stopped_no_pool_started", |value| {
         for (index, pool) in value["pools"]
             .as_array_mut()
@@ -910,7 +937,7 @@ fn the_restart_limit_stop_names_the_log_and_start_all() {
     let view = view_of(&snapshot);
     assert_eq!(
         view.tooltip,
-        "Marshal: stopped, the runtime core failed 4 times"
+        "Crewshed: stopped, the runtime core failed 4 times"
     );
     assert_eq!(view.icon, IconState::StoppedByError);
     let banner = first_banner(&view);
@@ -994,7 +1021,7 @@ fn the_context_line_names_the_state_the_phrase_names() {
     ] {
         let view = view_of(&load(fixture));
         assert_eq!(view.summary.line, line, "{fixture}");
-        assert_eq!(view.tooltip, format!("Marshal: {phrase}"));
+        assert_eq!(view.tooltip, format!("Crewshed: {phrase}"));
         assert_eq!(view.menu.summary, "No runners up");
         assert_eq!(view.summary.spoken, "No runners up");
     }
@@ -1283,7 +1310,7 @@ fn a_sleep_or_network_stop_reads_by_whether_a_resume_is_armed() {
 fn the_armed_network_stops_tooltip_fits_the_windows_tooltip() {
     let view = signal_stop_view("network_changed", MAC_NETWORK, Some("waiting"), WINDOWS);
     let units = view.tooltip.encode_utf16().count();
-    assert_eq!(units, 95);
+    assert_eq!(units, 96);
     assert!(units <= 127);
 }
 
@@ -1298,7 +1325,7 @@ fn a_stop_for_resuming_too_often_is_never_armed() {
     assert_eq!(banner.lines[1], START_ALL);
     assert_eq!(
         view.tooltip,
-        "Marshal: stopped, the runners resumed too often"
+        "Crewshed: stopped, the runners resumed too often"
     );
     assert!(
         banner
@@ -1317,9 +1344,9 @@ fn an_unknown_resume_is_not_armed_and_an_unknown_stop_stays_neutral() {
     assert_eq!(view.icon, IconState::StoppedByError);
     assert_eq!(first_banner(&view).tone, Tone::Error);
     assert_eq!(first_banner(&view).lines[1], START_ALL);
-    assert_eq!(view.tooltip, "Marshal: stopped after a sleep");
+    assert_eq!(view.tooltip, "Crewshed: stopped after a sleep");
     let other = signal_stop_view("a_later_code", "the host is gone", Some("waiting"), WINDOWS);
-    assert_eq!(other.tooltip, "Marshal: runners stopped");
+    assert_eq!(other.tooltip, "Crewshed: runners stopped");
     assert_eq!(other.summary.line, "Stopped since today 03:40");
     assert_eq!(first_banner(&other).lines[1], START_ALL);
     assert_eq!(
@@ -1357,7 +1384,7 @@ fn restarting_after_a_failure_says_when_and_that_no_pools_are_listed() {
     let snapshot = load("restarting");
     let view = view_of(&snapshot);
     assert_eq!(view.summary.heading, "No runners up");
-    assert_eq!(view.tooltip, "Marshal: restarting after a failure");
+    assert_eq!(view.tooltip, "Crewshed: restarting after a failure");
     assert_eq!(view.icon, IconState::SomeNotUp);
     let banner = first_banner(&view);
     assert_eq!(banner.heading, "Restarting at 03:52");
@@ -1422,9 +1449,9 @@ fn every_runner_backing_off_with_the_image_replaced_says_to_build_it_again() {
     assert_eq!(
         image_item_lines(&view),
         [(
-            "The runner image does not match Marshal".to_string(),
+            "The runner image does not match Crewshed".to_string(),
             vec![
-                "It has image contract 2, and Marshal needs image contract 3.".to_string(),
+                "It has image contract 2, and Crewshed needs image contract 3.".to_string(),
                 "Stop the runners, then choose Build Image.".to_string()
             ]
         )]
@@ -1491,7 +1518,7 @@ fn lost_contact_keeps_the_last_list_marked_with_its_time() {
     );
     assert_eq!(view.summary.heading, "3 of 6 runners up");
     assert_eq!(view.summary.line, "Last heard from the agent at 03:52");
-    assert_eq!(view.tooltip, "Marshal: lost contact with the agent");
+    assert_eq!(view.tooltip, "Crewshed: lost contact with the agent");
     assert_eq!(view.icon, IconState::NotInControl);
     let list = list(&view);
     assert!(list.stale);
@@ -1501,7 +1528,7 @@ fn lost_contact_keeps_the_last_list_marked_with_its_time() {
     assert_eq!(
         banner.lines,
         [format!(
-            "The list below is from 03:52 and may be out of date. Marshal started the agent again and it did not answer; the log in {LOG} says why."
+            "The list below is from 03:52 and may be out of date. Crewshed started the agent again and it did not answer; the log in {LOG} says why."
         )]
     );
     let again = banner.action.as_ref().expect("Try Again");
@@ -1532,7 +1559,7 @@ fn lost_contact_offers_try_again_only_after_the_one_restart() {
     assert_eq!(
         banner.lines,
         [
-            "The list below is from 03:51 and may be out of date. Reconnecting; Marshal starts the agent once."
+            "The list below is from 03:51 and may be out of date. Reconnecting; Crewshed starts the agent once."
         ]
     );
     let busy = view_in(
@@ -1547,7 +1574,7 @@ fn lost_contact_offers_try_again_only_after_the_one_restart() {
     assert_eq!(
         banner.lines,
         [
-            "The list below is from 03:51 and may be out of date. The agent is busy; Marshal tries again every 5 s."
+            "The list below is from 03:51 and may be out of date. The agent is busy; Crewshed tries again every 5 s."
         ]
     );
 }
@@ -1569,18 +1596,18 @@ fn a_list_from_an_earlier_day_names_the_day() {
 }
 
 #[test]
-fn without_a_list_the_whole_window_says_why_marshal_is_not_in_control() {
-    let starting = view_in(Connection::StartingMarshal, None);
+fn without_a_list_the_whole_window_says_why_crewshed_is_not_in_control() {
+    let starting = view_in(Connection::StartingCrewshed, None);
     let full = starting.full().expect("a full window");
-    assert_eq!(full.heading, "Starting Marshal");
+    assert_eq!(full.heading, "Starting Crewshed");
     assert_eq!(full.lines, ["Connecting to the agent."]);
     assert!(full.action.is_none());
-    assert_eq!(starting.tooltip, "Marshal: starting");
+    assert_eq!(starting.tooltip, "Crewshed: starting");
     assert_eq!(starting.icon, IconState::NotInControl);
 
     let none = view_in(Connection::NoAgent, None);
     let full = none.full().expect("a full window");
-    assert_eq!(full.heading, "Marshal cannot reach its agent");
+    assert_eq!(full.heading, "Crewshed cannot reach its agent");
     assert_eq!(
         full.lines,
         [format!(
@@ -1588,21 +1615,21 @@ fn without_a_list_the_whole_window_says_why_marshal_is_not_in_control() {
         )]
     );
     assert_eq!(full.action.as_ref().expect("Try Again").label, "Try Again");
-    assert_eq!(none.tooltip, "Marshal: agent not reachable");
+    assert_eq!(none.tooltip, "Crewshed: agent not reachable");
 
     let silent = view_in(Connection::NotAnswering, None);
     let full = silent.full().expect("a full window");
     assert_eq!(full.heading, "The agent is not answering");
     assert!(full.lines[1].starts_with("End marshal-app.exe in Task Manager"));
-    assert_eq!(silent.tooltip, "Marshal: the agent is not answering");
+    assert_eq!(silent.tooltip, "Crewshed: the agent is not answering");
 
     let locked = view_in(Connection::LockHeld, None);
     let full = locked.full().expect("a full window");
-    assert_eq!(full.heading, "Another Marshal is running");
-    assert!(full.lines[0].contains("Marshal checks again every 5 s"));
+    assert_eq!(full.heading, "Another Crewshed is running");
+    assert!(full.lines[0].contains("Crewshed checks again every 5 s"));
     assert!(full.lines[0].contains("marshal-app.exe"));
     assert!(full.action.is_none());
-    assert_eq!(locked.tooltip, "Marshal: another Marshal is running");
+    assert_eq!(locked.tooltip, "Crewshed: another Crewshed is running");
     assert_eq!(locked.icon, IconState::NotInControl);
 }
 
@@ -1613,7 +1640,7 @@ fn full_window_connections() -> Vec<(&'static str, Connection)> {
         cause,
     };
     vec![
-        ("starting", Connection::StartingMarshal),
+        ("starting", Connection::StartingCrewshed),
         ("no agent", Connection::NoAgent),
         ("not answering", Connection::NotAnswering),
         ("lock held", Connection::LockHeld),
@@ -1651,7 +1678,7 @@ fn the_link_adds_nothing_to_the_full_windows_announcement() {
     assert_eq!(
         full.announcement,
         format!(
-            "Marshal cannot reach its agent. The agent did not start, or stopped answering and did not come back after one restart. The log in {LOG} says why."
+            "Crewshed cannot reach its agent. The agent did not start, or stopped answering and did not come back after one restart. The log in {LOG} says why."
         )
     );
 }
@@ -1681,7 +1708,7 @@ fn busy_with_no_list_to_keep_is_a_full_window_that_retries() {
     let full = busy.full().expect("a full window");
     assert_eq!(
         full.lines,
-        ["The agent is busy. Marshal tries again every 5 s."]
+        ["The agent is busy. Crewshed tries again every 5 s."]
     );
     assert!(full.action.is_some());
     let restart_failed = view_in(
@@ -1693,7 +1720,7 @@ fn busy_with_no_list_to_keep_is_a_full_window_that_retries() {
     );
     assert_eq!(
         full_heading(&restart_failed),
-        "Marshal cannot reach its agent"
+        "Crewshed cannot reach its agent"
     );
     let dropped = view_in(
         Connection::LostContact {
@@ -1702,14 +1729,14 @@ fn busy_with_no_list_to_keep_is_a_full_window_that_retries() {
         },
         None,
     );
-    assert_eq!(full_heading(&dropped), "Starting Marshal");
+    assert_eq!(full_heading(&dropped), "Starting Crewshed");
 }
 
 #[test]
 fn a_connected_app_with_no_snapshot_yet_is_starting() {
     assert_eq!(
         full_heading(&view_in(Connection::Connected, None)),
-        "Starting Marshal"
+        "Starting Crewshed"
     );
 }
 
@@ -1719,7 +1746,7 @@ fn full_window_states_announce_their_heading_and_text() {
     let full = view.full().expect("a full window");
     assert_eq!(
         full.announcement,
-        "The agent is not answering. Marshal's agent did not answer within 5 s, and its runners may still be running."
+        "The agent is not answering. Crewshed's agent did not answer within 5 s, and its runners may still be running."
     );
     assert!(matches!(view.window.body, Body::Full(_)));
 }
@@ -1734,7 +1761,7 @@ fn an_action_not_yet_in_the_snapshot_shows_its_transition_at_once() {
     let view =
         build(&Input::new(Connection::Connected, Some(&running), now()).pending(Some(pending)));
     assert_eq!(view.summary.line, "Stopping since today 03:52");
-    assert_eq!(view.tooltip, "Marshal: stopping, 3 of 6 runners up");
+    assert_eq!(view.tooltip, "Crewshed: stopping, 3 of 6 runners up");
     assert_eq!(view.menu.summary, "Stopping, 3 of 6 runners up");
     assert_eq!(first_banner(&view).heading, "Stopping all runners");
     assert_eq!(
@@ -1751,7 +1778,7 @@ fn an_action_not_yet_in_the_snapshot_shows_its_transition_at_once() {
     let view =
         build(&Input::new(Connection::Connected, Some(&stopped), now()).pending(Some(pending)));
     assert_eq!(first_banner(&view).heading, "Starting all runners");
-    assert_eq!(view.tooltip, "Marshal: starting, 0 of 6 runners up");
+    assert_eq!(view.tooltip, "Crewshed: starting, 0 of 6 runners up");
 
     let pending = Pending {
         kind: PendingKind::Build,
@@ -1761,7 +1788,7 @@ fn an_action_not_yet_in_the_snapshot_shows_its_transition_at_once() {
         &Input::new(Connection::Connected, Some(&stopped), clock_at(3, 52, 7))
             .pending(Some(pending)),
     );
-    assert_eq!(view.tooltip, "Marshal: building the runner image");
+    assert_eq!(view.tooltip, "Crewshed: building the runner image");
     assert!(first_banner(&view).lines[0].contains("7 s so far"));
 
     // a rebuild of an image that exists
@@ -1774,7 +1801,7 @@ fn an_action_not_yet_in_the_snapshot_shows_its_transition_at_once() {
     };
     let view =
         build(&Input::new(Connection::Connected, Some(&rebuilding), now()).pending(Some(pending)));
-    assert_eq!(view.tooltip, "Marshal: stopping the build");
+    assert_eq!(view.tooltip, "Crewshed: stopping the build");
     let banner = first_banner(&view);
     assert_eq!(banner.heading, "Stopping the build");
     assert_eq!(banner.lines, ["Up to 30 s."]);
@@ -1791,7 +1818,7 @@ fn the_setup_list_stays_while_the_first_build_is_stopped_and_says_so_in_the_imag
     };
     let view =
         build(&Input::new(Connection::Connected, Some(&building), now()).pending(Some(pending)));
-    assert_eq!(view.tooltip, "Marshal: stopping the build");
+    assert_eq!(view.tooltip, "Crewshed: stopping the build");
     let banner = first_banner(&view);
     assert_eq!(banner.kind, BannerKind::SetUp);
     assert_eq!(
@@ -1804,7 +1831,7 @@ fn the_setup_list_stays_while_the_first_build_is_stopped_and_says_so_in_the_imag
     );
     assert_eq!(
         banner.announcement,
-        "Set up Marshal. Next: Runner image, Stopping the build. Up to 30 s."
+        "Set up Crewshed. Next: Runner image, Stopping the build. Up to 30 s."
     );
     // the build is being stopped, so no line sends the reader to the build's log
     assert!(banner.lines.is_empty());
@@ -1827,9 +1854,9 @@ fn an_action_the_snapshot_already_shows_is_not_applied_twice() {
 #[test]
 fn the_window_opens_on_tokens_while_no_repository_has_one() {
     let first = view_of(&load("first_launch"));
-    assert_eq!(list(&first).header.opens_on, marshal_view::Tab::Tokens);
+    assert_eq!(list(&first).header.opens_on, crewshed_view::Tab::Tokens);
     let running = view_of(&load("running"));
-    assert_eq!(list(&running).header.opens_on, marshal_view::Tab::Pools);
+    assert_eq!(list(&running).header.opens_on, crewshed_view::Tab::Pools);
 }
 
 #[test]
@@ -1946,7 +1973,7 @@ struct LinkCase {
 
 fn banner_link_cases(words: HostWords) -> Vec<LinkCase> {
     use BannerKind::*;
-    let of = |snapshot: &marshal_cli::agent::snapshot::Snapshot, connection, pending| {
+    let of = |snapshot: &crewshed_core::agent::snapshot::Snapshot, connection, pending| {
         build(
             &Input::new(connection, Some(snapshot), now())
                 .words(words)

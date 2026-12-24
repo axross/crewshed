@@ -3,8 +3,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use marshal_cli::agent::snapshot::Snapshot;
-use marshal_cli::github_status::GithubStatus;
+use crewshed_core::agent::snapshot::Snapshot;
+use crewshed_core::github_status::GithubStatus;
 
 use crate::clock::Clock;
 use crate::host::{HostWords, WINDOWS};
@@ -13,19 +13,19 @@ use crate::update_row::UpdateState;
 /// why the app lost contact with a running agent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Cause {
-    /// the connection dropped, and Marshal is starting the agent again, once.
+    /// the connection dropped, and Crewshed is starting the agent again, once.
     Dropped,
-    /// Marshal started the agent again and it did not answer.
+    /// Crewshed started the agent again and it did not answer.
     RestartFailed,
-    /// the agent answered `busy`; Marshal tries again every 5 s.
+    /// the agent answered `busy`; Crewshed tries again every 5 s.
     Busy,
 }
 
 /// the app's connection to its agent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Connection {
-    /// Marshal is starting, or connecting to its agent.
-    StartingMarshal,
+    /// Crewshed is starting, or connecting to its agent.
+    StartingCrewshed,
     /// the snapshot is the agent's latest.
     Connected,
     /// the connection ended; the last snapshot stays, with when it was last heard.
@@ -129,7 +129,7 @@ pub struct SettingsUi {
 pub enum LoginItemState {
     On,
     WaitingForApproval,
-    /// not registered, though Marshal registered it: someone removed it in Login Items.
+    /// not registered, though Crewshed registered it: someone removed it in Login Items.
     Removed,
     /// macOS refused to register it, with `SMAppService`'s error code.
     NotAdded {
@@ -186,7 +186,7 @@ pub struct Input<'a> {
     /// the words that name the operating system; W1's Windows words unless
     /// [`Input::words`] gives the host's.
     pub words: HostWords,
-    /// whether the agent before this launch ended because Marshal's executable was
+    /// whether the agent before this launch ended because Crewshed's executable was
     /// moved, renamed or replaced while it ran.
     pub after_moved: bool,
     /// on macOS, the login item's state, `None` until the app has learned it.
@@ -304,7 +304,7 @@ impl<'a> Input<'a> {
         self
     }
 
-    /// says this launch follows an agent that ended because Marshal was moved, renamed
+    /// says this launch follows an agent that ended because Crewshed was moved, renamed
     /// or replaced while it ran.
     #[must_use]
     pub fn after_moved(mut self, after_moved: bool) -> Self {

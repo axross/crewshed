@@ -3,8 +3,8 @@
 
 use std::sync::Arc;
 
+use crewshed_view::View;
 use gpui_kit::{App, GraphicalEnvironment, Result, Task, WindowingRequest};
-use marshal_view::View;
 
 use super::bridge::Bridge;
 

@@ -1,7 +1,7 @@
 //! what `status` and the agent's snapshot say about the golden macOS VM: its name,
 //! golden VM version, build age and runner, the pinned base's publication, and the
 //! warnings about its own, its runner's and the base's ages; see
-//! `docs/marshal-cli/macos-pools.md`.
+//! `docs/core/macos-pools.md`.
 
 use std::time::SystemTime;
 
@@ -262,7 +262,7 @@ mod tests {
 
     #[test]
     fn a_runner_the_record_does_not_hold_has_an_unknown_age_and_a_missing_vm_only_the_base() {
-        let golden = "marshal-golden-macos-g1-r9.9.9-20260101000000";
+        let golden = "crewshed-golden-macos-g1-r9.9.9-20260101000000";
         let now = day(BASE.published, 1);
         assert_eq!(
             findings(Some(golden), &BASE, now),
@@ -321,7 +321,7 @@ mod tests {
         assert!(base_warning(60).contains("far behind"));
     }
 
-    const BUILT_GOLDEN: &str = "marshal-golden-macos-g1-r2.337.0-20260101000000";
+    const BUILT_GOLDEN: &str = "crewshed-golden-macos-g1-r2.337.0-20260101000000";
 
     fn built_days_ago(days: u64) -> SystemTime {
         day("2026-01-01", days)
@@ -356,7 +356,7 @@ mod tests {
     #[test]
     fn a_name_without_a_readable_build_time_has_an_unknown_build_age() {
         // month 13: the name parses, its stamp does not
-        let golden = "marshal-golden-macos-g1-r2.337.0-20261301000000";
+        let golden = "crewshed-golden-macos-g1-r2.337.0-20261301000000";
         assert!(GoldenMacosName::parse(golden).is_some());
         assert_eq!(image_built(Some(golden), built_days_ago(3)), "unknown");
         assert_eq!(
@@ -369,7 +369,7 @@ mod tests {
     }
 
     /// built at 23:00 on 2026-01-01, so a calendar-date count and a 24-hour count differ.
-    const BUILT_AT_23: &str = "marshal-golden-macos-g1-r2.337.0-20260101230000";
+    const BUILT_AT_23: &str = "crewshed-golden-macos-g1-r2.337.0-20260101230000";
 
     fn after_23h_build(seconds: u64) -> SystemTime {
         built_days_ago(0) + Duration::from_secs(23 * 3600 + seconds)
@@ -454,7 +454,7 @@ mod tests {
 
     #[test]
     fn a_golden_vm_of_another_version_shows_both_versions() {
-        let golden = "marshal-golden-macos-g7-r2.337.0-20260101000000";
+        let golden = "crewshed-golden-macos-g7-r2.337.0-20260101000000";
         let shown = &lines(Some(golden), &BASE, day(BASE.published, 0))[1].1;
         assert_eq!(
             shown,

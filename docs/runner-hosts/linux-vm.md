@@ -6,6 +6,9 @@ description: "Identify the golden Linux VM, the network and Docker socket visibl
 
 # Linux job VM contract
 
+This page describes `main`. For an installed Marshal `v0.3.0`, use
+[this page at that tag](https://github.com/axross/crewshed/blob/v0.3.0/docs/runner-hosts/linux-vm.md).
+
 ## The Golden VM Contract
 
 Each Linux job VM is cloned from the golden Ubuntu VM. [macOS guest pools](./macos-vm.md#the-golden-macos-vm-and-macos-pools) use a separate base. This section is the
@@ -13,11 +16,11 @@ contract between `build`, which makes it, and a runtime that clones it. The code
 defines it, in `runtime::tart`, `golden` and `build::golden`.
 
 - **Names.**
-  - A job VM is `marshal-job-<pool>-<slot>-<yyyyMMddHHmmssfff>`, in UTC, with the
+  - A job VM is `crewshed-job-<pool>-<slot>-<yyyyMMddHHmmssfff>`, in UTC, with the
     slot counted from 1.
   - A golden VM is
-    `marshal-golden-linux-g<golden VM version>-c<image contract version>-r<runner version>-<yyyyMMddHHmmss>`.
-  - A build VM is `marshal-build-linux-<yyyyMMddHHmmssfff>`.
+    `crewshed-golden-linux-g<golden VM version>-c<image contract version>-r<runner version>-<yyyyMMddHHmmss>`.
+  - A build VM is `crewshed-build-linux-<yyyyMMddHHmmssfff>`.
   - Only `build` creates golden and build VMs and deletes golden VMs, and only `build`
     and a build VM's own shim delete a build VM. Cleanup at `start` matches only the
     job VMs of configured pools by this exact form, so it never matches a golden VM,
@@ -25,11 +28,11 @@ defines it, in `runtime::tart`, `golden` and `build::golden`.
     not own.
 - **The golden VM version** is a number in the CLI (`runtime::tart::names`),
   starting at 1. It goes up whenever the base digest, the provisioning steps, the
-  launcher or the Docker Engine versions change. It is 2 with the `docker` group's
-  fixed id, and the golden VM's image contract version is 3, which
-  [the image contract](../marshal-cli/runner-images.md#the-image-contract) describes,
-  so a golden VM built before is refused as mismatched until the golden VM is built
-  again.
+  launcher or the Docker Engine versions change. It is 3, raised from 2 when the
+  launcher got its new name. The golden VM's image contract version is 4, which
+  [the image contract](../core/runner-images.md#the-image-contract) describes.
+  A golden VM that Marshal `v0.3.0` built has another name, so the runtime does not
+  see it and reports no golden VM until `build` makes one.
 - **Reading it.** The golden VM's name records its golden VM version, its image
   contract version, its runner version and its build time, so `start`, `restart`,
   each job launch and `status` read them from `tart list` without booting it. The
@@ -55,7 +58,7 @@ defines it, in `runtime::tart`, `golden` and `build::golden`.
     created after the key check and before any Docker package is installed, with the id
     in `golden::pins::DOCKER_GROUP_ID`, and the build fails if the group exists with
     another id.
-  - The launcher is `/usr/local/bin/marshal-launch`, owned by root, mode 0755.
+  - The launcher is `/usr/local/bin/crewshed-launch`, owned by root, mode 0755.
   - The `admin` password is locked and SSH is masked, so the base image's
     `admin`/`admin` login cannot be used. The guest agent does not use SSH.
   - The runner image is built inside the VM under the configured `imageName`, which
@@ -75,12 +78,12 @@ defines it, in `runtime::tart`, `golden` and `build::golden`.
   `packaging/tart-guest-agent.service` (`User=admin`) of
   [cirruslabs/tart-guest-agent](https://github.com/cirruslabs/tart-guest-agent) at
   commit `6d4bd9c`.
-- **The launcher's input.** `tart exec -i <vm> /usr/local/bin/marshal-launch <docker run arguments>`
+- **The launcher's input.** `tart exec -i <vm> /usr/local/bin/crewshed-launch <docker run arguments>`
   runs the launcher with the arguments of a `docker run`, and with the JIT
   configuration on standard input only. The launcher reads it, up to 64 KiB, into
   the environment of the `docker` client it then starts, so it appears in no argument
   list. It refuses an empty input or a longer one with exit code 64.
-- **A slot's cycle.** The [Tart Backend](../marshal-cli/tart-backend.md#tart-backend) in the CLI document
+- **A slot's cycle.** The [Tart Backend](../core/tart-backend.md#tart-backend) in the CLI document
   has the budgets and texts. For each job, a slot:
   1. checks the golden VM and the host prerequisites, and waits until the Mac has a
      primary network;
@@ -104,4 +107,4 @@ defines it, in `runtime::tart`, `golden` and `build::golden`.
   next `start`, which deletes a configured pool's leftovers without exporting their
   diagnostic evidence and reports the loss in the log. A build makes its VM under the
   build name, renames it to the golden name only when it is complete, and deletes
-  every other golden VM only after that. Before the rename, the previous golden VM stays in place. If the rename was interrupted, check the reported golden name when the outcome is unknown. A stop after the rename leaves the new VM active and skips the remaining cleanup. See [Stop and failure](../marshal-cli/build-images.md#stop-and-failure).
+  every other golden VM only after that. Before the rename, the previous golden VM stays in place. If the rename was interrupted, check the reported golden name when the outcome is unknown. A stop after the rename leaves the new VM active and skips the remaining cleanup. See [Stop and failure](../core/build-images.md#stop-and-failure).

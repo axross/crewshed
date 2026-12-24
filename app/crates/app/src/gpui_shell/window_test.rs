@@ -7,11 +7,11 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
+use crewshed_session::{Act, Present, Shown, Then};
+use crewshed_view::{Clock, Connection, Input, View, build};
 use gpui_kit::{
     AnyWindowHandle, App, AppContext as _, Context, Entity, Result, Task, TestAppContext,
 };
-use marshal_session::{Act, Present, Shown, Then};
-use marshal_view::{Clock, Connection, Input, View, build};
 
 use super::test_support::{Lines, idle_handle, question};
 use super::window_state::{InWindow as _, RefuseWindows};

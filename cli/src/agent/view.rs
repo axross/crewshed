@@ -76,8 +76,8 @@ fn export_word(outcome: ExportOutcome) -> &'static str {
 
 fn warning(finding: &Freshness) -> ImageWarning {
     match finding {
-        Freshness::NotBuiltByMarshal => ImageWarning {
-            code: "not_built_by_marshal".to_string(),
+        Freshness::NotBuiltByCrewshed => ImageWarning {
+            code: "not_built_by_crewshed".to_string(),
             ..ImageWarning::default()
         },
         Freshness::PackagesOld { days } => ImageWarning {
@@ -831,7 +831,7 @@ mod tests {
         let images = snapshot(
             &board,
             Some(Some(
-                "marshal-golden-macos-g1-r9.9.9-20260101000000".to_string(),
+                "crewshed-golden-macos-g1-r9.9.9-20260101000000".to_string(),
             )),
         )
         .images;
@@ -852,7 +852,7 @@ mod tests {
         );
         assert_eq!(
             image.lines[0].value,
-            "marshal-golden-macos-g1-r9.9.9-20260101000000"
+            "crewshed-golden-macos-g1-r9.9.9-20260101000000"
         );
         assert!(
             image
@@ -905,7 +905,7 @@ mod tests {
 
     #[test]
     fn the_golden_macos_vm_entry_warns_of_its_runner_in_the_linux_golden_vms_age_bands() {
-        let golden = Some("marshal-golden-macos-g1-r2.337.0-20260101000000");
+        let golden = Some("crewshed-golden-macos-g1-r2.337.0-20260101000000");
         let warnings = |days| runner_age_warnings(golden, days);
         let warning =
             |code: &str, days| (code.to_string(), Some(days), Some("2.337.0".to_string()));
@@ -956,7 +956,7 @@ mod tests {
             .map(|line| line.value.as_str())
     }
 
-    const BUILT_2026_01_01: &str = "marshal-golden-macos-g1-r2.337.0-20260101000000";
+    const BUILT_2026_01_01: &str = "crewshed-golden-macos-g1-r2.337.0-20260101000000";
 
     #[test]
     fn the_golden_macos_vm_entry_reports_its_build_age_in_the_words_of_the_linux_entry() {
@@ -964,7 +964,7 @@ mod tests {
         assert_eq!(image_built(&after(0)), Some("0 days ago"));
         assert_eq!(image_built(&after(5)), Some("5 days ago"));
         assert_eq!(image_built(&golden_entry_after(None, 5)), Some("unknown"));
-        let unreadable = "marshal-golden-macos-g1-r2.337.0-20261301000000";
+        let unreadable = "crewshed-golden-macos-g1-r2.337.0-20261301000000";
         assert_eq!(
             image_built(&golden_entry_after(Some(unreadable), 5)),
             Some("unknown")
@@ -974,7 +974,7 @@ mod tests {
     #[test]
     fn the_snapshots_build_age_counts_24_hour_days_from_the_name_not_calendar_dates() {
         // built at 23:00 on 2026-01-01
-        let golden = Some("marshal-golden-macos-g1-r2.337.0-20260101230000");
+        let golden = Some("crewshed-golden-macos-g1-r2.337.0-20260101230000");
         let built = date_seconds("2026-01-01").unwrap() + 23 * 3600;
         let after =
             |seconds| image_built(&golden_entry_at(golden, built + seconds)).map(str::to_string);
@@ -1066,7 +1066,7 @@ mod tests {
     #[test]
     fn an_unknown_runner_gives_only_an_unknown_age() {
         assert_eq!(
-            runner_age_warnings(Some("marshal-golden-macos-g1-r9.9.9-20260101000000"), 10),
+            runner_age_warnings(Some("crewshed-golden-macos-g1-r9.9.9-20260101000000"), 10),
             [("runner_age_unknown".to_string(), None, None)]
         );
     }
@@ -1095,7 +1095,7 @@ mod tests {
         board.set_slot("pool slot 1", SlotState::Waiting(HostWait::VmLimit));
         board.set_slot(
             "pool slot 2",
-            SlotState::Waiting(HostWait::VmDeletion("marshal-job-pool-2-x".to_string())),
+            SlotState::Waiting(HostWait::VmDeletion("crewshed-job-pool-2-x".to_string())),
         );
         let waiting = runners(&board);
         assert_eq!(waiting[0].state, "waiting_for_vm_limit");
@@ -1111,18 +1111,21 @@ mod tests {
             (None, None)
         );
         assert_eq!(waiting[1].state, "waiting_for_vm_deletion");
-        assert_eq!(waiting[1].workload.as_deref(), Some("marshal-job-pool-2-x"));
+        assert_eq!(
+            waiting[1].workload.as_deref(),
+            Some("crewshed-job-pool-2-x")
+        );
         assert_eq!(waiting[1].workload_kind.as_deref(), Some("vm"));
 
         board.set_slot(
             "pool slot 1",
             SlotState::RunningVm {
-                vm: "marshal-job-pool-1-x".to_string(),
+                vm: "crewshed-job-pool-1-x".to_string(),
                 registered: "pool-1-x".to_string(),
             },
         );
         let running = &runners(&board)[0];
-        assert_eq!(running.workload.as_deref(), Some("marshal-job-pool-1-x"));
+        assert_eq!(running.workload.as_deref(), Some("crewshed-job-pool-1-x"));
         assert_eq!(running.workload_kind.as_deref(), Some("vm"));
         assert_eq!(running.registered_name.as_deref(), Some("pool-1-x"));
         // a Linux job on axmc runs in a container inside its VM
@@ -1139,7 +1142,7 @@ mod tests {
         board.set_slot("pool slot 2", SlotState::Held("no disk".to_string()));
         board.set_slot(
             "pool slot 3",
-            SlotState::Waiting(HostWait::VmDeletion("marshal-job-pool-3-x".to_string())),
+            SlotState::Waiting(HostWait::VmDeletion("crewshed-job-pool-3-x".to_string())),
         );
         assert!(
             runners(&board)

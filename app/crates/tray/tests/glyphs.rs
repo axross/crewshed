@@ -2,8 +2,8 @@
 
 use std::collections::BTreeSet;
 
-use marshal_tray::{SIZES, bitmap};
-use marshal_view::{GlyphColour, IconState};
+use crewshed_tray::{SIZES, bitmap};
+use crewshed_view::{GlyphColour, IconState};
 
 const STATES: [IconState; 5] = [
     IconState::AllUp,
@@ -26,7 +26,7 @@ fn alpha(state: IconState, colour: GlyphColour, size: u32) -> Vec<u8> {
 fn every_image_is_drawn_in_its_colour_and_leaves_the_edge_clear() {
     for state in STATES {
         for colour in COLOURS {
-            let marshal_view::Rgb(red, green, blue) = colour.rgb();
+            let crewshed_view::Rgb(red, green, blue) = colour.rgb();
             for size in SIZES {
                 let side = size as usize;
                 let image = bitmap(state, colour, size);

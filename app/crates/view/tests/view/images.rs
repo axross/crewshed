@@ -4,8 +4,8 @@
 //! A case names its images by token: `w` is Windows' runner image, `l` the Mac's Linux golden
 //! VM and `m` the golden macOS VM, with the state its check found after the colon.
 
-use marshal_cli::agent::snapshot::Snapshot;
-use marshal_view::{
+use crewshed_core::agent::snapshot::Snapshot;
+use crewshed_view::{
     Action, BannerKind, Cause, Connection, Destination, HostWords, ImageCard, ImageState,
     ImageTone, Input, MACOS, Pending, PendingKind, Tab, View, WINDOWS, build,
 };
@@ -13,12 +13,12 @@ use serde_json::{Value, json};
 
 use crate::support::{at, list, load, now, patched};
 
-const WINDOWS_LOG: &str = "%LOCALAPPDATA%\\marshal\\logs\\";
-const MAC_LOG: &str = "~/Library/Logs/marshal/";
+const WINDOWS_LOG: &str = "%LOCALAPPDATA%\\crewshed\\logs\\";
+const MAC_LOG: &str = "~/Library/Logs/crewshed/";
 const BUILT: &str = "Built: 2 days ago";
 const RUNNER: &str = "Runner: 2.338.2, released 9 days ago";
-const GOLDEN_VM: &str = "VM: marshal-golden-g1-r2.338.2-20261102000000";
-const MACOS_VM: &str = "VM: marshal-golden-macos-g1-r2.338.2-20261101000000";
+const GOLDEN_VM: &str = "VM: crewshed-golden-g1-r2.338.2-20261102000000";
+const MACOS_VM: &str = "VM: crewshed-golden-macos-g1-r2.338.2-20261101000000";
 const BASE: &str = "macOS base: published 2026-09-20, 45 days ago";
 const TART_MISMATCH: &str = "mismatch (golden VM version 1 and image contract 2, CLI golden VM version 2 and image contract 3)";
 const BUILD_ROW: &str = "Build: Build Image in the header builds it.";
@@ -53,7 +53,7 @@ pub fn linux_vm(contract: &str, warning: Option<&str>) -> Value {
     image["lines"]
         .as_array_mut()
         .unwrap()
-        .push(json!({"name": "golden-vm", "value": "marshal-golden-g1-r2.338.2-20261102000000"}));
+        .push(json!({"name": "golden-vm", "value": "crewshed-golden-g1-r2.338.2-20261102000000"}));
     image
 }
 
@@ -66,7 +66,7 @@ pub fn macos_vm(version: &str, warning: Option<&str>) -> Value {
     json!({
         "name": "golden macOS VM",
         "lines": lines(&[
-            ("name", "marshal-golden-macos-g1-r2.338.2-20261101000000"),
+            ("name", "crewshed-golden-macos-g1-r2.338.2-20261101000000"),
             ("golden-vm-version", version),
             ("image-built", "2 days ago"),
             ("runner-version", "2.338.2, released 9 days ago"),
@@ -218,8 +218,8 @@ fn a_windows_image_is_in_the_first_state_that_applies() {
     let ready = format!("Ready · {BUILT} | Contract: 3 | {RUNNER}");
     let old = format!("Out of date · {BUILT} | Contract: 3 | {RUNNER}");
     let mismatch =
-        format!("Does not match · {BUILT} | Contract: 2, and Marshal needs 3 | {RUNNER}");
-    let unchecked = "Not checked · Check: Marshal checks the image when the runners start.";
+        format!("Does not match · {BUILT} | Contract: 2, and Crewshed needs 3 | {RUNNER}");
+    let unchecked = "Not checked · Check: Crewshed checks the image when the runners start.";
     let failed = format!(
         "Build failed · Failed: today 03:45, after 2 min 41 s | Details: In the log in {WINDOWS_LOG}"
     );
@@ -297,21 +297,21 @@ fn with_no_usable_configuration_each_host_shows_its_images_not_checked_and_says_
     assert_eq!(shown(&card), ["Image name not known · Not checked · "]);
     assert_eq!(
         card.note,
-        Some("The image's name comes from config.toml, which Marshal cannot use now.")
+        Some("The image's name comes from config.toml, which Crewshed cannot use now.")
     );
     let card = card_of(&load("stopped_invalid_configuration"), MACOS);
     assert_eq!(card.title, "Golden VMs");
     assert_eq!(
         shown(&card),
         [
-            "Golden VM · Not checked · Check: Marshal checks the golden VM when the runners start.",
-            "Golden macOS VM · Not checked · Check: Marshal checks the golden macOS VM when the runners start.",
+            "Golden VM · Not checked · Check: Crewshed checks the golden VM when the runners start.",
+            "Golden macOS VM · Not checked · Check: Crewshed checks the golden macOS VM when the runners start.",
         ]
     );
     assert_eq!(
         card.note,
         Some(
-            "A golden VM's name comes from Marshal's version, the runner and the build time, not from config.toml."
+            "A golden VM's name comes from Crewshed's version, the runner and the build time, not from config.toml."
         )
     );
     // an image check that has not run lists no image either, with no configuration to blame
@@ -419,9 +419,9 @@ fn the_linux_golden_vm_is_in_the_first_state_that_applies() {
     let rows = |verdict: &str| format!("{GOLDEN_VM} | {BUILT} | {verdict} | {RUNNER}");
     let mismatch = format!(
         "Does not match · {}",
-        rows("Version: 1, and Marshal needs 2 | Contract: 2, and Marshal needs 3")
+        rows("Version: 1, and Crewshed needs 2 | Contract: 2, and Crewshed needs 3")
     );
-    let unchecked = "Not checked · Check: Marshal checks the golden VM when the runners start.";
+    let unchecked = "Not checked · Check: Crewshed checks the golden VM when the runners start.";
     let unused = "Not used · Use: No pool runs on Linux.";
     let cases = [
         ("l:ok", format!("Ready · {}", rows("Contract: 3"))),
@@ -448,12 +448,12 @@ fn a_golden_vm_that_mismatches_in_its_version_or_both_says_which() {
     for (verdict, expected) in [
         (
             both,
-            "Version: 1, and Marshal needs 2 | Contract: 2, and Marshal needs 3",
+            "Version: 1, and Crewshed needs 2 | Contract: 2, and Crewshed needs 3",
         ),
-        (same, "Contract: 2, and Marshal needs 3"),
+        (same, "Contract: 2, and Crewshed needs 3"),
         (
             "mismatch (golden VM version 1, CLI 2)",
-            "Version: 1, and Marshal needs 2",
+            "Version: 1, and Crewshed needs 2",
         ),
         (
             "mismatch (something new)",
@@ -476,7 +476,7 @@ fn a_golden_vm_that_mismatches_in_its_version_or_both_says_which() {
 fn the_golden_macos_vm_is_in_the_first_state_that_applies() {
     let rows =
         |version: &str| format!("{MACOS_VM} | {BUILT} | Version: {version} | {RUNNER} | {BASE}");
-    let mismatch = format!("Does not match · {}", rows("0, and Marshal needs 1"));
+    let mismatch = format!("Does not match · {}", rows("0, and Crewshed needs 1"));
     let unused = "Not used · Use: No pool runs on macOS.";
     let cases = [
         ("m:ok", format!("Ready · {}", rows("1"))),

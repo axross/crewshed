@@ -4,11 +4,11 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use marshal_cli::{agent::Launch, instance::roots::Roots};
-use marshal_session::{
+use crewshed_core::{agent::Launch, instance::roots::Roots};
+use crewshed_session::{
     Handle, Library, Log, NoUpdates, OwnExecutable, Present, Seams, Session, Then, WallClock,
 };
-use marshal_view::Confirmation;
+use crewshed_view::Confirmation;
 
 use super::Effect;
 
@@ -54,7 +54,7 @@ pub(super) fn idle_handle(present: Arc<dyn Present>) -> Handle {
         updater: None,
         processes: Arc::new(NoUpdates),
         record: Arc::new(NoUpdates),
-        words: marshal_view::HOST,
+        words: crewshed_view::HOST,
         login_item: None,
     });
     handle

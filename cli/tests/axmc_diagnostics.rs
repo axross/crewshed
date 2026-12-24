@@ -7,7 +7,7 @@
 //! finalising a retained VM as it does a container; and a diagnostic VM deleted without
 //! an export at a forced stop, at a crash through the shim and at the next `start`, with
 //! the lost evidence reported in today's gap wording and exit-code rules (the paragraph
-//! "Evidence a VM loses" in the Tart Backend section of docs/marshal-cli/tart-backend.md).
+//! "Evidence a VM loses" in the Tart Backend section of docs/core/tart-backend.md).
 #![cfg(unix)]
 #![allow(
     clippy::unwrap_used,
@@ -217,7 +217,7 @@ fn a_forced_stop_deletes_the_diagnostic_vm_without_an_export_and_exits_1() {
 #[test]
 fn the_next_start_deletes_a_leftover_diagnostic_vm_without_an_export_and_reports_the_gap() {
     let host = host();
-    let leftover = "marshal-job-d-1-20240305060708009";
+    let leftover = "crewshed-job-d-1-20240305060708009";
     let golden = host.vm_names()[0].clone();
     host.tart_script(
         "vms",
@@ -269,7 +269,7 @@ fn a_killed_start_has_its_shim_delete_the_diagnostic_vm_and_report_the_gap() {
     let vm_line = finished
         .stderr
         .lines()
-        .find(|line| line.contains("Diagnostic gap in pool d, job VM marshal-job-d-1-"))
+        .find(|line| line.contains("Diagnostic gap in pool d, job VM crewshed-job-d-1-"))
         .unwrap_or_else(|| panic!("no gap reported: {}", finished.stderr));
     assert!(
         vm_line.starts_with("WARNING: ") && vm_line.ends_with(GAP),

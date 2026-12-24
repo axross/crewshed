@@ -3,8 +3,8 @@
 //! a signature that does not verify among them, and the failed update that stays until an
 //! update installs or a check finds this version current.
 
-use marshal_cli::agent::Launch;
-use marshal_session::{
+use crewshed_core::agent::Launch;
+use crewshed_session::{
     AgentInfo, CHECK_EVERY, CheckFailureReason, EXIT_WITHIN, Ended, FailedUpdate,
     UpdateFailureReason, UpdateOutcome, UpdateStatus,
 };
@@ -551,7 +551,7 @@ async fn each_failure_is_logged_as_a_warning_in_its_own_words() {
 /// the "Updates" row of the Settings tab, as the window last showed it: its lines.
 fn updates_row(session: &Running) -> Vec<String> {
     let view = session.screen.view();
-    let row = view.list().unwrap().settings.marshal.rows[1].clone();
+    let row = view.list().unwrap().settings.crewshed.rows[1].clone();
     assert_eq!(row.term, "Updates");
     [Some(row.value), row.note].into_iter().flatten().collect()
 }
@@ -565,12 +565,12 @@ async fn the_window_shows_each_check_with_its_time_and_the_next_one() {
         updates_row(&session),
         [
             "Could not check for updates today 03:52: the update feed could not be reached.",
-            "Marshal checks again at 04:52."
+            "Crewshed checks again at 04:52."
         ]
     );
     // the time is the schedule's, so it does not move as the minutes pass
     session.wait(secs(20 * 60)).await;
-    assert_eq!(updates_row(&session)[1], "Marshal checks again at 04:52.");
+    assert_eq!(updates_row(&session)[1], "Crewshed checks again at 04:52.");
     session.wait(CHECK_EVERY).await;
     assert_eq!(
         updates_row(&session),
@@ -609,7 +609,7 @@ async fn the_window_shows_a_failed_update_with_the_wait_the_session_used() {
                 "The update to 1.4.0 did not install: the agent did not end within {} s, so its installer was not started.",
                 EXIT_WITHIN.as_secs()
             ),
-            "Marshal checks again at 04:53.".to_string()
+            "Crewshed checks again at 04:53.".to_string()
         ]
     );
 }
@@ -632,7 +632,7 @@ async fn the_window_names_an_agent_that_cannot_drain_by_the_version_it_said_at_t
     assert_eq!(
         updates_row(&session),
         [
-            "Marshal 1.4.0 is downloaded and verified.",
+            "Crewshed 1.4.0 is downloaded and verified.",
             "The agent, version 0.3.2, cannot wait for its runners to finish, so nothing installs while it runs."
         ]
     );

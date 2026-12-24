@@ -2,7 +2,7 @@
 //! definition embedded in this binary, as an instance in its own `building` state that
 //! holds the instance lock throughout, so it is refused while any instance exists and
 //! so is a `start` during it. On axmc the image is built inside the golden VM and
-//! `build` makes that VM; see `docs/marshal-cli/build-images.md`.
+//! `build` makes that VM; see `docs/core/build-images.md`.
 
 mod arguments;
 mod build_vm;
@@ -29,6 +29,7 @@ use crate::image::macos_golden::IMAGE_NAME;
 use crate::image::runner::{TEST_RUNNER_VARIABLE, declared_runner};
 use crate::instance::channel::{ChannelServer, exchange};
 use crate::instance::lock::{InstanceLock, LockError};
+use crate::instance::marshal::{MarshalLock, Remedy};
 use crate::instance::protocol::{Incoming, Request, Response};
 use crate::instance::roots::Roots;
 use crate::macos::count::ConfiguredPool;
@@ -77,6 +78,10 @@ pub fn build(request: &BuildRequest<'_>, err: &mut dyn Write) -> u8 {
         Err(LockError::Held) => return refuse_held(&roots, err),
         Err(error) => return print_error(err, &error),
     };
+    let marshal = roots.marshal_lock();
+    if let Some(refusal) = marshal.refusal(Remedy::Build) {
+        return print_error(err, &refusal);
+    }
     let loaded = load_plan(request.config, request.profile);
     if loaded.checkout_rule_skipped {
         let _ = writeln!(err, "{}", checkout_rule_note(request.config));
@@ -140,6 +145,7 @@ pub fn build(request: &BuildRequest<'_>, err: &mut dyn Write) -> u8 {
             let program = resolve_program(request.docker);
             let (image, log) = (&image, &log);
             log.info(&format!("Building {image}."));
+            let marshal = &marshal;
             runtime.block_on(build.run(|stop| async move {
                 Steps {
                     program,
@@ -149,6 +155,7 @@ pub fn build(request: &BuildRequest<'_>, err: &mut dyn Write) -> u8 {
                     log,
                     limits: BuildLimits::default(),
                     output: BuildOutput::Inherit,
+                    marshal,
                     stop,
                 }
                 .run()
@@ -169,6 +176,7 @@ pub fn build(request: &BuildRequest<'_>, err: &mut dyn Write) -> u8 {
                 log.info(&format!("Building {image}."));
             }
             let (image, log) = (&image, &log);
+            let marshal = &marshal;
             // boxed: the whole golden build is a large future, which `block_on` would
             // otherwise hold on the main thread's stack
             runtime.block_on(build.run(|stop| {
@@ -180,6 +188,7 @@ pub fn build(request: &BuildRequest<'_>, err: &mut dyn Write) -> u8 {
                         context,
                         pools,
                         log,
+                        marshal,
                         stop,
                         progress: &|_| {},
                     }
@@ -228,6 +237,8 @@ pub struct GoldenVms<'a> {
     pub context: Vec<u8>,
     pub pools: Vec<ConfiguredPool>,
     pub log: &'a dyn Log,
+    /// Marshal's lock, looked at before a build VM takes a golden name.
+    pub marshal: &'a MarshalLock,
     pub stop: watch::Receiver<Option<Instant>>,
     pub progress: &'a dyn Fn(&[GoldenVmProgress]),
 }
@@ -269,6 +280,7 @@ impl GoldenVms<'_> {
             context,
             pools,
             log,
+            marshal,
             stop,
             progress,
         } = self;
@@ -279,6 +291,7 @@ impl GoldenVms<'_> {
                 image,
                 context,
                 log,
+                marshal,
                 timings: GoldenTimings::default(),
                 retired: RETIRED_BASE_PINS,
                 softnet_owner_mode: None,
@@ -287,7 +300,7 @@ impl GoldenVms<'_> {
             (image, async move { linux.run().await })
         });
         let macos = needs_macos(&pools).then_some(async {
-            macos_build(client, launcher, pools, log, stop.clone())?
+            macos_build(client, launcher, pools, log, marshal, stop.clone())?
                 .run()
                 .await
         });
@@ -388,6 +401,7 @@ fn macos_build<'a>(
     launcher: VmLauncher,
     pools: Vec<ConfiguredPool>,
     log: &'a dyn Log,
+    marshal: &'a MarshalLock,
     stop: watch::Receiver<Option<Instant>>,
 ) -> Result<GoldenMacosBuild<'a>, String> {
     let requested = std::env::var(TEST_RUNNER_VARIABLE).ok();
@@ -405,6 +419,7 @@ fn macos_build<'a>(
         pools,
         host_macos,
         log,
+        marshal,
         timings,
         softnet_owner_mode: None,
         stop,
@@ -461,7 +476,7 @@ fn refuse_held(roots: &Roots, err: &mut dyn Write) -> u8 {
             print_error(
                 err,
                 &format!(
-                    "an instance exists and is {state}, so nothing was built; `marshal stop` ends it"
+                    "an instance exists and is {state}, so nothing was built; `crewshed stop` ends it"
                 ),
             )
         }

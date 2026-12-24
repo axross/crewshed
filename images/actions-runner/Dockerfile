@@ -196,7 +196,7 @@ USER runner
 
 # the image contract labels: the CLI embeds this file and reads its contract
 # version from them. a runner bump in the FROM line above edits both runner
-# labels by hand; see docs/marshal-cli/runner-images.md.
-LABEL com.github.axross.runners.contract="3" \
-      com.github.axross.runners.runner-version="2.338.2" \
-      com.github.axross.runners.runner-released="2026-10-26"
+# labels by hand; see docs/core/runner-images.md.
+LABEL com.github.axross.crewshed.contract="4" \
+      com.github.axross.crewshed.runner-version="2.338.2" \
+      com.github.axross.crewshed.runner-released="2026-10-26"

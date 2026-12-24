@@ -5,13 +5,13 @@
     clippy::indexing_slicing
 )]
 
-use marshal_cli::runtime::registration::{GITHUB_API, HttpLimits};
-use marshal_cli::scaleset::Client;
+use crewshed_core::runtime::registration::{GITHUB_API, HttpLimits};
+use crewshed_core::scaleset::Client;
 
 #[test]
 fn the_profile_is_the_one_ci_asked_for() {
     let debug_profile = cfg!(debug_assertions);
-    match std::env::var("MARSHAL_EXPECT_RELEASE").as_deref() {
+    match std::env::var("CREWSHED_EXPECT_RELEASE").as_deref() {
         Ok("1") => assert!(!debug_profile, "this test was built in the debug profile"),
         Ok("0") => assert!(debug_profile, "this test was built in the release profile"),
         _ => {}
@@ -35,8 +35,8 @@ mod contract {
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, SystemTime};
 
-    use marshal_cli::runtime::secret::Secret;
-    use marshal_cli::scaleset::{Connection, ErrorKind, JobEventKind, Session};
+    use crewshed_core::runtime::secret::Secret;
+    use crewshed_core::scaleset::{Connection, ErrorKind, JobEventKind, Session};
     use serde_json::{Value, json};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpListener;
@@ -1007,7 +1007,7 @@ mod contract {
         )
         .unwrap();
         assert!(client.poll(&session, None, 1).await.unwrap().is_none());
-        assert!(marshal_cli::scaleset::POLL_TIMEOUT > Duration::from_secs(50));
+        assert!(crewshed_core::scaleset::POLL_TIMEOUT > Duration::from_secs(50));
     }
 
     #[tokio::test]
@@ -1088,7 +1088,7 @@ mod contract {
         Secret::new(PAT.to_owned())
     }
 
-    async fn connect_error(fake: &Fake) -> marshal_cli::scaleset::Error {
+    async fn connect_error(fake: &Fake) -> crewshed_core::scaleset::Error {
         fake.client()
             .connect("example-owner", "example-repo", &pat())
             .await

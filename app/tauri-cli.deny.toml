@@ -1,7 +1,7 @@
 # build-update-tools.sh checks the signer's locked dependency graph after
 # verifying the tauri-cli archive and applying the committed lockfile patch.
 # These exceptions cover signer generate and signer sign. Review the entries
-# when updating the archive or the patch (docs/marshal/building.md).
+# when updating the archive or the patch (docs/app/building.md).
 [advisories]
 ignore = [
   # tauri-bundler's RPM packaging uses pgp through rpm.

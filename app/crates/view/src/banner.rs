@@ -2,7 +2,7 @@
 //! says what the agent is doing or why it is stopped, with the one action that resolves it,
 //! and the items, one for each problem of the host as a whole.
 
-use marshal_cli::agent::machine::{NOT_STARTED_AT_LAUNCH, RESUME_NO_GATEWAY, RESUME_WAITING};
+use crewshed_core::agent::machine::{NOT_STARTED_AT_LAUNCH, RESUME_NO_GATEWAY, RESUME_WAITING};
 use serde::Serialize;
 
 use crate::clock::elapsed;
@@ -30,6 +30,7 @@ pub enum BannerKind {
     InvalidConfiguration,
     ImageCannotRunJobs,
     BuildFailed,
+    MarshalRunning,
     NoPoolStarted,
     RestartLimit,
     StoppedForAnotherReason,
@@ -62,7 +63,7 @@ pub enum BannerKind {
 impl BannerKind {
     /// whether a message of this kind stands in for a summary that changes in the same
     /// update, so that the summary is not said as well. The three GitHub status notes, the
-    /// two update items and the four image items are about GitHub status, Marshal's own update
+    /// two update items and the four image items are about GitHub status, Crewshed's own update
     /// and the images, not the runners, so a summary that changes with one is said after it. A
     /// message with no announcement, as a listener's item, is never said, so it never reaches
     /// this.
@@ -172,10 +173,10 @@ fn log_says_why(words: &HostWords) -> String {
     format!("the log in {} says why", words.log_folder)
 }
 
-/// the agent's words for a refusal, with "this CLI" in the words Marshal uses and a
+/// the agent's words for a refusal, with "this CLI" in the words Crewshed uses and a
 /// capital where they start a line.
 fn agent_words(message: &str) -> String {
-    crate::text::capitalised(&plain(message).replace("this CLI needs", "Marshal needs"))
+    crate::text::capitalised(&plain(message).replace("this CLI needs", "Crewshed needs"))
 }
 
 pub(crate) fn build_control(context: &Context<'_>, label: &str) -> Control {
@@ -271,7 +272,7 @@ fn left_line(names: &[&str], words: &HostWords) -> String {
 }
 
 /// the leftovers' headline and lines: what the next start removes, then M3's VMs of
-/// pools no longer configured, which Marshal never deletes.
+/// pools no longer configured, which Crewshed never deletes.
 fn leftovers(context: &Context<'_>) -> Option<(String, Vec<String>)> {
     let snapshot = context.snapshot?;
     let words = &context.input.words;
@@ -314,31 +315,31 @@ fn unconfigured_line(names: &[&str], words: &HostWords) -> String {
         ("are", "them")
     };
     format!(
-        "{} {verb} from a pool no longer configured, so Marshal does not delete {it}; {} says how to delete {it}.",
+        "{} {verb} from a pool no longer configured, so Crewshed does not delete {it}; {} says how to delete {it}.",
         crate::text::list_of(&names.iter().map(|name| plain(name)).collect::<Vec<_>>()),
         words.host_document,
     )
 }
 
-/// why the agent before this launch ended, when Marshal was moved, renamed or replaced
-/// while it ran; shown for this launch, while Marshal is in control.
+/// why the agent before this launch ended, when Crewshed was moved, renamed or replaced
+/// while it ran; shown for this launch, while Crewshed is in control.
 fn after_moved(context: &Context<'_>) -> Option<Banner> {
     let in_control = !matches!(
         context.resident,
-        Resident::StartingMarshal
+        Resident::StartingCrewshed
             | Resident::NoAgent
             | Resident::NotAnswering
             | Resident::LockHeld
             | Resident::OutsideApplications
     );
     (context.input.after_moved && in_control).then(|| {
-        let heading = "The last agent ended because Marshal was moved";
+        let heading = "The last agent ended because Crewshed was moved";
         banner(
             BannerKind::AfterMoved,
             Tone::Neutral,
             heading,
             vec![
-                "Marshal was moved, renamed or replaced while it ran, so its agent stopped every runner and ended. This copy started a new agent.".to_string(),
+                "Crewshed was moved, renamed or replaced while it ran, so its agent stopped every runner and ended. This copy started a new agent.".to_string(),
             ],
             heading.to_string(),
         )
@@ -428,6 +429,18 @@ fn stopped(context: &Context<'_>, stop: &Stop) -> Banner {
             )
         }
         Stop::ImageBuildFailed => build_failed(context),
+        // the agent's words say what to do, whether Marshal runs or cannot be ruled out
+        Stop::MarshalRunning => {
+            let heading = "Stopped: Marshal may be running";
+            let lead = agent_words(message);
+            banner(
+                BannerKind::MarshalRunning,
+                Tone::Error,
+                heading,
+                vec![lead.clone()],
+                spoken(heading, &lead),
+            )
+        }
         Stop::NoPoolStarted => {
             let heading = "Stopped: no pool could start";
             let (lead, lines) = if context.every_pool_lacks_a_token() {
@@ -626,7 +639,7 @@ fn stopping(context: &Context<'_>) -> Banner {
 }
 
 fn quitting(context: &Context<'_>) -> Banner {
-    let heading = "Quitting Marshal";
+    let heading = "Quitting Crewshed";
     let mut lines = Vec::new();
     if context.up_in_all_pools > 0 {
         lines.push(
@@ -651,12 +664,12 @@ fn lost_contact(context: &Context<'_>, last_heard_ms: u64, cause: Cause) -> Bann
     );
     let (why, action) = match cause {
         Cause::Dropped => (
-            "Reconnecting; Marshal starts the agent once.".to_string(),
+            "Reconnecting; Crewshed starts the agent once.".to_string(),
             None,
         ),
         Cause::RestartFailed => (
             format!(
-                "Marshal started the agent again and it did not answer; {}.",
+                "Crewshed started the agent again and it did not answer; {}.",
                 log_says_why(&context.input.words)
             ),
             Some(control(
@@ -668,7 +681,7 @@ fn lost_contact(context: &Context<'_>, last_heard_ms: u64, cause: Cause) -> Bann
             )),
         ),
         Cause::Busy => (
-            "The agent is busy; Marshal tries again every 5 s.".to_string(),
+            "The agent is busy; Crewshed tries again every 5 s.".to_string(),
             Some(control(
                 context,
                 Action::TryAgain,
@@ -732,7 +745,7 @@ fn running(context: &Context<'_>) -> Option<Banner> {
                     crate::text::capitalised(context.input.words.image)
                 ),
                 format!(
-                    "The {} was replaced outside Marshal. Stop the runners, then choose Build Image.",
+                    "The {} was replaced outside Crewshed. Stop the runners, then choose Build Image.",
                     context.input.words.image_short
                 ),
             ]
@@ -752,9 +765,9 @@ fn running(context: &Context<'_>) -> Option<Banner> {
 }
 
 fn unknown_state(state: &str) -> Banner {
-    let heading = "Marshal does not know what the agent is doing";
+    let heading = "Crewshed does not know what the agent is doing";
     let line = format!(
-        "The agent reports the state \u{201c}{state}\u{201d}, which this version of Marshal does not know."
+        "The agent reports the state \u{201c}{state}\u{201d}, which this version of Crewshed does not know."
     );
     banner(
         BannerKind::UnknownState,
@@ -873,7 +886,7 @@ pub(crate) fn state_message(context: &Context<'_>) -> Option<Banner> {
             cause,
         } => Some(lost_contact(context, *last_heard_ms, *cause)),
         Resident::Unknown(state) => Some(unknown_state(state)),
-        Resident::StartingMarshal
+        Resident::StartingCrewshed
         | Resident::NoAgent
         | Resident::NotAnswering
         | Resident::LockHeld

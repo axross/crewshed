@@ -11,11 +11,11 @@ mod support;
 
 use std::time::Duration;
 
-use marshal_cli::instance::fake::FakeCore;
-use marshal_cli::instance::lifecycle::Ending;
-use marshal_cli::instance::protocol::Outcome;
-use marshal_cli::instance::protocol::Request;
-use marshal_cli::profile::Profile;
+use crewshed_core::instance::fake::FakeCore;
+use crewshed_core::instance::lifecycle::Ending;
+use crewshed_core::instance::protocol::Outcome;
+use crewshed_core::instance::protocol::Request;
+use crewshed_core::profile::Profile;
 use support::instance::{CONFIG_PATH, Rig};
 
 const REFUSAL: &str = "Softnet was not found on PATH. Install Softnet 0.25.0 as the \"Installing \

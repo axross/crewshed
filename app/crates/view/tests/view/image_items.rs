@@ -1,12 +1,12 @@
-//! the region's items about the images: one for each image that does not match Marshal, is out
+//! the region's items about the images: one for each image that does not match Crewshed, is out
 //! of date or may be, and the one after a stopped build. They are on every tab, in the image
 //! order, with the link Show the image and no action, and each is said once while it shows.
 //!
 //! A case names its images by token, as the image card's tests do: `w` is Windows' runner image,
 //! `l` the Mac's Linux golden VM and `m` the golden macOS VM, with the state its check found.
 
-use marshal_cli::agent::snapshot::Snapshot;
-use marshal_view::{
+use crewshed_core::agent::snapshot::Snapshot;
+use crewshed_view::{
     Announcer, Banner, BannerKind, Cause, Connection, Destination, HostWords, Input, MACOS, Tab,
     Tone, View, WINDOWS, build,
 };
@@ -132,26 +132,26 @@ fn assert_plain(item: &Banner) {
 }
 
 #[test]
-fn an_image_that_does_not_match_is_an_error_that_says_what_it_has_and_what_marshal_needs() {
-    let both = "It has golden VM version 1 and image contract 2, and Marshal needs golden VM version 2 and image contract 3.";
+fn an_image_that_does_not_match_is_an_error_that_says_what_it_has_and_what_crewshed_needs() {
+    let both = "It has golden VM version 1 and image contract 2, and Crewshed needs golden VM version 2 and image contract 3.";
     let cases = [
         (
             WINDOWS,
             "w:mismatch",
-            "The runner image does not match Marshal",
-            "It has image contract 2, and Marshal needs image contract 3.",
+            "The runner image does not match Crewshed",
+            "It has image contract 2, and Crewshed needs image contract 3.",
         ),
         (
             MACOS,
             "l:mismatch",
-            "The golden VM does not match Marshal",
+            "The golden VM does not match Crewshed",
             both,
         ),
         (
             MACOS,
             "m:mismatch",
-            "The golden macOS VM does not match Marshal",
-            "It has golden VM version 0, and Marshal needs version 1.",
+            "The golden macOS VM does not match Crewshed",
+            "It has golden VM version 0, and Crewshed needs version 1.",
         ),
     ];
     for (words, token, heading, line) in cases {
@@ -176,11 +176,11 @@ fn a_mismatch_gives_both_parts_of_a_golden_vm_even_where_one_matches_and_a_verdi
     let cases = [
         (
             linux_vm(same, None),
-            "It has golden VM version 2 and image contract 2, and Marshal needs golden VM version 2 and image contract 3.",
+            "It has golden VM version 2 and image contract 2, and Crewshed needs golden VM version 2 and image contract 3.",
         ),
         (
             windows_image("mismatch (image malformed, CLI 3)", "2 days ago", None),
-            "It has image contract malformed, and Marshal needs image contract 3.",
+            "It has image contract malformed, and Crewshed needs image contract 3.",
         ),
         (
             windows_image("mismatch (something new)", "2 days ago", None),
@@ -209,7 +209,7 @@ fn a_mismatch_lists_the_images_warnings_between_what_it_has_and_the_step() {
     assert_eq!(
         item.lines,
         [
-            "It has image contract 2, and Marshal needs image contract 3.",
+            "It has image contract 2, and Crewshed needs image contract 3.",
             "The image is 12 days old and should be rebuilt.",
             STEP_MISMATCH
         ]
@@ -270,7 +270,7 @@ fn every_warning_of_an_out_of_date_image_is_a_sentence_in_the_agents_order() {
             {"code": "runner_old", "days": 21, "version": "2.337.0"},
             {"code": "image_old", "days": 12},
             {"code": "something_new", "days": 1},
-            {"code": "not_built_by_marshal"}
+            {"code": "not_built_by_crewshed"}
         ]),
     );
     let item = the_item(&with_images(agent("", &[]), vec![image]), WINDOWS);
@@ -278,9 +278,9 @@ fn every_warning_of_an_out_of_date_image_is_a_sentence_in_the_agents_order() {
     assert_eq!(
         item.lines,
         [
-            "Runner 2.337.0 was released 21 days ago and never updates itself; update Marshal to get a newer runner, then build the image again before GitHub stops sending jobs to it.",
+            "Runner 2.337.0 was released 21 days ago and never updates itself; update Crewshed to get a newer runner, then build the image again before GitHub stops sending jobs to it.",
             "The image is 12 days old and should be rebuilt.",
-            "The image was not built by Marshal, so its build age is unknown.",
+            "The image was not built by Crewshed, so its build age is unknown.",
             STEP_OUT_OF_DATE
         ]
     );
@@ -297,7 +297,7 @@ fn an_image_with_only_other_warnings_may_be_out_of_date_and_has_no_step() {
         let mut image = image(token);
         image["warnings"] = json!([
             {"code": "runner_may_be_newer", "days": 9, "version": "2.338.2"},
-            {"code": "not_built_by_marshal"}
+            {"code": "not_built_by_crewshed"}
         ]);
         for agent in [agent("", &[]), stopped()] {
             let item = the_item(&with_images(agent, vec![image.clone()]), words);
@@ -325,7 +325,7 @@ fn the_golden_macos_vms_runner_and_base_warnings_alone_say_it_may_be_out_of_date
         item.lines,
         [
             "The golden macOS VM's runner has no known release date, so its age is unknown.",
-            "The golden macOS VM's macOS base was published 45 days ago; update Marshal to get a newer base, then build the golden macOS VM again."
+            "The golden macOS VM's macOS base was published 45 days ago; update Crewshed to get a newer base, then build the golden macOS VM again."
         ]
     );
 }
@@ -355,21 +355,21 @@ fn each_warning_is_a_sentence_with_a_capital_about_the_image_of_its_host() {
     let runner = json!({"days": 21, "version": "2.337.0"});
     let cases: [(&str, Value, [&str; 3]); 5] = [
         (
-            "not_built_by_marshal",
+            "not_built_by_crewshed",
             json!({}),
             [
-                "The image was not built by Marshal, so its build age is unknown.",
-                "The golden VM was not built by Marshal, so its build age is unknown.",
-                "The golden macOS VM was not built by Marshal, so its build age is unknown.",
+                "The image was not built by Crewshed, so its build age is unknown.",
+                "The golden VM was not built by Crewshed, so its build age is unknown.",
+                "The golden macOS VM was not built by Crewshed, so its build age is unknown.",
             ],
         ),
         (
             "runner_old",
             runner.clone(),
             [
-                "Runner 2.337.0 was released 21 days ago and never updates itself; update Marshal to get a newer runner, then build the image again before GitHub stops sending jobs to it.",
-                "Runner 2.337.0 was released 21 days ago and never updates itself; update Marshal to get a newer runner, then build the golden VM again before GitHub stops sending jobs to it.",
-                "Runner 2.337.0 was released 21 days ago and never updates itself; update Marshal to get a newer runner, then build the golden macOS VM again before GitHub stops sending jobs to it.",
+                "Runner 2.337.0 was released 21 days ago and never updates itself; update Crewshed to get a newer runner, then build the image again before GitHub stops sending jobs to it.",
+                "Runner 2.337.0 was released 21 days ago and never updates itself; update Crewshed to get a newer runner, then build the golden VM again before GitHub stops sending jobs to it.",
+                "Runner 2.337.0 was released 21 days ago and never updates itself; update Crewshed to get a newer runner, then build the golden macOS VM again before GitHub stops sending jobs to it.",
             ],
         ),
         (
@@ -394,9 +394,9 @@ fn each_warning_is_a_sentence_with_a_capital_about_the_image_of_its_host() {
             "base_old",
             json!({"days": 45}),
             [
-                "The image's macOS base was published 45 days ago; update Marshal to get a newer base, then build the image again.",
-                "The golden VM's macOS base was published 45 days ago; update Marshal to get a newer base, then build the golden VM again.",
-                "The golden macOS VM's macOS base was published 45 days ago; update Marshal to get a newer base, then build the golden macOS VM again.",
+                "The image's macOS base was published 45 days ago; update Crewshed to get a newer base, then build the image again.",
+                "The golden VM's macOS base was published 45 days ago; update Crewshed to get a newer base, then build the golden VM again.",
+                "The golden macOS VM's macOS base was published 45 days ago; update Crewshed to get a newer base, then build the golden macOS VM again.",
             ],
         ),
     ];
@@ -500,7 +500,7 @@ fn the_two_golden_vms_each_have_one_item_in_the_agents_order() {
                 (
                     BannerKind::ImageDoesNotMatch,
                     Tone::Error,
-                    "The golden macOS VM does not match Marshal",
+                    "The golden macOS VM does not match Crewshed",
                 ),
                 (
                     BannerKind::ImageOutOfDate,
@@ -515,12 +515,12 @@ fn the_two_golden_vms_each_have_one_item_in_the_agents_order() {
                 (
                     BannerKind::ImageDoesNotMatch,
                     Tone::Error,
-                    "The golden VM does not match Marshal",
+                    "The golden VM does not match Crewshed",
                 ),
                 (
                     BannerKind::ImageDoesNotMatch,
                     Tone::Error,
-                    "The golden macOS VM does not match Marshal",
+                    "The golden macOS VM does not match Crewshed",
                 ),
             ],
         ),
@@ -606,7 +606,7 @@ fn a_build_that_failed_leaves_the_images_item_to_its_check() {
         [(
             BannerKind::ImageDoesNotMatch,
             Tone::Error,
-            "The runner image does not match Marshal".to_string()
+            "The runner image does not match Crewshed".to_string()
         )]
     );
     let vms = [(GOLDEN_VM, "ready"), (GOLDEN_MACOS_VM, "failed")];
@@ -744,7 +744,7 @@ fn an_item_is_announced_as_its_heading_and_first_line() {
     let item = the_item(&snapshot(agent("", &[]), &["w:mismatch"]), WINDOWS);
     assert_eq!(
         item.announcement,
-        "The runner image does not match Marshal. It has image contract 2, and Marshal needs image contract 3."
+        "The runner image does not match Crewshed. It has image contract 2, and Crewshed needs image contract 3."
     );
 }
 
@@ -837,7 +837,7 @@ fn a_golden_vms_item_appearing_beside_the_others_is_the_only_one_said() {
 
 #[test]
 fn the_items_of_the_images_do_not_stand_for_the_summary_that_changes_with_them() {
-    use marshal_view::GithubFeed;
+    use crewshed_view::GithubFeed;
     let waiting = |snapshot: &Snapshot| {
         build(
             &Input::new(Connection::Connected, Some(snapshot), now()).github(GithubFeed::Live {
@@ -846,7 +846,7 @@ fn the_items_of_the_images_do_not_stand_for_the_summary_that_changes_with_them()
             }),
         )
     };
-    let status: marshal_cli::github_status::GithubStatus = serde_json::from_value({
+    let status: crewshed_core::github_status::GithubStatus = serde_json::from_value({
         let mut value = crate::support::load_json("github/running");
         value["omitted_runners"] = 3.into();
         value
@@ -933,7 +933,7 @@ fn every_runner_backing_off_keeps_the_images_two_lines_only_where_it_has_no_item
         banner.lines,
         [
             "Runner image: missing.",
-            "The image was replaced outside Marshal. Stop the runners, then choose Build Image."
+            "The image was replaced outside Crewshed. Stop the runners, then choose Build Image."
         ]
     );
     let mismatched = view_of(&load("every_runner_backing_off_image"), WINDOWS);

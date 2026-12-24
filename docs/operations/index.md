@@ -6,8 +6,8 @@ to browse the current documentation by subject.
 
 - [Agent sessions](./agent-sessions.md)
 - [Agent skills](./agent-skills.md)
-- [Marshal app](./app.md)
-- [marshal-cli library](./cli.md)
+- [Crewshed app](./app.md)
+- [crewshed-core library](./cli.md)
 - [Development setup](./development-setup.md)
 - [Development workflow](./development-workflow.md)
 - [macOS runner host](./macos-runner-host.md)

@@ -11,12 +11,12 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
-use marshal_cli::macos::count::{
+use crewshed_core::macos::count::{
     ConfiguredPool, CountedVm, GuestOs, GuestOsLookup, ListedVm, MacosVmCount, Reason, VmState,
     count_macos_vms,
 };
-use marshal_cli::macos::place::PlaceLock;
-use marshal_cli::profile::Os;
+use crewshed_core::macos::place::PlaceLock;
+use crewshed_core::profile::Os;
 use tokio::task::yield_now;
 
 const STAMP: &str = "20240305060708009";
@@ -114,13 +114,13 @@ async fn count(tart: &FakeTart) -> MacosVmCount {
 }
 
 fn job(pool: &str, slot: u32) -> String {
-    format!("marshal-job-{pool}-{slot}-{STAMP}")
+    format!("crewshed-job-{pool}-{slot}-{STAMP}")
 }
 
-const MACOS_GOLDEN: &str = "marshal-golden-macos-g1-r2.337.0-20240305060708";
-const MACOS_BUILD: &str = "marshal-build-macos-20240305060708009";
-const LINUX_GOLDEN: &str = "marshal-golden-linux-g1-c1-r2.337.0-20240305060708";
-const LINUX_BUILD: &str = "marshal-build-linux-20240305060708009";
+const MACOS_GOLDEN: &str = "crewshed-golden-macos-g2-r2.337.0-20240305060708";
+const MACOS_BUILD: &str = "crewshed-build-macos-20240305060708009";
+const LINUX_GOLDEN: &str = "crewshed-golden-linux-g1-c1-r2.337.0-20240305060708";
+const LINUX_BUILD: &str = "crewshed-build-linux-20240305060708009";
 
 fn names(count: &MacosVmCount) -> Vec<&str> {
     count.counted().iter().map(|vm| vm.name.as_str()).collect()
@@ -255,7 +255,7 @@ async fn a_running_or_suspended_foreign_linux_vm_does_not_count() {
 }
 
 #[tokio::test(flavor = "current_thread")]
-async fn a_stopped_vm_marshal_did_not_create_does_not_count_and_is_not_asked_about() {
+async fn a_stopped_vm_crewshed_did_not_create_does_not_count_and_is_not_asked_about() {
     let tart = FakeTart::with(&[("foreign", VmState::Stopped)]);
     tart.reports("foreign", GuestOs::Macos);
     assert_eq!(count(&tart).await.total(), 0);
@@ -359,8 +359,8 @@ async fn the_lookup_is_asked_once_about_each_job_vm_of_a_configured_linux_pool()
 async fn a_pool_name_ending_in_digits_is_matched_whole() {
     // `mac-2` is a Linux pool and `mac` a macOS one: slot 1 of the first and slot 2
     // of the second have names that differ only in where the hyphens fall.
-    let of_linux_pool = format!("marshal-job-mac-2-1-{STAMP}");
-    let of_macos_pool = format!("marshal-job-mac-2-{STAMP}");
+    let of_linux_pool = format!("crewshed-job-mac-2-1-{STAMP}");
+    let of_macos_pool = format!("crewshed-job-mac-2-{STAMP}");
     let tart = FakeTart::with(&[
         (&of_linux_pool, VmState::Running),
         (&of_macos_pool, VmState::Running),
@@ -371,13 +371,13 @@ async fn a_pool_name_ending_in_digits_is_matched_whole() {
 }
 
 #[tokio::test(flavor = "current_thread")]
-async fn a_name_that_only_looks_like_a_marshal_name_is_a_foreign_vm() {
+async fn a_name_that_only_looks_like_a_crewshed_name_is_a_foreign_vm() {
     let lookalikes = [
-        format!("marshal-job-mac-1-{}", &STAMP[1..]),
-        format!("marshal-job-mac-x-{STAMP}"),
-        "marshal-build-macos-123".to_string(),
-        "marshal-golden-macos-g1".to_string(),
-        format!("x-marshal-build-linux-{STAMP}"),
+        format!("crewshed-job-mac-1-{}", &STAMP[1..]),
+        format!("crewshed-job-mac-x-{STAMP}"),
+        "crewshed-build-macos-123".to_string(),
+        "crewshed-golden-macos-g1".to_string(),
+        format!("x-crewshed-build-linux-{STAMP}"),
     ];
     for name in &lookalikes {
         let stopped = FakeTart::with(&[(name, VmState::Stopped)]);

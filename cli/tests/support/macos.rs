@@ -12,8 +12,8 @@ use std::ffi::OsString;
 use std::fs;
 use std::time::Duration;
 
-use marshal_cli::macos::keep_awake::KeepAwakeConfig;
-use marshal_cli::macos::network::NetworkTools;
+use crewshed_core::macos::keep_awake::KeepAwakeConfig;
+use crewshed_core::macos::network::NetworkTools;
 
 use super::TempDir;
 use super::tart::{Invocation, ended_within, invocations};

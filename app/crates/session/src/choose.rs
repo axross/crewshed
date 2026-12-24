@@ -1,7 +1,7 @@
 //! what choosing a menu item does: run it, ask first, or open the window. The question
 //! is asked in the main window while it is shown, and otherwise in a window of its own.
 
-use marshal_view::{Action, Confirmation, MenuItem};
+use crewshed_view::{Action, Confirmation, MenuItem};
 
 use crate::session::Act;
 
@@ -61,7 +61,7 @@ pub fn choose(item: &MenuItem, main_window_shown: bool) -> Chosen {
         return Chosen::Nothing;
     }
     let then = match &item.action {
-        Action::OpenMarshal => return Chosen::Open,
+        Action::OpenCrewshed => return Chosen::Open,
         Action::TryAgain => return Chosen::TryAgain,
         Action::StartAll => Then::Act(Act::StartAll),
         Action::StopAll => Then::Act(Act::StopAll),

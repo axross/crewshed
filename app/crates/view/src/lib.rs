@@ -57,7 +57,7 @@ pub use next_step::{NextStep, next_step};
 pub use pools::{Mark, PoolCard, PoolLabels, RunnerRow};
 pub use region::Region;
 pub use settings::{
-    MarshalGroup, MarshalRow, NEEDS_ATTENTION, NoteTone, OPEN_LOGIN_ITEMS, SettingGroup,
+    CrewshedGroup, CrewshedRow, NEEDS_ATTENTION, NoteTone, OPEN_LOGIN_ITEMS, SettingGroup,
     SettingNote, SettingRow, SettingsTab, label as setting_label,
 };
 pub use settled::{FALL_DELAY_MS, Settled};

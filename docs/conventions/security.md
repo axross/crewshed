@@ -6,7 +6,7 @@ description: "Find the policy for an existing security topic by its established 
 
 # Security
 
-Use the [security boundaries index](../security/index.md) to choose a control by trust boundary. These links also preserve the published section names. For [runner images](../../images/actions-runner/) and [Windows host configuration](../../hosts/windows-docker-desktop/), apply the runner trust and storage rules. The per-job VM boundaries also cover the macOS host ([implementation issue](https://github.com/axross/runners/issues/74)). The planned agent-host configurations will be reviewed against the same applicable constraints. General application security is covered by the [Application Security skill](../../.claude/skills/application-security/SKILL.md).
+Use the [security boundaries index](../security/index.md) to choose a control by trust boundary. These links also preserve the published section names. For [runner images](../../images/actions-runner/) and [Windows host configuration](../../hosts/windows-docker-desktop/), apply the runner trust and storage rules. The per-job VM boundaries also cover the macOS host ([implementation issue](https://github.com/axross/runners/issues/74)). General application security is covered by the [Application Security skill](../../.claude/skills/application-security/SKILL.md).
 
 ## Pinning Convention
 
@@ -78,11 +78,11 @@ Use the [security boundaries index](../security/index.md) to choose a control by
 
 ## The App Surface
 
-[Marshal app and update trust](../security/app-trust.md#the-app-surface).
+[Crewshed app and update trust](../security/app-trust.md#the-app-surface).
 
 ## Updates Come Only From the Signed Feed
 
-[Marshal app and update trust](../security/app-trust.md#updates-come-only-from-the-signed-feed).
+[Crewshed app and update trust](../security/app-trust.md#updates-come-only-from-the-signed-feed).
 
 ## Tokens Stay Out of the Log, and Job Clients End With `start`
 

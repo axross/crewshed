@@ -105,13 +105,13 @@ run = "cargo fmt --all --check"
 description = "Lint the app's platform-independent crates (the modes, the view, the session, the icon and the update feed) with clippy, warnings as errors; the Tauri crate is linted by the Windows and macOS app jobs"
 depends = ["rust:require"]
 dir = "app"
-run = "cargo clippy --locked --package marshal-modes --package marshal-view --package marshal-session --package marshal-tray --package marshal-feed --all-targets -- -D warnings"
+run = "cargo clippy --locked --package crewshed-modes --package crewshed-view --package crewshed-session --package crewshed-tray --package crewshed-feed --all-targets -- -D warnings"
 
 [tasks."test:app"]
 description = "Run the tests of the app's platform-independent crates: the mode dispatch, the view, the session lifecycle, the icon and the update feed"
 depends = ["rust:require"]
 dir = "app"
-run = "cargo test --locked --package marshal-modes --package marshal-view --package marshal-session --package marshal-tray --package marshal-feed"
+run = "cargo test --locked --package crewshed-modes --package crewshed-view --package crewshed-session --package crewshed-tray --package crewshed-feed"
 
 [tasks."test:app-frontend"]
 description = "Run the main window page's own tests with Node, which check the order it draws views in, that it clears a typed token, and what a settings checkbox does"
@@ -185,17 +185,17 @@ echo "tauri-cli is pinned at $(bash .github/scripts/tauri-cli-version.sh)."
 description = "Check the script that reads the tauri-cli pin and refuses a file that is not one exact version"
 run = "bash .github/scripts/tests/test-tauri-cli-version.sh"
 
-# marshal-cli is not a member of the app's workspace, so the CLI's tests cover its
+# crewshed-core is not a member of the app's workspace, so the CLI's tests cover its
 # crates only at the versions cli/Cargo.lock holds; the app must link those. A crate a
 # feature the app turns on adds to a shared crate is the app's own, so the app's tree is
 # followed only through crates the CLI's tree names.
 [tasks."check:app-lock"]
-description = "Fail when app/Cargo.lock resolves any crate marshal-cli builds with in the CLI, for Windows, macOS or Linux, to another version than cli/Cargo.lock"
+description = "Fail when app/Cargo.lock resolves any crate crewshed-core builds with in the CLI, for Windows, macOS or Linux, to another version than cli/Cargo.lock"
 depends = ["rust:require", "fetch:rust", "fetch:app"]
 run = '''
 #!/usr/bin/env bash
 set -euo pipefail
-# prints "name version" for every crate marshal-cli builds with, dev-dependencies aside,
+# prints "name version" for every crate crewshed-core builds with, dev-dependencies aside,
 # as workspace $1 resolves it for target $2, following only crates named in the JSON
 # object $3, when it is given.
 tree() {
@@ -204,7 +204,7 @@ tree() {
     (.packages | map({key: .id, value: .name}) | from_entries) as $name
     | (.packages | map({key: .id, value: "\(.name) \(.version)"}) | from_entries) as $names
     | (.resolve.nodes | map({key: .id, value: [.deps[] | select(any(.dep_kinds[]; .kind != "dev")) | .pkg | select($held == null or $held[$name[.]])]}) | from_entries) as $deps
-    | (.packages[] | select(.name == "marshal-cli") | .id) as $root
+    | (.packages[] | select(.name == "crewshed-core") | .id) as $root
     | {seen: {}, todo: $deps[$root]}
     | until(.todo | length == 0;
         .todo[0] as $p | .todo |= .[1:]
@@ -216,22 +216,22 @@ for target in x86_64-pc-windows-msvc aarch64-apple-darwin x86_64-unknown-linux-g
   # each list is captured, so a failed cargo metadata or jq stops the task here
   cli="$(tree cli "$target")"
   if [ -z "$cli" ]; then
-    echo "error: no crates of marshal-cli were listed for ${target} from cli/Cargo.lock; the comparison cannot run." >&2
+    echo "error: no crates of crewshed-core were listed for ${target} from cli/Cargo.lock; the comparison cannot run." >&2
     exit 1
   fi
   held="$(echo "$cli" | jq -R -s 'split("\n") | map(select(. != "") | split(" ")[0] | {(.): true}) | add')"
   app="$(tree app "$target" "$held")"
   if [ -z "$app" ]; then
-    echo "error: no crates of marshal-cli were listed for ${target} from app/Cargo.lock; the comparison cannot run." >&2
+    echo "error: no crates of crewshed-core were listed for ${target} from app/Cargo.lock; the comparison cannot run." >&2
     exit 1
   fi
   if ! diff -u --label "cli/Cargo.lock (${target})" --label "app/Cargo.lock (${target})" \
     <(echo "$cli") <(echo "$app"); then
-    echo "error: app/Cargo.lock resolves marshal-cli's crates for ${target} to other versions than cli/Cargo.lock; pin them to the CLI's with 'cargo update -p <crate>@<version> --precise <version>' in app/." >&2
+    echo "error: app/Cargo.lock resolves crewshed-core's crates for ${target} to other versions than cli/Cargo.lock; pin them to the CLI's with 'cargo update -p <crate>@<version> --precise <version>' in app/." >&2
     status=1
   fi
 done
-[ "$status" -eq 0 ] && echo "app/Cargo.lock resolves marshal-cli's crates as cli/Cargo.lock does."
+[ "$status" -eq 0 ] && echo "app/Cargo.lock resolves crewshed-core's crates as cli/Cargo.lock does."
 exit "$status"
 '''
 
@@ -303,7 +303,7 @@ PSSCRIPTANALYZER_FILES="$(printf '%s\n' "${files[@]}")" pwsh -NoProfile -NonInte
   $version = $env:PSSCRIPTANALYZER_VERSION
   $expected = $env:PSSCRIPTANALYZER_SHA256.ToLowerInvariant()
   # keyed by version and hash, so changing the pin installs and verifies afresh.
-  $root = Join-Path $HOME ".cache/runners/PSScriptAnalyzer-$version-$expected"
+  $root = Join-Path $HOME ".cache/crewshed/PSScriptAnalyzer-$version-$expected"
   $manifest = Join-Path $root "PSScriptAnalyzer.psd1"
   if (-not (Test-Path -LiteralPath $manifest)) {
     # per-process name in the user cache, not a fixed name in the shared temp

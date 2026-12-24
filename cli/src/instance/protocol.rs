@@ -1,4 +1,4 @@
-//! the text protocol of the control channel, as `docs/marshal-cli/foreground-instance.md` describes;
+//! the text protocol of the control channel, as `docs/core/foreground-instance.md` describes;
 //! a response carries states, reasons, and names, never a token or a JIT
 //! configuration, and no request carries a path for the instance to read: a resume
 //! names the path only so the instance can compare it with its own.
@@ -321,7 +321,7 @@ mod tests {
     #[test]
     fn each_request_round_trips_through_its_line() {
         let resume =
-            Request::resume(Profile::Axpc, Path::new("/etc/marshal/host config.json")).unwrap();
+            Request::resume(Profile::Axpc, Path::new("/etc/crewshed/host config.json")).unwrap();
         for request in [
             Request::Status,
             Request::Stop,

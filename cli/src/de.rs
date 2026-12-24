@@ -1,6 +1,6 @@
 //! the parsed JSON tree as a serde data format, read-only as the crate writes its one
 //! JSON body by hand: [`Deserializer`] reads any `Deserialize` type from a [`Value`],
-//! and a failed read is an [`Error`], never a panic; see `docs/marshal-cli/dependencies.md#dependencies`.
+//! and a failed read is an [`Error`], never a panic; see `docs/core/dependencies.md#dependencies`.
 
 use std::fmt;
 
@@ -15,7 +15,7 @@ use crate::json::{Number, Object, Value};
 
 /// the newtype struct name that asks this reader for a [`Value`], with a number
 /// delivered as its literal text.
-const VALUE_TOKEN: &str = "$marshal::Value";
+const VALUE_TOKEN: &str = "$crewshed::Value";
 
 /// why a value could not be read into the requested type.
 #[derive(Debug, Clone, PartialEq, Eq)]

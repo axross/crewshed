@@ -11,12 +11,17 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use marshal_cli::runtime::docker::{DockerBackend, DockerConfig, DockerLimits};
-use marshal_cli::runtime::fake::{FakeClock, MemoryLog};
+use crewshed_core::runtime::docker::{DockerBackend, DockerConfig, DockerLimits};
+use crewshed_core::runtime::fake::{FakeClock, MemoryLog};
 
 use super::{COMMANDS_HELPER, TempDir};
 
 pub const FAKE_DOCKER: &str = env!("CARGO_BIN_EXE_fake-docker");
+
+// Marshal's two labels, built from parts so that a search and replace of a name
+// cannot change the code and the tests together.
+pub const MARSHAL_DIAGNOSTIC_LABEL: &str = concat!("run", "ners.diagnostic-lifecycle=1");
+pub const MARSHAL_PROBE_LABEL: &str = concat!("run", "ners.cpu-probe=1");
 
 pub struct Fake {
     pub dir: TempDir,

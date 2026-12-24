@@ -4,9 +4,9 @@
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
+use crewshed_session::{Act, Present, Shown, Then};
+use crewshed_view::{Clock, Connection, Input, build};
 use gpui_kit::{App, AsyncApp, KeyUpEvent, Keystroke, PlatformInput, QuitMode};
-use marshal_session::{Act, Present, Shown, Then};
-use marshal_view::{Clock, Connection, Input, build};
 
 use super::test_support::{Lines, idle_handle, question};
 use super::window_state::InWindow as _;
@@ -94,7 +94,7 @@ fn exercise(cx: &mut App) {
             assert!(screen.read(cx).question.open().is_none());
         });
         let expected = build(&Input::new(
-            Connection::StartingMarshal,
+            Connection::StartingCrewshed,
             None,
             Clock::new(0, 0),
         ));

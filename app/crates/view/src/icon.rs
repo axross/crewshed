@@ -21,7 +21,7 @@ pub enum IconState {
 /// armed.
 pub fn shape(context: &Context<'_>) -> IconState {
     match &context.resident {
-        Resident::StartingMarshal
+        Resident::StartingCrewshed
         | Resident::NoAgent
         | Resident::NotAnswering
         | Resident::LockHeld

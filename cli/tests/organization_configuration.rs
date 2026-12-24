@@ -5,8 +5,8 @@
     clippy::indexing_slicing
 )]
 
-use marshal_cli::profile::{Os, Profile};
-use marshal_cli::validate::{Failure, Plan, PoolTarget, validate, validate_toml};
+use crewshed_core::profile::{Os, Profile};
+use crewshed_core::validate::{Failure, Plan, PoolTarget, validate, validate_toml};
 
 fn configuration(pool: &str) -> String {
     format!(

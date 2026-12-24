@@ -43,43 +43,45 @@ pub fn confirmation(context: &Context<'_>, action: &Action) -> Option<Confirmati
         Action::Quit if context.resident == Resident::OutsideApplications => None,
         Action::Quit => Some(match &context.resident {
             Resident::Running | Resident::Resuming | Resident::Stopping if jobs_run => question(
-                "Quit Marshal?",
+                "Quit Crewshed?",
                 "Its runners stop, and any job running on them fails.",
                 "Quit",
             ),
             Resident::Running | Resident::Resuming | Resident::Stopping => question(
-                "Quit Marshal?",
-                "Its runners stop, and Marshal ends.",
+                "Quit Crewshed?",
+                "Its runners stop, and Crewshed ends.",
                 "Quit",
             ),
             Resident::Building { .. } => question(
-                "Quit Marshal?",
+                "Quit Crewshed?",
                 &format!(
-                    "The {} build is discarded, and Marshal ends.",
+                    "The {} build is discarded, and Crewshed ends.",
                     context.input.words.image_short
                 ),
                 "Quit",
             ),
-            Resident::Stopped(_) => question("Quit Marshal?", "Marshal and its agent end.", "Quit"),
+            Resident::Stopped(_) => {
+                question("Quit Crewshed?", "Crewshed and its agent end.", "Quit")
+            }
             Resident::Unknown(_) => question(
-                "Quit Marshal?",
+                "Quit Crewshed?",
                 "Its agent ends, and so do any runners it runs and any job running on them.",
                 "Quit",
             ),
             // an attempt to reach, or to start, the agent is under way, and Quit waits for
             // it rather than leave an agent it started behind
-            Resident::StartingMarshal
+            Resident::StartingCrewshed
             | Resident::LostContact {
                 cause: Cause::Dropped,
                 ..
             } => question(
-                "Quit Marshal?",
-                "Marshal is still reaching its agent. Quit waits for it, stops it and its runners, and ends Marshal. If it cannot be reached, only Marshal ends.",
+                "Quit Crewshed?",
+                "Crewshed is still reaching its agent. Quit waits for it, stops it and its runners, and ends Crewshed. If it cannot be reached, only Crewshed ends.",
                 "Quit",
             ),
             _ => question(
-                "Quit Marshal?",
-                "Marshal cannot reach its agent, so any runners keep running. This ends only the app.",
+                "Quit Crewshed?",
+                "Crewshed cannot reach its agent, so any runners keep running. This ends only the app.",
                 "Quit",
             ),
         }),

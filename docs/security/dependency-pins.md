@@ -94,7 +94,7 @@ and the crates it uses, `toml_parser`, `toml_writer`, `toml_datetime`, `winnow`,
 `Apache-2.0`, so the allowlist does not change, and none runs code at build time. The
 HTTPS client's TLS
 stack also needs the `ISC` and `BSD-3-Clause` licences on the allowlist, and the
-Windows pipe crate needs `0BSD`; the maintainer approved all three, and [CLI](../marshal-cli/dependencies.md#dependencies) records why
+Windows pipe crate needs `0BSD`; the maintainer approved all three, and [CLI](../core/dependencies.md#dependencies) records why
 each crate is there. `rustup` itself is
 installed by [`.agents/install-rust`](../../.agents/install-rust) from a pinned
 `rustup-init` release for `x86_64-unknown-linux-gnu`, refused unless its SHA-256
@@ -109,14 +109,14 @@ The app under [`app/`](../../app) is pinned the same way, with its own
 [`app/rust-toolchain.toml`](../../app/rust-toolchain.toml), which names the CLI's
 channel; `mise run check:app-pins` fails when the two files differ, and Dependabot's
 `rust-toolchain` entry bumps both in one pull request. `mise run check:app-lock`
-fails when the app's lockfile resolves a crate `marshal-cli` builds with to another
+fails when the app's lockfile resolves a crate `crewshed-core` builds with to another
 version than the CLI's. Its `cargo` entry covers the
 app's crates, and the weekly advisory check covers its lockfile. [The App's
 Dependencies](#the-apps-dependencies) holds the rest of its policy.
 `cargo-about`, which writes the app's licence notices, is a mise tool like
 `cargo-deny`: pinned in `mise.toml` and installed as the project's prebuilt
 release, with its download URL and checksum in `mise.lock`, so it needs no compile
-in CI and no exception here. [App](../marshal/notices.md#licence-notices) describes how
+in CI and no exception here. [App](../app/notices.md#licence-notices) describes how
 the notices check holds that version.
 
 The Linux x64 editor rendering gate adds only the test controller `playwright-core`
@@ -240,7 +240,7 @@ code at build time under those jobs' accounts,
 which is why the jobs are what bounds them; in the release build the tool's output is
 the app that the next jobs attest and publish, so the exception covers the released
 app's build too. Nothing else installs the tool. To move the pin, see
-[App](../marshal/building.md#the-tauri-cli-pin); the change needs the maintainer's
+[App](../app/building.md#the-tauri-cli-pin); the change needs the maintainer's
 review, since it changes the supply-chain surface (see
 [REVIEW.md](../../REVIEW.md)). Flag any unpinned download outside the recorded exceptions.
 
@@ -290,7 +290,7 @@ revisited for that workflow on its own terms; see
 
 ## The App's Dependencies
 
-The app's workspace under [`app/`](../../app) links the `marshal-cli` library and the
+The app's workspace under [`app/`](../../app) links the `crewshed-core` library and the
 Tauri framework, so its tree is far larger than the CLI's, and its policy differs from
 the CLI's where that size makes the CLI's rule unworkable. The pinning of the lockfile,
 the toolchain and the build tools is in [Pinning Convention](#pinning-convention).
@@ -314,7 +314,7 @@ app is built for, `x86_64-pc-windows-msvc` and `aarch64-apple-darwin`.
 - **Experimental GPUI shell.** The selectable build uses `gpui-kit` exactly 1.1.0
   with defaults disabled. Its `gpui-pre` feature, which in Kit 1.x selects the
   official `gpui` 0.3.0 engine, supplies that engine and the Base layer,
-  `gpui-base` 1.1.0; [Building Marshal](../marshal/building.md#the-gpui-engine)
+  `gpui-base` 1.1.0; [Building Crewshed](../app/building.md#the-gpui-engine)
   records the choice. Kit also takes `gpui-pre-macros` 0.3.16 at compile time.
   The app's tests turn on Kit's `test-support` through `shell-test-support`,
   which adds no GPUI to a Tauri build.
@@ -346,20 +346,20 @@ app is built for, `x86_64-pc-windows-msvc` and `aarch64-apple-darwin`.
   `warn`, because Tauri's tree carries many duplicate versions and each would need a
   skip that the next Tauri release changes. This is the app only: the CLI's
   duplicates stay denied beyond its one listed skip. Wildcard version requirements
-  are denied except for the path dependencies the app's crates and `marshal-cli` have
+  are denied except for the path dependencies the app's crates and `crewshed-core` have
   on each other.
 - **Procedural macros are accepted as a class, in the app only.** Tauri's tree holds
   many, and a review of each crate would add nothing the lockfile's checksums and
   `cargo-deny` do not already give. `app/Cargo.lock` resolves every crate
-  `cli/Cargo.lock` resolves for `marshal-cli`, for Windows, macOS and Linux, to the same
+  `cli/Cargo.lock` resolves for `crewshed-core`, for Windows, macOS and Linux, to the same
   version, with nothing more among them, and `mise run check` fails otherwise
-  (`check:app-lock`), so a procedural-macro crate that `marshal-cli`'s own dependencies
+  (`check:app-lock`), so a procedural-macro crate that `crewshed-core`'s own dependencies
   bring changes `cli/Cargo.lock`, and the CLI's rule, which needs the maintainer's
   review, applies to it there. A crate that a feature the app turns on adds to a crate
   both trees share is the app's own and falls under this class rule: features the
   app's other dependencies turn on in `futures-util`, `reqwest` and `tracing` add `futures-macro`,
   `tracing-attributes`, `tokio-util`, `futures-io`, `futures-sink` and `syn` 2 that way.
-- **Marshal's own crates forbid `unsafe_code`.** Tauri's macros expand into the app's
+- **Crewshed's own crates forbid `unsafe_code`.** Tauri's macros expand into the app's
   crates under that lint, and they build, so the macros emit none; Tauri's and the
   platform crates' own code is outside the claim.
 - **Features are named.** Tauri's default features are off and the manifest lists each
@@ -423,8 +423,8 @@ app is built for, `x86_64-pc-windows-msvc` and `aarch64-apple-darwin`.
   `Process` interface. Only macOS installs through `tauri-plugin-updater`,
   pinned to `=2.14.1` with defaults off and `rustls-tls` enabled. The Windows
   feed tests use the same pin through the development dependency
-  `marshal-updater-parity` to compare signature and signed-version checks. The
-  `marshal-feed` crate uses `minisign-verify`, `base64`, `semver`, `url` and
+  `crewshed-updater-parity` to compare signature and signed-version checks. The
+  `crewshed-feed` crate uses `minisign-verify`, `base64`, `semver`, `url` and
   `sha2` for feed verification and `serde` and `serde_json` to read the feed and
   application key. On macOS the plugin builds in, without a feature, what
   installs an app bundle: `tar` 0.4 and `flate2`, which unpack the update's `tar.gz`
@@ -432,22 +432,22 @@ app is built for, `x86_64-pc-windows-msvc` and `aarch64-apple-darwin`.
   administrator for a password when it cannot exchange the bundle itself. The app keeps
   that fallback off its path in the expected case: it checks that its user can make an entry in the bundle's
   folder and owns the bundle before it downloads and again before it installs, and
-  never calls the plugin's install otherwise (see [Updates](../marshal/updates.md#updates)). The plugin's other
+  never calls the plugin's install otherwise (see [Updates](../app/updates.md#updates)). The plugin's other
   new macOS crates are `filetime`, `xattr`, `tempfile`, `rustix`, `tokio-util` and two
   `futures` crates; all are MIT or Apache-2.0, `objc2-osa-kit` shares the `objc2`
   repository's licence, and its version is one of the pairs `app/notices/generate.sh`
   lists. The app's own code stays without `unsafe`: the exchange, the relaunch and the
   ownership check use the standard library, `/bin/sh`, `/usr/bin/open` and `/bin/ps`. The token store's crates come through the library, and
-  [CLI](../marshal-cli/dependencies.md#dependencies) lists them. A new direct dependency of an
+  [CLI](../core/dependencies.md#dependencies) lists them. A new direct dependency of an
   app crate MUST be added here with its reason, and needs the maintainer's review.
-- **No crate sends telemetry or a crash report.** Marshal sends none. The app's only
+- **No crate sends telemetry or a crash report.** Crewshed sends none. The app's only
   network requests are the update check and the update's download, both over HTTPS
   to `github.com`; a dependency or a feature that makes any other is a finding.
 - **Refreshes.** Dependabot's `cargo` entry for `/app` proposes the crate refreshes,
   and a red pull request is fixed there, as for the CLI. A refresh of a crate
-  `marshal-cli` uses fails `check:app-lock` until `cli/Cargo.lock` takes the same
+  `crewshed-core` uses fails `check:app-lock` until `cli/Cargo.lock` takes the same
   version in the same change. The licence notices must be written again whenever the
-  lockfile changes; see [App](../marshal/notices.md#licence-notices).
+  lockfile changes; see [App](../app/notices.md#licence-notices).
 
 **Front end.** The web view's pages are plain files in
 [`app/crates/app/frontend/`](../../app/crates/app/frontend):

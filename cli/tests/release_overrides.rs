@@ -12,17 +12,17 @@
 use std::ffi::OsStr;
 use std::path::Path;
 
-use marshal_cli::macos::keep_awake::CAFFEINATE_PROGRAM;
-use marshal_cli::macos::network::{ARP_PROGRAM, ROUTE_PROGRAM};
-use marshal_cli::macos::probe;
-use marshal_cli::macos::signals::{Signals, resolve_scripted_directory};
-use marshal_cli::macos::softnet::{OwnerMode, resolve_owner_mode_override};
-use marshal_cli::runtime::tart::client::{TART_PROGRAM, resolve_program};
+use crewshed_core::macos::keep_awake::CAFFEINATE_PROGRAM;
+use crewshed_core::macos::network::{ARP_PROGRAM, ROUTE_PROGRAM};
+use crewshed_core::macos::probe;
+use crewshed_core::macos::signals::{Signals, resolve_scripted_directory};
+use crewshed_core::macos::softnet::{OwnerMode, resolve_owner_mode_override};
+use crewshed_core::runtime::tart::client::{TART_PROGRAM, resolve_program};
 
 #[test]
 fn the_profile_is_the_one_ci_asked_for() {
     let debug_profile = cfg!(debug_assertions);
-    match std::env::var("MARSHAL_EXPECT_RELEASE").as_deref() {
+    match std::env::var("CREWSHED_EXPECT_RELEASE").as_deref() {
         Ok("1") => assert!(!debug_profile, "this test was built in the debug profile"),
         Ok("0") => assert!(debug_profile, "this test was built in the release profile"),
         _ => {}

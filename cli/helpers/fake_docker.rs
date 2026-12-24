@@ -13,6 +13,8 @@
 //!   and `run` read and change; a container labelled as diagnostics evidence runs
 //!   without `--rm`, so ending it leaves it in the file with the state `exited`,
 //!   while ending any other removes it;
+//! - a `ps_label_fails` that holds a `label=` filter fails only the listings with
+//!   that filter, and any other fails every listing by a label;
 //! - the files `info_failures` (a count, decremented per call, each failure
 //!   saying on standard error that the daemon cannot be reached), `ps_fails`,
 //!   `ps_label_fails`, `rm_fails`, `rm_hangs`, `stop_fails`, `stop_hangs`,
@@ -54,7 +56,8 @@
 //!   tag before it hangs), `build_fails`, `build_stderr` (lines a build prints to
 //!   standard error), `tag_hangs` (holding `after` to tag
 //!   before it hangs), `tag_fails`, `image_rm_fails`, `prune_hangs` and
-//!   `prune_fails` change what those calls do.
+//!   `prune_fails` change what those calls do; a build holds its success back while
+//!   the file `build_waits` exists.
 //!
 //! diagnostic exports:
 //!
@@ -82,15 +85,15 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use marshal_cli::image::contract::{
+use crewshed_core::image::contract::{
     BUILT_LABEL, CONTRACT_LABEL, CONTRACT_VERSION, RUNNER_RELEASED_LABEL, RUNNER_VERSION_LABEL,
 };
-use marshal_cli::image::definition::declared_label;
+use crewshed_core::image::definition::declared_label;
 
 use fake_support::{JIT_VARIABLE, claim_invocation, exists, publish_arguments, sleep_while, text};
 
-const PROBE_LABEL: &str = "runners.cpu-probe=1";
-const DIAGNOSTIC_LABEL: &str = "runners.diagnostic-lifecycle=1";
+const PROBE_LABEL: &str = "crewshed.cpu-probe=1";
+const DIAGNOSTIC_LABEL: &str = "crewshed.diagnostic-lifecycle=1";
 const EXITED: &str = "exited";
 const LONG_LINE_BYTES: usize = 150_000;
 
@@ -259,10 +262,12 @@ fn running(dir: &Path, name: &str) -> bool {
 }
 
 fn ps(dir: &Path, arguments: &[&str]) -> Result<u8, String> {
-    let wants_label = arguments
-        .iter()
-        .any(|argument| argument.starts_with("label="));
-    if exists(dir, "ps_fails") || (wants_label && exists(dir, "ps_label_fails")) {
+    let only = text(dir, "ps_label_fails").filter(|only| only.starts_with("label="));
+    let label_fails = exists(dir, "ps_label_fails")
+        && arguments.iter().any(|argument| {
+            argument.starts_with("label=") && only.as_deref().is_none_or(|only| only == *argument)
+        });
+    if exists(dir, "ps_fails") || label_fails {
         return Ok(1);
     }
     let filters: Vec<&str> = arguments
@@ -797,6 +802,7 @@ fn build(dir: &Path, arguments: &[&str]) -> Result<u8, String> {
         sleep_while(|| true);
         return Ok(1);
     }
+    sleep_while(|| exists(dir, "build_waits"));
     Ok(0)
 }
 

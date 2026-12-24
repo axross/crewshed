@@ -5,12 +5,12 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use marshal_cli::agent::server::Limits;
-use marshal_cli::agent::snapshot::Snapshot;
-use marshal_cli::agent::wire::ClientInfo;
-use marshal_cli::agent::{AgentChannel, HANDSHAKE_TIMEOUT, connect};
-use marshal_cli::instance::lock::InstanceLock;
-use marshal_session::Ended;
+use crewshed_core::agent::server::Limits;
+use crewshed_core::agent::snapshot::Snapshot;
+use crewshed_core::agent::wire::ClientInfo;
+use crewshed_core::agent::{AgentChannel, HANDSHAKE_TIMEOUT, connect};
+use crewshed_core::instance::lock::InstanceLock;
+use crewshed_session::Ended;
 use tokio::sync::{mpsc, watch};
 
 use crate::squatter::{Behaviour, squat};
@@ -62,7 +62,7 @@ async fn an_agent_that_never_answers_shows_as_not_answering_after_5_s_and_quit_e
 }
 
 #[tokio::test(flavor = "current_thread")]
-async fn a_channel_that_does_not_answer_version_2_shows_another_marshal_and_is_asked_again_every_5_s()
+async fn a_channel_that_does_not_answer_version_2_shows_another_crewshed_and_is_asked_again_every_5_s()
  {
     let scratch = Scratch::new();
     let roots = scratch.roots();
@@ -72,8 +72,8 @@ async fn a_channel_that_does_not_answer_version_2_shows_another_marshal_and_is_a
 
     running
         .screens
-        .until("another Marshal is running", SLACK, |shown| {
-            heading(shown).as_deref() == Some("Another Marshal is running")
+        .until("another Crewshed is running", SLACK, |shown| {
+            heading(shown).as_deref() == Some("Another Crewshed is running")
         })
         .await;
     assert_eq!(squatter.accepted(), 1);
@@ -98,7 +98,7 @@ async fn a_channel_that_does_not_answer_version_2_shows_another_marshal_and_is_a
     );
     assert_eq!(
         heading(&running.screens.latest().unwrap()).as_deref(),
-        Some("Another Marshal is running")
+        Some("Another Crewshed is running")
     );
 }
 
@@ -122,7 +122,7 @@ async fn an_agent_at_its_connection_limit_is_asked_again_until_it_answers() {
     running
         .screens
         .until("the agent is busy", SLACK, |shown| {
-            heading(shown).as_deref() == Some("Marshal cannot reach its agent")
+            heading(shown).as_deref() == Some("Crewshed cannot reach its agent")
         })
         .await;
 
@@ -149,9 +149,9 @@ async fn gpui_sign_in_session_survives_a_second_launch_and_exits_when_the_agent_
     let receivers_before_launch = published.receiver_count();
 
     let mut app = tokio::process::Command::new(crate::support::APP)
-        .arg(marshal_modes::SIGN_IN_ARGUMENT)
+        .arg(crewshed_modes::SIGN_IN_ARGUMENT)
         .envs(scratch.agent_environment())
-        .env(marshal_session::ANY_LOCATION_VARIABLE, "1")
+        .env(crewshed_session::ANY_LOCATION_VARIABLE, "1")
         .kill_on_drop(true)
         .spawn()
         .unwrap();
@@ -173,7 +173,7 @@ async fn gpui_sign_in_session_survives_a_second_launch_and_exits_when_the_agent_
     let subscriptions = published.receiver_count();
     let mut secondary = tokio::process::Command::new(crate::support::APP)
         .envs(scratch.agent_environment())
-        .env(marshal_session::ANY_LOCATION_VARIABLE, "1")
+        .env(crewshed_session::ANY_LOCATION_VARIABLE, "1")
         .kill_on_drop(true)
         .spawn()
         .unwrap();

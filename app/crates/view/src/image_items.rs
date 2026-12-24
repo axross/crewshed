@@ -1,5 +1,5 @@
 //! the items about the images: one for each image the snapshot lists that does not match
-//! Marshal, is out of date or may be, and one after a stopped build for what it may have
+//! Crewshed, is out of date or may be, and one after a stopped build for what it may have
 //! replaced. Each warning the agent gives an image is a sentence of its item.
 //!
 //! An image that a build is on has no item: the state message stands in for it, the building
@@ -7,8 +7,8 @@
 //! judged by the image's check and warnings. An item links to the image card, and says its
 //! step in words: the header's Build Image is where it is done.
 
-use marshal_cli::agent::snapshot::{GoldenVmBuild, ImageInfo, ImageWarning, WarningKind};
-use marshal_cli::image::macos_golden::IMAGE_NAME;
+use crewshed_core::agent::snapshot::{GoldenVmBuild, ImageInfo, ImageWarning, WarningKind};
+use crewshed_core::image::macos_golden::IMAGE_NAME;
 
 use crate::banner::{Banner, BannerKind, Tone, banner, built_just_before_the_stop, spoken};
 use crate::images::{IMAGE_CARD, ImageState, Kind, LatestBuild, Mismatch, checked_state, value};
@@ -74,8 +74,8 @@ fn version(warning: &ImageWarning) -> String {
 /// what the warning is about. A warning code this reader does not know says nothing.
 fn sentence(kind: &WarningKind, warning: &ImageWarning, image: &str) -> Option<String> {
     let text = match kind {
-        WarningKind::NotBuiltByMarshal => {
-            format!("the {image} was not built by Marshal, so its build age is unknown.")
+        WarningKind::NotBuiltByCrewshed => {
+            format!("the {image} was not built by Crewshed, so its build age is unknown.")
         }
         WarningKind::PackagesOld => format!(
             "the {image}'s operating-system packages are {} days old; build the {image} again.",
@@ -86,7 +86,7 @@ fn sentence(kind: &WarningKind, warning: &ImageWarning, image: &str) -> Option<S
             days(warning)
         ),
         WarningKind::RunnerOld => format!(
-            "{} was released {} days ago and never updates itself; update Marshal to get a newer runner, then build the {image} again before GitHub stops sending jobs to it.",
+            "{} was released {} days ago and never updates itself; update Crewshed to get a newer runner, then build the {image} again before GitHub stops sending jobs to it.",
             version(warning),
             days(warning)
         ),
@@ -99,7 +99,7 @@ fn sentence(kind: &WarningKind, warning: &ImageWarning, image: &str) -> Option<S
             format!("the {image}'s runner has no known release date, so its age is unknown.")
         }
         WarningKind::BaseOld => format!(
-            "the {image}'s macOS base was published {} days ago; update Marshal to get a newer base, then build the {image} again.",
+            "the {image}'s macOS base was published {} days ago; update Crewshed to get a newer base, then build the {image} again.",
             days(warning)
         ),
         _ => return None,
@@ -107,25 +107,25 @@ fn sentence(kind: &WarningKind, warning: &ImageWarning, image: &str) -> Option<S
     Some(capitalised(&text))
 }
 
-/// what an image that does not match has and what Marshal needs, as the agent's verdict gives
+/// what an image that does not match has and what Crewshed needs, as the agent's verdict gives
 /// them, or the verdict itself when this reader cannot take it apart.
 fn mismatch_line(verdict: &str) -> String {
     let Mismatch { version, contract } = Mismatch::of(verdict);
     match (version, contract) {
         (Some(version), Some(contract)) => format!(
-            "It has golden VM version {} and image contract {}, and Marshal needs golden VM version {} and image contract {}.",
+            "It has golden VM version {} and image contract {}, and Crewshed needs golden VM version {} and image contract {}.",
             plain(version.have),
             plain(contract.have),
             plain(version.need),
             plain(contract.need)
         ),
         (None, Some(contract)) => format!(
-            "It has image contract {}, and Marshal needs image contract {}.",
+            "It has image contract {}, and Crewshed needs image contract {}.",
             plain(contract.have),
             plain(contract.need)
         ),
         (Some(version), None) => format!(
-            "It has golden VM version {}, and Marshal needs version {}.",
+            "It has golden VM version {}, and Crewshed needs version {}.",
             plain(version.have),
             plain(version.need)
         ),
@@ -207,7 +207,7 @@ fn image_item(
                 BannerKind::ImageDoesNotMatch,
                 Tone::Error,
                 &subject,
-                "does not match Marshal",
+                "does not match Crewshed",
                 lines,
             ))
         }

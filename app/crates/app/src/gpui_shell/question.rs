@@ -1,10 +1,10 @@
+use crewshed_session::{Act, Handle, Then};
+use crewshed_view::Confirmation;
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyWindowHandle, Bounds, Context, Entity, FocusHandle, TitlebarOptions, WeakEntity, Window,
     WindowBounds, WindowKind, WindowOptions, px, size,
 };
-use marshal_session::{Act, Handle, Then};
-use marshal_view::Confirmation;
 
 use super::Screen;
 use super::window_state::{self, InWindow, WindowState};

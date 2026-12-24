@@ -16,14 +16,14 @@ single-tenant kernel and filesystem that nothing outlives. This section and the
 five after it are the constraints the VM runtime of
 [#74](https://github.com/axross/runners/issues/74) is reviewed against.
 [macOS Runner Host](../runner-hosts/index.md#macos-with-tart) owns the procedure, and
-[the Tart backend](../marshal-cli/tart-backend.md) the runtime.
+[the Tart backend](../core/tart-backend.md) the runtime.
 
 - A job VM MUST be a fresh clone of the golden VM, and MUST be deleted when its job
   ends, on every failure path, at a stop, and by the next `start` if the CLI died.
   A shim per VM holds its Tart process and deletes the VM when the CLI's liveness
   pipe closes, so a hard-killed CLI leaves no VM behind. Cleanup at `start` matches
   only the job VMs of configured pools by their name form, so it never deletes a
-  golden VM, a build VM, a VM of an unconfigured pool, or a VM `marshal` does not
+  golden VM, a build VM, a VM of an unconfigured pool, or a VM Crewshed does not
   own.
 - A job VM MUST share no host directory, clipboard or audio, MUST attach no USB
   accessories, Rosetta or display, and MUST NOT accept the base image's password
@@ -36,14 +36,14 @@ five after it are the constraints the VM runtime of
   argument of any `tart` call, appear in a log line, or be written into the VM's
   image.
 - Guest-agent output is data. Each call's captured output MUST be cut off at a fixed
-  bound (64 KiB), and `marshal` MUST NOT parse it beyond its expected form. Logged
+  bound (64 KiB), and Crewshed MUST NOT parse it beyond its expected form. Logged
   text is scrubbed and masked as container output is. The one exception is the
   diagnostics export, which streams the `docker cp` archive out of the VM: the
   strict archive reader and the bundle limits of
   [Diagnostic Evidence Stays Private](./local-agent.md#diagnostic-evidence-stays-private) bound it
   instead.
 - Every `tart` call MUST set `TART_NO_AUTO_PRUNE`, so a clone never deletes an image
-  another program cached; MUST get `marshal`'s own `PATH`, which `marshal` also uses
+  another program cached; MUST get Crewshed's own `PATH`, which Crewshed also uses
   to find `tart` and `softnet` (for the Mac app's agent, the fixed
   `/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin` the app gives it, so no
   directory the user's shell adds is searched); and MUST have a standard output that is not a
@@ -64,7 +64,7 @@ allocation among slots is needed, and the VM's own vCPU count is the bound. The
 probe and the guard that read the effective placement back MUST run through the
 guest agent, and a failed probe MUST end the slot's cycle before a runner
 registers. A job that exhausts memory meets the guest's out-of-memory killer, and
-the VM is deleted either way. The Mac's scheduler, not `marshal`, shares its cores
+the VM is deleted either way. The Mac's scheduler, not Crewshed, shares its cores
 among VMs, so a pool's `cpus` is a count of vCPUs, not a reservation of the Mac's
 cores.
 
@@ -88,23 +88,23 @@ Tart's default network would reach the LAN, the host and other VMs.
   gateway, a Mac service listening on all interfaces among them, and forward
   multicast, so they are not enough. A `tart run` MUST carry no other network option.
 - Softnet's privilege is a SUID bit on its binary, with no `sudoers` rule.
-  `marshal` MUST check it before every VM boot and MUST NOT set it. It finds `softnet`
+  Crewshed MUST check it before every VM boot and MUST NOT set it. It finds `softnet`
   as Tart does, as the first match on the `PATH` it gives Tart, follows links, and
   requires a regular file owned by root, with the SUID bit set and no write
   permission for its group or others. Otherwise it refuses and boots nothing. A
   `softnet` that an unprivileged user can write would let that user run code as
   root, and Homebrew installs a new binary without the bit at each upgrade, so the
-  check runs at every boot rather than once. `marshal` never handles a root-owned
+  check runs at every boot rather than once. Crewshed never handles a root-owned
   file itself, and a `softnet` that does not answer `--version` counts as a
-  refusal. Only a debug build can name the `tart` client (`MARSHAL_TEST_TART`) or
+  refusal. Only a debug build can name the `tart` client (`CREWSHED_TEST_TART`) or
   replace the owner and mode read from Softnet's file
-  (`MARSHAL_TEST_SOFTNET_OWNER_MODE`), for the tests; a release build always runs
+  (`CREWSHED_TEST_SOFTNET_OWNER_MODE`), for the tests; a release build always runs
   `tart` and judges the real file. `cli/tests/release_overrides.rs` checks this,
   and the Merge Checks step "Test That A Release Build Ignores The Debug-Only
   Overrides" runs it in the release profile. Likewise, only a debug build can name
-  the `route`, `arp` and `caffeinate` programs (`MARSHAL_TEST_ROUTE`,
-  `MARSHAL_TEST_ARP`, `MARSHAL_TEST_CAFFEINATE`) or script the sleep, the primary
-  network and the keep-awake hold from a directory (`MARSHAL_TEST_SIGNALS`); a
+  the `route`, `arp` and `caffeinate` programs (`CREWSHED_TEST_ROUTE`,
+  `CREWSHED_TEST_ARP`, `CREWSHED_TEST_CAFFEINATE`) or script the sleep, the primary
+  network and the keep-awake hold from a directory (`CREWSHED_TEST_SIGNALS`); a
   release build runs `/sbin/route`, `/usr/sbin/arp` and `/usr/bin/caffeinate` and
   reads the Mac's own signals, and the same test checks both.
 - Softnet's rules make it track every flow a VM starts, in a table of 32,768
@@ -126,7 +126,7 @@ request to axmc ends it and needs a new decision.
 
 - **Softnet**, a SUID-root component that every axmc pool depends on. A flaw in it
   is a flaw in the Mac's root boundary, which is why it is pinned and checked.
-- **Tart**, a pinned external program that `marshal` calls and never bundles.
+- **Tart**, a pinned external program that Crewshed calls and never bundles.
 - **Guest-agent output**, which the CLI bounds and treats as data.
 - **Host disk use by a root job**, limited by the per-VM disk cap.
 - **Root in the VM, held by any job**, since the VM-local Docker socket gives it with
@@ -156,7 +156,7 @@ it. The permission is narrow:
   as the one extra option `--mount type=bind,source=/var/run/docker.sock,target=/var/run/docker.sock`
   of `vm_job_run_arguments`. The Docker runtime on axpc MUST NOT mount any socket,
   because Docker Desktop's engine is the host's and serves every pool, and its list,
-  `job_run_arguments`, carries none. `marshal` MUST NOT start a runner container
+  `job_run_arguments`, carries none. Crewshed MUST NOT start a runner container
   privileged, with a host's Docker socket, or with any other bind mount. Tests in
   `docker_backend.rs`, `tart_backend.rs` and `runtime::docker_args` hold each side,
   and the socket mount is part of the fingerprint in `image::contract` that approves
@@ -199,7 +199,7 @@ macOS VM for that job and deleted after it. The constraints of
 [A Linux Job on axmc Runs in a Per-Job VM](#a-linux-job-on-axmc-runs-in-a-per-job-vm)
 hold for it: the clone and deletion, the shim, the settings that share and attach
 nothing, `TART_NO_AUTO_PRUNE`, the bounded guest output, and the fixed vCPUs, memory
-and disk. [CLI](../marshal-cli/macos-pools.md#macos-vm-pools) owns the runtime and
+and disk. [CLI](../core/macos-pools.md#macos-vm-pools) owns the runtime and
 [macOS Runner Host](../runner-hosts/macos-vm.md#the-golden-macos-vm-and-macos-pools)
 the procedure. The differences are these:
 
@@ -222,7 +222,7 @@ the procedure. The differences are these:
   `actions-runner-osx-arm64-<version>.tar.gz` only when its SHA-256 equals the runner
   record's. GitHub's JIT configuration turns the runner's self-update off, so the
   checked archive is the only runner a job VM runs.
-  `MARSHAL_TEST_RUNNER`, which declares another runner and digest, works only in a
+  `CREWSHED_TEST_RUNNER`, which declares another runner and digest, works only in a
   debug build.
 - **At most two macOS VMs.** Apple's macOS licence, §2B(iii) in both the macOS
   Tahoe 26 and the macOS 27 licence, allows "up to two (2) additional copies or
@@ -230,7 +230,7 @@ the procedure. The differences are these:
   software development, testing during development, macOS Server, or personal
   non-commercial use, and excludes service-bureau, time-sharing and similar
   services. The runtime counts the macOS VMs before every clone, as
-  [CLI](../marshal-cli/macos-pools.md#the-two-vm-count) states, over-counting when it cannot
+  [CLI](../core/macos-pools.md#the-two-vm-count) states, over-counting when it cannot
   read a VM's OS.
   The allowance assumes the Mac's macOS is licensed under §2B, as macOS installed or
   updated by download is; a copy licensed only under §2A carries no right to virtual
@@ -242,8 +242,8 @@ the procedure. The differences are these:
 
 ## Tart, Softnet, and the Golden VM Are Pinned
 
-`marshal` neither bundles, installs nor repairs Tart or Softnet: the maintainer
-installs both with Homebrew, and `marshal` calls them as external programs. What
+Crewshed neither bundles, installs nor repairs Tart or Softnet: the maintainer
+installs both with Homebrew, and Crewshed calls them as external programs. What
 they and the golden VM are built from is pinned, so that a rebuild changes only
 what a reviewed change changes.
 

@@ -3,7 +3,7 @@
 //! ignores what it does not know, shows an unknown runner state by the runner's reason
 //! and takes an unknown stop code for a stop that is not an error.
 
-use marshal_view::{Action, BannerKind, Connection, IconState, ImageState, Mark, Tone};
+use crewshed_view::{Action, BannerKind, Connection, IconState, ImageState, Mark, Tone};
 
 use crate::support::*;
 
@@ -87,7 +87,7 @@ fn an_image_the_app_does_not_know_is_drawn_by_the_lines_it_reads() {
 #[test]
 fn an_unknown_stop_code_is_a_stop_that_is_not_an_error() {
     let view = view_of(&load("newer_agent_stopped"));
-    assert_eq!(view.tooltip, "Marshal: runners stopped");
+    assert_eq!(view.tooltip, "Crewshed: runners stopped");
     assert_eq!(view.icon, IconState::Stopped);
     let banner = first_banner(&view);
     assert_eq!(banner.kind, BannerKind::StoppedForAnotherReason);
@@ -130,7 +130,7 @@ fn an_unknown_agent_state_is_named_and_nothing_is_offered() {
     let view = view_of(&load("unknown_agent_state"));
     assert_eq!(
         view.tooltip,
-        "Marshal: the agent is in a state this version does not know"
+        "Crewshed: the agent is in a state this version does not know"
     );
     assert_eq!(view.icon, IconState::NotInControl);
     assert_eq!(
@@ -141,18 +141,18 @@ fn an_unknown_agent_state_is_named_and_nothing_is_offered() {
     assert_eq!(banner.kind, BannerKind::UnknownState);
     assert_eq!(
         banner.heading,
-        "Marshal does not know what the agent is doing"
+        "Crewshed does not know what the agent is doing"
     );
     assert_eq!(
         banner.lines,
         [
-            "The agent reports the state \u{201c}hibernating\u{201d}, which this version of Marshal does not know."
+            "The agent reports the state \u{201c}hibernating\u{201d}, which this version of Crewshed does not know."
         ]
     );
     for action in [Action::StartAll, Action::StopAll, Action::BuildImage] {
         assert_eq!(
             menu_item(&view, &action).reason.as_deref(),
-            Some("Unavailable: this version of Marshal does not know what the agent is doing."),
+            Some("Unavailable: this version of Crewshed does not know what the agent is doing."),
             "{action:?}"
         );
     }
@@ -182,7 +182,7 @@ fn quitting_in_an_unknown_agent_state_asks_about_the_agent_it_still_reaches() {
 
 #[test]
 fn the_reason_codes_the_view_reads_are_the_ones_the_agent_writes() {
-    use marshal_cli::agent::StopReason;
+    use crewshed_core::agent::StopReason;
     assert_eq!(
         [
             StopReason::BY_YOU,
@@ -192,6 +192,7 @@ fn the_reason_codes_the_view_reads_are_the_ones_the_agent_writes() {
             StopReason::NO_POOL_STARTED,
             StopReason::RESTART_LIMIT,
             StopReason::IMAGE_BUILD_FAILED,
+            StopReason::MARSHAL_RUNNING,
         ],
         [
             "by_you",
@@ -201,6 +202,7 @@ fn the_reason_codes_the_view_reads_are_the_ones_the_agent_writes() {
             "no_pool_started",
             "restart_limit",
             "image_build_failed",
+            concat!("mar", "shal_running"),
         ]
     );
 }

@@ -17,9 +17,9 @@ mod support;
 
 use std::time::Duration;
 
-use marshal_cli::agent::Push;
-use marshal_cli::agent::machine::UPDATE;
-use marshal_cli::agent::wire::UpdateEnding;
+use crewshed_core::agent::Push;
+use crewshed_core::agent::machine::UPDATE;
+use crewshed_core::agent::wire::UpdateEnding;
 use serde_json::json;
 
 use support::agent::{AgentProcess, Conn};

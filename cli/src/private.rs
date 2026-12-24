@@ -2,7 +2,7 @@
 //! private directory and, on macOS, a token file must be private too; a private
 //! directory is `0700` and a private file `0600`, and the checks never repair, so a
 //! directory someone else made or one that was opened up is refused, not adopted; see
-//! `docs/marshal-cli/foreground-instance.md`.
+//! `docs/core/foreground-instance.md`.
 
 use std::fmt;
 use std::fs::{self, Metadata};
@@ -171,10 +171,13 @@ fn uid_from_new_file() -> io::Result<u32> {
     static COUNTER: AtomicU32 = AtomicU32::new(0);
     // a random part, so another user cannot create the names first
     let names = (0..UID_FILE_ATTEMPTS).map(|_| {
-        let random = RandomState::new().hash_one(COUNTER.fetch_add(1, Ordering::Relaxed));
-        format!(".marshal-uid-{}-{random:016x}", std::process::id())
+        uid_file_name(RandomState::new().hash_one(COUNTER.fetch_add(1, Ordering::Relaxed)))
     });
     uid_from_new_file_in(&std::env::temp_dir(), names)
+}
+
+fn uid_file_name(random: u64) -> String {
+    format!(".crewshed-uid-{}-{random:016x}", std::process::id())
 }
 
 /// creates a file in `directory` under the first of `names` that is free, reads its
@@ -214,7 +217,7 @@ mod tests {
 
     fn scratch(name: &str) -> PathBuf {
         let dir =
-            std::env::temp_dir().join(format!("marshal-private-{}-{name}", std::process::id()));
+            std::env::temp_dir().join(format!("crewshed-private-{}-{name}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
@@ -234,6 +237,14 @@ mod tests {
             .unwrap();
         assert_eq!(current_uid().unwrap(), reported);
         assert_eq!(current_uid().unwrap(), reported);
+    }
+
+    #[test]
+    fn the_file_that_tells_the_uid_is_named_after_this_product() {
+        assert_eq!(
+            uid_file_name(1),
+            format!(".crewshed-uid-{}-0000000000000001", std::process::id())
+        );
     }
 
     #[test]

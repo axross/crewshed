@@ -5,7 +5,7 @@
     "since": 1793762100000
   },
   "configuration": {
-    "path": "C:\\Users\\<user>\\AppData\\Local\\marshal\\config.toml",
+    "path": "C:\\Users\\<user>\\AppData\\Local\\crewshed\\config.toml",
     "problems": []
   },
   "runners_up": 3,
@@ -140,7 +140,7 @@
           "version": "2.330.0"
         },
         {
-          "code": "not_built_by_marshal"
+          "code": "not_built_by_crewshed"
         }
       ]
     }

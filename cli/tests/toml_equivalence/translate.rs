@@ -3,8 +3,8 @@
 //! profile's `routing_label`. a shape the translator keeps as it finds it, such as a
 //! string where a number belongs, stays that shape in the document.
 
-use marshal_cli::json::{self, Object, Value};
-use marshal_cli::profile::Profile;
+use crewshed_core::json::{self, Object, Value};
+use crewshed_core::profile::Profile;
 
 /// why a fixture has no TOML document.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

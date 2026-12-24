@@ -16,18 +16,18 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 #[cfg(debug_assertions)]
-use marshal_cli::instance::lock::InstanceLock;
+use crewshed_core::instance::lock::InstanceLock;
 #[cfg(debug_assertions)]
-use marshal_cli::instance::roots::Roots;
-use marshal_cli::runtime::tart::{HeldVm, VmLauncher};
-use marshal_cli::vm_shim::{DIAGNOSTIC_POOL_OPTION, VM_SHIM_COMMAND, cleanup_budget};
+use crewshed_core::instance::roots::Roots;
+use crewshed_core::runtime::tart::{HeldVm, VmLauncher};
+use crewshed_core::vm_shim::{DIAGNOSTIC_POOL_OPTION, VM_SHIM_COMMAND, cleanup_budget};
 use support::COMMANDS_HELPER;
 #[cfg(debug_assertions)]
 use support::TempDir;
 use support::tart::{FAKE_TART, Fake};
 
-const JOB_VM: &str = "marshal-job-example-repo-one-2-20240305060708009";
-const BUILD_VM: &str = "marshal-build-linux-20240305060708009";
+const JOB_VM: &str = "crewshed-job-example-repo-one-2-20240305060708009";
+const BUILD_VM: &str = "crewshed-build-linux-20240305060708009";
 
 fn start_shim(fake: &Fake, vm: &str) -> Child {
     Command::new(COMMANDS_HELPER)
@@ -270,7 +270,7 @@ fn error_text(shim: &mut Child) -> String {
     text
 }
 
-const GAP: &str = "WARNING: Diagnostic gap in pool example-repo-one, job VM marshal-job-example-repo-one-2-20240305060708009: private export unavailable, incomplete, unsafe or over budget; prior evidence retained.\n";
+const GAP: &str = "WARNING: Diagnostic gap in pool example-repo-one, job VM crewshed-job-example-repo-one-2-20240305060708009: private export unavailable, incomplete, unsafe or over budget; prior evidence retained.\n";
 
 /// A crash of the CLI closes the pipe; the shim of a diagnostics-enabled pool's VM
 /// deletes it and reports the evidence that loses, with the container's gap text.

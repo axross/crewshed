@@ -11,15 +11,15 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use marshal_cli::runtime::backend::{Backend, Deadlines, DiagnosticRecord, Finalized};
-use marshal_cli::runtime::diagnostic;
+use crewshed_core::runtime::backend::{Backend, Deadlines, DiagnosticRecord, Finalized};
+use crewshed_core::runtime::diagnostic;
 use tokio::time::Instant;
 
 use super::TempDir;
 use super::docker::Fake;
 
 pub const NAME: &str = "d-1-20240305060708009";
-pub const LABEL: &str = "runners.diagnostic-lifecycle=1";
+pub const LABEL: &str = "crewshed.diagnostic-lifecycle=1";
 
 pub fn fake_holds_ended_diagnostic_containers(fake: &Fake, names: &[&str]) {
     let lines: Vec<String> = names

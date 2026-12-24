@@ -3,11 +3,11 @@
 
 use std::process::ExitCode;
 
-use marshal_modes::Mode;
+use crewshed_modes::Mode;
 
 fn main() -> ExitCode {
     match Mode::of(std::env::args_os()) {
         Mode::App => marshal_app::run(),
-        hidden => marshal_modes::run(hidden),
+        hidden => crewshed_modes::run(hidden),
     }
 }

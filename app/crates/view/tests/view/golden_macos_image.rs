@@ -2,8 +2,8 @@
 //! region's image items draw them: one item from 7 days of build age, and nothing else new.
 
 use crate::support::{image_item_lines, list, load_json, now, patched};
-use marshal_cli::agent::snapshot::Snapshot;
-use marshal_view::{Connection, ImageBlock, ImageState, Input, MACOS, View, build};
+use crewshed_core::agent::snapshot::Snapshot;
+use crewshed_view::{Connection, ImageBlock, ImageState, Input, MACOS, View, build};
 use serde_json::{Value, json};
 
 /// the `running` fixture with the golden macOS VM after its Linux image, as the agent

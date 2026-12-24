@@ -1,6 +1,6 @@
 //! `build --profile axmc`: makes the golden VM in a build VM and commits it by renaming
 //! the build VM to the golden name; any failure or stop before the rename deletes the
-//! build VM and leaves the previous golden VM as it was; see `docs/marshal-cli/build-images.md`.
+//! build VM and leaves the previous golden VM as it was; see `docs/core/build-images.md`.
 
 use std::time::{Duration, SystemTime};
 
@@ -15,6 +15,7 @@ use crate::golden::steps::{
     install_docker_call, install_launcher_call, list_key_call, prepare_call,
 };
 use crate::image::check::{ImageCheck, ImageLabels, checked_reference};
+use crate::instance::marshal::MarshalLock;
 use crate::macos::softnet::OwnerMode;
 use crate::runtime::docker::forward_lines;
 use crate::runtime::docker_args::{image_inspect_arguments, info_arguments};
@@ -92,6 +93,8 @@ pub struct GoldenBuild<'a> {
     /// the archive streamed to `docker build -` in the VM.
     pub context: Vec<u8>,
     pub log: &'a dyn Log,
+    /// Marshal's lock, looked at before the build VM takes the golden name.
+    pub marshal: &'a MarshalLock,
     pub timings: GoldenTimings,
     /// the base pins to remove from Tart's cache after the commit.
     pub retired: &'a [&'a str],
@@ -105,6 +108,7 @@ pub struct GoldenBuild<'a> {
 impl GoldenBuild<'_> {
     fn vm(&self) -> BuildVm<'_> {
         BuildVm {
+            marshal: self.marshal,
             client: &self.client,
             launcher: &self.launcher,
             log: self.log,
@@ -133,6 +137,8 @@ impl GoldenBuild<'_> {
                     .delete_leftovers(leftover_build_vms, "the build VM"),
             )
             .await?;
+        // Marshal may have started since the build as a whole was let through
+        self.vm().check_marshal()?;
         self.log.info(&format!("Pulling {BASE_REFERENCE}."));
         self.vm()
             .guard(async {
@@ -400,6 +406,9 @@ impl GoldenBuild<'_> {
             .map(|name| (name, "the old golden VM"))
             .chain(retired.map(|name| (name, "the retired base image")))
         {
+            if !self.vm().may_delete(&format!("{what} {name}")) {
+                break;
+            }
             self.log.info(&format!("Deleting {what} {name}."));
             if let Err(error) = self.client.delete(name, budget).await {
                 self.log.warn(&format!(

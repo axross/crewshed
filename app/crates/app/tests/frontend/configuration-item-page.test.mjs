@@ -28,7 +28,7 @@ const ITEM_KEY = "banner:reload_configuration";
 function item(withButton) {
   return {
     ...banner("configuration_last_valid", { tone: "warning" }),
-    heading: "Marshal runs the configuration it read today 03:15",
+    heading: "Crewshed runs the configuration it read today 03:15",
     lines: [
       "config.toml is not valid (line 9). Fix the file, then choose Reload config.toml.",
     ],
@@ -277,7 +277,7 @@ test("while a review holds the editor, the item's button is unavailable for the 
 
 test("while the agent gives the editor a reason, the item's button is unavailable for it, in the neutral look", async () => {
   await reset();
-  const reason = "Unavailable while Marshal starts the runners.";
+  const reason = "Unavailable while Crewshed starts the runners.";
   await redraw(true, reason);
   assert.equal(byKey(ITEM_KEY).getAttribute("aria-disabled"), "true");
   assert.equal(byKey(ITEM_KEY).getAttribute("class"), "button neutral");

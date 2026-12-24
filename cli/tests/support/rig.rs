@@ -15,14 +15,14 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use marshal_cli::macos::count::ConfiguredPool;
-use marshal_cli::macos::gate::NetworkGate;
-use marshal_cli::macos::softnet::OwnerMode;
-use marshal_cli::runtime::backend::{HostRequest, JobHost};
-use marshal_cli::runtime::clock::Clock;
-use marshal_cli::runtime::fake::MemoryLog;
-use marshal_cli::runtime::tart::names::{GoldenVmName, job_vm_name};
-use marshal_cli::runtime::tart::{TartBackend, TartTimings, VmLauncher};
+use crewshed_core::macos::count::ConfiguredPool;
+use crewshed_core::macos::gate::NetworkGate;
+use crewshed_core::macos::softnet::OwnerMode;
+use crewshed_core::runtime::backend::{HostRequest, JobHost};
+use crewshed_core::runtime::clock::Clock;
+use crewshed_core::runtime::fake::MemoryLog;
+use crewshed_core::runtime::tart::names::{GoldenVmName, job_vm_name};
+use crewshed_core::runtime::tart::{TartBackend, TartTimings, VmLauncher};
 
 use super::COMMANDS_HELPER;
 use super::docker::{FAKE_DOCKER, Invocation as DockerInvocation, invocations as docker_calls};
@@ -32,7 +32,7 @@ use super::tart::{Fake, Invocation};
 pub const START_MILLIS: u64 = 1_709_618_828_009;
 pub const POOL: &str = "example-repo-one";
 pub const SLOT: u32 = 2;
-pub const LAUNCHER: &str = "/usr/local/bin/marshal-launch";
+pub const LAUNCHER: &str = "/usr/local/bin/crewshed-launch";
 /// what `tart run` prints when its Softnet process ends early: Softnet's own cause
 /// chain, then Tart's error.
 pub const SOFTNET_ENDED_EARLY: &str = "failed to initialize proxy: failed to create vmnet network 192.0.2.0/29: vmnet returned an error status: Failure RuntimeFailed(why: \"Softnet process terminated prematurely\")";

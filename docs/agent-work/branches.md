@@ -12,7 +12,7 @@ Branch names identify the source of the change rather than the agent host.
 Work MUST use one of these forms:
 
 - `issue-<issue number>-<short description>` when a source or execution-plan
-  issue exists, including a tracking issue used by Loop Engineering. Use that
+  issue exists, including a tracking issue used by the change loop. Use that
   issue's number, not the pull request's number.
 - `noissue-<short description>` when no source issue exists, for an unplanned
   change without an issue-backed plan.
@@ -27,12 +27,20 @@ creation. If a source or execution-plan issue is created later for a
 `noissue-` change, work MUST use `issue-<issue number>-<short description>`
 from that point, including when recovery creates a tracking issue.
 
-[AGENTS.md](../../AGENTS.md) forbids pushing to the default branch and leaves
-merging to the maintainer, as Loop Engineering's
-[Delivery Defaults](../../.claude/skills/loop-engineering/references/phase-progression.md#delivery-defaults)
-also state, and
-[Release a Finished Change](../../.claude/skills/loop-engineering/references/phase-progression.md#release-a-finished-change)
-says that ready ends the run. An existing pull request whose head does not follow this naming rule can still receive
+**Guidelines:**
+
+- MUST work on a topic branch.
+- MUST NOT push to the default branch.
+- MUST NOT require a delegated actor to share a checkout, use a separate
+  worktree or follow another branch prefix unless a project document or the
+  assignment requires it. Commits are delivered as the [delegation
+  matrix](./delegate.md#delegation-matrix) says unless the assignment says
+  otherwise.
+- MUST leave merging to the maintainer. No gate, grant or ready state authorizes
+  a merge.
+
+Ready ends the run; [release](./run-state.md#release-local-resources) is a later,
+separate entry. An existing pull request whose head does not follow this naming rule can still receive
 post-push review, but an agent MUST NOT push fixes to that head. Recovery
 stops before the first such push and asks the maintainer to choose a compliant
 delivery target; it does not silently replace the pull request or exempt the
@@ -47,4 +55,20 @@ reports delivery as blocked.
 
 When the base branch moves and a topic branch conflicts, merge the current base
 into the topic branch and record any resolution in a new commit. Do not rebase,
-amend, reset away, or force-push published history as conflict recovery.
+amend, reset away, or force-push published history as conflict recovery. The run
+MUST restore mergeability this way before the pull request is ready.
+
+**Guidelines:**
+
+- MUST resolve mechanical conflicts within the approved scope, including
+  adjacent edits and reproducible generated files. Return competing intentions to
+  the maintainer when reconciling them needs a product or architecture judgment.
+- MUST rerun the checks of every surface that the merge or resolution touched,
+  and record the results.
+- MUST treat a resolution with any hand-edited hunk as a fix batch, which needs
+  a [fresh post-push review](./independent-review.md#the-post-push-review). No
+  earlier review covered those edits.
+- MUST treat a clean base merge, or one resolved only by regenerating files such
+  as a lockfile, as needing the checks again but no review round.
+- MUST NOT read these rules as requiring an exact head: a concurrent base update
+  that the selected provider and project accept invalidates no review or grant.

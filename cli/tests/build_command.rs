@@ -17,7 +17,7 @@ use support::host::{Host, Started, config_for, registered, texts};
 use support::stub::Stub;
 use support::{TempDir, repository_root};
 
-const PREVIOUS: &str = "actions-runner:local\tsha256:previous\tcom.github.axross.runners.image=actions-runner\tcom.github.axross.runners.built=1";
+const PREVIOUS: &str = "actions-runner:local\tsha256:previous\tcom.github.axross.crewshed.image=actions-runner\tcom.github.axross.crewshed.built=1";
 
 const BUILT_WITHIN: Duration = Duration::from_secs(20);
 
@@ -74,7 +74,7 @@ fn temporary_tags(host: &Host) -> Vec<String> {
     images(host)
         .into_iter()
         .map(|(reference, _)| reference)
-        .filter(|reference| reference.contains(":marshal-build-"))
+        .filter(|reference| reference.contains(":crewshed-build-"))
         .collect()
 }
 
@@ -156,7 +156,7 @@ fn now_seconds() -> u64 {
 
 fn assert_temporary_tag(tag: &str, repository: &str) {
     let digits = tag
-        .strip_prefix(&format!("{repository}:marshal-build-"))
+        .strip_prefix(&format!("{repository}:crewshed-build-"))
         .unwrap_or_else(|| panic!("{tag} is not a temporary tag of {repository}"));
     assert_eq!(digits.len(), 17, "{tag}");
     assert!(digits.bytes().all(|byte| byte.is_ascii_digit()), "{tag}");
@@ -186,12 +186,12 @@ fn build_sends_one_docker_build_with_both_labels_the_temporary_tag_and_the_defin
             "--pull",
             "--no-cache",
             "--label",
-            "com.github.axross.runners.image=actions-runner"
+            "com.github.axross.crewshed.image=actions-runner"
         ]
     );
     assert_eq!(build[5], "--label");
     let built: u64 = build[6]
-        .strip_prefix("com.github.axross.runners.built=")
+        .strip_prefix("com.github.axross.crewshed.built=")
         .unwrap()
         .parse()
         .unwrap();
@@ -258,7 +258,7 @@ fn a_successful_build_tags_the_name_removes_the_temporary_tag_and_prunes_by_the_
             "prune",
             "--force",
             "--filter",
-            "label=com.github.axross.runners.image=actions-runner"
+            "label=com.github.axross.crewshed.image=actions-runner"
         ]
     );
     assert!(
@@ -306,15 +306,15 @@ fn a_digest_image_name_is_refused_before_any_docker_call() {
 #[test]
 fn a_leftover_temporary_tag_of_this_repository_is_removed_before_the_build() {
     let host = host();
-    let label = "com.github.axross.runners.image=actions-runner";
+    let label = "com.github.axross.crewshed.image=actions-runner";
     host.script(
         "images",
         &format!(
             "{PREVIOUS}\n\
-             actions-runner:marshal-build-20240101000000000\tsha256:old\t{label}\n\
-             actions-runner:marshal-build-20240101000000001\tsha256:unlabelled\n\
-             actions-runner:marshal-build-notastamp\tsha256:odd\t{label}\n\
-             other:marshal-build-20240101000000000\tsha256:other\t{label}"
+             actions-runner:crewshed-build-20240101000000000\tsha256:old\t{label}\n\
+             actions-runner:crewshed-build-20240101000000001\tsha256:unlabelled\n\
+             actions-runner:crewshed-build-notastamp\tsha256:odd\t{label}\n\
+             other:crewshed-build-20240101000000000\tsha256:other\t{label}"
         ),
     );
     let output = build(&host);
@@ -326,9 +326,9 @@ fn a_leftover_temporary_tag_of_this_repository_is_removed_before_the_build() {
             "image",
             "ls",
             "--filter",
-            "reference=actions-runner:marshal-build-*",
+            "reference=actions-runner:crewshed-build-*",
             "--filter",
-            "label=com.github.axross.runners.image=actions-runner",
+            "label=com.github.axross.crewshed.image=actions-runner",
             "--format",
             "{{.Repository}}:{{.Tag}}"
         ]
@@ -338,7 +338,7 @@ fn a_leftover_temporary_tag_of_this_repository_is_removed_before_the_build() {
         [
             "image",
             "rm",
-            "actions-runner:marshal-build-20240101000000000"
+            "actions-runner:crewshed-build-20240101000000000"
         ]
     );
     assert_eq!(words[3][0], "build", "the removal came before the build");
@@ -346,9 +346,9 @@ fn a_leftover_temporary_tag_of_this_repository_is_removed_before_the_build() {
     assert_eq!(
         left,
         [
-            "actions-runner:marshal-build-20240101000000001",
-            "actions-runner:marshal-build-notastamp",
-            "other:marshal-build-20240101000000000"
+            "actions-runner:crewshed-build-20240101000000001",
+            "actions-runner:crewshed-build-notastamp",
+            "other:crewshed-build-20240101000000000"
         ]
     );
 }
@@ -405,6 +405,43 @@ fn a_failed_build_leaves_the_name_untouched_and_exits_1() {
     );
     assert!(temporary_tags(&host).is_empty());
     assert!(calls_of(&host, "tag").is_empty());
+}
+
+#[test]
+fn a_build_is_refused_before_any_docker_call_while_marshal_runs() {
+    let host = host();
+    let _running = support::marshal::run(&host.state());
+    let output = build(&host);
+    let (_, stderr) = texts(&output);
+    assert_eq!(output.status.code(), Some(1), "{stderr}");
+    assert!(
+        stderr.contains(&support::marshal::held(support::marshal::BUILD_AGAIN)),
+        "{stderr}"
+    );
+    assert_eq!(host.invocations(), Vec::<Vec<String>>::new());
+}
+
+#[test]
+fn marshal_starting_during_a_build_leaves_the_name_and_removes_the_temporary_tag() {
+    let host = host();
+    host.script("build_waits", "");
+    let started = spawn_build(&host);
+    wait_for(&host, &["build"], BUILT_WITHIN);
+    let _running = support::marshal::run(&host.state());
+    fs::remove_file(host.docker().join("build_waits")).unwrap();
+    let finished = started.finish(Duration::from_secs(40));
+    assert_eq!(finished.status.code(), Some(1), "{}", finished.stderr);
+    let refusal = format!(
+        "actions-runner:local keeps its previous image, since {}",
+        support::marshal::held(support::marshal::BUILD_AGAIN)
+    );
+    assert!(finished.stderr.contains(&refusal), "{}", finished.stderr);
+    assert!(calls_of(&host, "tag").is_empty());
+    assert!(temporary_tags(&host).is_empty(), "{:?}", images(&host));
+    assert_eq!(
+        id_of(&host, "actions-runner:local").as_deref(),
+        Some("sha256:previous")
+    );
 }
 
 #[test]
@@ -488,7 +525,7 @@ fn the_axmc_profile_validates_then_checks_tart() {
     let output = host
         .command(&["build", "--profile", "axmc", "--config"])
         .arg(axmc_config(&host))
-        .env("MARSHAL_TEST_TART", "/nonexistent/marshal-test-tart")
+        .env("CREWSHED_TEST_TART", "/nonexistent/crewshed-test-tart")
         .output()
         .unwrap();
     let (_, stderr) = texts(&output);
@@ -510,7 +547,7 @@ fn the_axmc_profile_is_refused_on_windows_before_any_tart_or_docker_call() {
     let output = host
         .command(&["build", "--profile", "axmc", "--config"])
         .arg(axmc_config(&host))
-        .env("MARSHAL_TEST_TART", support::tart::FAKE_TART)
+        .env("CREWSHED_TEST_TART", support::tart::FAKE_TART)
         .env("FAKE_TART_DIR", &tart)
         .output()
         .unwrap();

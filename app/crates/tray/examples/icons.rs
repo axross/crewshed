@@ -10,11 +10,11 @@
 use std::path::Path;
 use std::process::ExitCode;
 
-use marshal_tray::{
+use crewshed_tray::{
     APP_ICON_SIZES, Bitmap, MAC_ICON_SIZES, SIZES, app_icon, bitmap, icns, ico, mac_app_icon, png,
     png_rgba,
 };
-use marshal_view::{GlyphColour, IconState};
+use crewshed_view::{GlyphColour, IconState};
 
 /// the taskbar backgrounds the design record draws the glyphs on.
 const LIGHT: [u8; 3] = [0xee, 0xee, 0xee];
@@ -215,7 +215,7 @@ fn sheet() -> Canvas {
     let mut canvas = Canvas::new(width, height, PAGE);
 
     canvas.text(
-        "Marshal icon sheet: the embedded images, doubled",
+        "Crewshed icon sheet: the embedded images, doubled",
         MARGIN,
         MARGIN,
         INK,

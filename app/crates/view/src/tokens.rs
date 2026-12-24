@@ -2,9 +2,9 @@
 //! never holds a token: it knows whether the store has one, what the agent says of a
 //! registration GitHub refused, and what the last save came to.
 
-use marshal_cli::agent::snapshot::{PoolInfo, RunnerState, Snapshot};
-use marshal_cli::agent::tokens::{NO_TOKEN, NO_TOKEN_STORE, STORE_FAILED, STORED_UNREADABLE};
-use marshal_cli::runtime::registration::REJECTED_MARK;
+use crewshed_core::agent::snapshot::{PoolInfo, RunnerState, Snapshot};
+use crewshed_core::agent::tokens::{NO_TOKEN, NO_TOKEN_STORE, STORE_FAILED, STORED_UNREADABLE};
+use crewshed_core::runtime::registration::REJECTED_MARK;
 use serde::Serialize;
 
 use crate::control::{Action, Confirmation, Control, Look, control};
@@ -317,12 +317,12 @@ fn intro(words: &HostWords, organizations: bool) -> String {
     if organizations {
         return format!(
             "Each repository has one token, used by its pools, and each organisation one token, used by its organisation pools. \
-Marshal keeps tokens in {store} and never shows one."
+Crewshed keeps tokens in {store} and never shows one."
         );
     }
     format!(
         "Each repository has one token, and every pool on that repository uses it. \
-Marshal keeps tokens in {store} and never shows one."
+Crewshed keeps tokens in {store} and never shows one."
     )
 }
 
@@ -332,12 +332,12 @@ fn hint(repository: &TokenOwner, words: &HostWords) -> String {
     if repository.organization {
         return format!(
             "A fine-grained token created by an owner of {key}, with the organisation permission Self-hosted runners: read and write, \
-and no repository permission; repository access, public repositories only. Marshal keeps it in {store} and never shows it again."
+and no repository permission; repository access, public repositories only. Crewshed keeps it in {store} and never shows it again."
         );
     }
     format!(
         "A fine-grained personal access token with Administration: read and write for {key} only. \
-Marshal keeps it in {store} and never shows it again."
+Crewshed keeps it in {store} and never shows it again."
     )
 }
 
@@ -475,7 +475,7 @@ impl NotSaved {
             }
             Self::Store { detail: None } => format!("{store} refused the token"),
             Self::Refused(words) => plain(words),
-            Self::LostContact => "Marshal has lost contact with the agent".to_string(),
+            Self::LostContact => "Crewshed has lost contact with the agent".to_string(),
         };
         format!("Not saved: {}. {ENTER_AGAIN}", reason.trim_end_matches('.'))
     }
@@ -547,7 +547,7 @@ impl TokenResult {
 pub fn discarded_announcement(repository: &str, lost_contact: bool) -> String {
     if lost_contact {
         format!(
-            "The token for {repository} was not saved. Marshal has lost contact with the agent."
+            "The token for {repository} was not saved. Crewshed has lost contact with the agent."
         )
     } else {
         format!("The token for {repository} was not saved.")

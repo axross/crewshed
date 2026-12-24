@@ -6,6 +6,9 @@ description: "Prepare a private sink, recover retained containers and verify tha
 
 # Collect and recover private diagnostics
 
+This page describes `main`. For an installed Marshal `v0.3.0`, use
+[this page at that tag](https://github.com/axross/crewshed/blob/v0.3.0/docs/runner-hosts/windows-diagnostics.md).
+
 ## Collecting private diagnostics
 
 Diagnostics are off by default. Enable them only for the entry whose evidence
@@ -19,7 +22,7 @@ Collect private evidence as follows:
 1. Pre-create a directory on a local Windows filesystem, outside any checkout of
    this repository.
    Restrict its owner and all allowed access rules to the account that runs
-   Marshal. Marshal MUST NOT create the sink, relax permissions, or
+   Crewshed. Crewshed MUST NOT create the sink, relax permissions, or
    repair its access controls, and on Windows it does not check them, so this step
    is the only protection the evidence has. For a new, empty example directory,
    review the path before running these commands as that account:
@@ -62,7 +65,7 @@ Collect private evidence as follows:
    does not exclude a killed child. Correlate time samples and process PIDs with
    separately authorized host kernel/WSL evidence; the container cannot read
    enclosing-host kill records.
-5. Keep all raw records private. Marshal never shows or logs them.
+5. Keep all raw records private. Crewshed never shows or logs them.
    Retained contents are untrusted operator evidence, MUST NOT become build
    inputs, and MUST NOT be published without human sanitization. Public
    summaries MUST omit credentials, registrations, private paths and
@@ -83,11 +86,11 @@ is a diagnostic gap, logged as
 failure. A removal that fails leaves the container retained for the next
 finalisation, at the next stop or start of the runners. The window's Diagnostics
 section of each pool shows its bundles written, the room left of 10, and each
-container it still keeps. [CLI](../marshal-cli/diagnostics.md#diagnostics) owns the timeline, the
+container it still keeps. [CLI](../core/diagnostics.md#diagnostics) owns the timeline, the
 exporter, and the startup finalisation.
 
 Each diagnostic container carries only the immutable
-`runners.diagnostic-lifecycle=1` label, not a registration or private path. When
+`crewshed.diagnostic-lifecycle=1` label, not a registration or private path. When
 the agent prepares a pool, it finds the labelled containers that an earlier run of
 the pool left, such as those an ended agent or the command line kept. With the
 pool's diagnostics on, it exports and removes each one with the pool's current
@@ -110,7 +113,9 @@ section; the other entries run, and the window names the entry's reason. The age
 never removes or exports them while the entry's diagnostics are off, and does not
 silently turn collection on.
 
-Recover them with Marshal alone, after separate host authorization:
+Recover them with the agent that this page describes, after separate host
+authorization. Do not start the released Marshal, `v0.3.0` or earlier, while they
+remain: its start removes them without an export.
 
 1. **Check the sink first.** Confirm that the entry's sink exists and that its
    access control step under
@@ -119,7 +124,7 @@ Recover them with Marshal alone, after separate host authorization:
    hyphen, a slot number, a hyphen, and 17 digits, and record those names:
 
    ```powershell
-   docker ps -a --filter "name=<name>-" --filter "label=runners.diagnostic-lifecycle=1" --format "{{.Names}}"
+   docker ps -a --filter "name=<name>-" --filter "label=crewshed.diagnostic-lifecycle=1" --format "{{.Names}}"
    (Get-ChildItem -LiteralPath 'C:\path\to\private-evidence' -Filter '<name>-bundle-*').Count
    ```
 
@@ -179,3 +184,68 @@ wrapper reuse verification are separately approved follow-ups. Do not infer a
 resource remedy or tool-reuse correction from fixture results, and do not rerun
 the consumer workflow, alter host settings, roll out an image or inject build
 options under this diagnostic-source change.
+
+### Recover a diagnostic container that Marshal left
+
+A diagnostic container of the released Marshal, `v0.3.0` or earlier, carries the
+label `runners.diagnostic-lifecycle=1`. The agent that this page describes labels its
+own containers `crewshed.diagnostic-lifecycle=1`. It never stops, removes, exports or
+adopts one of Marshal's, with the pool's `diagnostics` on or off. It refuses the pool
+instead, warns for each such container, and names this section in the pool's reason.
+
+Recover each one by hand with Docker, after separate host authorization. If the
+released Marshal, `v0.3.0` or earlier, runs, quit it first, because the containers of
+its running jobs carry the same label. Do not start it for this. Its start does not
+know the new label, so it removes the diagnostic containers that this agent retains,
+without exporting them.
+
+1. **Prepare a private directory.** Make a new one, outside any checkout of this
+   repository, with the access rules of step 1 under
+   [Collecting private diagnostics](#collecting-private-diagnostics). The commands
+   below use `C:\example-evidence`.
+2. **Find the containers** by Marshal's label. Keep only names that are the pool's
+   `name`, a hyphen, a slot number, a hyphen, and 17 digits. Where the pool sets
+   `scale_set`, list and match that name too:
+
+   ```powershell
+   docker ps -a --filter "name=<name>-" --filter "label=runners.diagnostic-lifecycle=1" --format "{{.Names}}"
+   ```
+
+3. **Stop** each one, which also succeeds for one that has ended:
+
+   ```powershell
+   docker stop <container>
+   ```
+
+4. **Copy the evidence out**, into a new directory for each container:
+
+   ```powershell
+   docker cp "<container>:/tmp/runner-diagnostics/." 'C:\example-evidence\<container>'
+   docker inspect --format "{{.Image}}|{{.HostConfig.NanoCpus}}|{{.HostConfig.Memory}}|{{.HostConfig.MemorySwap}}|{{.HostConfig.CpuQuota}}|{{.HostConfig.CpuPeriod}}|{{.HostConfig.CpusetCpus}}|{{.State.OOMKilled}}|{{.State.ExitCode}}" <container> | Set-Content -LiteralPath 'C:\example-evidence\<container>-identity.txt'
+   ```
+
+   The second file goes beside the copied directory, not into it, because the job
+   chose what that directory holds.
+
+   Copy only the collector's directory, not the container's filesystem or logs.
+   Never run `docker inspect` on it without that `--format`: the unfiltered output
+   holds the job's environment, and with it the JIT configuration. The copied files
+   come from a container that ran a job, and `docker cp` does not limit their names,
+   kinds or sizes as the agent's export does. Treat them as untrusted, follow no link
+   among them, and keep them private as step 5 under
+   [Collecting private diagnostics](#collecting-private-diagnostics) says.
+
+5. **Remove** the container, only once its copy is in the private directory. If
+   the copy fails, the container holds the only evidence, so keep it unless you
+   choose to abandon that evidence.
+
+   ```powershell
+   docker rm -f <container>
+   ```
+
+   Remove only the containers that step 2 identified, never with a prune.
+
+6. **Prepare the pool again.** Choose **Start all runners**, or, when other pools are
+   already running, **Stop all runners** first, in an authorized quiet window, because
+   a stop stops every entry's job containers. Confirm that the window no longer
+   refuses the pool.

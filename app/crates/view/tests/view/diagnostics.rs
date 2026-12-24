@@ -167,7 +167,7 @@ fn a_kept_container_with_diagnostics_off_is_left_for_the_manual_recovery() {
     assert_eq!(site.items[0].from.as_deref(), Some("Runner 1"));
     assert_eq!(
         site.items[0].text,
-        "Left for the manual recovery in Windows Runner Host: Marshal has no diagnostics settings to save it with."
+        "Left for the manual recovery in Windows Runner Host: Crewshed has no diagnostics settings to save it with."
     );
     assert!(site.items[0].problem);
 }

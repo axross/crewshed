@@ -1,7 +1,7 @@
 //! the signal-source seam the instance polls: whether the Mac slept, the current
 //! primary network, and the keep-awake hold. The real macOS source is
 //! [`MacSignals`]; the tests use [`FakeSignals`](super::fake::FakeSignals), and a
-//! debug build can be driven from outside through `MARSHAL_TEST_SIGNALS`.
+//! debug build can be driven from outside through `CREWSHED_TEST_SIGNALS`.
 
 use std::ffi::OsStr;
 use std::future::Future;
@@ -15,7 +15,7 @@ use super::scripted::ScriptedSignals;
 
 /// the variable that names the directory a debug build reads its signals from; a
 /// release build ignores it.
-pub const TEST_SIGNALS_VARIABLE: &str = "MARSHAL_TEST_SIGNALS";
+pub const TEST_SIGNALS_VARIABLE: &str = "CREWSHED_TEST_SIGNALS";
 
 pub trait SignalSource {
     /// samples the clocks: true when the Mac slept, or its wall clock was stepped,
@@ -96,8 +96,8 @@ pub enum Signals {
 }
 
 impl Signals {
-    /// the source for `MARSHAL_TEST_SIGNALS`, else the real one with its
-    /// `MARSHAL_TEST_*` program overrides.
+    /// the source for `CREWSHED_TEST_SIGNALS`, else the real one with its
+    /// `CREWSHED_TEST_*` program overrides.
     #[must_use]
     pub fn from_environment() -> Self {
         Self::from_scripted_directory(std::env::var_os(TEST_SIGNALS_VARIABLE).as_deref())

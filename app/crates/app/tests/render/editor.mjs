@@ -1205,7 +1205,7 @@ function recordedViews(profile) {
               "--locked",
               "--quiet",
               "-p",
-              "marshal-view",
+              "crewshed-view",
               "--example",
               "dump_view",
               "--",
@@ -1580,7 +1580,7 @@ async function waitingTokenChoice(page, label) {
 }
 
 /**
- * where the "Marshal" group's paths (the rows `indices`) break: a line may start only after
+ * where the "Crewshed" group's paths (the rows `indices`) break: a line may start only after
  * a `\` or a `/`, never at a hyphen. Returns how many lines each path takes.
  */
 async function pathBreaks(page, indices) {
@@ -1625,12 +1625,12 @@ async function pathBreaks(page, indices) {
 }
 
 /**
- * the "Marshal" group while the editor holds a draft: its rows are the view's, and its button
+ * the "Crewshed" group while the editor holds a draft: its rows are the view's, and its button
  * stays enabled and calls `open_log_folder`. A failure opens the dialog, and OK gives focus
  * back to the button with the draft kept. A path wraps only after a separator. It measures
  * at the top of the list, so the hit-area check always has the settings' labels in view.
  */
-async function marshalWhileEditing(page, label, group, width, profile) {
+async function crewshedWhileEditing(page, label, group, width, profile) {
   const rows = page.locator(".set-fact");
   assert.equal(await rows.count(), group.rows.length, `${label}: rows`);
   assert.equal(
@@ -1657,7 +1657,7 @@ async function marshalWhileEditing(page, label, group, width, profile) {
       `${label}: the notices path does not wrap at ${width} px, so no break was checked`,
     );
   const { button } = group.rows.find((row) => row.button);
-  const control = key(page, `marshal:${button.opens}`);
+  const control = key(page, `crewshed:${button.opens}`);
   await control.scrollIntoViewIfNeeded();
   assert.equal(await control.getAttribute("aria-disabled"), null);
   assert.equal(await control.isEnabled(), true);
@@ -1665,7 +1665,7 @@ async function marshalWhileEditing(page, label, group, width, profile) {
   await page.mouse.move(0, 0);
   await page.keyboard.press("Tab");
   await control.focus();
-  assert.equal(await active(page), `marshal:${button.opens}`);
+  assert.equal(await active(page), `crewshed:${button.opens}`);
   assert.equal(
     await control.evaluate((element) => element.matches(":focus-visible")),
     true,
@@ -1680,7 +1680,7 @@ async function marshalWhileEditing(page, label, group, width, profile) {
     await key(page, "scroller").evaluate((element) => {
       element.scrollTop = 0;
     });
-    assert.equal(await active(page), `marshal:${button.opens}`);
+    assert.equal(await active(page), `crewshed:${button.opens}`);
     const measured = await geometryAndContrast(page);
     assert.notEqual(
       measured.focusContrast,
@@ -1689,7 +1689,7 @@ async function marshalWhileEditing(page, label, group, width, profile) {
     );
     return measured;
   };
-  const geometry = await measure("marshal");
+  const geometry = await measure("crewshed");
   const refusal = logFolderRefusal(
     profile,
     group.rows.find((row) => row.button).value,
@@ -1698,21 +1698,21 @@ async function marshalWhileEditing(page, label, group, width, profile) {
   // the dialog over the page, with the button it came from behind it, drawn and measured
   await logFolderDialog(page, { title: logFolderTitle, body: refusal });
   await page.screenshot({
-    path: path.join(output, `${label}-marshal-dialog.png`),
+    path: path.join(output, `${label}-crewshed-dialog.png`),
   });
   const dialog = await geometryAndContrast(page);
   assert.notEqual(dialog.focusContrast, null, `${label}: no focus on OK`);
-  await closeLogFolderDialog(page, `marshal:${button.opens}`);
+  await closeLogFolderDialog(page, `crewshed:${button.opens}`);
   assert.equal(
     await key(page, "config-field:0:labels").inputValue(),
     "linux\nx64\nchanged",
     `${label}: the draft was lost`,
   );
   assert.equal((await openLogFolderCalls(page)).length, 2);
-  await measure("marshal-failed");
+  await measure("crewshed-failed");
   return {
-    marshalFocusContrast: geometry.focusContrast,
-    marshalDialogFocusContrast: dialog.focusContrast,
+    crewshedFocusContrast: geometry.focusContrast,
+    crewshedDialogFocusContrast: dialog.focusContrast,
   };
 }
 
@@ -1721,7 +1721,7 @@ async function settingsWhileEditing(
   page,
   label,
   rows,
-  marshal,
+  crewshed,
   width,
   profile,
 ) {
@@ -1773,7 +1773,13 @@ async function settingsWhileEditing(
   const geometry = await geometryAndContrast(page);
   const tree = await settingsAccessibility(page, rows, editingReason);
   await page.screenshot({ path: path.join(output, `${label}.png`) });
-  const focus = await marshalWhileEditing(page, label, marshal, width, profile);
+  const focus = await crewshedWhileEditing(
+    page,
+    label,
+    crewshed,
+    width,
+    profile,
+  );
   return { label, ...geometry, ...tree, ...focus };
 }
 
@@ -2128,10 +2134,10 @@ try {
       );
       // the recorded agent runs another version than the app the view was drawn for
       assert.ok(
-        settings.marshal.rows[0].note,
+        settings.crewshed.rows[0].note,
         `${profile}: the view names no agent version`,
       );
-      return [profile, { settingsRows, marshalGroup: settings.marshal }];
+      return [profile, { settingsRows, crewshedGroup: settings.crewshed }];
     }),
   );
   for (const width of [880, 480])
@@ -2142,7 +2148,7 @@ try {
         ["axmc", "none"],
         ["axmc", "active"],
       ]) {
-        const { settingsRows, marshalGroup } = held[profile];
+        const { settingsRows, crewshedGroup } = held[profile];
         const label = `${profile}-settings-held-${width}-${theme}-${forcedColors}`;
         await inState(
           label,
@@ -2159,7 +2165,7 @@ try {
                 page,
                 label,
                 settingsRows,
-                marshalGroup,
+                crewshedGroup,
                 width,
                 profile,
               ),
@@ -2180,7 +2186,7 @@ try {
                 /lost its reason/,
               );
               // a path flattened to plain text breaks at a hyphen where it wraps
-              const notices = marshalGroup.rows.findIndex(
+              const notices = crewshedGroup.rows.findIndex(
                 (row) => row.term === "Licence notices",
               );
               await page
@@ -2212,7 +2218,7 @@ try {
           for (const forcedColors of ["none", "active"]) {
             const label = `${profile}-${scenario}-${width}-${theme}-${forcedColors}`;
             const row =
-              views[profile][scenario].window.body.settings.marshal.rows[1];
+              views[profile][scenario].window.body.settings.crewshed.rows[1];
             assert.equal(row.term, "Updates", `${label}: the view's row`);
             // the no-entry state is the one that carries a recorded failure
             if (scenario === "settings-no-entry")
@@ -2581,8 +2587,8 @@ try {
         );
       // each host's words name its own folder, in the message and in the failure
       const folder = {
-        axpc: "%LOCALAPPDATA%\\marshal\\logs\\",
-        axmc: "~/Library/Logs/marshal/",
+        axpc: "%LOCALAPPDATA%\\crewshed\\logs\\",
+        axmc: "~/Library/Logs/crewshed/",
       }[profile];
       const failure =
         profile === "axpc"

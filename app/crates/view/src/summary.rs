@@ -1,7 +1,7 @@
 //! the summary: the heading and the line under it, the menu's first line and the icon's
 //! tooltip, which say what the runners are doing in the same words.
 
-use marshal_cli::agent::StopReason;
+use crewshed_core::agent::StopReason;
 use serde::Serialize;
 
 use crate::github;
@@ -25,7 +25,7 @@ pub struct Summary {
     pub tooltip: String,
 }
 
-const TOOLTIP_PREFIX: &str = "Marshal: ";
+const TOOLTIP_PREFIX: &str = "Crewshed: ";
 
 /// the UTF-16 units of the Windows tooltip's text: it holds 128, the terminating NUL
 /// included, and cuts a longer one.
@@ -180,6 +180,7 @@ fn stop_words(stop: &Stop, context: &Context<'_>, gap: Gap) -> (String, Option<S
         Stop::NoConfiguration => ("stopped", "there is no configuration".to_string()),
         Stop::InvalidConfiguration => ("stopped", "the configuration is not valid".to_string()),
         Stop::ImageUnusable => ("stopped", format!("the {} cannot run jobs", words.image)),
+        Stop::MarshalRunning => ("stopped", "Marshal may be running".to_string()),
         Stop::NoPoolStarted => ("stopped", "no pool could start".to_string()),
         Stop::RestartLimit => (
             "stopped",
@@ -269,7 +270,7 @@ fn counting(word: &str, context: &Context<'_>, settled: bool) -> String {
     )
 }
 
-/// what the tooltip says after "Marshal: ", and whether the phrase keeps its case.
+/// what the tooltip says after "Crewshed: ", and whether the phrase keeps its case.
 fn phrase(context: &Context<'_>) -> Phrase {
     let (up, wanted) = (context.always_on_up, context.always_on_wanted);
     if let Some(updating) = updating(context, Gap::Plain) {
@@ -292,10 +293,10 @@ fn phrase(context: &Context<'_>) -> Phrase {
         }
         Resident::Building { stopping: true } => "stopping the build".to_string(),
         Resident::Stopped(stop) => stop_phrase(stop, context),
-        Resident::StartingMarshal => "starting".to_string(),
+        Resident::StartingCrewshed => "starting".to_string(),
         Resident::NoAgent => "agent not reachable".to_string(),
         Resident::NotAnswering => "the agent is not answering".to_string(),
-        Resident::LockHeld => "another Marshal is running".to_string(),
+        Resident::LockHeld => "another Crewshed is running".to_string(),
         Resident::OutsideApplications => "not in Applications".to_string(),
         Resident::LostContact { .. } => "lost contact with the agent".to_string(),
         Resident::Unknown(_) => "the agent is in a state this version does not know".to_string(),
@@ -414,7 +415,7 @@ fn since_line(context: &Context<'_>) -> String {
             )
         }
         Resident::Unknown(_) => "The agent's state is not known to this version".to_string(),
-        Resident::StartingMarshal
+        Resident::StartingCrewshed
         | Resident::NoAgent
         | Resident::NotAnswering
         | Resident::LockHeld

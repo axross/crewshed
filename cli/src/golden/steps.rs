@@ -63,7 +63,7 @@ pub(super) fn script_call(
 pub fn prepare_call() -> GuestCall {
     script_call(
         true,
-        "marshal-prepare",
+        "crewshed-prepare",
         PREPARE,
         &[],
         None,
@@ -77,7 +77,7 @@ pub fn prepare_call() -> GuestCall {
 pub fn fetch_key_call() -> GuestCall {
     script_call(
         true,
-        "marshal-fetch-key",
+        "crewshed-fetch-key",
         FETCH_KEY,
         &[DOCKER_KEY_URL, DOCKER_KEY_PATH],
         None,
@@ -92,7 +92,7 @@ pub fn fetch_key_call() -> GuestCall {
 pub fn list_key_call() -> GuestCall {
     script_call(
         false,
-        "marshal-list-key",
+        "crewshed-list-key",
         LIST_KEY,
         &[DOCKER_KEY_PATH],
         None,
@@ -124,7 +124,7 @@ pub fn install_docker_call(_key: &VerifiedKey) -> GuestCall {
     arguments.extend(packages.iter().map(String::as_str));
     script_call(
         true,
-        "marshal-install-docker",
+        "crewshed-install-docker",
         INSTALL_DOCKER,
         &arguments,
         Some(docker_sources().into_bytes()),
@@ -137,7 +137,7 @@ pub fn install_docker_call(_key: &VerifiedKey) -> GuestCall {
 pub fn install_launcher_call() -> GuestCall {
     script_call(
         true,
-        "marshal-install-launcher",
+        "crewshed-install-launcher",
         INSTALL_LAUNCHER,
         &[LAUNCHER_PATH],
         Some(LAUNCHER.as_bytes().to_vec()),
@@ -151,7 +151,7 @@ pub fn install_launcher_call() -> GuestCall {
 pub fn disable_ssh_call() -> GuestCall {
     script_call(
         true,
-        "marshal-disable-ssh",
+        "crewshed-disable-ssh",
         DISABLE_SSH,
         &[GUEST_USER],
         None,
@@ -167,7 +167,7 @@ pub fn disable_ssh_call() -> GuestCall {
 pub fn flush_disk_call() -> GuestCall {
     script_call(
         true,
-        "marshal-flush-disk",
+        "crewshed-flush-disk",
         "sync && sync -f /",
         &[],
         None,
@@ -230,7 +230,7 @@ mod tests {
                 "bash",
                 "-c",
                 "sync && sync -f /",
-                "marshal-flush-disk"
+                "crewshed-flush-disk"
             ])
         );
         assert_eq!(
@@ -238,7 +238,7 @@ mod tests {
             [
                 words(&["sudo", "-n", "bash", "-c"]),
                 vec![PREPARE.to_string()],
-                words(&["marshal-prepare"]),
+                words(&["crewshed-prepare"]),
             ]
             .concat()
         );
@@ -248,7 +248,7 @@ mod tests {
                 words(&["sudo", "-n", "bash", "-c"]),
                 vec![FETCH_KEY.to_string()],
                 words(&[
-                    "marshal-fetch-key",
+                    "crewshed-fetch-key",
                     "https://download.docker.com/linux/ubuntu/gpg",
                     "/etc/apt/keyrings/docker.asc",
                 ]),
@@ -260,7 +260,7 @@ mod tests {
             [
                 words(&["bash", "-c"]),
                 vec![LIST_KEY.to_string()],
-                words(&["marshal-list-key", "/etc/apt/keyrings/docker.asc"]),
+                words(&["crewshed-list-key", "/etc/apt/keyrings/docker.asc"]),
             ]
             .concat()
         );
@@ -270,7 +270,7 @@ mod tests {
                 words(&["sudo", "-n", "bash", "-c"]),
                 vec![INSTALL_DOCKER.to_string()],
                 words(&[
-                    "marshal-install-docker",
+                    "crewshed-install-docker",
                     "/etc/apt/sources.list.d/docker.sources",
                     "admin",
                     "123",
@@ -287,7 +287,10 @@ mod tests {
             [
                 words(&["sudo", "-n", "bash", "-c"]),
                 vec![INSTALL_LAUNCHER.to_string()],
-                words(&["marshal-install-launcher", "/usr/local/bin/marshal-launch"]),
+                words(&[
+                    "crewshed-install-launcher",
+                    "/usr/local/bin/crewshed-launch"
+                ]),
             ]
             .concat()
         );
@@ -296,7 +299,7 @@ mod tests {
             [
                 words(&["sudo", "-n", "bash", "-c"]),
                 vec![DISABLE_SSH.to_string()],
-                words(&["marshal-disable-ssh", "admin"]),
+                words(&["crewshed-disable-ssh", "admin"]),
             ]
             .concat()
         );
@@ -386,9 +389,9 @@ mod tests {
             [
                 "jit=$(head -c \"$((limit + 1))\")",
                 "if [ -z \"$jit\" ]; then",
-                "echo \"marshal-launch: standard input held no jit configuration\" >&2",
+                "echo \"crewshed-launch: standard input held no jit configuration\" >&2",
                 "if [ \"${#jit}\" -gt \"$limit\" ]; then",
-                "echo \"marshal-launch: the jit configuration on standard input is longer than $limit bytes\" >&2",
+                "echo \"crewshed-launch: the jit configuration on standard input is longer than $limit bytes\" >&2",
                 "ACTIONS_RUNNER_INPUT_JITCONFIG=$jit",
             ]
         );

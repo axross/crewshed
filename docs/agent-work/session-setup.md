@@ -10,7 +10,7 @@ Claude Code and Amp share the pinned toolchain in [`mise.toml`](../../mise.toml)
 
 ## Starting Codex in the intended checkout
 
-From the runners checkout root, pass the task to Codex.
+From the Crewshed checkout root, pass the task to Codex.
 
 ```sh
 codex 'Use Technical Document Authoring to update the contributor launch guide.'
@@ -22,12 +22,12 @@ Development, Loop Engineering and Multiagent Orchestration before planning, dele
 skill also applies to its subject.
 
 From the parent directory, put the checkout and the route in the **initial
-task**. Replace `./runners checkout` with the intended checkout's path and the
+task**. Replace `./crewshed checkout` with the intended checkout's path and the
 last sentence with the task. A launcher that already starts Codex above the
 checkout can pass the same text.
 
 ```sh
-codex 'Enter the runners checkout at "./runners checkout".
+codex 'Enter the Crewshed checkout at "./crewshed checkout".
 Read its scoped AGENTS.md and follow its Response Approach, including the
 prerequisites, Loop Engineering and Multiagent Orchestration, before planning,
 assigning work or editing.
@@ -90,7 +90,7 @@ it does not use the archive's checksum.
 [`.claude/settings.example.json`](../../.claude/settings.example.json) is the one
 settings file this repository commits. It registers the two SessionStart
 commands and the two quality hooks, sets the session's default reasoning effort,
-tags telemetry with `repository=runners`, and pre-approves the two pull request
+tags telemetry with `repository=crewshed`, and pre-approves the two pull request
 activity subscription tools. A session reads it as `.claude/settings.json`,
 which is gitignored, so every checkout holds its own copy and something has to
 make that copy:

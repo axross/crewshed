@@ -18,8 +18,8 @@ pub const ARP_PROGRAM: &str = "/usr/sbin/arp";
 
 /// the variables that name `route` and `arp` in a debug build; a release build
 /// ignores them.
-pub const TEST_ROUTE_VARIABLE: &str = "MARSHAL_TEST_ROUTE";
-pub const TEST_ARP_VARIABLE: &str = "MARSHAL_TEST_ARP";
+pub const TEST_ROUTE_VARIABLE: &str = "CREWSHED_TEST_ROUTE";
+pub const TEST_ARP_VARIABLE: &str = "CREWSHED_TEST_ARP";
 
 const LONGEST_INTERFACE_NAME: usize = 15;
 
@@ -242,8 +242,8 @@ impl Default for NetworkTools {
 }
 
 impl NetworkTools {
-    /// `route` and `arp` as this process runs them: the `MARSHAL_TEST_ROUTE` and
-    /// `MARSHAL_TEST_ARP` programs in a debug build, else the system's.
+    /// `route` and `arp` as this process runs them: the `CREWSHED_TEST_ROUTE` and
+    /// `CREWSHED_TEST_ARP` programs in a debug build, else the system's.
     #[must_use]
     pub fn from_environment() -> Self {
         let named = |variable: &str, release: &str| {

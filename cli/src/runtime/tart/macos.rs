@@ -1,7 +1,7 @@
 //! what the Tart backend does differently for a macOS pool, as pure logic: which
 //! golden macOS VM a job VM is cloned from, how Tart's VM-limit refusal is told
 //! apart from another boot failure, and what the probe of a booted job VM must show;
-//! `docs/marshal-cli/macos-pools.md` describes the macOS slot cycle.
+//! `docs/core/macos-pools.md` describes the macOS slot cycle.
 
 use std::time::Duration;
 
@@ -150,23 +150,23 @@ mod tests {
     #[test]
     fn the_newest_golden_macos_vm_of_this_version_is_the_source() {
         let entries = [
-            local("marshal-golden-macos-g1-r2.336.0-20260101000000"),
-            local("marshal-golden-macos-g1-r2.337.0-20261101000000"),
-            local("marshal-golden-linux-g2-c2-r2.337.0-20261112070106"),
+            local("crewshed-golden-macos-g2-r2.336.0-20260101000000"),
+            local("crewshed-golden-macos-g2-r2.337.0-20261101000000"),
+            local("crewshed-golden-linux-g2-c2-r2.337.0-20261112070106"),
         ];
         assert_eq!(
             macos_clone_source(&entries).unwrap().0,
-            "marshal-golden-macos-g1-r2.337.0-20261101000000"
+            "crewshed-golden-macos-g2-r2.337.0-20261101000000"
         );
-        let newer_version = [local("marshal-golden-macos-g2-r2.337.0-20261101000000")];
+        let newer_version = [local("crewshed-golden-macos-g3-r2.337.0-20261101000000")];
         assert!(
             macos_clone_source(&newer_version)
                 .unwrap_err()
-                .contains("has golden VM version 2, but this CLI needs golden VM version 1")
+                .contains("has golden VM version 3, but this CLI needs golden VM version 2")
         );
         let oci = [VmEntry {
             source: VmSource::Oci,
-            ..local("marshal-golden-macos-g1-r2.337.0-20261101000000")
+            ..local("crewshed-golden-macos-g2-r2.337.0-20261101000000")
         }];
         assert!(
             macos_clone_source(&oci)

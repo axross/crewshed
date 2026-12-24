@@ -3,23 +3,23 @@
 //! after each Start all, the app registers its login item when the setting is on and
 //! macOS reports it not registered, and unregisters it when the setting is off and macOS
 //! reports it registered. it never registers over "requires approval", nor over a
-//! removal by the maintainer, which a "not registered" while the record that Marshal
+//! removal by the maintainer, which a "not registered" while the record that Crewshed
 //! registered itself exists counts as. showing the window only reads the state again.
 
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 
-use marshal_cli::agent::snapshot::{LifecycleInfo, SettingInfo};
-use marshal_cli::lifecycle_settings::Setting;
-use marshal_view::LoginItemState;
+use crewshed_core::agent::snapshot::{LifecycleInfo, SettingInfo};
+use crewshed_core::lifecycle_settings::Setting;
+use crewshed_view::LoginItemState;
 
 use crate::location::in_applications;
 use crate::marker::MarkerFile;
 use crate::seam::{Log, LoginItemRecord, LoginItemService, LoginStatus};
 
-/// the record's file name, in Marshal's configuration folder.
-pub const LOGIN_ITEM_RECORD_FILE: &str = "login-item-registered-by-marshal";
+/// the record's file name, in Crewshed's configuration folder.
+pub const LOGIN_ITEM_RECORD_FILE: &str = "login-item-registered-by-crewshed";
 
 /// the login item and what the app last learned of the settings in effect.
 pub struct LoginItem {
@@ -78,7 +78,7 @@ impl LoginItem {
             if !self.told_outside {
                 self.told_outside = true;
                 log.info(
-                    "Marshal runs from outside Applications, so it leaves its login item alone.",
+                    "Crewshed runs from outside Applications, so it leaves its login item alone.",
                 );
             }
             return;
@@ -108,18 +108,18 @@ impl LoginItem {
     }
 
     /// brings the login item in step with `on` and says the state it leaves it in. macOS
-    /// reports a Marshal that has never registered as not found, so not found counts as
+    /// reports a Crewshed that has never registered as not found, so not found counts as
     /// not registered.
     fn reconcile(&self, on: bool, log: &dyn Log) -> LoginItemState {
         let status = self.service.status();
         match (on, status) {
             (true, LoginStatus::Enabled) => {}
             (true, LoginStatus::RequiresApproval) => log.info(
-                "Marshal's login item waits for approval in Login Items, so Marshal leaves it.",
+                "Crewshed's login item waits for approval in Login Items, so Crewshed leaves it.",
             ),
             (true, LoginStatus::NotRegistered | LoginStatus::NotFound) if self.record.exists() => {
                 log.info(
-                    "Marshal's login item was turned off in Login Items, so Marshal leaves it off.",
+                    "Crewshed's login item was turned off in Login Items, so Crewshed leaves it off.",
                 )
             }
             (true, LoginStatus::NotRegistered | LoginStatus::NotFound) => {
@@ -139,10 +139,10 @@ impl LoginItem {
     fn register(&self, log: &dyn Log) -> LoginItemState {
         match self.service.register() {
             Ok(()) => {
-                log.info("Marshal registered its login item, as Start at login is on.");
+                log.info("Crewshed registered its login item, as Start at login is on.");
                 if let Err(error) = self.record.write() {
                     log.warn(&format!(
-                        "Marshal could not record that it registered its login item, so a later removal in Login Items is not remembered, and the next launch, Start all or change of a setting registers it again: {error}"
+                        "Crewshed could not record that it registered its login item, so a later removal in Login Items is not remembered, and the next launch, Start all or change of a setting registers it again: {error}"
                     ));
                 }
                 // macOS may hold a new item for approval
@@ -150,7 +150,7 @@ impl LoginItem {
             }
             Err(error) => {
                 log.warn(&format!(
-                    "Marshal could not register its login item, and tries again at the next launch, Start all or change of a setting: {error}"
+                    "Crewshed could not register its login item, and tries again at the next launch, Start all or change of a setting: {error}"
                 ));
                 LoginItemState::NotAdded { code: error.code }
             }
@@ -161,13 +161,13 @@ impl LoginItem {
     fn unregister(&self, log: &dyn Log) -> LoginItemState {
         match self.service.unregister() {
             Ok(()) => {
-                log.info("Marshal unregistered its login item, as Start at login is off.");
+                log.info("Crewshed unregistered its login item, as Start at login is off.");
                 self.forget(log);
                 LoginItemState::Off
             }
             Err(error) => {
                 log.warn(&format!(
-                    "Marshal could not unregister its login item, and tries again at the next launch, Start all or change of a setting: {error}"
+                    "Crewshed could not unregister its login item, and tries again at the next launch, Start all or change of a setting: {error}"
                 ));
                 LoginItemState::NotRemoved { code: error.code }
             }
@@ -189,7 +189,7 @@ impl LoginItem {
     fn forget(&self, log: &dyn Log) {
         if let Err(error) = self.record.remove() {
             log.warn(&format!(
-                "Marshal could not remove the record that it registered its login item: {error}"
+                "Crewshed could not remove the record that it registered its login item: {error}"
             ));
         }
     }

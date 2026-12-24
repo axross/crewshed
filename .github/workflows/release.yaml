@@ -1,7 +1,7 @@
 name: Release
 
-# releases Marshal with semantic-release from a manual dispatch on main, and on
-# nothing else. docs/marshal-cli/release-artifacts.md describes the nine jobs and
+# releases Crewshed with semantic-release from a manual dispatch on main, and on
+# nothing else. docs/core/release-artifacts.md describes the nine jobs and
 # docs/security/release-authority.md the controls and residual risks. it runs on
 # GitHub-hosted runners only.
 #
@@ -20,7 +20,7 @@ name: Release
 # approval each of sign-update and sign-macos waits for are the decisions of a
 # release.
 # .github/scripts/check-release-shape.mjs, which `mise run check` runs, fails if
-# these jobs drift from that shape; docs/marshal-cli/release-extensions.md says
+# these jobs drift from that shape; docs/core/release-extensions.md says
 # how M2 and M4 extended them.
 
 on:

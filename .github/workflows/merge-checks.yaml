@@ -108,24 +108,32 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./tests/ci/control-pipe-security.ps1 -Helper target/debug/instance-helper.exe
       # the debug-only overrides move only in a debug build; this builds the same
-      # tests in the release profile. MARSHAL_EXPECT_RELEASE makes each test fail
+      # tests in the release profile. CREWSHED_EXPECT_RELEASE makes each test fail
       # if built in the wrong profile, so a mistake here cannot pass quietly.
       - name: Test That A Release Build Ignores The Debug-Only Overrides
         if: runner.os == 'Linux'
         env:
-          MARSHAL_EXPECT_RELEASE: "1"
+          CREWSHED_EXPECT_RELEASE: "1"
         run: cargo test --locked --release --test base_address --test instance_roots --test build_definition --test release_overrides --test agent_overrides --test scaleset_client
+      # a release build looks for a running Marshal at its real lock, whatever test
+      # root it is given; this names the lock without opening it. the release
+      # workflow's Windows job runs the same tests.
+      - name: Test That A Release Build Looks For Marshal At Its Real Lock
+        if: runner.os == 'macOS'
+        env:
+          CREWSHED_EXPECT_RELEASE: "1"
+        run: cargo test --locked --release --test instance_roots
       # the real-Docker tests need the base stage and a daemon; the Windows and macOS
       # hosted runners have no Linux daemon, and a missing daemon or image fails each
       # test, so it cannot be skipped unseen. the image is never pushed, so the job
       # holds no credential.
       - name: Build Runner Base Image For The Docker Test
         if: runner.os == 'Linux'
-        run: docker build --target base --tag runners-docker-test:ci ../images/actions-runner
+        run: docker build --target base --tag crewshed-docker-test:ci ../images/actions-runner
       - name: Run Real Docker Test
         if: runner.os == 'Linux'
         env:
-          MARSHAL_REAL_DOCKER_IMAGE: runners-docker-test:ci
+          CREWSHED_REAL_DOCKER_IMAGE: crewshed-docker-test:ci
         run: cargo test --locked --test real_docker -- --ignored
       # the library's `build`, run by the commands helper, against the same daemon,
       # with the debug-only test definition in tests/build-definition. a missing
@@ -153,27 +161,27 @@ jobs:
       - name: Install Pinned Rust Toolchain
         run: rustup show active-toolchain || rustup toolchain install
       - name: Lint The Mode Dispatch With Clippy
-        run: cargo clippy --locked --package marshal-modes --all-targets -- -D warnings
+        run: cargo clippy --locked --package crewshed-modes --all-targets -- -D warnings
       - name: Test The Mode Dispatch
-        run: cargo test --locked --package marshal-modes
+        run: cargo test --locked --package crewshed-modes
       # the debug-only variables move the agent only in a debug build; this builds the
       # same tests in the release profile, which is the only profile that runs the
-      # test that a release build ignores them. MARSHAL_EXPECT_RELEASE makes a test
+      # test that a release build ignores them. CREWSHED_EXPECT_RELEASE makes a test
       # fail if built in the wrong profile, as in the rust job's step of the same kind,
       # so a dropped --release cannot pass quietly. the three variables are set so that
       # the test that a release build ignores them fails if it does not.
       - name: Test That A Release Build Ignores The Debug-Only Variables
         env:
-          MARSHAL_EXPECT_RELEASE: "1"
-          MARSHAL_TEST_ROOT: /nonexistent/marshal-test-root
-          MARSHAL_TEST_DOCKER: /nonexistent/docker
-          MARSHAL_TEST_GITHUB_API: http://127.0.0.1:9
-        run: cargo test --locked --release --package marshal-modes
+          CREWSHED_EXPECT_RELEASE: "1"
+          CREWSHED_TEST_ROOT: /nonexistent/crewshed-test-root
+          CREWSHED_TEST_DOCKER: /nonexistent/docker
+          CREWSHED_TEST_GITHUB_API: http://127.0.0.1:9
+        run: cargo test --locked --release --package crewshed-modes
 
   # the app's whole workspace, which needs the Windows web view and so cannot run in
   # mise run check. `tauri-cli` is installed from source at the pin in
   # app/tauri-cli.version, the one place the pin is set, so it compiles on every run.
-  # no cache action, for the reason the rust job gives. docs/marshal/building.md records
+  # no cache action, for the reason the rust job gives. docs/app/building.md records
   # how the timeout was set.
   app:
     name: Build App On Windows
@@ -349,7 +357,7 @@ jobs:
 
   # launches the release executable where nothing else of the repository is: no checkout
   # and no Rust build, so the scripts are written here. a release build ignores the
-  # MARSHAL_TEST_ variables, so it uses the runner's own user folders. the first launch
+  # CREWSHED_TEST_ variables, so it uses the runner's own user folders. the first launch
   # is a sign-in launch, which opens no window; a second launch opens one in the first
   # process. on Windows the window is then closed, the display released, and a third
   # launch opens a window again. every process the check started is stopped at its end.
@@ -375,7 +383,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $app = Join-Path $env:RUNNER_TEMP 'marshal\marshal-app.exe'
-          $logs = Join-Path $env:LOCALAPPDATA 'marshal\logs'
+          $logs = Join-Path $env:LOCALAPPDATA 'crewshed\logs'
           $gui = $null
 
           function Get-Started {
@@ -448,7 +456,7 @@ jobs:
         run: |
           set -euo pipefail
           app="${RUNNER_TEMP}/marshal/marshal-app"
-          logs="${HOME}/Library/Logs/marshal"
+          logs="${HOME}/Library/Logs/crewshed"
           output="${RUNNER_TEMP}/marshal-output.txt"
           gui=
           # an artifact keeps no file mode.
@@ -741,7 +749,7 @@ jobs:
           MARSHAL_UPDATE_FEED_DIR: ${{ runner.temp }}/round-trip
         run: cargo test --locked --package marshal-app --test update_feed -- --ignored
 
-  # the uninstall block of docs/marshal-cli/install-on-windows.md, extracted from
+  # the uninstall block of docs/core/install-on-windows.md, extracted from
   # the document: first against stand-ins, then against the dry run's real MSI,
   # which a standard user also installs. it downloads the dry run's artifact and
   # holds contents: read; nothing is attested or published.

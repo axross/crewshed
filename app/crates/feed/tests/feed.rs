@@ -7,7 +7,7 @@
     clippy::indexing_slicing
 )]
 
-use marshal_feed::{
+use crewshed_feed::{
     Refusal, Released, check_feed, download_allowed, newer, recorded_sha256, release_address,
     sha256_hex, verify,
 };
@@ -86,7 +86,7 @@ fn a_changed_file_or_another_key_does_not_verify() {
     ));
     // the committed key reads as a minisign key, so a throwaway key's signature fails
     // on the key, not on reading it
-    let committed = marshal_feed::committed_public_key().unwrap();
+    let committed = crewshed_feed::committed_public_key().unwrap();
     match verify(
         &release_file(),
         &fixture("signed-1.4.0.sig"),
@@ -334,7 +334,7 @@ fn the_updater_is_configured_as_the_plan_says_with_no_dangerous_option() {
     );
     assert_eq!(
         updater["endpoints"],
-        serde_json::json!([marshal_feed::ENDPOINT])
+        serde_json::json!([crewshed_feed::ENDPOINT])
     );
     assert_eq!(updater["requireSignedVersion"], true);
     assert_eq!(
@@ -342,7 +342,7 @@ fn the_updater_is_configured_as_the_plan_says_with_no_dangerous_option() {
         serde_json::json!({ "installMode": "passive" })
     );
     assert_eq!(
-        marshal_feed::committed_public_key().ok().as_deref(),
+        crewshed_feed::committed_public_key().ok().as_deref(),
         updater["pubkey"].as_str()
     );
     // the maintainer's update-feed key, minisign key ID 6F39E3131E21E1E4; a replaced key

@@ -86,7 +86,7 @@ later host:
   records. Until W1's installer pull request the command line read it from a file
   restricted to the host user; those token-file rules, and the command line that
   applied them, are at the last command-line release's tag, identified in
-  The Last Command-Line Release section of [CLI](../marshal-cli/release-artifacts.md#the-last-command-line-release).
+  The Last Command-Line Release section of [CLI](../core/release-artifacts.md#the-last-command-line-release).
   No code path of the app reads a token file.
 - Multiple execution pools for one repository MUST use the same token, the
   repository's one store entry; pools of different repositories never share one.
@@ -122,9 +122,9 @@ later host:
   environment variable, set only in the process that starts the container and
   passed to `docker run` by name. It MUST NOT be placed on a command line, in a log
   line, or in an image layer.
-- The CLI's always-on registration request (see [CLI](../marshal-cli/pool-runtime.md#registration)) is
+- The CLI's always-on registration request (see [CLI](../core/pool-runtime.md#registration)) is
   one HTTPS `POST` to `https://api.github.com`, and the agent's GitHub status reads
-  (see [CLI](../marshal-cli/github-status.md#github-status)) are `GET`s there through the same
+  (see [CLI](../core/github-status.md#github-status)) are `GET`s there through the same
   client; neither follows a redirect, so a redirect cannot carry the token to
   another host, and a status read follows a next page only on the same origin and
   endpoint path, or GitHub's numeric-id form of it for the same repository or
@@ -144,7 +144,8 @@ later host:
   whose names are equal, or where one is the other followed by a hyphen, are
   rejected, because one would claim the other's containers and volumes.
   Stale-container cleanup removes only containers matching the entry's own name
-  pattern.
+  pattern, and the CPU probe containers under the entry's name that Marshal 0.3.0
+  left.
 - A repository that can run pull requests from forks on a host's labels MUST
   require approval for outside collaborators' workflow runs. A self-hosted runner
   executes whatever a workflow checks out, so an unapproved fork's run would
@@ -161,9 +162,9 @@ Linux pools on the Mac, with a hand-written client on the library's existing HTT
 TLS and JSON dependencies, not a third-party scale-set crate or a
 credential-holding helper process. A native macOS pool cannot be on-demand and
 stays always-on; the existing runtime and VM ownership rules do not change.
-[On-demand pools](../marshal-cli/on-demand-pools.md)
+[On-demand pools](../core/on-demand-pools.md)
 owns the listener and recovery contract,
-[TOML configuration](../marshal-cli/toml-configuration.md#schema-version-1) owns the
+[TOML configuration](../core/toml-configuration.md#schema-version-1) owns the
 configuration, and
 [Configure Windows runner pools](../runner-hosts/windows-pools.md#on-demand-pools-in-the-resident-agent)
 and
@@ -177,7 +178,7 @@ own the operator procedure.
   configurations, and listing, reconciling and deleting runner registrations MUST
   stay within that pool's repository. Cleanup authority does
   not extend to all runners that the token could delete.
-- The scale-set name MUST be the set's only label. Marshal MUST check the sole
+- The scale-set name MUST be the set's only label. Crewshed MUST check the sole
   label on both lookup and creation, ignoring case, before opening any session,
   including a recreated session. An empty, extra or different label rejects
   startup without changing or deleting the set. Adding `self-hosted`, the host
@@ -193,7 +194,9 @@ own the operator procedure.
   different pool's identity or volume namespace.
 - Startup runner cleanup MUST remove only offline runners whose whole name
   matches that pool's scale-set runner-name format. It MUST NOT delete online
-  runners or claim another set by prefix alone. Job-container cleanup uses the
+  runners or claim another set by prefix alone. It MUST leave them while
+  [Marshal's lock](../core/foreground-instance.md#the-check-for-marshal) is
+  not free, since Marshal names a pool's runners alike. Job-container cleanup uses the
   same whole-name rule and retains the configured logical pool's older always-on
   container cleanup under the existing diagnostics rules. Registration cleanup
   after a job, failed launch, abnormal exit or stop MUST use the exact owned
@@ -206,7 +209,7 @@ own the operator procedure.
   other host's offline runners. `validate` reads one host's configuration and
   cannot see across hosts, so this is a rule for the operator and for review, not a
   check.
-- Tart job VMs retain `marshal-job-<logical-pool>-<slot>-<yyyyMMddHHmmssfff>` and
+- Tart job VMs retain `crewshed-job-<logical-pool>-<slot>-<yyyyMMddHHmmssfff>` and
   their configured-logical-pool cleanup boundary. Scale-set names MUST NOT replace
   logical pool names in VM lookup or cleanup, and golden, build and unrelated VMs
   MUST NOT be admitted by a broader match. Runner and VM timestamps need not be
@@ -245,7 +248,7 @@ own the operator procedure.
 ## A Token Carries Only Its Pool Kind's Permissions
 
 What a token may do is set when the operator creates it, and GitHub cannot report a
-token's permissions to Marshal, so limiting each token to its pool kind's permissions
+token's permissions to Crewshed, so limiting each token to its pool kind's permissions
 is an operator rule and a review rule, not a check.
 
 - A repository pool's token, whoever owns the repository, has that repository as
@@ -256,7 +259,7 @@ is an operator rule and a review rule, not a check.
   runs, their logs and their artifacts. Without it the window still shows whether
   each runner is busy.
 - A 403 from the workflow-runs endpoint, or from a run's jobs, that is not a
-  rate-limit response means Actions: read is missing; Marshal hides job names for
+  rate-limit response means Actions: read is missing; Crewshed hides job names for
   that repository rather than failing, and logs GitHub's message and its
   `X-Accepted-GitHub-Permissions` header.
 - An organisation pool's token is created by an owner of the organisation, has the
@@ -283,12 +286,12 @@ is an operator rule and a review rule, not a check.
 
 An organisation pool's isolation boundary is its named runner group, not one
 repository. Every repository the group admits can run jobs on those runners.
-Repositories in one group are one trust domain; Marshal does not isolate them
+Repositories in one group are one trust domain; Crewshed does not isolate them
 from each other. The organisation token's permissions and cost if leaked are
 stated in [pool token permissions](#a-token-carries-only-its-pool-kinds-permissions).
 
 - The group MUST admit selected repositories only and MUST forbid public
-  repositories. Marshal refuses the default group, inherited groups, `all` and
+  repositories. Crewshed refuses the default group, inherited groups, `all` and
   `private` visibility, and `allows_public_repositories: true`. It checks every
   required page before each registration; a failed read never reuses a previous
   permission. A conditional page counts only after an authorised `304`.
@@ -298,7 +301,7 @@ stated in [pool token permissions](#a-token-carries-only-its-pool-kinds-permissi
   rules in Diagnostic Evidence Stays Private.
 - The operator MUST disable fork pull request workflows in private repositories,
   or require their approval, for every private repository the group admits.
-  Marshal changes no group, repository or organisation policy.
+  Crewshed changes no group, repository or organisation policy.
 - An organisation pool and another pool for that organisation or one of its
   repositories MUST NOT share a custom label when their OS labels match.
   An on-demand pool's only label is its scale-set name, so it shares a label with
@@ -308,7 +311,7 @@ stated in [pool token permissions](#a-token-carries-only-its-pool-kinds-permissi
   knows another host's configuration.
 - A registered idle runner may wait indefinitely for a job. The group can be
   opened, or the runner moved to another group, after a successful check and
-  before that job arrives. Marshal neither deletes such runners nor polls group
+  before that job arrives. Crewshed neither deletes such runners nor polls group
   settings outside registration. The risk is acceptable only while the people who
   can change a group are trusted: the organisation's owners, members holding the
   CI/CD admin role or a role that manages runners, and holders of the organisation
@@ -351,7 +354,7 @@ The operator procedure tells operators to run the host only on a network they
 would trust the listed repositories' workflows with. Revisit the exception when a
 blocking mechanism is verified.
 
-Marshal's agent on Windows keeps that rule when the machine moves
+Crewshed's agent on Windows keeps that rule when the machine moves
 ([#82](https://github.com/axross/runners/issues/82)):
 
 - A change of the primary network on two checks in a row stops every runner, unless
@@ -364,7 +367,7 @@ Marshal's agent on Windows keeps that rule when the machine moves
   signal stop arms none.
 - The app's restart of a lost agent and the start after an update keep a signal stop,
   so neither starts the runners on another network.
-- The agent writes one value, `Marshal` under the current user's Run key, holding the
+- The agent writes one value, `Crewshed` under the current user's Run key, holding the
   quoted path of the program it runs from and `--sign-in`, only while
   `start_at_login` is on, and removes it when the setting is off. It needs no
   administrator rights, and the value names no token, network or address.

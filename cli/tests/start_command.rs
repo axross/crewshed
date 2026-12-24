@@ -12,8 +12,8 @@ mod support;
 use std::fs;
 use std::time::{Duration, Instant};
 
-use marshal_cli::image::contract::{CONTRACT_VERSION, RUNNER_VERSION_LABEL};
-use marshal_cli::image::definition::declared_label;
+use crewshed_core::image::contract::{CONTRACT_VERSION, RUNNER_VERSION_LABEL};
+use crewshed_core::image::definition::declared_label;
 use support::TempDir;
 use support::host::{Host, JIT, Started, TOKEN, registered, texts};
 use support::stub::{Reply, Stub};
@@ -81,6 +81,34 @@ fn an_invalid_configuration_exits_1_and_changes_nothing() {
     assert!(stderr.contains("Invalid host configuration"), "{stderr}");
     assert!(host.invocations().is_empty());
     assert!(host.log_files().is_empty(), "no log file before validation");
+}
+
+#[test]
+fn a_start_while_marshal_runs_is_refused_before_any_docker_call() {
+    let host = Host::new();
+    let _running = support::marshal::run(&host.state());
+    let stub = Stub::start(Vec::new());
+    let finished = host.start(&stub).finish(RUNNING_WITHIN);
+    assert_eq!(finished.status.code(), Some(1), "{}", finished.stderr);
+    let refusal = format!(
+        "The instance ends: {}.",
+        support::marshal::held(support::marshal::START_AGAIN)
+    );
+    assert!(finished.stderr.contains(&refusal), "{}", finished.stderr);
+    assert_eq!(host.invocations(), Vec::<Vec<String>>::new());
+}
+
+#[test]
+fn stop_succeeds_while_marshal_runs() {
+    let host = Host::new();
+    let stub = Stub::start(vec![registered()]);
+    let started = start_with_held_job_container(&host, &stub);
+    let _running = support::marshal::run(&host.state());
+    let stop = host.client(&["stop"]);
+    assert_eq!(stop.status.code(), Some(0), "{}", texts(&stop).1);
+    let finished = started.finish(Duration::from_secs(40));
+    assert_eq!(finished.status.code(), Some(0), "{}", finished.stderr);
+    assert!(job_containers(&host).is_empty());
 }
 
 #[test]
@@ -278,7 +306,7 @@ fn at_most_ten_log_files_are_kept() {
         fs::set_permissions(&logs, fs::Permissions::from_mode(0o700)).unwrap();
     }
     for index in 0..10 {
-        fs::write(logs.join(format!("marshal-{index:017}-1.log")), b"old").unwrap();
+        fs::write(logs.join(format!("crewshed-{index:017}-1.log")), b"old").unwrap();
     }
     let stub = Stub::start(vec![registered()]);
     let started = start_with_held_job_container(&host, &stub);
@@ -289,7 +317,7 @@ fn at_most_ten_log_files_are_kept() {
     assert!(
         !kept
             .iter()
-            .any(|path| path.ends_with("marshal-00000000000000000-1.log"))
+            .any(|path| path.ends_with("crewshed-00000000000000000-1.log"))
     );
 }
 

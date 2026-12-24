@@ -15,7 +15,7 @@
     program that keeps running from the install path is a copy of PING.EXE packed
     as marshal-app.exe, for the upgrade-while-running case. each outcome the CLI
     document states is printed on a line that starts with MEASURED. a failed check
-    throws, so nothing is skipped silently. see docs/marshal-cli/release-artifacts.md.
+    throws, so nothing is skipped silently. see docs/core/release-artifacts.md.
 #>
 param(
     [Parameter(Mandatory = $true)][string]$App,
@@ -42,8 +42,8 @@ $Shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'Marshal.lnk'
 $RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run'
 # what an uninstall keeps: the logs, the configuration and the web view's data.
 $KeptMarkers = @(
-    (Join-Path $env:LOCALAPPDATA 'marshal\logs\installer-test.marker'),
-    (Join-Path $env:LOCALAPPDATA 'marshal\installer-test.marker'),
+    (Join-Path $env:LOCALAPPDATA 'crewshed\logs\installer-test.marker'),
+    (Join-Path $env:LOCALAPPDATA 'crewshed\installer-test.marker'),
     (Join-Path $env:LOCALAPPDATA 'app.axross.marshal\installer-test.marker')
 )
 $HkcuUninstallRoot = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall'
@@ -425,7 +425,7 @@ try {
 
     Write-Output '== a clean start =='
     Assert-NothingInstalled -Label 'before the tests'
-    Assert-That ($null -eq (Get-RunValue -Name 'Marshal')) 'before the tests - the HKCU Run value Marshal is absent'
+    Assert-That ($null -eq (Get-RunValue -Name 'Crewshed')) 'before the tests - the HKCU Run value Crewshed is absent'
     $cleanupArmed = $true
     foreach ($marker in $KeptMarkers) {
         New-Item -ItemType Directory -Force -Path (Split-Path -Parent $marker) | Out-Null
@@ -494,12 +494,12 @@ try {
     Assert-Installed -Hash $hashB -Version '1.0.0' -Label 'version 1.0.0 with AUTOLAUNCHAPP=1'
     Assert-NotLaunched -Record $record -Label 'an install with AUTOLAUNCHAPP=1, which is not True'
 
-    Write-RunValue -Name 'Marshal' -Data "`"$InstalledApp`" --signed-in"
+    Write-RunValue -Name 'Crewshed' -Data "`"$InstalledApp`" --signed-in"
     Write-RunValue -Name $OtherRunValue -Data 'kept'
     Assert-ExitCode -Result (Install-Msi -Path $a2 -LogName 'fixture-a-2.0.0-upgrade-autolaunch' -Property (Get-LaunchProperty -Record $record)) -Label 'a higher version installs with AUTOLAUNCHAPP=True'
     Assert-Installed -Hash $hashA -Version '2.0.0' -Label 'the higher version replaced the file'
     Assert-Launched -Record $record -Label 'an upgrade with AUTOLAUNCHAPP=True'
-    Assert-That ($null -ne (Get-RunValue -Name 'Marshal')) 'an upgrade keeps the HKCU Run value Marshal'
+    Assert-That ($null -ne (Get-RunValue -Name 'Crewshed')) 'an upgrade keeps the HKCU Run value Crewshed'
 
     Assert-ExitCode -Result (Install-Msi -Path $b2 -LogName 'fixture-b-2.0.0-same-version-autolaunch' -Property (Get-LaunchProperty -Record $record)) -Label 'a second build of the same version installs with AUTOLAUNCHAPP=True'
     Assert-Installed -Hash $hashB -Version '2.0.0' -Label 'the same-version rebuild replaced the file and left one product'
@@ -509,7 +509,7 @@ try {
     Assert-ExitCode -Result $result -Label "a higher version installs with W4's line, /passive /promptrestart AUTOLAUNCHAPP=True LAUNCHAPPARGS"
     Assert-Installed -Hash $hashA -Version '3.0.0' -Label "the upgrade with W4's line"
     Assert-Launched -Record $record -Label "an upgrade with W4's line"
-    Assert-That ($null -ne (Get-RunValue -Name 'Marshal')) "an upgrade with W4's line keeps the HKCU Run value Marshal"
+    Assert-That ($null -ne (Get-RunValue -Name 'Crewshed')) "an upgrade with W4's line keeps the HKCU Run value Crewshed"
     Write-Measured "W4's update line, msiexec /i <msi> /passive /promptrestart AUTOLAUNCHAPP=True LAUNCHAPPARGS=..., exited $($result.ExitCode) and started the app"
 
     $result = Install-Msi -Path $a1 -LogName 'fixture-a-1.0.0-downgrade' -Property (Get-LaunchProperty -Record $record)
@@ -522,7 +522,7 @@ try {
     Write-Output '== an uninstall removes the Run value, and never starts the app =='
     Assert-ExitCode -Result (Uninstall-Msi -Path $a3 -LogName 'fixture-a-3.0.0-uninstall-run-value' -Property (Get-LaunchProperty -Record $record)) -Label 'the installed version uninstalls with the Run value present'
     Assert-NothingInstalled -Label 'after the fixture uninstall'
-    Assert-That ($null -eq (Get-RunValue -Name 'Marshal')) 'the uninstall removed the HKCU Run value Marshal'
+    Assert-That ($null -eq (Get-RunValue -Name 'Crewshed')) 'the uninstall removed the HKCU Run value Crewshed'
     Assert-That ((Get-RunValue -Name $OtherRunValue) -ceq 'kept') 'the uninstall left the other Run values alone'
     Assert-NotLaunched -Record $record -Label 'an uninstall with AUTOLAUNCHAPP=True'
     Assert-KeptMarker -Label 'the fixture MSI'
@@ -530,7 +530,7 @@ try {
     Assert-ExitCode -Result (Install-Msi -Path $a1 -LogName 'fixture-a-1.0.0-install') -Label 'version 1.0.0 installs again'
     Assert-ExitCode -Result (Uninstall-Msi -Path $a1 -LogName 'fixture-a-1.0.0-uninstall-no-run-value') -Label 'the installed version uninstalls with the Run value absent'
     Assert-NothingInstalled -Label 'after the uninstall without a Run value'
-    Assert-That ($null -eq (Get-RunValue -Name 'Marshal')) 'the HKCU Run value Marshal is still absent'
+    Assert-That ($null -eq (Get-RunValue -Name 'Crewshed')) 'the HKCU Run value Crewshed is still absent'
 
     Write-Output '== the administrative extraction of the release MSI =='
     $extract = Join-Path $work 'extract'
@@ -564,7 +564,7 @@ try {
         else { Assert-That ($base -eq 19) "custom action $($action[0]) is an error-message type" }
     }
     Assert-That ($null -ne $launch -and ([int]$launch[1] -band 0x3F) -eq 18 -and $launch[2] -eq 'MarshalAppExe' -and $launch[3] -eq '[LAUNCHAPPARGS]') 'LaunchMarshal runs the installed marshal-app.exe with [LAUNCHAPPARGS] and nothing else'
-    Assert-That ($null -ne $removal -and ([int]$removal[1] -band 0x3F) -eq 34 -and $removal[2] -eq 'System64Folder' -and $removal[3] -eq '"[System64Folder]reg.exe" delete "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v Marshal /f') 'RemoveRunValue runs only reg.exe delete of the HKCU Run value Marshal, from System64Folder'
+    Assert-That ($null -ne $removal -and ([int]$removal[1] -band 0x3F) -eq 34 -and $removal[2] -eq 'System64Folder' -and $removal[3] -eq '"[System64Folder]reg.exe" delete "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v Crewshed /f') 'RemoveRunValue runs only reg.exe delete of the HKCU Run value Crewshed, from System64Folder'
     $conditions = Get-MsiRowSet -Database $releaseDatabase -Query 'SELECT `Action`, `Condition` FROM `InstallExecuteSequence`'
     foreach ($row in $conditions) {
         if ($row[0] -eq 'LaunchMarshal' -or $row[0] -eq 'RemoveRunValue') { Write-Measured "InstallExecuteSequence $($row[0]) runs when: $($row[1])" }
@@ -638,7 +638,7 @@ try {
     if ($null -ne $waiting -and -not $waiting.HasExited) { $waiting.Kill() }
     if ($cleanupArmed) {
         Uninstall-InstalledProduct
-        Clear-RunValue -Name 'Marshal'
+        Clear-RunValue -Name 'Crewshed'
         Clear-RunValue -Name $OtherRunValue
         foreach ($marker in $KeptMarkers) { if (Test-Path -LiteralPath $marker) { Remove-Item -LiteralPath $marker -Force } }
     }

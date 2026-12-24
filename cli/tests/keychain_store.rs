@@ -1,15 +1,15 @@
 //! the Keychain store against this user's login keychain, under a service of its own
-//! so it never touches Marshal's items.
+//! so it never touches Crewshed's items.
 #![cfg(target_os = "macos")]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::sync::OnceLock;
 
-use marshal_cli::runtime::secret::Secret;
-use marshal_cli::token_store::macos::KeychainTokenStore;
-use marshal_cli::token_store::{TokenKey, TokenStore};
+use crewshed_core::runtime::secret::Secret;
+use crewshed_core::token_store::macos::KeychainTokenStore;
+use crewshed_core::token_store::{TokenKey, TokenStore};
 
-const SERVICE: &str = "app.axross.marshal.test-keychain-store";
+const SERVICE: &str = "app.axross.crewshed.test-keychain-store";
 
 /// one store for every test: each store turns the Keychain's prompts off for the whole
 /// process and back on when dropped, so a store per test would let a test that ends
@@ -40,7 +40,7 @@ fn a_token_is_set_read_replaced_and_removed() {
     // removing a repository without a token is not an error
     store.remove(&key).unwrap();
 
-    assert!(found.contains("0x00000007 <blob>=\"Marshal: owner/repository\""));
+    assert!(found.contains("0x00000007 <blob>=\"Crewshed: owner/repository\""));
     assert!(!found.contains("second-token"));
 }
 
@@ -63,7 +63,7 @@ fn an_organizations_token_is_an_item_apart_from_its_repositories() {
     let kept = store.get(&repository).unwrap();
     store.remove(&repository).unwrap();
 
-    assert!(found.contains("0x00000007 <blob>=\"Marshal: owner (organisation)\""));
+    assert!(found.contains("0x00000007 <blob>=\"Crewshed: owner (organisation)\""));
     assert!(!found.contains("organization-token"));
     assert_eq!(kept.unwrap().expose(), "repository-token");
     assert!(store.get(&organization).unwrap().is_none());

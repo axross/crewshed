@@ -2,8 +2,8 @@
 //! settings wait until it is answered, and what came of it is shown under the setting
 //! and announced.
 
-use marshal_cli::agent::config::{ConfigChange, ConfigRead, Problem};
-use marshal_session::{ConfigAnswer, ConfigRequest, Failure};
+use crewshed_core::agent::config::{ConfigChange, ConfigRead, Problem};
+use crewshed_session::{ConfigAnswer, ConfigRequest, Failure};
 use serde_json::json;
 
 use crate::support::{
@@ -28,7 +28,7 @@ async fn connected() -> (Agent, Running) {
     (agent, session)
 }
 
-fn settings(session: &Running) -> marshal_view::SettingsTab {
+fn settings(session: &Running) -> crewshed_view::SettingsTab {
     session.screen.view().list().unwrap().settings.clone()
 }
 
@@ -166,7 +166,7 @@ async fn a_refusal_stands_until_the_lifecycle_part_changes_or_start_all_reads_th
     assert!(note(&session, "keep_awake").is_some());
     session
         .handle
-        .act(marshal_session::Act::StartAll)
+        .act(crewshed_session::Act::StartAll)
         .await
         .ok();
     session.settle().await;
@@ -363,7 +363,7 @@ async fn a_check_a_refusal_a_failure_and_a_timeout_leave_the_notes() {
 }
 
 /// a session whose only setting was answered with the lost-contact failure, so that its
-/// note says Marshal lost contact with the agent.
+/// note says Crewshed lost contact with the agent.
 async fn with_a_lost_contact_setting() -> (Agent, Running) {
     let (agent, session) = connected().await;
     agent.answer("lifecycle_set", Err(Failure::Lost));
@@ -430,10 +430,10 @@ async fn a_read_and_a_token_removal_remove_no_note() {
 /// starts a session on an agent that reports `snapshot` and offers the editor or not, has its
 /// `keep_awake` change refused as `config_changed`, and returns what the screen announced and logged.
 async fn refused_with_the_agent(
-    snapshot: marshal_cli::agent::snapshot::Snapshot,
+    snapshot: crewshed_core::agent::snapshot::Snapshot,
     edits: bool,
 ) -> (Vec<String>, Vec<String>) {
-    let (agent, link) = Agent::reporting(marshal_session::AgentInfo {
+    let (agent, link) = Agent::reporting(crewshed_session::AgentInfo {
         version: "1.4.0".into(),
         drains: true,
         edits,
@@ -461,7 +461,7 @@ async fn refused_with_the_agent(
 }
 
 /// the fixture snapshot `name` with a valid configuration and a lifecycle part holding `keep_awake`.
-fn with_settings(name: &str) -> marshal_cli::agent::snapshot::Snapshot {
+fn with_settings(name: &str) -> crewshed_core::agent::snapshot::Snapshot {
     patched(name, |value| {
         value["configuration"]["status"] = json!("valid");
         value["lifecycle"] = json!({
@@ -497,7 +497,7 @@ async fn a_refused_settings_announcement_and_log_line_name_the_step_for_the_agen
 }
 
 #[tokio::test(start_paused = true)]
-async fn the_marshal_group_names_the_apps_version_and_the_notices_the_session_was_given() {
+async fn the_crewshed_group_names_the_apps_version_and_the_notices_the_session_was_given() {
     let (agent, link) = Agent::new();
     let world = World::default();
     world.then(Answer::Agent(link));
@@ -506,7 +506,7 @@ async fn the_marshal_group_names_the_apps_version_and_the_notices_the_session_wa
         value["agent"]["version"] = json!("0.3.2");
     }));
     session.settle().await;
-    let group = settings(&session).marshal;
+    let group = settings(&session).crewshed;
     let row = |term: &str| group.rows.iter().find(|row| row.term == term).unwrap();
     assert_eq!(row("Version").value, "0.4.0");
     assert_eq!(

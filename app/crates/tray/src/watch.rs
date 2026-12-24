@@ -3,7 +3,7 @@
 //! at no other time. The thread that polls once a second reads the platform and hands
 //! it to [`Watch`], which decides; it holds nothing of the platform itself.
 
-use marshal_view::{GlyphColour, IconState, TaskbarMode};
+use crewshed_view::{GlyphColour, IconState, TaskbarMode};
 
 use crate::glyphs::SIZES;
 

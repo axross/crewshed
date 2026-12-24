@@ -122,12 +122,22 @@ impl KeychainTokenStore {
 const LOCKED_OR_OTHER_BUILD: &str =
     "the login keychain is locked, or another build of Crewshed stored this token";
 
-/// the words for a delete the Keychain refused: unlock it, or delete the item by hand,
-/// the one command the window gives.
+/// the arguments that make `/usr/bin/security` delete an item: names only, so that no
+/// token is ever an argument.
+fn delete_arguments<'a>(service: &'a str, account: &'a str) -> [&'a str; 5] {
+    ["delete-generic-password", "-s", service, "-a", account]
+}
+
+/// the command a person runs to delete the item by hand.
+fn delete_command(service: &str, account: &str) -> String {
+    format!("security {}", delete_arguments(service, account).join(" "))
+}
+
+/// the words for a delete the Keychain refused: unlock it, or delete the item by hand.
 fn delete_by_hand(service: &str, key: &TokenKey) -> String {
     format!(
-        "the stored token cannot be deleted: {LOCKED_OR_OTHER_BUILD}. Unlock the login keychain in Keychain Access, or delete the item with security delete-generic-password -s {service} -a {} or in Keychain Access, then enter the token again",
-        account(key)
+        "the stored token cannot be deleted: {LOCKED_OR_OTHER_BUILD}. Unlock the login keychain in Keychain Access, or delete the item with {} or in Keychain Access, then enter the token again",
+        delete_command(service, &account(key))
     )
 }
 

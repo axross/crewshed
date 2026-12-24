@@ -155,6 +155,21 @@ fn an_item_that_is_left_after_security_ran_is_not_removed_and_nothing_is_stored(
 }
 
 #[test]
+fn a_check_after_security_that_fails_in_another_way_keeps_its_own_code() {
+    let system = Scripted {
+        delete_after_security: Err(LOCKED),
+        ..Scripted::another_builds_item()
+    };
+    let (kind, code, words) = refused(system.remove());
+    assert_eq!(
+        (kind, code),
+        (StoreErrorKind::NeedsUser, Some(i64::from(LOCKED)))
+    );
+    assert!(words.contains("cannot be shown"), "{words}");
+    assert!(words.contains(COMMAND), "{words}");
+}
+
+#[test]
 fn another_builds_item_is_deleted_by_security_after_the_lock_check() {
     for status in [0, SECURITY_ITEM_NOT_FOUND] {
         let system = Scripted {

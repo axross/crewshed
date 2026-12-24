@@ -58,7 +58,7 @@ units, which keeps it inside the Credential Manager's 2560 bytes.
   deletes any item for the key and adds a new one, so the item trusts the build that
   stored it last; if the add fails after the delete, the key has no token. Removing
   deletes the item, and removing a key without one is not an error. The Keychain
-  refuses the store's delete of an item that does not trust this build. Only a store
+  refuses the store's delete of an item that another build added. Only a store
   told to [replace such an item](#another-builds-item-on-macos) then has `security`
   delete it. The store turns
   the Keychain's user interaction off for as long as it lives, which is the agent's
@@ -82,11 +82,11 @@ the code. The Keychain's codes `errSecInteractionNotAllowed` (-25308),
 keychain returns, are `needs_user`; `errSecItemNotFound` (-25300) is no token, not a
 failure; every other code is `other`, with Apple's code. On macOS 27.2, an item that
 another ad-hoc build added returned -25293 to a read and -25244
-(`errSecInvalidOwnerEdit`), which is `other`, to a delete. A read cannot tell that -25293 from a locked keychain's, so a
-`needs_user` failure's words name both causes, a locked login keychain or another
-build's item, and the fix: unlock the keychain in Keychain Access, or enter the
-token again. A delete refused as `needs_user` also gives the one command the window
-shows,
+(`errSecInvalidOwnerEdit`), which is `other`, to a delete. A read cannot tell that -25293 from a locked keychain's, so the
+words of a read refused as `needs_user` name both causes, a locked login keychain or
+another build's item, and the fix: unlock the keychain in Keychain Access, or enter the
+token again. Those of a delete refused as `needs_user` do the same and give the command
+that deletes the item,
 `security delete-generic-password -s app.axross.crewshed -a github.com/<owner>/<name>`
 (`-a github.com/<org>` for an organisation's item). The kind and the code appear in the `store_failed` error (see Errors), in
 the reason of a pool skipped because the store failed (`the token store failed: ...
@@ -108,10 +108,18 @@ all loads the configuration again.
 
 ### Another Build's Item on macOS
 
-An item trusts the build that added it and, for a build that a team signed, a later
-release that the same team signs under the same identifier. To a build the item does not trust, such as a
-rebuilt ad-hoc one, the Keychain refuses a read and a delete, and an update in place reports
-success and leaves an item that neither build can read.
+The Keychain lets only the build that added an item delete it. What else another build
+can do depends on its signature:
+
+- **An ad-hoc build**, such as a rebuilt development one, is also refused a read. An
+  update in place reports success and leaves an item that neither build can read.
+- **A build that the same team signed under the same identifier**, such as a later
+  release, reads and updates the item. In
+  [the experiment](https://github.com/axross/crewshed/issues/361#issuecomment-8017315891)
+  with signed probes its delete was refused too, with -25244, so a signed build also
+  needs what follows to replace or remove a token. A real upgrade was not tried, and is
+  left to [#366](https://github.com/axross/crewshed/issues/366).
+
 `KeychainTokenStore::replacing_other_builds` gives a store that can replace and
 remove such an item. It is off by default and **no program turns it on yet**: the
 resident agent uses the store without it, and behaves as the rest of this page

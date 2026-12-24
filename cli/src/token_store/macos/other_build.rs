@@ -12,7 +12,7 @@ use security_framework::base::Error;
 use crate::runtime::secret::Secret;
 use crate::token_store::{REREAD_PAUSE, REREADS, StoreError, StoreErrorKind, TokenKey};
 
-use super::{KeychainTokenStore, account, kind_of, label};
+use super::{KeychainTokenStore, account, delete_arguments, delete_command, kind_of, label};
 
 /// `errSecInvalidOwnerEdit`, which a delete returns for an item that another build
 /// stored.
@@ -137,8 +137,8 @@ pub(super) fn remove(system: &impl System, key: &TokenKey) -> Result<(), StoreEr
             kind_of(code),
             Some(i64::from(code)),
             format!(
-                "the stored token cannot be removed: {why}. Remove it with security delete-generic-password -s {} -a {account}, or in Keychain Access",
-                system.service()
+                "the stored token cannot be removed: {why}. Remove it with {}, or in Keychain Access",
+                delete_command(system.service(), &account)
             ),
         )
     };
@@ -169,7 +169,15 @@ pub(super) fn remove(system: &impl System, key: &TokenKey) -> Result<(), StoreEr
         // a second one, which the add would update into one that no build can read
         Ended::Exited(Some(0 | SECURITY_ITEM_NOT_FOUND)) => match system.delete(&account) {
             Ok(()) => return Ok(()),
-            Err(_) => "did not remove every item under these names".to_string(),
+            Err(error) if error.code() == ANOTHER_BUILDS_ITEM => {
+                "did not remove every item under these names".to_string()
+            }
+            Err(error) => {
+                return Err(not_removed(
+                    error.code(),
+                    "it cannot be shown that no item is left under these names",
+                ));
+            }
         },
         Ended::Exited(Some(status)) => format!("ended with status {status}"),
         Ended::Exited(None) => "was ended by a signal".to_string(),
@@ -206,11 +214,6 @@ fn check_unlocked(system: &impl System) -> Result<(), Error> {
     );
     system.add(&account, PROBE_LABEL, PROBE_VALUE)?;
     system.delete(&account)
-}
-
-/// names only, so that no token is ever an argument.
-fn delete_arguments<'a>(service: &'a str, account: &'a str) -> [&'a str; 5] {
-    ["delete-generic-password", "-s", service, "-a", account]
 }
 
 /// runs `program` with no input and with its output discarded, and kills and reaps it

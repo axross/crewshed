@@ -80,8 +80,9 @@ differs from what the code draws.
 A token is entered in the Tokens tab and kept in the login keychain; only the agent
 reads it, and it never shows a macOS prompt. While the login keychain is locked, a
 pool whose token the agent cannot read is skipped, a registration that cannot read
-it backs off, and a save is refused, each naming a locked keychain or an item another
-build of Crewshed stored, since macOS gives a read of either the same code. Unlock the login keychain
+it backs off, each naming a locked keychain or an item another build of Crewshed
+stored, since macOS gives a read of either the same code. A save is refused, and the
+window gives the kind and the code. Unlock the login keychain
 in Keychain Access, which asks for its password; never put the password in a script.
 Then choose Stop All and Start All to start the skipped pools. Keychain Access's
 "Lock after" and "Lock when sleeping" settings, under Change Settings for Keychain
@@ -89,9 +90,10 @@ Then choose Stop All and Start All to start the skipped pools. Keychain Access's
 to unlock at sign-in. The VMs need the unlocked keychain too, as
 [The Signed-In Session](../runner-hosts/mac-setup.md#the-signed-in-session) says.
 
-An item that another build stored cannot be replaced from the window: macOS refuses to
-let this build delete it, and the save fails with "the token cannot be deleted from the
-Keychain" and no command. Run `security delete-generic-password -s app.axross.crewshed
+An item that another build stored cannot be replaced or removed from the window, because
+macOS refuses to let this build delete it. A save then says "Not saved: the login
+keychain refused the token (kind other, code -25244). The field is empty; enter the
+token again." Entering it again fails in the same way until the old item is gone. Run `security delete-generic-password -s app.axross.crewshed
 -a github.com/<owner>/<name>` in a terminal, or delete the item labelled `Crewshed: <owner>/<name>` in
 Keychain Access, then enter the token again. An organisation's item has the account
 `github.com/<org>` and the label `Crewshed: <org> (organisation)`.

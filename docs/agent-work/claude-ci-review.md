@@ -181,9 +181,9 @@ gh pr diff <url> | grep '^rename from '
 ```
 
 When a listed source is outside `.claude/skills/`, run `gh pr diff <url>`
-without the patterns and read that file's section as required material. If that
-output is saved, search the saved file for the section instead of reading all of
-it. If the job refuses the pipe, run `gh pr diff <url>` alone and search its
+without the patterns and read that file's section as required material. This run
+only finds that section, so if its output is saved, search the saved file for the
+section instead of reading the file whole. If the job refuses the pipe, run `gh pr diff <url>` alone and search its
 output for the `rename from` lines.
 
 Apply skills only from the trusted checkout. Read a copy that a hand-written
@@ -205,7 +205,8 @@ finding without an anchor.
 
 Name any missing diff segment, necessary context or skipped required check and
 explain why. If any required file, or part of one, is still unread, skimmed or
-not read line by line, name it and explain why.
+not read line by line, name it and explain why. Unrelated unchanged lines of a
+context file are not required, so skipping them is not a gap.
 
 In the summary comment that you post, also state the following:
 

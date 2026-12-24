@@ -7,6 +7,7 @@ use gpui_kit::{App, KeyBinding, Menu, MenuItem, OsAction};
 use objc2::MainThreadMarker;
 use objc2_app_kit::NSApplication;
 
+use super::super::close_window;
 use super::{Bridge, Effect};
 
 gpui_kit::actions!(
@@ -22,7 +23,7 @@ fn route<A: gpui_kit::Action>(cx: &mut App, bridge: &Arc<Bridge>, action: Action
     cx.on_action(move |_: &A, _| bridge.send(Effect::Menu(id.to_owned())));
 }
 
-pub(super) fn install(bridge: Arc<Bridge>, cx: &mut App) {
+pub(in crate::gpui_shell) fn install(bridge: Arc<Bridge>, cx: &mut App) {
     route::<Quit>(cx, &bridge, Action::Quit);
     route::<StartAll>(cx, &bridge, Action::StartAll);
     route::<StopAll>(cx, &bridge, Action::StopAll);
@@ -44,9 +45,7 @@ pub(super) fn install(bridge: Arc<Bridge>, cx: &mut App) {
     })
     .on_action(|_: &Close, cx| {
         if let Some(active) = cx.active_window() {
-            cx.defer(move |cx| {
-                let _ = active.update(cx, |_, window, _| window.remove_window());
-            });
+            close_window(active, cx);
         }
     });
     cx.bind_keys([

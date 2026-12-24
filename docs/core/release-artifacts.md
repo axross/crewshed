@@ -38,13 +38,19 @@ lockfiles on main hold the placeholder `0.0.0-dev`, so a local build of the app
 carries the product version `0.0.0-dev`. The release build writes the version over
 the placeholder in the runner, with
 [`.github/scripts/set-release-version.sh`](../../.github/scripts/set-release-version.sh),
-before it compiles: the `[package]` version of `cli/Cargo.toml`, the
-`[workspace.package]` version of `app/Cargo.toml`, and in each lockfile the version
-of every package without a source, which are the workspace's own crates and
-`crewshed-core` by path. The script refuses, changing no file, unless the version is
-`X.Y.Z` or `X.Y.Z-<prerelease>`, each manifest has exactly one such version line,
-each lockfile lists `crewshed-core` (and the app's lists `marshal-app`), and every
-line it would change holds the placeholder. It writes through a temporary file, so
+before it compiles: the `[workspace.package]` version of `cli/Cargo.toml`, which
+every package of the `cli/` workspace takes, and that of `app/Cargo.toml`, and in each
+lockfile the version of every package without a source, which are the workspace's
+own crates and `crewshed-core` by path. The script refuses, changing no file, unless:
+
+- the version is `X.Y.Z` or `X.Y.Z-<prerelease>`;
+- each of those two manifests has exactly one such version line;
+- every `Cargo.toml` under `cli/` is a package that says `version.workspace = true`,
+  and the CLI's lockfile lists it;
+- the app's lockfile lists `marshal-app` and `crewshed-core`;
+- every line it would change holds the placeholder.
+
+It writes through a temporary file, so
 it keeps the CRLF line endings of a Windows checkout. `--locked` then fails if a
 manifest and its lockfile disagree, and the app executable's product version is the
 version from the same field. `mise run test:set-release-version` tests the script.
@@ -506,13 +512,13 @@ Marshal's files, and `where.exe marshal` then finds nothing.
 Each of these runs in `mise run check`, on Linux, with no signing identity and no
 secret:
 
-| Task                                | What it covers                                                                                                                                                                                                           |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `mise run check:release-shape`      | Reads the `.yaml` and `.yml` workflows and fails unless the rules listed under this table hold.                                                                                                                          |
-| `mise run test:release-shape`       | Runs that check against the unchanged workflows, then against copies altered one change at a time, and expects each to fail.                                                                                             |
-| `mise run test:assemble-release`    | Runs `assemble-release.sh` against temporary directories: both modes, the two or five lines in order, and a refusal for another file set, a changed file, a wrong hash or a wrong argument count.                        |
-| `mise run test:verify-release`      | Runs the release gate against temporary directories, and checks that `.releaserc.json`'s asset globs match exactly the six files the gate passes.                                                                        |
-| `mise run test:set-release-version` | Runs the version stamp against copies of the CLI's and the app's manifests and lockfiles, and the committed ones: only the versions they own change, and a file that does not hold the placeholder is refused unchanged. |
+| Task                                | What it covers                                                                                                                                                                                                                                                                         |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mise run check:release-shape`      | Reads the `.yaml` and `.yml` workflows and fails unless the rules listed under this table hold.                                                                                                                                                                                        |
+| `mise run test:release-shape`       | Runs that check against the unchanged workflows, then against copies altered one change at a time, and expects each to fail.                                                                                                                                                           |
+| `mise run test:assemble-release`    | Runs `assemble-release.sh` against temporary directories: both modes, the two or five lines in order, and a refusal for another file set, a changed file, a wrong hash or a wrong argument count.                                                                                      |
+| `mise run test:verify-release`      | Runs the release gate against temporary directories, and checks that `.releaserc.json`'s asset globs match exactly the six files the gate passes.                                                                                                                                      |
+| `mise run test:set-release-version` | Runs the version stamp against copies of the CLI's and the app's manifests and lockfiles, and the committed ones: only the versions they own change, and a file that does not hold the placeholder, or a CLI package that does not take the workspace's version, is refused unchanged. |
 
 `mise run check:release-shape` enforces these rules. They apply to every `.yaml` and
 `.yml` workflow, unless a rule names a file or job. Each failure names its rule, and

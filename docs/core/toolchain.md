@@ -12,16 +12,24 @@ The toolchain is one exact stable release in
 [`cli/rust-toolchain.toml`](../../cli/rust-toolchain.toml), the minimal profile with
 `rustfmt` and `clippy`, and [`cli/Cargo.lock`](../../cli/Cargo.lock) is committed
 and used with `--locked`. [Agent Sessions](../agent-work/session-setup.md) describes
-provisioning it. The crate forbids `unsafe` and denies `unwrap`, `expect`, `panic`,
-indexing, and the debug macros outside tests, because input paths must collect
-errors, not abort.
+provisioning it. The workspace has two packages: `crewshed-core` at its root, and the
+client library `crewshed-client` in [`cli/client/`](../../cli/client), which holds
+message types of [protocol version 3](./protocol-v3.md) that nothing serves or uses
+yet. Neither depends on the other. Both forbid `unsafe` and deny `unwrap`, `expect`,
+`panic`, indexing, and the debug macros outside tests, because input paths must
+collect errors, not abort.
 
-| Task                     | Runs                                                 |
-| ------------------------ | ---------------------------------------------------- |
-| `format`, `format:check` | `cargo fmt`, and `cargo fmt --check`                 |
-| `lint:rust`              | `cargo clippy --locked --all-targets -- -D warnings` |
-| `test:rust`              | `cargo test --locked`                                |
-| `deny:rust`              | `cargo deny --locked check bans licenses sources`    |
+| Task                     | Runs                                                                                                       |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| `format`, `format:check` | `cargo fmt`, and `cargo fmt --check`                                                                       |
+| `lint:rust`              | `cargo clippy --locked --all-targets -- -D warnings`, for `crewshed-core` and then for every other package |
+| `test:rust`              | `cargo test --locked`, for `crewshed-core` and then for every other package                                |
+| `deny:rust`              | `cargo deny --locked --workspace check bans licenses sources`                                              |
+
+`lint:rust` and `test:rust`, and the CI steps for them, run `crewshed-core` on its own,
+with `--package crewshed-core`. One run over the whole workspace would build the crates
+the two packages share with the features of both. A second run takes
+`--workspace --exclude crewshed-core`.
 
 Each Rust task first checks for `cargo`, `rustfmt`, and `clippy` and fails at once
 with one line naming `.agents/install-rust`. A task never skips when the toolchain is
@@ -46,13 +54,13 @@ which removes the image it builds. The Windows and macOS hosted runners have no
 Linux Docker daemon, and each test fails rather than skips when one is missing.
 One more step runs on Linux and macOS, `tests/ci/other-user-lock.sh`, and one on
 Windows, `tests/ci/control-pipe-security.ps1` under PowerShell 7; [What the Instance Tests Cover](./foreground-instance.md#what-the-instance-tests-cover) describes the two checks. The `fake-docker`, `fake-tart`, `fake-softnet`,
-`fake-macos`, `instance-helper` and `commands-helper` helpers are the package's only
+`fake-macos`, `instance-helper` and `commands-helper` helpers are `crewshed-core`'s only
 binaries (`cli/helpers/`, `test = false`), which only the tests and those steps run;
 the package builds no `marshal` binary. `instance-helper` does nothing in a release
 build, and `commands-helper` runs in both profiles, for the release-profile tests. A release MUST NOT ship any
 helper; [Releases](./release-artifacts.md#releases) says how the release build keeps them out. Tests find fixtures relative to the
 crate's manifest directory, and the checkout-rule tests build a temporary directory
-with the marker files at test time. The advisory check, `cargo deny --locked check advisories`,
+with the marker files at test time. The advisory check, `cargo deny --locked --workspace check advisories`,
 fetches the RustSec database, so it runs in
 [`rust-advisories.yaml`](../../.github/workflows/rust-advisories.yaml) and not in
 `mise run check`; see [Development Workflow](../agent-work/change-delivery.md).
@@ -60,8 +68,8 @@ fetches the RustSec database, so it runs in
 The `rust` job's `Run Tests` step passes `--no-fail-fast`, so a test executable that
 fails does not stop the executables after it in that step, and one flaky executable
 cannot hide the rest of that step's results; the job still fails when any test fails.
-The `test:rust` task, and so the Check job's run of it, stays `cargo test --locked`
-and stops at the first failing executable.
+The `test:rust` task, and so the Check job's run of it, omits `--no-fail-fast` and
+stops at the first failing executable.
 
 ## The App Workspace
 
@@ -128,18 +136,18 @@ libraries, so the Check job on Linux needs none; the Windows `app` job and the m
 `app-macos` job of `merge-checks.yaml` cover the rest, and the `app-macos` job of
 `release-build.yaml` builds the Mac app.
 
-| Task                             | Runs                                                                                                                                                                                                   |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `fetch:app`                      | `cargo fetch --locked` in `app/`, which `cargo deny` and `cargo about` read                                                                                                                            |
-| `format:app`, `format:check:app` | `cargo fmt --all`, and `cargo fmt --all --check`, in `app/`                                                                                                                                            |
-| `lint:app`                       | `cargo clippy --locked --all-targets -- -D warnings` over the `crewshed-modes`, `crewshed-view`, `crewshed-session`, `crewshed-tray` and `crewshed-feed` packages                                      |
-| `test:app`                       | `cargo test --locked` over the same five packages                                                                                                                                                      |
-| `test:app-frontend`              | `node --test` over the main window page's own tests, in `app/crates/app/tests/frontend/`                                                                                                               |
-| `deny:app`                       | `cargo deny --locked check bans licenses sources` in `app/`, for `x86_64-pc-windows-msvc` and `aarch64-apple-darwin`                                                                                   |
-| `check:notices`, `notices:app`   | Compare, or write again, the checked-in licence notices against `app/Cargo.lock`; see [App](../app/notices.md#licence-notices)                                                                         |
-| `check:app-pins`                 | Both toolchain files name one channel, and `app/tauri-cli.version` holds one exact version                                                                                                             |
-| `test:tauri-cli-version`         | The script that reads the pin, against files that are not one exact version                                                                                                                            |
-| `check:app-lock`                 | `app/Cargo.lock` resolves the crates `cli/Cargo.lock` resolves for `crewshed-core`, dev-dependencies aside, for the three targets to the same versions; crates the app's features add are not compared |
+| Task                             | Runs                                                                                                                                                                                                                    |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `fetch:app`                      | `cargo fetch --locked` in `app/`, which `cargo deny` and `cargo about` read                                                                                                                                             |
+| `format:app`, `format:check:app` | `cargo fmt --all`, and `cargo fmt --all --check`, in `app/`                                                                                                                                                             |
+| `lint:app`                       | `cargo clippy --locked --all-targets -- -D warnings` over the `crewshed-modes`, `crewshed-view`, `crewshed-session`, `crewshed-tray` and `crewshed-feed` packages                                                       |
+| `test:app`                       | `cargo test --locked` over the same five packages                                                                                                                                                                       |
+| `test:app-frontend`              | `node --test` over the main window page's own tests, in `app/crates/app/tests/frontend/`                                                                                                                                |
+| `deny:app`                       | `cargo deny --locked check bans licenses sources` in `app/`, for `x86_64-pc-windows-msvc` and `aarch64-apple-darwin`                                                                                                    |
+| `check:notices`, `notices:app`   | Compare, or write again, the checked-in licence notices against `app/Cargo.lock`; see [App](../app/notices.md#licence-notices)                                                                                          |
+| `check:app-pins`                 | Both toolchain files name one channel, and `app/tauri-cli.version` holds one exact version                                                                                                                              |
+| `test:tauri-cli-version`         | The script that reads the pin, against files that are not one exact version                                                                                                                                             |
+| `check:app-lock`                 | `app/Cargo.lock` resolves the crates `cli/Cargo.lock` resolves for `crewshed-core` built on its own, dev-dependencies aside, for the three targets to the same versions; crates the app's features add are not compared |
 
 `format:check` and `lint` call the app's formatting and lint tasks, and `check` calls
 the rest, so one run covers both workspaces. The Tauri crate, `marshal-app`, needs the

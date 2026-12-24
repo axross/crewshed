@@ -61,23 +61,32 @@ depends = ["rust:require"]
 dir = "cli"
 run = "cargo fmt --check"
 
+# crewshed-core is checked on its own, so it is built with the features it asks for
+# itself: the other packages of its workspace would add theirs to the crates they
+# share with it.
 [tasks."lint:rust"]
-description = "Lint the CLI with clippy, warnings as errors"
+description = "Lint every package of the CLI's workspace with clippy, warnings as errors"
 depends = ["rust:require", "fetch:rust"]
 dir = "cli"
-run = "cargo clippy --locked --all-targets -- -D warnings"
+run = [
+  "cargo clippy --locked --package crewshed-core --all-targets -- -D warnings",
+  "cargo clippy --locked --workspace --exclude crewshed-core --all-targets -- -D warnings",
+]
 
 [tasks."test:rust"]
-description = "Run the CLI's unit and integration tests, which read the shared fixtures"
+description = "Run the unit and integration tests of every package of the CLI's workspace; crewshed-core's read the shared fixtures"
 depends = ["rust:require", "fetch:rust"]
 dir = "cli"
-run = "cargo test --locked"
+run = [
+  "cargo test --locked --package crewshed-core",
+  "cargo test --locked --workspace --exclude crewshed-core",
+]
 
 [tasks."deny:rust"]
 description = "Check the CLI's crates for banned or duplicate versions, unreviewed licences, and other sources; the advisory check runs in its own workflow"
 depends = ["rust:require", "fetch:rust"]
 dir = "cli"
-run = "cargo deny --locked check bans licenses sources"
+run = "cargo deny --locked --workspace check bans licenses sources"
 
 # the app's workspace under app/ holds the platform-independent crates and the Tauri
 # crate. Only the former build without the web view's libraries, so the lint and test
@@ -188,22 +197,29 @@ run = "bash .github/scripts/tests/test-tauri-cli-version.sh"
 # crewshed-core is not a member of the app's workspace, so the CLI's tests cover its
 # crates only at the versions cli/Cargo.lock holds; the app must link those. A crate a
 # feature the app turns on adds to a shared crate is the app's own, so the app's tree is
-# followed only through crates the CLI's tree names.
+# followed only through crates the CLI's tree names. The CLI's tree is crewshed-core
+# built alone: the other packages of its workspace, which the app does not build, add
+# neither a crate nor a feature to it.
 [tasks."check:app-lock"]
-description = "Fail when app/Cargo.lock resolves any crate crewshed-core builds with in the CLI, for Windows, macOS or Linux, to another version than cli/Cargo.lock"
+description = "Fail when app/Cargo.lock resolves any crate crewshed-core builds with, for Windows, macOS or Linux, to another version than cli/Cargo.lock"
 depends = ["rust:require", "fetch:rust", "fetch:app"]
 run = '''
 #!/usr/bin/env bash
 set -euo pipefail
-# prints "name version" for every crate crewshed-core builds with, dev-dependencies aside,
-# as workspace $1 resolves it for target $2, following only crates named in the JSON
-# object $3, when it is given.
-tree() {
-  (cd "$1" && cargo metadata --quiet --locked --offline --format-version 1 --filter-platform "$2") |
-    jq -r --argjson held "${3:-null}" '
+# prints "name version" for every crate crewshed-core builds with for target $1,
+# dev-dependencies aside, with only the features it asks for itself.
+cli_tree() {
+  (cd cli && cargo tree --locked --offline --package crewshed-core --target "$1" --edges no-dev --prefix none --format '{p}') |
+    awk '$1 != "" && $1 != "crewshed-core" { print $1, substr($2, 2) }' | LC_ALL=C sort -u
+}
+# the same from app/Cargo.lock for target $1, following only crates named in the
+# JSON object $2.
+app_tree() {
+  (cd app && cargo metadata --quiet --locked --offline --format-version 1 --filter-platform "$1") |
+    jq -r --argjson held "$2" '
     (.packages | map({key: .id, value: .name}) | from_entries) as $name
     | (.packages | map({key: .id, value: "\(.name) \(.version)"}) | from_entries) as $names
-    | (.resolve.nodes | map({key: .id, value: [.deps[] | select(any(.dep_kinds[]; .kind != "dev")) | .pkg | select($held == null or $held[$name[.]])]}) | from_entries) as $deps
+    | (.resolve.nodes | map({key: .id, value: [.deps[] | select(any(.dep_kinds[]; .kind != "dev")) | .pkg | select($held[$name[.]])]}) | from_entries) as $deps
     | (.packages[] | select(.name == "crewshed-core") | .id) as $root
     | {seen: {}, todo: $deps[$root]}
     | until(.todo | length == 0;
@@ -213,14 +229,14 @@ tree() {
 }
 status=0
 for target in x86_64-pc-windows-msvc aarch64-apple-darwin x86_64-unknown-linux-gnu; do
-  # each list is captured, so a failed cargo metadata or jq stops the task here
-  cli="$(tree cli "$target")"
+  # each list is captured, so a failed cargo or jq stops the task here
+  cli="$(cli_tree "$target")"
   if [ -z "$cli" ]; then
     echo "error: no crates of crewshed-core were listed for ${target} from cli/Cargo.lock; the comparison cannot run." >&2
     exit 1
   fi
   held="$(echo "$cli" | jq -R -s 'split("\n") | map(select(. != "") | split(" ")[0] | {(.): true}) | add')"
-  app="$(tree app "$target" "$held")"
+  app="$(app_tree "$target" "$held")"
   if [ -z "$app" ]; then
     echo "error: no crates of crewshed-core were listed for ${target} from app/Cargo.lock; the comparison cannot run." >&2
     exit 1

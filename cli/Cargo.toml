@@ -1,10 +1,37 @@
 [workspace]
 resolver = "3"
-members = ["."]
+members = [".", "client"]
+
+# one version for every package of the workspace, which each takes; the release build
+# writes it here (docs/core/release-artifacts.md).
+[workspace.package]
+version = "0.0.0-dev"
+
+# one lint set for every package of the workspace. a configuration file and a request
+# are untrusted input: no path through their readers may panic.
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+indexing_slicing = "deny"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+
+# what more than one package of the workspace depends on. `serde` is declared without
+# its default features: its derive runs procedural macros (`serde_derive`, `syn`,
+# `quote`, `proc-macro2`) at build time, and the validator's JSON reader is in
+# crewshed-core.
+[workspace.dependencies]
+serde = { version = "1.0.229", default-features = false, features = ["std", "derive"] }
+serde_json = { version = "1.0.154", default-features = false, features = ["std"] }
 
 [package]
 name = "crewshed-core"
-version = "0.0.0-dev"
+version.workspace = true
 edition = "2024"
 description = "The library behind Crewshed, the app that runs the self-hosted runner hosts in this repository"
 publish = false
@@ -60,17 +87,14 @@ path = "helpers/instance_helper.rs"
 test = false
 doc = false
 
-# `serde` is declared without its default features: its derive runs procedural
-# macros (`serde_derive`, `syn`, `quote`, `proc-macro2`) at build time, and the
-# validator's JSON reader is in this crate.
 [dependencies]
 clap = { version = "4.6.7", default-features = false, features = ["std", "help", "usage", "error-context"] }
 regex = { version = "1.13.1", default-features = false, features = ["std", "unicode-perl"] }
-serde = { version = "1.0.229", default-features = false, features = ["std", "derive"] }
+serde.workspace = true
 tokio = { version = "1.54.1", default-features = false, features = ["rt", "time", "sync", "io-util", "process", "macros", "net", "signal"] }
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider"] }
 rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
-serde_json = { version = "1.0.154", default-features = false, features = ["std"] }
+serde_json.workspace = true
 keyring-core = { version = "1.0.1", default-features = false }
 toml_edit = { version = "0.25.18", default-features = false, features = ["parse", "display"] }
 toml_parser = { version = "1.1.5", default-features = false, features = ["std"] }
@@ -102,15 +126,5 @@ security-framework = { version = "3.7.0", default-features = false }
 [dev-dependencies]
 tokio = { version = "1.54.1", default-features = false, features = ["test-util"] }
 
-[lints.rust]
-unsafe_code = "forbid"
-
-# a configuration file is untrusted input: no path through the validator may panic.
-[lints.clippy]
-unwrap_used = "deny"
-expect_used = "deny"
-panic = "deny"
-indexing_slicing = "deny"
-todo = "deny"
-unimplemented = "deny"
-dbg_macro = "deny"
+[lints]
+workspace = true

@@ -52,7 +52,7 @@ jobs:
           sha256: 63049bc35fb9065e8dc35ac8b25fdae53e9bd6f1885a843aedeba398e046a1ee
       - name: Check Advisories
         working-directory: cli
-        run: mise exec -- cargo deny --locked check advisories
+        run: mise exec -- cargo deny --locked --workspace check advisories
       # the app's lockfile covers everything its executable links, `crewshed-core`'s
       # crates included, for the Windows and macOS targets its deny.toml names. it runs
       # when the CLI's check failed too, so one advisory cannot hide the other result.

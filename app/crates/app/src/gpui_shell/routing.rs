@@ -580,8 +580,8 @@ pub(super) fn controls(
     revealing(controls, moved, field, panel)
 }
 
-/// where the app has just `moved` the focus, brings what got it into view: the field,
-/// which stands before the action, or the action, which stands last.
+/// where the app has just `moved` the focus, or what has it, brings that into view: the
+/// field, which stands before the action, or the action, which stands last.
 pub(super) fn revealing(controls: Div, moved: bool, field: bool, panel: &ScrollHandle) -> Div {
     if !moved {
         return controls;

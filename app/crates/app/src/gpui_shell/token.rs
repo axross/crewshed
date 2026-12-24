@@ -96,7 +96,7 @@ pub(super) struct Token {
     saving: bool,
     /// the last save the session could not answer, and what it said.
     unanswered: Option<(Owner, String)>,
-    /// what stood above Save in the last frame.
+    /// what stood above the field and Save in the last frame.
     above: Option<(String, Option<String>, bool)>,
 }
 
@@ -206,10 +206,15 @@ pub(super) fn controls(
         .as_ref()
         .filter(|(owner, _)| *owner == subject.owner)
         .map(|(_, why)| format!("Could not confirm that the token was saved: {why}"));
-    // what came of an earlier save is not said of the one that is running
+    let empty = token
+        .field
+        .as_ref()
+        .is_none_or(|field| field.input.read(cx).text().len() == 0);
+    // what came of an earlier save is not said of the one that is running, nor of a new
+    // token once it is typed
     let said = unanswered
         .or_else(|| row.status.clone())
-        .filter(|_| !token.saving);
+        .filter(|_| !token.saving && empty);
     let mut section = div()
         .flex()
         .flex_col()
@@ -217,7 +222,6 @@ pub(super) fn controls(
         .child(line("token-name", name.clone()))
         .child(line("token-state", row.state_text.clone()))
         .children(said.clone().map(|said| line("token-status", said)));
-    let mut empty = true;
     if shown {
         let field = token.field.get_or_insert_with(|| Field {
             input: cx.new(|cx| InputState::new(window, cx).masked(true)),
@@ -229,7 +233,6 @@ pub(super) fn controls(
         field
             .input
             .update(cx, |input, _| input.set_accessibility(accessibility));
-        empty = field.input.read(cx).text().len() == 0;
         section = section.child(text_field("token-input", &field.input, &colors, cx));
     } else if field_focused {
         save.focus(window, cx);
@@ -237,9 +240,11 @@ pub(super) fn controls(
     let reason = reason
         .or(token.saving.then_some(SAVING))
         .or(empty.then_some(EMPTY));
-    // what changes above Save can push it out of a short window
+    // what changes above the field or Save can push them out of a short window
     let above = (row.state_text.clone(), said, shown);
-    let moved = token.above.replace(above.clone()) != Some(above) && save.is_focused(window);
+    let changed = token.above.replace(above.clone()) != Some(above);
+    let on_field = shown && field_focused;
+    let moved = changed && (on_field || save.is_focused(window));
     let section = section.child(unavailable::action(
         "token-save",
         "Save token",
@@ -249,5 +254,5 @@ pub(super) fn controls(
         &colors,
         cx.listener(|screen, _, _, cx| submit(screen, cx)),
     ));
-    revealing(section, moved, false, panel)
+    revealing(section, moved, on_field, panel)
 }

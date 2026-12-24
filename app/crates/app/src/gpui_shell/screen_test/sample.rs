@@ -344,6 +344,19 @@ fn save_stays_in_view_as_what_stands_above_it_changes(cx: &mut TestAppContext) {
     assert!(shell.focused("token-save", cx));
     assert!(in_view("token-save", cx));
 
+    // a new token takes that result from above the field, which would lift it out
+    shell.press("shift-tab", cx);
+    shell.act(cx, |window, cx| {
+        let up = point(px(0.), -window.find("token-input").bounds().top());
+        window.scroll("token-input", ScrollDelta::Pixels(up), cx);
+    });
+    assert!(in_view("token-input", cx));
+    shell.type_text("x", cx);
+    assert!(!shell.shows("token-status", cx));
+    assert!(in_view("token-input", cx));
+    shell.press("backspace", cx);
+    shell.press("tab", cx);
+
     // as do the state and the result, when either grows while the field stays
     for grown in ["state", "result"] {
         let mut view = current_view(&shell, cx);

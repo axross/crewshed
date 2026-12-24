@@ -172,7 +172,13 @@ fn a_token_is_saved_by_keyboard_alone(cx: &mut TestAppContext) {
     });
 
     for (times, key) in [(1, "enter"), (2, "space")] {
-        shell.type_text(TOKEN, cx);
+        // typed the first time and pasted, as a token usually is, the second
+        if times == 1 {
+            shell.type_text(TOKEN, cx);
+        } else {
+            cx.write_to_clipboard(ClipboardItem::new_string(TOKEN.into()));
+            shell.press("secondary-v", cx);
+        }
         assert_eq!(held(&input, cx), TOKEN);
         shell.press("tab", cx);
         assert!(shell.focused("token-save", cx));
@@ -233,6 +239,13 @@ fn a_refused_token_is_said_in_the_agents_words_and_is_gone(cx: &mut TestAppConte
     assert!(shell.reads(why, cx));
     inert(&shell, EMPTY, cx);
     gone(&shell, &input, cx);
+
+    // what came of it is said of the empty field only: a token being typed is another
+    assert!(shell.reads(why, cx));
+    shell.type_text("x", cx);
+    assert!(!shell.shows("token-status", cx));
+    shell.press("backspace", cx);
+    assert!(shell.reads(why, cx));
 }
 
 #[gpui_kit::test]
@@ -247,6 +260,11 @@ fn a_save_the_session_cannot_answer_says_so_of_that_token_alone(cx: &mut TestApp
     shell.click("token-save", cx);
     let why = "Could not confirm that the token was saved: A repository is written owner/name.";
     assert!(sent(&shell).is_empty());
+    assert!(shell.reads(why, cx));
+    shell.click("token-input", cx);
+    shell.type_text("x", cx);
+    assert!(!shell.shows("token-status", cx));
+    shell.press("backspace", cx);
     assert!(shell.reads(why, cx));
 
     shell.report("running", cx);

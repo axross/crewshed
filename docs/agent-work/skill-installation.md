@@ -135,8 +135,9 @@ Three checks cover different failures:
   `skills-lock.json` MUST report `OK`, except the [held ones](#held-skills), which
   report `DRIFT`. At other times `DRIFT` on any other locked skill can mean only
   that the library has moved on. `check:skill-copies` is what judges the copy, so
-  exit status 1 from this script alone is no reason to reinstall a skill, although
-  Agent Skill Management treats it as one. The command also reports `DRIFT ... no installed copy` for each
+  exit status 1 from this script alone is no reason to reinstall a skill. That
+  difference from Agent Skill Management is an
+  [adopted exception](./skill-exceptions.md#deviation---procedures-that-keep-the-projects-own-way). The command also reports `DRIFT ... no installed copy` for each
   library skill this project has not adopted; that is expected, because the
   project installs a subset, and it is not a fault. It needs a checkout of the
   library, so it is run by hand when refreshing or diagnosing, not in CI.

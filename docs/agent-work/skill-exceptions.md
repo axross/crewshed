@@ -87,7 +87,9 @@ Actions workflows. Use the [pinned linters](../../mise.toml) for each file type 
 [language-specific review criteria](../../REVIEW.md#language-lenses).
 
 Apply the general rules in `application-security` and `code-maintainability`.
-The second also covers scripts inside builds and workflows.
+The second also covers scripts inside builds and workflows. `quality-assurance`
+covers whether a built artifact starts, how CI jobs depend on each other and what
+a script's result proves.
 [Security](../security/index.md) covers supply chains and runner trust
 boundaries. Ask the maintainer about questions these sources leave open.
 
@@ -211,11 +213,11 @@ with PSScriptAnalyzer.
   [`doc-links.md`](../../.claude/skills/technical-writing/references/doc-links.md),
   [`reader.md`](../../.claude/skills/technical-writing/references/reader.md),
   [`operations.md`](../../.claude/skills/technical-writing/references/operations.md)
-  and its checks of a documentation set. Two other skills forbid any link to a
-  skill from a document or an entry file, because a skill's files can move:
+  and its checks of a documentation set. Two other skills forbid linking to a
+  skill, because its files can move. For every document it is
   `agent-skill-authoring` in
   [`cross-referencing.md`](../../.claude/skills/agent-skill-authoring/references/cross-referencing.md)
-  and `agent-skill-management` in
+  and for entry files also `agent-skill-management` in
   [`entry-file-contract.md`](../../.claude/skills/agent-skill-management/references/entry-file-contract.md).
   This entry covers each of them, in the
   installed copies at `axross/skills` commit `1d021a20a58eed1762129cac9a7909d430c1d83b`.
@@ -245,6 +247,38 @@ with PSScriptAnalyzer.
   [#400](https://github.com/axross/crewshed/issues/400) tracks those.
 - **Reassessment:** when the library's rule on links or the maintainer's personal
   skill set changes.
+- **Upstream status:** no request is filed. No skill defect is claimed.
+
+### Deviation - procedures that keep the project's own way
+
+- **Status:** Active.
+- **Rule:** four rules of the installed copies at `axross/skills` commit
+  `1d021a20a58eed1762129cac9a7909d430c1d83b`:
+  1. `software-development`, `references/change-management.md`: "MUST add
+     dependencies through npm rather than editing the manifest by hand".
+  2. `application-security`, `references/supply-chain.md`: "SHOULD select a full
+     commit SHA when publisher trust has not been established".
+  3. `agent-skill-management`, `references/refresh-and-drift.md`: "Treat exit 1
+     as a missed reinstall or hand edit."
+  4. `agent-skill-management`, `SKILL.md`: "MUST refresh all managed skills with
+     `--skill '*'` after broad changes."
+- **Counterexample:** most dependencies here are tools, images, crates and actions,
+  which npm does not manage. The drift script exits with 1 when the library has
+  moved on or holds a skill that is not adopted here. `--skill '*'` would install
+  the library's whole catalogue.
+- **Alternative behaviour:** [dependency pins](../security/dependency-pins.md)
+  states how each kind of dependency is added and that an action is named by its
+  major tag. [Skill installation](./skill-installation.md) names the skills to
+  refresh and has `check:skill-copies` judge a copy.
+- **Rationale:** each procedure serves the purpose of the rule it replaces, a
+  consistent lock and unedited copies. All of them are older than version 2.
+- **Adoption evidence:** the maintainer's plan approval of 2026-12-24, recorded at
+  [#391 comment 8025514573](https://github.com/axross/crewshed/issues/391#issuecomment-8025514573).
+  The plan states that the project keeps its present gates and values wherever
+  version 2 differs. The merge of the pull request for part 4 of
+  [#391](https://github.com/axross/crewshed/issues/391) adopts this entry.
+- **Scope:** dependencies, actions and installed skills of this repository.
+- **Reassessment:** when one of the four rules or the project's procedure changes.
 - **Upstream status:** no request is filed. No skill defect is claimed.
 
 <a id="deviation---a-failed-claude-ci-inline-publication-gets-a-failure-notice"></a>

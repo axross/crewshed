@@ -23,7 +23,7 @@ settings have no field there.
 
 This is today's tab. In the
 [core service](../core/core-service.md#what-starts-the-core-and-the-runners) design,
-which is not built, `start_runners_on_launch` goes away, `start_at_login` decides
+of which only an idle core is built, `start_runners_on_launch` goes away, `start_at_login` decides
 whether login starts the core and the runners, opening the GUI starts no runners, and
 the four settings that remain, `start_at_login` included, change through
 [`settings.set`](../core/protocol-v3.md#settings).

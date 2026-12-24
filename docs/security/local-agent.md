@@ -10,13 +10,15 @@ The resident agent holds the lock, handles credentials and runs jobs. The app an
 
 **This page describes today's library and app, whose agent serves
 [protocol version 2](../core/agent-protocol.md#protocol-version-2).** In the
-[core service](../core/core-service.md) design, which is not built, the core takes the
+[core service](../core/core-service.md) design, of which only an idle core is built,
+the core takes the
 agent's place and serves [protocol version 3](../core/protocol-v3.md) to a
 [command line](../core/command-line.md) and the GUI.
 
 ## One Instance per Machine, Reached Only by Its User
 
-This section describes today's agent. In the core service design, which is not built,
+This section describes today's agent. In the core service design, of which only an idle
+core is built,
 version 3
 [keeps the per-user control channel and its access checks](../core/protocol-v3.md#transport),
 and [one machine-wide lock](../core/core-service.md#what-the-core-owns) still keeps one
@@ -83,7 +85,7 @@ built: its names, modes, and checks.
 
 ## The Agent Keeps Tokens in the Operating System's Store
 
-In the core service design, which is not built,
+In the core service design, of which only an idle core is built,
 [only the core writes tokens](../core/core-service.md#what-the-core-owns), as only the
 agent does today, and under today's keys. [`tokens.set`](../core/protocol-v3.md#secrets) is the one request that
 carries a token, and the command line
@@ -276,7 +278,7 @@ Residual risks, accepted on a single-user host:
 
 ## Editing the Configuration Through the Agent Moves No Trust Boundary
 
-In the core service design, which is not built, the
+In the core service design, of which only an idle core is built, the
 [`config.*` methods](../core/protocol-v3.md#configuration) take the place of
 `config_read`, `config_edit` and `config_reload`, on the same channel. `config.apply`
 can replace or create `config.toml` from text that the request carries, `[lifecycle]`

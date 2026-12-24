@@ -42,7 +42,7 @@ diagnostics, and its own run on axpc is recorded on
   start Crewshed again from its Start menu entry, Marshal. A job whose labels match
   no runner waits in the queue until GitHub cancels it. In the
   [core service](../core/core-service.md#what-starts-the-core-and-the-runners) design,
-  which is not built, `start_at_login` decides whether login starts the core and the
+  of which only an idle core is built, `start_at_login` decides whether login starts the core and the
   runners, and opening the GUI starts no runners.
 - **Docker Desktop** with the WSL 2 backend. This procedure does not use the
   Hyper-V backend or a Docker Engine inside a WSL distribution.

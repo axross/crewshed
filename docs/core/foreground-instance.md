@@ -347,12 +347,15 @@ and each test's name says what it shows, as do `marshal_check.rs` and
 On the Linux and macOS hosted runners, `tests/ci/other-user-lock.sh` copies the
 helper to a directory under `/tmp`, holds the lock in a debug-only root there, and
 runs the copy as `nobody` through `sudo`; it fails unless `nobody` is refused with
-the "held" exit code. On the Windows hosted runner,
+the "held" exit code. It does the same while the
+[core executable](./entry-points.md#the-core-executable) holds the lock of another
+such root. On the Windows hosted runner,
 `tests/ci/control-pipe-security.ps1` has the helper open the control pipe, once as
 the instance's channel (`serve`) and once as the agent's (`serve-agent`), connects
 to it, reads the live pipe's descriptor through .NET, and fails unless the access
 control list is protected and holds one entry, allowing the current user full
-access. Neither crate the CLI uses reads a live pipe's descriptor without `unsafe`,
+access. It makes the same check of the pipe that the core executable opens, whose
+name it takes from the core's log. Neither crate the CLI uses reads a live pipe's descriptor without `unsafe`,
 so that check is in PowerShell. A hosted runner cannot show the Windows lock
 against a second OS user or the rejection of remote clients, and both are not yet
 verified on axpc

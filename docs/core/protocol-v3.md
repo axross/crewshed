@@ -6,7 +6,7 @@ description: "Which methods, errors, limits and version rules will protocol vers
 
 # Protocol version 3
 
-**This page describes a design of which only the message types are built.** These
+**This page describes a design of which only the foundation is built.** These
 issues of
 [Epic #376](https://github.com/axross/crewshed/issues/376) build it:
 [#361](https://github.com/axross/crewshed/issues/361) (the foundation, runners
@@ -24,7 +24,7 @@ app keeps version 2 until [#272](https://github.com/axross/crewshed/issues/272).
 The [core service](./core-service.md) serves version 3 to the
 [command line](./command-line.md) and the GUI.
 
-One part of the design exists. The client library,
+Two parts of the design exist. The client library,
 [`cli/client/`](../../cli/client), holds message types with their JSON Schema for:
 
 - the methods `core.hello`, `core.ping`, `core.status`, `core.describe`,
@@ -35,8 +35,20 @@ One part of the design exists. The client library,
 - the `state` topic and its `events.update`.
 
 It also holds the types of `events.ended` and `core.ending`, which have no
-schema. The types hold the words and fields that these need today. Nothing serves
-or uses them yet.
+schema, and a connection to a core that runs. The types hold the words and fields
+that these need today, so the state lacks `images`, `build`,
+`leftovers_possible`, `settings`, `login_entry`, `keep_awake`, a configuration's
+`revision` and `last_apply`, and the `resume` and `return_due` of `runners`.
+
+The [core service](./core-service.md) is built as far as an idle one:
+[`cli/src/service/`](../../cli/src/service), which the
+[`crewshed-core` executable](./entry-points.md#the-core-executable) runs. It
+serves `core.hello`, `core.ping`, `core.status`, `core.stop`, `state.get`,
+`state.wait`, `events.subscribe` and `events.unsubscribe` for the `state` topic,
+and the four `operations` methods. Its handshake lists those, and every other
+method is `unsupported`. It runs no runners yet, so a stop succeeds at once in
+each mode and no operation can be cancelled. Nothing that is released starts or
+connects to it.
 
 ## Transport
 
@@ -730,6 +742,7 @@ The following rules keep secrets out of what the core sends:
 - Diagnostic contents never travel. Their locations do.
 - Log lines are the already masked ones.
 - A problem with an unknown key gives its place and not its text.
+- The core's log leaves out the values that a problem names.
 
 One case remains: a token pasted into another text value of the configuration is
 read back with it, and a problem that compares that value names it, as

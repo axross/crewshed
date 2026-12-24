@@ -18,7 +18,7 @@ agent of the same executable that holds the pools' tokens, so the question is wh
 the app may do with that reach. [App](../app/index.md) owns how it works.
 
 This section is today's app. In the [core service](../core/core-service.md) design,
-which is not built, the core is no part of a client. Only the core
+of which only an idle core is built, the core is no part of a client. Only the core
 [writes tokens](../core/core-service.md#what-the-core-owns), as only the agent does
 today, and its channel [still admits only its own user](../core/protocol-v3.md#transport).
 [Replacing the installed files](../core/core-service.md#installed-files) alone fails no

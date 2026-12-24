@@ -63,9 +63,9 @@ explains how contributors choose new terms.
 
 **Protocol Version 2** — The agent’s line-based JSON protocol. The first line must be `hello` before any request is accepted. It defines request/response messages, subscribed `state` and `github` topics, heartbeats and `ending`. Version 1 requests cannot bypass the handshake. [Protocol messages](./core/agent-protocol.md#protocol-version-2).
 
-**Core Service** — The designed resident process that alone owns runners, images, the configuration in use, tokens, login start and the reaction to sleep and network changes, and that outlives its clients. It is not built; today the **Resident Agent** supervises runners. [The core service](./core/core-service.md).
+**Core Service** — The designed resident process that alone owns runners, images, the configuration in use, tokens, login start and the reaction to sleep and network changes, and that outlives its clients. Only an idle core is built, which no release holds; today the **Resident Agent** supervises runners. [The core service](./core/core-service.md).
 
-**Protocol Version 3** — The designed JSON-RPC 2.0 protocol between the **Core Service** and its two clients, the **Command Line** and the GUI. It is not built; today’s is **Protocol Version 2**. [Protocol version 3](./core/protocol-v3.md).
+**Protocol Version 3** — The designed JSON-RPC 2.0 protocol between the **Core Service** and its two clients, the **Command Line** and the GUI. Only an idle core serves a part of it, which no release holds; today’s is **Protocol Version 2**. [Protocol version 3](./core/protocol-v3.md).
 
 **Command Line** — The designed `crewshed` command, a client of the **Core Service**. It is not built, and it is not the **CLI**, which is the library. [The command line](./core/command-line.md).
 

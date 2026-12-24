@@ -16,9 +16,54 @@ user-facing command is dispatched there, so the executable never serves protocol
 version 1.
 
 This is today's app, in which one executable is both the app and the agent. In the
-[core service](./core-service.md) design, which is not built, the core is no part of
-a client: a [command line](./command-line.md) and the GUI both connect to it, and it
-outlives them.
+[core service](./core-service.md) design, the core is no part of a client: a
+[command line](./command-line.md) and the GUI both connect to it, and it outlives
+them. Only [an idle core](#the-core-executable) of that design is built.
+
+## The Core Executable
+
+The package `crewshed-service` in [`cli/service/`](../../cli/service) builds
+`crewshed-core`, the [core service](./core-service.md). No release holds it, and
+nothing starts it by itself. All of it is the library's `service` module,
+[`cli/src/service/`](../../cli/src/service), behind the cargo feature `service`,
+which is off by default and which only this package turns on, so the app links
+none of it. The package cannot be named `crewshed-core`, which is the library's
+name.
+
+Run without arguments, it does the following and then serves
+[protocol version 3](./protocol-v3.md) until a client sends `core.stop`:
+
+1. It takes the [machine's lock](./foreground-instance.md#single-instance-lock),
+   the one the resident agent takes, so the two never run together.
+2. It checks that the [token store](./token-store.md) can be used, by storing,
+   reading back and removing an entry that holds no secret, under a new name at
+   each start.
+3. It reads the [host configuration](./toml-configuration.md), converting a
+   `config.json` as the app does, and looks up the token of each repository and
+   organization that it names. A missing or invalid configuration, and a token
+   that cannot be read, do not stop it: its state says so.
+4. It opens the [control channel](./foreground-instance.md#control-channel).
+
+It writes its log where the agent writes its own. It works on a thread with a
+stack of 8 MiB, since the 1 MiB of a Windows main thread is too little for it.
+It exits with these codes:
+
+| Exit | Meaning                                                                      |
+| ---- | ---------------------------------------------------------------------------- |
+| 0    | It was stopped as asked                                                      |
+| 1    | It cannot run, or ran into a fault. The reason is on standard error          |
+| 2    | A usage error                                                                |
+| 6    | The machine's lock or the channel's name is taken                            |
+| 12   | The token store cannot be used. The reason and the fix are on standard error |
+
+It also serves the hidden modes in which the runtime starts its own executable
+again. A debug build alone takes `--test-root <folder>`, which moves the lock,
+the channel, the log and the configuration under that folder and stands a token
+store in memory in for the system's, and with it `--test-store unusable`, whose
+store always fails. A release build refuses both as unknown arguments. A debug
+build that is run without `--test-root` is the real core of this computer.
+
+## The Test Helper
 
 The tests run the library's `validate`, `build`, `start` and the four clients as real
 processes through [`commands-helper`](../../cli/helpers/commands_helper.rs), a

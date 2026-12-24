@@ -7,8 +7,9 @@ description: "Which lifecycle settings and drain conditions govern stopping, res
 # Agent lifecycle and update drain
 
 **This page describes today's app and
-[protocol version 2](./agent-protocol.md#protocol-version-2).** In a design that is
-not built, the [core service](./core-service.md#what-starts-the-core-and-the-runners)
+[protocol version 2](./agent-protocol.md#protocol-version-2).** In a design of which
+only an idle core is built, the
+[core service](./core-service.md#what-starts-the-core-and-the-runners)
 owns login start, and `start_at_login` decides whether login starts both the core and
 the runners. `start_runners_on_launch` goes away, opening the GUI starts no runners,
 and the lifecycle settings change through
@@ -148,7 +149,7 @@ the version of the update, three numbers and an optional suffix, at most 64
 characters in all; anything else is `invalid_request`.
 
 This drain is version 2's, and closing the connection that asked for it can cancel
-it. [Protocol version 3](./protocol-v3.md), which is designed and not built, has no
+it. [Protocol version 3](./protocol-v3.md), of which only an idle core is built, has no
 drain request. There an update
 [replaces the core](./core-service.md#replacing-the-core), and once the newer core
 has attached, the replacement goes on without its requester.

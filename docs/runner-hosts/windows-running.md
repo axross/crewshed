@@ -24,7 +24,7 @@ the pools stay down until you start it again.
 
 This is today's app. In the
 [core service](../core/core-service.md#what-starts-the-core-and-the-runners) design,
-which is not built, opening the GUI starts no runners.
+of which only an idle core is built, opening the GUI starts no runners.
 
 From the notification-area icon's menu:
 

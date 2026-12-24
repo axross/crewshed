@@ -82,7 +82,8 @@ profile. `mise run check` runs the crate's tests in the debug profile only.
 ## The Agent and the App's Session
 
 This is today's app and protocol version 2. In the
-[core service](../core/core-service.md) design, which is not built, the GUI connects to the
+[core service](../core/core-service.md) design, of which only an idle core is built, the GUI
+connects to the
 core over [version 3](../core/protocol-v3.md), and the core, not a client,
 [owns login start](../core/core-service.md#what-the-core-owns).
 `start_at_login` decides

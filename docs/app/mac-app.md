@@ -16,8 +16,8 @@ owns the Keychain store.
 
 ### The Bundle and the Disk Image
 
-This is today's bundle. In the [core service](../core/core-service.md) design, which is
-not built, the GUI and a [command line](../core/command-line.md) are clients of a
+This is today's bundle. In the [core service](../core/core-service.md) design, of which
+only an idle core is built, the GUI and a [command line](../core/command-line.md) are clients of a
 core that both packages carry. The core, not
 the app, [owns login start](../core/core-service.md#what-the-core-owns).
 

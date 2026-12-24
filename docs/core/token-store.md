@@ -8,8 +8,8 @@ description: "Which credentials can the agent read, replace or remove on Windows
 
 **The requests that this page names, such as `token_set`, are those of today's app
 and [protocol version 2](./agent-protocol.md#protocol-version-2).** In the
-[core service](./core-service.md#what-the-core-owns) design, which is not built,
-only the core writes tokens, through
+[core service](./core-service.md#what-the-core-owns) design, of which only an idle
+core is built, only the core writes tokens, through
 [`tokens.set` and `tokens.remove`](./protocol-v3.md#tokens), under the same keys.
 
 ## The Token Store
@@ -124,10 +124,10 @@ its signature:
   left to [#366](https://github.com/axross/crewshed/issues/366).
 
 `KeychainTokenStore::replacing_other_builds` gives a store that can replace and
-remove such an item. It is off by default and **no program turns it on yet**: the
-resident agent uses the store without it, and behaves as the rest of this page
-says. The core of [#361](https://github.com/axross/crewshed/issues/361) is to turn
-it on.
+remove such an item. It is off by default, and only the
+[core service](./core-service.md) turns it on: the resident agent uses the store
+without it, and behaves as the rest of this page says. No release holds the core
+yet.
 
 With it on:
 

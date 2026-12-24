@@ -8,8 +8,8 @@ description: "How does the resident agent serialize requests, maintain configura
 
 **This page describes today's app, in which the agent is a hidden mode of the app's
 executable and speaks
-[protocol version 2](./agent-protocol.md#protocol-version-2).** In a design that is
-not built, the [core service](./core-service.md) takes the agent's place and serves
+[protocol version 2](./agent-protocol.md#protocol-version-2).** In a design of which
+only an idle core is built, the [core service](./core-service.md) takes the agent's place and serves
 a [command line](./command-line.md) and the GUI alike, and
 [protocol version 3](./protocol-v3.md#methods) replaces the requests below, the
 configuration and token requests included.
@@ -99,7 +99,7 @@ the table in [The Update Drain](./agent-lifecycle.md#the-update-drain) takes its
 | `building` | Cancels it, then `stopped` (by you)  | `busy`      | `busy`                                           | Cancels it, then ends      |
 | `stopping` | No change                            | `busy`      | `busy`                                           | Ends after the stop        |
 
-In the [core service](./core-service.md) design, which is not built,
+In the [core service](./core-service.md) design, of which only an idle core is built,
 [`runners.stop` leaves a build alone](./protocol-v3.md#stop-modes), unlike `stop_all`
 here, and
 [opening the GUI starts no runners](./core-service.md#what-starts-the-core-and-the-runners),

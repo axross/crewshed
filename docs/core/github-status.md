@@ -8,7 +8,7 @@ description: "Which runner and job states can polling establish, and when does i
 
 **This page describes today's app, which publishes GitHub status over
 [protocol version 2](./agent-protocol.md#protocol-version-2).** Protocol version 3,
-which is designed and not built, keeps the intervals and the request budget, but
+of which only an idle core is built, keeps the intervals and the request budget, but
 [`github.get`](./protocol-v3.md#github-status) needs no subscription, and a
 [liveness rule](./protocol-v3.md#liveness) replaces the renewal.
 

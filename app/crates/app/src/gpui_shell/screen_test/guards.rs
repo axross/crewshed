@@ -34,8 +34,12 @@ fn changed_file() -> Answer {
 
 #[gpui_kit::test]
 fn an_apply_whose_effects_changed_writes_nothing_and_shows_them(cx: &mut TestAppContext) {
-    let shell = reviewed([change("r2", 1), change("r2", 2)], cx);
-    let added = "worker-1: restarted (0 → 0 runners).";
+    let stopping = json!({"pool": "worker-0", "change": "restarted", "runners_before": 1,
+        "stops_runners": true});
+    let other = json!({"revision": "r2", "applies": true, "effects": [stopping]});
+    let other = ConfigAnswer::Change(serde_json::from_value(other).unwrap());
+    let shell = reviewed([change("r2", 1), Ok(other)], cx);
+    let added = "worker-0: restarted (1 → 0 runners). Running jobs may fail.";
     assert!(!shell.reads(added, cx));
     shell.press("tab", cx);
     assert!(shell.focused("apply-routing", cx));
@@ -43,17 +47,26 @@ fn an_apply_whose_effects_changed_writes_nothing_and_shows_them(cx: &mut TestApp
 
     let check = || edit("r1", "pool-b", true);
     assert_eq!(shell.requests()[1..], [check(), check()]);
-    assert!(shell.reads("The effects changed. Review them again.", cx));
+    let again = "The effects changed. Review them again.";
+    assert_eq!(shell.times_read(again, cx), 1);
+    shell.act(cx, |window, _| {
+        let said = window.find("routing-status").bounds();
+        assert!(said.top() >= window.find("routing-title").bounds().bottom());
+        assert!(said.bottom() <= window.find("routing-effects").bounds().top());
+    });
     assert!(shell.reads(added, cx));
     assert!(shell.focused("cancel-routing", cx));
     shell.press("escape", cx);
     assert!(shell.focused("review-routing", cx));
+    assert!(!shell.reads(again, cx));
 }
 
 #[gpui_kit::test]
 fn a_state_that_makes_the_editor_unavailable_closes_the_review(cx: &mut TestAppContext) {
     let shell = reviewed([change("r2", 1)], cx);
     assert!(shell.shows("cancel-routing", cx));
+    shell.press("shift-tab", cx);
+    assert!(shell.focused("routing-effects", cx));
     shell.report("building", cx);
     assert!(!shell.shows("cancel-routing", cx));
     // the keyboard goes back to the action, which says why it cannot be taken
@@ -74,8 +87,21 @@ fn a_question_that_takes_the_window_over_closes_the_review(cx: &mut TestAppConte
     assert!(shell.shows("cancel-routing", cx));
     ask_to_stop(&shell, cx);
     shell.click("cancel", cx);
-    assert!(shell.shows("review-routing", cx));
     assert!(!shell.shows("cancel-routing", cx));
+    // the keyboard goes back to what had it, or to what stands in its place
+    assert!(shell.focused("review-routing", cx));
+
+    shell.click("routing-input", cx);
+    ask_to_stop(&shell, cx);
+    shell.press("escape", cx);
+    assert!(shell.field_focused(cx));
+
+    shell.press("tab", cx);
+    shell.press("tab", cx);
+    assert!(shell.focused("quit", cx));
+    ask_to_stop(&shell, cx);
+    shell.click("cancel", cx);
+    assert!(shell.focused("quit", cx));
 }
 
 /// a check is running, `meanwhile` happens, and its answer opens no review. the test
@@ -95,6 +121,8 @@ fn late_check_opens_no_review(
     meanwhile(&mut shell, release, cx);
     shell.settle(cx);
     assert_eq!(shell.requests().len(), 2);
+    // the held answer did arrive, and was turned down
+    assert!(shell.reads("Review again. Marshal's state changed.", cx));
     assert!(shell.shows("routing-input", cx));
     assert!(!shell.shows("cancel-routing", cx));
 }
@@ -149,6 +177,37 @@ fn a_check_answered_after_a_passing_build_opens_no_review(cx: &mut TestAppContex
 }
 
 #[gpui_kit::test]
+fn an_apply_checked_after_the_window_closed_writes_nothing(cx: &mut TestAppContext) {
+    let mut shell = reviewed([change("r2", 1), change("r2", 1)], cx);
+    let release = shell.hold();
+    shell.click("apply-routing", cx);
+    close(&shell, cx);
+    drop(release);
+    shell.settle(cx);
+    reopen(&mut shell, cx);
+
+    let check = || edit("r1", "pool-b", true);
+    assert_eq!(shell.requests()[1..], [check(), check()]);
+    assert!(shell.reads("Review again. Marshal's state changed.", cx));
+}
+
+#[gpui_kit::test]
+fn a_lost_or_late_answer_asks_for_a_read_and_shows_the_draft(cx: &mut TestAppContext) {
+    let shell = reviewed([Err(Failure::Lost)], cx);
+    for late in [false, true] {
+        if late {
+            shell.answer([Err(Failure::TimedOut)]);
+            shell.click("review-routing", cx);
+        }
+        assert!(shell.reads("Edited routing label: pool-b", cx));
+        assert!(!shell.shows("routing-input", cx));
+        shell.answer([read("r2", json!({"routing_label": "initial"}))]);
+        shell.click("read-routing", cx);
+        assert_eq!(shell.field(cx).as_deref(), Some("pool-b"));
+    }
+}
+
+#[gpui_kit::test]
 fn a_changed_file_is_read_again_and_the_draft_saved(cx: &mut TestAppContext) {
     let shell = reviewed([change("r2", 1), changed_file()], cx);
     shell.press("tab", cx);
@@ -156,6 +215,7 @@ fn a_changed_file_is_read_again_and_the_draft_saved(cx: &mut TestAppContext) {
     let why = "config.toml changed after it was read. Read the current configuration and \
                review again.";
     assert!(shell.reads(why, cx));
+    assert!(shell.reads("Edited routing label: pool-b", cx));
     assert!(shell.focused("read-routing", cx));
 
     shell.answer([read("r9", json!({"routing_label": "elsewhere"}))]);
@@ -254,19 +314,44 @@ fn a_refused_apply_leaves_the_keyboard_on_the_review_action(cx: &mut TestAppCont
     assert!(shell.focused("review-routing", cx));
 }
 
+/// while a request runs its action is unavailable, keeps the keyboard and sends nothing,
+/// and what is running is said once.
+fn inert_while_running(shell: &Shell, id: &'static str, running: &str, cx: &mut TestAppContext) {
+    let sent = shell.requests().len();
+    assert!(shell.unavailable(id, cx));
+    assert!(shell.focused(id, cx));
+    for key in ["enter", "space"] {
+        shell.press(key, cx);
+    }
+    shell.click(id, cx);
+    assert_eq!(shell.requests().len(), sent);
+    assert_eq!(shell.times_read(running, cx), 1);
+}
+
 #[gpui_kit::test]
-fn a_request_leaves_focus_where_the_user_moved_it(cx: &mut TestAppContext) {
-    let shell = with_label("initial", cx);
-    shell.click("routing-input", cx);
+fn a_running_request_holds_its_action_and_leaves_focus_where_moved(cx: &mut TestAppContext) {
+    let shell = Shell::launch(cx);
+    shell.report("running", cx);
+    shell.press("tab", cx);
+    shell.answer([read("r1", json!({"routing_label": "initial"}))]);
+    let release = shell.hold();
+    shell.press("enter", cx);
+    inert_while_running(&shell, "read-routing", "Reading configuration…", cx);
+    drop(release);
+    shell.settle(cx);
+
     retype(&shell, "pool-b", cx);
     shell.press("tab", cx);
     shell.answer([Err(Failure::Other("refused".into()))]);
     let release = shell.hold();
     shell.press("enter", cx);
+    let checking = "Checking configuration changes…";
+    inert_while_running(&shell, "review-routing", checking, cx);
+
     shell.press("tab", cx);
     assert!(shell.focused("quit", cx));
     drop(release);
     shell.settle(cx);
-    assert!(shell.shows("review-routing", cx));
+    assert!(!shell.unavailable("review-routing", cx));
     assert!(shell.focused("quit", cx));
 }

@@ -6,7 +6,7 @@
 
 use crewshed_session::{Act, Then};
 use crewshed_view::{Clock, Connection, Input as ViewInput};
-use gpui_kit::{Hsla, Rgba, ScaledPixels, ScrollDelta, Styled as _, point, px, size};
+use gpui_kit::{ElementId, Hsla, Rgba, ScaledPixels, ScrollDelta, Styled as _, point, px, size};
 
 use super::super::test_support::question;
 use super::super::{DarkWindows, Delivery, button, palette, panel, unavailable};
@@ -47,7 +47,7 @@ fn edge(window: &Window, id: &'static str) -> Hsla {
 }
 
 /// the fill painted last under the middle of `id`: the background its text lies on.
-fn fill(window: &Window, id: &'static str) -> Hsla {
+fn fill(window: &Window, id: impl Into<ElementId>) -> Hsla {
     let centre = window
         .find(id)
         .bounds()
@@ -159,6 +159,15 @@ fn the_reviews_actions_stay_inside_a_narrow_window(cx: &mut TestAppContext) {
     assert!(first_line(&shell, cx) < home);
     shell.press("escape", cx);
     assert!(shell.act(cx, |window, _| window.try_find("cancel-routing").is_none()));
+    // Escape from the effects list hands the keyboard back too
+    assert!(shell.focused("review-routing", cx));
+
+    // what says the effects changed leaves the actions inside as well
+    shell.answer([change("r2", 50), change("r2", 51)]);
+    shell.click("review-routing", cx);
+    shell.click("apply-routing", cx);
+    assert!(shell.reads("The effects changed. Review them again.", cx));
+    actions(&shell, cx);
 }
 
 /// Tab moves to each of `ids` in turn and round again, and only the focused one wears
@@ -261,7 +270,8 @@ fn ringed(shell: &Shell, id: &'static str, cx: &mut TestAppContext) {
 }
 
 /// checks the text and rings it names, in each state that shows them, and returns the
-/// background they were painted on, to show which palette that was.
+/// background they were painted on, to show which palette that was. the tooltip, the
+/// announcement line and the highlight of selected text are not checked.
 fn contrast_sample(cx: &mut TestAppContext) -> Hsla {
     let shell = Shell::launch(cx);
     // GPUI does not report a painted element's text colour, so these are the colours a
@@ -328,6 +338,10 @@ fn contrast_sample(cx: &mut TestAppContext) -> Hsla {
         "routing-effect-when",
     ];
     readable(&shell, plain, &effects, cx);
+    shell.act(cx, |window, _| {
+        let effect = fill(window, ("routing-effect", 0_usize));
+        assert!(contrast(plain, effect) >= 4.5);
+    });
     let actions = ["cancel-routing", "apply-routing"];
     readable(&shell, on_button, &actions, cx);
     ringed(&shell, "cancel-routing", cx);

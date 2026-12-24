@@ -33,6 +33,7 @@ struct AgentState {
     /// the next request is answered only once this is released.
     held: Option<oneshot::Receiver<()>>,
     pushes: Option<mpsc::UnboundedReceiver<Pushed>>,
+    calls: Vec<String>,
 }
 
 /// an agent that keeps each configuration request and answers with what the test queued.
@@ -88,7 +89,8 @@ impl Link for Agent {
         Ok(())
     }
 
-    async fn call(&self, _method: Method) -> Result<(), Failure> {
+    async fn call(&self, method: Method) -> Result<(), Failure> {
+        self.state().calls.push(format!("{method:?}"));
         Ok(())
     }
 
@@ -243,20 +245,31 @@ impl Shell {
         })
     }
 
+    fn unavailable(&self, id: &'static str, cx: &mut TestAppContext) -> bool {
+        self.act(cx, |window, _| window.find(id).disabled() == Some(true))
+    }
+
     /// whether the accessibility tree has a node that reads exactly `words`.
     fn reads(&self, words: &str, cx: &mut TestAppContext) -> bool {
+        self.times_read(words, cx) > 0
+    }
+
+    fn times_read(&self, words: &str, cx: &mut TestAppContext) -> usize {
         let tree = self.act(cx, |window, _| window.debug_a11y_tree_json().unwrap());
-        any_value(&serde_json::from_str(&tree).unwrap(), words)
+        values(&serde_json::from_str(&tree).unwrap(), words)
     }
 }
 
-fn any_value(tree: &Value, words: &str) -> bool {
+fn values(tree: &Value, words: &str) -> usize {
     match tree {
         Value::Object(map) => map
             .iter()
-            .any(|(key, value)| (key == "value" && value == words) || any_value(value, words)),
-        Value::Array(list) => list.iter().any(|value| any_value(value, words)),
-        _ => false,
+            .map(|(key, value)| {
+                usize::from(key == "value" && value == words) + values(value, words)
+            })
+            .sum(),
+        Value::Array(list) => list.iter().map(|value| values(value, words)).sum(),
+        _ => 0,
     }
 }
 
@@ -405,6 +418,7 @@ fn a_label_is_edited_and_saved_by_keyboard_alone(cx: &mut TestAppContext) {
     shell.answer([change("r3", 1)]);
     shell.click("routing-input", cx);
     retype(&shell, "pool-c", cx);
+    assert!(!shell.reads("Routing label saved.", cx));
     shell.click("review-routing", cx);
     assert_eq!(shell.requests()[4..], [edit("r2", "pool-c", true)]);
 }
@@ -433,6 +447,9 @@ fn a_label_is_edited_and_saved_by_pointer(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_refused_save_keeps_the_draft_and_says_why(cx: &mut TestAppContext) {
     let shell = with_label("initial", cx);
+    let unchanged = "Change the routing label before reviewing.";
+    shell.click("review-routing", cx);
+    assert!(shell.reads(unchanged, cx));
     let refusal = serde_json::from_value(json!({"path": "routing_label", "message": "is taken"}));
     shell.answer([
         change("r2", 1),
@@ -445,6 +462,7 @@ fn a_refused_save_keeps_the_draft_and_says_why(cx: &mut TestAppContext) {
     ]);
     shell.click("routing-input", cx);
     retype(&shell, "pool-b", cx);
+    assert!(!shell.reads(unchanged, cx));
     shell.click("review-routing", cx);
     shell.click("apply-routing", cx);
 
@@ -452,6 +470,11 @@ fn a_refused_save_keeps_the_draft_and_says_why(cx: &mut TestAppContext) {
     let why = "the configuration breaks the rules (routing_label: is taken)";
     assert!(shell.reads(why, cx));
     assert_eq!(shell.field(cx).as_deref(), Some("pool-b"));
+    // the reason stays while the label is corrected
+    shell.click("routing-input", cx);
+    retype(&shell, "pool-c", cx);
+    assert!(shell.reads(why, cx));
+    retype(&shell, "pool-b", cx);
 
     // the draft is still unsaved, against the same file
     shell.answer([change("r2", 1)]);
@@ -472,6 +495,42 @@ fn an_unsaved_draft_survives_closing_and_reopening_the_window(cx: &mut TestAppCo
     shell.answer([change("r2", 1)]);
     shell.click("review-routing", cx);
     assert_eq!(shell.requests()[1..], [edit("r1", "pool-b", true)]);
+}
+
+#[gpui_kit::test]
+fn a_cleared_label_is_sent_as_a_removal_and_kept_when_refused(cx: &mut TestAppContext) {
+    let shell = with_label("initial", cx);
+    shell.click("routing-input", cx);
+    shell.press("secondary-a", cx);
+    shell.press("backspace", cx);
+    assert_eq!(shell.field(cx).as_deref(), Some(""));
+    shell.answer([Err(Failure::Refused("not now".into()))]);
+    shell.click("review-routing", cx);
+
+    let removal = ConfigRequest::Edit {
+        revision: "r1".into(),
+        edits: json!([{"op": "remove", "path": "routing_label"}]),
+        check: true,
+    };
+    assert_eq!(shell.requests()[1..], [removal]);
+    assert!(shell.reads("not now", cx));
+    assert_eq!(shell.field(cx).as_deref(), Some(""));
+}
+
+#[gpui_kit::test]
+fn a_click_on_quit_reaches_the_agent(cx: &mut TestAppContext) {
+    let mut shell = Shell::launch(cx);
+    shell.report("running", cx);
+    shell.click("quit", cx);
+    // Quit asks first, in a window of its own
+    let main = shell.window;
+    let mut others = cx.update(|cx| cx.windows());
+    others.retain(|window| *window != main);
+    assert_eq!(others.len(), 1);
+    shell.window = others[0];
+    assert!(shell.agent.state().calls.is_empty());
+    shell.click("confirm", cx);
+    assert_eq!(shell.agent.state().calls, ["Quit"]);
 }
 
 mod guards;

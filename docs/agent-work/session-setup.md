@@ -13,7 +13,7 @@ Claude Code and Amp share the pinned toolchain in [`mise.toml`](../../mise.toml)
 From the Crewshed checkout root, pass the task to Codex.
 
 ```sh
-codex 'Use Technical Document Authoring to update the contributor launch guide.'
+codex 'Use Technical Writing to update the contributor launch guide.'
 ```
 
 Codex starts in the directory containing [`AGENTS.md`](../../AGENTS.md).
@@ -31,7 +31,7 @@ codex 'Enter the Crewshed checkout at "./crewshed checkout".
 Read its scoped AGENTS.md and follow its Response Approach, including the
 prerequisites, Loop Engineering and Multiagent Orchestration, before planning,
 assigning work or editing.
-Use Technical Document Authoring to update the contributor launch guide.'
+Use Technical Writing to update the contributor launch guide.'
 ```
 
 ### Launch walkthrough

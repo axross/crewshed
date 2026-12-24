@@ -76,7 +76,7 @@ no file content and it runs nothing from the library.
 [Checking for Drift](../agent-work/skill-installation.md#checking-for-drift)
 describes its cache.
 
-The documentation check verifies its OKF validator against a pinned commit and SHA-256. Its JavaScript parsers come from the installed skill’s [npm lock](../../.claude/skills/living-project-documentation/scripts/package-lock.json). The [PyYAML requirements](../../.github/scripts/okf-requirements.txt) pin the release and accepted wheel hashes. The [checkout setup](../operations/development-setup.md#documentation-checks) describes the local cache.
+The documentation check verifies its OKF validator against a pinned commit and SHA-256. Its JavaScript parsers come from the installed skill’s [npm lock](../../.claude/skills/technical-writing/scripts/package-lock.json). The [PyYAML requirements](../../.github/scripts/okf-requirements.txt) pin the release and accepted wheel hashes. The [checkout setup](../operations/development-setup.md#documentation-checks) describes the local cache.
 
 The CLI under [`cli/`](../../cli) is pinned the same way. Its Rust toolchain is
 one exact stable release in

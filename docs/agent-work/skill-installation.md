@@ -38,15 +38,31 @@ document, is the inventory. The runtime is Claude Code (`--agent claude-code`); 
 ## Install and Refresh
 
 ```bash
-# refresh exactly the skills this project already manages
+# refresh the skills this project manages, less the held ones below
+held='loop-engineering multiagent-orchestration professional-behavior conventional-commits'
 npx --yes skills@1.9.1 add axross/skills --agent claude-code --yes --copy \
-  $(node -p "Object.keys(require('./skills-lock.json').skills).map(s => '--skill ' + s).join(' ')")
+  $(node -p "Object.keys(require('./skills-lock.json').skills).filter(s => !process.argv[1].split(' ').includes(s)).map(s => '--skill ' + s).join(' ')" "$held")
 ```
 
 **Do not use `--skill '*'` here.** Against an external source it installs the
 library's _entire_ catalogue, not the subset in `skills-lock.json`. The command
 above derives the list from the lockfile instead, so it stays correct as the set
 changes.
+
+### Held skills
+
+`loop-engineering`, `multiagent-orchestration`, `professional-behavior` and
+`conventional-commits` are **held** at the commits that `skills-lock.json`
+records. Version 2 of the library no longer has `loop-engineering`,
+`professional-behavior` and `conventional-commits`, so a refresh that names one
+fails. It still has `multiagent-orchestration`, rewritten, but the maintainer
+keeps that skill in a personal set and not here. This project removes all four in
+later parts of [#391](https://github.com/axross/crewshed/issues/391).
+
+MUST leave them out of a refresh until then. The part that removes one also
+drops it from this section and from `held` in the command above.
+
+### The CLI version
 
 Every command here pins the CLI version of the last refresh, currently 1.9.1;
 bump it together in every command, the inline mention above, this paragraph's own

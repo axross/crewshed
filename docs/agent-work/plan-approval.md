@@ -32,7 +32,7 @@ recorded state under [Retrieve state on resume](./run-state.md#retrieve-state-on
 ## The canonical plan
 
 The body of the tracking issue holds the plan. Write it with
-`product-requirement-document-authoring` and mark it with the
+`technical-writing` and mark it with the
 `<!-- ai-agent -->` comment marker. In a Claude Code cloud session, compose,
 check and read back the body under
 [GitHub write fidelity](./github-write-fidelity.md#github-write-fidelity-in-claude-code-cloud-sessions),

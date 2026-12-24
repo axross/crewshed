@@ -29,7 +29,7 @@ result, an Architecture assigns responsibilities and a Definition settles the
 meaning of a term. Use a Procedure for ordered work, a Convention for a team
 choice and a Policy for the authority shared by several operations. Keep the
 constraint, reason and exception together at their owner. The
-[Living Project Documentation skill](../../.claude/skills/living-project-documentation/SKILL.md)
+[Technical Writing skill](../../.claude/skills/technical-writing/SKILL.md)
 defines the OKF v0.3 format.
 
 ## Project names

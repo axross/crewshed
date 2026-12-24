@@ -37,7 +37,9 @@ fn an_apply_whose_effects_changed_writes_nothing_and_shows_them(cx: &mut TestApp
     let shell = reviewed([change("r2", 1), change("r2", 2)], cx);
     let added = "worker-1: restarted (0 → 0 runners).";
     assert!(!shell.reads(added, cx));
-    shell.click("apply-routing", cx);
+    shell.press("tab", cx);
+    assert!(shell.focused("apply-routing", cx));
+    shell.press("enter", cx);
 
     let check = || edit("r1", "pool-b", true);
     assert_eq!(shell.requests()[1..], [check(), check()]);

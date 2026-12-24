@@ -51,7 +51,9 @@ units, which keeps it inside the Credential Manager's 2560 bytes.
   default keychain that adds go to, not the data-protection keychain. Setting a token
   deletes any item for the key and adds a new one, so the item trusts the build that
   stored it last; if the add fails after the delete, the key has no token. Removing
-  deletes the item, and removing a key without one is not an error. The store turns
+  deletes the item, and removing a key without one is not an error. The Keychain
+  refuses the delete of an item another build stored, unless the store is told to
+  [replace such an item](#another-builds-item-on-macos). The store turns
   the Keychain's user interaction off for as long as it lives, which is the agent's
   life, so a call that would need the user fails at once instead of showing a dialog.
   `tests/keychain_store.rs` sets, reads, replaces and removes a real item of each
@@ -71,16 +73,55 @@ The Credential Manager's failures are all `other`, with the Windows error number
 the code. The Keychain's codes `errSecInteractionNotAllowed` (-25308),
 `errSecInteractionRequired` (-25315) and `errSecAuthFailed` (-25293), which a locked
 keychain returns, are `needs_user`; `errSecItemNotFound` (-25300) is no token, not a
-failure; every other code is `other`, with Apple's code. Until the Mac run shows
-which code an item another build of Crewshed added returns, a `needs_user` failure's
-words name both causes, a locked login keychain or another build's item, and the
-fix: unlock the keychain in Keychain Access, or enter the token again. A refused
-delete also gives the one command the window shows,
+failure; every other code is `other`, with Apple's code. An item that another build
+added returns -25293 to a read and -25244 (`errSecInvalidOwnerEdit`), which is
+`other`, to a delete. A read cannot tell that -25293 from a locked keychain's, so a
+`needs_user` failure's words name both causes, a locked login keychain or another
+build's item, and the fix: unlock the keychain in Keychain Access, or enter the
+token again. A delete refused as `needs_user` also gives the one command the window
+shows,
 `security delete-generic-password -s app.axross.crewshed -a github.com/<owner>/<name>`
 (`-a github.com/<org>` for an organisation's item). The kind and the code appear in the `store_failed` error (see Errors), in
 the reason of a pool skipped because the store failed (`the token store failed: ...
 (kind needs_user, code 1312)`), and in the log line of a registration that failed
 for the same reason. None of them ever holds a token.
+
+### Another Build's Item on macOS
+
+The Keychain trusts the build that added an item. To another build, such as a
+rebuilt ad-hoc one, it refuses a read and a delete, and an update in place reports
+success and leaves an item that neither build can read.
+`KeychainTokenStore::replacing_other_builds` gives a store that can replace and
+remove such an item. It is off by default and **no program turns it on yet**: the
+resident agent uses the store without it, and behaves as the rest of this page
+says. The core of [#361](https://github.com/axross/crewshed/issues/361) is to turn
+it on.
+
+With it on:
+
+- A removal tries the store's own delete first. Only a refusal with -25244 goes
+  further.
+- The store then adds and removes an item that holds no token, under its own
+  service, with the label `Crewshed: keychain check` and an account of its own,
+  `keychain-check/<process>-<time>-<count>`. A locked keychain refuses the add, and
+  then nothing else runs, because `security` is a process of its own whose prompts
+  the store cannot turn off. A program that ends between the two leaves this item.
+- `/usr/bin/security delete-generic-password` deletes the item by its service and
+  account. It gets no input, its output is discarded, and it is killed after 10 s.
+  Its exit status 0 is success, and so is 44, for an item that is already gone.
+- A set removes the old item this way, adds the new one and reads it back. A read
+  that finds no entry or another value is made again, up to 2 times, 100 ms apart.
+- A failure keeps its kind and Apple's code. When the old item cannot be removed,
+  nothing is stored, and the words give the `security` command to run. When the old
+  item is gone and the new one cannot be added or read back, the words say that no
+  usable token is stored now, and to run `tokens set` again.
+
+`tests/keychain_store.rs` stores an item with a copy of the test binary signed ad
+hoc under another identifier, and shows that the store refuses it without this way,
+and replaces and removes it with it. Unit tests answer for the system where a real
+keychain cannot be made to: a locked keychain, a `security` that fails or does not
+end, a failed add and a read back that misses. No real locked keychain has been
+tried.
 
 The agent reads a token from the store when a pool is admitted, in the presence check,
 again at each registration, and at each GitHub status check, so a `token_set` takes

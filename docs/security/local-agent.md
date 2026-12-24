@@ -99,7 +99,20 @@ named and used.
   - Any program the same team signs under `app.axross.marshal`, including a signed
     `marshal` command line still on the Mac, can read the items. Another program of
     the same user can ask for one, and macOS then asks the user, naming its label:
-    the Keychain is a boundary only as far as the user answers that dialog.
+    the Keychain is a boundary only as far as the user answers that dialog. That
+    holds for reading an item, not for deleting it: `/usr/bin/security` deletes an
+    item another build added without asking.
+  - The library uses this in one way, which is off by default and which no program
+    turns on yet: [a store that replaces another build's
+    item](../core/token-store.md#another-builds-item-on-macos) has
+    `/usr/bin/security` delete an item whose delete the Keychain refused. It names
+    the tool by its full path, starts no shell, and gives it the item's service and
+    account and never a token; those names, which hold the repository or
+    organization, are in the tool's arguments, where other processes on the Mac can
+    list them. The tool's output is discarded. Because the app and the core of
+    [#361](https://github.com/axross/crewshed/issues/361) use the same names, a
+    program that turns this on can remove a token that a development build of the
+    app stored.
   - The agent turns the Keychain's user interaction off for its whole life, so it
     never shows a dialog. A read or write that would need the user, such as on a
     locked keychain, fails at once with the kind `needs_user`, and the pool is

@@ -17,7 +17,7 @@ to choose the actor and hand off its work.
 ## Review
 
 - [Reviews, private findings and dismissal](./review-gates.md) — Run plan review and pre-push review with a fresh reviewer, and decide who may dismiss or defer a finding.
-- [Select and verify a post-push review](./independent-review.md) — Select the provider for the authoring host and decide whether its posted result meets the review gate.
+- [Select and verify a post-push review](./independent-review.md) — Select the post-push review provider, decide whether its result meets the gate, and find which skill copies no review has to read.
 - [Wait for checks or a review result](./independent-review.md#waiting-and-watching) — Determine when the run can wait for a notification, resume with an approved check-in, or hand off to the maintainer.
 - [Request the Codex review](./codex-review.md) — Request the review for a Codex or manual change and qualify the outcome of the external service.
 - [Run an Amp review round](./amp-review.md) — Start a fresh child thread, verify its review and end the thread under the host conditions.

@@ -358,7 +358,7 @@ pub(super) fn controls(screen: &mut Screen, window: &mut Window, cx: &mut Contex
     }
     if editor.source.is_none() || editor.needs_read {
         if let Some(reason) = read_reason {
-            return controls.child(super::token::unavailable(
+            return controls.child(super::unavailable::action(
                 "read-routing",
                 "Read routing label",
                 &reason,
@@ -390,7 +390,7 @@ pub(super) fn controls(screen: &mut Screen, window: &mut Window, cx: &mut Contex
             .child(Input::new(input)),
     );
     if let Some(reason) = reason {
-        return controls.child(super::token::unavailable(
+        return controls.child(super::unavailable::action(
             "review-routing",
             "Review routing label",
             &reason,

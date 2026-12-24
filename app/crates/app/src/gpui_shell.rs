@@ -8,7 +8,7 @@ mod desktop;
 mod native;
 mod question;
 mod routing;
-mod token;
+mod unavailable;
 mod window_state;
 
 use std::cell::Cell;
@@ -124,7 +124,6 @@ fn attach(
         handle,
         bridge,
         routing: routing::Routing::default(),
-        token: token::TokenEditor::default(),
         main: WindowState::Closed,
         question: WindowState::Closed,
         launching: true,
@@ -188,7 +187,6 @@ struct Screen {
     handle: Handle,
     bridge: Arc<Bridge>,
     routing: routing::Routing,
-    token: token::TokenEditor,
     main: WindowState<AnyWindowHandle>,
     question: WindowState<question::Pending>,
     /// until the log says that the launch is complete.
@@ -208,7 +206,6 @@ impl Screen {
             Delivery::Snapshot(view) => {
                 self.tray.show(&view, cx);
                 self.routing.availability(view.window.editor.as_ref());
-                self.token.reconcile(&view);
                 self.view = Some(view);
             }
             Delivery::Effect(Effect::Show) => self.show(cx),
@@ -220,7 +217,6 @@ impl Screen {
             }
             Delivery::Effect(Effect::WindowShown) => self.visible = true,
             Delivery::Effect(Effect::ClearSecrets) => {
-                self.token.clear();
                 self.routing.hidden(cx);
                 self.visible = false;
                 self.announcements.clear();
@@ -228,7 +224,6 @@ impl Screen {
             }
             Delivery::Effect(Effect::Question { question, then }) => {
                 self.routing.hidden(cx);
-                self.token.clear();
                 question::ask(self, question, then, cx);
             }
             Delivery::Effect(Effect::Shutdown) => {
@@ -297,20 +292,9 @@ impl Screen {
             });
         };
         set_visible(window.is_visible());
-        let screen = cx.weak_entity();
         window
-            .observe_window_visibility(move |visibility, window, cx| {
-                if !visibility.is_visible() {
-                    let _ = screen.update(cx, |screen, cx| screen.token.clear_in(window, cx));
-                }
-                set_visible(visibility.is_visible());
-            })
+            .observe_window_visibility(move |visibility, _, _| set_visible(visibility.is_visible()))
             .detach();
-        let screen = cx.weak_entity();
-        window.on_window_should_close(cx, move |window, cx| {
-            let _ = screen.update(cx, |screen, cx| screen.token.clear_in(window, cx));
-            true
-        });
     }
 
     fn main_opened(&mut self, window: AnyWindowHandle, cx: &mut Context<Self>) {
@@ -499,11 +483,6 @@ impl Render for Screen {
                 panel = panel.child(note.clone());
             }
         }
-        let token = if self.visible {
-            self.token.render(self.view.as_deref(), window, cx)
-        } else {
-            None
-        };
         let quit_item = self.view.as_ref().and_then(|view| {
             view.menu
                 .items
@@ -518,7 +497,7 @@ impl Render for Screen {
                 )
                 .into_any_element()
         } else {
-            token::unavailable(
+            unavailable::action(
                 "quit",
                 quit_label,
                 quit_item
@@ -534,7 +513,6 @@ impl Render for Screen {
             .id("marshal-panel")
             .overflow_y_scroll()
             .child(routing::controls(self, window, cx))
-            .children(token)
             .child(
                 div()
                     .id(("announcement", self.announcement_id))

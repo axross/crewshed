@@ -125,7 +125,7 @@ the app logs that the agent's process cannot be watched and installs nothing. To
 exchanges `Marshal.app` in place, and the app starts a `/bin/sh`, in its own process
 group, that waits for the app's process to end and then opens the new bundle at the same
 path with `/usr/bin/open`; the app then ends. The record is in
-`~/Library/Application Support/crewshed/` and applies as on Windows. A bundle is replaced
+the [configuration folder](../core/file-locations.md#configuration) and applies as on Windows. A bundle is replaced
 only when the check passes that it can do so without an administrator's password; the app
 makes it before a download and again before the exchange, as the next paragraph says. A
 copy that runs from outside `/Applications` and `~/Applications`, which the location guard refuses
@@ -157,8 +157,9 @@ and the running app stays as it was: the app drops the update, starts its agent 
 after any failed install and checks again an hour later.
 
 Only when the move back fails too does the plugin keep the old bundle as `Marshal
-(previous version).app` beside it, or in the home folder, or, if neither can be written,
-in the system temporary folder, which macOS empties on its own. Then nothing is at
+(previous version).app` beside it, or in the home folder, or, if neither can be written, where it
+moved it aside, usually in the system temporary folder, which macOS empties on its own
+([names](../core/file-locations.md#private-state)). Then nothing is at
 `Marshal.app`. The running app keeps its icon, since its process and its open files are
 untouched, but it cannot start an agent from a path that holds no file, so it refuses
 (`OwnExecutable::check`: `the executable <path> cannot be read`, and the connect step
@@ -241,8 +242,8 @@ the runners stay stopped if the last state it heard keeps them stopped, as the
 restart after a drop reads it. When nothing installs, the agent is started again
 stopped or running as `ending`, or that last state, said.
 
-**The record.** `update-stopped-by-you.json` in `%LOCALAPPDATA%\crewshed\` (on the Mac,
-`~/Library/Application Support/crewshed/`) names the
+**The record.** `update-stopped-by-you.json` in the
+[configuration folder](../core/file-locations.md#configuration) names the
 update's version, when it was written, and `running`, whether the runners were
 running; a record without `running` is one written before it was added, and keeps
 them stopped. A launch of that version within 30 minutes of it starts the agent

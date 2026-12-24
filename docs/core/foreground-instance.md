@@ -268,8 +268,8 @@ it.
   from opening, and a client of this user would then reach that user's pipe; that
   is the accepted cost of squatting a name on a single-user host.
 - **Unix.** The socket `control.sock` is in a directory that must be a directory,
-  not a link, owned by the current user, with mode `0700`: on macOS
-  `~/Library/Application Support/crewshed/`, and on Linux only a debug build's test
+  not a link, owned by the current user, with mode `0700`: on macOS the
+  [configuration folder](./file-locations.md#configuration), and on Linux only a debug build's test
   root. The server creates the directory with that mode when it is missing and
   refuses one that is not private, without changing it. It removes a leftover
   socket of the current user and refuses anything else at the path. It sets the

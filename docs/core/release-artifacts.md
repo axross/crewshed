@@ -174,11 +174,12 @@ the pin. It is a per-user package named `Marshal`, manufacturer `axross`, so
 Settings, Apps lists `Marshal` with the publisher `axross`. It needs no
 administrator rights, and:
 
-- installs `marshal-app.exe` and `THIRD-PARTY-NOTICES.txt`, the app's checked-in
-  licence notices for Windows
+- installs `marshal-app.exe` into `%LOCALAPPDATA%\Programs\marshal\`, the
+  [licence notices](./file-locations.md#licence-notices) beside it, and a Start menu
+  entry named Marshal that starts the app. The notices are the app's checked-in file
+  for Windows
   ([`app/notices/THIRD-PARTY-NOTICES-windows.txt`](../../app/notices/THIRD-PARTY-NOTICES-windows.txt)),
-  into `%LOCALAPPDATA%\Programs\marshal\`, and a Start menu entry named Marshal that
-  starts the app. It adds nothing to `PATH`.
+  installed as `THIRD-PARTY-NOTICES.txt`. The package adds nothing to `PATH`.
 - has its own upgrade code, `{F53C5F78-BA20-4941-9091-988AFDFD656B}`, which never
   changes, and its own component codes. The command line's MSI has another upgrade
   code, so neither installer upgrades or removes the other, and when both are
@@ -203,9 +204,10 @@ administrator rights, and:
   sign-in start writes. It runs `reg.exe delete` from the system folder as the user,
   last in the uninstall's script and only when the value exists, so an absent value is not an error, and a failure to delete it does not
   fail the uninstall. An upgrade keeps it.
-- keeps the configuration, the tokens in Credential Manager, any old token files,
-  the logs in `%LOCALAPPDATA%\crewshed\` and the web view's data folder,
-  `%LOCALAPPDATA%\app.axross.marshal\`, when it is uninstalled.
+- keeps the [configuration](./file-locations.md#configuration), the tokens in
+  Credential Manager, any old token files, the [logs](./file-locations.md#logs) and
+  the web view's data folder, `%LOCALAPPDATA%\app.axross.marshal\`, when it is
+  uninstalled.
 
 It has no dialogs and no UI extension. Its custom actions are the downgrade message,
 which runs no code, the start of the installed app, and the `reg.exe` deletion of

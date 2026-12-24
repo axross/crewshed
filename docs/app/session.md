@@ -127,7 +127,7 @@ web view.
   unregisters when it is off and Crewshed is registered or waiting for approval. Only a
   copy in `/Applications` or `~/Applications` does either. It never registers over
   "requires approval", and it keeps the empty file `login-item-registered-by-crewshed`
-  in the configuration folder after registering, so a later "not registered" counts as
+  in the [configuration folder](../core/file-locations.md#configuration) after registering, so a later "not registered" counts as
   the maintainer turning Marshal off in Login Items; turning the setting off clears
   it. The file is written only after Crewshed registers itself. An item that is enabled
   without it, because the maintainer added Marshal by hand with "+" in Login Items or
@@ -204,7 +204,7 @@ connection, shows as not removed, with the token still stored.
 
 ## Logs
 
-The agent writes its log where `start` does, `%LOCALAPPDATA%\crewshed\logs\`, in files
+The agent writes its log where `start` does, the [log folder](../core/file-locations.md#logs), in files
 named `crewshed-<time>-<pid>.log`, continued in a new file at 10 MiB with the newest
 ten kept. The app writes to the same folder under its own name, `app-<time>-<pid>.log`,
 with the same limits. A log that cannot write stops and drops its lines for 30 s

@@ -196,11 +196,11 @@ also keeps Ctrl+Break from it is unverified.
 ### The Log
 
 Each `start` writes one file, `crewshed-<yyyyMMddHHmmssfff>-<pid>.log` in UTC, in a
-private per-user directory:
+private per-user directory, the [log folder](./file-locations.md#logs):
 
-- **Windows.** `%LOCALAPPDATA%\crewshed\logs\`, created when missing. Its access
+- **Windows.** The folder is created when missing. Its access
   control list is not checked, because no safe call reads it.
-- **macOS.** `~/Library/Logs/crewshed/`, created `0700` when missing and refused
+- **macOS.** The folder is created `0700` when missing and refused
   when it is not a directory owned by the user with that mode. A file is created
   new, set to `0600` whatever the umask, and checked.
 

@@ -8,9 +8,9 @@ description: "How do token entry, file diagnostics and applying or discarding a 
 
 ## Configuration and Tokens
 
-The agent reads the TOML configuration from `%LOCALAPPDATA%\crewshed\config.toml` on
-Windows and `~/Library/Application Support/crewshed/config.toml` on macOS, which is
-also the macOS control socket's folder, so the agent keeps it private (0700).
+The agent reads the TOML configuration from `config.toml` in the
+[configuration folder](../core/file-locations.md#configuration). On macOS that folder
+is also the control socket's folder, so the agent keeps it private (0700).
 [The Configuration File](#the-configuration-file) says what the window shows of it,
 and [The Agent's Configuration](../core/resident-agent.md#the-agents-configuration) how the agent
 loads it. The agent reads each pool's token

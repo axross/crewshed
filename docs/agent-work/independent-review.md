@@ -1,7 +1,7 @@
 ---
 type: Procedure
 title: Select and verify a post-push review
-description: Select the provider for the authoring host and decide whether its posted result meets the review gate.
+description: Select the post-push review provider, decide whether its result meets the gate, and find which skill copies no review has to read.
 ---
 
 # Select and verify a post-push review

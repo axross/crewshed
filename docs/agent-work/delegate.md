@@ -315,10 +315,9 @@ Use a fresh reviewer for each round, never a fork or a resumed one.
   declared fidelity. Leave out the implementer's report and summaries of it.
   Findings return to the driver, and the reviewer discloses any run state it
   came across.
-- MUST have a private reviewer of a change to installed skill copies run
-  `mise run check:skill-copies` on the reviewed commit before it leaves any of
-  them unread, under
-  [Proven skill copies](./independent-review.md#proven-skill-copies).
+- MUST follow
+  [Proven skill copies](./independent-review.md#proven-skill-copies) before a
+  private reviewer leaves an installed skill copy unread.
 - MUST give a reviewer that the run creates after the pull request opens a
   neutral assignment: the source, the pull request, the reviewed revisions, the
   required artifacts and the review policy. It inspects the actual change and

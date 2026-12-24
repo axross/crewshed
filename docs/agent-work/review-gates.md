@@ -40,6 +40,8 @@ Older records use other terms: "phase-deliverable review" means plan review,
   each checkpoint. An earlier actor's availability proves nothing later.
 - MUST review a stable target with no competing writer, and verify the returned
   target and required-material coverage before using a verdict.
+- MUST apply [Proven skill copies](./independent-review.md#proven-skill-copies)
+  to what a plan review or pre-push review is required to read.
 - MUST ask a private reviewer for defects and missing requirements backed by
   evidence, not for agreement or a number of findings. Each finding names its
   location, consequence, severity, evidence and suggested correction. No

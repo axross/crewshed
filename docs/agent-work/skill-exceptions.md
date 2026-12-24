@@ -159,8 +159,10 @@ with PSScriptAnalyzer.
   refresh's target commit and check where the entry records blockers.
   Recheck the workflow and its tests before changing the token. Reconcile
   the review identity across policy, trigger controls and the delivery grant.
-- **Upstream status:** the [trial register](https://github.com/axross/skills/blob/42795d63d857ea17367a5b28495066107f1db9eb/docs/operations/agent-skills.md#deviation--claude-app-token-and-the-actions-token-trial)
-  records the library's decision. No skill defect is claimed.
+- **Upstream status:** the library ended its trial of the job token and kept the
+  App token as [its own exception](https://github.com/axross/skills/blob/1d021a20a58eed1762129cac9a7909d430c1d83b/docs/operations/agent-skills.md#deviation--claude-app-token-and-the-actions-token-trial),
+  read on 2026-12-24. That supports this entry and changes nothing here. No skill
+  defect is claimed.
 
 ### Deviation - proven skill copies are not read in review
 

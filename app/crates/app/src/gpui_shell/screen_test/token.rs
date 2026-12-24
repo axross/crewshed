@@ -691,6 +691,15 @@ fn the_accessibility_tree_never_holds_the_token(cx: &mut TestAppContext) {
     };
     lift(cx);
     tree("unmasked", cx);
+    // the clipboard keys reach this field, so it is the mask that stops them below
+    for (key, left) in [("secondary-c", TOKEN), ("secondary-x", "")] {
+        mark_clipboard(cx);
+        shell.press("secondary-a", cx);
+        shell.press(key, cx);
+        assert_eq!(clipboard(cx), TOKEN, "{key}");
+        assert_eq!(held(&input, cx), left, "{key}");
+    }
+    shell.press("secondary-z", cx);
     lift(cx);
     // what the platform's input method is told of the field
     let told = shell.act(cx, |window, cx| {

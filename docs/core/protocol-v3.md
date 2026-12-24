@@ -112,10 +112,16 @@ two methods are for.
   both. `at_login` is true for a replacement asked at login.
 - `core.attach`: `operation` is the replacement's. `runners` lists each runner
   (`pool`, `slot`) that runs, waits to resume or is due to return. The newer
-  core calls it again with `check`, `{"passed": true}`, or `passed` false with a
-  `reason`, a [reason code](#errors), and the loss as `lost`. The failed
-  replacement gives that reason as its `cause`. The older core begins to wait
-  only after it passed.
+  core calls it again with `check`, which is `{"passed": true}` or
+  `{"passed": false, "reason": …, "lost": …}`. The `reason` is a
+  [reason code](#errors), which the failed replacement gives as its `cause`, and
+  `lost` is the loss. The older core begins to wait only after it passed.
+
+These two methods carry words of a newer version to an older core, so for them
+the older core does not refuse a word that it does not know. An image of an
+unknown `kind` counts as one that has to be built, which is a loss to accept. An
+unknown `reason` is passed on as it is, and an unknown field of `lost` as well.
+So the older core still does nothing that the request did not accept.
 
 ### Runners
 
@@ -163,7 +169,10 @@ whether build output travels as progress or through the logs.
   `settings`, `pools` and each problem (`path`, `line`, `message`) are
   [as today](./config-protocol.md#editing-the-configuration). Every list of
   problems, also in the state and in an error, has this form. It holds the first
-  100, and `problems_omitted` beside it counts the rest.
+  100, and `problems_omitted` beside it counts the rest. One thing differs from
+  today, where the name of an unknown key is repeated: `path` names only the
+  table that holds the key, and no field holds the key's text, which can be a
+  token pasted by mistake.
 - `config.edit` changes named values, pools and volumes, and addresses a pool by
   its name. `config.apply` replaces the file with a complete one, `file`, the
   TOML text, or creates it when the caller says with `create` that none exists.
@@ -244,13 +253,13 @@ the core last read or wrote it.
 
 ### Logs, diagnostics and host checks
 
-| Method                | Parameters                                 | Result                                                               |
-| --------------------- | ------------------------------------------ | -------------------------------------------------------------------- |
-| `logs.list`           | none                                       | Fields left to [#364](https://github.com/axross/crewshed/issues/364) |
-| `logs.read`           | `log?`, one that `logs.list` names         | Fields left to #364                                                  |
-| `diagnostics.list`    | none                                       | Fields left to #364                                                  |
-| `diagnostics.collect` | shared: `preview`, `accept`, `request_key` | `{operation}`; its progress and result are left to #364              |
-| `host.check`          | none                                       | `passed`, `checks`: `check`, `outcome`, `message`, `next_step?`      |
+| Method                | Parameters                                                               | Result                                                               |
+| --------------------- | ------------------------------------------------------------------------ | -------------------------------------------------------------------- |
+| `logs.list`           | none                                                                     | Fields left to [#364](https://github.com/axross/crewshed/issues/364) |
+| `logs.read`           | `log?`, one that `logs.list` names; #364 decides which it is without one | Fields left to #364                                                  |
+| `diagnostics.list`    | none                                                                     | Fields left to #364                                                  |
+| `diagnostics.collect` | shared: `preview`, `accept`, `request_key`                               | `{operation}`; its progress and result are left to #364              |
+| `host.check`          | none                                                                     | `passed`, `checks`: `check`, `outcome`, `message`, `next_step?`      |
 
 `diagnostics.collect` finalises the evidence that is still held, by
 [today's rules](./diagnostics.md#diagnostics): it exports, and then removes the
@@ -297,10 +306,11 @@ operation. It goes on when the requester disconnects.
   effect, as `state_revision`. For an operation, the finished operation names
   it.
 - Before a core ends, it answers every waiting `operations.wait` with the
-  finished stop or replacement, and then sends the
-  [ending notice](#events-and-notices). So failed jobs and leftovers reach the
-  client. If that answer is lost, the notice and the free lock still show the
-  end of a core stop, and the client says that the details are missing.
+  operation that it named, now finished, also when that is the stop or the
+  replacement itself. It then sends the [ending notice](#events-and-notices). So
+  failed jobs and leftovers reach the client. If that answer is lost, the notice
+  and the free lock still show the end of a core stop, and the client says that
+  the details are missing.
 - A replacement has succeeded when the newer core answers, which the client sees
   from its version. A replacement that fails is an operation of the older core,
   which still answers.
@@ -425,26 +435,26 @@ would be lost. A preview of a request that the core would refuse for another
 reason, such as `busy`, `refused` or `conflict`, gets that same answer. The loss
 has these fields:
 
-| Field of the loss | Holds                                                                         |
-| ----------------- | ----------------------------------------------------------------------------- |
-| `runners`         | Runners that would stop and not return, each `pool` and `slot`                |
-| `running_jobs`    | Runners whose job would fail                                                  |
-| `unknown_jobs`    | Runners whose job state is not known                                          |
-| `build`, `start`  | True when a build, or a start, would end                                      |
-| `return`          | `due` or `resume`, when a return of the runners would end                     |
-| `tokens`          | Each `repository` or `organization` whose token would go                      |
-| `evidence`        | Held evidence, each `pool` and `name`                                         |
-| `images_to_build` | For `core.replace`, each image's `kind` and `name`                            |
-| `export_room`     | For `diagnostics.collect`, each `pool` and whether its export folder has room |
+| Field of the loss | Holds                                                                                                              |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `runners`         | Runners that would stop and not return, each `pool` and `slot`                                                     |
+| `running_jobs`    | Runners whose job would fail                                                                                       |
+| `unknown_jobs`    | Runners that the request would end and whose job state is not known; none for a request that waits without a limit |
+| `build`, `start`  | True when a build, or a start, would end                                                                           |
+| `return`          | `due` or `resume`, when a return of the runners would end                                                          |
+| `tokens`          | Each `repository` or `organization` whose token would go                                                           |
+| `evidence`        | Held evidence, each `pool` and `name`                                                                              |
+| `images_to_build` | For `core.replace`, each image's `kind` and `name`                                                                 |
+| `export_room`     | For `diagnostics.collect`, each `pool` and whether its export folder has room                                      |
 
 Each request says what loss it accepts, in `accept`:
 
-| `accept`                 | Accepts                                                                                            |
-| ------------------------ | -------------------------------------------------------------------------------------------------- |
-| `"none"`, the default    | Nothing                                                                                            |
-| `{"loss": …}`            | The numbers and names that a preview returned                                                      |
-| `{"max_failed_jobs": 2}` | Any loss with at most that number of failed jobs; a runner with an unknown job state counts as one |
-| `"any"`                  | Any loss                                                                                           |
+| `accept`                 | Accepts                                                                                |
+| ------------------------ | -------------------------------------------------------------------------------------- |
+| `"none"`, the default    | Nothing                                                                                |
+| `{"loss": …}`            | The numbers and names that a preview returned                                          |
+| `{"max_failed_jobs": 2}` | Any loss with at most that number of failed jobs; each of `unknown_jobs` counts as one |
+| `"any"`                  | Any loss                                                                               |
 
 When a request would lose more, the core refuses it as `confirmation_required`,
 changes nothing and returns the preview. So the check and the change are one
@@ -565,6 +575,8 @@ nobody is subscribed.
 | Finished operations kept                | 100                    | The oldest is forgotten, and its id is `not_found`               |
 | Problems of a configuration in one list | 100                    | `problems_omitted` counts the rest                               |
 
+An error that answers no request has `id` null, as JSON-RPC 2.0 says.
+
 4 MiB holds a configuration file of the largest size. Nothing is left out
 silently.
 
@@ -603,33 +615,35 @@ replacement adds `cause`, the reason code of what stands in the way, such as
 `token_unreadable` or `marshal_running`, and a token store failure adds `store`
 (`kind`, `code`).
 
-| `category`              | `retry`        | Reason codes                                                                                                                                        |
-| ----------------------- | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `internal`              | `no`           | `invalid_message`, `core_fault`                                                                                                                     |
-| `unsupported`           | `after_change` | `unknown_method`, `unknown_parameter`, `unknown_word`, `no_common_version`                                                                          |
-| `invalid_input`         | `after_change` | `invalid_parameter`, `config_invalid`, `config_unusable`, `no_configuration`, `token_invalid`, `message_too_long`                                   |
-| `confirmation_required` | `after_change` | `loss_not_accepted`, `runners_would_stay_stopped`                                                                                                   |
-| `refused`               | `later`        | `jobs_running`, `build_running`, `stop_waiting`, `core_stopping`, `being_replaced`, `too_many_connections`, `too_slow`                              |
-| `refused`               | `after_change` | `handshake_required`, `runners_running`, `marshal_running`, `use_settings`, `fixed_key`, `config_file_form`, `image_unusable`, `subscription_limit` |
-| `refused`               | `no`           | `not_older`, `not_cancellable`                                                                                                                      |
-| `busy`                  | `later`        | `busy`                                                                                                                                              |
-| `conflict`              | `after_change` | `config_changed`, `file_exists`, `request_key_reused`                                                                                               |
-| `not_found`             | `no`           | `unknown_operation`, `earlier_run`, `unknown_pool`, `unknown_log`                                                                                   |
-| `unavailable`           | `later`        | `docker_unreachable`, `tart_unreachable`, `github_unreachable`, `newer_core_missing`                                                                |
-| `credential`            | `after_change` | `token_missing`, `token_rejected`, `token_unreadable`, `store_failed`                                                                               |
-| `failed`                | `after_change` | `operation_failed`, `no_pool_started`, `config_unwritable`, and the stop reason of an event, such as `slept`                                        |
-| `failed`                | `no`           | `answer_too_large`                                                                                                                                  |
-| `cancelled`             | `later`        | `cancelled`                                                                                                                                         |
-| `usage`                 | `after_change` | `invalid_arguments`, `not_a_terminal`                                                                                                               |
-| `core_not_running`      | `after_change` | `no_core`                                                                                                                                           |
-| `core_blocked`          | `after_change` | `access_denied`, `sandboxed`                                                                                                                        |
-| `outcome_unknown`       | `after_change` | `answer_lost`                                                                                                                                       |
+| `category`              | `retry`        | Reason codes                                                                                                                                                            |
+| ----------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `internal`              | `no`           | `invalid_message`, `core_fault`                                                                                                                                         |
+| `unsupported`           | `after_change` | `unknown_method`, `unknown_parameter`, `unknown_word`, `no_common_version`                                                                                              |
+| `invalid_input`         | `after_change` | `invalid_parameter`, `config_invalid`, `config_unusable`, `no_configuration`, `token_invalid`, `message_too_long`                                                       |
+| `confirmation_required` | `after_change` | `loss_not_accepted`, `runners_would_stay_stopped`                                                                                                                       |
+| `refused`               | `later`        | `jobs_running`, `build_running`, `stop_waiting`, `core_stopping`, `being_replaced`, `too_many_connections`, `too_slow`                                                  |
+| `refused`               | `after_change` | `handshake_required`, `runners_running`, `marshal_running`, `use_settings`, `fixed_key`, `config_file_form`, `image_unusable`, `host_unsupported`, `subscription_limit` |
+| `refused`               | `no`           | `not_older`, `not_cancellable`                                                                                                                                          |
+| `busy`                  | `later`        | `busy`                                                                                                                                                                  |
+| `conflict`              | `after_change` | `config_changed`, `file_exists`, `request_key_reused`                                                                                                                   |
+| `not_found`             | `no`           | `unknown_operation`, `earlier_run`, `unknown_pool`, `unknown_log`                                                                                                       |
+| `unavailable`           | `later`        | `docker_unreachable`, `tart_unreachable`, `github_unreachable`, `newer_core_missing`                                                                                    |
+| `credential`            | `after_change` | `token_missing`, `token_rejected`, `token_unreadable`, `store_failed`                                                                                                   |
+| `failed`                | `after_change` | `operation_failed`, `no_pool_started`, `config_unwritable`, and the stop reason of an event, such as `slept`                                                            |
+| `failed`                | `no`           | `answer_too_large`                                                                                                                                                      |
+| `cancelled`             | `later`        | `cancelled`                                                                                                                                                             |
+| `usage`                 | `after_change` | `invalid_arguments`, `not_a_terminal`                                                                                                                                   |
+| `core_not_running`      | `after_change` | `no_core`                                                                                                                                                               |
+| `core_blocked`          | `after_change` | `access_denied`, `sandboxed`                                                                                                                                            |
+| `outcome_unknown`       | `after_change` | `answer_lost`                                                                                                                                                           |
 
 A start fails with `no_configuration` without a file, and with `config_invalid`
 or `config_unusable` for a file that it cannot use. When no pool can start, the
 error is the one that all pools share, such as `token_missing`, and otherwise
-`no_pool_started`. A start that waits for Docker has not failed. The issue that
-builds a method states when each of its codes applies.
+`no_pool_started`. A start that waits for Docker has not failed.
+`host_unsupported` is for a host tool or system that this version does not
+accept, such as a version of Tart. The issue that builds a method states when
+each of its codes applies.
 
 The client library adds the errors that only it can know: the last four rows,
 and these in the categories above.
@@ -678,7 +692,8 @@ version 3 can change.
 - A client ignores what it does not know in an answer.
 - The core does the opposite: it refuses a parameter or a word it does not know
   as `unsupported`, so that an older core never does more than a newer client
-  meant. An older core that ignored a choice of pools would stop every runner.
+  meant. [Replacing a core](#core) has its own rule for what the newer core
+  names. An older core that ignored a choice of pools would stop every runner.
 
 These keep their form across versions:
 

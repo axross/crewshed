@@ -111,6 +111,7 @@ This table applies it to each command.
 | `runners stop`, `core stop`, otherwise; `images cancel`                                                                                                                                         | Nothing to do; the command and its `--preview` say so and succeed. After a crash a stop also says that [some containers or virtual machines may remain](./protocol-v3.md#losses-without-a-preview) |
 | `config show`, `config check`, the `logs` commands, `diagnostics path`, `licenses`, `describe`, `core version`, `update check`                                                                  | They work. `config show` and the `logs` commands then read the files themselves, and [#362](https://github.com/axross/crewshed/issues/362) decides where `config check` checks                     |
 | `update install`                                                                                                                                                                                | It installs, and starts no core. Its `--preview` succeeds and shows that nothing would be lost                                                                                                     |
+| `core start --preview`                                                                                                                                                                          | It succeeds, shows that nothing would be lost, and starts no core                                                                                                                                  |
 | Every other command, and every other `--preview`                                                                                                                                                | Exit code 3, with `core start` as the next step                                                                                                                                                    |
 
 [Stopping when no core runs](./core-service.md#stopping-when-no-core-runs) says
@@ -140,11 +141,12 @@ it needs something that the older core lacks. Such a command ends with exit code
 15 and says that a newer core is available. With a greater distance there is no
 common version. Of the commands that call the core, only these then work: status
 (`core status`), stopping (`core stop`, `runners stop`), replacing
-(`core start`), and following or cancelling an operation (`operations show`,
-`operations follow`, `operations cancel`, `images cancel`). A command that needs
-another method ends with exit code 15. What the client does itself always works,
-also in the other cases of the table, and so does `core version` with any core
-that answers. The [version rules](./protocol-v3.md#version-rules) say why.
+(`core start`, `update install`), and following or cancelling an operation
+(`operations show`, `operations follow`, `operations cancel`, `images cancel`).
+They then wait without showing progress. A command that needs another method
+ends with exit code 15. What the client does itself always works, also in the
+other cases of the table, and so does `core version` with any core that answers.
+The [version rules](./protocol-v3.md#version-rules) say why.
 
 A newer copy replaces an older core
 [at a start action only](./core-service.md#replacing-the-core). A sandbox can

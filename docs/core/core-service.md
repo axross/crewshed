@@ -13,11 +13,13 @@ description:
 [#361](https://github.com/axross/crewshed/issues/361) (the core and the client
 library), [#365](https://github.com/axross/crewshed/issues/365) (login start,
 recovery, replacement and removal),
-[#366](https://github.com/axross/crewshed/issues/366) (packages),
-[#367](https://github.com/axross/crewshed/issues/367) (updates) and
-[#370](https://github.com/axross/crewshed/issues/370) (the GUI's connection).
-Today the Crewshed app runs the [resident agent](./resident-agent.md#the-agent),
-with [its lifecycle](./agent-lifecycle.md#the-agents-signals) and
+[#366](https://github.com/axross/crewshed/issues/366) (the command line's
+package), [#367](https://github.com/axross/crewshed/issues/367) (its updates),
+[#370](https://github.com/axross/crewshed/issues/370) (the GUI's connection),
+[#271](https://github.com/axross/crewshed/issues/271) (the GUI's package) and
+[#270](https://github.com/axross/crewshed/issues/270) (the GUI's updates). Today
+the Crewshed app runs the [resident agent](./resident-agent.md#the-agent), with
+[its lifecycle](./agent-lifecycle.md#the-agents-signals) and
 [protocol version 2](./agent-protocol.md#protocol-version-2). The app keeps that
 version until [#272](https://github.com/axross/crewshed/issues/272).
 

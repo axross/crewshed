@@ -34,12 +34,13 @@ fn changed_file() -> Answer {
 
 #[gpui_kit::test]
 fn an_apply_whose_effects_changed_writes_nothing_and_shows_them(cx: &mut TestAppContext) {
-    let stopping = json!({"pool": "worker-0", "change": "restarted", "runners_before": 1,
-        "stops_runners": true});
+    let token = "ghp_0123456789abcdefghij";
+    let stopping =
+        json!({"pool": token, "change": token, "runners_before": 1, "stops_runners": true});
     let other = json!({"revision": "r2", "applies": true, "effects": [stopping]});
     let other = ConfigAnswer::Change(serde_json::from_value(other).unwrap());
     let shell = reviewed([change("r2", 1), Ok(other)], cx);
-    let added = "worker-0: restarted (1 → 0 runners). Running jobs may fail.";
+    let added = "<token>: <token> (1 → 0 runners). Running jobs may fail.";
     assert!(!shell.reads(added, cx));
     shell.press("tab", cx);
     assert!(shell.focused("apply-routing", cx));
@@ -62,8 +63,18 @@ fn an_apply_whose_effects_changed_writes_nothing_and_shows_them(cx: &mut TestApp
 }
 
 #[gpui_kit::test]
-fn cancelling_a_review_writes_nothing_and_keeps_the_field(cx: &mut TestAppContext) {
+fn only_apply_writes_and_cancel_keeps_the_field(cx: &mut TestAppContext) {
     let shell = reviewed([change("r2", 1)], cx);
+    // Enter on the effects list approves nothing
+    shell.press("shift-tab", cx);
+    assert!(shell.focused("routing-effects", cx));
+    let sent = shell.requests();
+    shell.answer([change("r2", 1), change("r2", 1)]);
+    shell.press("enter", cx);
+    assert!(shell.shows("cancel-routing", cx));
+    assert_eq!(shell.requests(), sent);
+    shell.agent.state().answers.clear();
+    shell.press("tab", cx);
     for by in ["click", "enter", "space"] {
         if !shell.shows("cancel-routing", cx) {
             shell.answer([change("r2", 1)]);
@@ -282,9 +293,13 @@ fn a_label_is_saved_while_the_agent_is_stopped(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_reopened_window_reads_again_where_nothing_was_unsaved(cx: &mut TestAppContext) {
     let mut shell = with_label("initial", cx);
+    let unchanged = "Change the routing label before reviewing.";
+    shell.click("review-routing", cx);
+    assert!(shell.reads(unchanged, cx));
     close(&shell, cx);
     reopen(&mut shell, cx);
     assert!(!shell.shows("routing-input", cx));
+    assert!(!shell.reads(unchanged, cx));
     shell.answer([read("r2", json!({"routing_label": "changed-outside"}))]);
     shell.click("read-routing", cx);
     assert_eq!(shell.field(cx).as_deref(), Some("changed-outside"));
@@ -389,10 +404,17 @@ fn a_running_request_holds_its_action_and_leaves_focus_where_moved(cx: &mut Test
     shell.click("review-routing", cx);
     shell.press("tab", cx);
     assert!(shell.focused("apply-routing", cx));
-    let release = shell.hold();
+    let check = shell.hold();
     shell.press("enter", cx);
     inert_while_running(&shell, "review-routing", checking, cx);
-    drop(release);
+    // and it stays so while the write itself runs
+    let write = shell.hold();
+    drop(check);
+    shell.settle(cx);
+    assert_eq!(shell.requests().last(), Some(&edit("r1", "pool-b", false)));
+    inert_while_running(&shell, "review-routing", "Applying configuration…", cx);
+    assert!(!shell.shows("routing-input", cx));
+    drop(write);
     shell.settle(cx);
     assert!(shell.reads("Routing label saved.", cx));
 }

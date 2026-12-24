@@ -3,6 +3,7 @@
 //! text and rings named here keep their contrast, and that an unavailable review stays
 //! inert. the colour of drawn text is not available, so a contrast check takes the colour
 //! the shell's own element sets, and reads the fill and the border painted on the frame.
+//! widths are made up too: GPUI's test platform gives every character the same one.
 
 use crewshed_session::{Act, Then};
 use crewshed_view::{Clock, Connection, Input as ViewInput};
@@ -190,6 +191,8 @@ fn the_reviews_actions_stay_inside_a_narrow_window(cx: &mut TestAppContext) {
     // what says the effects changed leaves the actions inside as well
     shell.answer([change("r2", 50), change("r2", 51)]);
     shell.click("review-routing", cx);
+    // a new review starts at the top, wherever the last one was left
+    assert_eq!(first_line(&shell, cx), top);
     shell.click("apply-routing", cx);
     assert!(shell.reads("The effects changed. Review them again.", cx));
     actions(&shell, cx);

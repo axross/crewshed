@@ -445,12 +445,40 @@ fn a_label_is_edited_and_saved_by_pointer(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_read_that_gives_no_values_says_why_and_shows_no_field(cx: &mut TestAppContext) {
+    let shell = Shell::launch(cx);
+    shell.report("running", cx);
+    let file = |status: &str, too_large: bool| {
+        let file = json!({"revision": "r1", "status": status, "too_large": too_large});
+        Ok(ConfigAnswer::Read(serde_json::from_value(file).unwrap()))
+    };
+    let none = "The agent cannot provide editable configuration values.";
+    for (answer, why) in [
+        (Err(Failure::Refused("not now".into())), "not now"),
+        (file("valid", true), none),
+        (file("unreadable", false), none),
+        (change("r1", 1), "Unexpected configuration response."),
+    ] {
+        shell.answer([answer]);
+        shell.click("read-routing", cx);
+        assert!(shell.reads(why, cx), "{why}");
+        assert!(!shell.shows("routing-input", cx), "{why}");
+    }
+    // a file that breaks the rules still has values, to be put right
+    shell.answer([file("invalid", false)]);
+    shell.click("read-routing", cx);
+    assert_eq!(shell.field(cx).as_deref(), Some(""));
+}
+
+#[gpui_kit::test]
 fn a_refused_save_keeps_the_draft_and_says_why(cx: &mut TestAppContext) {
     let shell = with_label("initial", cx);
     let unchanged = "Change the routing label before reviewing.";
     shell.click("review-routing", cx);
     assert!(shell.reads(unchanged, cx));
-    let refusal = serde_json::from_value(json!({"path": "routing_label", "message": "is taken"}));
+    let refusal = serde_json::from_value(
+        json!({"path": "routing_label", "message": "is taken by ghp_0123456789abcdefghij"}),
+    );
     shell.answer([
         change("r2", 1),
         change("r2", 1),
@@ -467,7 +495,8 @@ fn a_refused_save_keeps_the_draft_and_says_why(cx: &mut TestAppContext) {
     shell.click("apply-routing", cx);
 
     assert_eq!(shell.requests(), saved("r1", "pool-b"));
-    let why = "the configuration breaks the rules (routing_label: is taken)";
+    // what the agent says is shown with anything shaped like a token taken out
+    let why = "the configuration breaks the rules (routing_label: is taken by <token>)";
     assert!(shell.reads(why, cx));
     assert_eq!(shell.field(cx).as_deref(), Some("pool-b"));
     // the reason stays while the label is corrected
@@ -487,6 +516,10 @@ fn an_unsaved_draft_survives_closing_and_reopening_the_window(cx: &mut TestAppCo
     let mut shell = with_label("initial", cx);
     shell.click("routing-input", cx);
     retype(&shell, "pool-b", cx);
+    close(&shell, cx);
+    reopen(&mut shell, cx);
+    assert_eq!(shell.field(cx).as_deref(), Some("pool-b"));
+
     // closed with a review open: the review goes with the window, the draft does not
     shell.answer([change("r2", 1)]);
     shell.click("review-routing", cx);

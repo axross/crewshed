@@ -109,7 +109,6 @@ function fixture() {
       },
     ]),
   );
-  write(project, ".gitignore", "node_modules/\n");
   const saveLock = () =>
     write(project, "skills-lock.json", JSON.stringify({ skills: lock }));
   saveLock();
@@ -153,6 +152,10 @@ test("identical copies pass, with or without a requested ref", () => {
   repositories.saveLock();
   commit(repositories.project);
   assertPasses(repositories);
+  repositories.lock.beta.ref = repositories.main.slice(0, 7).toUpperCase();
+  repositories.saveLock();
+  commit(repositories.project);
+  assertPasses(repositories);
 });
 
 // each change is committed, so only the comparison can find it.
@@ -191,6 +194,41 @@ for (const [title, change, message] of COMMITTED)
     commit(repositories.project);
     assertFails(repositories, message);
   });
+
+const RESEMBLING = [
+  ".claude/Skills/alpha/extra.md",
+  ".Claude/skills/alpha/extra.md",
+  ".claude/\u017fkills/alpha/extra.md",
+  ".cla\u200cude/skills/alpha/extra.md",
+  ".claude./skills/alpha/extra.md",
+  ".claude\\skills\\alpha\\extra.md",
+  ".CLAUDE/SKILLS",
+  "tools/x b/.claude/skills/alpha/run.sh",
+  ".claude/skills/alpha/x b/.claude/skills/beta/run.sh",
+];
+
+test("a path that only resembles a copy's fails", () => {
+  const repositories = fixture();
+  const { project } = repositories;
+  const object = git(project, "rev-parse", `HEAD:${COPY}`);
+  git(project, "config", "core.protectHFS", "false");
+  git(project, "config", "core.protectNTFS", "false");
+  for (const path of RESEMBLING)
+    git(
+      project,
+      "update-index",
+      "--add",
+      "--cacheinfo",
+      "100644",
+      object,
+      path,
+    );
+  git(project, "commit", "--quiet", "--message", "resembling");
+  const { status, output } = check(repositories);
+  assert.equal(status, 1, output);
+  for (const path of RESEMBLING)
+    assert.ok(output.includes(`FAIL: ${path} is tracked: `), path);
+});
 
 test("a changed file mode fails", () => {
   const repositories = fixture();
@@ -253,6 +291,13 @@ for (const [title, change, path] of UNCOMMITTED)
     );
   });
 
+test("an uncommitted change to skills-lock.json fails", () => {
+  const repositories = fixture();
+  repositories.lock.alpha.ref = "main";
+  repositories.saveLock();
+  assertFails(repositories, /FAIL: skills-lock\.json has uncommitted changes/);
+});
+
 const ENTRIES = [
   ["no commit", { commit: undefined }, /alpha: .*"commit" must be a full/],
   ["a short commit", { commit: "abc1234" }, /alpha: .*"commit" must be a full/],
@@ -271,11 +316,16 @@ const ENTRIES = [
     { skillPath: "skills/beta/SKILL.md" },
     /alpha: .*"skillPath" must be "skills\/alpha\/SKILL\.md"/,
   ],
-  [
-    "a requested commit other than the recorded one",
-    { ref: "a".repeat(40) },
-    /alpha: .*"ref" must equal "commit"/,
-  ],
+  ...[
+    ["a requested commit other than the recorded one", "a".repeat(40)],
+    ["a requested short commit other than the recorded one", "a".repeat(7)],
+    ["a requested tag", "v2.0.0"],
+    ["a requested branch other than main", "other"],
+  ].map(([title, ref]) => [
+    title,
+    { ref },
+    /alpha: .*"ref" must be "main" or name "commit"/,
+  ]),
 ];
 
 for (const [title, fields, message] of ENTRIES)
@@ -322,14 +372,6 @@ test("a skill the library does not hold at that commit fails", () => {
   assertFails(repositories, /gamma: the library has no files in skills\/gamma/);
 });
 
-test("a clone that the checkout carries is refused", () => {
-  const repositories = fixture();
-  write(repositories.project, "Node_Modules/.cache/planted", "planted\n");
-  git(repositories.project, "add", "--force", "Node_Modules/.cache/planted");
-  commit(repositories.project);
-  assertFails(repositories, /Node_Modules\/\.cache\/planted is tracked/);
-});
-
 test("a second run needs no library, and still fails a changed copy", () => {
   const repositories = fixture();
   assertPasses(repositories);
@@ -350,10 +392,73 @@ test("a commit newer than the kept clone is fetched again", () => {
   write(project, ".claude/skills/beta/SKILL.md", "newer\n");
   commit(project);
   assertPasses(repositories);
-  const kept = readdirSync(
-    join(project, "node_modules/.cache/crewshed-skill-copies"),
-  );
+  const kept = readdirSync(join(project, ".git/crewshed-skill-copies"));
   assert.equal(kept.length, 2, kept.join());
+});
+
+test("a linked worktree is checked and shares the kept clone", () => {
+  const repositories = fixture();
+  const { project, library } = repositories;
+  const linked = `${project}-linked`;
+  git(project, "worktree", "add", "--quiet", "--detach", linked);
+  assertPasses({ library, project: linked });
+  renameSync(library, `${library}-gone`);
+  assertPasses(repositories);
+});
+
+// runs `body` with the given variables set, as a hostile environment would.
+function withEnvironment(variables, body) {
+  const saved = { ...process.env };
+  Object.assign(process.env, variables);
+  try {
+    body();
+  } finally {
+    for (const name of Object.keys(variables))
+      if (name in saved) process.env[name] = saved[name];
+      else delete process.env[name];
+  }
+}
+
+// each way of passing Git a url rewrite, which would send the clone elsewhere.
+const REWRITES = [
+  ["a global configuration file", (file) => ({ GIT_CONFIG_GLOBAL: file })],
+  [
+    "the XDG configuration directory",
+    (file) => ({ XDG_CONFIG_HOME: dirname(dirname(file)) }),
+  ],
+  [
+    "variables",
+    (file, key, value) => ({
+      GIT_CONFIG_COUNT: "1",
+      GIT_CONFIG_KEY_0: key,
+      GIT_CONFIG_VALUE_0: value,
+    }),
+  ],
+];
+
+for (const [title, variables] of REWRITES)
+  test(`a url rewrite in ${title} does not redirect the library`, () => {
+    const repositories = fixture();
+    const url = pathToFileURL(repositories.library).href;
+    const file = join(`${repositories.project}-xdg`, "git", "config");
+    write(
+      dirname(file),
+      "config",
+      `[url "file:///nowhere"]\n\tinsteadOf = ${url}\n`,
+    );
+    withEnvironment(variables(file, "url.file:///nowhere.insteadOf", url), () =>
+      assertPasses(repositories),
+    );
+  });
+
+test("a GIT_DIR in the environment does not swap the repository", () => {
+  const clean = fixture();
+  const repositories = fixture();
+  write(repositories.project, COPY, "changed\n");
+  commit(repositories.project);
+  withEnvironment({ GIT_DIR: join(clean.project, ".git") }, () =>
+    assertFails(repositories, /SKILL\.md differs from the library/),
+  );
 });
 
 test("an unreadable library fails only in the merge checks", () => {
@@ -367,9 +472,7 @@ test("an unreadable library fails only in the merge checks", () => {
   }
   // an interrupted clone leaves nothing behind.
   assert.deepEqual(
-    readdirSync(
-      join(repositories.project, "node_modules/.cache/crewshed-skill-copies"),
-    ),
+    readdirSync(join(repositories.project, ".git/crewshed-skill-copies")),
     [],
   );
 });

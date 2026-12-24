@@ -11,22 +11,33 @@ import {
   renameSync,
   rmSync,
 } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 const LIBRARY_URL = "https://github.com/axross/skills";
 const LIBRARY = "axross/skills";
 const SKILLS = ".claude/skills";
-const CACHE = "node_modules/.cache/crewshed-skill-copies";
+// the kept clones live in Git's own directory, shared by every worktree, where
+// nothing a pull request holds can be checked out.
+const CACHE = "crewshed-skill-copies";
 const SKILL_NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const FULL_COMMIT = /^[0-9a-f]{40}$/;
 const SNAPSHOT = /^[0-9a-f]{40}\.git$/;
 const REGULAR_MODES = ["100644", "100755"];
 const CLONE_TIMEOUT_MS = 60_000;
 
+// without the caller's GIT_ variables, any of which could point Git at another
+// repository, index or configuration.
+function cleanEnv() {
+  return Object.fromEntries(
+    Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")),
+  );
+}
+
 function git(args, options) {
   const result = spawnSync("git", args, {
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,
+    env: cleanEnv(),
     ...options,
   });
   if (result.status !== 0)
@@ -39,18 +50,14 @@ function git(args, options) {
 const records = (output) => output.split("\0").filter(Boolean);
 
 // the library is public and is read as a stranger would read it: no user
-// configuration (so no url rewrite), netrc, credential helper or prompt, and
-// no inherited GIT_ variable that could point Git at another repository.
+// configuration (so no url rewrite), netrc, credential helper or prompt.
 function libraryGit(url, args, options) {
-  const inherited = Object.entries(process.env).filter(
-    ([name]) => !name.startsWith("GIT_"),
-  );
   return git(
     ["-c", "credential.helper=", "-c", "core.hooksPath=/dev/null", ...args],
     {
       ...options,
       env: {
-        ...Object.fromEntries(inherited),
+        ...cleanEnv(),
         HOME: "/dev/null",
         GIT_CONFIG_GLOBAL: "/dev/null",
         GIT_TERMINAL_PROMPT: "0",
@@ -145,11 +152,15 @@ function entryProblems(name, entry) {
   expect("sourceType", sourceType === "github", 'must be "github"');
   expect("skillPath", entry?.skillPath === skillPath, `must be "${skillPath}"`);
   expect("commit", FULL_COMMIT.test(commit), "must be a full commit SHA");
-  // a `ref` that names a commit is the revision that was asked for.
+  // `ref` is the revision that was asked for. a tag or another branch is refused,
+  // because what it named at the install cannot be settled from the lockfile.
   expect(
     "ref",
-    !/^[0-9a-f]{40}$/i.test(ref) || ref.toLowerCase() === commit,
-    'must equal "commit"',
+    ref === undefined ||
+      ref === "main" ||
+      (/^[0-9a-f]{7,40}$/i.test(ref) &&
+        String(commit).startsWith(String(ref).toLowerCase())),
+    'must be "main" or name "commit"',
   );
   return problems;
 }
@@ -170,8 +181,18 @@ function entries(output, objectField) {
 
 const skillOf = (path) => path.slice(SKILLS.length + 1).split("/")[0];
 
+// how a file system that ignores case, Unicode compatibility forms, ignorable
+// characters or (on Windows) trailing dots and spaces may read a path.
+const folded = (path) =>
+  path
+    .normalize("NFKC")
+    .replace(/\p{Default_Ignorable_Code_Point}/gu, "")
+    .replaceAll("\\", "/")
+    .replace(/[. ]+(?=\/|$)/g, "")
+    .toLowerCase();
+
 // everything that can be settled from the checkout alone.
-function checkoutProblems(root, lock, tracked) {
+function checkoutProblems(root, lock, index) {
   const problems = [];
   const status = git([
     "--no-optional-locks",
@@ -191,19 +212,29 @@ function checkoutProblems(root, lock, tracked) {
     const owner = path.startsWith(`${SKILLS}/`) ? `${skillOf(path)}: ` : "";
     problems.push(`${owner}${path} has uncommitted changes`);
   }
-  for (const [path, { mode }] of tracked) {
+  const prefix = `${SKILLS}/`;
+  for (const [path, { mode }] of index) {
+    const at = `${folded(path)}/`.lastIndexOf(prefix);
+    if (at < 0) continue;
     const name = skillOf(path);
-    if (!path.startsWith(`${SKILLS}/${name}/`) || !Object.hasOwn(lock, name))
+    // a path that only resembles a copy's could land among the copies on some
+    // file system, or be dropped with them by `gh pr diff --exclude`.
+    if (at > 0 || !`${path}/`.startsWith(prefix))
+      problems.push(
+        `${path} is tracked: "${prefix}" may only start a path, spelled exactly so`,
+      );
+    else if (path !== `${prefix}${name}` && Object.hasOwn(lock, name)) {
+      if (!REGULAR_MODES.includes(mode))
+        problems.push(`${name}: ${path} is not a regular file (mode ${mode})`);
+    } else
       problems.push(
         `${path} is tracked but belongs to no skill in skills-lock.json`,
       );
-    else if (!REGULAR_MODES.includes(mode))
-      problems.push(`${name}: ${path} is not a regular file (mode ${mode})`);
   }
   return problems;
 }
 
-function copyProblems(url, library, name, commit, tracked) {
+function copyProblems(url, library, name, commit, index) {
   if (!isOnMain(url, library, commit))
     return [`${name}: commit ${commit} is not on the library's main branch`];
   let upstream;
@@ -226,7 +257,7 @@ function copyProblems(url, library, name, commit, tracked) {
 
   const prefix = `${SKILLS}/${name}/`;
   const copy = new Map(
-    [...tracked]
+    [...index]
       .filter(([path]) => path.startsWith(prefix))
       .map(([path, entry]) => [path.slice(prefix.length), entry]),
   );
@@ -252,11 +283,8 @@ function checkSkillCopies(root, libraryUrl) {
   const lock = JSON.parse(
     readFileSync(join(root, "skills-lock.json"), "utf8"),
   ).skills;
-  const tracked = entries(
-    git(["-C", root, "ls-files", "--stage", "-z", "--", SKILLS]),
-    1,
-  );
-  const problems = checkoutProblems(root, lock, tracked);
+  const index = entries(git(["-C", root, "ls-files", "--stage", "-z"]), 1);
+  const problems = checkoutProblems(root, lock, index);
 
   const comparable = [];
   for (const [name, entry] of Object.entries(lock)) {
@@ -267,20 +295,13 @@ function checkSkillCopies(root, libraryUrl) {
   const result = { problems, skills: Object.keys(lock).length };
   if (comparable.length === 0) return result;
 
-  // a checkout that carried its own clone would be vouching for itself.
-  const planted = records(
-    git(["-C", root, "ls-files", "-z", "--", ":(icase)node_modules"]),
+  const gitDirectory = resolve(
+    root,
+    git(["-C", root, "rev-parse", "--git-common-dir"]).trim(),
   );
-  if (planted.length > 0) {
-    problems.push(
-      `${planted[0]} is tracked: nothing under node_modules/ may be, because this check keeps its clone there`,
-    );
-    return result;
-  }
-
   let opened;
   try {
-    opened = openLibrary(join(root, CACHE), libraryUrl, [
+    opened = openLibrary(join(gitDirectory, CACHE), libraryUrl, [
       ...new Set(comparable.map(([, commit]) => commit)),
     ]);
   } catch (error) {
@@ -289,7 +310,7 @@ function checkSkillCopies(root, libraryUrl) {
   try {
     for (const [name, commit] of comparable)
       problems.push(
-        ...copyProblems(libraryUrl, opened.library, name, commit, tracked),
+        ...copyProblems(libraryUrl, opened.library, name, commit, index),
       );
   } finally {
     if (opened.discard)

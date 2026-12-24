@@ -87,9 +87,11 @@ Three checks cover different failures:
   skill and the file or field, unless Git tracks each copy with the files,
   content and modes that the library holds in `skills/<name>` at the recorded
   `commit`. It also fails for uncommitted changes, a symbolic link, a file that
-  no lock entry owns, a tracked file under `node_modules/`, a commit that is not
-  on the library's main branch, and a lock entry without a full commit, with
-  another source or skill path, or whose `ref` names another commit. A copy that it proves is
+  no lock entry owns, a tracked path that holds `.claude/skills/`, in any letter
+  case, other than as that exact prefix, a commit that is not on the library's
+  main branch, and a lock entry without a full commit, with another source or
+  skill path, or whose `ref` is neither `main` nor that commit, whole or cut to
+  seven characters or more. A copy that it proves is
   [not required review reading](./independent-review.md#proven-skill-copies).
 - The installed `agent-skill-management` skill ships a script that compares the
   copies with whatever a clone of the library holds now, which shows whether the
@@ -101,20 +103,23 @@ Three checks cover different failures:
     <path-to-axross-skills-clone>/skills .claude/skills
   ```
 
-  Every skill named in `skills-lock.json` MUST report `OK`. The command also
-  reports `DRIFT ... no installed copy` for each library skill this project has
-  not adopted; that is expected, because the project installs a subset, and it is
-  not a fault. It needs a checkout of the library, so it is run by hand when
-  refreshing or diagnosing, not in CI.
+  Right after a refresh to the latest revision, every skill named in
+  `skills-lock.json` MUST report `OK`. At other times `DRIFT` on one of them
+  means that the library has moved on, and `check:skill-copies` is what judges
+  the copy. The command also reports `DRIFT ... no installed copy` for each
+  library skill this project has not adopted; that is expected, because the
+  project installs a subset, and it is not a fault. It needs a checkout of the
+  library, so it is run by hand when refreshing or diagnosing, not in CI.
 
 `check:skill-copies` reads the public library over HTTPS, without a credential,
 and downloads its commits and directory listings, not file contents. It runs
-nothing that it downloads. It keeps the download under
-`node_modules/.cache/crewshed-skill-copies/`, so a later run needs no network
-until the lockfile records a commit that the download does not hold. When the
-library cannot be read, it fails in the merge checks (`GITHUB_ACTIONS` is
-`true`). Elsewhere it prints `NOT CHECKED` and does not fail for that, though it
-still fails for what the checkout alone shows.
+nothing that it downloads. It keeps the download in `crewshed-skill-copies/`
+under Git's common directory, which every worktree shares and no checkout
+writes to, so a later run needs no network until the lockfile records a commit
+that the download does not hold. When the library cannot be read, it fails in
+the merge checks (`GITHUB_ACTIONS` is `true`). Elsewhere it prints
+`NOT CHECKED` and does not fail for that, though it still fails for what the
+checkout alone shows.
 
 Installing a skill does not prove a host loaded it. In Claude Code, confirm the
 selected source and new content in a **fresh** session with `/context` and a

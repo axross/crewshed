@@ -6,7 +6,8 @@ description: "Which methods, errors, limits and version rules will protocol vers
 
 # Protocol version 3
 
-**This page describes a design that is not built.** These issues of
+**This page describes a design of which only the message types are built.** These
+issues of
 [Epic #376](https://github.com/axross/crewshed/issues/376) build it:
 [#361](https://github.com/axross/crewshed/issues/361) (the foundation, runners
 and tokens), [#362](https://github.com/axross/crewshed/issues/362)
@@ -23,6 +24,20 @@ app keeps version 2 until [#272](https://github.com/axross/crewshed/issues/272).
 The [core service](./core-service.md) serves version 3 to the
 [command line](./command-line.md) and the GUI.
 
+One part of the design exists. The client library,
+[`cli/client/`](../../cli/client), holds message types with their JSON Schema for:
+
+- the methods `core.hello`, `core.ping`, `core.status`, `core.describe`,
+  `core.stop`, `state.get`, `state.wait`, `events.subscribe`,
+  `events.unsubscribe`, `operations.list`, `operations.get`, `operations.wait`,
+  `operations.cancel`, `runners.start`, `runners.stop`, `runners.restart`,
+  `tokens.list`, `tokens.set` and `tokens.remove`;
+- the `state` topic and its `events.update`.
+
+It also holds the types of `events.ended` and `core.ending`, which have no
+schema. The types hold the words and fields that these need today. Nothing serves
+or uses them yet.
+
 ## Transport
 
 The transport follows these rules:
@@ -34,9 +49,11 @@ The transport follows these rules:
   the client also checks, before it sends a byte, that the server runs as the
   current user.
 - Batches are refused. This departs from JSON-RPC 2.0.
-- The core never acts on a request without an `id`.
+- The core never acts on a request without an `id`, which is a string or an
+  integer that fits 64 bits.
 - Parameters are named.
 - Answers can arrive in another order than requests.
+- Integers are written without a fraction or an exponent.
 - Field names use snake case, and times are RFC 3339 strings in UTC, also in the
   fields that this page takes over from version 2, where they are numbers.
 
@@ -633,6 +650,8 @@ one code, `-32000`.
 | `-32603` | A fault of the core                                             | `internal`                       |
 | `-32000` | Every other error                                               | Any                              |
 
+A request is also invalid when an object in its `params` names a member twice.
+
 Every error carries the same `data`:
 
 ```json
@@ -721,8 +740,8 @@ read back with it, and a problem that compares that value names it, as
 `core.describe` returns every method, topic and error code with JSON Schema
 generated from the Rust types. It is not an OpenRPC document, which requires
 JSON Schema draft 7 and would add a format that neither client needs.
-[#361](https://github.com/axross/crewshed/issues/361) reviews the crate that
-generates the schema, with `schemars` as the candidate.
+[`schemars`](./dependencies.md#dependencies) generates the schemas, in draft
+2020-12.
 
 ## Version rules
 

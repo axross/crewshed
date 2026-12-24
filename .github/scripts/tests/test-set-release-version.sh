@@ -13,11 +13,14 @@ trap 'rm -rf -- "$work"' EXIT
 # the dependencies and the registry entries hold the placeholder too, so a case
 # fails if the script replaces anything but the versions it owns.
 cli_manifest='[workspace]
-members = ["."]
+members = [".", "client", "tools/extra"]
+
+[workspace.package]
+version = "0.0.0-dev"
 
 [package]
 name = "crewshed-core"
-version = "0.0.0-dev"
+version.workspace = true
 edition = "2024"
 
 [dependencies]
@@ -40,6 +43,25 @@ version = "0.0.0-dev"
 dependencies = [
  "example",
 ]
+
+[[package]]
+name = "crewshed-client"
+version = "0.0.0-dev"
+
+[[package]]
+name = "crewshed-extra"
+version = "0.0.0-dev"
+'
+# the other packages of the CLI's workspace, one of them a level deeper.
+client_manifest='[package]
+name = "crewshed-client"
+version.workspace = true
+edition = "2024"
+'
+extra_manifest='[package]
+name = "crewshed-extra"
+version.workspace = true
+edition = "2024"
 '
 app_manifest='[workspace]
 resolver = "3"
@@ -90,7 +112,11 @@ fail() {
 
 # fixture <directory> [<cli manifest> [<cli lockfile> [<app manifest> [<app lockfile>]]]]
 fixture() {
-  mkdir -p "$1/cli" "$1/app"
+  mkdir -p "$1/cli/client" "$1/cli/tools/extra" "$1/cli/target/package" "$1/app"
+  printf '%s' "$client_manifest" >"${1}/cli/client/Cargo.toml"
+  printf '%s' "$extra_manifest" >"${1}/cli/tools/extra/Cargo.toml"
+  # what cargo leaves in target/ is no package of the workspace.
+  printf '[package]\nname = "packaged"\nversion = "9.9.9"\n' >"${1}/cli/target/package/Cargo.toml"
   printf '%s' "${2:-$cli_manifest}" >"${1}/cli/Cargo.toml"
   printf '%s' "${3:-$cli_lockfile}" >"${1}/cli/Cargo.lock"
   printf '%s' "${4:-$app_manifest}" >"${1}/app/Cargo.toml"
@@ -137,8 +163,8 @@ stamped() {
 }
 
 # the lines each fixture's owned versions are on.
-cli_manifest_lines=6
-cli_lockfile_lines=11
+cli_manifest_lines=5
+cli_lockfile_lines="11 18 22"
 app_manifest_lines=6
 app_lockfile_lines="11 19 28"
 
@@ -188,7 +214,7 @@ refuse() {
   fi
 }
 
-refuse "a CLI Cargo.toml without the placeholder" "holds 0.1.0 as [package] version, not the placeholder 0.0.0-dev" \
+refuse "a CLI Cargo.toml without the placeholder" "cli/Cargo.toml holds 0.1.0 as [workspace.package] version, not the placeholder 0.0.0-dev" \
   "$(stamped "$cli_manifest" 0.1.0 "$cli_manifest_lines")" "$cli_lockfile" "$app_manifest" "$app_lockfile"
 refuse "an app Cargo.toml without the placeholder" "holds 0.1.0 as [workspace.package] version" \
   "$cli_manifest" "$cli_lockfile" "$(stamped "$app_manifest" 0.1.0 "$app_manifest_lines")" "$app_lockfile"
@@ -201,10 +227,44 @@ refuse "an app Cargo.lock without marshal-app" "has no path package version line
   "$cli_manifest" "$cli_lockfile" "$app_manifest" "${app_lockfile/name = \"marshal-app\"/name = \"other-app\"}"
 refuse "a CLI Cargo.lock without crewshed-core" "has no path package version line for crewshed-core" \
   "$cli_manifest" "${cli_lockfile/name = \"crewshed-core\"/name = \"crewshed-other\"}" "$app_manifest" "$app_lockfile"
+refuse "a CLI Cargo.lock without a later package" "has no path package version line for crewshed-extra" \
+  "$cli_manifest" "${cli_lockfile/name = \"crewshed-extra\"/name = \"crewshed-other\"}" "$app_manifest" "$app_lockfile"
+refuse "a CLI Cargo.lock with one package at another version" "holds crewshed-client=0.1.0 as path package version" \
+  "$cli_manifest" "$(stamped "$cli_lockfile" 0.1.0 18)" "$app_manifest" "$app_lockfile"
+
+# refuse_package <case> <manifest of the deeper package> [<cause>]: a package that
+# does not take the workspace's version, or that the script reads no name of, is
+# refused, whatever it holds, and no file changes.
+refuse_package() {
+  local name="$1" cause="${3:-}"
+  [[ -n "$cause" ]] || cause="does not take the workspace's version"
+  case_dir="${work}/${name//[^a-zA-Z0-9]/-}"
+  fixture "$case_dir"
+  printf '%s' "$2" >"${case_dir}/cli/tools/extra/Cargo.toml"
+  if expect "$name" 1 "tools/extra/Cargo.toml ${cause}" 1.2.3 "$case_dir" \
+    && unchanged "$name" "$case_dir" \
+    && holds "$name" "${case_dir}/cli/tools/extra/Cargo.toml" "$2"; then
+    echo "ok   ${name}"
+  fi
+}
+
+refuse_package "a CLI package without the placeholder" \
+  "${extra_manifest/version.workspace = true/version = \"0.1.0\"}"
+refuse_package "a CLI package with its own placeholder" \
+  "${extra_manifest/version.workspace = true/version = \"0.0.0-dev\"}"
+refuse_package "a CLI package without a version" \
+  "${extra_manifest/version.workspace = true/publish = false}"
+# cargo reads these two, and the script reads no package from them.
+single_quoted="'crewshed-extra'"
+refuse_package "a CLI package with a comment after its table's header" \
+  "${extra_manifest/\[package\]/[package] # an executable}" "names no package"
+refuse_package "a CLI package with a single-quoted name" \
+  "${extra_manifest/\"crewshed-extra\"/$single_quoted}" "names no package"
 
 crlf() { printf '%s' "$1" | sed 's/$/\r/'; }
 case_dir="${work}/crlf"
 fixture "$case_dir" "$(crlf "$cli_manifest")"$'\n' "$(crlf "$cli_lockfile")"$'\n' "$(crlf "$app_manifest")"$'\n' "$(crlf "$app_lockfile")"$'\n'
+crlf "$client_manifest" >"${case_dir}/cli/client/Cargo.toml"
 if expect "CRLF files" 0 "to 1.2.3" 1.2.3 "$case_dir" \
   && holds "CRLF files" "${case_dir}/cli/Cargo.toml" "$(crlf "$(stamped "$cli_manifest" 1.2.3 "$cli_manifest_lines")")" \
   && holds "CRLF files" "${case_dir}/app/Cargo.lock" "$(crlf "$(stamped "$app_lockfile" 1.2.3 "$app_lockfile_lines")")"; then
@@ -214,14 +274,25 @@ fi
 # main must keep the placeholder, or every release build refuses.
 case_dir="${work}/committed"
 mkdir -p "${case_dir}/cli" "${case_dir}/app"
-cp "${committed}/cli/Cargo.toml" "${committed}/cli/Cargo.lock" "${case_dir}/cli"
+cp "${committed}/cli/Cargo.lock" "${case_dir}/cli"
+packages=0
+while IFS= read -r manifest; do
+  mkdir -p "$(dirname "${case_dir}/cli/${manifest}")"
+  cp "${committed}/cli/${manifest}" "${case_dir}/cli/${manifest}"
+  if grep -q '^\[package\]' "${committed}/cli/${manifest}"; then
+    packages=$((packages + 1))
+  fi
+done < <(cd "${committed}/cli" && find . -name target -prune -o -name Cargo.toml -print)
 cp "${committed}/app/Cargo.toml" "${committed}/app/Cargo.lock" "${case_dir}/app"
 if expect "the committed files" 0 "to 0.0.0-dryrun.1" 0.0.0-dryrun.1 "$case_dir"; then
   stamped_count="$(grep -c '^version = "0.0.0-dryrun.1"' "${case_dir}/app/Cargo.lock")"
+  cli_count="$(grep -c '^version = "0.0.0-dryrun.1"' "${case_dir}/cli/Cargo.lock")"
   if [[ "$stamped_count" -ne "$(grep -c -E '^name = "(crewshed|marshal)-' "${committed}/app/Cargo.lock")" ]]; then
     fail "the committed app/Cargo.lock: ${stamped_count} versions were stamped, not one for each of the app's crates"
+  elif [[ "$cli_count" -ne "$packages" ]]; then
+    fail "the committed cli/Cargo.lock: ${cli_count} versions were stamped, not one for each of the ${packages} packages"
   else
-    echo "ok   the committed files hold the placeholder, and every crate of this project in the app's lockfile is stamped"
+    echo "ok   the committed files hold the placeholder, and every crate of this project in both lockfiles is stamped"
   fi
 fi
 

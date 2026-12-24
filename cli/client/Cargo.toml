@@ -1,0 +1,21 @@
+[package]
+name = "crewshed-client"
+version.workspace = true
+edition = "2024"
+description = "The client library of the Crewshed core service: the messages of protocol version 3 and their schemas"
+publish = false
+
+[lib]
+name = "crewshed_client"
+path = "src/lib.rs"
+
+# it must not depend on crewshed-core: a client does not carry the code that runs
+# pools. `schemars` generates the JSON Schema of each message from its type, and its
+# derive and `ref-cast`'s run procedural macros at build time.
+[dependencies]
+schemars = { version = "1.2.3", default-features = false, features = ["derive", "std"] }
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

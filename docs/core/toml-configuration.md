@@ -111,6 +111,9 @@ changes:
   the values. The agent applies them on axpc and on axmc, with the same defaults on
   both; [The Agent's Signals](./agent-lifecycle.md#the-agents-signals) gives what each
   setting does and its default.
+  Protocol version 3, which is designed and not built, accepts
+  `start_runners_on_launch` in the file and
+  [ignores it](./protocol-v3.md#configuration).
 - **Encoding and size.** A leading byte-order mark is ignored and moves no position.
   A file larger than 1 MiB (1048576 bytes) is refused before it is parsed, and a file
   that is not UTF-8 is refused before TOML sees it. The file may be exactly 1 MiB.

@@ -7,6 +7,48 @@ const workflow = readWorkflow(".github/workflows/claude-review.yaml");
 const job = workflow.jobs.review;
 const [isolation, checkout, verify, action] = job.steps;
 
+const commit = "a".repeat(40);
+const jobToken = "job-token";
+// stands in for curl: reports the arguments it got on descriptor 3 and its
+// standard input on descriptor 4, then answers with the fixture pull request.
+const curlStub = `curl() {
+  printf '%s\\0' "$@" >&3
+  cat >&4
+  printf '%s' "$PR_JSON"
+  return "$CURL_STATUS"
+}
+`;
+
+function runVerify({
+  ref = "main",
+  sha = commit,
+  token = jobToken,
+  curlStatus = 0,
+} = {}) {
+  const pr = { number: 1, base: { ref, sha }, head: { sha: "b".repeat(40) } };
+  const result = spawnSync(
+    "bash",
+    ["--norc", "--noprofile", "-c", curlStub + verify.run],
+    {
+      env: {
+        PATH: process.env.PATH,
+        GITHUB_API_URL: "https://example.invalid",
+        GITHUB_REPOSITORY: "owner/repo",
+        PR_NUMBER: "1",
+        REVIEW_BRANCH: "main",
+        CHECKOUT_SHA: commit,
+        GH_TOKEN: token,
+        PR_JSON: JSON.stringify(pr),
+        CURL_STATUS: String(curlStatus),
+      },
+      stdio: ["ignore", "pipe", "pipe", "pipe", "pipe"],
+      encoding: "utf8",
+    },
+  );
+  const [, , , args, input] = result.output;
+  return { ...result, args: args.split("\0").slice(0, -1), input };
+}
+
 test("only trusted PR requests can start or cancel a review", () => {
   assert.deepEqual(Object.keys(workflow.on), ["issue_comment"]);
   assert.deepEqual(workflow.on.issue_comment.types, ["created"]);
@@ -68,35 +110,52 @@ test("the checkout, PR target and restored configuration must agree", () => {
   assert.equal(verify.if, undefined);
   assert.equal(verify["continue-on-error"], undefined);
 
-  const commit = "a".repeat(40);
-  function check(ref, sha) {
-    const pr = { number: 1, base: { ref, sha }, head: { sha: "b".repeat(40) } };
-    return spawnSync(
-      "bash",
-      ["--norc", "--noprofile", "-c", "curl() { cat; }\n" + verify.run],
-      {
-        env: {
-          PATH: process.env.PATH,
-          GITHUB_API_URL: "https://example.invalid",
-          GITHUB_REPOSITORY: "owner/repo",
-          PR_NUMBER: "1",
-          REVIEW_BRANCH: "main",
-          CHECKOUT_SHA: commit,
-        },
-        input: JSON.stringify(pr),
-        encoding: "utf8",
-      },
-    );
-  }
-  const trusted = check("main", commit);
+  const trusted = runVerify();
   assert.equal(trusted.status, 0, trusted.stderr);
   for (const rejected of [
-    check("other", commit),
-    check("main", "c".repeat(40)),
+    runVerify({ ref: "other" }),
+    runVerify({ sha: "c".repeat(40) }),
   ]) {
     assert.notEqual(rejected.status, 0);
     assert.match(rejected.stderr, /Cannot verify the PR/);
   }
+});
+
+test("only the target verification receives the job token", () => {
+  assert.equal(verify.env.GH_TOKEN, "${{ github.token }}");
+  const others = [
+    workflow,
+    job,
+    ...job.steps.filter((step) => step !== verify),
+  ];
+  for (const { env } of others)
+    for (const value of Object.values(env ?? {}))
+      assert.doesNotMatch(value, /github\.token|GITHUB_TOKEN/);
+});
+
+test("the target lookup takes the token on stdin and logs its rate limit", () => {
+  const { status, stderr, args, input } = runVerify();
+  assert.equal(status, 0, stderr);
+  assert.equal(input, `Authorization: Bearer ${jobToken}\n`);
+  assert.equal(args[args.indexOf("--header") + 1], "@-");
+  assert.ok(
+    args.every((arg) => !arg.includes(jobToken)),
+    "the token is a curl argument",
+  );
+  // the leading %{stderr} keeps the line out of the JSON that jq reads.
+  assert.match(
+    args[args.indexOf("--write-out") + 1],
+    /^%\{stderr\}.*%header\{x-ratelimit-remaining\}.*%header\{x-ratelimit-limit\}/,
+  );
+});
+
+test("an empty token or a failed request stops the target verification", () => {
+  const tokenless = runVerify({ token: "" });
+  assert.notEqual(tokenless.status, 0);
+  assert.deepEqual(tokenless.args, [], "a request was made without a token");
+  // the stub still prints a matching pull request, so only curl's status can
+  // fail the step.
+  assert.notEqual(runVerify({ curlStatus: 22 }).status, 0);
 });
 
 test("one synchronous plugin review with comments and restricted tools", () => {

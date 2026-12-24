@@ -6,6 +6,14 @@ description: "Which messages and snapshot fields can a client rely on, including
 
 # Agent protocol version 2 and snapshots
 
+**This page describes today's app, which speaks protocol version 2 and keeps it
+until [#272](https://github.com/axross/crewshed/issues/272).**
+[Protocol version 3](./protocol-v3.md), which is designed and not built, replaces
+these messages, the configuration and token requests included. In it, a
+[liveness rule](./protocol-v3.md#liveness) for every connection takes the place of
+the GitHub status renewal, and an [operation](./protocol-v3.md#operations) goes on
+when its requester disconnects.
+
 ## Protocol Version 2
 
 Protocol version 2 is served only by the agent, on the channel of the instance layer
@@ -161,8 +169,9 @@ version 2, and a later client works against today's agent by calling only what
 `Client` follows these rules, and App says how the app follows them, in
 [The Window's Page](../app/window.md#the-windows-page) and
 [The Agent and the App's Session](../app/session.md#the-agent-and-the-apps-session). A
-change that removes or reinterprets anything above is a version 3, which is a new
-framing decision for the maintainer, not an addition.
+change that removes or reinterprets anything above is a version 3, not an addition.
+[Protocol version 3](./protocol-v3.md), which is not built, has its own
+[transport and framing](./protocol-v3.md#transport).
 
 ## The Snapshot
 

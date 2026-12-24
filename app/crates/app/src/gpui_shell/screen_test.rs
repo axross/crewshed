@@ -15,8 +15,8 @@ use crewshed_session::{
 use crewshed_view::{Clock, Connection, Input as ViewInput, View};
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
-    AnyWindowHandle, App, AppContext as _, Entity, Focusable as _, TestAppContext,
-    VisualTestContext, Window,
+    AnyWindowHandle, App, AppContext as _, Entity, Focusable as _, InputEvent as _, KeyDownEvent,
+    KeyUpEvent, Keystroke, TestAppContext, VisualTestContext, Window,
 };
 use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot};
@@ -232,6 +232,21 @@ impl Shell {
 
     fn press(&self, key: &str, cx: &mut TestAppContext) {
         self.act(cx, |window, cx| window.press(key, cx));
+    }
+
+    /// sends a key with no frame drawn after it, as `press` does: what the window then
+    /// shows is what the key's own handling asked for.
+    fn stroke(&self, key: &'static str, cx: &mut TestAppContext) {
+        let keystroke = Keystroke::parse(key).unwrap();
+        self.act(cx, |window, cx| {
+            let down = KeyDownEvent {
+                keystroke: keystroke.clone(),
+                is_held: false,
+                prefer_character_input: false,
+            };
+            window.dispatch_event(down.to_platform_input(), cx);
+            window.dispatch_event(KeyUpEvent { keystroke }.to_platform_input(), cx);
+        });
     }
 
     /// a pointer click on the middle of where `id` is painted.

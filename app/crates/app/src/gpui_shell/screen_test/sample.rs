@@ -165,16 +165,16 @@ fn the_reviews_actions_stay_inside_a_narrow_window(cx: &mut TestAppContext) {
     shell.press("shift-tab", cx);
     assert!(shell.act(cx, |window, _| whole(window, "routing-effects")));
     let end = first_line(&shell, cx);
-    shell.press("home", cx);
+    shell.stroke("home", cx);
     let home = first_line(&shell, cx);
     assert!(home > end);
     for (on, back) in [("down", "up"), ("pagedown", "pageup")] {
-        shell.press(on, cx);
+        shell.stroke(on, cx);
         assert!(first_line(&shell, cx) < home, "{on}");
-        shell.press(back, cx);
+        shell.stroke(back, cx);
         assert_eq!(first_line(&shell, cx), home, "{back}");
     }
-    shell.press("end", cx);
+    shell.stroke("end", cx);
     assert!(first_line(&shell, cx) < home);
     shell.press("escape", cx);
     assert!(shell.act(cx, |window, _| window.try_find("cancel-routing").is_none()));

@@ -2,7 +2,7 @@
 //! and where the keyboard is left after a request.
 
 use crewshed_session::{Act, Then};
-use gpui_kit::{InputEvent as _, MouseDownEvent, MouseUpEvent, Role};
+use gpui_kit::{MouseDownEvent, MouseUpEvent, Role};
 
 use super::super::test_support::question;
 use super::*;
@@ -88,9 +88,10 @@ fn only_apply_writes_and_cancel_keeps_the_field(cx: &mut TestAppContext) {
         if by == "click" {
             shell.click("cancel-routing", cx);
         } else {
-            shell.press(by, cx);
+            shell.stroke(by, cx);
         }
-        assert!(!shell.shows("cancel-routing", cx), "{by}");
+        let gone = shell.drawn(cx, |window| window.try_find("cancel-routing").is_none());
+        assert!(gone, "{by}");
         assert!(shell.focused("review-routing", cx), "{by}");
         assert_eq!(shell.requests(), sent, "{by}");
         shell.agent.state().answers.clear();
@@ -381,7 +382,9 @@ fn a_label_is_saved_while_the_agent_is_stopped(cx: &mut TestAppContext) {
 fn a_reopened_window_reads_again_where_nothing_was_unsaved(cx: &mut TestAppContext) {
     let mut shell = with_label("initial", cx);
     let unchanged = "Change the routing label before reviewing.";
-    shell.click("review-routing", cx);
+    shell.press("tab", cx);
+    shell.stroke("enter", cx);
+    assert!(shell.drawn(cx, |window| window.try_find("routing-status").is_some()));
     assert!(shell.reads(unchanged, cx));
     close(&shell, cx);
     reopen(&mut shell, cx);
@@ -454,6 +457,7 @@ fn a_refused_apply_leaves_the_keyboard_on_the_review_action(cx: &mut TestAppCont
 /// while a request runs its action is unavailable, keeps the keyboard and sends nothing,
 /// and what is running is said once.
 fn inert_while_running(shell: &Shell, id: &'static str, running: &str, cx: &mut TestAppContext) {
+    assert!(shell.drawn(cx, |window| window.try_find("routing-status").is_some()));
     let sent = shell.requests().len();
     assert!(shell.unavailable(id, cx));
     assert!(shell.focused(id, cx));
@@ -474,7 +478,7 @@ fn a_running_request_holds_its_action_and_leaves_focus_where_moved(cx: &mut Test
     shell.press("tab", cx);
     shell.answer([read("r1", json!({"routing_label": "initial"}))]);
     let release = shell.hold();
-    shell.press("enter", cx);
+    shell.stroke("enter", cx);
     inert_while_running(&shell, "read-routing", "Reading configuration…", cx);
     drop(release);
     shell.settle(cx);
@@ -484,7 +488,7 @@ fn a_running_request_holds_its_action_and_leaves_focus_where_moved(cx: &mut Test
     shell.press("tab", cx);
     shell.answer([Err(Failure::Other("refused".into()))]);
     let release = shell.hold();
-    shell.press("enter", cx);
+    shell.stroke("enter", cx);
     let checking = "Checking configuration changes…";
     inert_while_running(&shell, "review-routing", checking, cx);
 

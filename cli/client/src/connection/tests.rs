@@ -229,3 +229,22 @@ async fn a_dropped_call_leaves_no_entry_behind() {
     assert!(dropped.is_err());
     assert!(connection.sender.shared.waiting().answers.is_empty());
 }
+
+/// a core of another version answers the handshake with its own, and the caller
+/// decides what to ask of it.
+#[tokio::test(start_paused = true)]
+async fn a_core_of_another_version_is_connected_to_and_says_its_version() {
+    let (near, far) = tokio::io::duplex(64 * 1024);
+    let mut core = Core::new(far);
+    let newer = async {
+        let hello = core.read().await;
+        core.answer(
+            &hello,
+            json!({"version": 4, "core_version": "9", "run_id": "run", "methods": [], "topics": []}),
+        )
+        .await;
+        core
+    };
+    let (connected, _core) = tokio::join!(handshake(near, client()), newer);
+    assert_eq!(connected.unwrap().0.hello().version, 4);
+}

@@ -88,7 +88,31 @@ fn token_user_sid(token: &w::HACCESSTOKEN) -> io::Result<String> {
 
 #[cfg(test)]
 mod tests {
+    use interprocess::os::windows::named_pipe::PipeListenerOptions;
+    use tokio::io::AsyncReadExt;
+
     use super::*;
+
+    /// the server here runs as this user, so a client that runs as another, as this
+    /// one is told it does, must send it nothing.
+    #[tokio::test]
+    async fn a_server_of_another_user_is_refused_and_sent_nothing() {
+        let name = format!(r"\\.\pipe\crewshed-client-test-{}", std::process::id());
+        let listener = PipeListenerOptions::new()
+            .path(OsStr::new(&name))
+            .create_tokio_duplex::<pipe_mode::Bytes>()
+            .unwrap();
+        let (served, connected) = tokio::join!(
+            listener.accept(),
+            Stream::connect_by_path(OsStr::new(&name))
+        );
+        let refused = verified(connected.unwrap(), "S-1-5-18");
+        assert!(matches!(refused, Err(ConnectError::ServerNotThisUser)));
+        // the client's end is gone, so the read ends, with or without an error
+        let mut sent = Vec::new();
+        let _ = served.unwrap().read_to_end(&mut sent).await;
+        assert_eq!(sent, Vec::<u8>::new());
+    }
 
     #[test]
     fn a_server_is_this_users_only_when_its_user_was_read_and_is_the_same() {

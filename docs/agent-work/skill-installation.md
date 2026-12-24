@@ -78,14 +78,22 @@ that correspondence is what makes drift detectable at all.
 
 ### Checking for Drift
 
-Two checks cover two different failures:
+Three checks cover different failures:
 
 - `mise run check:skills` runs in CI and locally. It fails when
   `skills-lock.json` and `.claude/skills/` list different skills. It cannot see a
   hand-edit inside an installed copy.
-- The installed `agent-skill-management` skill ships the check that can. From a
-  clone of the library, run it with the library's `skills/` directory as the
-  source root:
+- `mise run check:skill-copies` runs in CI and locally. It fails, naming the
+  skill and the file or field, unless Git tracks each copy with the files,
+  content and modes that the library holds in `skills/<name>` at the recorded
+  `commit`. It also fails for uncommitted changes, a symbolic link, a file that
+  no lock entry owns, a tracked file under `node_modules/`, a commit that is not
+  on the library's main branch, and a lock entry without a full commit, with
+  another source or skill path, or whose `ref` names another commit.
+- The installed `agent-skill-management` skill ships a script that compares the
+  copies with whatever a clone of the library holds now, which shows whether the
+  library has moved on since the install. From such a clone, run it with the
+  library's `skills/` directory as the source root:
 
   ```bash
   node .claude/skills/agent-skill-management/scripts/check-installed-copies.mjs \
@@ -97,6 +105,15 @@ Two checks cover two different failures:
   not adopted; that is expected, because the project installs a subset, and it is
   not a fault. It needs a checkout of the library, so it is run by hand when
   refreshing or diagnosing, not in CI.
+
+`check:skill-copies` reads the public library over HTTPS, without a credential,
+and downloads its commits and directory listings, not file contents. It runs
+nothing that it downloads. It keeps the download under
+`node_modules/.cache/crewshed-skill-copies/`, so a later run needs no network
+until the lockfile records a commit that the download does not hold. When the
+library cannot be read, it fails in the merge checks (`GITHUB_ACTIONS` is
+`true`). Elsewhere it prints `NOT CHECKED` and does not fail for that, though it
+still fails for what the checkout alone shows.
 
 Installing a skill does not prove a host loaded it. In Claude Code, confirm the
 selected source and new content in a **fresh** session with `/context` and a

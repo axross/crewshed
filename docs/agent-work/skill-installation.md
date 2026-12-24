@@ -41,7 +41,7 @@ document, is the inventory. The runtime is Claude Code (`--agent claude-code`); 
 # refresh the skills this project manages, less the held ones below
 held='loop-engineering multiagent-orchestration professional-behavior conventional-commits'
 npx --yes skills@1.9.1 add axross/skills --agent claude-code --yes --copy \
-  $(node -p "Object.keys(require('./skills-lock.json').skills).filter(s => !process.argv[1].split(' ').includes(s)).map(s => '--skill ' + s).join(' ')" "$held")
+  $(node -p "Object.keys(require('./skills-lock.json').skills).filter(s => process.argv[1].split(' ').indexOf(s) < 0).map(s => '--skill ' + s).join(' ')" "$held")
 ```
 
 **Do not use `--skill '*'` here.** Against an external source it installs the
@@ -54,10 +54,12 @@ changes.
 `loop-engineering`, `multiagent-orchestration`, `professional-behavior` and
 `conventional-commits` are **held** at the commits that `skills-lock.json`
 records. Version 2 of the library no longer has `loop-engineering`,
-`professional-behavior` and `conventional-commits`, so a refresh that names one
-fails. It still has `multiagent-orchestration`, rewritten, but the maintainer
-keeps that skill in a personal set and not here. This project removes all four in
-later parts of [#391](https://github.com/axross/crewshed/issues/391).
+`professional-behavior` and `conventional-commits`, and the CLI
+[skips such a name without failing](#when-upstream-renames-a-skill). It still has
+`multiagent-orchestration`, rewritten, and a refresh that names it would install
+that version here. The maintainer will keep that skill only in a personal set.
+Later parts of [#391](https://github.com/axross/crewshed/issues/391) will remove
+all four from this project.
 
 MUST leave them out of a refresh until then. The part that removes one also
 drops it from this section and from `held` in the command above.
@@ -71,6 +73,8 @@ bump it together in every command, the inline mention above, this paragraph's ow
 `latest`. The pin
 fixes the CLI, not the library: the refresh still takes the latest library
 revision of each selected skill.
+
+### Adopting and changing a skill
 
 Adopting a new skill means naming it explicitly, and `--skill` takes exactly one
 skill per flag: repeat the flag (`--skill a --skill b`) rather than passing a
@@ -123,7 +127,8 @@ Three checks cover different failures:
   ```
 
   Right after a refresh to the latest revision, every skill named in
-  `skills-lock.json` MUST report `OK`. At other times `DRIFT` on one of them
+  `skills-lock.json` MUST report `OK`, except the [held ones](#held-skills), which
+  report `DRIFT`. At other times `DRIFT` on one of them
   can mean only that the library has moved on. `check:skill-copies` is what
   judges the copy. The command also reports `DRIFT ... no installed copy` for each
   library skill this project has not adopted; that is expected, because the
@@ -181,11 +186,14 @@ split change.
 
 ### When Upstream Renames a Skill
 
-The refresh command above breaks on a rename rather than absorbing it: the
+The refresh command above does not absorb a rename, and does not report it: the
 lockfile still holds the old name, so the `--skill` list it derives asks the
-library for a name that no longer resolves, and the run fails on that one name
-instead of refreshing anything. Run the install once by hand in that case, naming
-every surviving skill plus the new name explicitly:
+library for a name that no longer resolves. The CLI skips that name, refreshes the
+others and exits with 0, and it fails only when no name resolves. After every
+refresh, compare the number of skills that the CLI reports as installed with the
+number that the command named. When they differ, run the install once by hand,
+naming every surviving skill that is not [held](#held-skills) plus the new name
+explicitly:
 
 ```bash
 npx --yes skills@1.9.1 add axross/skills --agent claude-code --yes --copy \

@@ -67,13 +67,15 @@ the same change:
 
 ## Links that leave docs/
 
-- MUST link to an installed skill by its relative path. This departs from the
-  Technical Writing skill, under an
+Write a new link from a page under `docs/` to a file outside it as follows:
+
+- MUST link to an installed skill by its relative path. This rule departs from
+  the Technical Writing skill, under an
   [adopted exception](../agent-work/skill-exceptions.md#deviation---links-to-installed-skills-stay-relative).
-- MUST write any other new link from `docs/` to a file outside it as a URL fixed
-  to a commit.
-- Relative links of the second kind that already exist stay until
-  [#400](https://github.com/axross/crewshed/issues/400) converts them.
+- MUST link to any other file by a URL fixed to a commit.
+
+The existing relative links to other files stay until
+[#400](https://github.com/axross/crewshed/issues/400) converts them.
 
 ## Checking a Documentation Change
 

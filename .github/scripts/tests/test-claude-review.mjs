@@ -195,6 +195,10 @@ test("one synchronous plugin review with comments and restricted tools", () => {
   assert.doesNotMatch(claude_args, /--effort/);
   assert.match(claude_args, /--max-turns 200$/);
   assert.match(claude_args, /--append-system-prompt "[^"]*synchronously/);
+  assert.match(
+    claude_args,
+    /--append-system-prompt "[^"]*the full diff, less the skill copies the reviewer procedure lets you leave out,/,
+  );
   assert.equal(
     claude_args.match(/--allowedTools "([^"]+)"/)?.[1],
     "mcp__github_inline_comment__create_inline_comment,Read,Grep,Glob,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*)",

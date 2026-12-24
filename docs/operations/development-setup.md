@@ -37,6 +37,14 @@ the parser lockfile and approved PyYAML wheel hashes. Subsequent runs can use th
 offline. See [Checking a Documentation Change](../conventions/documentation.md#checking-a-documentation-change)
 for checkout and standalone bundle checks.
 
+## Skill copy check
+
+`mise run check:skill-copies` needs Git and, on its first run and after the
+lockfile records a newer commit, network access to
+`https://github.com/axross/skills`.
+[Checking for Drift](../agent-work/skill-installation.md#checking-for-drift)
+says what it keeps and what happens without the network.
+
 ## Rust Toolchain
 
 The CLI needs the Rust toolchain that [`cli/rust-toolchain.toml`](../../cli/rust-toolchain.toml)

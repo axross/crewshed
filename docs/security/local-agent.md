@@ -89,9 +89,10 @@ agent does today, and under today's keys. [`tokens.set`](../core/protocol-v3.md#
 carries a token, and the command line
 [reads one only from standard input or a hidden prompt](../core/command-line.md#secrets).
 Both packages, the GUI's and the command line's,
-[sign the core with one identifier and team](../core/core-service.md#where-a-core-runs),
-and [#361](https://github.com/axross/crewshed/issues/361) decides how a token that an
-older build stored is replaced and removed on macOS.
+[sign the core with one identifier and team](../core/core-service.md#where-a-core-runs).
+[Another Build's Item on macOS](../core/token-store.md#another-builds-item-on-macos)
+says how the core is to replace and remove a token that an older build stored. The store
+can do it, and no program turns it on yet.
 
 The resident agent reads each token from the operating system's
 credential store, not from a file, and it receives a token from a client over its

@@ -89,8 +89,11 @@ every terminal.
 Both packages sign the core with the same identifier and team, for good, because
 macOS ties token access to them. The same experiments found that on macOS a
 newer build can read and update a token that an older build stored, but cannot
-delete it. [#361](https://github.com/axross/crewshed/issues/361) decides how
-such a token is replaced and removed, and how
+delete it.
+[Another Build's Item on macOS](./token-store.md#another-builds-item-on-macos)
+says how the core is to replace and remove such a token. The store can do it, and
+no program turns it on yet.
+[#361](https://github.com/axross/crewshed/issues/361) decides how
 [protocol version 2](./agent-protocol.md#protocol-version-2) lives beside
 version 3 until [#272](https://github.com/axross/crewshed/issues/272).
 

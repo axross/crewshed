@@ -1,7 +1,7 @@
 //! replacing and removing an item that another build of this program stored. the
-//! Keychain refuses such a build's delete, so `/usr/bin/security` deletes the item;
-//! `docs/core/token-store.md` describes when, and `docs/security/local-agent.md` what
-//! that trusts.
+//! Keychain refuses this build's delete of such an item, so `/usr/bin/security` deletes
+//! it; `docs/core/token-store.md` describes when, and `docs/security/local-agent.md`
+//! what that trusts.
 
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};

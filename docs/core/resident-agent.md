@@ -201,8 +201,8 @@ for them, as `start` gets none on Windows, and the next agent removes what they 
 
 #### The Agent's Configuration
 
-The configuration is `config.toml` in the `crewshed` folder of `%LOCALAPPDATA%` on
-Windows and in `~/Library/Application Support/crewshed/` on macOS, a folder that must
+The configuration is `config.toml` in the
+[configuration folder](./file-locations.md#configuration). On macOS that folder must
 be a directory owned by the user with mode `0700`, the folder the socket is in. A
 debug build can move it with a test root. The path is fixed. The agent checks it under
 the profile of the host it runs on, axpc on Windows and axmc on macOS; only a debug

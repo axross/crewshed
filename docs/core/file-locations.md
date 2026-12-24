@@ -1,0 +1,90 @@
+---
+type: Specification
+title: "File locations"
+description: "Where are the configuration, logs, private state, diagnostics and licence notices on Windows and macOS?"
+---
+
+# File locations
+
+This page says where today's app keeps its files, as the current source builds it.
+The released Marshal uses other folders, and some names here are still Marshal's;
+[Crewshed host names](./host-names.md) compares them. The configuration and log
+folders stay as they are for the [command line](./command-line.md), which is
+designed, not built.
+
+`~` is the user's home folder. Tokens are not files;
+[Host token store](./token-store.md) says where each system keeps them.
+
+## Configuration
+
+| Item                 | Windows                      | macOS                                     |
+| -------------------- | ---------------------------- | ----------------------------------------- |
+| Configuration folder | `%LOCALAPPDATA%\crewshed\`   | `~/Library/Application Support/crewshed/` |
+| Configuration file   | `config.toml` in that folder | `config.toml` in that folder              |
+
+[The Agent's Configuration](./resident-agent.md#the-agents-configuration) says how
+the agent loads the file, how it migrates a `config.json` in the same folder, and
+who must own the folder on macOS.
+[Control Channel](./foreground-instance.md#control-channel) says when the macOS
+folder is created, and [Changing the File](./toml-configuration.md#changing-the-file)
+how a write protects `config.toml`. To prepare the file, an operator follows the
+[Windows](../runner-hosts/windows-pools.md#the-host-configuration) or
+[Mac](../runner-hosts/mac-pools.md#the-host-configuration) host configuration.
+
+## Logs
+
+| Item              | Windows                         | macOS                       |
+| ----------------- | ------------------------------- | --------------------------- |
+| Log folder        | `%LOCALAPPDATA%\crewshed\logs\` | `~/Library/Logs/crewshed/`  |
+| The agent's files | `crewshed-<time>-<pid>.log`     | `crewshed-<time>-<pid>.log` |
+| The app's files   | `app-<time>-<pid>.log`          | `app-<time>-<pid>.log`      |
+
+[Logs](../app/session.md#logs) says when a file is continued in a new one and how
+many are kept. [The Log](./foreground-commands.md#the-log) says how the folder is
+created and checked.
+
+## Private state
+
+The app keeps these for itself:
+
+| File or folder                      | What it is for                                                                                                                           | Windows                               | macOS                                                                             |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- | --------------------------------------------------------------------------------- |
+| `update-stopped-by-you.json`        | Says whether the runners start after an [update](../app/updates.md#updates)                                                              | In the configuration folder           | In the configuration folder                                                       |
+| `agent-ended-moved`                 | Says that the last agent ended because [the app was moved or replaced](../app/mac-installation.md#installing-upgrading-and-uninstalling) | Not written                           | In the configuration folder                                                       |
+| `login-item-registered-by-crewshed` | Records that the app registered its [login item](../app/session.md#the-agent-and-the-apps-session)                                       | Not written                           | In the configuration folder                                                       |
+| Installer staging folder            | Holds the verified MSI while an [update installs](../app/updates.md#updates)                                                             | `%LOCALAPPDATA%\Marshal MSI staging\` | None                                                                              |
+| Web view data                       | Holds what the app's web view stores                                                                                                     | `%LOCALAPPDATA%\app.axross.marshal\`  | `~/Library/WebKit/app.axross.marshal/` and `~/Library/Caches/app.axross.marshal/` |
+
+## Lock and control channel
+
+| Item            | Windows                                               | macOS                                      |
+| --------------- | ----------------------------------------------------- | ------------------------------------------ |
+| Instance lock   | The named pipe `\\.\pipe\crewshed-instance`           | `/Users/Shared/.crewshed-instance.lock`    |
+| Control channel | The named pipe `\\.\pipe\crewshed-control-<user SID>` | `control.sock` in the configuration folder |
+
+[Single-Instance Lock](./foreground-instance.md#single-instance-lock) and
+[Control Channel](./foreground-instance.md#control-channel) say how each is built
+and who can reach it.
+
+## Diagnostics
+
+Each pool with diagnostics on names its own folder in `diagnostic_directory`,
+which has no default on either system.
+[Schema Version 1](./toml-configuration.md#schema-version-1) states the key,
+[Diagnostic jobs and retained evidence](./diagnostics.md#diagnostics) what is
+exported there, and
+[Collecting private diagnostics](../runner-hosts/windows-diagnostics.md#collecting-private-diagnostics)
+how an operator prepares the folder on Windows.
+
+## Licence notices
+
+These are the notices of the installed app:
+
+| Item                      | Windows                                                   | macOS                                                                  |
+| ------------------------- | --------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `THIRD-PARTY-NOTICES.txt` | `%LOCALAPPDATA%\Programs\marshal\THIRD-PARTY-NOTICES.txt` | `/Applications/Marshal.app/Contents/Resources/THIRD-PARTY-NOTICES.txt` |
+
+A copy of the app in `~/Applications` holds the file in its own bundle there.
+[Generating licence notices](../app/notices.md#licence-notices) says how the file
+is made. [#366](https://github.com/axross/crewshed/issues/366) adds where the
+command line's package puts its notices.

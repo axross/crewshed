@@ -7,6 +7,7 @@ The [crewshed-core library](../../cli) supplies the agent in [Crewshed's app](..
 - [Which executable runs the library and which entry points are test-only?](./entry-points.md)
 - [Which host profile, checkout boundary and validation errors apply to a JSON configuration?](./json-validation.md)
 - [Which TOML keys, validation errors, conversions and comment-preserving edits are supported?](./toml-configuration.md)
+- [Where are the configuration, logs, private state, diagnostics and licence notices on each system?](./file-locations.md)
 - [What does the agent do when a client reads, edits or reloads configuration?](./config-protocol.md)
 - [Which names on a host differ from those of Marshal 0.3.0, which do both share, and where does the old name remain?](./host-names.md)
 

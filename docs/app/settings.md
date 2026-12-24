@@ -93,8 +93,9 @@ the four settings that remain, `start_at_login` included, change through
   differs; Updates, the update state in plain text, which [Signed updates](./updates.md)
   describes, and which the Messages region's items of a failed update and a missing feed
   entry link to (the row says the same in its own words and has no warning styling);
-  Licence notices, the path of `THIRD-PARTY-NOTICES.txt`, which on Windows is
-  `%LOCALAPPDATA%\Programs\marshal\THIRD-PARTY-NOTICES.txt`, where the installer puts it;
+  Licence notices, the path of `THIRD-PARTY-NOTICES.txt` in the
+  [place where the installer puts it](../core/file-locations.md#licence-notices), on
+  Windows written with `%LOCALAPPDATA%`;
   and Logs, the host's log folder (`HostWords.log_folder`) with an Open Log Folder
   button. The button is an ordinary button, never reported disabled, that calls
   `open_log_folder`; [The Window's Page](./window.md#the-windows-page) says where a
@@ -193,9 +194,9 @@ state is none until the app has learned it. Windows is unchanged.
   then the behaviour is unverified, and
   [the session](./session.md#the-agent-and-the-apps-session) says how the app reads it.
 - **The "Crewshed" group on the Mac** names the running bundle's notices: the app builds the
-  path from its executable (`crewshed_session::notices_path`), as
-  `/Applications/Marshal.app/Contents/Resources/THIRD-PARTY-NOTICES.txt` or with
-  `~/Applications/` for a copy there, and a development run outside a bundle names the first.
+  path from its executable (`crewshed_session::notices_path`), as the
+  [notices file of a copy](../core/file-locations.md#licence-notices) in `/Applications` or
+  `~/Applications`, and a development run outside a bundle names the `/Applications` one.
   "In Finder, Control-click Marshal and choose Show Package Contents." follows it.
 - **Increase Contrast** (`prefers-contrast: more`, under `data-platform="macos"`)
   gives tabs and buttons a text-colour border, dividers and lists the text colour, and

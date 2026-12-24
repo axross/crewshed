@@ -91,7 +91,7 @@ explains how contributors choose new terms.
 
 **Diagnostics** — A pool’s diagnostic bundles: the evidence a **Diagnostic Container** leaves, exported to the pool’s private sink. The window’s Diagnostics section lists them. They are not the **Logs**. [Diagnostic finalization](./core/diagnostics.md#diagnostics).
 
-**Logs** — The files the app and the agent write in the host’s own log folder, `%LOCALAPPDATA%\crewshed\logs\` on Windows and `~/Library/Logs/crewshed/` on the Mac. A bug report’s material is the logs. [Windows folder](./app/session.md#logs), [Mac folder](./app/mac-app.md#the-macs-words-and-states).
+**Logs** — The files the app and the agent write in the host’s own [log folder](./core/file-locations.md#logs). A bug report’s material is the logs. [Log files](./app/session.md#logs).
 
 **Availability** — In the Crewshed pages, one of two things. _Crewshed’s availability_ is which parts of Crewshed exist and what has been tested on a host. [Crewshed availability](./app/availability.md). _A control’s availability_ is whether a button of the window or an item of the icon’s menu can be chosen now; one that cannot stays in place, and the window says why. [The icon’s menu](./app/window.md#the-icons-click-menu-and-tooltip), [the window’s controls](./app/window.md#the-windows-page) and [the Settings tab’s checkboxes](./app/settings.md#the-settings-tab).
 

@@ -179,6 +179,27 @@ test("an empty token or a failed request stops the target verification", () => {
   assert.notEqual(runVerify({ curlStatus: 22 }).status, 0);
 });
 
+test("the reviewer gets a long diff inline and is told to read all of it", () => {
+  const { claude_args, settings } = action.with;
+  // --settings can also carry permissions and hooks, so its whole value is held,
+  // as the tool list is. the action's settings input is a second way to set them.
+  assert.equal(claude_args.match(/--settings/g)?.length, 1);
+  assert.equal(
+    claude_args.match(/--settings '([^']*)'(?= |$)/)?.[1],
+    '{"bashOutputMaxChars":128000}',
+  );
+  assert.equal(settings, undefined);
+  const appended = claude_args.match(/--append-system-prompt "([^"]*)"/)?.[1];
+  const readingRules =
+    "To read the diff, run gh pr diff as its own command, with no pipe or redirect: " +
+    "it returns a diff of up to 128,000 characters whole. " +
+    "A longer diff is saved to a file: read that file with one Read call with allow_large set to true, " +
+    "and page through it to its last line only if that call fails. " +
+    "Nothing needs leaving out, so pass --exclude for the proven skill copy patterns only, " +
+    "never for tests or documentation.";
+  assert.ok(appended?.includes(readingRules), "the reading rules are missing");
+});
+
 test("one synchronous plugin review with comments and restricted tools", () => {
   assert.equal(job.steps.length, 4);
   assert.equal(action.uses, "anthropics/claude-code-action@v1");

@@ -173,6 +173,15 @@ preapproves more commands.
 [Marketplace updates](./dependency-pins.md#claude-ci-dependency-exceptions)
 can add plugin approvals beyond these denials without a workflow edit.
 
+The review job's `--settings` argument sets only the inline output limit,
+`bashOutputMaxChars`, to 128,000 characters. `--settings` can carry any setting,
+permissions and hooks included, so `mise run test:claude-review` holds its whole
+value fixed, as it holds the tool list, and fails if the Action's `settings`
+input is set. The output of a successful command, up to that size, now reaches
+the reviewer inline. That includes `gh pr view` output with comments that anyone
+can write on this public repository. The reviewer could already read longer
+output from a saved file, and the output stays untrusted data.
+
 Pull request content can steer Claude through prompt injection. Shell
 patterns depend on argument spelling and cannot confine `gh` to one pull
 request or repository. The job installs `bubblewrap` and `socat` and enables

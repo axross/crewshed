@@ -127,7 +127,7 @@ carries the app is the maintainer's decision, which this record does not take.
 | 1    | On Windows the release build opens a window again after the last one closed and the display was released                                    | Yes | `Launch GPUI Release On windows-latest`                                                   |
 | 1    | Only the Base layer and one engine are used, and CI fails when that changes                                                                 | Yes | `Test GPUI App`, step `Check The GPUI Engine And Layer`                                   |
 | 1    | Sign-in starts in the tray, a second launch shows the window, and closing and reopening it leaves one app                                   | Yes | `window_test.rs`, the launch, show and reopen tests; `tests/process/channel.rs`           |
-| 1    | Requests, questions, failures and a quit during an opening are handled, and the Windows display is not released                             | Yes | `window_test.rs`, the tests of a window that is opening or cannot open                    |
+| 1    | Requests, questions, failures and a quit during an opening are handled, and the Windows display is not released meanwhile                   | Yes | `window_test.rs`, the tests of a window that is opening or cannot open                    |
 | 1    | The Tauri app's build, tests and licence notices are unaffected                                                                             | Yes | `Build App` and `Check` jobs of [#381](https://github.com/axross/crewshed/pull/381)       |
 | 2    | The window shows the pool, saves a label by keyboard and pointer after its review, and keeps the draft of a refused save with the reason    | Yes | `screen_test.rs`                                                                          |
 | 2    | An unsaved draft survives closing and reopening                                                                                             | Yes | `an_unsaved_draft_survives_closing_and_reopening_the_window`                              |
@@ -167,10 +167,13 @@ Four limits are known:
 - `gpui` 0.3.0 has no secure text entry: an input method stays on in the masked
   field and may see what is typed there, and macOS secure keyboard entry is not
   requested. This is read from the sources, not tried.
-- On Windows, a window that others cover entirely still counts as shown, so a
-  token typed there stays in the field. This is read from the sources, not tried.
+- On Windows, a window that others cover entirely, or one on a sleeping display,
+  still counts as shown, so a token typed there stays in the field. This is read
+  from the sources, not tried.
 - In a window about 240 pixels high, a long message can push the focused action
-  out of view until the user scrolls or presses Tab.
+  out of view until the user scrolls or presses Tab. The reason under a focused
+  unavailable action, such as **Save token** with an empty field, can lie below
+  the window until the user scrolls or moves the focus on.
 
 ### The Build Script and the Test Manifest
 

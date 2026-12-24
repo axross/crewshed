@@ -234,6 +234,12 @@ fn focus_the_app_moves_is_brought_into_view(cx: &mut TestAppContext) {
     shell.report("running", cx);
     let in_view =
         |id: &'static str, cx: &mut TestAppContext| shell.act(cx, |window, _| whole(window, id));
+    let to_top = |cx: &mut TestAppContext| {
+        shell.act(cx, |window, cx| {
+            let far = ScrollDelta::Pixels(point(px(0.), px(10_000.)));
+            window.scroll("routing-input", far, cx);
+        });
+    };
     let tab_to = |id: &'static str, cx: &mut TestAppContext| {
         for _ in 0..4 {
             if !shell.focused(id, cx) {
@@ -253,7 +259,9 @@ fn focus_the_app_moves_is_brought_into_view(cx: &mut TestAppContext) {
     retype(&shell, "pool-b", cx);
 
     // the read action, where a review finds the file changed
+    // from the top, so that Tab leaves the review action at the window's lower edge
     cx.simulate_window_resize(shell.window, size(px(300.), px(240.)));
+    to_top(cx);
     tab_to("review-routing", cx);
     shell.answer([Err(Failure::Config {
         code: "config_changed".into(),
@@ -280,10 +288,7 @@ fn focus_the_app_moves_is_brought_into_view(cx: &mut TestAppContext) {
     // where the focus stays, so does what the user scrolled to
     let top =
         |cx: &mut TestAppContext| shell.act(cx, |window, _| window.find("summary").bounds().top());
-    shell.act(cx, |window, cx| {
-        let far = ScrollDelta::Pixels(point(px(0.), px(10_000.)));
-        window.scroll("routing-input", far, cx);
-    });
+    to_top(cx);
     let scrolled = top(cx);
     shell.answer([Err(Failure::Other("refused again".into()))]);
     shell.stroke("enter", cx);

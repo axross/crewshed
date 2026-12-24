@@ -204,9 +204,10 @@ Open each file that you would otherwise name as unread context, such as a skill,
 a fixture or a helper, and read what the change depends on. Post anchored
 findings inline at the reviewed commit. Use `gh pr comment` with a literal body
 and no files or attachments for other [required review
-output](../../REVIEW.md#adopted-review-arrangements).
-Post a no-findings comment when there are no findings. Describe any
-finding without an anchor.
+output](../../REVIEW.md#adopted-review-arrangements). Pass the body with
+`--body`, never `--body-file`, and start no line of it after the first with `#`:
+the job refuses such a command. Post a no-findings comment when there are no
+findings. Describe any finding without an anchor.
 
 Name any missing diff segment, necessary context or skipped required check and
 explain why. If any required file, or part of one, is still unread, skimmed or

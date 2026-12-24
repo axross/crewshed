@@ -328,9 +328,10 @@ operation. It goes on when the requester disconnects.
   such.
 - A caller can give a key of its own, `request_key`. The same key with the same
   parameters returns the first operation. With other parameters it is a
-  `conflict`, but `preview` and `accept` are not compared. The core keeps a key
-  for the whole run, also after it has forgotten the operation, and a repeat is
-  then `not_found`. A key ends with the run. The number of keys has no limit.
+  `conflict`, but `preview` and `accept` are not compared. The core keeps the
+  last 10,000 keys of its run, also after it has forgotten the operation, and a
+  repeat is then `not_found`. An older key is forgotten, and a request with it
+  counts as a new one. Every key ends with the run.
 - Every answer to a changing method names the state revision that includes its
   effect, as `state_revision`. For an operation, the finished operation names
   it.
@@ -598,19 +599,20 @@ nobody is subscribed.
 
 Each limit below has a value and a consequence:
 
-| Limit                                   | Value                                  | When it is passed                                                |
-| --------------------------------------- | -------------------------------------- | ---------------------------------------------------------------- |
-| Connections                             | 32                                     | The next one gets an error and is closed                         |
-| Subscriptions                           | 16 for each connection                 | The next one is refused                                          |
-| From connecting to `core.hello`         | 5 seconds                              | The connection gets an error and is closed                       |
-| Writing one message                     | 10 seconds                             | The connection is closed, with an error where it still takes one |
-| Silence from a client                   | 90 seconds                             | The connection is closed, and its subscriptions end              |
-| A message to the core                   | 4 MiB                                  | The connection gets an error and is closed                       |
-| A message from the core: answer         | 16 MiB                                 | The answer is an error that says it does not fit                 |
-| A message from the core: event          | 16 MiB                                 | The subscription ends with a notice that says so                 |
-| A `request_key`                         | 200 characters (Unicode scalar values) | The request is refused as `invalid_parameter`                    |
-| Finished operations kept                | 100                                    | The oldest is forgotten, and its id is `not_found`               |
-| Problems of a configuration in one list | 100                                    | `problems_omitted` counts the rest                               |
+| Limit                                   | Value                                  | When it is passed                                                  |
+| --------------------------------------- | -------------------------------------- | ------------------------------------------------------------------ |
+| Connections                             | 32                                     | The next one gets an error and is closed                           |
+| Subscriptions                           | 16 for each connection                 | The next one is refused                                            |
+| From connecting to `core.hello`         | 5 seconds                              | The connection gets an error and is closed                         |
+| Writing one message                     | 10 seconds                             | The connection is closed, with an error where it still takes one   |
+| Silence from a client                   | 90 seconds                             | The connection is closed, and its subscriptions end                |
+| A message to the core                   | 4 MiB                                  | The connection gets an error and is closed                         |
+| A message from the core: answer         | 16 MiB                                 | The answer is an error that says it does not fit                   |
+| A message from the core: event          | 16 MiB                                 | The subscription ends with a notice that says so                   |
+| A `request_key`                         | 200 characters (Unicode scalar values) | The request is refused as `invalid_parameter`                      |
+| Request keys kept                       | 10,000                                 | The oldest is forgotten, and a request with it counts as a new one |
+| Finished operations kept                | 100                                    | The oldest is forgotten, and its id is `not_found`                 |
+| Problems of a configuration in one list | 100                                    | `problems_omitted` counts the rest                                 |
 
 An error that answers no request has `id` null.
 
@@ -697,7 +699,7 @@ and these in the categories above.
 After `outcome_unknown` the change may have happened, so a client does not
 simply send the request again. It first reads the state or the operations. A
 repeat with the same `request_key` is safe while the same run of the core
-answers, which `run_id` shows.
+answers, which `run_id` shows, and while the core still keeps the key.
 
 ## Secrets
 

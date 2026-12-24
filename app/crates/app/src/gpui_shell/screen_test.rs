@@ -328,6 +328,8 @@ fn a_label_is_edited_and_saved_by_keyboard_alone(cx: &mut TestAppContext) {
     assert!(shell.focused("review-routing", cx));
     shell.press("space", cx);
     assert!(shell.focused("cancel-routing", cx));
+    assert!(shell.reads("Applies now.", cx));
+    assert!(shell.reads("worker-0: restarted (0 → 0 runners).", cx));
     shell.press("tab", cx);
     assert!(shell.focused("apply-routing", cx));
     shell.press("enter", cx);

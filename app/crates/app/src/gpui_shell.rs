@@ -507,7 +507,7 @@ impl Render for Screen {
             self.announcements.clear();
         }
         let (panel, colors) = panel(window, cx);
-        let mut panel = panel.child(summary.to_owned());
+        let mut panel = panel.child(line("summary", summary.to_owned()));
         if let Some(list) = self.view.as_deref().and_then(View::list) {
             if let Some(pool) = list.pools.first() {
                 panel = panel

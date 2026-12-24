@@ -280,25 +280,29 @@ fn confirmation(
             "routing-effect-label",
             format!("Routing label: {}", editor.draft),
         ))
-        .child(if change.applies {
-            "Applies now."
-        } else {
-            "Takes effect at the next Start All."
-        });
-    for effect in &change.effects {
+        .child(line(
+            "routing-effect-when",
+            if change.applies {
+                "Applies now."
+            } else {
+                "Takes effect at the next Start All."
+            },
+        ));
+    for (index, effect) in change.effects.iter().enumerate() {
         let warning = if effect.stops_runners {
             " Running jobs may fail."
         } else {
             ""
         };
-        details = details.child(format!(
+        let effect = format!(
             "{}: {} ({} → {} runners).{}",
             crewshed_view::plain(&effect.pool),
             crewshed_view::plain(&effect.change),
             effect.runners_before,
             effect.runners_after,
             warning
-        ));
+        );
+        details = details.child(line(("routing-effect", index), effect));
     }
     let cancel = cancel.clone();
     let apply = window

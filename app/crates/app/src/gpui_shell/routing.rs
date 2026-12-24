@@ -267,7 +267,8 @@ fn review(screen: &mut Screen, apply: bool, cx: &mut Context<Screen>) {
                     if apply && approved.as_ref() == Some(&change) {
                         editor.busy = true;
                         editor.message = "Applying configuration…".into();
-                        return editor.request(false);
+                        let sent = editor.draft.clone();
+                        return editor.request(false).map(|request| (request, sent));
                     }
                     editor.review = Some(change);
                     editor.message = if apply {
@@ -281,7 +282,7 @@ fn review(screen: &mut Screen, apply: bool, cx: &mut Context<Screen>) {
             }
             None
         });
-        if let Ok(Some(request)) = write {
+        if let Ok(Some((request, sent))) = write {
             let result = handle.config(request).await;
             let _ = weak.update(cx, |screen, cx| {
                 let editor = &mut screen.routing;
@@ -289,7 +290,7 @@ fn review(screen: &mut Screen, apply: bool, cx: &mut Context<Screen>) {
                 match result {
                     // the window goes on to show the label the agent has written
                     Ok(ConfigAnswer::Change(change)) => {
-                        editor.source = Some((change.revision, editor.draft.clone()));
+                        editor.source = Some((change.revision, sent));
                         editor.message = SAVED.into();
                     }
                     Err(failure) => editor.failure(&failure),

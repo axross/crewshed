@@ -309,7 +309,7 @@ than a refusal.
 | 9    | `invalid_input`         | A value or the configuration breaks a rule                                                                            |
 | 10   | `not_found`             | The named thing does not exist                                                                                        |
 | 11   | `unavailable`           | Docker, Tart, GitHub or the core does not answer                                                                      |
-| 12   | `credential`            | A token is missing, refused or unreadable, also when a core does not start because of it                              |
+| 12   | `credential`            | A token is missing, refused or unreadable, also when a core does not start because the token store cannot be used     |
 | 13   | `failed`                | The work ran and failed, also for a failed host check                                                                 |
 | 14   | `cancelled`             | The operation was cancelled                                                                                           |
 | 15   | `unsupported`           | The core's version lacks it                                                                                           |

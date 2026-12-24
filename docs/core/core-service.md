@@ -69,7 +69,12 @@ building images, as today.
 A core that a client starts lives outside the client's terminal, SSH session or
 tool, so it does not end with them.
 
-- It either can read stored tokens or refuses to start and gives the reason.
+- Tokens keep it from starting only when the place that stores them cannot be
+  used as a whole, such as a locked keychain. It then refuses to start and gives
+  the reason.
+- A single stored token that it cannot read keeps only the pools that use it
+  from running. The [state](./protocol-v3.md#state) and `tokens list` say so and
+  how to repair it.
 - A core does not run inside a sandbox of its caller, because it would keep the
   limits of that sandbox. It refuses to start there, and the client says to
   start it outside.

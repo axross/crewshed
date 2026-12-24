@@ -232,12 +232,17 @@ A token is for a repository or an organization. Each method names it with one of
 `repository` (`owner/name`) or `organization` (the login), and keys and tokens
 follow [the token store](./token-store.md#the-token-store).
 
-| Method          | Parameters                                | Result                                                         |
-| --------------- | ----------------------------------------- | -------------------------------------------------------------- |
-| `tokens.list`   | none                                      | `tokens`: `repository` or `organization`, `has_token`, `pools` |
-| `tokens.set`    | The name, `token`                         | The name, `state_revision`                                     |
-| `tokens.remove` | The name; shared: `preview`, `accept`     | The name, `state_revision`                                     |
-| `tokens.verify` | The name, optional; without it, every one | Left to [#362](https://github.com/axross/crewshed/issues/362)  |
+| Method          | Parameters                                | Result                                                                         |
+| --------------- | ----------------------------------------- | ------------------------------------------------------------------------------ |
+| `tokens.list`   | none                                      | `tokens`: `repository` or `organization`, `has_token`, `token_error?`, `pools` |
+| `tokens.set`    | The name, `token`                         | The name, `state_revision`                                                     |
+| `tokens.remove` | The name; shared: `preview`, `accept`     | The name, `state_revision`                                                     |
+| `tokens.verify` | The name, optional; without it, every one | Left to [#362](https://github.com/axross/crewshed/issues/362)                  |
+
+`token_error` is there when a token is stored but the core cannot read it. It
+has the `reason` `token_unreadable` and a `next_step`, which says how to repair
+it. `has_token` is still true then. The pools that use the token do not run, and
+the others do.
 
 ### GitHub status
 
@@ -525,7 +530,7 @@ the state once it has reached that revision.
 | `activity`                        | `word`: `none`, `starting`, `waiting`, `stopping`, `building`, `being_replaced`, `applying` or `collecting`; `since`; `operation?`                                                                    |
 | `runners`                         | `running` and `wanted` (booleans), `up` and `slots` (numbers of runners), `reason?` (`code`, `message`), `resume?` (`state`, `cause`), `return_due?`, `restart_due?`                                  |
 | `configuration`                   | `path`, `status`, `in_use?`, `migration?`, `last_apply?`, [as today](./agent-protocol.md#the-snapshot); `revision?`; `problems` and `problems_omitted`, as [`config.read`](#configuration) gives them |
-| `repositories`, `organizations`   | Each `repository` or `organization`, `has_token` and its `pools`                                                                                                                                      |
+| `repositories`, `organizations`   | Each `repository` or `organization`, `has_token`, `token_error?` and its `pools`, as [`tokens.list`](#tokens)                                                                                         |
 | `pools`                           | [Today's pool fields](./agent-protocol.md#the-snapshot), from `name` and target to `runners`, `labels`, `diagnostics` and `on_demand`                                                                 |
 | `images`                          | As `images.list`                                                                                                                                                                                      |
 | `build?`                          | [Today's](./agent-protocol.md#the-snapshot) latest build, with `golden_vms` on a Mac                                                                                                                  |

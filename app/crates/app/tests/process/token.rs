@@ -11,8 +11,9 @@ use crewshed_core::token_store::{MemoryTokenStore, TokenKey, TokenStore};
 
 use crate::support::{FAKE_DOCKER, NoLauncher, ONE_POOL, Scratch, run_session};
 
-/// plainly not a credential.
+/// plainly not credentials.
 const TOKEN: &str = "not-a-real-token-0123456789";
+const REFUSED: &str = "zq9-NOT-REAL-refused-xj8-vk7";
 
 #[tokio::test(flavor = "current_thread")]
 async fn a_token_entered_in_the_window_reaches_the_agents_store_and_nothing_else_holds_it() {
@@ -42,6 +43,24 @@ async fn a_token_entered_in_the_window_reaches_the_agents_store_and_nothing_else
         })
         .await;
 
+    // a store that fails makes the agent refuse the token, and the view says so
+    store.fail_with(Some("test store unavailable"));
+    running
+        .handle
+        .set_token("o/r".to_string(), REFUSED.to_string())
+        .await
+        .expect("the agent answered");
+    running
+        .screens
+        .until("the refusal", Duration::from_secs(10), |shown| {
+            let row = shown.view.list().and_then(|list| list.tokens.rows.first());
+            row.and_then(|row| row.status.as_deref())
+                .is_some_and(|status| status.starts_with("Not saved:"))
+        })
+        .await;
+    store.fail_with(None);
+    assert!(store.get(&TokenKey::of("o", "r")).unwrap().is_none());
+
     running
         .handle
         .set_token("o/r".to_string(), format!("  {TOKEN}\n"))
@@ -58,20 +77,34 @@ async fn a_token_entered_in_the_window_reaches_the_agents_store_and_nothing_else
         "the token is trimmed, and nothing else"
     );
 
-    // no view the window was given, and no line the app logged, holds the token
-    let seen = serde_json::to_string(&running.screens.all()).unwrap();
-    assert!(!seen.contains(TOKEN), "a view holds the token");
-    assert!(
-        !running.log.text().contains(TOKEN),
-        "the log holds the token"
-    );
-
     running.handle.quit();
     // the session ends first: joining the agent's thread blocks this runtime's only thread
     tokio::time::timeout(Duration::from_secs(60), running.ended)
         .await
         .expect("the app ended")
         .unwrap();
-    let code = agent.join().unwrap();
-    assert_eq!(code, 0);
+    assert_eq!(agent.join().unwrap(), 0);
+
+    // no view the window was given, and no line the app or the agent logged, holds a
+    // token. each is first shown to hold what it would be found in
+    let seen = serde_json::to_string(&running.screens.all()).unwrap();
+    let app_log = running.log.text();
+    let agent_log: String = std::fs::read_dir(scratch.path().join("logs"))
+        .unwrap()
+        .map(|file| std::fs::read_to_string(file.unwrap().path()).unwrap())
+        .collect();
+    assert!(seen.contains("Not saved:"), "{seen}");
+    assert!(
+        app_log.contains("A token for o/r was not saved:"),
+        "{app_log}"
+    );
+    assert!(agent_log.contains("The agent is running."), "{agent_log}");
+    for secret in [TOKEN, REFUSED] {
+        assert!(!seen.contains(secret), "a view holds the token");
+        assert!(!app_log.contains(secret), "the app's log holds the token");
+        assert!(
+            !agent_log.contains(secret),
+            "the agent's log holds the token"
+        );
+    }
 }

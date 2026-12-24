@@ -10,17 +10,17 @@ installation and native host selection remain separate observations under
 
 ## Required material in the actual actor
 
-A parent's complete load does not supply a fresh worker's context. An assignment
-can name useful starting material without knowing every responsibility the
-executor will encounter. Complete acquisition means the full applicable skill
-body and applicable references, not every citation recursively.
+A fresh worker cannot rely on a parent's load. Its responsibilities can
+extend beyond the initial assignment, so identify applicable material
+as work changes. Complete acquisition covers the full applicable body
+and applicable references without recursively following every citation.
 
 **Guidelines:**
 
-- MUST establish the required skill material for the actual actor before dependent work, consulting the active task's selection practices and applicable project policy where present, including review-specific requirements for internal reviewers. Without a selection owner, follow applicable instructions and discovery evidence, and report unresolved applicability rather than inventing a selection policy.
-- MUST treat an assignment's material list as a starting set, not an upper bound; reassess applicability when the actor's responsibility or required material changes before dependent judgment or editing.
+- MUST identify material for the actual actor before dependent work. Consult applicable project policy and task selection practices where present, including internal review requirements. Without a selection owner, use applicable instructions and discovery evidence and report unresolved applicability. Never invent a policy.
+- MUST treat assigned material as a starting set. Reassess before dependent judgment or editing when responsibilities or required material change.
 - MUST acquire each full applicable body and applicable reference in that actor's current context through a permitted route, or reuse fully retained current text under [Retention and recovery](#retention-and-recovery).
-- MUST NOT infer the actor's acquisition from a parent, previous worker or another session having loaded the same material. Reusing an assignment identifier does not establish that a fresh actor received it.
+- MUST NOT infer acquisition from another actor's or session's load, even a parent or previous worker using the same assignment identifier.
 
 ## Acquisition route and correspondence
 
@@ -39,12 +39,12 @@ selection remains unknown. Neither observation should absorb the other.
 
 **Guidelines:**
 
-- MUST correlate the actual actor and current context with its assignment and material revision; unresolved correspondence remains unknown. Use available evidence, not a prescribed identifier format or mandatory ledger.
-- MUST distinguish required material from observed material, identifying intended and observed source/content, acquisition route, result locator and justified coverage. Existing handoff prose or host metadata can carry these facts.
+- MUST correlate actor and current context with assignment and material revision. Use available evidence without prescribing identifiers or a ledger. Leave unresolved correspondence unknown.
+- MUST distinguish required and observed material. Identify intended and observed sources and content, route, result locator and justified coverage. Handoff prose or host metadata can suffice.
 - MUST identify the observation stage and its visibility limits; a raw callback or intermediate payload does not establish complete final delivery.
 - MUST NOT use a disk hash, successful tool exit, actor acknowledgment or matching skill name alone as proof of complete acquisition in the current context.
 - MUST keep direct acquisition and retention distinct from verified native loading; neither repairs missing host-selection evidence by implication.
-- MUST keep correlation evidence limited to what the assignment needs, without requiring raw commands, full transcripts, credentials or signed URLs to be published.
+- MUST limit correlation evidence to assignment needs. Never require publishing raw commands, complete transcripts, credentials or signed URLs.
 
 ## Coverage, not an execution result
 
@@ -72,10 +72,10 @@ than forcing them into one verdict.
 
 ## Retention and recovery
 
-Fully retained current text needs no redundant read. A historical transcript or
-compaction summary can locate a prior acquisition, but does not show that its
-complete text remains available now. Recovery fills the actual gap, not a
-checklist of calls already made.
+A transcript or compaction summary locates a previous read but cannot
+replace lost context. Recover the gap at the applicable revision.
+Rereading complete current text just to collect another receipt adds
+cost without improving coverage.
 
 **Example:**
 
@@ -94,12 +94,12 @@ checklist of calls already made.
 
 ## Acquisition and output assessment
 
-Full acquisition proves neither that an output follows the supplied rules nor
-permission to mutate.
-Unknown acquisition does not by itself prove a concrete output violation.
-Those questions need their own observations and the active task's assessment
-owner. Contributor verification generates evidence; internal review judges the
-change; quality assurance judges whether that evidence is adequate.
+Acquisition establishes access to text. Permission to mutate and
+output conformity each require separate evidence. Unknown acquisition
+alone proves no violation. Use the active task's assessment owner.
+Contributors verify the integrated output and generate evidence.
+Internal reviewers judge the change. Quality assurance judges whether
+the evidence is adequate.
 
 **Guidelines:**
 
@@ -110,11 +110,11 @@ change; quality assurance judges whether that evidence is adequate.
 
 ## Skill-Acquisition Safeguards
 
-A safeguard is a mechanism that observes or refuses a controlled internal
-actor's mutation based on its acquisition state. This skill owns how a safeguard
-is qualified and the authorization it needs first; project policy and host
-operations own its activation and mechanics. A safeguard covers only the
-controlled internal actors that the scope paragraph at the top names.
+A safeguard observes or refuses a controlled internal actor's mutation
+based on acquisition. Limit it to the actors named above. This skill
+owns qualification and prior authorization because a misplaced refusal
+can block recovery itself. Project policy and host operations own
+activation and mechanics.
 
 **Example:**
 

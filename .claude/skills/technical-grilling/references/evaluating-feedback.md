@@ -1,10 +1,10 @@
 # Evaluating Feedback
 
-Apply a settled instruction or preference directly. When feedback challenges the work or proposes a remedy, evaluate that part against the evidence and the requested outcome. [Google's review-comment guidance](https://google.github.io/eng-practices/review/developer/handling-comments.html) recommends understanding the concern and discussing the tradeoffs; agreement with the concern need not mean adopting its suggested fix.
+Apply settled instructions and preferences directly. Test challenges and remedies against evidence and the requested outcome. [Google's review guidance](https://google.github.io/eng-practices/review/developer/handling-comments.html) recommends understanding concerns and discussing tradeoffs. A valid concern can have a poor fix.
 
 ## Recover the Purpose
 
-A review can shift attention from the requested outcome to making its comments disappear. Recover the outcome and the constraints before deciding what a consequential finding means for the work. The original purpose includes settled requirements and safety constraints; it is not a reason to ignore a newly discovered defect.
+Recover the outcome, settled requirements and safety constraints before judging a consequential finding. Optimizing for fewer comments can hide new defects, which still require attention.
 
 **Guidelines:**
 
@@ -13,13 +13,13 @@ A review can shift attention from the requested outcome to making its comments d
 
 ## Separate the Concern from the Remedy
 
-A report can identify a real problem even when the cause or fix it suggests is wrong.
+Real problems can have mistaken diagnoses.
 
 **Guidelines:**
 
 - MUST assess the reported observation, causal interpretation, and proposed remedy separately; use [accuracy-discipline.md](./accuracy-discipline.md) to check their premises and consequential inferences rather than accepting a reviewer's confidence as evidence.
 - MUST evaluate a remedy against the justified concern and the original outcome. Neither a valid concern nor disagreement with its proposed fix settles whether that fix is appropriate.
-- MUST give the reason and supporting evidence for the chosen response, including a different remedy or proposed dismissal, using the work's permitted reporting and persistence practices without adding a separate record or disclosure requirement. For a human-facing reply to a disputed finding, follow [No Sycophancy](./reporting.md#no-sycophancy).
+- MUST give the reason and supporting evidence for the chosen response, including a different remedy or proposed dismissal, using the work's permitted reporting and persistence practices without adding a separate record or disclosure requirement. In disputes follow conversational reporting if available. Stand by accurate findings.
 
 **Examples:**
 
@@ -31,7 +31,7 @@ A report can identify a real problem even when the cause or fix it suggests is w
 
 ## Keep Assessment Separate from Authority
 
-Deciding that a suggestion is unsupported is not the same as having authority to dismiss the finding. When responding to a review finding, the project's change-loop or review-disposition practices own that authority and any reapproval. Where none exist, uncertainty triage still owns unresolved human decisions; this reference supplies no self-approval shortcut.
+A sound assessment gives no permission to dismiss a finding or adopt a fix. Project review or change practices govern authority and reapproval. Without them, triage still reserves unresolved human choices.
 
 **Example:**
 

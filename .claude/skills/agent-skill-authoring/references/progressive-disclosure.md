@@ -65,19 +65,19 @@ A draft can look identical whether it was reviewed before or after handoff. If r
 
 ## The Unconditional-Scope Carve-Out
 
-A conditional route costs a read only when its condition applies. A rule whose condition is unconditional within its own skill's scope — true on every turn that skill governs, never narrower — gains nothing from moving to a reference: the pointer would apply every time, costing a read while shaking nothing that staying in `SKILL.md` would not already have shaken.
+A pointer that applies every time costs an extra read and saves none. Only the rule and what shows whether it applies need that prominence. A conditional route costs a read only when it applies. Readers can skip examples and edge cases outside their task.
 
 **Guidelines:**
 
 - MUST keep a rule's own statement in `SKILL.md`, not behind a reference pointer, when the rule applies on every turn within its skill's scope rather than under some narrower condition.
-- MUST still route that rule's worked examples, rationale, and edge cases into `references/`, exactly as a load-bearing rule elsewhere does; the carve-out moves where the obligation's cost falls, not the elaboration.
+- MUST still route the rest of that rule's rationale, worked examples and edge cases into `references/`.
 - MUST treat the carve-out as the exception rather than a default: an author reaching for it states, in the change that applies it, why the rule's condition is unconditional rather than merely broad.
 
 ## References Directory Pattern
 
 The standard split layout places topic files directly under a `references/` subdirectory. The parent routes the reader to each topic.
 
-```
+```text
 skill-name/
 ├── SKILL.md
 └── references/
@@ -91,8 +91,9 @@ skill-name/
 - MUST use `references/` as the subdirectory name for split Markdown topic files unless the host project explicitly establishes a different convention.
 - MUST keep reference files directly under `references/`; do not create deeper reference nesting such as `references/security/input-validation.md`.
 - SHOULD keep parent `SKILL.md` focused on scope, unconditional rules, and descriptive reference routing.
+- MUST keep in `SKILL.md` the reasons and examples a reader needs to judge whether guidance applies to their situation, as short as possible, since every load pays for the entry.
 - MUST keep the procedure and its elaboration in its reference. A route carries only the facts needed for selection.
-- SHOULD keep examples, edge cases, lengthy checklists, and topic-specific procedures in reference files rather than in the parent `SKILL.md`.
+- SHOULD keep other examples, edge cases, lengthy checklists, and topic-specific procedures in reference files rather than in the parent `SKILL.md`.
 
 ## Size Thresholds
 
@@ -100,7 +101,7 @@ Size thresholds are review signals, not mechanical quotas. When a skill crosses 
 
 **Guidelines:**
 
-- SHOULD keep `SKILL.md` under about 500 lines and 5,000 tokens.
+- SHOULD keep `SKILL.md` as short as possible, and under about 500 lines and 5,000 tokens.
 - SHOULD split or subdivide a skill when a section exceeds the section-length ceiling defined in [scoping-and-mece.md](./scoping-and-mece.md).
 - SHOULD split when distinct subtopics emerge that an agent can load independently.
 - SHOULD keep each reference file under about 500 lines.
@@ -108,18 +109,19 @@ Size thresholds are review signals, not mechanical quotas. When a skill crosses 
 
 ## When Not to Split
 
-Splitting adds indirection. A small skill that is easy to scan should stay single-file even if neighboring skills use references.
+Splitting adds indirection. A small skill that is easy to scan and serves one situation should stay single-file even if neighboring skills use references.
 
 **Guidelines:**
 
 - MUST NOT split a compact skill purely for symmetry with other skills.
-- SHOULD inline a skill that has only one tiny reference file.
-- SHOULD avoid reference files shorter than about 30 lines unless the topic is unusually fragile.
-- MUST treat progressive disclosure as a remedy for bloat or topic separation, not as a mandatory layout.
+- SHOULD inline a skill's only reference file when it is tiny and every reader needs it.
+- SHOULD split references where readers' situations differ, however short the files, so that each situation leads to all the text it needs and no more.
+- SHOULD otherwise avoid reference files shorter than about 30 lines unless the topic is unusually fragile.
+- MUST treat progressive disclosure as a remedy for bloat or mixed topics and situations, not as a mandatory layout.
 
 ## Wiring Reference Files from the Index
 
-The index lets the agent decide what to load without opening every reference. Each reference route has a topic heading, a `See [file.md](./references/file.md) for:` or `See [file.md](./references/file.md) when:` line, and descriptive bullets naming situations, practical use cases, or specific conditions. The bullets supply the selection information once; there is no trailing Guidelines block.
+The index lets the agent decide what to load without opening every reference. A `See` route has a topic heading, a lead-in as below, and descriptive bullets naming situations, use cases, or conditions.
 
 **Example:**
 
@@ -135,9 +137,10 @@ See [input-validation.md](./references/input-validation.md) for:
 
 **Guidelines:**
 
-- MUST use a `See ... for:` or `See ... when:` lead-in followed by descriptive bullets for a parent reference route.
+- MUST use a `See ... for:` or `See ... when:` lead-in followed by descriptive bullets for a parent reference route, except as below.
+- MAY instead link the words naming each action in an entry organized by action where several decisions share one reference, for brevity. Give each decision its own cue so none is missed.
 - MUST use a stable leading-dot relative link that resolves from the parent file, such as `./references/input-validation.md`.
-- MUST use the reference file name as the link label in parent routing sections, such as `[input-validation.md](./references/input-validation.md)`.
+- MUST use the reference file name as the link label in `See` routes, such as `[input-validation.md](./references/input-validation.md)`.
 - MUST keep routing bullets descriptive and free of RFC-2119-style requirement keywords. Keep Guidelines labels, including empty or read-obligation-only blocks, separate from routing.
 - MUST preserve any distinct selection condition from a removed read-obligation block in descriptive routing bullets, rather than moving that obligation into prose or another Guidelines block.
 - SHOULD name reference files in kebab-case.
@@ -147,7 +150,7 @@ See [input-validation.md](./references/input-validation.md) for:
 
 A reference link should say when the reader needs it. Without a trigger, the agent must either load everything or guess.
 
-A bullet that gestures at a fact — announcing that one exists without saying what it is — forces the load it was meant to make optional. The reader cannot tell whether the reference answers the question in front of them, so they open it to find out, and the routing layer has bought nothing. Naming the flag, the limit, or the rule costs the same handful of words and lets the reference stay shut.
+A bullet that announces a fact without saying what it is forces the load it was meant to make optional. Naming the flag, the limit, or the rule costs the same few words and lets the reference stay shut.
 
 **Bad Example:**
 
@@ -175,7 +178,7 @@ To test a changed route on both tasks, see [Check What Each Reader Receives](./c
 
 ## Anti-Patterns
 
-Anti-patterns are useful when they name the failure mode and the cost. They should still end in concrete guidelines rather than only warnings.
+Name each failure mode and its cost, and end in concrete guidelines, not only warnings.
 
 **Anti-Pattern Examples:**
 

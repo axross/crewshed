@@ -4,23 +4,19 @@ Apply this reference when attributing GitHub content or preparing a write. The a
 
 ## Attribute Comments Without Inventing a Bot
 
-A session shares the operator's identity, so author login alone cannot distinguish its comments from the human's. The project's fixed marker supplies that distinction. A CI reviewer posting under its own bot login is identified by that login instead.
-
-**Guidelines:**
+A shared login obscures who spoke. A stable marker distinguishes agent comments across sessions. A CI bot with its own account already has a distinct login.
 
 - MUST treat every in-session write as acting as the authenticated operator, whichever route carries it.
 - MUST begin each agent comment with the project's one fixed HTML marker line. When no marker is defined, use `<!-- ai-agent -->` consistently across sessions.
 - MUST classify operator-shared comments carrying that marker as agent output and unmarked comments as human input; recognize any retired markers the project explicitly retains for historical reads.
 - MUST identify a separate bot by its author login rather than applying the shared-operator marker test to it.
-- MUST NOT include another automation's trigger phrase in status, summary, or breadcrumb comments; reserve it for the comment intended to invoke that automation.
+- MUST NOT include another automation's trigger phrase in status, summary, or breadcrumb comments. Reserve it for the comment meant to invoke that automation to prevent accidental runs.
 
 ## Resolve the Object Before the Endpoint
 
-Issues and pull requests share a numbering space, but a linked issue and pull request have different numbers. A pull-request label or assignment uses the issues endpoint family **against the pull request's number**. Choosing an issues endpoint does not make the tracking issue the target.
+Issues and PRs share a numbering space. Linked objects still have distinct numbers. For PR labels or assignments use the issues endpoints **with the PR number**. Using the linked issue number would change the tracking issue.
 
 Project delivery decides where plans, state, and review evidence belong. This reference checks the resulting operation's object; it does not choose those storage locations.
-
-**Guidelines:**
 
 - MUST identify the repository, operation, and target kind before a write; resolve a bare number to issue or pull request rather than guessing from a link between them.
 - MUST send changes to an issue's own body or metadata to that issue, and changes to a pull request's body, metadata, draft status, or review to that pull request.
@@ -31,8 +27,6 @@ Project delivery decides where plans, state, and review evidence belong. This re
 
 The [REST reply operation](https://docs.github.com/en/rest/pulls/comments#create-a-reply-for-a-review-comment), `POST /repos/{owner}/{repo}/pulls/{pull_number}/comments/{comment_id}/replies`, takes a top-level review-comment ID. Replies to replies are unsupported. The [GraphQL resolution operation](https://docs.github.com/en/graphql/reference/pulls), `resolveReviewThread`, instead takes the review thread's node ID as `threadId`; a comment's node ID is not the thread ID.
 
-**Guidelines:**
-
 - MUST verify the REST reply's top-level parent comment and its intended repository/PR relationship; when the supplied comment is a reply, locate and verify its top-level parent rather than chaining replies.
 - MUST establish the actual thread node ID and its association with the finding before GraphQL resolution; do not substitute a PR number or comment ID.
 
@@ -40,20 +34,16 @@ The [REST reply operation](https://docs.github.com/en/rest/pulls/comments#create
 
 A correct thread identifier does not prove that an earlier disposition covers the thread's current discussion. Closing a thread marks its outstanding matters resolved, including substantive content added since the original finding.
 
-**Guidelines:**
-
 - MUST establish the repository, pull request, thread, and relevant finding relationship before closure, and inspect the current substantive discussion to confirm the authorized disposition covers all outstanding matters closure would mark resolved.
 - MUST reassess that coverage after reopening, new substantive content, or a changed human decision; do not automatically re-resolve or assume every original grant has expired.
 
 ## Verify Assignment Separately From Creation
 
-Authorship is not assignment. Ownership views filter assignees, not authors. The REST pull-request create/update operations carry no `assignees` field; assignment uses the issues route with the pull request's number. A high-level tool may combine those operations, but their outcomes remain separate.
+Ownership views filter by assignee. Creating an issue as the operator can still leave it out of their queue. The REST pull-request create/update operations carry no `assignees` field; assignment uses the issues route with the pull request's number. Combined tools still have separate outcomes.
 
 Assignments can be silently ignored when the caller lacks push access or the named user is not assignable. Eligible users include the acting user, commenters on the target, users with write access, and organization members with read access on an organization-owned repository. The route caps assignment at 10 assignees. A success response alone therefore does not prove ownership was set.
 
 These API facts were verified against [GitHub's issue-assignee reference](https://docs.github.com/en/rest/issues/assignees), [pull-request reference](https://docs.github.com/en/rest/pulls/pulls), and [assignment guide](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/assigning-issues-and-pull-requests-to-other-github-users) on **2026-08-06**.
-
-**Guidelines:**
 
 - MUST assign the authenticated operator to issues and pull requests the session creates, within the authorization for those operations, unless the human or project specifies different ownership or no assignment, which then governs.
 - MUST resolve that login from the selected authenticated channel's identity operation, never from a commit author, branch name, or repository owner.

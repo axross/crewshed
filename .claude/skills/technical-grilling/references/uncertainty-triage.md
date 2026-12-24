@@ -19,7 +19,7 @@ Identify who or what can answer before looking anything up or asking the human.
 
 ## What Each Source Owns
 
-The boundary that matters most is between what you may settle and what you may not. The first two sources are yours to resolve; the third is not, and no amount of investigation converts an item from the third category into the first.
+Investigation can inform a human choice without transferring it. Settle environment and world facts yourself and leave judgments to the human.
 
 **The human owns anything turning on judgment:** a product outcome, a UX or interaction choice, a scope boundary or non-goal, empty/error/edge-case behavior, a data-model or persistence/migration choice, a trade-off between competing goods, and anything privacy-, platform-, security-, or compatibility-sensitive.
 
@@ -35,7 +35,7 @@ The boundary that matters most is between what you may settle and what you may n
 
 ## Re-Sorting
 
-A first sort is a hypothesis. Re-sort when evidence shows that another source owns the answer. An unanswered lookup alone does not show that: distinguish a decision no fact can settle from a factual investigation that is unperformed, blocked, or inconclusive. A failed candidate answers a question about that candidate, not about every possible alternative. The human may decide whether to continue or limit the investigation; that decision does not settle the unknown fact.
+Re-sort on evidence of ownership. Failure to find an answer may reflect missing access or an incomplete search. Ruling out one candidate leaves others open. A human decision to continue or limit investigation still leaves the fact unknown.
 
 > The project's decision record explicitly leaves "the retry limit" undecided. Choosing the limit is then a human decision, not a missing fact. A search that finds no limit is not equivalent evidence.
 
@@ -48,7 +48,7 @@ A first sort is a hypothesis. Re-sort when evidence shows that another source ow
 
 ## Lookups Still Running
 
-Sorting an item to the environment or the world starts an investigation; it does not stop the interview. A human question is held back only by what it depends on, and a running lookup is an unsettled prerequisite exactly as an open upstream decision is — for the questions downstream of its result, and for no others.
+Start investigating environment and world items without suspending the interview. A pending lookup blocks its dependents just as an open upstream choice does. Unrelated questions can save a round trip.
 
 > The current pagination is being read out of the repository while the human's appetite for a breaking response-shape change is open. Whether to break the shape does not depend on what the read finds, so it is asked now. Which default page size to offer, needed only if pagination turns out to be absent, waits for the read.
 
@@ -59,11 +59,11 @@ Sorting an item to the environment or the world starts an investigation; it does
 
 ## Whether an Interview Is Owed
 
-Not every session owes the human questions. What decides is whether the request leaves a genuine decision open — not the size of the work, not how long the session has run, and not whether an artifact is being produced.
+Only a genuine open human decision warrants an interview, regardless of task size, duration or output.
 
-This cuts both ways. A one-line change resting on an unmade product decision earns an interview; a request to explain what a function does earns none, however complex the function. Manufacturing questions to appear thorough is the same failure as skipping them to appear fast.
+Ask even for a one-line change with an open product choice. Explaining a complex function with no open choice requires no questions.
 
-The sort covers each decision you meet, whether or not the request raised it, so an unraised decision the work depends on that you notice while sorting is a genuine open decision and owes the interview. Looking for unraised decisions on purpose is not part of the sort: that active search is the stress test, which runs inside an interview already owed, per [clarifying-interview.md](./clarifying-interview.md#stress-testing-the-work).
+Sort every decision you encounter, including unraised ones the work needs. Reserve deliberate searches for unraised decisions for the [stress test](./clarifying-interview.md#stress-testing-the-work) inside an interview already owed.
 
 **Guidelines:**
 

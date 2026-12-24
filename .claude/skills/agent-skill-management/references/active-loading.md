@@ -1,9 +1,9 @@
 # Verify the active skill
 
-An installer writes files; a host chooses which skill to discover and load.
-A correct installed copy can coexist with an unexpected active skill of the
-same name. Verification therefore follows the evidence across those boundaries
-rather than treating a successful command as proof of every later step.
+An installer writes files. A host chooses what to discover and load.
+A correct copy can coexist with a different active skill of the same
+name. Trace each claim to the stage you observed because later stages
+can fail independently.
 
 ## Separate the observations
 
@@ -26,11 +26,11 @@ does not prove that the host selected it.
 
 **Guidelines:**
 
-- MUST report these observations separately, naming failed, unavailable, untested, or tier-inapplicable stages rather than collapsing them into installation success.
-- MUST identify the intended source and content revision before comparing them with the host's selected source. Resolve symlinks when two paths may name the same files.
-- MUST use the current session's available host evidence; a shell inventory or another executor's tools do not establish this session's active state.
-- MUST use the host's supported reload or fresh-session route after an authorized refresh, then load the skill and inspect its reported source and expected body content. A matching name or description alone is insufficient.
-- MUST report active verification as unavailable when the host cannot expose enough source or content evidence, stating that an unexpected or stale skill cannot be ruled out.
+- MUST report each observation separately, marking failed, unavailable, untested or tier-inapplicable stages.
+- MUST identify intended source and content revision before comparing with host selection. Resolve symlinks when paths may be aliases.
+- MUST use current-session host evidence. A shell inventory or another executor's tools cannot establish this session's state.
+- MUST use the host's supported reload or fresh-session route after an authorized refresh. Load the skill and inspect reported origin and expected body. Name and description alone cannot identify a revision.
+- MUST report active verification as unavailable if source or content evidence falls short. Say an unexpected or stale skill remains possible.
 
 For example, a source comparison passes for the project installation, but the
 host loads a user-level skill of the same name. Installation and source agreement
@@ -61,8 +61,8 @@ and the distinction between standard fields and host extensions.
 
 **Guidelines:**
 
-- MUST inspect same-name candidates and the host's current precedence before concluding which source wins; never infer priority from a directory's name.
-- MUST distinguish disabled compatibility discovery from missing files, broken symlinks, inaccessible sources, invalid metadata, and same-name masking. Report the observed cause or the evidence still missing.
-- MUST NOT add a duplicate skill tree or change personal/global skills or compatibility settings merely to make discovery succeed. Diagnose first and obtain authorization for the required change.
-- MUST route content defects to editable source. For distributable skills, regenerate only the intended managed skills and inspect generated roots and lockfile changes; never repair an installed copy by hand. For repository-local skills, edit the committed skill root directly without installing it or creating a lockfile entry.
+- MUST check same-name candidates and current host precedence before identifying the winner. Directory names cannot tell you priority.
+- MUST distinguish disabled compatibility discovery, missing files, broken symlinks, inaccessible sources, invalid metadata and same-name masking. Report the observed cause or missing evidence.
+- MUST NOT duplicate a tree or change personal/global skills or compatibility settings just to get discovery working. Diagnose first and get authorization for the needed change.
+- MUST route content defects to editable source. With authorization, regenerate only intended managed distributables and inspect generated roots and lock changes. Never patch an installation. Edit local skills at the committed root without installing or recording them in the lockfile.
 - MUST keep host-specific reload commands and extension handling out of universal installation requirements. A host's unsupported extension is not by itself evidence that another host's installation should change.

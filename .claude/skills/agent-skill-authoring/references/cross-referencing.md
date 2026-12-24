@@ -16,20 +16,20 @@ Consult the project's verification-evidence practices when a review finding depe
 
 - MUST reference another skill by the topic or rule it owns (e.g. "the project's change-management rules"), never by a relative or repo-root-absolute path.
 - MUST NOT link into another skill by path — neither its `SKILL.md` front door nor, especially, its `references/` files.
-- MUST NOT deep-link into another skill's `references/`; name the owning topic (e.g. "the project's change-management rules") and let that skill's own progressive disclosure surface the detail.
+- MUST NOT deep-link into another skill's `references/`; name the owning topic and let that skill surface the detail.
 - MUST keep the topic phrasing specific enough to resolve to exactly one owning skill; where neighboring skills share a topic space (e.g. end-to-end vs. unit testing), keep the distinguishing token that separates them.
 - MUST use leading-dot relative paths for links inside the same skill, such as `./references/topic.md`; these stay relative because they move with the skill.
-- MAY use root-relative paths from a repo-root document (e.g. a working agreement, or a written index where the host maintains one) when the host renderer resolves them reliably.
+- MUST NOT link to a skill or any file in it, which can move, from a non-skill document such as an entry file; name the skill and any topic. Only a catalog where readers choose a skill MAY link, so they can open it. An unlinked relative path MAY name a file or directory.
 
 ## No Content Duplication
 
-Duplicated rules rot independently. A citing skill may summarize a neighbor's rule, but the detailed requirement should live in one source skill.
+Duplicated rules rot independently.
 
 **Guidelines:**
 
 - MUST keep each rule's detailed wording in exactly one source skill.
 - MUST NOT copy full rule wording into multiple skills for convenience.
-- SHOULD provide a one-line summary plus a topic-based reference when another skill needs context.
+- MUST name the topic when another skill needs context, and SHOULD add a one-line summary. Where the owner may be absent, MUST give the shortest reasoned statement that preserves the decision.
 - MUST move duplicated guidance back to one owner when overlap appears.
 
 ## Triggering Conditions on Cross-Skill References
@@ -82,7 +82,7 @@ The parent `SKILL.md` is the routing table for Markdown topic files under `refer
 
 ## Link Resolution Check
 
-To audit a relative Markdown link, run the checker on the skill containing the link. It checks that each relative `.md` target exists, skipping fenced code, inline code and HTML comments. Without a path it scans the whole tree, including dot-directories. For a link with a fragment, also check the destination heading. For a cross-skill topic reference, confirm that discovery surfaces the skill that owns the topic.
+Run the bundled Node checker (no packages needed) on the containing skill. It checks relative `.md` targets outside fences, inline code and HTML comments. With no path it scans the tree including dot-directories. Missing roots are skipped. Expect counts (exit 0), broken links (1) or usage errors (2). Verify fragment headings separately and confirm discovery finds each cross-skill topic owner.
 
 **Example:**
 

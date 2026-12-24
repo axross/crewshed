@@ -1,18 +1,18 @@
 # Pull Request Descriptions
 
-Apply these rules whenever you author or update a pull request body. They govern the description only; the title follows the same header format as a commit — consult the project's Conventional Commits practices when writing it.
+Write or update the body to guide review. Follow project policy for the title. Without a convention, summarize the change and flag any break explicitly.
 
 ## Who the Description Is For
 
-A pull request description is written for the developer who is about to read this diff. What it carries is what that reviewer needs before opening the Files tab: why the change was made, where to start reading, what to watch for, what was verified, and what is risky — and nothing beyond that.
+Before opening Files, a developer needs the reason for the change, a starting point, verification, risks and what deserves attention. Keep the body to those needs.
 
-[Why Over What](#why-over-what) below names two more readers: someone who reaches the change through its description long after the thread's participants are gone, and a machine reviewer that consumes it as review context. Both read it for the same thing the developer reviewing the diff does — the why nothing in the diff can show — so writing for that reviewer serves the other two rather than trading against them. What serves none of the three is a second telling of the change.
+The same orientation serves future readers and machine reviewers. [Why Over What](#why-over-what) explains what they cannot recover from the diff.
 
-The diff is the authoritative account of what changed, and it is regenerated on every push. A prose account of the same thing is a second copy that is not regenerated: it goes stale the moment the branch moves, has to be rewritten every round, and buys the reviewer nothing the Files tab does not already show. That gives a test to apply to a specific passage: content a reviewer would have recovered by reading the diff is the redundancy being forbidden; why the change was made, where to begin reading, and what to watch for are not recoverable from the diff, and stay.
+Every push regenerates the diff. A second account in prose goes stale. For each passage, ask whether reading the diff alone would recover it. Keep the motivation, orientation and cautions the diff leaves out.
 
-Naming a file, module, or symbol as a destination — where to begin reading — is exactly what [Reviewer Guidance](#reviewer-guidance) recommends, and it stays; narrating what that file now does is the second telling. The distinction is what a sentence does, not which nouns it contains: concreteness is never what is wrong with a pull request description, length and repetition are.
+A file, module or symbol can be a useful destination under [Reviewer Guidance](#reviewer-guidance). The redundancy lies in narrating its contents.
 
-This is not the rule that governs a plan or an issue body, which are written from the change's beneficiary's viewpoint and keep implementation vehicles — file and symbol names — out of it. A pull request description is written for a developer, who needs exactly those vehicles to navigate the diff.
+Plans and issues omit implementation details for the beneficiary. Here the developer needs concrete names to navigate, and short prose leaves room for evidence.
 
 **Bad Example:**
 
@@ -33,7 +33,7 @@ This is not the rule that governs a plan or an issue body, which are written fro
 
 ## Why Over What
 
-The diff already shows _what_ changed; the description carries the _why_ — the one thing reviewers consistently name as their biggest obstacle, and the thing no diff can show. It is also a permanent artifact: future readers reach the change through its description long after the thread's participants are gone, and machine reviewers consume it as review context, so a vague body degrades automated review the same way it degrades human review.
+A diff rarely explains why anyone chose this approach. Reviewers need that context most, and it must survive for future readers and automated review after the original participants leave.
 
 **Bad Examples:**
 
@@ -56,13 +56,13 @@ The diff already shows _what_ changed; the description carries the _why_ — the
 
 ## Template Usage
 
-The repository ships a pull request template (`.github/pull_request_template.md` on the default branch). GitHub pre-fills it only for pull requests opened through the web UI, and only from the copy on the default branch — a body authored programmatically (as an agent's API call does) starts empty, so the structure must be reproduced deliberately.
+GitHub pre-fills a pull request template (`.github/pull_request_template.md` on the default branch) only through the web UI and only from the default branch. An API body starts empty.
 
-The template owns the body's skeleton; the rules here own what has to reach the body. Where the two meet, the template decides placement — a required item goes in whichever of its sections already covers that subject. Where the template has no section covering a required item, the body gains one rather than dropping the item.
+Use the template for placement. Add missing sections for required content. Without a template, supply those sections directly so no reviewer loses information.
 
 **Guidelines:**
 
-- MUST structure every pull request body from the template's sections, reproducing them manually when the body is authored programmatically.
+- MUST use the project's template sections for every pull request when available, reproducing them manually in programmatic submissions.
 - MUST add a section for a required item the template has no home for, rather than omitting the item; the template's shape yields to what a reviewer needs, and only in that direction.
 - MUST fill each kept section with real content or delete the section; MUST NOT leave an empty heading, placeholder text, or an unchecked prompt in the submitted body.
 - SHOULD delete the template's instructional HTML comments once their section is filled; they never render, but they clutter the raw body that agents and API consumers read.
@@ -70,19 +70,19 @@ The template owns the body's skeleton; the rules here own what has to reach the 
 
 ## Issue Linking
 
-A closing keyword ties the pull request to the work it delivers: merging auto-closes the issue, and a later revert can reopen it so the work is not silently lost.
+A closing keyword closes the issue on merge. A later revert can reopen it. Plain references keep related work open.
 
 **Guidelines:**
 
 - MUST link the tracking issue with a closing keyword (e.g. `Closes #123`) in the pull request body when one exists, except in a part of a split change other than its last, which refers to the issue without one (e.g. `Part of #123`); [Linking and Merging a Split Change](./pull-request-size.md#linking-and-merging-a-split-change) owns that exception.
-- MUST NOT put closing keywords or `@`-mentions in commit messages — every copy, cherry-pick, and fork push of the commit re-fires the automation and re-pings the people.
+- MUST NOT put closing keywords or `@`-mentions in commit messages you write unless the repository's rule asks for one — every copy, cherry-pick, and fork push of the commit re-fires the automation and re-pings the people.
 - SHOULD link related non-tracking context (prior pull requests, discussions, design docs) as plain references without closing keywords.
 
 ## Acceptance Criteria and Residual Risk
 
-A review is checked against what the change was supposed to achieve, and for a long time the only copy of that lived in the plan. That works until the reviewer cannot open the plan — a CI reviewer holding no credential for the project's tracker, or a colleague without a seat on it — and then the one thing the review is measured by is the one thing missing. The body is where the criteria have to be, because the body is what every reviewer can read.
+Every reviewer can read the body. A CI reviewer without tracker credentials or a colleague without a seat may never see the plan.
 
-Carrying them there is a projection, not a second original. The plan stays canonical and stays where criteria are argued and revised; the body carries criteria a diff can settle and approved criteria designated for out-of-tree verification, quoted rather than paraphrased so that a reader with nothing to compare against is still reading the approved wording. Code review assesses the former; the contributor remains accountable for verification and publication of the latter.
+Keep the plan authoritative for revisions. Quote its approved wording in the body so reviewers can judge diff-verifiable criteria. Contributors still verify and publish evidence for designated out-of-tree criteria.
 
 For necessary out-of-tree verification, follow the project's change-loop planning and projection practices where present. Otherwise, agree the verification method and evidence destination in the approved plan, retain its designation verbatim in the body with a published evidence link before claiming readiness, and seek renewed plan approval before changing the designation. Missing required evidence is a delivery gap even when the reviewer reports no finding.
 
@@ -90,33 +90,33 @@ When CI excludes the changed paths, a reviewer cannot find a required local resu
 
 For example, suppose the approved criterion reads “Cold start takes under 2 seconds on the test phone (verified out of tree: a comment on the draft PR).” The draft quotes that sentence and marks it pending evidence. The contributor posts the measured time and tested commit in the agreed comment, adds its permalink beside the criterion and follows it to verify the result before marking the criterion met.
 
-The skipped-check rule below reads much like one a code-review capability states for a review's own evidence section. That overlap is deliberate rather than a duplication to resolve: the two govern **different artifacts** — the pull request body an author writes, and the report a reviewer posts — and a code-review capability is authored to reference no other skill, so neither can defer to the other.
+A reviewer reports skipped checks separately. That report has a different author and audience, and review guidance must stand alone. Both artifacts need the limitation.
 
 **Guidelines:**
 
 - MUST carry the change's acceptance criteria in the body: every criterion a reviewer can confirm or refute from the diff and every criterion the approved plan designates for out-of-tree verification, quoted verbatim including the designation, each with its status; plus the number of criteria not carried, a locator for the plan that holds them, and the plan revision they were copied from, so a later reader can tell a current projection from one the plan has moved past. Include a published evidence link beside each designated criterion before claiming readiness, not merely an issue or pull-request number; follow the project's projection sequencing where present.
 - MUST NOT make that obligation conditional on the reviewer being able to reach the plan. A reviewer holding no credential for the project's tracker is the case the body exists to serve.
 - MUST place the criteria under whichever template section covers acceptance or verification, and under an `## Acceptance criteria` heading where the template covers neither.
-- MUST name every required check that was skipped, why it was skipped and what risk remains under the template's risk section, per [verification.md](./verification.md).
+- MUST name every required check skipped, why and the residual risk in the risk section, adding one if missing, per [verification.md](./verification.md).
 - SHOULD include before/after screenshots or a recording for any user-visible change, beside the criteria they bear on.
 - MUST summarize a required check run locally when CI does not cover it for the changed paths. Under acceptance or verification, give the command or manual procedure, the observed result and the tested commit or a durable link identifying that revision. Keep transcripts out of the body and omit duplicate results for a matching successful CI check.
 - MUST preserve pending and failed CI statuses when reporting a local result. Claim a path exclusion only when the CI configuration or run establishes it. After a push, keep earlier evidence tied to its tested commit and obtain current evidence before claiming the new revision is verified.
 
 ## Risk Disclosure
 
-Reviewers allocate scrutiny by risk. A description that flags the dangerous parts gets deeper review where it matters; one that hides them gets uniform, shallower review everywhere.
+Visible risks direct scrutiny and help affected readers plan recovery.
 
 **Guidelines:**
 
-- MUST call out breaking changes: what breaks, who is affected, and the migration path — and mark the title with the breaking-change marker the project's Conventional Commits practices define.
+- For breaking changes, MUST state what breaks, who is affected and how to migrate. Mark the title with the project's breaking marker. Use plain words instead only where the project has no marker or a tool that reads the title does not parse it.
 - SHOULD flag risky or contentious areas of the diff explicitly rather than letting the reviewer discover them.
 - SHOULD note rollback considerations when the change is hard to reverse (migrations, config, persisted formats).
 
 ## Settled Decisions
 
-A plan often tells the author to explain a choice in the description precisely because the diff makes that choice look like a mistake. The instruction is defensive: it exists so a reviewer does not report a deliberate choice as an oversight. Written with its polarity inverted it does the opposite — it hands a question the author already settled with a stakeholder to a reviewer who was never in that conversation, in a venue that stakeholder is not necessarily watching. The two phrasings read almost alike and behave very differently.
+An intentional departure can look like an oversight in the diff. Asking reviewers to settle it again bypasses the stakeholder who agreed to it and may never see the thread.
 
-Recording a decision as settled does not place it beyond review. It states what objecting is up against, so an objection arrives as new information rather than as a re-run of a conversation that already happened.
+Leave room for new evidence by naming what would change the decision.
 
 **Bad Example:**
 
@@ -135,7 +135,7 @@ Recording a decision as settled does not place it beyond review. It states what 
 
 ## Reviewer Guidance
 
-The description is the author's one chance to shape the review before it starts. Telling reviewers where to begin and what feedback is wanted measurably improves engagement — and costs two sentences.
+Two sentences can improve engagement by telling reviewers where to begin and what judgment would help.
 
 **Guidelines:**
 
@@ -145,7 +145,7 @@ The description is the author's one chance to shape the review before it starts.
 
 ## Description Freshness
 
-Review rounds change the diff, and a description written for round one silently mis-frames every later round. The body is re-read by each new reviewer and by automation on every pass — it must describe the pull request as it is, not as it started.
+Each new reviewer and automated pass reads the current body. An outdated description directs them to the wrong risks.
 
 **Guidelines:**
 

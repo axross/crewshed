@@ -2,13 +2,13 @@
 
 ## The Lockfile
 
-`skills-lock.json` is the install lockfile — analogous to `package-lock.json`. It records each distributable skill's `source`, `sourceType`, and a `computedHash` of the installed content, and is committed so the installed state is reproducible and drift is detectable. Repository-local skills never appear in it.
+Like `package-lock.json`, `skills-lock.json` makes installs reproducible and drift detectable. Commit it. Each distributable entry records `source`, `sourceType` and a `computedHash` of installed content. Repository-local skills have no entry.
 
-Since `skills@1.5.22`, the CLI writes a `local` `source` as a path relative to the lockfile's own directory — `/`-separated, so it stays portable across checkouts and platforms — rather than as an absolute path. It falls back to an absolute one only where no relative path exists, as when the source sits on a different filesystem root. Refreshing any single skill rewrites every `local` entry's `source` through that same normalization, not only the one refreshed, so a targeted refresh can change path spellings for skills you did not edit. A CLI older than 1.5.22 still writes the absolute form, so a checkout's lockfile can carry either form depending on which version last ran the install.
+Since `skills@1.5.22`, `local` sources use `/`-separated paths relative to the lockfile directory for portability across checkouts and platforms. The CLI falls back to absolute paths only if no relative path exists, as across filesystem roots. Even a single-skill refresh normalizes **every** `local` source. Older versions write absolute paths, so either spelling can appear depending on the last installer.
 
 Verified against the [`v1.5.22` release notes](https://github.com/vercel-labs/skills/releases/tag/v1.5.22), published 2026-08-05.
 
-Re-installing from an owned local source after editing it is not a pin update. Pinning a skill source is separate from which CLI version a project runs: a refresh under a different CLI version can rewrite entries the project did not mean to change. Where the project has recorded no version, the plain `npx skills` form stays canonical.
+Refreshing your own edited local source leaves pins alone. A source pin and the CLI version have different purposes. Changing CLI version can rewrite unrelated entries. With no recorded version, use plain `npx skills` by default.
 
 **Guidelines:**
 
@@ -22,7 +22,7 @@ Re-installing from an owned local source after editing it is not a pin update. P
 
 ## Installed-Copy Drift Check
 
-The bundled Node script compares each distributable source directory with its installed copy, file by file and byte for byte. Run it before a later install can overwrite an unexpected edit.
+Run the bundled offline Node.js script before an install can overwrite an unexpected edit. It compares each distributable directory file by file, byte for byte, using only Node built-ins.
 
 **Example:**
 
@@ -31,13 +31,13 @@ The bundled Node script compares each distributable source directory with its in
 node skills/agent-skill-management/scripts/check-installed-copies.mjs skills .claude/skills
 ```
 
-Supply the actual source and installation roots. The check reports missing, extra or changed files, missing installations, and installed skills without a source or a `--local <name>` declaration. Repeat `--local` for each repository-local skill. The checker ignores the lockfile, which records the last installation and cannot reveal later edits on disk.
+Pass actual source and install roots. Expect `OK`, `LOCAL` or `DRIFT` and a summary. Drift includes missing, extra or changed files, missing installs and sourceless installs unless declared with `--local <name>` (repeat per local skill). The script ignores the lockfile because it cannot show later edits.
 
 It exits 0 when every installed copy matches, 1 on drift, and 2 on a bad invocation or a root that is not a directory.
 
 **Guidelines:**
 
-- MUST run this check after any change to a distributable skill, and treat exit 1 as a forgotten reinstall or a hand-edited copy rather than as a reason to edit the installed tree.
-- MUST name both roots explicitly at every call site, including the project's own gate, since the check cannot infer a layout it was not told.
-- MUST register every repository-local skill through `--local` (or the set inside a project's own copy) rather than letting a sourceless installed skill pass, or a DELETED source becomes indistinguishable from a deliberate one.
+- MUST check after every distributable change. Treat exit 1 as a missed reinstall or hand edit. Never fix drift by editing the installed tree.
+- MUST supply both roots on every call, gates included. Guessing the layout risks a meaningless empty pass.
+- MUST declare all repository-local skills via `--local` or the set in the project's own script copy. Inferring local status hides deleted sources.
 - SHOULD wire it into the project's merge gate: it is offline and deterministic, which is exactly what a gate needs.

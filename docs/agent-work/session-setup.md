@@ -17,9 +17,10 @@ codex 'Use Technical Writing to update the contributor launch guide.'
 ```
 
 Codex starts in the directory containing [`AGENTS.md`](../../AGENTS.md).
-Its Response Approach routes the change through Professional Behavior, Software
-Development, Loop Engineering and Multiagent Orchestration before planning, delegation or edits. A named
-skill also applies to its subject.
+Its Response Approach routes the change through Technical Grilling, Adaptive
+Communication, Software Development, Loop Engineering and Multiagent
+Orchestration before planning, delegation or edits. A named skill also applies
+to its subject.
 
 From the parent directory, put the checkout and the route in the **initial
 task**. Replace `./crewshed checkout` with the intended checkout's path and the

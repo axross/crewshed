@@ -6,141 +6,172 @@ user-invocable: false
 
 # Agent Skill Authoring
 
-Use this capability whenever you create, refine, split, consolidate, rename, or audit an agent skill, or design an evaluation of its adoption. It turns a durable convention into a well-formed, discoverable skill and gives authors comparison contracts for evaluating rule revisions without confusing evidence of different behaviors.
+When you create, refine, split, consolidate, rename or audit an agent skill, turn a durable convention into a capability an agent can find and apply. When designing an adoption evaluation, compare revisions at the decision each rule serves. Finding a skill and following it are different behaviors.
 
-Skills authored here follow the agentskills.io format. For the host project's active skill inventory and topic-to-skill routing, defer to each skill's own `description` discovery metadata and the directory listing under the skill root; where a host also maintains a written index (e.g. `AGENTS.md`), keep it in sync too.
+Use the agentskills.io format. For the active inventory and topic routing, defer to each skill's `description` and the host project's skill-root listing. Keep any written index (such as `AGENTS.md`) in sync too.
 
 **Guidelines:**
 
 - MUST validate changes to skill frontmatter, body and reference linkage. Run the bundled CLI2 checks over the affected skill or declared collections. See the [audit checklist](./references/audit-checklist.md).
-- SHOULD propose or implement a skill update when any task exposes a reusable convention, outdated guidance, a recurring review issue, or a missing project rule — skill maintenance happens when work reveals durable learning, not after every narrow fix.
-- SHOULD skip skill maintenance when the work produced no generalizable learning, and state that it was skipped, including in the skill-maintenance report where the project's skill-management practices require one.
+- SHOULD propose or implement a skill update when any task reveals a reusable convention, outdated guidance, a recurring review issue or a missing project rule. Future tasks can then discover the lesson.
+- SHOULD skip maintenance when nothing generalizes beyond the fix and state that you skipped it, including in any skill-maintenance report required by project skill management.
 
-The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD", "SHOULD NOT", "RECOMMENDED", "MAY", and "OPTIONAL" in this document are to be interpreted as described in [RFC 2119](https://www.rfc-editor.org/rfc/rfc2119.html).
+The RFC 2119 keywords in this document are to be interpreted as described in [RFC 2119](https://www.rfc-editor.org/rfc/rfc2119.html).
 
 ## Scoping and MECE
 
+Group decisions that change together. Two owners can silently give different answers.
+
 See [scoping-and-mece.md](./references/scoping-and-mece.md) for:
 
-- choosing a coherent skill boundary, skill name, split, consolidation, or source-of-truth location
-- checking overlap with neighboring skills before adding new guidance
-- separating portable judgment and workflow meaning from project policy, host execution, and skill distribution
-- classifying mixed paragraphs and references before migrating their detailed rules
-- classifying every section as mechanism or judgment when a vendor- or runner-specific skill sits beneath a tool-agnostic owner
-- using section length and topic growth as signals for restructuring
+- choosing a boundary, name, split, consolidation or source of truth
+- checking neighbors for overlap before adding guidance
+- separating portable judgment and workflow meaning from project policy, host execution and distribution
+- classifying mixed paragraphs and references before migration
+- classifying every section as mechanism or judgment in vendor or runner skills beneath a tool-agnostic owner
+- using section length and growth to restructure
 
 ## Capability Framing
 
+Name the activity so an agent can tell what it gains at first glance.
+
 See [capability-framing.md](./references/capability-framing.md) for:
 
-- framing a skill as an ability the agent gains rather than a document it reads
-- naming the activity a skill enables, and the document-style suffixes to avoid
-- aligning the H1 and opening paragraph with the capability advertised in discovery
-- recasting an existing guideline-style skill in a fixed order, without changing what it requires
+- framing a skill as an ability the agent gains
+- naming the activity and avoiding document suffixes
+- aligning the H1 and opener with discovery
+- recasting a guideline-style skill in fixed order with requirements intact
 
 ## Frontmatter and Naming
 
+Check parsed fields and distribution. Hosts can reject valid YAML.
+
 See [frontmatter-and-naming.md](./references/frontmatter-and-naming.md) for:
 
-- creating or editing discovery-critical `SKILL.md` frontmatter
-- distinguishing standard required and optional metadata from host-specific invocation controls
-- choosing the skill directory name and keeping it aligned with the `name` field
-- assessing host-project harness fields against the selected host and distribution path
+- editing or creating `SKILL.md` metadata
+- required and optional standard fields versus host invocation controls
+- choosing a directory matching `name`
+- assessing harness fields for the receiving host and distribution path
 
 ## Description Writing
 
+Put the deciding words first because a listing can cut off the rest.
+
 See [description-writing.md](./references/description-writing.md) for:
 
-- choosing a trigger for a new skill or revising only its `description`
-- the four-slot contract — trigger, identity, boundary, coverage — and why only the last may be sacrificed to a host's listing truncation
-- fusing the trigger and the identity into one opening clause, and the two half-clauses that fail on their own: a bare token list, and "The ability to …"
-- stating the surfaces a skill refuses to serve, alongside the hand-offs that route a competing skill away
-- adding likely user phrasings and symptom-based triggers without over-broadening the skill
-- the ~640-byte corpus mean the target names, and why it is a centre of gravity rather than a per-skill ceiling
+- choosing a trigger for a new skill or editing only `description`
+- ordering trigger, identity, boundary and coverage so only coverage risks truncation
+- fusing trigger and identity in the opening clause and why bare tokens or “The ability to …” alone fail
+- naming refused surfaces and handoffs to competing skills
+- selecting user phrases and symptoms without broadening scope
+- targeting a roughly 640-byte corpus mean rather than a per-skill cap
 
 ## Body Content Style
 
+Teach the choice and why it matters. As models improve, steps they can infer quickly go stale.
+
 See [body-content-style.md](./references/body-content-style.md) for:
 
-- writing or revising substantive skill-body or reference-file sections
-- balancing concise topic explanation, examples, and guideline bullets
-- citing the upstream documentation URL in a section that pins a version or mirrors a vendor's option surface
-- placing normative RFC-2119 requirement bullets in detailed reference content rather than parent routing sections
+- revising or writing substantive body or reference sections
+- balancing concise explanation, examples and guideline bullets
+- deciding what to keep or cut, and giving opinionated rules a reason
+- citing upstream URLs for version pins and choosing which vendor options to list
+- placing RFC-2119 bullets in detailed references apart from parent routing
 
 ## Progressive Disclosure
 
-Progressive disclosure enables Agent Skill Tree-shaking by letting an actor skip passages and whole files outside the current task, role and phase. The entry identifies the capability, states rules that apply throughout its scope, and helps the reader choose what to open.
+Use the entry to identify the capability, state unconditional rules and route readers to detail. Keep skills and agent entry files tree-shakable: let each reader skip what their task, role and phase do not need. Unneeded text bloats their context and distracts from the rules that matter. A bypassable procedure can hide a prerequisite.
+
+See [tree-shaking.md](./references/tree-shaking.md) for:
+
+- placing text in a skill or an entry file such as `AGENTS.md`, or judging one, by what typical tasks load but do not need
 
 See [checkpoint-placement.md](./references/checkpoint-placement.md) for:
 
-- placing the prerequisite for an action where the actor will see it in time, or keeping a checkpoint inside an already selected procedure
+- placing a prerequisite where the actor sees it before acting or keeping it inside a procedure the actor already needs
 
 See [progressive-disclosure.md](./references/progressive-disclosure.md) for:
 
-- choosing a single file or independent references, including size thresholds
-- distinguishing load-bearing rules from elaboration and placing unconditional rules in the body
-- writing descriptive routes that name the decision and the fact it depends on, even when a required element is missing
-- keeping RFC-2119 bullets and Guidelines blocks separate from routing
+- splitting references by readers' situations or size, or keeping a single file
+- linking an action label directly instead of a `See` route
+- separating load-bearing rules from elaboration and choosing which rules, reasons and examples stay in the entry
+- naming the decision and decisive fact in a route even when a required element is missing
+- separating RFC-2119 bullets and Guidelines blocks from routing
 
 ## Cross-Referencing and Discovery
 
+Use topics between skills and relative links within one. A sibling may be absent after installation.
+
 See [cross-referencing.md](./references/cross-referencing.md) for:
 
-- adding, renaming, moving, deleting, or linking skills and reference files
-- choosing one source of truth instead of copying detailed rules across skills
-- auditing an existing intra-skill reference with the [scoped link check](./references/cross-referencing.md#link-resolution-check)
-- verifying topic-based cross-skill references and keeping discovery and any written index current
-- routing only to applicable owners and hosts, including when an optional owner or project host document is absent
+- adding, renaming, moving, deleting or linking skills and references
+- choosing one source for detailed rules
+- auditing an intra-skill link with the [scoped check](./references/cross-referencing.md#link-resolution-check)
+- verifying cross-skill topics, discovery and any index
+- selecting applicable owners and hosts even without an optional owner or project host guide
 
 ## Project Skill Archetypes
 
+Separate placement, construction and appearance so a shared surface has clear owners.
+
 See [project-skill-archetypes.md](./references/project-skill-archetypes.md) for:
 
-- creating the project-specific skills a scaffolding pass calls for: structure, component, and UI/design
-- the three-way ownership triangle and each archetype's skeleton, topics checklist, or table patterns
-- growing archetype skeletons with worked examples and mechanical boundary checks
+- scaffolding project structure, component and UI/design skills
+- ownership, skeletons, topic lists and tables
+- growth through examples and mechanical boundary checks
 
 ## Skill-Adoption Evaluation Design
 
+Freeze the comparison before execution. Otherwise surviving results can determine what counts as success.
+
 See [skill-adoption-evaluation.md](./references/skill-adoption-evaluation.md) for:
 
-- designing a skill-adoption evaluation or comparing intentional rule revisions before execution
-- freezing task, treatment, scorer, opportunity, and claim-scope contracts while keeping scorer answers out of actor material
-- comparing unnecessary reads and missed rules by actor and checkpoint, with natural tasks, boundary controls and incomplete or zero-applicable populations kept distinct
-- distinguishing synthetic report checks from live qualification, routing evidence sufficiency only to scope-covering QA practices, and retaining the review limitation otherwise
+- designing adoption studies or comparing intentional rule revisions
+- freezing task, treatment, scorer, opportunity and claim scope without leaking answers
+- comparing unnecessary reads and missed rules by actor and checkpoint across natural tasks, boundary controls and incomplete or zero-applicable populations
+- separating synthetic report checks from live qualification and routing sufficiency only to applicable QA practices or reporting absent review
 
 ## Auditing and Validation
+
+Prefer checking structure first in audits. A working link can still point to the wrong owner.
 
 See [audit-checklist.md](./references/audit-checklist.md) for:
 
 - auditing multiple skills or reporting skill-tree quality
-- validating a skill collection and reporting findings, incomplete checks and editorial judgments
-- running the bundled link-freshness audit (`scripts/link-freshness/check.mjs`) on a schedule to catch a cited vendor URL that has gone 404, why only a confirmed-dead link fails it, and why a `pull_request` trigger on it is a request-forgery primitive
-- checking inventory, skill discovery, section anatomy, RFC-2119 bullets, topic-based cross-skill references, and relative links
-- auditing a changed route against a needed and a skippable case, its observed site and revision, and checking for overlap, stale assumptions or orphan references
-- applying the ownership and portability checklist without expanding a bounded change into a library-wide migration
+- documenting or running bundled scripts and assets
+- validating collections and reporting findings, incomplete checks and editorial judgments
+- scheduling `scripts/link-freshness/check.mjs` for stale vendor URLs, why only confirmed dead links fail and how a `pull_request` trigger enables request forgery
+- checking inventory, discovery, section anatomy, RFC-2119 bullets, cross-skill topics and relative links
+- tracing needed and skippable cases for changed routes, observed site and revision, overlap, stale assumptions and orphan references
+- checking ownership and portability within the change
 
 ## Protected Markdownlint Execution
 
+Declare roots so missing files surface.
+
 See [markdownlint-setup.md](./references/markdownlint-setup.md) for:
 
-- adopting markdownlint-cli2 for standard and skill-format checks in a fresh project or alongside existing lint configuration
-- choosing one skill, multiple source or installed collections, a focused check or an optional audit
+- adopting markdownlint-cli2 for Markdown and skills with or without existing lint
+- selecting one skill, multiple source or installed collections, focused checks or optional audits
 
 ## Markdownlint Rule Coverage
 
+Check execution coverage. A crashed warning rule can look like success.
+
 See [markdownlint-execution.md](./references/markdownlint-execution.md) for:
 
-- declaring skill/collection roots, raw-source snapshots and focused partial checks
-- checking YAML frontmatter, fence closure, local file boundaries, Markdown anchors and parent-to-reference links
-- applying the title, RFC and label profiles, parsed routing and example boundaries, and opt-in missing-Guidelines audit
-- distinguishing genuine advisories from loading/runtime failures and effective coverage gaps
-- extending shared rule/context execution and checking the reported document and rule coverage
+- declaring skill or collection roots, raw snapshots and focused partial checks
+- YAML, fence closure, local file boundaries, anchors and parent-to-reference links
+- title, RFC and label profiles, parsed routes and examples, opt-in missing-Guidelines audit
+- separating advisories from load or runtime failures and coverage gaps
+- extending shared rule and context execution and verifying document and rule coverage
 
 ## Interpreting Authoring Advisories
 
+Read warnings in context. A quoted example can match a warning pattern.
+
 See [markdownlint-advisories.md](./references/markdownlint-advisories.md) for:
 
-- tracing legacy style warnings to their rule IDs and deciding which findings need editorial judgment
-- interpreting document sizes, guideline counts and the calibrated token estimate
-- measuring discovery descriptions across a complete collection with the CLI or JavaScript API
+- mapping old warnings to rule IDs and editorial decisions
+- sizes, guideline counts and token calibration
+- measuring descriptions across a full collection by CLI or JavaScript API

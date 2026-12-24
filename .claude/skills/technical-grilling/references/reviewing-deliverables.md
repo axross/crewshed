@@ -4,9 +4,9 @@ Apply this reference to investigation, planning, design, and comparable non-code
 
 ## Scope and Reviewer
 
-A deliverable is an investigation conclusion, plan, design option set, or comparable synthesized output that a human or downstream actor will rely on. Its identity follows its requested purpose and substantive handoff, not its filename or number of constituent files. A visual-option set is one deliverable; low- and high-fidelity rounds are distinct deliverables. A working note is not yet a deliverable; a conclusion passed into further work is.
+Identify a deliverable by requested purpose and substantive handoff. It includes any investigation conclusion, plan, design option set or comparable synthesis a human or later actor will rely on, regardless of filename or file count. One visual option set counts once. Low- and high-fidelity rounds count separately. A working note becomes reviewable when passed on as a conclusion.
 
-This practice sets what must be checked before a non-code output is relied on, within the active instruction hierarchy and permitted tool purposes. It does not enroll read-only work in project delivery gates. Applicable host execution guidance owns actual reviewer selection.
+Review protects downstream decisions even in read-only work without adding delivery gates. Follow the instruction hierarchy and permitted tool purposes. Absent project guidance use permitted tool contracts and official host documentation for reviewer selection.
 
 **Guidelines:**
 
@@ -20,7 +20,7 @@ This practice sets what must be checked before a non-code output is relied on, w
 
 ## Review Input and Findings
 
-Fresh context reduces author anchoring; faithful source material keeps that separation from becoming an uninformed review. The review judges the artifact, not the author's account of producing it.
+A fresh reviewer avoids the author's assumptions only if given the artifact and evidence to judge independently.
 
 **Guidelines:**
 
@@ -32,11 +32,11 @@ Fresh context reduces author anchoring; faithful source material keeps that sepa
 
 **Example assignment:**
 
-> Review artifact revision [identity] against the original task [locator] and constraints [locator]. Use evidence [locators]; identify unsupported claims, omissions, contradictions, and defects relevant to its intended use. Return findings with location, consequence, severity, evidence, and correction, or state no findings. Name required material you could not inspect. Do not edit or delegate further.
+> Review artifact revision [identity] against the original task [locator] and constraints [locator]. Use evidence [locators]. Identify unsupported claims, omissions, contradictions and defects relevant to intended use. Return findings with location, consequence, severity, evidence, and correction, or state no findings. Name required material you could not inspect. Do not edit or delegate further.
 
 ## Improvement and the Round Limit
 
-A round begins with a request for a fresh assessment of the current revision, followed by the author's response and any corrections when a result is available. The initial draft is not a round. A later review checks the full current artifact independently, not only whether old comments disappeared.
+A fresh assessment request for this revision starts a round, including any author reply and fixes. The initial draft costs none. Recheck the whole revision independently since fixes can introduce defects. The cap ends revision cycles and exposes open concerns at handoff.
 
 **Guidelines:**
 

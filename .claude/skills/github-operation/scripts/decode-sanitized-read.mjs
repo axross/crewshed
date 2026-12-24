@@ -2,8 +2,8 @@
 // decode-sanitized-read.mjs — recover readable text from a sanitized GitHub read.
 //
 // a GitHub tool channel commonly returns issue and pull-request text through an
-// HTML sanitizer (see ../SKILL.md › Editing an Existing Body). that pipeline
-// runs in three stages: it deletes tags and HTML comments, decodes character
+// HTML sanitizer (see ../references/body-integrity.md › Protect the Whole Body).
+// it deletes tags and HTML comments, decodes character
 // references, and then escapes the five characters an HTML escaper covers. this
 // command inverts the third stage and nothing else.
 //

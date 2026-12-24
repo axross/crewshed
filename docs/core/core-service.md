@@ -92,11 +92,11 @@ version 3 until [#272](https://github.com/axross/crewshed/issues/272).
 ## What starts the core and the runners
 
 One setting, start at login (`start_at_login`), decides whether login starts the
-core and the runners. Otherwise only an explicit start from the command line or
-the GUI makes them start, and opening the GUI starts none. After a crash, a
-replacement or a wait to resume, they start again if they are still wanted. The
-setting `start_runners_on_launch` goes away. The command line and the GUI can
-both change start at login.
+core and the runners. Otherwise runners start only on an explicit start from the
+command line or the GUI, and opening the GUI starts no runners. After a crash, a
+replacement or a wait to resume, runners start again if they are still wanted.
+The setting `start_runners_on_launch` goes away. The command line and the GUI
+can both change start at login.
 
 | Event                                                                                             | Core                                     | Runners                                                 |
 | ------------------------------------------------------------------------------------------------- | ---------------------------------------- | ------------------------------------------------------- |

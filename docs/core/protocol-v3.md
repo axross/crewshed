@@ -118,10 +118,12 @@ two methods are for.
   images that it needs, each a `kind` (`runner_image`, `golden_linux` or
   `golden_macos`) with its image `contract` version, its `golden_version`, or
   both. `at_login` is true for a replacement asked at login.
-- `core.attach`: `operation` is the replacement's. `runners` lists each runner
-  (`pool`, `slot`) that runs, waits to resume or is due to return. The newer
-  core calls it again with `check`, which is `{"passed": true}` or
-  `{"passed": false, "reason": …, "lost": …}`. The `reason` is a
+- `core.attach`: `operation` is the replacement's. The result has the older
+  core's own `version`, and the `accept` and `at_login` of the replacement.
+  `runners` lists each runner (`pool`, `slot`) that runs, waits to resume or is
+  due to return, and with `at_login` true every runner of the configuration in
+  use. The newer core calls it again with `check`, which is `{"passed": true}`
+  or `{"passed": false, "reason": …, "lost": …}`. The `reason` is a
   [reason code](#errors), which the failed replacement gives as its `cause`, and
   `lost` is the loss, with only the fields that this page gives it, because
   `core.attach` keeps its form. The older core begins to wait only after it
@@ -155,10 +157,10 @@ left. `leftovers` names what a stop could not remove. An entry of either has a
 
 These methods list and build images:
 
-| Method         | Parameters                                 | Result                                                       |
-| -------------- | ------------------------------------------ | ------------------------------------------------------------ |
-| `images.list`  | none                                       | `images`: `name`, `kind`, `presence`, `lines`, `warnings`    |
-| `images.build` | shared: `preview`, `accept`, `request_key` | `{operation}`; its result names each image with an `outcome` |
+| Method         | Parameters                                 | Result                                                                 |
+| -------------- | ------------------------------------------ | ---------------------------------------------------------------------- |
+| `images.list`  | none                                       | `images`: `name`, `kind`, `presence`, `lines`, `warnings`              |
+| `images.build` | shared: `preview`, `accept`, `request_key` | `{operation}`; its result has `images`, each a `name` and an `outcome` |
 
 `kind` is `runner_image`, `golden_linux` or `golden_macos`. `presence` is
 `present`, `missing`, `unusable` or `unknown`. `lines` and `warnings` are
@@ -171,13 +173,13 @@ whether build output travels as progress or through the logs.
 
 These methods read, check and change the configuration:
 
-| Method          | Parameters                                                                           | Result                                                                     |
-| --------------- | ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
-| `config.read`   | none                                                                                 | `revision?`, `status`, `settings`, `pools`, `problems`, `problems_omitted` |
-| `config.check`  | none; or `revision` and `edits`; or `file`                                           | `valid`, `problems`, `problems_omitted`, `effects`                         |
-| `config.edit`   | `revision`, `edits`; shared: `preview`, `accept`, `request_key`                      | `revision`, `effects`, `repositories_released`, `operation`                |
-| `config.apply`  | `file`, and `revision` or `create: true`; shared: `preview`, `accept`, `request_key` | As `config.edit`                                                           |
-| `config.reload` | `revision`; shared: `preview`, `accept`, `request_key`                               | As `config.edit`                                                           |
+| Method          | Parameters                                                                           | Result                                                                      |
+| --------------- | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------- |
+| `config.read`   | none                                                                                 | `revision?`, `status`, `settings`, `pools`, `problems`, `problems_omitted`  |
+| `config.check`  | none; or `revision` and `edits`; or `file`                                           | `valid`, `problems`, `problems_omitted`, `effects`, `repositories_released` |
+| `config.edit`   | `revision`, `edits`; shared: `preview`, `accept`, `request_key`                      | `revision`, `effects`, `repositories_released`, `operation`                 |
+| `config.apply`  | `file`, and `revision` or `create: true`; shared: `preview`, `accept`, `request_key` | As `config.edit`                                                            |
+| `config.reload` | `revision`; shared: `preview`, `accept`, `request_key`                               | As `config.edit`                                                            |
 
 - `config.read` returns the values, the problems and a revision. `status`,
   `settings`, `pools` and each problem (`path`, `line`, `message`) are
@@ -205,7 +207,8 @@ These methods read, check and change the configuration:
 - `effects` and `repositories_released` are
   [today's](./config-protocol.md#editing-the-configuration). The operation is
   already `succeeded` when nothing applies to running runners. Its own result
-  has `revision`, `applied` and `failed_jobs`.
+  has `revision`, `failed_jobs` and `applied`, which is true when the runners
+  that run use the written configuration, and also when none runs.
 
 Each of `edits` is one of:
 
@@ -320,9 +323,9 @@ operation. It goes on when the requester disconnects.
   such.
 - A caller can give a key of its own, `request_key`. The same key with the same
   parameters returns the first operation. With other parameters it is a
-  `conflict`. The core keeps a key for the whole run, also after it has
-  forgotten the operation, and a repeat is then `not_found`. A key ends with the
-  run. The number of keys has no limit.
+  `conflict`, but `preview` and `accept` are not compared. The core keeps a key
+  for the whole run, also after it has forgotten the operation, and a repeat is
+  then `not_found`. A key ends with the run. The number of keys has no limit.
 - Every answer to a changing method names the state revision that includes its
   effect, as `state_revision`. For an operation, the finished operation names
   it.
@@ -497,11 +500,11 @@ loss has no preview, because a recovery cannot ask. The only other loss without
 one is the removal of the
 [last installed copy](./core-service.md#installed-files).
 
-The start names what it removed. Until a start has run after a crash, the status
-and every stop of the runners or the core say that some may remain
-(`leftovers_possible`), with or without a core. Without a core, the client's own
-result of a stop has the field, and the message of the error `core_not_running`
-says it.
+The start names what it removed, in its result and in the [state](#state). Until
+a start has run after a crash, the status and every stop of the runners or the
+core say that some may remain (`leftovers_possible`), with or without a core.
+Without a core, the client's own result of a stop has the field, and so does the
+data of the error `core_not_running`.
 
 ## State
 
@@ -527,6 +530,7 @@ the state once it has reached that revision.
 | `images`                          | As `images.list`                                                                                                                                                                                      |
 | `build?`                          | [Today's](./agent-protocol.md#the-snapshot) latest build, with `golden_vms` on a Mac                                                                                                                  |
 | `leftovers`, `leftovers_possible` | What a stop could not remove, and whether a crash may have left more                                                                                                                                  |
+| `removed?`                        | What the last start removed, also one that the core made by itself: `at` and `items`, as `removed` of `runners.start`                                                                                 |
 | `settings`, `login_entry`         | As `settings.get`                                                                                                                                                                                     |
 | `keep_awake`                      | `state`: `held`, `released`, `warning` or `off`; `message?`, the text of a warning                                                                                                                    |
 | `operations`                      | The operations that run                                                                                                                                                                               |
@@ -702,7 +706,8 @@ The following rules keep secrets out of what the core sends:
 - A problem with an unknown key gives its place and not its text.
 
 One case remains: a token pasted into another text value of the configuration is
-read back with it.
+read back with it, and a problem that compares that value names it, as
+[today](../security/local-agent.md).
 
 ## Self-description
 

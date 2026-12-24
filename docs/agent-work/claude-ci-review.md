@@ -139,6 +139,9 @@ Inspect the complete diff with `gh pr diff`, apart from the installed skill
 copies under [Leave out proven skill copies](#leave-out-proven-skill-copies).
 Tests and documentation are required material like any other file, whatever
 their length. Leave a file out with `--exclude` only as a proven skill copy.
+Read `REVIEW.md` and the
+[Code Review skill](../../.claude/skills/code-review/SKILL.md) to their last
+lines before you judge the change.
 
 To read a diff, run `gh pr diff` as its own command, with no pipe and no
 redirect. Read the diff to its last line before you judge it. When a diff that
@@ -196,17 +199,19 @@ Write only advisory review comments on this pull request. Omit every
 provider's trigger phrases. Do not edit code, commit, push, create a pull
 request or change metadata. Never approve, request changes or merge.
 
-Before you post, read every required file that a command returned or can
-return. Post anchored findings inline at the reviewed commit. Use `gh pr comment`
-with a literal body and no files or attachments for other
-[required review output](../../REVIEW.md#adopted-review-arrangements).
+Before you post, read every required file that a command returned or can return.
+Open each file that you would otherwise name as unread context, such as a skill,
+a fixture or a helper, and read what the change depends on. Post anchored
+findings inline at the reviewed commit. Use `gh pr comment` with a literal body
+and no files or attachments for other [required review
+output](../../REVIEW.md#adopted-review-arrangements).
 Post a no-findings comment when there are no findings. Describe any
 finding without an anchor.
 
 Name any missing diff segment, necessary context or skipped required check and
 explain why. If any required file, or part of one, is still unread, skimmed or
-not read line by line, name it and explain why. Unrelated unchanged lines of a
-context file are not required, so skipping them is not a gap.
+not read line by line, name it and explain why. Unrelated unchanged lines
+outside the diff are not required, so do not list them as unread.
 
 In the summary comment that you post, also state the following:
 

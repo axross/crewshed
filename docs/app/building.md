@@ -147,7 +147,7 @@ carries the app is the maintainer's decision, which this record does not take.
 A met criterion rests on automated tests and merge checks, and nobody has looked
 at the window on a screen. These stay untried:
 
-- Japanese input, and what a real input method is told of the masked field.
+- Japanese input.
 - Use over a remote desktop.
 - Screen readers.
 - Real font widths, wrapping and display scaling.
@@ -160,10 +160,13 @@ at the window on a screen. These stay untried:
   is what empties the token field.
 - Saving a token from this window into a real credential store.
 
-Two limits are known:
+Three limits are known:
 
 - `gpui` 0.3.0 sets no live region, so a screen reader is not told when a message
   changes. This is read from the sources, not tried.
+- `gpui` 0.3.0 has no secure text entry: an input method stays on in the masked
+  field and may see what is typed there, and macOS secure keyboard entry is not
+  requested. This is read from the sources, not tried.
 - In a window about 240 pixels high, a long message can push the focused action
   out of view until the user scrolls or presses Tab.
 

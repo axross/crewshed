@@ -76,6 +76,7 @@ fn a_request() {
     );
     assert!(serde_json::from_str::<Request>(r#"{"jsonrpc":"1.0","method":"core.ping"}"#).is_err());
     assert!(serde_json::from_str::<Request>(r#"[{"jsonrpc":"2.0","method":"a"}]"#).is_err());
+    assert!(serde_json::from_str::<Request>(r#"["2.0",1,"core.ping",null]"#).is_err());
 }
 
 #[test]

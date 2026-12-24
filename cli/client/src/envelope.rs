@@ -2,8 +2,9 @@
 
 use std::fmt;
 
+use serde::de::value::MapAccessDeserializer;
 use serde::de::{Error as _, MapAccess, SeqAccess, Visitor};
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{Map, Number, Value};
 
 use crate::catalogue::METHODS;
@@ -41,6 +42,7 @@ impl fmt::Debug for Id {
 /// JSON or a message that is not a valid request, as `serde_json::Error::classify`
 /// tells. the error can quote the line, so it is not to be shown.
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[serde(remote = "Self")]
 pub struct Request {
     pub jsonrpc: JsonRpc,
     /// the core never acts on a request without one.
@@ -53,6 +55,34 @@ pub struct Request {
         deserialize_with = "unique_members"
     )]
     pub params: Option<Value>,
+}
+
+impl Serialize for Request {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        Self::serialize(self, serializer)
+    }
+}
+
+/// a request is an object. the derived reading alone would also take an array of the
+/// members' values, in their order.
+impl<'de> Deserialize<'de> for Request {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_map(RequestVisitor)
+    }
+}
+
+struct RequestVisitor;
+
+impl<'de> Visitor<'de> for RequestVisitor {
+    type Value = Request;
+
+    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("a request object")
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<Request, A::Error> {
+        Request::deserialize(MapAccessDeserializer::new(map))
+    }
 }
 
 impl fmt::Debug for Request {

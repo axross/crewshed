@@ -413,6 +413,24 @@ fn a_hidden_window_keeps_no_token(cx: &mut TestAppContext) {
     gone(&shell, &input, cx);
 }
 
+#[gpui_kit::test]
+fn a_hidden_window_does_not_give_back_a_token_deleted_by_hand(cx: &mut TestAppContext) {
+    let shell = with_pool(cx);
+    let input = typed(&shell, cx);
+    shell.press("secondary-a", cx);
+    shell.press("backspace", cx);
+    // the field reads empty while its history still holds the token
+    shell.press("secondary-z", cx);
+    assert_eq!(held(&input, cx), TOKEN);
+    shell.press(REDO, cx);
+    assert_eq!(held(&input, cx), "");
+    cx.simulate_window_visibility_change(shell.window, WindowVisibility::Hidden);
+    shell.settle(cx);
+    cx.simulate_window_visibility_change(shell.window, WindowVisibility::Visible);
+    shell.settle(cx);
+    gone(&shell, &input, cx);
+}
+
 /// the dropped field, drawn again, so that keys can reach it and its history.
 struct Kept(Entity<InputState>);
 

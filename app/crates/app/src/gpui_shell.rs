@@ -7,6 +7,8 @@ mod desktop;
 #[cfg(any(windows, target_os = "macos"))]
 mod native;
 mod question;
+mod routing;
+mod unavailable;
 mod window_state;
 
 use std::cell::Cell;
@@ -17,11 +19,12 @@ use std::time::Duration;
 
 use crewshed_session::{Act, Chosen, Confirmable, Handle, Log, NoUpdates, Present, Then, choose};
 use crewshed_view::View;
-use gpui_kit::base::{Button, ColorTokens};
+use gpui_kit::base::{Button, ColorTokens, ScrollBounce};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyWindowHandle, App, Context, Div, Entity, Global, QuitMode, Result as EngineResult, Role,
-    Task, TitlebarOptions, Window, WindowAppearance, WindowId, WindowOptions, div,
+    AnyWindowHandle, App, Context, Div, ElementId, Entity, Global, QuitMode,
+    Result as EngineResult, Role, ScrollHandle, SharedString, Task, TestSupportExt as _, Text,
+    TitlebarOptions, Window, WindowAppearance, WindowId, WindowOptions, div,
 };
 use tokio::runtime::{Builder, Handle as RuntimeHandle};
 
@@ -121,6 +124,7 @@ fn attach(
         log,
         handle,
         bridge,
+        routing: routing::Routing::default(),
         main: WindowState::Closed,
         question: WindowState::Closed,
         launching: true,
@@ -183,6 +187,7 @@ struct Screen {
     log: Arc<dyn Log>,
     handle: Handle,
     bridge: Arc<Bridge>,
+    routing: routing::Routing,
     main: WindowState<AnyWindowHandle>,
     question: WindowState<question::Pending>,
     /// until the log says that the launch is complete.
@@ -201,6 +206,8 @@ impl Screen {
         match delivery {
             Delivery::Snapshot(view) => {
                 self.tray.show(&view, cx);
+                self.routing
+                    .close_outdated_review(view.window.editor.as_ref());
                 self.view = Some(view);
             }
             Delivery::Effect(Effect::Show) => self.show(cx),
@@ -217,6 +224,7 @@ impl Screen {
                 self.announced.clear();
             }
             Delivery::Effect(Effect::Question { question, then }) => {
+                self.routing.invalidate_review();
                 question::ask(self, question, then, cx);
             }
             Delivery::Effect(Effect::Shutdown) => {
@@ -274,6 +282,7 @@ impl Screen {
             window_state::discard(window, cx);
             return;
         }
+        self.routing.opening();
         let handle = self.handle.clone();
         let bridge = Arc::clone(&self.bridge);
         let set_visible = move |visible| {
@@ -319,6 +328,7 @@ impl Screen {
     fn window_closed(&mut self, id: WindowId, cx: &mut Context<Self>) {
         if self.main.is_window(id) {
             self.main = WindowState::Closed;
+            self.routing.closed(cx);
             #[cfg(target_os = "macos")]
             cx.set_activation_policy(gpui_kit::ActivationPolicy::Accessory);
             self.handle.window_shown(false);
@@ -422,11 +432,42 @@ impl Screen {
     }
 }
 
-fn panel(window: &Window) -> (Div, ColorTokens) {
-    let colors = match window.appearance() {
-        WindowAppearance::Light | WindowAppearance::VibrantLight => ColorTokens::light(),
-        WindowAppearance::Dark | WindowAppearance::VibrantDark => ColorTokens::dark(),
-    };
+/// while a test holds it, windows take the dark palette, since GPUI's test window is
+/// always light.
+#[cfg(all(test, debug_assertions))]
+pub(super) struct DarkWindows;
+
+#[cfg(all(test, debug_assertions))]
+impl Global for DarkWindows {}
+
+/// the colours of the window's appearance. the light ring takes the muted text colour,
+/// since the palette's own ring is too faint beside a button.
+fn palette(window: &Window, _cx: &App) -> ColorTokens {
+    let dark = matches!(
+        window.appearance(),
+        WindowAppearance::Dark | WindowAppearance::VibrantDark
+    );
+    #[cfg(all(test, debug_assertions))]
+    let dark = dark || _cx.has_global::<DarkWindows>();
+    if dark {
+        return ColorTokens::dark();
+    }
+    let mut colors = ColorTokens::light();
+    colors.ring = colors.muted_foreground;
+    colors
+}
+
+/// a line of text that assistive technology reads, in a place a test can find.
+fn line(id: impl Into<ElementId>, text: impl Into<SharedString>) -> impl IntoElement {
+    let id = id.into();
+    div()
+        .id(id.clone())
+        .child(Text::new(id, text.into()))
+        .test_support()
+}
+
+fn panel(window: &Window, cx: &App) -> (Div, ColorTokens) {
+    let colors = palette(window, cx);
     let panel = div()
         .size_full()
         .flex()
@@ -455,8 +496,19 @@ fn button(id: &'static str, label: String, colors: &ColorTokens) -> Button {
 
 impl Render for Screen {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // one handle, so that Quit keeps its focus when it turns unavailable or back, and
+        // asked for on every frame, so that a confirmation does not cost the handle
+        let quit_focus = window
+            .use_keyed_state("quit-focus", cx, |_, cx| cx.focus_handle())
+            .read(cx)
+            .clone();
+        // kept through a confirmation too, which gives focus back to a control further down
+        let panel_scroll = window
+            .use_keyed_state("panel-scroll", cx, |_, _| ScrollHandle::new())
+            .read(cx)
+            .clone();
         if let Some(question::Pending::InMain(_, question)) = self.question.open() {
-            return div().size_full().child(question.clone());
+            return div().size_full().child(question.clone()).into_any_element();
         }
         let summary = self
             .view
@@ -467,27 +519,65 @@ impl Render for Screen {
             self.announced = self.announcements.join("\n");
             self.announcements.clear();
         }
-        let (panel, colors) = panel(window);
-        panel
-            .child(summary.to_owned())
+        let (panel, colors) = panel(window, cx);
+        let mut panel = panel.child(line("summary", summary.to_owned()));
+        if let Some(list) = self.view.as_deref().and_then(View::list) {
+            if let Some(pool) = list.pools.first() {
+                panel = panel
+                    .child(line("pool-name", pool.name.clone()))
+                    .child(line("pool-line", pool.line.clone()));
+            } else if let Some(note) = &list.pools_note {
+                panel = panel.child(line("pools-note", note.clone()));
+            }
+        }
+        let quit_item = self.view.as_ref().and_then(|view| {
+            view.menu
+                .items
+                .iter()
+                .find(|item| item.action == crewshed_view::Action::Quit)
+        });
+        let quit_label = quit_item.map_or("Quit Marshal", |item| item.label.as_str());
+        let quit_reason = match quit_item {
+            Some(item) if item.available => None,
+            item => Some(
+                item.and_then(|item| item.reason.as_deref())
+                    .unwrap_or("Waiting for the agent's state."),
+            ),
+        };
+        let quit = unavailable::action(
+            "quit",
+            quit_label,
+            quit_reason,
+            false,
+            &quit_focus,
+            &colors,
+            cx.listener(|screen, _, _, _| screen.bridge.send(Effect::Menu("quit".into()))),
+        );
+        let panel = panel
+            .id("marshal-panel")
+            .overflow_y_scroll()
+            .track_scroll(&panel_scroll)
+            .child(routing::controls(self, &panel_scroll, window, cx))
             .child(
                 div()
                     .id(("announcement", self.announcement_id))
                     .role(Role::Status)
                     .child(self.announced.clone()),
             )
-            .child(
-                button("quit", "Quit Marshal".into(), &colors)
-                    .disabled(self.view.is_none())
-                    .on_click(cx.listener(|screen, _, _, _| {
-                        screen.bridge.send(Effect::Menu("quit".into()))
-                    })),
-            )
+            .child(quit);
+        // only inside a scroll area of its own does Kit bring the control that Tab reaches into
+        // view. the panel goes on scrolling itself, without a bounce
+        ScrollBounce::new("panel-bounce", &panel_scroll, panel)
+            .enabled(false)
+            .scroll_wheel(false)
+            .into_any_element()
     }
 }
 
 #[cfg(all(test, debug_assertions, target_os = "linux"))]
 mod lifecycle_test;
+#[cfg(all(test, debug_assertions))]
+mod screen_test;
 #[cfg(all(test, debug_assertions))]
 mod test_support;
 #[cfg(all(test, debug_assertions))]

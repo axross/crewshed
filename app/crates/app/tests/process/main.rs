@@ -11,6 +11,7 @@
 
 mod agent;
 mod channel;
+mod config;
 mod exporter;
 mod squatter;
 mod support;

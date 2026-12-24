@@ -38,8 +38,8 @@ lockfiles on main hold the placeholder `0.0.0-dev`, so a local build of the app
 carries the product version `0.0.0-dev`. The release build writes the version over
 the placeholder in the runner, with
 [`.github/scripts/set-release-version.sh`](../../.github/scripts/set-release-version.sh),
-before it compiles: the `[workspace.package]` version of `cli/Cargo.toml` and of
-`app/Cargo.toml`, which every package of the `cli/` workspace takes, and in each
+before it compiles: the `[workspace.package]` version of `cli/Cargo.toml`, which
+every package of the `cli/` workspace takes, and that of `app/Cargo.toml`, and in each
 lockfile the version of every package without a source, which are the workspace's
 own crates and `crewshed-core` by path. The script refuses, changing no file, unless:
 

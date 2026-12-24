@@ -181,8 +181,8 @@ environment's setup script and start a new session.
 SessionStart commands, which run where the copy of the example is read.
 [The reminder](../../.claude/hooks/session-guidance.sh)
 directs the actor to the checkout's AGENTS.md and its prerequisites before
-planning, delegating or editing a change. It also says what a session that lacks a
-skill of the [personal set](./skill-installation.md#the-personal-set) does. The reminder
+planning, delegating or editing a change. It also says what a session that lacks either
+of the [two personal skills](./skill-installation.md#the-personal-set) does. The reminder
 names [`AGENTS.md`](../../AGENTS.md) directly so the actor can read the working
 agreement even on a host that treats the `@AGENTS.md` import in
 [`CLAUDE.md`](../../CLAUDE.md) as literal text.

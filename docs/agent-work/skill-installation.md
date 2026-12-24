@@ -41,9 +41,8 @@ belong to the [personal set](#the-personal-set).
 ## The Personal Set
 
 The maintainer keeps a **personal set** of skills from the same library on their
-own machines, outside every repository.
-[axross/dotfiles](https://github.com/axross/dotfiles) manages it. Two of its skills
-serve this project's changes and are not installed here:
+own machines, outside every repository. Two of its skills serve this project's
+changes and are not installed here:
 
 - `goal-driven-development` covers the change loop.
 - `multiagent-orchestration` covers delegation.
@@ -76,7 +75,7 @@ The CLI skips a name that the library does not have, refreshes the others and
 exits with 0. It fails only when no name resolves. After every refresh, MUST
 compare the skills that the CLI lists as installed with the names that the last
 line prints. A missing one was
-[renamed or removed upstream](#when-upstream-renames-a-skill).
+[renamed](#when-upstream-renames-a-skill) or [removed](#remove-a-skill) upstream.
 
 **Do not use `--skill '*'` here.** Against an external source it installs the
 library's _entire_ catalogue, not the subset in `skills-lock.json`. The command
@@ -229,6 +228,13 @@ following part.
 
 ### Remove a Skill
 
+Before removing a skill, search every tracked file for its name and for paths under
+it. Each project rule that only the skill states moves into a project document
+first, unless a successor installed here states it. That edit goes in the pull
+request that removes the skill or in an earlier one, also when a refresh is
+[delivered in parts](#delivering-a-skill-refresh). A removal that is not part of a
+refresh carries its other document edits in the same pull request.
+
 Remove a skill with the CLI rather than deleting its directory by hand, because the
 CLI is what rewrites `skills-lock.json`:
 
@@ -243,11 +249,6 @@ Agent Skill Management's
 [Uninstall for one consumer](../../.claude/skills/agent-skill-management/references/uninstall-or-retire.md#uninstall-for-one-consumer)
 says, and report the cleanup incomplete only if residue remains after following
 that guidance. Never edit the lockfile by hand.
-
-Before removing a skill that has no successor here, move each project rule that
-only the skill states into a project document. Search every tracked file for the
-skill's name and for paths under it. A removal that is not part of a refresh
-carries those edits in the same pull request.
 
 ## Discovery Metadata
 

@@ -104,8 +104,8 @@ function checkReminder(result) {
     "Before planning, delegating or editing",
     "goal-driven-development",
     "multiagent-orchestration",
-    "If it lacks either, say which",
-    "docs/agent-work/",
+    "load each one that this session has",
+    "If it lacks either, say which and follow the documents under docs/agent-work/",
     "neither blocks work nor waives a gate",
   ]) {
     assert.ok(lines[0].includes(instruction), result.stdout);

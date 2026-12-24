@@ -18,8 +18,9 @@ codex 'Use Technical Writing to update the contributor launch guide.'
 
 Codex starts in the directory containing [`AGENTS.md`](../../AGENTS.md).
 Its Response Approach routes the change through Technical Grilling, Adaptive
-Communication, Software Development, Loop Engineering and Multiagent
-Orchestration before planning, delegation or edits. A named skill also applies
+Communication and Software Development, and through the
+[two personal skills](./skill-installation.md#the-personal-set) where the session
+has them, before planning, delegation or edits. A named skill also applies
 to its subject.
 
 From the parent directory, put the checkout and the route in the **initial
@@ -30,8 +31,7 @@ checkout can pass the same text.
 ```sh
 codex 'Enter the Crewshed checkout at "./crewshed checkout".
 Read its scoped AGENTS.md and follow its Response Approach, including the
-prerequisites, Loop Engineering and Multiagent Orchestration, before planning,
-assigning work or editing.
+prerequisites, before planning, assigning work or editing.
 Use Technical Writing to update the contributor launch guide.'
 ```
 
@@ -180,9 +180,9 @@ environment's setup script and start a new session.
 [The settings example](#the-settings-file) registers exactly two independent
 SessionStart commands, which run where the copy of the example is read.
 [The reminder](../../.claude/hooks/session-guidance.sh)
-directs the actor to the checkout's AGENTS.md and its prerequisites, including
-Loop Engineering and Multiagent Orchestration, before planning, delegating or
-editing a change. The reminder
+directs the actor to the checkout's AGENTS.md and its prerequisites before
+planning, delegating or editing a change. It also says what a session that lacks a
+skill of the [personal set](./skill-installation.md#the-personal-set) does. The reminder
 names [`AGENTS.md`](../../AGENTS.md) directly so the actor can read the working
 agreement even on a host that treats the `@AGENTS.md` import in
 [`CLAUDE.md`](../../CLAUDE.md) as literal text.

@@ -36,5 +36,5 @@ to choose the actor and hand off its work.
 
 ## Installed skills
 
-- [Install and refresh project skills](./skill-installation.md) — Reinstall the locked skill set, deliver a refresh that brings document changes in two parts, handle a rename and verify source agreement and host selection.
+- [Install and refresh project skills](./skill-installation.md) — Reinstall the locked skill set, deliver a refresh that brings document changes in two parts, handle a rename or a removal and verify source agreement and host selection.
 - [Skill gaps and adopted deviations](./skill-exceptions.md) — Identify the authority, scope, evidence and reassessment conditions for project-specific exceptions.

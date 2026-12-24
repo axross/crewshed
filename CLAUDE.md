@@ -7,8 +7,10 @@ This entry file holds the Claude Code mechanics a session needs to meet the gate
 again, and this project's delivery rules are in
 [Confirming Delivery at the Plan Gate in Claude Code](./docs/agent-work/host-permissions.md#confirming-delivery-at-the-plan-gate-in-claude-code).
 Before planning, assigning work or editing a change, load
-[Loop Engineering](./.claude/skills/loop-engineering/SKILL.md) for the checkpoints and
-[Multiagent Orchestration](./.claude/skills/multiagent-orchestration/SKILL.md) for assignments. The review rules are in [REVIEW.md](./REVIEW.md) and
+`goal-driven-development` for the checkpoints and `multiagent-orchestration` for
+assignments, each where the session has it. Both belong to the maintainer's
+personal set, and [AGENTS.md](./AGENTS.md#response-approach) says what a session
+without them does. The review rules are in [REVIEW.md](./REVIEW.md) and
 [Development Workflow](./docs/agent-work/change-delivery.md).
 
 How an injected instruction meets a gate is in

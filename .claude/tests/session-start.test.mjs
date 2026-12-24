@@ -102,8 +102,11 @@ function checkReminder(result) {
     "AGENTS.md",
     "Response Approach",
     "Before planning, delegating or editing",
-    "Loop Engineering",
-    "Multiagent Orchestration",
+    "goal-driven-development",
+    "multiagent-orchestration",
+    "If it lacks either, say which",
+    "docs/agent-work/",
+    "neither blocks work nor waives a gate",
   ]) {
     assert.ok(lines[0].includes(instruction), result.stdout);
   }

@@ -512,6 +512,10 @@ change names as the owner of a rule.
 states what proves a copy. It does not apply to a pull request that changes that
 check, its test, or the tasks and job that run it.
 
+`goal-driven-development` and `multiagent-orchestration` belong to the maintainer's
+[personal set](./docs/agent-work/skill-installation.md#the-personal-set) and are not
+installed here. Their absence is not a coverage gap.
+
 ## Reading beyond the diff
 
 Only Claude CI replaces the full-file requirement with the complete diff, less

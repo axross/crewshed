@@ -61,14 +61,14 @@ again. An action that cannot be taken now stays reachable with Tab and shows its
 reason.
 
 The window also shows that pool's token, the repository's or the organisation's:
-whether it is set and what came of the last save. A masked field and **Save
-token** take a new one. An empty field cannot be saved, and the agent is not
-asked to store a field of only spaces. The field is emptied when the token is
-sent, so a refused one is entered again, when the main window is hidden or closed
-or a question takes it over, and when the pool, the token's owner or whether it
-can be saved changes. Undo and redo bring no cleared token back, copy and cut
-leave the clipboard alone, and neither the accessibility tree nor the app's log
-holds a token.
+whether it is set and, while the field is empty, what came of the last save. A
+masked field and **Save token** take a new one. An empty field cannot be saved,
+and the agent is not asked to store a field of only spaces. The field is emptied
+when the token is sent, so a refused one is entered again, when the system
+reports the main window hidden, when that window closes or a question takes it
+over, and when the pool, the token's owner or whether it can be saved changes.
+Undo and redo bring no cleared token back, copy and cut leave the clipboard
+alone, and neither the accessibility tree nor the app's log holds a token.
 
 The app's log records these, in every build:
 
@@ -156,17 +156,19 @@ at the window on a screen. These stay untried:
 - The look and clicks of the tray icon.
 - A real sign-in launch on macOS.
 - Closing and reopening a real window on macOS.
-- Whether a real desktop reports a minimised or covered window as hidden, which
-  is what empties the token field.
+- Whether a real desktop reports a minimised window as hidden, and macOS a
+  covered one, which is what empties the token field.
 - Saving a token from this window into a real credential store.
 
-Three limits are known:
+Four limits are known:
 
 - `gpui` 0.3.0 sets no live region, so a screen reader is not told when a message
   changes. This is read from the sources, not tried.
 - `gpui` 0.3.0 has no secure text entry: an input method stays on in the masked
   field and may see what is typed there, and macOS secure keyboard entry is not
   requested. This is read from the sources, not tried.
+- On Windows, a window that others cover entirely still counts as shown, so a
+  token typed there stays in the field. This is read from the sources, not tried.
 - In a window about 240 pixels high, a long message can push the focused action
   out of view until the user scrolls or presses Tab.
 

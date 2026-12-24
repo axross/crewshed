@@ -21,6 +21,13 @@ The tab is not the configuration editor's Host Settings. Host Settings holds the
 routing label, the image name and, on a Mac, the budgets; the five `[lifecycle]`
 settings have no field there.
 
+This is today's tab. In the
+[core service](../core/core-service.md#what-starts-the-core-and-the-runners) design,
+which is not built, `start_runners_on_launch` goes away, `start_at_login` decides
+whether login starts the core and the runners, opening the GUI starts no runners, and
+the other four settings change through
+[`settings.set`](../core/protocol-v3.md#settings).
+
 - **State.** Each setting's description ends with its state against its default, which
   the Mac shares with Windows, read from the snapshot's `lifecycle` part: "On (default).", or
   "Off (default: on)." when it differs. A setting the file sets to its default reads

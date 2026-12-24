@@ -20,6 +20,8 @@ shipped with 0.3.0, the first release after M2's pull request 3, and
 real Mac has not been verified yet; see
 [Verification Status](./mac-verification.md#verification-status) and
 [Crewshed availability and verification](../app/availability.md#what-exists).
+No command line is shipped today; a [new one](../core/command-line.md), `crewshed`, is
+designed, not built.
 Since W1's installer pull request, the only release before 0.3.0 with a macOS file, the
 last command-line release, came from a temporary recovery route, not from a command line
 maintained beside the app.

@@ -251,6 +251,10 @@ running when `running` is true and stopped otherwise, without consulting
 every launch removes it, so it applies once. Without a record that applies, a launch
 is fresh.
 
+This is today's app. In the [core service](../core/core-service.md#replacing-the-core)
+design, which is not built, an update replaces the core, runners start again after it
+only if they are still wanted, and `start_runners_on_launch` goes away.
+
 **An older agent.** An app that finds a running agent older than the agent it starts,
 for example after an installer was run by hand, asks it to drain for that version and
 then starts its own agent, stopped unless `ending` said the runners were running.

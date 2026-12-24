@@ -206,14 +206,14 @@ impl Shell {
     fn labels(&self, role: &str, cx: &mut TestAppContext) -> Vec<String> {
         let tree = self.act(cx, |window, _| window.debug_a11y_tree_json().unwrap());
         let tree: Value = serde_json::from_str(&tree).unwrap();
-        let nodes = tree["nodes"].as_object().unwrap().values();
+        let nodes = tree.get("nodes").and_then(Value::as_object).unwrap();
         nodes
-            .filter(|node| node["aria"]["role"] == role)
-            .map(|node| {
-                node["aria"]["label"]
-                    .as_str()
-                    .unwrap_or_default()
-                    .to_owned()
+            .values()
+            .filter_map(|node| node.get("aria"))
+            .filter(|aria| aria.get("role").is_some_and(|it| it == role))
+            .map(|aria| {
+                let label = aria.get("label").and_then(Value::as_str);
+                label.unwrap_or_default().to_owned()
             })
             .collect()
     }

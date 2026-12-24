@@ -173,8 +173,8 @@ one.
   run within the stop sequence's 28 s exit deadline, with the state `stopping`. The instance then moves
   to `stopped` with the reason, which `status` shows as `reason:` and the `start`
   terminal as `The instance is stopped: <reason>.`. A `stop` that arrives during the
-  sequence ends the instance instead. The restart policy counts nothing, and on the
-  command line only `start` or `restart` resumes: nothing resumes on its own. The
+  sequence ends the instance instead. The restart policy counts nothing, and in the
+  foreground instance only `start` or `restart` resumes: nothing resumes on its own. The
   resident agent resumes by itself with `resume_after_stop` on, reading the network
   through the monitor ([The Agent's Signals](./agent-lifecycle.md#the-agents-signals)).
 - **No primary network.** `begin` closes the `NetworkGate` in `macos::gate`, and the

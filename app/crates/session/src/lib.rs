@@ -37,7 +37,7 @@ pub use seam::{
 };
 pub use session::{
     Act, CHECK_EVERY, EXIT_WITHIN, Ended, Forms, GITHUB_ASK_AGAIN, Handle, RENEW_EVERY, Seams,
-    Session,
+    Session, with_problems,
 };
 pub use update_status::{FailedUpdate, UpdateFailureReason, UpdateOutcome, UpdateStatus};
 pub use wall::WallClock;

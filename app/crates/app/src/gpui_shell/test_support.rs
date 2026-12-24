@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use crewshed_core::{agent::Launch, instance::roots::Roots};
 use crewshed_session::{
-    Handle, Library, Log, NoUpdates, OwnExecutable, Present, Seams, Session, Then, WallClock,
+    Dial, Handle, Library, Log, NoUpdates, OwnExecutable, Present, Seams, Session, Then, WallClock,
 };
 use crewshed_view::Confirmation;
 
@@ -40,9 +40,15 @@ impl Log for Lines {
 /// a handle to a session that is never run. reads resolve as disconnected while the
 /// test delivers what a live session would send to its presenter.
 pub(super) fn idle_handle(present: Arc<dyn Present>) -> Handle {
+    let dial = Library::new(Roots::for_tests(&std::env::temp_dir()), "test");
+    session(dial, present).1
+}
+
+/// a session that reaches its agent through `dial`. it does nothing until it is run.
+pub(super) fn session<D: Dial>(dial: D, present: Arc<dyn Present>) -> (Session<D>, Handle) {
     let log = Arc::new(Lines::default());
-    let (_, handle) = Session::new(Seams {
-        dial: Library::new(Roots::for_tests(&std::env::temp_dir()), "test"),
+    Session::new(Seams {
+        dial,
         launcher: Arc::new(OwnExecutable::at(PathBuf::new(), log.clone())),
         present,
         log,
@@ -56,8 +62,7 @@ pub(super) fn idle_handle(present: Arc<dyn Present>) -> Handle {
         record: Arc::new(NoUpdates),
         words: crewshed_view::HOST,
         login_item: None,
-    });
-    handle
+    })
 }
 
 pub(super) fn question(then: Then) -> Effect {

@@ -79,9 +79,9 @@ differs from what the code draws.
 
 A token is entered in the Tokens tab and kept in the login keychain; only the agent
 reads it, and it never shows a macOS prompt. While the login keychain is locked, a
-pool whose token the agent cannot read is skipped, a registration that cannot read
+pool whose token the agent cannot read is skipped, and a registration that cannot read
 it backs off, each naming a locked keychain or an item another build of Crewshed
-stored, since macOS gives a read of either the same code. A save is refused, and the
+stored, since macOS may give a read of either the same code. A save is refused, and the
 window gives the kind and the code. Unlock the login keychain
 in Keychain Access, which asks for its password; never put the password in a script.
 Then choose Stop All and Start All to start the skipped pools. Keychain Access's
@@ -119,5 +119,5 @@ A Linux pool with `scale_set` shows the same on-demand line as on Windows, from 
 same view code, with the Mac's words for the rest of its card
 ([On-Demand Pools in the Window](./github-status.md#on-demand-pools-in-the-window));
 a native macOS pool cannot be on-demand and shows none.
-The window shows no command but the Keychain's fallback delete. The agent sends these
+The window shows no command. The agent sends these
 items, and the view's tests draw each of them from a fake snapshot in the same codes.

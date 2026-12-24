@@ -94,8 +94,8 @@ named and used.
   certificate, so a later release signed by the same team reads the item; changing
   the identifier or the team breaks that trust. An ad-hoc build, such as a dry run's,
   is matched by its own code hash and reads only the items it stored. Setting a token
-  deletes the old item, where the Keychain allows it, and adds a new one, so the item trusts the build that stored
-  it last.
+  deletes the old item and adds a new one, so the item trusts the build that stored
+  it last. Where the Keychain refuses the delete, nothing is stored.
   - Any program the same team signs under `app.axross.marshal`, including a signed
     `marshal` command line still on the Mac, can read the items. Another program of
     the same user can ask for one, and macOS then asks the user, naming its label:

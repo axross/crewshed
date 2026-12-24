@@ -160,13 +160,15 @@ fn a_check_after_security_that_fails_in_another_way_keeps_its_own_code() {
         delete_after_security: Err(LOCKED),
         ..Scripted::another_builds_item()
     };
-    let (kind, code, words) = refused(system.remove());
+    let (kind, code, words) = refused(system.set());
     assert_eq!(
         (kind, code),
         (StoreErrorKind::NeedsUser, Some(i64::from(LOCKED)))
     );
-    assert!(words.contains("cannot be shown"), "{words}");
-    assert!(words.contains(COMMAND), "{words}");
+    assert!(words.starts_with("the token is not stored: "), "{words}");
+    assert!(words.contains("may already be gone"), "{words}");
+    assert!(words.contains("Unlock the login keychain"), "{words}");
+    assert!(words.ends_with("Run the command again"), "{words}");
 }
 
 #[test]

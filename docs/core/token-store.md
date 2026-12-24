@@ -82,10 +82,11 @@ the code. The Keychain's codes `errSecInteractionNotAllowed` (-25308),
 keychain returns, are `needs_user`; `errSecItemNotFound` (-25300) is no token, not a
 failure; every other code is `other`, with Apple's code. On macOS 27.2, an item that
 another ad-hoc build added returned -25293 to a read and -25244
-(`errSecInvalidOwnerEdit`), which is `other`, to a delete. A read cannot tell that -25293 from a locked keychain's, so the
+(`errSecInvalidOwnerEdit`), which is `other`, to a delete. A locked keychain may give a read the same code, so the
 words of a read refused as `needs_user` name both causes, a locked login keychain or
 another build's item, and the fix: unlock the keychain in Keychain Access, or enter the
-token again. Those of a delete refused as `needs_user` do the same and give the command
+token again. For another build's item, entering it again works only once the item is
+deleted, or with a store told to replace it. Those of a delete refused as `needs_user` do the same and give the command
 that deletes the item,
 `security delete-generic-password -s app.axross.crewshed -a github.com/<owner>/<name>`
 (`-a github.com/<org>` for an organisation's item). The kind and the code appear in the `store_failed` error (see Errors), in
@@ -108,8 +109,9 @@ all loads the configuration again.
 
 ### Another Build's Item on macOS
 
-The Keychain lets only the build that added an item delete it. What else another build
-can do depends on its signature:
+The Keychain refuses a program's own delete of an item that another build added,
+although `/usr/bin/security` can delete it. What else another build can do depends on
+its signature:
 
 - **An ad-hoc build**, such as a rebuilt development one, is also refused a read. An
   update in place reports success and leaves an item that neither build can read.
@@ -144,7 +146,8 @@ With it on:
 - A set removes the old item this way, adds the new one and reads it back. A read
   that finds no entry or another value is made again, up to 2 times, 100 ms apart.
 - A failure keeps its kind and Apple's code. When the old item cannot be removed,
-  nothing is stored, and the words give the `security` command to run. When the old
+  nothing is stored, and the words give the `security` command to run. When only the
+  check after `security` fails, they say that the old item may already be gone. When the old
   item is gone and the new one cannot be added or read back, the words say that no
   usable token is stored now, and to run `tokens set` again.
 

@@ -173,9 +173,18 @@ pub(super) fn remove(system: &impl System, key: &TokenKey) -> Result<(), StoreEr
                 "did not remove every item under these names".to_string()
             }
             Err(error) => {
-                return Err(not_removed(
-                    error.code(),
-                    "it cannot be shown that no item is left under these names",
+                let kind = kind_of(error.code());
+                let unlock = if kind == StoreErrorKind::NeedsUser {
+                    " Unlock the login keychain in Keychain Access."
+                } else {
+                    ""
+                };
+                return Err(StoreError::with(
+                    kind,
+                    Some(i64::from(error.code())),
+                    format!(
+                        "the stored token may already be gone, but the Keychain refused the check that none is left.{unlock} Run the command again"
+                    ),
                 ));
             }
         },

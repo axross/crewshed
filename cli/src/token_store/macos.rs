@@ -5,7 +5,10 @@
 //! each item itself, so macOS gives it the default access of an item a signed program
 //! adds, and the store turns the Keychain's user interaction off for as long as it
 //! lives, so a call that would prompt fails instead; `docs/core/token-store.md` and
-//! `docs/security/local-agent.md` describe the item and its trust.
+//! `docs/security/local-agent.md` describe the item and its trust. a store can also be
+//! told to replace and remove an item that another build stored.
+
+mod other_build;
 
 use security_framework::base::Error;
 use security_framework::os::macos::keychain::{KeychainUserInteractionLock, SecKeychain};
@@ -48,6 +51,7 @@ pub fn label(key: &TokenKey) -> String {
 /// the store of this user's login keychain.
 pub struct KeychainTokenStore {
     service: String,
+    replaces_other_builds: bool,
     _no_prompts: KeychainUserInteractionLock,
 }
 
@@ -71,12 +75,22 @@ impl KeychainTokenStore {
             .map_err(|error| failure(off, || off.to_string(), error))?;
         Ok(Self {
             service: service.to_string(),
+            replaces_other_builds: false,
             _no_prompts: no_prompts,
         })
     }
 
-    fn options(&self, key: &TokenKey) -> PasswordOptions {
-        PasswordOptions::new_generic_password(&self.service, &account(key))
+    /// the same store, which also replaces and removes an item that another build of
+    /// this program stored, by having `/usr/bin/security` delete it. a failure to
+    /// store or remove then says what is left and what to do.
+    #[must_use]
+    pub fn replacing_other_builds(mut self) -> Self {
+        self.replaces_other_builds = true;
+        self
+    }
+
+    fn item(&self, account: &str) -> PasswordOptions {
+        PasswordOptions::new_generic_password(&self.service, account)
     }
 }
 
@@ -117,7 +131,7 @@ fn kind_of(code: i32) -> StoreErrorKind {
 
 impl TokenStore for KeychainTokenStore {
     fn get(&self, key: &TokenKey) -> Result<Option<Secret>, StoreError> {
-        match generic_password(self.options(key)) {
+        match generic_password(self.item(&account(key))) {
             Ok(bytes) => String::from_utf8(bytes)
                 .map(|token| Some(Secret::new(token)))
                 .map_err(|_| StoreError::new("the stored token is not UTF-8")),
@@ -135,8 +149,11 @@ impl TokenStore for KeychainTokenStore {
     }
 
     fn set(&self, key: &TokenKey, token: &Secret) -> Result<(), StoreError> {
+        if self.replaces_other_builds {
+            return other_build::set(self, &self.service, key, token);
+        }
         self.remove(key)?;
-        let mut options = self.options(key);
+        let mut options = self.item(&account(key));
         options.set_label(&label(key));
         set_generic_password_options(token.expose().as_bytes(), options)
             .map_err(|error| {
@@ -151,7 +168,10 @@ impl TokenStore for KeychainTokenStore {
     }
 
     fn remove(&self, key: &TokenKey) -> Result<(), StoreError> {
-        match delete_generic_password_options(self.options(key)) {
+        if self.replaces_other_builds {
+            return other_build::remove(self, &self.service, key);
+        }
+        match delete_generic_password_options(self.item(&account(key))) {
             Ok(()) => Ok(()),
             Err(error) if error.code() == ITEM_NOT_FOUND => Ok(()),
             Err(error) => Err(failure(

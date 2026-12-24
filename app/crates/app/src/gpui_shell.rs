@@ -206,7 +206,8 @@ impl Screen {
         match delivery {
             Delivery::Snapshot(view) => {
                 self.tray.show(&view, cx);
-                self.routing.availability(view.window.editor.as_ref());
+                self.routing
+                    .close_outdated_review(view.window.editor.as_ref());
                 self.view = Some(view);
             }
             Delivery::Effect(Effect::Show) => self.show(cx),
@@ -495,6 +496,12 @@ fn button(id: &'static str, label: String, colors: &ColorTokens) -> Button {
 
 impl Render for Screen {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // one handle, so that Quit keeps its focus when it turns unavailable or back, and
+        // asked for on every frame, so that a confirmation does not cost the handle
+        let quit_focus = window
+            .use_keyed_state("quit-focus", cx, |_, cx| cx.focus_handle())
+            .read(cx)
+            .clone();
         if let Some(question::Pending::InMain(_, question)) = self.question.open() {
             return div().size_full().child(question.clone()).into_any_element();
         }
@@ -525,30 +532,22 @@ impl Render for Screen {
                 .find(|item| item.action == crewshed_view::Action::Quit)
         });
         let quit_label = quit_item.map_or("Quit Marshal", |item| item.label.as_str());
-        // one handle, so that the action keeps its focus when it turns unavailable or back
-        let quit_focus = window
-            .use_keyed_state("quit-focus", cx, |_, cx| cx.focus_handle())
-            .read(cx)
-            .clone();
-        let quit = if quit_item.is_some_and(|item| item.available) {
-            button("quit", quit_label.into(), &colors)
-                .track_focus(&quit_focus)
-                .on_click(
-                    cx.listener(|screen, _, _, _| screen.bridge.send(Effect::Menu("quit".into()))),
-                )
-                .into_any_element()
-        } else {
-            unavailable::action(
-                "quit",
-                quit_label,
-                quit_item
-                    .and_then(|item| item.reason.as_deref())
+        let quit_reason = match quit_item {
+            Some(item) if item.available => None,
+            item => Some(
+                item.and_then(|item| item.reason.as_deref())
                     .unwrap_or("Waiting for the agent's state."),
-                &quit_focus,
-                &colors,
-            )
-            .into_any_element()
+            ),
         };
+        let quit = unavailable::action(
+            "quit",
+            quit_label,
+            quit_reason,
+            false,
+            &quit_focus,
+            &colors,
+            cx.listener(|screen, _, _, _| screen.bridge.send(Effect::Menu("quit".into()))),
+        );
         panel
             .id("marshal-panel")
             .overflow_y_scroll()

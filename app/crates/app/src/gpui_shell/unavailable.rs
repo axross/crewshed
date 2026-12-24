@@ -1,12 +1,15 @@
-//! an action that cannot be taken now. it still takes keyboard focus, shows why, and
-//! does nothing when pressed or clicked.
+//! an action, as a button or, while it cannot be taken, as one that still takes keyboard
+//! focus, shows why, and does nothing when pressed or clicked.
 
 use gpui_kit::TestSupportExt as _;
 use gpui_kit::base::{A11yDisabledExt, ColorTokens, Tooltip};
 use gpui_kit::prelude::*;
-use gpui_kit::{Context, Div, FocusHandle, Role, SharedString, Stateful, Window, div};
+use gpui_kit::{
+    AnyElement, App, ClickEvent, Context, Div, FocusHandle, Role, SharedString, Stateful, Window,
+    div,
+};
 
-use super::{line, palette};
+use super::{button, line, palette};
 
 /// the look of an unavailable action. it has no fill, so its text lies on whatever is
 /// behind it.
@@ -22,15 +25,25 @@ pub(super) fn face(id: &'static str, label: &str, colors: &ColorTokens) -> State
         .child(label.to_owned())
 }
 
+/// the action, or the unavailable one when there is a `reason` it cannot be taken.
+/// `said_above` leaves out the reason's own line, where the window already shows it.
 pub(super) fn action(
     id: &'static str,
     label: &str,
-    reason: &str,
+    reason: Option<&str>,
+    said_above: bool,
     focus: &FocusHandle,
     colors: &ColorTokens,
-) -> Div {
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> AnyElement {
+    let Some(reason) = reason else {
+        return button(id, label.to_owned(), colors)
+            .track_focus(focus)
+            .on_click(on_click)
+            .into_any_element();
+    };
     let popup = reason.to_owned();
-    let button = face(id, label, colors)
+    let inert = face(id, label, colors)
         .role(Role::Button)
         .aria_label(label.to_owned())
         .aria_description(reason.to_owned())
@@ -43,11 +56,14 @@ pub(super) fn action(
         .flex_col()
         .items_start()
         .gap_1()
-        .child(button)
-        .child(line(
-            SharedString::from(format!("{id}-reason")),
-            reason.to_owned(),
-        ))
+        .child(inert)
+        .children((!said_above).then(|| {
+            line(
+                SharedString::from(format!("{id}-reason")),
+                reason.to_owned(),
+            )
+        }))
+        .into_any_element()
 }
 
 struct Reason(String);

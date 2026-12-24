@@ -11,7 +11,11 @@ use gpui_kit::{
 };
 use serde_json::json;
 
-use super::{Screen, button, line, palette};
+use super::{Screen, button, line, palette, unavailable};
+
+// said of the label as it stands, so they go when the field comes to say something else
+const SAVED: &str = "Routing label saved.";
+const UNCHANGED: &str = "Change the routing label before reviewing.";
 
 /// one handle for each control that takes focus, kept for as long as the app runs, so
 /// that an action holds its focus whether it can be taken or not.
@@ -19,6 +23,7 @@ use super::{Screen, button, line, palette};
 struct Focus {
     read: FocusHandle,
     review: FocusHandle,
+    effects: FocusHandle,
     cancel: FocusHandle,
     apply: FocusHandle,
 }
@@ -28,6 +33,7 @@ impl Focus {
         Self {
             read: cx.focus_handle(),
             review: cx.focus_handle(),
+            effects: cx.focus_handle(),
             cancel: cx.focus_handle(),
             apply: cx.focus_handle(),
         }
@@ -46,7 +52,7 @@ impl Focus {
         let gone = |own: &FocusHandle| own != shown && own.is_focused(window);
         if gone(&self.read) {
             after_read.focus(window, cx);
-        } else if [&self.review, &self.cancel, &self.apply]
+        } else if [&self.review, &self.effects, &self.cancel, &self.apply]
             .into_iter()
             .any(gone)
         {
@@ -98,7 +104,7 @@ impl Routing {
         }
     }
 
-    pub(super) fn availability(&mut self, access: Option<&EditorAccess>) {
+    pub(super) fn close_outdated_review(&mut self, access: Option<&EditorAccess>) {
         if access.is_none_or(|access| {
             access.reason.is_some()
                 || self
@@ -119,7 +125,10 @@ impl Routing {
     /// closes the open review, and has a check still running open none.
     pub(super) fn invalidate_review(&mut self) {
         self.generation = self.generation.wrapping_add(1);
-        self.review = None;
+        // what a dialog said goes with it
+        if self.review.take().is_some() {
+            self.message.clear();
+        }
         self.dialog_shown = false;
     }
 
@@ -224,7 +233,7 @@ fn review(screen: &mut Screen, apply: bool, cx: &mut Context<Screen>) {
     }
     screen.routing.keep_input(cx);
     let Some(request) = screen.routing.request(true) else {
-        screen.routing.message = "Change the routing label before reviewing.".into();
+        screen.routing.message = UNCHANGED.into();
         cx.notify();
         return;
     };
@@ -273,7 +282,7 @@ fn review(screen: &mut Screen, apply: bool, cx: &mut Context<Screen>) {
                     // the window goes on to show the label the agent has written
                     Ok(ConfigAnswer::Change(change)) => {
                         editor.source = Some((change.revision, editor.draft.clone()));
-                        editor.message = "Routing label saved.".into();
+                        editor.message = SAVED.into();
                     }
                     Err(failure) => editor.failure(&failure),
                     _ => editor.message = "Unexpected configuration response.".into(),
@@ -290,6 +299,18 @@ fn dismiss(screen: &mut Screen, cx: &mut Context<Screen>) {
     cx.notify();
 }
 
+/// what the editor has to say, announced as it changes.
+fn status(message: &str) -> impl IntoElement {
+    div()
+        .id("routing-status")
+        .role(Role::Status)
+        .child(Text::new(
+            "routing-status-text".into(),
+            message.to_owned().into(),
+        ))
+        .test_support()
+}
+
 fn confirmation(
     screen: &mut Screen,
     window: &mut Window,
@@ -297,7 +318,12 @@ fn confirmation(
 ) -> Option<Dialog> {
     let editor = &mut screen.routing;
     let change = editor.review.as_ref()?;
-    let Focus { cancel, apply, .. } = editor.focus.get_or_insert_with(|| Focus::new(cx)).clone();
+    let Focus {
+        effects,
+        cancel,
+        apply,
+        ..
+    } = editor.focus.get_or_insert_with(|| Focus::new(cx)).clone();
     if !std::mem::replace(&mut editor.dialog_shown, true) {
         editor.effects_scroll = ScrollHandle::new();
         cancel.focus(window, cx);
@@ -306,8 +332,6 @@ fn confirmation(
     let scroll = editor.effects_scroll.clone();
     let mut details = div()
         .id("routing-effects")
-        .focusable()
-        .tab_stop(true)
         .role(Role::Group)
         .aria_label("Configuration changes")
         .min_h_0()
@@ -391,7 +415,11 @@ fn confirmation(
                 .flex_shrink_0()
                 .child(line("routing-title", "Apply routing label change?")),
         )
-        .child(details.test_support())
+        .children(
+            (!editor.message.is_empty())
+                .then(|| div().flex_shrink_0().child(status(&editor.message))),
+        )
+        .child(details.test_support().track_focus(&effects.tab_stop(true)))
         .child(actions);
     Some(
         Dialog::new(cx)
@@ -421,38 +449,34 @@ pub(super) fn controls(screen: &mut Screen, window: &mut Window, cx: &mut Contex
         .gap_2()
         .children(confirmation(screen, window, cx));
     let editor = &mut screen.routing;
-    if !editor.message.is_empty() {
-        controls = controls.child(
-            div()
-                .id("routing-status")
-                .role(Role::Status)
-                .child(Text::new(
-                    "routing-status-text".into(),
-                    editor.message.clone().into(),
-                ))
-                .test_support(),
-        );
+    let stands = |input: &Entity<InputState>| input.read(cx).value().as_ref() == editor.draft;
+    if [SAVED, UNCHANGED].contains(&editor.message.as_str()) && !editor.input.iter().all(stands) {
+        editor.message.clear();
     }
     if editor.review.is_some() {
         return controls;
     }
+    if !editor.message.is_empty() {
+        controls = controls.child(status(&editor.message));
+    }
     let focus = editor.focus.get_or_insert_with(|| Focus::new(cx)).clone();
     if editor.source.is_none() || editor.needs_read {
         focus.hand_on(&focus.read, &focus.read, window, cx);
-        if let Some(reason) = read_reason {
-            return controls.child(super::unavailable::action(
-                "read-routing",
-                "Read routing label",
-                &reason,
-                &focus.read,
-                &colors,
-            ));
+        if editor.needs_read {
+            let label = Some(editor.draft.as_str()).filter(|label| !label.is_empty());
+            let label = format!("Edited routing label: {}", label.unwrap_or("empty"));
+            controls = controls.child(line("routing-draft", label));
         }
-        return controls.child(
-            button("read-routing", "Read routing label".into(), &colors)
-                .track_focus(&focus.read)
-                .on_click(cx.listener(|screen, _, _, cx| read_file(screen, cx))),
-        );
+        let running = editor.busy.then_some(editor.message.as_str());
+        return controls.child(unavailable::action(
+            "read-routing",
+            "Read routing label",
+            running.or(read_reason.as_deref()),
+            editor.busy,
+            &focus.read,
+            &colors,
+            cx.listener(|screen, _, _, cx| read_file(screen, cx)),
+        ));
     }
     // while a request runs, only the action that began it stays, so the keyboard has a
     // place to be; what it does is ignored until the answer arrives
@@ -489,20 +513,16 @@ pub(super) fn controls(screen: &mut Screen, window: &mut Window, cx: &mut Contex
                     .test_support(),
             );
     }
-    if let Some(reason) = reason {
-        return controls.child(super::unavailable::action(
-            "review-routing",
-            "Review routing label",
-            &reason,
-            &focus.review,
-            &colors,
-        ));
-    }
-    controls.child(
-        button("review-routing", "Review routing label".into(), &colors)
-            .track_focus(&focus.review)
-            .on_click(cx.listener(|screen, _, _, cx| review(screen, false, cx))),
-    )
+    let running = editor.busy.then_some(editor.message.as_str());
+    controls.child(unavailable::action(
+        "review-routing",
+        "Review routing label",
+        running.or(reason.as_deref()),
+        editor.busy,
+        &focus.review,
+        &colors,
+        cx.listener(|screen, _, _, cx| review(screen, false, cx)),
+    ))
 }
 
 #[cfg(test)]

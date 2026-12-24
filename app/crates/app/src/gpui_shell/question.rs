@@ -28,6 +28,8 @@ pub(super) struct Question {
     then: Option<Then>,
     handle: Handle,
     main: Option<WeakEntity<Screen>>,
+    /// what had the focus in the main window before the question took it over.
+    back: Option<FocusHandle>,
 }
 
 pub(super) fn ask(screen: &mut Screen, words: Confirmation, then: Then, cx: &mut Context<Screen>) {
@@ -51,6 +53,7 @@ pub(super) fn ask(screen: &mut Screen, words: Confirmation, then: Then, cx: &mut
         then: Some(then),
         handle: screen.handle.clone(),
         main: None,
+        back: None,
     };
     // a main window that is still opening is not shown, so the question has its own.
     if matches!(then, Then::Act(Act::StopAll | Act::StopBuild))
@@ -58,12 +61,15 @@ pub(super) fn ask(screen: &mut Screen, words: Confirmation, then: Then, cx: &mut
         && let Some(&main) = screen.main.open()
     {
         question.main = Some(cx.weak_entity());
-        let question = cx.new(|_| question);
         match main.update(cx, |_, window, cx| {
             window.activate_window();
+            let back = window.focused(cx);
             cancel.focus(window, cx);
+            back
         }) {
-            Ok(()) => {
+            Ok(back) => {
+                question.back = back;
+                let question = cx.new(|_| question);
                 screen.question = WindowState::Open(Pending::InMain(main, question));
                 cx.activate(true);
             }
@@ -130,6 +136,10 @@ impl Question {
                 screen.question = WindowState::Closed;
                 cx.notify();
             });
+            // a control that is gone by now hands the focus on as the window renders
+            if let Some(back) = self.back.take() {
+                back.focus(window, cx);
+            }
         } else {
             window.remove_window();
         }

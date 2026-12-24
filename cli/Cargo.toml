@@ -1,10 +1,29 @@
 [workspace]
 resolver = "3"
-members = ["."]
+members = [".", "client"]
+
+# one version for every package of the workspace, which each takes; the release build
+# writes it here (docs/core/release-artifacts.md).
+[workspace.package]
+version = "0.0.0-dev"
+
+# one lint set for every package of the workspace. a configuration file and a request
+# are untrusted input: no path through their readers may panic.
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+indexing_slicing = "deny"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
 
 [package]
 name = "crewshed-core"
-version = "0.0.0-dev"
+version.workspace = true
 edition = "2024"
 description = "The library behind Crewshed, the app that runs the self-hosted runner hosts in this repository"
 publish = false
@@ -102,15 +121,5 @@ security-framework = { version = "3.7.0", default-features = false }
 [dev-dependencies]
 tokio = { version = "1.54.1", default-features = false, features = ["test-util"] }
 
-[lints.rust]
-unsafe_code = "forbid"
-
-# a configuration file is untrusted input: no path through the validator may panic.
-[lints.clippy]
-unwrap_used = "deny"
-expect_used = "deny"
-panic = "deny"
-indexing_slicing = "deny"
-todo = "deny"
-unimplemented = "deny"
-dbg_macro = "deny"
+[lints]
+workspace = true

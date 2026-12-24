@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # writes a release version over the placeholder in the CLI's and the app's
 # Cargo.toml and Cargo.lock, in the runner only, so the app executable's product
-# version is the release's; refuses unless it is X.Y.Z or X.Y.Z-<prerelease> and
-# each file has the version lines it expects, all holding the placeholder. uses a
+# version is the release's; refuses unless it is X.Y.Z or X.Y.Z-<prerelease>,
+# each file has the version lines it expects, all holding the placeholder, and
+# every package of the CLI's workspace takes that workspace's version. uses a
 # temporary file, not `sed -i`, for CRLF checkouts. see docs/core/release-artifacts.md.
 set -euo pipefail
 
@@ -29,14 +30,14 @@ trap 'rm -rf -- "$work"' EXIT
 # lines it selects, and prints how many lines it selected, then the names of the
 # values that are not the placeholder, then the names it selected.
 
-# manifest_version <file> <copy> <table>: the version line in the <table> table.
+# manifest_version <file> <copy>: the version line in the [workspace.package] table.
 manifest_version() {
-  awk -v version="$version" -v out="$2" -v table="$3" -v placeholder="$placeholder" '
+  awk -v version="$version" -v out="$2" -v placeholder="$placeholder" '
     {
       line = $0
       cr = sub(/\r$/, "", line) ? "\r" : ""
     }
-    line ~ /^[[:space:]]*\[/ { in_table = (line ~ ("^[[:space:]]*\\[" table "\\][[:space:]]*$")) }
+    line ~ /^[[:space:]]*\[/ { in_table = (line ~ /^[[:space:]]*\[workspace\.package\][[:space:]]*$/) }
     in_table && line ~ /^[[:space:]]*version[[:space:]]*=/ && match(line, /"[^"]*"/) {
       found++
       value = substr(line, RSTART + 1, RLENGTH - 2)
@@ -47,9 +48,6 @@ manifest_version() {
     END { print found + 0 "|" wrong "|" }
   ' "$1"
 }
-
-manifest_version_package() { manifest_version "$1" "$2" package; }
-manifest_version_workspace() { manifest_version "$1" "$2" 'workspace\\.package'; }
 
 # lockfile_version <file> <copy>: the version line of every package without a
 # source, which are the workspace's own crates and its path dependencies.
@@ -108,9 +106,40 @@ check() {
   done
 }
 
-check "${root}/cli/Cargo.toml" "[package] version" "" manifest_version_package
-check "${root}/cli/Cargo.lock" "path package version" "crewshed-core" lockfile_version
-check "${root}/app/Cargo.toml" "[workspace.package] version" "" manifest_version_workspace
+# cli_package <manifest>: the name of the manifest's package and whether it takes the
+# workspace's version, as <name>|<0 or 1>; nothing without a [package] table.
+cli_package() {
+  awk '
+    { line = $0; sub(/\r$/, "", line) }
+    line ~ /^[[:space:]]*\[/ { in_package = (line ~ /^[[:space:]]*\[package\][[:space:]]*$/) }
+    in_package && line ~ /^[[:space:]]*name[[:space:]]*=/ && match(line, /"[^"]*"/) {
+      name = substr(line, RSTART + 1, RLENGTH - 2)
+    }
+    in_package && line ~ /^[[:space:]]*version\.workspace[[:space:]]*=[[:space:]]*true[[:space:]]*$/ { inherits = 1 }
+    END { if (name != "") print name "|" inherits + 0 }
+  ' "$1"
+}
+
+# every package under cli/ is one of its workspace's: each takes the one version
+# written here, and cli/Cargo.lock must list it.
+cli_packages=""
+while IFS= read -r manifest; do
+  IFS='|' read -r name inherits <<<"$(cli_package "$manifest")"
+  [[ -n "$name" ]] || continue
+  cli_packages="${cli_packages} ${name}"
+  if [[ "$inherits" -ne 1 ]]; then
+    echo "error: ${manifest} does not take the workspace's version: its [package] table has no 'version.workspace = true' line" >&2
+    failed=1
+  fi
+done < <(find "${root}/cli" -name target -prune -o -name Cargo.toml -print)
+if [[ -z "$cli_packages" ]]; then
+  echo "error: ${root}/cli holds no package" >&2
+  failed=1
+fi
+
+check "${root}/cli/Cargo.toml" "[workspace.package] version" "" manifest_version
+check "${root}/cli/Cargo.lock" "path package version" "$cli_packages" lockfile_version
+check "${root}/app/Cargo.toml" "[workspace.package] version" "" manifest_version
 check "${root}/app/Cargo.lock" "path package version" "marshal-app crewshed-core" lockfile_version
 if [[ $failed -ne 0 ]]; then
   exit 1

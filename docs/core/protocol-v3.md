@@ -23,6 +23,19 @@ app keeps version 2 until [#272](https://github.com/axross/crewshed/issues/272).
 The [core service](./core-service.md) serves version 3 to the
 [command line](./command-line.md) and the GUI.
 
+One part of the design exists. The client library,
+[`cli/client/`](../../cli/client), holds message types with their JSON Schema for:
+
+- the methods `core.hello`, `core.ping`, `core.status`, `core.describe`,
+  `core.stop`, `state.get`, `state.wait`, `events.subscribe`,
+  `events.unsubscribe`, `operations.list`, `operations.get`, `operations.wait`,
+  `operations.cancel`, `runners.start`, `runners.stop`, `runners.restart`,
+  `tokens.list`, `tokens.set` and `tokens.remove`;
+- the `state` topic, with `events.update`, `events.ended` and `core.ending`.
+
+The types hold the words and fields that these need today. Nothing serves or uses
+them yet.
+
 ## Transport
 
 The transport follows these rules:
@@ -721,8 +734,8 @@ read back with it, and a problem that compares that value names it, as
 `core.describe` returns every method, topic and error code with JSON Schema
 generated from the Rust types. It is not an OpenRPC document, which requires
 JSON Schema draft 7 and would add a format that neither client needs.
-[#361](https://github.com/axross/crewshed/issues/361) reviews the crate that
-generates the schema, with `schemars` as the candidate.
+[`schemars`](./dependencies.md#dependencies) generates the schemas, in draft
+2020-12.
 
 ## Version rules
 

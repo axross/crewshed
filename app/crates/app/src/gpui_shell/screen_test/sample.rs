@@ -1,0 +1,343 @@
+//! what a test can check of the window without a screen: that the review's actions stay
+//! inside a narrow window, that Tab reaches each control and paints the ring, that text
+//! and ring keep their contrast, and that an unavailable action stays inert. the colour
+//! of drawn text is not available, so a contrast check takes the colour the shell's own
+//! element sets, and reads the fill and the border painted on the frame.
+
+use gpui_kit::{
+    Focusable as _, Hsla, Rgba, ScaledPixels, ScrollDelta, Styled as _, point, px, size,
+};
+
+use super::super::{DarkWindows, button, palette, panel, unavailable};
+use super::*;
+
+/// whether two rectangles are the same to the device pixel.
+fn near(a: gpui_kit::Bounds<ScaledPixels>, b: gpui_kit::Bounds<ScaledPixels>) -> bool {
+    [
+        a.left() - b.left(),
+        a.top() - b.top(),
+        a.right() - b.right(),
+        a.bottom() - b.bottom(),
+    ]
+    .iter()
+    .all(|apart| apart.0.abs() < 1.)
+}
+
+/// the colour painted last on the middle of `id`'s top edge: its border or ring if it has
+/// one. GPUI paints a square border as filled strips and a rounded one as a bordered quad.
+fn edge(window: &Window, id: &'static str) -> Hsla {
+    let bounds = window.find(id).bounds().scale(window.scale_factor());
+    let mut at = bounds.center();
+    at.y = bounds.top() + ScaledPixels::from(0.5);
+    let quads = window.painted_quads();
+    let on = quads.iter().rev().filter(|quad| {
+        quad.bounds
+            .intersect(&quad.content_mask.bounds)
+            .contains(&at)
+    });
+    on.filter_map(|quad| {
+        let bordered = quad.border_widths.top.0 > 0.;
+        bordered
+            .then_some(quad.border_color)
+            .or(quad.background.as_solid())
+    })
+    .find(|colour| colour.a > 0.)
+    .unwrap()
+}
+
+/// the fill painted last under the middle of `id`: the background its text lies on.
+fn fill(window: &Window, id: &'static str) -> Hsla {
+    let centre = window
+        .find(id)
+        .bounds()
+        .center()
+        .scale(window.scale_factor());
+    let quads = window.painted_quads();
+    let under = quads.iter().rev().filter(|quad| {
+        quad.bounds
+            .intersect(&quad.content_mask.bounds)
+            .contains(&centre)
+    });
+    under
+        .filter_map(|quad| quad.background.as_solid())
+        .find(|colour| colour.a > 0.)
+        .unwrap()
+}
+
+/// the WCAG contrast ratio of two opaque colours.
+fn contrast(a: Hsla, b: Hsla) -> f32 {
+    let luminance = |colour: Hsla| {
+        assert_eq!(colour.a, 1., "a colour to compare is opaque");
+        let linear = |part: f32| match part {
+            ..=0.04045 => part / 12.92,
+            _ => ((part + 0.055) / 1.055).powf(2.4),
+        };
+        let colour = Rgba::from(colour);
+        0.2126 * linear(colour.r) + 0.7152 * linear(colour.g) + 0.0722 * linear(colour.b)
+    };
+    let (a, b) = (luminance(a), luminance(b));
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
+}
+
+/// whether `id` is painted whole: inside the window and cut by no container.
+fn whole(window: &Window, id: &'static str) -> bool {
+    let bounds = window.find(id).bounds();
+    let viewport = window.viewport_size();
+    let inside = bounds.left() >= px(0.)
+        && bounds.top() >= px(0.)
+        && bounds.right() <= viewport.width
+        && bounds.bottom() <= viewport.height;
+    let bounds = bounds.scale(window.scale_factor());
+    // a rounded fill is painted in parts, so what shows is their union
+    let shown = window
+        .painted_quads()
+        .iter()
+        .filter(|quad| near(quad.bounds, bounds))
+        .map(|quad| quad.bounds.intersect(&quad.content_mask.bounds))
+        .reduce(|shown, part| shown.union(&part));
+    inside && shown.is_some_and(|shown| near(shown, bounds))
+}
+
+#[gpui_kit::test]
+fn the_reviews_actions_stay_inside_a_narrow_window(cx: &mut TestAppContext) {
+    let shell = with_label("initial", cx);
+    cx.simulate_window_resize(shell.window, size(px(300.), px(240.)));
+    shell.click("routing-input", cx);
+    retype(&shell, "pool-b", cx);
+    let actions = |shell: &Shell, cx: &mut TestAppContext| {
+        shell.act(cx, |window, _| {
+            assert_eq!(window.viewport_size(), size(px(300.), px(240.)));
+            assert!(whole(window, "cancel-routing"));
+            assert!(whole(window, "apply-routing"));
+        });
+    };
+    let first_line = |shell: &Shell, cx: &mut TestAppContext| {
+        shell.act(cx, |window, _| {
+            window.find("routing-effect-label").bounds().top()
+        })
+    };
+
+    shell.answer([change("r2", 1)]);
+    shell.click("review-routing", cx);
+    actions(&shell, cx);
+    shell.press("escape", cx);
+
+    shell.answer([change("r2", 50)]);
+    shell.click("review-routing", cx);
+    actions(&shell, cx);
+    let top = first_line(&shell, cx);
+    shell.act(cx, |window, cx| {
+        let far = ScrollDelta::Pixels(point(px(0.), px(-10_000.)));
+        window.scroll("routing-effects", far, cx);
+    });
+    assert!(first_line(&shell, cx) < top, "the effects scrolled");
+    actions(&shell, cx);
+
+    // the keyboard scrolls them too, and Escape closes the review
+    shell.press("shift-tab", cx);
+    let end = first_line(&shell, cx);
+    shell.press("home", cx);
+    let home = first_line(&shell, cx);
+    assert!(home > end);
+    shell.press("end", cx);
+    assert!(first_line(&shell, cx) < home);
+    shell.press("escape", cx);
+    assert!(shell.act(cx, |window, _| window.try_find("cancel-routing").is_none()));
+}
+
+/// Tab moves to each of `ids` in turn and round again, and only the focused one wears
+/// the ring. a text field wears none.
+fn tab_through(shell: &Shell, ids: &[&'static str], cx: &mut TestAppContext) {
+    for &at in ids.iter().cycle().take(ids.len() + 1) {
+        shell.press("tab", cx);
+        shell.act(cx, |window, cx| {
+            let ring = palette(window, cx).ring;
+            for &id in ids {
+                let worn = edge(window, id) == ring;
+                let expected = id == at && id != "routing-input";
+                assert_eq!(worn, expected, "the ring of {id} with {at} focused");
+            }
+            if at == "routing-input" {
+                let input = shell.screen.read(cx).routing.input().unwrap();
+                assert!(input.read(cx).focus_handle(cx).is_focused(window));
+            }
+        });
+    }
+}
+
+#[gpui_kit::test]
+fn tab_reaches_each_control_in_order_and_paints_the_ring(cx: &mut TestAppContext) {
+    let shell = Shell::launch(cx);
+    shell.report("running", cx);
+    shell.act(cx, |window, cx| {
+        let ring = palette(window, cx).ring;
+        assert_ne!(edge(window, "read-routing"), ring);
+        assert_ne!(edge(window, "quit"), ring);
+    });
+    tab_through(&shell, &["read-routing", "quit"], cx);
+
+    shell.answer([read("r1", json!({"routing_label": "initial"}))]);
+    shell.click("read-routing", cx);
+    tab_through(&shell, &["routing-input", "review-routing", "quit"], cx);
+
+    // the review opens on Cancel and keeps the focus inside
+    shell.click("routing-input", cx);
+    retype(&shell, "pool-b", cx);
+    shell.press("tab", cx);
+    shell.answer([change("r2", 1)]);
+    shell.press("enter", cx);
+    assert!(shell.focused("cancel-routing", cx));
+    let review = ["apply-routing", "routing-effects", "cancel-routing"];
+    tab_through(&shell, &review, cx);
+    shell.press("escape", cx);
+
+    shell.report("building", cx);
+    shell.click("routing-input", cx);
+    tab_through(&shell, &["review-routing", "quit", "routing-input"], cx);
+}
+
+/// each of `ids` has text of `colour` that is readable on what is painted behind it.
+fn readable(shell: &Shell, colour: Hsla, ids: &[&'static str], cx: &mut TestAppContext) {
+    shell.act(cx, |window, _| {
+        for &id in ids {
+            let ratio = contrast(colour, fill(window, id));
+            assert!(ratio >= 4.5, "the text of {id} has {ratio}:1");
+        }
+    });
+}
+
+/// the focused `id` wears a ring that stands out from its own fill and the window's.
+fn ringed(shell: &Shell, id: &'static str, cx: &mut TestAppContext) {
+    assert!(shell.focused(id, cx));
+    shell.act(cx, |window, cx| {
+        let ring = edge(window, id);
+        assert_eq!(ring, palette(window, cx).ring);
+        // the pool's name lies straight on the window's background
+        for behind in [fill(window, id), fill(window, "pool-name")] {
+            let ratio = contrast(ring, behind);
+            assert!(ratio >= 3., "the ring of {id} has {ratio}:1");
+        }
+    });
+}
+
+/// checks every text and ring of the window, and returns the background they were painted
+/// on, to show which palette that was.
+fn contrast_sample(cx: &mut TestAppContext) -> Hsla {
+    let shell = with_label("initial", cx);
+    let (plain, on_button, on_unavailable) = shell.act(cx, |window, cx| {
+        let colors = palette(window, cx);
+        let plain = panel(window, cx).0.style().text.color.unwrap();
+        let on_button = button("sample", String::new(), &colors)
+            .style()
+            .text
+            .color
+            .unwrap();
+        let mut face = unavailable::face("sample", "", &colors);
+        (plain, on_button, face.style().text.color.unwrap_or(plain))
+    });
+
+    // the text cursor is all that shows a text field has the focus
+    shell.click("routing-input", cx);
+    shell.act(cx, |window, _| window.activate_window());
+    shell.settle(cx);
+    shell.act(cx, |window, _| {
+        let field = window
+            .find("routing-input")
+            .bounds()
+            .scale(window.scale_factor());
+        let quads = window.painted_quads();
+        let cursor = quads
+            .iter()
+            .find(|quad| quad.bounds.size.width.0 < 8. && field.contains(&quad.bounds.origin))
+            .and_then(|quad| quad.background.as_solid())
+            .unwrap();
+        assert!(contrast(cursor, fill(window, "routing-input")) >= 3.);
+    });
+
+    retype(&shell, "pool-b", cx);
+    shell.answer([Err(Failure::Other("refused".into())), change("r2", 1)]);
+    shell.click("review-routing", cx);
+    let text = [
+        "pool-name",
+        "pool-line",
+        "routing-label",
+        "routing-input",
+        "routing-status",
+    ];
+    readable(&shell, plain, &text, cx);
+    readable(&shell, on_button, &["review-routing", "quit"], cx);
+    shell.click("routing-input", cx);
+    shell.press("tab", cx);
+    ringed(&shell, "review-routing", cx);
+
+    shell.press("enter", cx);
+    readable(
+        &shell,
+        plain,
+        &["routing-title", "routing-effect-label"],
+        cx,
+    );
+    let actions = ["cancel-routing", "apply-routing"];
+    readable(&shell, on_button, &actions, cx);
+    ringed(&shell, "cancel-routing", cx);
+    shell.press("tab", cx);
+    ringed(&shell, "apply-routing", cx);
+    shell.press("escape", cx);
+
+    shell.report("building", cx);
+    readable(&shell, plain, &["review-routing-reason"], cx);
+    readable(&shell, on_unavailable, &["review-routing"], cx);
+    shell.click("routing-input", cx);
+    shell.press("tab", cx);
+    ringed(&shell, "review-routing", cx);
+    shell.act(cx, |window, _| fill(window, "pool-name"))
+}
+
+#[gpui_kit::test]
+fn text_and_ring_keep_their_contrast_in_the_light_palette(cx: &mut TestAppContext) {
+    assert!(contrast(contrast_sample(cx), gpui_kit::black()) > 10.);
+}
+
+#[gpui_kit::test]
+fn text_and_ring_keep_their_contrast_in_the_dark_palette(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.set_global(DarkWindows));
+    assert!(contrast(contrast_sample(cx), gpui_kit::white()) > 10.);
+}
+
+#[gpui_kit::test]
+fn an_unavailable_action_says_why_and_no_key_or_click_activates_it(cx: &mut TestAppContext) {
+    let shell = with_label("initial", cx);
+    shell.click("routing-input", cx);
+    retype(&shell, "pool-b", cx);
+    let activate = |by: &str, cx: &mut TestAppContext| {
+        if by == "click" {
+            shell.click("review-routing", cx);
+        } else {
+            shell.click("routing-input", cx);
+            shell.press("tab", cx);
+            assert!(shell.focused("review-routing", cx));
+            shell.press(by, cx);
+        }
+    };
+    // each of these activates the action while it is available
+    for (by, sent) in [("space", 2), ("enter", 3), ("click", 4)] {
+        shell.answer([change("r2", 1)]);
+        activate(by, cx);
+        assert_eq!(shell.requests().len(), sent, "{by}");
+        shell.press("escape", cx);
+    }
+
+    shell.report("building", cx);
+    let why = "Unavailable while Crewshed starts, stops, builds or quits.";
+    assert!(shell.reads(why, cx));
+    shell.act(cx, |window, _| {
+        let action = window.find("review-routing");
+        assert_eq!(action.description(), Some(why));
+        assert_eq!(action.disabled(), Some(true));
+    });
+    for by in ["space", "enter", "click"] {
+        activate(by, cx);
+        assert_eq!(shell.requests().len(), 4, "{by}");
+        assert!(shell.act(cx, |window, _| window.try_find("cancel-routing").is_none()));
+    }
+}

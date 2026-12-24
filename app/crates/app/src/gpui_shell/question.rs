@@ -150,7 +150,7 @@ impl Question {
 
 impl Render for Question {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let (panel, colors) = super::panel(window);
+        let (panel, colors) = super::panel(window, cx);
         panel
             .on_key_down(
                 cx.listener(|question, key: &gpui_kit::KeyDownEvent, window, cx| {

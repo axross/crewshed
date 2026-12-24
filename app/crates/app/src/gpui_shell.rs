@@ -22,8 +22,9 @@ use crewshed_view::View;
 use gpui_kit::base::{Button, ColorTokens};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyWindowHandle, App, Context, Div, Entity, Global, QuitMode, Result as EngineResult, Role,
-    Task, TitlebarOptions, Window, WindowAppearance, WindowId, WindowOptions, div,
+    AnyWindowHandle, App, Context, Div, ElementId, Entity, Global, QuitMode,
+    Result as EngineResult, Role, SharedString, Task, TestSupportExt as _, Text, TitlebarOptions,
+    Window, WindowAppearance, WindowId, WindowOptions, div,
 };
 use tokio::runtime::{Builder, Handle as RuntimeHandle};
 
@@ -429,11 +430,42 @@ impl Screen {
     }
 }
 
-fn panel(window: &Window) -> (Div, ColorTokens) {
-    let colors = match window.appearance() {
-        WindowAppearance::Light | WindowAppearance::VibrantLight => ColorTokens::light(),
-        WindowAppearance::Dark | WindowAppearance::VibrantDark => ColorTokens::dark(),
-    };
+/// while a test holds it, windows take the dark palette, since GPUI's test window is
+/// always light.
+#[cfg(all(test, debug_assertions))]
+pub(super) struct DarkWindows;
+
+#[cfg(all(test, debug_assertions))]
+impl Global for DarkWindows {}
+
+/// the colours of the window's appearance. the light ring takes the muted text colour,
+/// since the palette's own ring is too faint beside a button.
+fn palette(window: &Window, _cx: &App) -> ColorTokens {
+    let dark = matches!(
+        window.appearance(),
+        WindowAppearance::Dark | WindowAppearance::VibrantDark
+    );
+    #[cfg(all(test, debug_assertions))]
+    let dark = dark || _cx.has_global::<DarkWindows>();
+    if dark {
+        return ColorTokens::dark();
+    }
+    let mut colors = ColorTokens::light();
+    colors.ring = colors.muted_foreground;
+    colors
+}
+
+/// a line of text that assistive technology reads, in a place a test can find.
+fn line(id: impl Into<ElementId>, text: impl Into<SharedString>) -> impl IntoElement {
+    let id = id.into();
+    div()
+        .id(id.clone())
+        .child(Text::new(id, text.into()))
+        .test_support()
+}
+
+fn panel(window: &Window, cx: &App) -> (Div, ColorTokens) {
+    let colors = palette(window, cx);
     let panel = div()
         .size_full()
         .flex()
@@ -474,13 +506,15 @@ impl Render for Screen {
             self.announced = self.announcements.join("\n");
             self.announcements.clear();
         }
-        let (panel, colors) = panel(window);
+        let (panel, colors) = panel(window, cx);
         let mut panel = panel.child(summary.to_owned());
         if let Some(list) = self.view.as_deref().and_then(View::list) {
             if let Some(pool) = list.pools.first() {
-                panel = panel.child(pool.name.clone()).child(pool.line.clone());
+                panel = panel
+                    .child(line("pool-name", pool.name.clone()))
+                    .child(line("pool-line", pool.line.clone()));
             } else if let Some(note) = &list.pools_note {
-                panel = panel.child(note.clone());
+                panel = panel.child(line("pools-note", note.clone()));
             }
         }
         let quit_item = self.view.as_ref().and_then(|view| {
@@ -526,6 +560,8 @@ impl Render for Screen {
 
 #[cfg(all(test, debug_assertions, target_os = "linux"))]
 mod lifecycle_test;
+#[cfg(all(test, debug_assertions))]
+mod screen_test;
 #[cfg(all(test, debug_assertions))]
 mod test_support;
 #[cfg(all(test, debug_assertions))]

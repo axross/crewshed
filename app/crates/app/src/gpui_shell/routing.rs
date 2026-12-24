@@ -1,15 +1,16 @@
 use crewshed_core::agent::config::ConfigChange;
 use crewshed_session::{ConfigAnswer, ConfigRequest, Failure};
 use crewshed_view::EditorAccess;
-use gpui_kit::base::input::{Input, InputAccessibility, InputState};
+use gpui_kit::TestSupportExt as _;
+use gpui_kit::base::input::{Input, InputAccessibility, InputEditorStyle, InputState};
 use gpui_kit::base::{Dialog, DialogBackdrop, DialogPopup};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    App, Context, Div, Entity, FocusHandle, KeyDownEvent, Role, ScrollHandle, Window, div, px,
+    App, Context, Div, Entity, FocusHandle, KeyDownEvent, Role, ScrollHandle, Text, Window, div, px,
 };
 use serde_json::json;
 
-use super::{Screen, button, panel};
+use super::{Screen, button, line, palette};
 
 #[derive(Default)]
 pub(super) struct Routing {
@@ -28,6 +29,11 @@ pub(super) struct Routing {
 }
 
 impl Routing {
+    #[cfg(all(test, debug_assertions))]
+    pub(super) fn input(&self) -> Option<&Entity<InputState>> {
+        self.input.as_ref()
+    }
+
     pub(super) fn hidden(&mut self, cx: &App) {
         self.keep_input(cx);
         self.invalidate_review();
@@ -101,6 +107,14 @@ impl Routing {
 
     fn failure(&mut self, failure: &Failure) {
         self.message = failure.words();
+        if let Failure::Config { problems, .. } = failure {
+            // the agent's message alone names no rule, its problems do
+            for problem in problems {
+                let path = problem.path.as_deref().unwrap_or_default();
+                let why = format!(" {path} {}", problem.message);
+                self.message.push_str(&crewshed_view::plain(&why));
+            }
+        }
         if matches!(failure, Failure::Lost | Failure::TimedOut)
             || matches!(failure, Failure::Config { code, .. } if code == "config_changed")
         {
@@ -196,9 +210,9 @@ fn review(screen: &mut Screen, apply: bool, cx: &mut Context<Screen>) {
                 let editor = &mut screen.routing;
                 editor.busy = false;
                 match result {
-                    Ok(ConfigAnswer::Change(_)) => {
-                        editor.source = None;
-                        editor.draft.clear();
+                    // the window goes on to show the label the agent has written
+                    Ok(ConfigAnswer::Change(change)) => {
+                        editor.source = Some((change.revision, editor.draft.clone()));
                         editor.message = "Routing label saved.".into();
                     }
                     Err(failure) => editor.failure(&failure),
@@ -232,7 +246,7 @@ fn confirmation(
         focus.focus(window, cx);
         focus
     });
-    let (_, colors) = panel(window);
+    let colors = palette(window, cx);
     let scroll = editor.effects_scroll.clone();
     let mut details = div()
         .id("routing-effects")
@@ -262,7 +276,10 @@ fn confirmation(
             window.refresh();
             cx.stop_propagation();
         })
-        .child(format!("Routing label: {}", editor.draft))
+        .child(line(
+            "routing-effect-label",
+            format!("Routing label: {}", editor.draft),
+        ))
         .child(if change.applies {
             "Applies now."
         } else {
@@ -314,8 +331,12 @@ fn confirmation(
         .p_3()
         .overflow_hidden()
         .bg(colors.background)
-        .child(div().flex_shrink_0().child("Apply routing label change?"))
-        .child(details)
+        .child(
+            div()
+                .flex_shrink_0()
+                .child(line("routing-title", "Apply routing label change?")),
+        )
+        .child(details.test_support())
         .child(actions);
     Some(
         Dialog::new(cx)
@@ -338,7 +359,7 @@ pub(super) fn controls(screen: &mut Screen, window: &mut Window, cx: &mut Contex
     };
     let reason = access.reason.clone();
     let read_reason = access.read_reason.clone();
-    let (_, colors) = panel(window);
+    let colors = palette(window, cx);
     let mut controls = div()
         .flex()
         .flex_col()
@@ -350,7 +371,11 @@ pub(super) fn controls(screen: &mut Screen, window: &mut Window, cx: &mut Contex
             div()
                 .id("routing-status")
                 .role(Role::Status)
-                .child(editor.message.clone()),
+                .child(Text::new(
+                    "routing-status-text".into(),
+                    editor.message.clone().into(),
+                ))
+                .test_support(),
         );
     }
     if editor.busy || editor.review.is_some() {
@@ -382,13 +407,24 @@ pub(super) fn controls(screen: &mut Screen, window: &mut Window, cx: &mut Contex
             state
         })
     });
-    controls = controls.child("Routing label").child(
-        div()
-            .w_full()
-            .border_1()
-            .border_color(colors.border)
-            .child(Input::new(input)),
-    );
+    // Kit takes the cursor's colour from its own theme, which stays light, and the cursor
+    // is all that shows a text field has focus
+    let style = InputEditorStyle {
+        caret: colors.foreground,
+        ..Default::default()
+    };
+    input.update(cx, |input, _| input.set_editor_style(style));
+    controls = controls
+        .child(line("routing-label", "Routing label"))
+        .child(
+            div()
+                .id("routing-input")
+                .w_full()
+                .border_1()
+                .border_color(colors.border)
+                .child(Input::new(input))
+                .test_support(),
+        );
     if let Some(reason) = reason {
         return controls.child(super::unavailable::action(
             "review-routing",

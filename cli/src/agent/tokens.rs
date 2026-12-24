@@ -13,7 +13,7 @@ use tokio::sync::watch;
 use crate::runtime::log::Log;
 use crate::runtime::secret::Secret;
 use crate::runtime::token::TokenSource;
-use crate::token_store::{StoreError, TokenKey, TokenStore};
+use crate::token_store::{REREADS, StoreError, TokenKey, TokenStore};
 use crate::validate::PoolTarget;
 
 /// why a pool has no token to start with; the snapshot and the log show it.
@@ -29,12 +29,6 @@ pub const STORE_FAILED: &str = "the token store failed";
 /// why a pool has no token to start with although this process knows the token is
 /// stored: the store answered "no entry" on the read and on each re-read.
 pub const STORED_UNREADABLE: &str = "the token is stored but could not be read";
-
-/// how often a read that may only have missed is repeated before it is believed.
-pub(crate) const REREADS: u32 = 2;
-
-/// how long the agent waits before each such re-read.
-pub(crate) const REREAD_PAUSE: Duration = Duration::from_millis(100);
 
 /// what this process has learned about a token. A key with no entry is unread.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -258,7 +252,7 @@ mod tests {
 
     use super::*;
     use crate::runtime::fake::MemoryLog;
-    use crate::token_store::{HIT, MISS, MemoryTokenStore};
+    use crate::token_store::{HIT, MISS, MemoryTokenStore, REREAD_PAUSE};
 
     fn key() -> TokenKey {
         TokenKey::of("Owner", "Repo")

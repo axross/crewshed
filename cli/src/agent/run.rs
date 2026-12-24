@@ -33,7 +33,7 @@ use crate::runtime::tart::{TartBackend, TartClient, TartConfig, TartTimings};
 use crate::start::{
     ANSWERS_WITHIN, contain, hide_panic_messages, single_threaded_runtime, vm_launcher,
 };
-use crate::token_store::TokenStore;
+use crate::token_store::{REREAD_PAUSE, TokenStore};
 
 use super::builder::{DockerImageBuilder, GoldenImageBuilder, ImageBuilder};
 use super::channel::AgentChannel;
@@ -42,7 +42,7 @@ use super::log::AgentLog;
 use super::machine::{Agent, DRAIN_BOUND, Ended, Launch, Seams, Settings};
 use super::server::Limits;
 use super::snapshot::Snapshot;
-use super::tokens::{REREAD_PAUSE, StoreTokens};
+use super::tokens::StoreTokens;
 
 /// a resident agent on its seams: the tests give it fakes, and [`run`] gives it
 /// Docker and GitHub.

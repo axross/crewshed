@@ -89,9 +89,10 @@ agent does today, and under today's keys. [`tokens.set`](../core/protocol-v3.md#
 carries a token, and the command line
 [reads one only from standard input or a hidden prompt](../core/command-line.md#secrets).
 Both packages, the GUI's and the command line's,
-[sign the core with one identifier and team](../core/core-service.md#where-a-core-runs),
-and [#361](https://github.com/axross/crewshed/issues/361) decides how a token that an
-older build stored is replaced and removed on macOS.
+[sign the core with one identifier and team](../core/core-service.md#where-a-core-runs).
+[Another Build's Item on macOS](../core/token-store.md#another-builds-item-on-macos)
+says how the core is to replace and remove a token that an older build stored. The store
+can do it, and no program turns it on yet.
 
 The resident agent reads each token from the operating system's
 credential store, not from a file, and it receives a token from a client over its
@@ -119,11 +120,25 @@ named and used.
   the identifier or the team breaks that trust. An ad-hoc build, such as a dry run's,
   is matched by its own code hash and reads only the items it stored. Setting a token
   deletes the old item and adds a new one, so the item trusts the build that stored
-  it last.
+  it last. Where the Keychain refuses the delete, nothing is stored.
   - Any program the same team signs under `app.axross.marshal`, including a signed
     `marshal` command line still on the Mac, can read the items. Another program of
     the same user can ask for one, and macOS then asks the user, naming its label:
-    the Keychain is a boundary only as far as the user answers that dialog.
+    the Keychain is a boundary only as far as the user answers that dialog. That
+    holds for reading an item, not for deleting it: on macOS 27.2,
+    `/usr/bin/security` deleted, without asking, items that another ad-hoc build and a
+    test program signed with a Developer ID had added.
+  - The library uses this in one way, which is off by default and which no program
+    turns on yet: [a store that replaces another build's
+    item](../core/token-store.md#another-builds-item-on-macos) has
+    `/usr/bin/security` delete an item whose delete the Keychain refused. It names
+    the tool by its full path, starts no shell, and gives it the item's service and
+    account and never a token; those names, which hold the repository or
+    organization, are in the tool's arguments, where other processes on the Mac can
+    list them. The tool's output is discarded. Because the app and the core of
+    [#361](https://github.com/axross/crewshed/issues/361) use the same names, a
+    program that turns this on can remove a token that a development build of the
+    app stored.
   - The agent turns the Keychain's user interaction off for its whole life, so it
     never shows a dialog. A read or write that would need the user, such as on a
     locked keychain, fails at once with the kind `needs_user`, and the pool is

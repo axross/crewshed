@@ -84,22 +84,25 @@ differs from what the code draws.
 
 A token is entered in the Tokens tab and kept in the login keychain; only the agent
 reads it, and it never shows a macOS prompt. While the login keychain is locked, a
-pool whose token the agent cannot read is skipped, a registration that cannot read
-it backs off, and a save is refused, each naming a locked keychain or an item another
-build of Crewshed stored, since macOS may give both one code. Unlock the login keychain
-in Keychain Access, which asks for its password; never put the password in a script.
-Then choose Stop All and Start All to start the skipped pools. Keychain Access's
-"Lock after" and "Lock when sleeping" settings, under Change Settings for Keychain
-"login", say when it locks by itself; its password must be the login password for it
-to unlock at sign-in. The VMs need the unlocked keychain too, as
-[The Signed-In Session](../runner-hosts/mac-setup.md#the-signed-in-session) says.
+pool whose token the agent cannot read is skipped, and a registration that cannot read
+it backs off, each naming a locked keychain or an item another build of Crewshed
+stored, since macOS may give a read of either the same code. A save is refused, and
+the window gives the kind and the code. Unlock the login keychain in Keychain Access,
+which asks for its password; never put the password in a script. Then choose Stop All
+and Start All to start the skipped pools. Keychain Access's "Lock after" and "Lock
+when sleeping" settings, under Change Settings for Keychain "login", say when it locks
+by itself; its password must be the login password for it to unlock at sign-in. The
+VMs need the unlocked keychain too, as [The Signed-In
+Session](../runner-hosts/mac-setup.md#the-signed-in-session) says.
 
-For an item another build stored, enter the token again: Crewshed deletes the old item
-and adds one this build may read. If the delete is refused, the window gives the one
-command it shows, `security delete-generic-password -s app.axross.crewshed -a
-github.com/<owner>/<name>`, or delete the item labelled `Crewshed: <owner>/<name>` in
-Keychain Access, then enter the token again. An organisation's item has the account
-`github.com/<org>` and the label `Crewshed: <org> (organisation)`.
+An item that another build stored cannot be replaced or removed from the window,
+because macOS refuses to let this build delete it. A save then says "Not saved: the
+login keychain refused the token (kind other, code -25244). The field is empty; enter
+the token again." Entering it again fails in the same way until the old item is gone.
+Run `security delete-generic-password -s app.axross.crewshed -a
+github.com/<owner>/<name>` in a terminal, or delete the item labelled `Crewshed:
+<owner>/<name>` in Keychain Access, then enter the token again. An organisation's item
+has the account `github.com/<org>` and the label `Crewshed: <org> (organisation)`.
 
 ### The Mac's Words and States
 
@@ -122,5 +125,5 @@ A Linux pool with `scale_set` shows the same on-demand line as on Windows, from 
 same view code, with the Mac's words for the rest of its card
 ([On-Demand Pools in the Window](./github-status.md#on-demand-pools-in-the-window));
 a native macOS pool cannot be on-demand and shows none.
-The window shows no command but the Keychain's fallback delete. The agent sends these
+The window shows no command. The agent sends these
 items, and the view's tests draw each of them from a fake snapshot in the same codes.

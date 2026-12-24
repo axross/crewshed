@@ -5,7 +5,10 @@
 //! each item itself, so macOS gives it the default access of an item a signed program
 //! adds, and the store turns the Keychain's user interaction off for as long as it
 //! lives, so a call that would prompt fails instead; `docs/core/token-store.md` and
-//! `docs/security/local-agent.md` describe the item and its trust.
+//! `docs/security/local-agent.md` describe the item and its trust. a store can also be
+//! told to replace and remove an item that another build stored.
+
+mod other_build;
 
 use security_framework::base::Error;
 use security_framework::os::macos::keychain::{KeychainUserInteractionLock, SecKeychain};
@@ -48,6 +51,7 @@ pub fn label(key: &TokenKey) -> String {
 /// the store of this user's login keychain.
 pub struct KeychainTokenStore {
     service: String,
+    replaces_other_builds: bool,
     _no_prompts: KeychainUserInteractionLock,
 }
 
@@ -71,27 +75,70 @@ impl KeychainTokenStore {
             .map_err(|error| failure(off, || off.to_string(), error))?;
         Ok(Self {
             service: service.to_string(),
+            replaces_other_builds: false,
             _no_prompts: no_prompts,
         })
     }
 
-    fn options(&self, key: &TokenKey) -> PasswordOptions {
-        PasswordOptions::new_generic_password(&self.service, &account(key))
+    /// the same store, which also replaces and removes an item that another build of
+    /// this program stored, by having `/usr/bin/security` delete it. a failure to
+    /// store or remove then says what is left and what to do.
+    #[must_use]
+    pub fn replacing_other_builds(mut self) -> Self {
+        self.replaces_other_builds = true;
+        self
+    }
+
+    fn item(&self, account: &str) -> PasswordOptions {
+        PasswordOptions::new_generic_password(&self.service, account)
+    }
+
+    /// the item's value, or `None` when the account has no item.
+    fn read_item(&self, account: &str) -> Result<Option<Vec<u8>>, Error> {
+        match generic_password(self.item(account)) {
+            Ok(bytes) => Ok(Some(bytes)),
+            Err(error) if error.code() == ITEM_NOT_FOUND => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    fn add_item(&self, account: &str, label: &str, value: &[u8]) -> Result<(), Error> {
+        let mut options = self.item(account);
+        options.set_label(label);
+        set_generic_password_options(value, options)
+    }
+
+    /// whether there was an item to delete.
+    fn delete_item(&self, account: &str) -> Result<bool, Error> {
+        match delete_generic_password_options(self.item(account)) {
+            Ok(()) => Ok(true),
+            Err(error) if error.code() == ITEM_NOT_FOUND => Ok(false),
+            Err(error) => Err(error),
+        }
     }
 }
 
-/// what a code that needs the user may mean: the codes a locked keychain returns may
-/// also be the ones an item another build of Crewshed added returns, which only the Mac
-/// run tells apart, so the words name both.
+/// what a code that needs the user may mean: a read returns -25293 for an item another
+/// ad-hoc build of Crewshed added, and may for a locked keychain, so the words name both.
 const LOCKED_OR_OTHER_BUILD: &str =
     "the login keychain is locked, or another build of Crewshed stored this token";
 
-/// the words for a delete the Keychain refused: unlock it, or delete the item by hand,
-/// the one command the window gives.
+/// the arguments that make `/usr/bin/security` delete an item: names only, so that no
+/// token is ever an argument.
+fn delete_arguments<'a>(service: &'a str, account: &'a str) -> [&'a str; 5] {
+    ["delete-generic-password", "-s", service, "-a", account]
+}
+
+/// the command a person runs to delete the item by hand.
+fn delete_command(service: &str, account: &str) -> String {
+    format!("security {}", delete_arguments(service, account).join(" "))
+}
+
+/// the words for a delete the Keychain refused: unlock it, or delete the item by hand.
 fn delete_by_hand(service: &str, key: &TokenKey) -> String {
     format!(
-        "the stored token cannot be deleted: {LOCKED_OR_OTHER_BUILD}. Unlock the login keychain in Keychain Access, or delete the item with security delete-generic-password -s {service} -a {} or in Keychain Access, then enter the token again",
-        account(key)
+        "the stored token cannot be deleted: {LOCKED_OR_OTHER_BUILD}. Unlock the login keychain in Keychain Access, or delete the item with {} or in Keychain Access, then enter the token again",
+        delete_command(service, &account(key))
     )
 }
 
@@ -117,11 +164,11 @@ fn kind_of(code: i32) -> StoreErrorKind {
 
 impl TokenStore for KeychainTokenStore {
     fn get(&self, key: &TokenKey) -> Result<Option<Secret>, StoreError> {
-        match generic_password(self.options(key)) {
-            Ok(bytes) => String::from_utf8(bytes)
+        match self.read_item(&account(key)) {
+            Ok(Some(bytes)) => String::from_utf8(bytes)
                 .map(|token| Some(Secret::new(token)))
                 .map_err(|_| StoreError::new("the stored token is not UTF-8")),
-            Err(error) if error.code() == ITEM_NOT_FOUND => Ok(None),
+            Ok(None) => Ok(None),
             Err(error) => Err(failure(
                 "the token cannot be read from the Keychain",
                 || {
@@ -135,10 +182,11 @@ impl TokenStore for KeychainTokenStore {
     }
 
     fn set(&self, key: &TokenKey, token: &Secret) -> Result<(), StoreError> {
+        if self.replaces_other_builds {
+            return other_build::set(self, key, token);
+        }
         self.remove(key)?;
-        let mut options = self.options(key);
-        options.set_label(&label(key));
-        set_generic_password_options(token.expose().as_bytes(), options)
+        self.add_item(&account(key), &label(key), token.expose().as_bytes())
             .map_err(|error| {
                 failure(
                     "the token cannot be added to the Keychain",
@@ -151,15 +199,16 @@ impl TokenStore for KeychainTokenStore {
     }
 
     fn remove(&self, key: &TokenKey) -> Result<(), StoreError> {
-        match delete_generic_password_options(self.options(key)) {
-            Ok(()) => Ok(()),
-            Err(error) if error.code() == ITEM_NOT_FOUND => Ok(()),
-            Err(error) => Err(failure(
+        if self.replaces_other_builds {
+            return other_build::remove(self, key);
+        }
+        self.delete_item(&account(key)).map(drop).map_err(|error| {
+            failure(
                 "the token cannot be deleted from the Keychain",
                 || delete_by_hand(&self.service, key),
                 error,
-            )),
-        }
+            )
+        })
     }
 }
 

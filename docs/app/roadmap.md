@@ -10,7 +10,7 @@ description: "Which roadmap child owns a change to a Crewshed capability?"
 
 [Epic #376](https://github.com/axross/crewshed/issues/376) now plans the
 [core service](../core/core-service.md), the [command line](../core/command-line.md)
-and the GUI. The core service and the command line are designs that are not built.
+and a new GUI. None of the three has shipped.
 
 The [Marshal roadmap](https://github.com/axross/runners/issues/72), now closed, assigned today's app's capabilities to separate children. Use the owning page when a change affects one of these contracts.
 

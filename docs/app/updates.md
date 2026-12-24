@@ -252,8 +252,10 @@ every launch removes it, so it applies once. Without a record that applies, a la
 is fresh.
 
 This is today's app. In the [core service](../core/core-service.md#replacing-the-core)
-design, which is not built, an update replaces the core, runners start again after it
-only if they are still wanted, and `start_runners_on_launch` goes away.
+design, which is not built, an update installs the files and then asks the running
+core to give way to the newer one, which it can refuse. After a replacement, runners
+start again only if they are still wanted,
+and `start_runners_on_launch` goes away.
 
 **An older agent.** An app that finds a running agent older than the agent it starts,
 for example after an installer was run by hand, asks it to drain for that version and

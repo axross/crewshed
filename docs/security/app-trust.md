@@ -18,11 +18,12 @@ agent of the same executable that holds the pools' tokens, so the question is wh
 the app may do with that reach. [App](../app/index.md) owns how it works.
 
 This section is today's app. In the [core service](../core/core-service.md) design,
-which is not built, the core is no part of a client, and
-[only the core writes tokens](../core/core-service.md#what-the-core-owns). The core's
-channel [still admits only its own user](../core/protocol-v3.md#transport), and
-[replacing the installed files](../core/core-service.md#installed-files) alone fails no
-running job, unlike the `executable_changed` end below.
+which is not built, the core is no part of a client. Only the core
+[writes tokens](../core/core-service.md#what-the-core-owns), as only the agent does
+today, and its channel [still admits only its own user](../core/protocol-v3.md#transport).
+[Replacing the installed files](../core/core-service.md#installed-files) alone fails no
+running job, unlike the `executable_changed` end below. Removing the last installed
+copy still stops the core at once, so running jobs fail.
 
 - **The app process is a client only.** It never holds the instance lock, reads the
   configuration, touches the token store or runs Docker: it talks to the agent in

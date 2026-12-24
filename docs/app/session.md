@@ -88,7 +88,8 @@ core over [version 3](../core/protocol-v3.md), and the core, not a client,
 `start_at_login` decides
 [whether login starts the core and the runners](../core/core-service.md#what-starts-the-core-and-the-runners),
 `start_runners_on_launch` goes away, and opening the GUI starts no runners. No client
-[starts a lost core again](../core/core-service.md#a-lost-core) by itself.
+[starts a lost core again](../core/core-service.md#a-lost-core) by itself; the restart
+after a crash is the core's own arrangement.
 
 The app's Rust side is a client of protocol version 2 and never the agent itself:
 it does not hold the lock, read the configuration, touch the token store or run

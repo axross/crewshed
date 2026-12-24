@@ -25,7 +25,7 @@ This is today's tab. In the
 [core service](../core/core-service.md#what-starts-the-core-and-the-runners) design,
 which is not built, `start_runners_on_launch` goes away, `start_at_login` decides
 whether login starts the core and the runners, opening the GUI starts no runners, and
-the other four settings change through
+the four settings that remain, `start_at_login` included, change through
 [`settings.set`](../core/protocol-v3.md#settings).
 
 - **State.** Each setting's description ends with its state against its default, which

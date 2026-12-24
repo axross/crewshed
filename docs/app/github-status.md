@@ -15,6 +15,11 @@ owns the topic and what the agent does with it. The app tells the session when t
 window is shown, hidden, minimized or restored, from the window's events and from
 every place it shows or hides it.
 
+This is today's app and protocol version 2. In
+[protocol version 3](../core/protocol-v3.md#github-status), which is designed and not
+built, `github.get` needs no subscription, and a
+[liveness rule](../core/protocol-v3.md#liveness) takes the place of the renewal.
+
 Each runner with a registration gets a GitHub column beside its local state, in words
 that begin "GitHub:": checking…, offline, idle, running a job, not listed, or not shown
 when the agent's value left the runner out for size. A runner reads as checking until

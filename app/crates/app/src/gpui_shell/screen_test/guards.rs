@@ -193,6 +193,27 @@ fn a_click_on_a_frame_that_is_out_of_date_sends_nothing(cx: &mut TestAppContext)
 }
 
 #[gpui_kit::test]
+fn tab_still_moves_when_the_editor_goes_from_under_the_focus(cx: &mut TestAppContext) {
+    let shell = with_label("initial", cx);
+    let offered = current_view(&shell, cx);
+    for on_field in [false, true] {
+        shell.click("routing-input", cx);
+        if !on_field {
+            shell.press("tab", cx);
+            assert!(shell.focused("review-routing", cx));
+        }
+        deliver(&shell, view_of_no_agent(false), cx);
+        shell.press("tab", cx);
+        assert!(shell.focused("quit", cx), "field: {on_field}");
+        // focus that is not the editor's stays where it is
+        deliver(&shell, offered.clone(), cx);
+        deliver(&shell, view_of_no_agent(false), cx);
+        assert!(shell.focused("quit", cx), "field: {on_field}");
+        deliver(&shell, offered.clone(), cx);
+    }
+}
+
+#[gpui_kit::test]
 fn a_review_closes_when_the_agent_stops(cx: &mut TestAppContext) {
     let shell = reviewed([change("r2", 1)], cx);
     assert!(shell.shows("cancel-routing", cx));

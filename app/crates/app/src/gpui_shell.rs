@@ -557,7 +557,7 @@ impl Render for Screen {
             .id("marshal-panel")
             .overflow_y_scroll()
             .track_scroll(&panel_scroll)
-            .child(routing::controls(self, window, cx))
+            .child(routing::controls(self, &panel_scroll, window, cx))
             .child(
                 div()
                     .id(("announcement", self.announcement_id))

@@ -228,6 +228,78 @@ fn tab_brings_each_control_into_a_short_window(cx: &mut TestAppContext) {
     );
 }
 
+#[gpui_kit::test]
+fn focus_the_app_moves_is_brought_into_view(cx: &mut TestAppContext) {
+    let shell = Shell::launch(cx);
+    shell.report("running", cx);
+    let in_view =
+        |id: &'static str, cx: &mut TestAppContext| shell.act(cx, |window, _| whole(window, id));
+    let tab_to = |id: &'static str, cx: &mut TestAppContext| {
+        for _ in 0..4 {
+            if !shell.focused(id, cx) {
+                shell.press("tab", cx);
+            }
+        }
+        assert!(shell.focused(id, cx));
+    };
+
+    // the field after a first read
+    cx.simulate_window_resize(shell.window, size(px(300.), px(160.)));
+    shell.answer([read("r1", json!({"routing_label": "initial"}))]);
+    shell.press("tab", cx);
+    shell.press("enter", cx);
+    assert!(shell.field_focused(cx));
+    assert!(in_view("routing-input", cx));
+    retype(&shell, "pool-b", cx);
+
+    // the read action, where a review finds the file changed
+    cx.simulate_window_resize(shell.window, size(px(300.), px(240.)));
+    tab_to("review-routing", cx);
+    shell.answer([Err(Failure::Config {
+        code: "config_changed".into(),
+        message: "config.toml changed after it was read".into(),
+        problems: vec![],
+    })]);
+    shell.press("enter", cx);
+    assert!(shell.focused("read-routing", cx));
+    assert!(in_view("read-routing", cx));
+
+    // the review action, which a refused apply leaves lower than it was handed the focus
+    shell.answer([read("r2", json!({"routing_label": "initial"}))]);
+    shell.press("enter", cx);
+    tab_to("review-routing", cx);
+    shell.answer([change("r2", 1), Err(Failure::Other("refused".into()))]);
+    shell.press("enter", cx);
+    shell.press("tab", cx);
+    shell.press("enter", cx);
+    assert!(shell.focused("review-routing", cx));
+    assert!(in_view("review-routing", cx));
+
+    // where the focus stays, so does what the user scrolled to
+    let top =
+        |cx: &mut TestAppContext| shell.act(cx, |window, _| window.find("summary").bounds().top());
+    shell.act(cx, |window, cx| {
+        let far = ScrollDelta::Pixels(point(px(0.), px(10_000.)));
+        window.scroll("routing-input", far, cx);
+    });
+    let scrolled = top(cx);
+    shell.answer([Err(Failure::Other("refused again".into()))]);
+    shell.stroke("enter", cx);
+    assert_eq!(top(cx), scrolled);
+
+    // nor does the view go after a request the user has left
+    shell.answer([change("r2", 1), Err(Failure::Other("refused".into()))]);
+    shell.press("enter", cx);
+    shell.press("tab", cx);
+    let check = shell.hold();
+    shell.press("enter", cx);
+    tab_to("quit", cx);
+    let left = top(cx);
+    drop(check);
+    shell.settle(cx);
+    assert_eq!(top(cx), left);
+}
+
 /// Tab moves to each of `ids` in turn and round again, and only the focused one wears
 /// the ring. a text field wears none.
 fn tab_through(shell: &Shell, ids: &[&'static str], cx: &mut TestAppContext) {

@@ -6,8 +6,8 @@ use gpui_kit::base::input::{Input, InputAccessibility, InputEditorStyle, InputSt
 use gpui_kit::base::{Dialog, DialogBackdrop, DialogPopup, InputBase, RoleOverride};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    App, Context, Div, Entity, FocusHandle, Focusable as _, KeyDownEvent, Role, ScrollHandle, Text,
-    Window, div, px,
+    App, Bounds, Context, Div, Entity, FocusHandle, Focusable as _, KeyDownEvent, Pixels, Role,
+    ScrollHandle, Text, Window, div, px,
 };
 use serde_json::json;
 
@@ -41,23 +41,27 @@ impl Focus {
 
     /// a control of the editor that had the focus and is no longer shown hands it on:
     /// the read action to `after_read`, any other to `shown`. focus that is anywhere
-    /// else stays there.
+    /// else stays there. says whether it moved.
     fn hand_on(
         &self,
         shown: &FocusHandle,
         after_read: &FocusHandle,
         window: &mut Window,
         cx: &mut App,
-    ) {
+    ) -> bool {
         let gone = |own: &FocusHandle| own != shown && own.is_focused(window);
-        if gone(&self.read) {
-            after_read.focus(window, cx);
+        let to = if gone(&self.read) {
+            after_read
         } else if [&self.review, &self.effects, &self.cancel, &self.apply]
             .into_iter()
             .any(gone)
         {
-            shown.focus(window, cx);
-        }
+            shown
+        } else {
+            return false;
+        };
+        to.focus(window, cx);
+        true
     }
 }
 
@@ -71,6 +75,9 @@ pub(super) struct Routing {
     focus: Option<Focus>,
     /// whether the open review's dialog has taken the focus.
     dialog_shown: bool,
+    /// whether the focus was handed to the review action while a request ran, which may
+    /// stand lower once the answer is in.
+    handed: bool,
     effects_scroll: ScrollHandle,
     busy: bool,
     needs_read: bool,
@@ -137,7 +144,26 @@ impl Routing {
         if self.review.take().is_some() {
             self.message.clear();
         }
-        self.dialog_shown = false;
+    }
+
+    /// with no editor on screen, none of its controls may keep the focus: Tab would go
+    /// nowhere from a control that is not there.
+    fn drop_focus(&self, window: &mut Window, cx: &mut App) {
+        let control = self.focus.as_ref().is_some_and(|focus| {
+            [
+                &focus.read,
+                &focus.review,
+                &focus.effects,
+                &focus.cancel,
+                &focus.apply,
+            ]
+            .iter()
+            .any(|own| own.is_focused(window))
+        });
+        let field = self.input.as_ref();
+        if control || field.is_some_and(|input| input.focus_handle(cx).is_focused(window)) {
+            window.blur(cx);
+        }
     }
 
     fn request(&self, check: bool) -> Option<ConfigRequest> {
@@ -308,6 +334,25 @@ fn dismiss(screen: &mut Screen, cx: &mut Context<Screen>) {
     cx.notify();
 }
 
+/// brings `target` wholly into the panel's view, or its top where it is the taller. Kit
+/// does this only for a key that moves the focus, not where the app moves it.
+fn reveal(panel: &ScrollHandle, target: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
+    let view = panel.bounds();
+    let shift = (view.bottom() - target.bottom())
+        .min(px(0.))
+        .max(view.top() - target.top());
+    if shift != px(0.) {
+        let panel = panel.clone();
+        // the frame being drawn has already placed its content
+        window.defer(cx, move |window, _| {
+            let mut offset = panel.offset();
+            offset.y += shift;
+            panel.set_offset(offset);
+            window.refresh();
+        });
+    }
+}
+
 /// what the editor has to say, announced as it changes.
 fn status(message: &str) -> impl IntoElement {
     div()
@@ -448,8 +493,14 @@ fn confirmation(
     )
 }
 
-pub(super) fn controls(screen: &mut Screen, window: &mut Window, cx: &mut Context<Screen>) -> Div {
+pub(super) fn controls(
+    screen: &mut Screen,
+    panel: &ScrollHandle,
+    window: &mut Window,
+    cx: &mut Context<Screen>,
+) -> Div {
     let Some(access) = access(screen) else {
+        screen.routing.drop_focus(window, cx);
         return div();
     };
     let reason = access.reason.clone();
@@ -473,14 +524,14 @@ pub(super) fn controls(screen: &mut Screen, window: &mut Window, cx: &mut Contex
     }
     let focus = editor.focus.get_or_insert_with(|| Focus::new(cx)).clone();
     if editor.source.is_none() || editor.needs_read {
-        focus.hand_on(&focus.read, &focus.read, window, cx);
+        let moved = focus.hand_on(&focus.read, &focus.read, window, cx);
         if editor.needs_read {
             let label = Some(editor.draft.as_str()).filter(|label| !label.is_empty());
             let label = format!("Edited routing label: {}", label.unwrap_or("empty"));
             controls = controls.child(line("routing-draft", label));
         }
         let running = editor.busy.then_some(editor.message.as_str());
-        return controls.child(unavailable::action(
+        let controls = controls.child(unavailable::action(
             "read-routing",
             "Read routing label",
             running.or(read_reason.as_deref()),
@@ -489,11 +540,15 @@ pub(super) fn controls(screen: &mut Screen, window: &mut Window, cx: &mut Contex
             &colors,
             cx.listener(|screen, _, _, cx| read_file(screen, cx)),
         ));
+        return revealing(controls, moved, false, panel);
     }
     // while a request runs, only the action that began it stays, so the keyboard has a
     // place to be; what it does is ignored until the answer arrives
+    let moved;
+    let mut field = false;
     if editor.busy {
-        focus.hand_on(&focus.review, &focus.review, window, cx);
+        moved = focus.hand_on(&focus.review, &focus.review, window, cx);
+        editor.handed |= moved;
     } else {
         let input = editor.input.get_or_insert_with(|| {
             cx.new(|cx| {
@@ -512,7 +567,10 @@ pub(super) fn controls(screen: &mut Screen, window: &mut Window, cx: &mut Contex
             ..Default::default()
         };
         input.update(cx, |input, _| input.set_editor_style(style));
-        focus.hand_on(&focus.review, &input.focus_handle(cx), window, cx);
+        let now = focus.hand_on(&focus.review, &input.focus_handle(cx), window, cx);
+        field = input.focus_handle(cx).is_focused(window);
+        let handed = std::mem::take(&mut editor.handed);
+        moved = now || (handed && focus.review.is_focused(window));
         // Kit's frame, unlike a plain one, tells the panel where the field is when Tab reaches it
         controls = controls
             .child(line("routing-label", "Routing label"))
@@ -527,7 +585,7 @@ pub(super) fn controls(screen: &mut Screen, window: &mut Window, cx: &mut Contex
             );
     }
     let running = editor.busy.then_some(editor.message.as_str());
-    controls.child(unavailable::action(
+    let controls = controls.child(unavailable::action(
         "review-routing",
         "Review routing label",
         running.or(reason.as_deref()),
@@ -535,7 +593,25 @@ pub(super) fn controls(screen: &mut Screen, window: &mut Window, cx: &mut Contex
         &focus.review,
         &colors,
         cx.listener(|screen, _, _, cx| review(screen, false, cx)),
-    ))
+    ));
+    revealing(controls, moved, field, panel)
+}
+
+/// where the app has just `moved` the focus, brings what got it into view: the field,
+/// which stands before the action, or the action, which stands last.
+fn revealing(controls: Div, moved: bool, field: bool, panel: &ScrollHandle) -> Div {
+    if !moved {
+        return controls;
+    }
+    let panel = panel.clone();
+    controls.on_children_prepainted(move |children, window, cx| {
+        let from_end = if field { 2 } else { 1 };
+        if let Some(index) = children.len().checked_sub(from_end)
+            && let Some(target) = children.get(index)
+        {
+            reveal(&panel, *target, window, cx);
+        }
+    })
 }
 
 #[cfg(test)]

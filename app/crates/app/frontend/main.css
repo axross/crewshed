@@ -30,12 +30,14 @@ h1,
 h2,
 h3,
 p,
-ul {
+ul,
+ol {
   margin: 0;
   padding: 0;
 }
 
-ul {
+ul,
+ol {
   list-style: none;
 }
 
@@ -107,7 +109,8 @@ svg {
   outline-offset: 2px;
 }
 
-.pools:focus-visible {
+.pools:focus-visible,
+.set-fact:focus-visible {
   outline-offset: -3px;
 }
 
@@ -193,7 +196,10 @@ svg {
   color: var(--text-destructive-low);
 }
 
+/* positioned, so that it clips the text only assistive technology reads: out of its reach,
+   that text in a row past the fold makes the page taller than its window */
 .scroller {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-x: hidden;
@@ -216,16 +222,6 @@ svg {
   gap: 4px;
   padding: 8px 24px 8px;
   background: var(--background-neutral-subtle);
-}
-
-.footer .warning {
-  display: flex;
-  gap: 8px;
-  align-items: flex-start;
-}
-
-.footer .warning svg {
-  margin-top: 0;
 }
 
 /* ---- controls */
@@ -276,6 +272,11 @@ svg {
 
 .button.neutral:hover {
   background: var(--component-neutral-hovered);
+}
+
+/* the band has this button's fill; :where() keeps the disabled and high contrast borders */
+:where(.region > .banner) .button.neutral {
+  border-color: var(--border-neutral-interactive);
 }
 
 .button.destructive {
@@ -355,6 +356,7 @@ svg {
 /* a text target shorter than the minimum: the padding makes it a minimum-size target
    and the opposite margin keeps the space around it as it was */
 .run-link,
+.log-link,
 .set-label,
 .config-checkbox {
   --target-line-height: var(--line-height-body);
@@ -362,7 +364,8 @@ svg {
   margin-block: calc((var(--target-line-height) - var(--target-min)) / 2);
 }
 
-.run-link {
+.run-link,
+.log-link {
   --target-line-height: var(--line-height-small);
 }
 
@@ -536,17 +539,52 @@ svg {
   border-radius: 50%;
 }
 
-/* ---- banners */
+/* ---- the messages region and its banners */
+
+/* the region is one card: a heading row, the state message on a band, then each item as a
+   row under a divider */
+.region {
+  border-radius: var(--radius-lg);
+  background: var(--list-card-fill);
+  box-shadow: var(--shadow-list-card);
+}
+
+.region-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 12px 16px;
+}
+
+.region-items > li {
+  border-top: 1px solid var(--border-neutral-subtle);
+}
 
 .banner {
   display: flex;
   gap: 12px;
   align-items: flex-start;
-  padding: 12px 16px;
-  border: 1px solid var(--border-neutral-subtle);
-  border-radius: var(--radius-lg);
-  background: var(--list-card-fill);
-  box-shadow: var(--shadow-sheet);
+  padding: 8px 16px;
+}
+
+/* the state message's band: the destructive tint for an error, the neutral tint otherwise */
+.region > .banner {
+  padding-block: 12px;
+  background: var(--component-neutral-rest);
+}
+
+.region > .banner .banner-body {
+  gap: 4px;
+}
+
+.region > .banner[data-tone="error"] {
+  background: var(--component-destructive-rest);
+}
+
+.region > .banner:last-child {
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
 }
 
 .banner-body {
@@ -554,7 +592,6 @@ svg {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
 }
 
 .banner > svg {
@@ -563,10 +600,80 @@ svg {
   margin-top: 1px;
 }
 
-.banner-action {
+/* the setup list's steps: a mark, the name in a 104 px column and the state; from 720 px down
+   the state goes under the name */
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
   margin-top: 4px;
 }
 
+.step {
+  display: grid;
+  grid-template-columns: var(--icon-size) 104px minmax(0, 1fr);
+  column-gap: var(--space-x12);
+  align-items: start;
+  color: var(--text-neutral-low);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+}
+
+.step-name {
+  font-weight: 500;
+}
+
+.step[data-progress="next"],
+.step[data-progress="done"] .step-name {
+  color: var(--text-neutral-high);
+}
+
+.step[data-progress="next"] .step-name {
+  font-weight: 600;
+}
+
+.step-mark {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--icon-size);
+  height: var(--icon-size);
+  /* the mark sits on the first line's centre: one pixel lower than the 18 px line puts it */
+  position: relative;
+  top: 1px;
+  border-radius: var(--radius-full);
+  font-size: var(--font-size-small);
+  font-weight: 500;
+  line-height: var(--line-height-small);
+}
+
+.step-mark.done {
+  color: var(--text-accent-brand);
+}
+
+.step-mark.number {
+  border: 1px solid var(--border-neutral-unselected-control);
+}
+
+.step[data-progress="next"] .step-mark.number {
+  border-color: var(--solid-accent-rest);
+  background: var(--solid-accent-rest);
+  color: var(--text-accent-on-solid);
+  font-weight: 600;
+}
+
+@media (max-width: 720px) {
+  .step {
+    grid-template-columns: var(--icon-size) minmax(0, 1fr);
+  }
+
+  .step-state {
+    grid-column: 2;
+  }
+}
+
+/* the box of an error state message's lines, on the card's fill */
 .details {
   display: flex;
   flex-direction: column;
@@ -574,7 +681,7 @@ svg {
   overflow: auto;
   padding: 8px 12px;
   border-radius: var(--radius-sm);
-  background: var(--component-neutral-rest);
+  background: var(--list-card-fill);
 }
 
 /* ---- pool cards */
@@ -605,6 +712,13 @@ svg {
 
 .card-line {
   padding: 0 16px 8px;
+}
+
+/* a label and its comma stay whole: the line breaks between labels, and inside one only
+   when the label alone is wider than the line */
+.pool-label {
+  display: inline-block;
+  overflow-wrap: anywhere;
 }
 
 .card-state {
@@ -699,9 +813,10 @@ svg {
   min-width: 0;
 }
 
-/* Open run is a link: underlined, so it is not told by its colour alone; its size is
-   with the other text targets, under controls */
-.run-link {
+/* Open run and Open Log Folder are links: underlined, so they are not told by their colour
+   alone; their size is with the other text targets, under controls */
+.run-link,
+.log-link {
   color: var(--text-accent-brand);
   text-decoration: underline;
   cursor: pointer;
@@ -791,6 +906,54 @@ svg {
 .pools-note {
   padding: 24px 0;
   text-align: center;
+}
+
+/* ---- the image card: a block for each image, then the leftovers, in rows of at least 32 px */
+
+.image-note {
+  padding: 0 16px 8px;
+}
+
+.image-block + .image-block,
+.image-block + .image-leftovers {
+  border-top: 1px solid var(--border-neutral-subtle);
+}
+
+.image-rows {
+  margin: 0;
+  padding-bottom: 8px;
+}
+
+.image-row {
+  display: grid;
+  gap: 4px 12px;
+  align-items: baseline;
+  align-content: center;
+  min-height: var(--row-height);
+  padding: 4px 16px;
+}
+
+.image-value {
+  min-width: 0;
+  margin: 0;
+}
+
+/* a date breaks only where the page puts a space, never at a hyphen */
+.image-date {
+  white-space: nowrap;
+}
+
+.leftover-lines {
+  margin: 0;
+  padding: 0 0 8px;
+  list-style: none;
+}
+
+.image-line {
+  display: flex;
+  align-items: center;
+  min-height: var(--row-height);
+  padding: 4px 16px;
 }
 
 /* ---- tokens */
@@ -972,6 +1135,7 @@ svg {
 }
 
 .set-list {
+  margin: 0;
   border-radius: var(--radius-lg);
   background: var(--list-card-fill);
   box-shadow: var(--shadow-list-card);
@@ -1039,6 +1203,31 @@ svg {
   justify-self: start;
 }
 
+/* the "Crewshed" group: a term beside its value, in rows like the settings'; the image card's
+   rows keep the same term column */
+.set-fact,
+.image-row {
+  grid-template-columns: 112px minmax(0, 1fr);
+}
+
+.set-term {
+  font-weight: 500;
+}
+
+.set-value {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+}
+
+/* a path breaks only where the page puts a <wbr>, after a separator, never at a hyphen */
+.set-path-part {
+  white-space: nowrap;
+}
+
 .check {
   width: var(--checkbox-size);
   height: var(--checkbox-size);
@@ -1075,6 +1264,22 @@ svg {
   border-radius: var(--radius-full);
   background: var(--component-neutral-rest);
   color: var(--text-neutral-high);
+}
+
+.full-actions,
+.banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-x8) var(--space-x16);
+}
+
+.full-actions {
+  justify-content: center;
+}
+
+.banner-actions {
+  margin-top: 4px;
 }
 
 .full-text {
@@ -1143,12 +1348,12 @@ svg {
   cursor: default;
 }
 
-.dialog-button.cancel {
+.dialog-button.neutral {
   background: var(--component-neutral-rest);
   color: var(--text-neutral-low);
 }
 
-.dialog-button.cancel:hover {
+.dialog-button.neutral:hover {
   background: var(--component-neutral-hovered);
   color: var(--text-neutral-high);
 }
@@ -1348,6 +1553,7 @@ textarea.config-input {
     --border-neutral-subtle: var(--text-neutral-high);
   }
 
+  :root[data-platform="macos"] .region,
   :root[data-platform="macos"] .set-list {
     box-shadow: none;
     outline: 1px solid var(--text-neutral-high);
@@ -1388,7 +1594,7 @@ textarea.config-input {
   }
 
   .card,
-  .banner,
+  .region,
   .token-list,
   .set-list,
   .dialog,
@@ -1402,6 +1608,17 @@ textarea.config-input {
     background: ButtonFace;
     border: 1px solid ButtonText;
     color: ButtonText;
+  }
+
+  /* the fills drop out, so the next step's mark takes a heavier border in the selection colour
+     and its name stays heavier than the later steps' */
+  .step-mark.number {
+    border-color: CanvasText;
+  }
+
+  .step[data-progress="next"] .step-mark.number {
+    border-width: 2px;
+    border-color: Highlight;
   }
 
   .check[aria-disabled="true"] {

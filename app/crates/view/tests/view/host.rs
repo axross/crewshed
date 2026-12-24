@@ -1,10 +1,10 @@
 //! the Mac's words: the same snapshots drawn with `MACOS` name Tart, the golden VM,
 //! VMs and the login keychain, and nothing of Windows or Docker the view adds itself.
 
-use crate::support::{at, list, load, load_json, now, patched};
-use marshal_cli::agent::snapshot::Snapshot;
-use marshal_cli::github_status::GithubStatus;
-use marshal_view::{Connection, GithubFeed, Input, MACOS, View, build};
+use crate::support::{at, image_item_lines, list, load, load_json, now, patched};
+use crewshed_core::agent::snapshot::Snapshot;
+use crewshed_core::github_status::GithubStatus;
+use crewshed_view::{Connection, GithubFeed, Input, MACOS, View, build};
 use serde_json::{Value, json};
 
 fn mac_view(name: &str) -> View {
@@ -36,14 +36,14 @@ fn with_golden_macos_vm(runner_version: &str, warnings: Value) -> Snapshot {
         runners[0]["workload_kind"] = json!("vm");
         runners[0]["reason"] = json!("two macOS VMs exist, the most macOS allows");
         runners[1]["state"] = json!("waiting_for_vm_deletion");
-        runners[1]["workload"] = json!("marshal-mac-2-20261104030000000");
+        runners[1]["workload"] = json!("crewshed-mac-2-20261104030000000");
         runners[1]["workload_kind"] = json!("vm");
         // the image `dump_view` adds, with this runner's version and these warnings
         let mut image = load_json("images/golden_macos_vm");
         set_image_line(
             &mut image,
             "name",
-            &format!("marshal-golden-macos-g1-r{runner_version}-20261101000000"),
+            &format!("crewshed-golden-macos-g1-r{runner_version}-20261101000000"),
         );
         set_image_line(&mut image, "runner-version", runner_version);
         image["warnings"] = warnings;
@@ -64,8 +64,17 @@ fn set_image_line(image: &mut Value, name: &str, value: &str) {
     line["value"] = json!(value);
 }
 
-fn footer_warnings(snapshot: &Snapshot) -> String {
-    mac_view_of(snapshot).window.footer.warnings.join("\n")
+/// every line of the Mac's image items, one to a line.
+fn image_item_lines_of(snapshot: &Snapshot) -> String {
+    image_lines_of(&mac_view_of(snapshot))
+}
+
+fn image_lines_of(view: &View) -> String {
+    image_item_lines(view)
+        .into_iter()
+        .flat_map(|(_, lines)| lines)
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 fn strings(value: &Value, out: &mut Vec<String>) {
@@ -115,10 +124,18 @@ fn the_macs_view_adds_no_windows_or_docker_words() {
         for text in texts(&mac_view(name)) {
             // the agent's own texts in the fixture are the Windows agent's; on the Mac
             // the agent words them itself.
-            if fixture
-                .iter()
-                .any(|from| text.contains(from.as_str()) && !from.is_empty())
-            {
+            // the view starts a reason with a capital, which the fixture's text does not have
+            let uncapitalised: String = text
+                .chars()
+                .next()
+                .into_iter()
+                .flat_map(char::to_lowercase)
+                .chain(text.chars().skip(1))
+                .collect();
+            if fixture.iter().any(|from| {
+                !from.is_empty()
+                    && (text.contains(from.as_str()) || uncapitalised.contains(from.as_str()))
+            }) {
                 continue;
             }
             let lower = text.to_lowercase();
@@ -139,6 +156,59 @@ fn the_macs_view_adds_no_windows_or_docker_words() {
             }
         }
     }
+}
+
+/// the context line and the phrase name the Mac's own words where they differ from
+/// Windows': the golden VM, and Tart in place of Docker.
+#[test]
+fn the_macs_context_line_names_the_golden_vm_and_tart() {
+    for (fixture, line, phrase) in [
+        (
+            "stopped_image_missing",
+            "Stopped since today 03:41 · the golden VM cannot run jobs",
+            "Crewshed: stopped, the golden VM cannot run jobs",
+        ),
+        (
+            "build_failed",
+            "Stopped since today 03:45 · the golden VM build failed",
+            "Crewshed: stopped, the golden VM build failed",
+        ),
+        (
+            "waiting_for_docker",
+            "Waiting for Tart · running since today 03:15 · 3\u{a0}pools",
+            "Crewshed: waiting for Tart",
+        ),
+        (
+            "restarting",
+            "Restarting after a failure at 03:52 · running since today 03:15",
+            "Crewshed: restarting after a failure",
+        ),
+    ] {
+        let view = mac_view(fixture);
+        assert_eq!(view.summary.line, line, "{fixture}");
+        assert_eq!(view.tooltip, phrase, "{fixture}");
+        let spoken = phrase.trim_start_matches("Crewshed: ");
+        assert_eq!(
+            view.menu.summary,
+            format!("{}{}", spoken[..1].to_uppercase(), &spoken[1..]),
+            "{fixture}"
+        );
+    }
+}
+
+/// a reason the Mac's agent words starts a message line with a capital.
+#[test]
+fn a_reason_the_macs_agent_wrote_starts_with_a_capital() {
+    let snapshot = patched("stopped_image_mismatch", |value| {
+        value["agent"]["reason"]["message"] = "the golden VM is missing".into();
+    });
+    let view = mac_view_of(&snapshot);
+    let banner = view.banners().first().copied().expect("a banner");
+    assert_eq!(banner.lines[0], "The golden VM is missing");
+    assert_eq!(
+        banner.announcement,
+        "Stopped: the golden VM cannot run jobs. The golden VM is missing"
+    );
 }
 
 /// the view draws an on-demand line for any snapshot that carries `on_demand`, on either host.
@@ -231,7 +301,10 @@ fn a_mac_linux_pool_draws_its_on_demand_line_with_the_assigned_count_beside_the_
     let baseline = mac_on_demand_view(&without, &mac_on_demand_status());
     assert_eq!(cards[2], list(&baseline).pools[2]);
     assert_eq!(list(&view).header.controls, list(&baseline).header.controls);
-    assert_eq!(view.menu, baseline.menu);
+    // only the count differs: the on-demand pools leave it
+    assert_eq!(view.menu.items, baseline.menu.items);
+    assert_eq!(view.menu.summary, "1 of 2 runners up");
+    assert_eq!(baseline.menu.summary, "2 of 5 runners up");
 }
 
 #[test]
@@ -355,7 +428,7 @@ fn m3s_slots_say_what_they_wait_for() {
     );
     assert_eq!(
         rows[1].state,
-        "Waiting for the deletion of VM marshal-mac-2-20261104030000000"
+        "Waiting for the deletion of VM crewshed-mac-2-20261104030000000"
     );
     assert_eq!(list(&view).pools[0].runners[0].state, "VM running");
 }
@@ -363,13 +436,26 @@ fn m3s_slots_say_what_they_wait_for() {
 #[test]
 fn the_golden_macos_vm_follows_the_linux_one_with_its_own_warnings() {
     let view = mac_view_of(&with_m3_items());
+    let card = &list(&view).image_card;
+    assert_eq!(card.images[1].label, "Golden macOS VM");
+    let rows: Vec<_> = card.images[1]
+        .rows
+        .iter()
+        .map(|row| (row.term, row.value.as_str()))
+        .collect();
     assert_eq!(
-        view.window.footer.image_lines[1],
-        "Golden macOS VM: marshal-golden-macos-g1-r2.338.2-20261101000000 · version 1 · runner 2.338.2 · base published 2026-09-20"
+        rows,
+        [
+            ("VM", "crewshed-golden-macos-g1-r2.338.2-20261101000000"),
+            ("Built", "unknown"),
+            ("Version", "1"),
+            ("Runner", "2.338.2"),
+            ("macOS base", "published 2026-09-20"),
+        ]
     );
-    let warnings = view.window.footer.warnings.join("\n");
+    let warnings = image_lines_of(&view);
     assert!(
-        warnings.contains("Warning: the golden macOS VM's macOS base was published 45 days ago; update Marshal to get a newer base, then build the golden macOS VM again."),
+        warnings.contains("The golden macOS VM's macOS base was published 45 days ago; update Crewshed to get a newer base, then build the golden macOS VM again."),
         "{warnings}"
     );
     // the Linux golden VM's warning keeps naming the golden VM
@@ -378,29 +464,29 @@ fn the_golden_macos_vm_follows_the_linux_one_with_its_own_warnings() {
 
 #[test]
 fn a_golden_macos_vm_runner_of_unknown_age_says_so() {
-    let warnings = footer_warnings(&with_golden_macos_vm(
+    let warnings = image_item_lines_of(&with_golden_macos_vm(
         "2.338.2",
         json!([{"code": "runner_age_unknown"}, {"code": "base_old", "days": 45}]),
     ));
     assert!(
-        warnings.contains("Warning: the golden macOS VM's runner has no known release date, so its age is unknown."),
+        warnings.contains(
+            "The golden macOS VM's runner has no known release date, so its age is unknown."
+        ),
         "{warnings}"
     );
 }
 
 #[test]
 fn a_golden_macos_vm_runner_released_10_days_ago_may_have_a_newer_one() {
-    let warnings = footer_warnings(&with_golden_macos_vm(
+    let warnings = image_item_lines_of(&with_golden_macos_vm(
         "2.337.0",
         json!([{"code": "runner_may_be_newer", "days": 10, "version": "2.337.0"}]),
     ));
-    let line = "Warning: runner 2.337.0 was released 10 days ago, and a newer runner may exist.";
+    let line = "Runner 2.337.0 was released 10 days ago, and a newer runner may exist.";
     assert_eq!(warnings.matches(line).count(), 1, "{warnings}");
     // beside the Linux golden VM's own may-be-newer warning, for another runner
     assert!(
-        warnings.contains(
-            "Warning: runner 2.338.2 was released 9 days ago, and a newer runner may exist."
-        ),
+        warnings.contains("Runner 2.338.2 was released 9 days ago, and a newer runner may exist."),
         "{warnings}"
     );
     assert!(!warnings.contains("never updates itself"), "{warnings}");
@@ -408,12 +494,12 @@ fn a_golden_macos_vm_runner_released_10_days_ago_may_have_a_newer_one() {
 
 #[test]
 fn a_golden_macos_vm_runner_released_21_days_ago_never_updates_itself() {
-    let warnings = footer_warnings(&with_golden_macos_vm(
+    let warnings = image_item_lines_of(&with_golden_macos_vm(
         "2.337.0",
         json!([{"code": "runner_old", "days": 21, "version": "2.337.0"}]),
     ));
     assert!(
-        warnings.contains("Warning: runner 2.337.0 was released 21 days ago and never updates itself; update Marshal to get a newer runner, then build the golden macOS VM again before GitHub stops sending jobs to it."),
+        warnings.contains("Runner 2.337.0 was released 21 days ago and never updates itself; update Crewshed to get a newer runner, then build the golden macOS VM again before GitHub stops sending jobs to it."),
         "{warnings}"
     );
 }
@@ -427,7 +513,7 @@ fn a_vm_of_a_pool_no_longer_configured_is_not_promised_to_the_next_start() {
         "{all}"
     );
     assert!(
-        all.contains("old-1-20261103020000000 is from a pool no longer configured, so Marshal does not delete it; macOS Runner Host says how to delete it."),
+        all.contains("old-1-20261103020000000 is from a pool no longer configured, so Crewshed does not delete it; macOS Runner Host says how to delete it."),
         "{all}"
     );
     assert!(
@@ -449,7 +535,7 @@ fn a_vm_of_a_pool_no_longer_configured_is_not_promised_to_the_next_start() {
 }
 
 #[test]
-fn the_next_launch_says_the_last_agent_ended_because_marshal_moved() {
+fn the_next_launch_says_the_last_agent_ended_because_crewshed_moved() {
     let snapshot = load("running");
     let after = build(
         &Input::new(Connection::Connected, Some(&snapshot), now())
@@ -457,11 +543,11 @@ fn the_next_launch_says_the_last_agent_ended_because_marshal_moved() {
             .after_moved(true),
     );
     assert!(
-        joined(&after).contains("The last agent ended because Marshal was moved"),
+        joined(&after).contains("The last agent ended because Crewshed was moved"),
         "{}",
         joined(&after)
     );
-    assert!(!joined(&mac_view("running")).contains("because Marshal was moved"));
+    assert!(!joined(&mac_view("running")).contains("because Crewshed was moved"));
 }
 
 #[test]
@@ -475,11 +561,11 @@ fn the_macs_menu_is_in_title_case() {
     assert_eq!(
         labels,
         [
-            "Open Marshal",
+            "Open Crewshed",
             "Start All Runners",
             "Stop All Runners",
             "Build Image",
-            "Quit Marshal"
+            "Quit Crewshed"
         ]
     );
 }

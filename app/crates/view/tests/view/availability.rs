@@ -1,7 +1,7 @@
 //! every row of the plan's availability table, for the header buttons, the banner's
 //! action and the menu.
 
-use marshal_view::{
+use crewshed_view::{
     Action, Cause, Connection, Control, Input, Look, Pending, PendingKind, View, build,
 };
 
@@ -127,8 +127,8 @@ fn rows() -> Vec<Row> {
             build: No,
         },
         Row {
-            state: "starting Marshal",
-            view: view_in(Connection::StartingMarshal, None),
+            state: "starting Crewshed",
+            view: view_in(Connection::StartingCrewshed, None),
             start: No,
             stop: No,
             build: No,
@@ -211,7 +211,7 @@ fn the_menu_follows_the_availability_table_in_every_state() {
         );
         let open_and_quit = !row.state.contains("quitting");
         assert_eq!(
-            menu_item(&row.view, &Action::OpenMarshal).available,
+            menu_item(&row.view, &Action::OpenCrewshed).available,
             open_and_quit,
             "open in {}",
             row.state
@@ -253,11 +253,11 @@ fn the_menu_keeps_its_items_in_place_and_in_order() {
         assert_eq!(
             labels,
             [
-                "Open Marshal",
+                "Open Crewshed",
                 "Start all runners",
                 "Stop all runners",
                 "Build image",
-                "Quit Marshal"
+                "Quit Crewshed"
             ],
             "{}",
             row.state
@@ -387,9 +387,9 @@ fn nothing_but_try_again_and_the_two_always_there_is_available_without_control()
     let running = load("running");
     let cases = [
         (
-            Connection::StartingMarshal,
+            Connection::StartingCrewshed,
             None,
-            "Unavailable: Marshal is starting.",
+            "Unavailable: Crewshed is starting.",
         ),
         (
             Connection::NotAnswering,
@@ -399,12 +399,12 @@ fn nothing_but_try_again_and_the_two_always_there_is_available_without_control()
         (
             Connection::LockHeld,
             None,
-            "Unavailable: another Marshal is running.",
+            "Unavailable: another Crewshed is running.",
         ),
         (
             Connection::NoAgent,
             Some(&running),
-            "Unavailable: Marshal cannot reach its agent.",
+            "Unavailable: Crewshed cannot reach its agent.",
         ),
         (
             Connection::LostContact {
@@ -412,12 +412,12 @@ fn nothing_but_try_again_and_the_two_always_there_is_available_without_control()
                 cause: Cause::Dropped,
             },
             Some(&running),
-            "Unavailable: Marshal has lost contact with the agent.",
+            "Unavailable: Crewshed has lost contact with the agent.",
         ),
         (
             Connection::Quitting,
             Some(&running),
-            "Unavailable: Marshal is quitting.",
+            "Unavailable: Crewshed is quitting.",
         ),
     ];
     for (connection, snapshot, expected) in cases {
@@ -460,15 +460,16 @@ fn try_again_is_offered_only_where_the_table_gives_it() {
             false,
         ),
         (Connection::LockHeld, false),
-        (Connection::StartingMarshal, false),
+        (Connection::StartingCrewshed, false),
         (Connection::Quitting, false),
     ] {
         let view = view_in(connection, Some(&running));
         let action = match view.window.body {
-            marshal_view::Body::Full(ref full) => full.action.clone(),
-            marshal_view::Body::List(ref list) => list
-                .banners
-                .first()
+            crewshed_view::Body::Full(ref full) => full.action.clone(),
+            crewshed_view::Body::List(ref list) => list
+                .region
+                .messages()
+                .next()
                 .and_then(|banner| banner.action.clone()),
         };
         assert_eq!(
@@ -552,10 +553,10 @@ fn the_questions_asked_before_the_actions_that_cost_something() {
 }
 
 #[test]
-fn the_quit_question_while_marshal_reaches_its_agent_says_it_waits_and_quits_it() {
+fn the_quit_question_while_crewshed_reaches_its_agent_says_it_waits_and_quits_it() {
     let running = load("running");
     let reaching = [
-        view_in(Connection::StartingMarshal, None),
+        view_in(Connection::StartingCrewshed, None),
         view_in(
             Connection::LostContact {
                 last_heard_ms: at(3, 50, 0),

@@ -15,15 +15,15 @@ use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-use marshal_cli::build::golden::{GoldenBuild, GoldenTimings};
-use marshal_cli::golden::pins::RETIRED_BASE_PINS;
-use marshal_cli::image::contract::{CONTRACT_VERSION, RUNNER_VERSION_LABEL};
-use marshal_cli::image::definition::declared_label;
-use marshal_cli::macos::softnet::OwnerMode;
-use marshal_cli::runtime::fake::MemoryLog;
-use marshal_cli::runtime::tart::VmLauncher;
-use marshal_cli::runtime::tart::boot::AgentWait;
-use marshal_cli::runtime::tart::names::{GOLDEN_VM_VERSION, GoldenVmName};
+use crewshed_core::build::golden::{GoldenBuild, GoldenTimings};
+use crewshed_core::golden::pins::RETIRED_BASE_PINS;
+use crewshed_core::image::contract::{CONTRACT_VERSION, RUNNER_VERSION_LABEL};
+use crewshed_core::image::definition::declared_label;
+use crewshed_core::macos::softnet::OwnerMode;
+use crewshed_core::runtime::fake::MemoryLog;
+use crewshed_core::runtime::tart::VmLauncher;
+use crewshed_core::runtime::tart::boot::AgentWait;
+use crewshed_core::runtime::tart::names::{GOLDEN_VM_VERSION, GoldenVmName};
 
 use super::docker::FAKE_DOCKER;
 use super::softnet::Host as SoftnetHost;
@@ -84,6 +84,8 @@ pub struct Rig {
     /// the `PATH` the build's `tart` calls carry.
     pub path: std::ffi::OsString,
     pub log: MemoryLog,
+    /// Marshal starts when a log line holds this.
+    pub marshal_starts_at: Option<&'static str>,
     pub timings: GoldenTimings,
     pub retired: Vec<&'static str>,
     pub launcher: VmLauncher,
@@ -123,6 +125,7 @@ impl Rig {
             softnet,
             path,
             log: MemoryLog::default(),
+            marshal_starts_at: None,
             timings: quick_timings(),
             retired: RETIRED_BASE_PINS.to_vec(),
             launcher: VmLauncher::Direct,
@@ -134,7 +137,7 @@ impl Rig {
         };
         rig.docker_script("build_contract", &CONTRACT_VERSION.to_string());
         rig.fake.script(
-            "exec_stdout-marshal-list-key",
+            "exec_stdout-crewshed-list-key",
             KEY_LISTING.trim_end_matches('\n'),
         );
         rig
@@ -155,6 +158,8 @@ impl Rig {
         &self,
         stop: tokio::sync::watch::Receiver<Option<tokio::time::Instant>>,
     ) -> Result<(), String> {
+        let log =
+            super::marshal::StartsAt::new(&self.log, self.root.path(), self.marshal_starts_at);
         // boxed as the command boxes it, so the test's own future stays small
         Box::pin(
             GoldenBuild {
@@ -162,7 +167,8 @@ impl Rig {
                 launcher: self.launcher.clone(),
                 image: IMAGE,
                 context: b"the build context".to_vec(),
-                log: &self.log,
+                log: &log,
+                marshal: &super::marshal::lock(self.root.path()),
                 timings: self.timings,
                 retired: &self.retired,
                 softnet_owner_mode: Some(self.owner_mode),
@@ -228,14 +234,14 @@ impl Rig {
     pub fn build_vms(&self) -> Vec<String> {
         self.local_vms()
             .into_iter()
-            .filter(|name| name.starts_with("marshal-build-linux-"))
+            .filter(|name| name.starts_with("crewshed-build-linux-"))
             .collect()
     }
 
     pub fn golden_vms(&self) -> Vec<String> {
         self.local_vms()
             .into_iter()
-            .filter(|name| name.starts_with("marshal-golden-linux-"))
+            .filter(|name| name.starts_with("crewshed-golden-linux-"))
             .collect()
     }
 
@@ -252,16 +258,16 @@ impl Rig {
         }
     }
 
-    /// the command for `marshal <args>` with the fakes, on this rig's state.
+    /// the command for `crewshed <args>` with the fakes, on this rig's state.
     pub fn command(&self, args: &[&str]) -> Command {
         let mut command = Command::new(COMMANDS_HELPER);
         command
             .args(args)
             .current_dir(self.root.path())
-            .env("MARSHAL_TEST_ROOT", self.state())
-            .env("MARSHAL_TEST_TART", FAKE_TART)
+            .env("CREWSHED_TEST_ROOT", self.state())
+            .env("CREWSHED_TEST_TART", FAKE_TART)
             .env("FAKE_TART_DIR", self.fake.dir.path())
-            .env("MARSHAL_TEST_SOFTNET_OWNER_MODE", OWNER_MODE)
+            .env("CREWSHED_TEST_SOFTNET_OWNER_MODE", OWNER_MODE)
             .env("PATH", &self.path)
             .stdin(Stdio::null());
         command

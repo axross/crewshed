@@ -1,13 +1,16 @@
 # An example config.toml for an axpc host. The agent reads it from
-# %LOCALAPPDATA%\marshal\config.toml. Copy it there and replace every value.
+# %LOCALAPPDATA%\crewshed\config.toml. Copy it there and replace every value.
 # Tokens are not kept here: the agent reads each pool's token from the
 # Credential Manager, by the pool's repository.
 schema_version = 1
 # added to the runners of a pool that lists no labels
 routing_label = "axpc"
+# the tag the runner image is built under. Marshal 0.3.0 and a later build share
+# it: a build by either one replaces the image under this tag, and the other then
+# refuses that image and registers no runner until it builds again.
 image_name = "actions-runner:local"
 
-# how Marshal behaves around sign-in, sleep and the network. Each key is optional;
+# how Crewshed behaves around sign-in, sleep and the network. Each key is optional;
 # remove the leading # to set one. The values shown are the Windows defaults.
 # [lifecycle]
 # start_at_login = false

@@ -1,19 +1,22 @@
-//! the banner that leads the list: what the agent is doing or why it is stopped, in
-//! the words of the boards, with the one action that resolves it.
+//! the messages that lead the list, in the words of the boards: the state message, which
+//! says what the agent is doing or why it is stopped, with the one action that resolves it,
+//! and the items, one for each problem of the host as a whole.
 
-use marshal_cli::agent::machine::{NOT_STARTED_AT_LAUNCH, RESUME_NO_GATEWAY, RESUME_WAITING};
-use marshal_cli::agent::snapshot::WarningKind;
+use crewshed_core::agent::machine::{NOT_STARTED_AT_LAUNCH, RESUME_NO_GATEWAY, RESUME_WAITING};
 use serde::Serialize;
 
 use crate::clock::elapsed;
 use crate::confirm::confirmation;
 use crate::control::{Action, Control, Look, control};
 use crate::host::HostWords;
+use crate::images::is_unconfigured_pool_vm;
 use crate::input::Cause;
 use crate::next_step::{NextStep, json_refused};
-use crate::state::{Context, ImageStatus, Resident, Stop};
+use crate::setup;
+use crate::state::{Context, Resident, Stop};
 use crate::text::{counted, plain};
 use crate::tokens;
+use crate::view::MessageLink;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -23,17 +26,17 @@ pub enum BannerKind {
     Starting,
     Building,
     StoppingBuild,
-    NoConfiguration,
+    SetUp,
     InvalidConfiguration,
     ImageCannotRunJobs,
     BuildFailed,
+    MarshalRunning,
     NoPoolStarted,
     RestartLimit,
     StoppedForAnotherReason,
     Restarting,
     WaitingForDocker,
     LostContact,
-    ImageOutOfDate,
     EveryRunnerBacksOff,
     ContainerLeft,
     NoTokens,
@@ -41,7 +44,44 @@ pub enum BannerKind {
     Quitting,
     UnknownState,
     GithubPaused,
+    NotListening,
+    ImageDoesNotMatch,
+    ImageOutOfDate,
+    ImageMayBeOutOfDate,
+    BuildStopped,
+    ConfigurationLastValid,
+    ConfigurationJson,
+    ConfigurationPending,
+    GithubUnavailable,
+    GithubUnavailableForNow,
+    GithubOversize,
+    UpdateFailed,
+    FeedMissing,
     AfterMoved,
+}
+
+impl BannerKind {
+    /// whether a message of this kind stands in for a summary that changes in the same
+    /// update, so that the summary is not said as well. The three GitHub status notes, the
+    /// two update items and the four image items are about GitHub status, Crewshed's own update
+    /// and the images, not the runners, so a summary that changes with one is said after it. A
+    /// message with no announcement, as a listener's item, is never said, so it never reaches
+    /// this.
+    #[must_use]
+    pub(crate) const fn stands_for_the_summary(self) -> bool {
+        !matches!(
+            self,
+            Self::GithubUnavailable
+                | Self::GithubUnavailableForNow
+                | Self::GithubOversize
+                | Self::UpdateFailed
+                | Self::FeedMissing
+                | Self::ImageDoesNotMatch
+                | Self::ImageOutOfDate
+                | Self::ImageMayBeOutOfDate
+                | Self::BuildStopped
+        )
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -52,23 +92,52 @@ pub enum Tone {
     Error,
 }
 
+impl Tone {
+    /// the tone as the word that starts a heading for assistive technology.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Neutral => "Note: ",
+            Self::Warning => "Warning: ",
+            Self::Error => "Error: ",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Banner {
     pub kind: BannerKind,
     pub tone: Tone,
+    /// the tone's word, which the page puts before the heading, visually hidden.
+    pub tone_word: &'static str,
     pub heading: String,
+    /// the steps of the setup list, which the page draws as an ordered list under the heading;
+    /// none for any other message.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub steps: Vec<setup::SetupStep>,
     /// the lines under the heading, each on its own.
     pub lines: Vec<String>,
-    /// the one action that resolves it, solid.
+    /// the one action that resolves it: solid on the state message, never on an item.
     pub action: Option<Control>,
-    /// what the window's live region says when the banner appears.
+    pub link: Option<MessageLink>,
+    /// what the window's live region says when the banner appears; empty when something else
+    /// says it, as a listener's card does for its item.
     pub announcement: String,
+    /// what makes it the same message for the live region while its heading changes with the
+    /// time or a count, as a time that moves from "today" to "yesterday" does; none when the
+    /// kind, the heading and the announcement tell it apart. The page does not read it.
+    #[serde(skip)]
+    pub announce_key: Option<String>,
+    /// what tells this message from another of its kind, when a kind has several, as a
+    /// listener's item has one for each pool; the page puts it in the key of the message's link.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
 }
 
 /// how long before the stop a build may have ended for the stop to be that build's.
 const BUILD_STOP_SLACK_MS: u64 = 10_000;
 
-fn banner(
+pub(crate) fn banner(
     kind: BannerKind,
     tone: Tone,
     heading: &str,
@@ -78,15 +147,20 @@ fn banner(
     Banner {
         kind,
         tone,
+        tone_word: tone.word(),
         heading: heading.to_string(),
+        steps: Vec::new(),
         lines,
         action: None,
+        link: None,
         announcement,
+        announce_key: None,
+        key: None,
     }
 }
 
 /// the heading and the sentence that leads the body, as the live region reads them.
-fn spoken(heading: &str, lead: &str) -> String {
+pub(crate) fn spoken(heading: &str, lead: &str) -> String {
     format!("{heading}. {lead}")
 }
 
@@ -99,28 +173,29 @@ fn log_says_why(words: &HostWords) -> String {
     format!("the log in {} says why", words.log_folder)
 }
 
-/// the agent's words for a refusal, with "this CLI" in the words Marshal uses.
+/// the agent's words for a refusal, with "this CLI" in the words Crewshed uses and a
+/// capital where they start a line.
 fn agent_words(message: &str) -> String {
-    plain(message).replace("this CLI needs", "Marshal needs")
+    crate::text::capitalised(&plain(message).replace("this CLI needs", "Crewshed needs"))
 }
 
-fn build_control(context: &Context<'_>, label: &str) -> Control {
+pub(crate) fn build_control(context: &Context<'_>, label: &str) -> Control {
     control(context, Action::BuildImage, label, Look::Solid, None)
 }
 
-fn stop_build_control(context: &Context<'_>) -> Control {
+pub(crate) fn stop_build_control(context: &Context<'_>, look: Look) -> Control {
     let confirmation = confirmation(context, &Action::StopBuild);
     control(
         context,
         Action::StopBuild,
         "Stop the Build",
-        Look::Destructive,
+        look,
         confirmation,
     )
 }
 
 /// when the running build began.
-fn build_started(context: &Context<'_>) -> u64 {
+pub(crate) fn build_started(context: &Context<'_>) -> u64 {
     context
         .snapshot
         .and_then(|snapshot| snapshot.agent.build.as_ref())
@@ -197,7 +272,7 @@ fn left_line(names: &[&str], words: &HostWords) -> String {
 }
 
 /// the leftovers' headline and lines: what the next start removes, then M3's VMs of
-/// pools no longer configured, which Marshal never deletes.
+/// pools no longer configured, which Crewshed never deletes.
 fn leftovers(context: &Context<'_>) -> Option<(String, Vec<String>)> {
     let snapshot = context.snapshot?;
     let words = &context.input.words;
@@ -205,7 +280,7 @@ fn leftovers(context: &Context<'_>) -> Option<(String, Vec<String>)> {
         snapshot
             .leftovers
             .iter()
-            .filter(|left| (left.kind == "vm_unconfigured_pool") == unconfigured)
+            .filter(|left| is_unconfigured_pool_vm(left) == unconfigured)
             .map(|left| left.name.as_str())
             .collect()
     };
@@ -240,31 +315,31 @@ fn unconfigured_line(names: &[&str], words: &HostWords) -> String {
         ("are", "them")
     };
     format!(
-        "{} {verb} from a pool no longer configured, so Marshal does not delete {it}; {} says how to delete {it}.",
+        "{} {verb} from a pool no longer configured, so Crewshed does not delete {it}; {} says how to delete {it}.",
         crate::text::list_of(&names.iter().map(|name| plain(name)).collect::<Vec<_>>()),
         words.host_document,
     )
 }
 
-/// why the agent before this launch ended, when Marshal was moved, renamed or replaced
-/// while it ran; shown for this launch, while Marshal is in control.
+/// why the agent before this launch ended, when Crewshed was moved, renamed or replaced
+/// while it ran; shown for this launch, while Crewshed is in control.
 fn after_moved(context: &Context<'_>) -> Option<Banner> {
     let in_control = !matches!(
         context.resident,
-        Resident::StartingMarshal
+        Resident::StartingCrewshed
             | Resident::NoAgent
             | Resident::NotAnswering
             | Resident::LockHeld
             | Resident::OutsideApplications
     );
     (context.input.after_moved && in_control).then(|| {
-        let heading = "The last agent ended because Marshal was moved";
+        let heading = "The last agent ended because Crewshed was moved";
         banner(
             BannerKind::AfterMoved,
             Tone::Neutral,
             heading,
             vec![
-                "Marshal was moved, renamed or replaced while it ran, so its agent stopped every runner and ended. This copy started a new agent.".to_string(),
+                "Crewshed was moved, renamed or replaced while it ran, so its agent stopped every runner and ended. This copy started a new agent.".to_string(),
             ],
             heading.to_string(),
         )
@@ -272,7 +347,8 @@ fn after_moved(context: &Context<'_>) -> Option<Banner> {
 }
 
 fn leftover_banner(context: &Context<'_>) -> Option<Banner> {
-    if matches!(context.resident, Resident::Stopped(Stop::ByYou)) {
+    // "Runners stopped by you" folds the leftovers in, unless the setup list replaces it
+    if matches!(context.resident, Resident::Stopped(Stop::ByYou)) && !setup::shows(context) {
         return None;
     }
     let (headline, lines) = leftovers(context)?;
@@ -295,24 +371,7 @@ fn stopped(context: &Context<'_>, stop: &Stop) -> Banner {
         .unwrap_or_default();
     match stop {
         Stop::ByYou => stopped_by_you(context),
-        Stop::NoConfiguration => {
-            let heading = "Stopped: there is no configuration";
-            let lead = format!("{path} does not exist");
-            let next = match NextStep::of(context) {
-                NextStep::QuitAndLaunch => crate::text::MIGRATE_ON_NEXT_START.to_string(),
-                step => format!(
-                    "Create it as Marshal's operations document describes, then {}.",
-                    step.choose()
-                ),
-            };
-            banner(
-                BannerKind::NoConfiguration,
-                Tone::Error,
-                heading,
-                vec![lead.clone(), next],
-                spoken(heading, &lead),
-            )
-        }
+        Stop::NoConfiguration => setup::list(context),
         Stop::InvalidConfiguration => {
             // config.json was refused at its migration, so no config.toml was written
             let json = json_refused(context);
@@ -370,6 +429,18 @@ fn stopped(context: &Context<'_>, stop: &Stop) -> Banner {
             )
         }
         Stop::ImageBuildFailed => build_failed(context),
+        // the agent's words say what to do, whether Marshal runs or cannot be ruled out
+        Stop::MarshalRunning => {
+            let heading = "Stopped: Marshal may be running";
+            let lead = agent_words(message);
+            banner(
+                BannerKind::MarshalRunning,
+                Tone::Error,
+                heading,
+                vec![lead.clone()],
+                spoken(heading, &lead),
+            )
+        }
         Stop::NoPoolStarted => {
             let heading = "Stopped: no pool could start";
             let (lead, lines) = if context.every_pool_lacks_a_token() {
@@ -423,34 +494,54 @@ fn stopped(context: &Context<'_>, stop: &Stop) -> Banner {
             let lead = if message.is_empty() {
                 "The agent gave no reason.".to_string()
             } else {
-                plain(message)
+                crate::text::capitalised(&plain(message))
             };
+            let too_often = stop.resumed_too_often();
+            // only a sleep or a network change arms a resume, so an unknown stop offers Start All
             let resume = context
-                .snapshot
-                .and_then(|snapshot| snapshot.lifecycle.as_ref())
-                .and_then(|lifecycle| lifecycle.resume.as_deref());
-            let next = match resume {
-                Some(RESUME_WAITING) => {
+                .resume()
+                .filter(|_| matches!(stop, Stop::Signal(_)) && !too_often);
+            let (next, said) = match resume {
+                Some(RESUME_WAITING) => (
                     "They start again on their own once the network they stopped on has \
-                     settled; on another network they stay stopped until you choose Start All."
-                }
-                Some(RESUME_NO_GATEWAY) => {
+                     settled; on another network they stay stopped until you choose Start All, \
+                     which also starts them now.",
+                    "They start again on their own once the network they stopped on has settled.",
+                ),
+                Some(RESUME_NO_GATEWAY) => (
                     "They will not start again on their own on this network. Choose Start All \
-                     to run them again."
+                     to run them again.",
+                    "They will not start again on their own on this network.",
+                ),
+                _ => (
+                    "Choose Start All to run them again.",
+                    "Choose Start All to run them again.",
+                ),
+            };
+            // an unknown stop cannot say what the runners will do, so it is said as its
+            // reason alone
+            let announcement = if matches!(stop, Stop::Other(_)) {
+                spoken(heading, &lead)
+            } else {
+                let reason = format!("{}.", lead.trim_end_matches('.'));
+                // the agent's reason for resuming too often already says they stay stopped
+                if too_often {
+                    spoken(heading, &reason)
+                } else {
+                    spoken(heading, &format!("{reason} {said}"))
                 }
-                _ => "Choose Start All to run them again.",
             };
             banner(
                 BannerKind::StoppedForAnotherReason,
-                // a signal stop is W1's stop by an error, as the icon shows it
-                if stop.is_error() {
+                // a sleep or network stop is W1's stop by an error unless a resume is armed
+                if stop.is_error(context.resume_armed()) {
                     Tone::Error
                 } else {
                     Tone::Neutral
                 },
                 heading,
-                vec![lead.clone(), next.to_string()],
-                spoken(heading, &lead),
+                vec![lead, next.to_string()],
+                announcement,
             )
         }
     }
@@ -469,7 +560,7 @@ fn build_failed(context: &Context<'_>) -> Banner {
         ));
     }
     if let Some(message) = build.and_then(|build| build.message.as_deref()) {
-        lines.push(plain(message));
+        lines.push(crate::text::capitalised(&plain(message)));
     }
     lines.push(format!(
         "{}'s output is in the log in {}.",
@@ -499,7 +590,7 @@ fn building(context: &Context<'_>, stopping: bool) -> Banner {
                 vec!["Up to 30 s.".to_string()],
                 heading.to_string(),
             ),
-            Some(stop_build_control(context)),
+            Some(stop_build_control(context, Look::Destructive)),
         );
     }
     let heading = &format!("Building the {}", context.input.words.image);
@@ -527,13 +618,13 @@ fn building(context: &Context<'_>, stopping: bool) -> Banner {
             vec![line],
             heading.to_string(),
         ),
-        Some(stop_build_control(context)),
+        Some(stop_build_control(context, Look::Destructive)),
     )
 }
 
 fn stopping(context: &Context<'_>) -> Banner {
     let heading = "Stopping all runners";
-    let line = if context.up > 0 {
+    let line = if context.up_in_all_pools > 0 {
         "Up to 30 s. Any job running on them fails."
     } else {
         "Up to 30 s."
@@ -548,9 +639,9 @@ fn stopping(context: &Context<'_>) -> Banner {
 }
 
 fn quitting(context: &Context<'_>) -> Banner {
-    let heading = "Quitting Marshal";
+    let heading = "Quitting Crewshed";
     let mut lines = Vec::new();
-    if context.up > 0 {
+    if context.up_in_all_pools > 0 {
         lines.push(
             "Stopping all runners first: up to 30 s. Any job running on them fails.".to_string(),
         );
@@ -573,12 +664,12 @@ fn lost_contact(context: &Context<'_>, last_heard_ms: u64, cause: Cause) -> Bann
     );
     let (why, action) = match cause {
         Cause::Dropped => (
-            "Reconnecting; Marshal starts the agent once.".to_string(),
+            "Reconnecting; Crewshed starts the agent once.".to_string(),
             None,
         ),
         Cause::RestartFailed => (
             format!(
-                "Marshal started the agent again and it did not answer; {}.",
+                "Crewshed started the agent again and it did not answer; {}.",
                 log_says_why(&context.input.words)
             ),
             Some(control(
@@ -590,7 +681,7 @@ fn lost_contact(context: &Context<'_>, last_heard_ms: u64, cause: Cause) -> Bann
             )),
         ),
         Cause::Busy => (
-            "The agent is busy; Marshal tries again every 5 s.".to_string(),
+            "The agent is busy; Crewshed tries again every 5 s.".to_string(),
             Some(control(
                 context,
                 Action::TryAgain,
@@ -646,15 +737,15 @@ fn running(context: &Context<'_>) -> Option<Banner> {
     }
     if context.every_runner_backs_off() {
         let heading = "Every runner is backing off";
-        let lines = if context.image.is_unusable() {
-            let contract = crate::footer::contract(context).unwrap_or_default();
+        // a mismatched image has an item that says so; one that is missing has none
+        let lines = if context.image_missing {
             vec![
                 format!(
-                    "{}: {contract}.",
+                    "{}: missing.",
                     crate::text::capitalised(context.input.words.image)
                 ),
                 format!(
-                    "The {} was replaced outside Marshal. Stop the runners, then choose Build Image.",
+                    "The {} was replaced outside Crewshed. Stop the runners, then choose Build Image.",
                     context.input.words.image_short
                 ),
             ]
@@ -670,57 +761,13 @@ fn running(context: &Context<'_>) -> Option<Banner> {
             spoken(heading, &lead),
         ));
     }
-    out_of_date(context)
-}
-
-/// the banner for an image that runs jobs but should be built again.
-fn out_of_date(context: &Context<'_>) -> Option<Banner> {
-    if context.image != ImageStatus::OutOfDate {
-        return None;
-    }
-    let image = context.snapshot?.images.first()?;
-    let (kind, days) = image.known_warnings().find_map(|(kind, warning)| {
-        matches!(kind, WarningKind::ImageOld | WarningKind::PackagesOld)
-            .then_some((kind, warning.days))
-    })?;
-    let age = days.map_or_else(String::new, |days| {
-        if kind == WarningKind::PackagesOld {
-            format!(
-                "the {}'s operating-system packages are {} old and it should be rebuilt",
-                context.input.words.image_short,
-                counted(u32::try_from(days).unwrap_or(u32::MAX), "day", "days")
-            )
-        } else {
-            format!(
-                "the {} is {} old and should be rebuilt",
-                context.input.words.image_short,
-                counted(u32::try_from(days).unwrap_or(u32::MAX), "day", "days")
-            )
-        }
-    });
-    let heading = &format!("The {} is out of date", context.input.words.image);
-    let mut lines = Vec::new();
-    if !age.is_empty() {
-        lines.push(age);
-    }
-    lines.push(
-        "It still runs jobs. To build it again, stop the runners, then choose Build Image."
-            .to_string(),
-    );
-    let lead = lines.first().cloned().unwrap_or_default();
-    Some(banner(
-        BannerKind::ImageOutOfDate,
-        Tone::Warning,
-        heading,
-        lines,
-        spoken(heading, &lead),
-    ))
+    None
 }
 
 fn unknown_state(state: &str) -> Banner {
-    let heading = "Marshal does not know what the agent is doing";
+    let heading = "Crewshed does not know what the agent is doing";
     let line = format!(
-        "The agent reports the state \u{201c}{state}\u{201d}, which this version of Marshal does not know."
+        "The agent reports the state \u{201c}{state}\u{201d}, which this version of Crewshed does not know."
     );
     banner(
         BannerKind::UnknownState,
@@ -732,6 +779,10 @@ fn unknown_state(state: &str) -> Banner {
 }
 
 fn no_tokens(context: &Context<'_>) -> Option<Banner> {
+    // the setup list's Tokens step says it
+    if setup::shows(context) {
+        return None;
+    }
     let repositories = tokens::token_owners(context);
     if repositories.is_empty() || repositories.iter().any(|repository| repository.has_token) {
         return None;
@@ -808,9 +859,16 @@ fn truncated(context: &Context<'_>) -> Option<Banner> {
     ))
 }
 
-/// the banners of the list, first the one that says what the agent is doing.
-pub fn banners(context: &Context<'_>) -> Vec<Banner> {
+/// the one message that says what the agent is doing, when it has something to say.
+pub(crate) fn state_message(context: &Context<'_>) -> Option<Banner> {
     let state = match &context.resident {
+        // the setup list takes the place of these states' messages while no image exists;
+        // without a configuration it is `stopped`'s own message for the stop
+        Resident::Building { .. } | Resident::Stopped(Stop::ImageUnusable | Stop::ByYou)
+            if setup::shows(context) =>
+        {
+            Some(setup::list(context))
+        }
         Resident::Running => running(context),
         Resident::Resuming => Some(banner(
             BannerKind::Starting,
@@ -828,18 +886,66 @@ pub fn banners(context: &Context<'_>) -> Vec<Banner> {
             cause,
         } => Some(lost_contact(context, *last_heard_ms, *cause)),
         Resident::Unknown(state) => Some(unknown_state(state)),
-        Resident::StartingMarshal
+        Resident::StartingCrewshed
         | Resident::NoAgent
         | Resident::NotAnswering
         | Resident::LockHeld
         | Resident::OutsideApplications => None,
     };
-    state
+    state.map(|banner| linked(context, banner))
+}
+
+/// the problems of the host as a whole, in the order of their kinds within a tone: the
+/// place a new kind is added.
+pub(crate) fn host_problems(context: &Context<'_>) -> Vec<Banner> {
+    after_moved(context)
         .into_iter()
-        .chain(after_moved(context))
         .chain(leftover_banner(context))
         .chain(no_tokens(context))
         .chain(truncated(context))
         .chain(crate::github::paused_banner(context))
+        .chain(crate::listener_items::items(context))
+        .chain(crate::image_items::items(context))
+        .chain(crate::configuration::items(context))
+        .chain(crate::github::status_item(context))
+        .chain(crate::update_items::items(context))
+        .map(|banner| linked(context, banner))
         .collect()
+}
+
+/// `banner` with the link its lines call for, unless it has one of its own.
+fn linked(context: &Context<'_>, mut banner: Banner) -> Banner {
+    if banner.link.is_none() {
+        banner.link = MessageLink::for_lines(&banner.lines, &context.input.words);
+    }
+    banner
+}
+
+#[cfg(test)]
+mod tests {
+    use super::BannerKind;
+
+    #[test]
+    fn a_message_about_the_images_or_the_update_stands_for_no_summary_and_one_about_the_runners_does()
+     {
+        for kind in [
+            BannerKind::ImageDoesNotMatch,
+            BannerKind::ImageOutOfDate,
+            BannerKind::ImageMayBeOutOfDate,
+            BannerKind::BuildStopped,
+            BannerKind::UpdateFailed,
+            BannerKind::FeedMissing,
+        ] {
+            assert!(!kind.stands_for_the_summary(), "{kind:?}");
+        }
+        // the setup list is the state message of a first run, and says what the summary does
+        for kind in [
+            BannerKind::StoppedByYou,
+            BannerKind::EveryRunnerBacksOff,
+            BannerKind::ContainerLeft,
+            BannerKind::SetUp,
+        ] {
+            assert!(kind.stands_for_the_summary(), "{kind:?}");
+        }
+    }
 }

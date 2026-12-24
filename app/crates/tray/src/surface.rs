@@ -3,21 +3,24 @@
 //! did. Setting them again costs a redraw and closes an open menu, so nothing is set
 //! that did not change.
 
-use marshal_view::{Action, Menu};
+use crewshed_view::{Action, Menu};
 
 /// the id of a menu item, which the menu event carries back; `None` for an action the
 /// menu does not offer.
 #[must_use]
 pub fn menu_id(action: &Action) -> Option<&'static str> {
     match action {
-        Action::OpenMarshal => Some("open_marshal"),
+        Action::OpenCrewshed => Some("open_crewshed"),
         Action::StartAll => Some("start_all"),
         Action::StopAll => Some("stop_all"),
         Action::BuildImage => Some("build_image"),
         Action::StopBuild => Some("stop_build"),
         Action::TryAgain => Some("try_again"),
         Action::Quit => Some("quit"),
-        Action::SetToken(_) | Action::ReplaceToken(_) | Action::RemoveToken(_) => None,
+        Action::SetToken(_)
+        | Action::ReplaceToken(_)
+        | Action::RemoveToken(_)
+        | Action::ReloadConfiguration => None,
     }
 }
 

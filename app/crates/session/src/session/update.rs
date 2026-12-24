@@ -8,9 +8,9 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use marshal_cli::agent::wire::UpdateEnding;
-use marshal_feed::{DEVELOPMENT_VERSION, newer};
-use marshal_view::{Cause, Connection};
+use crewshed_core::agent::wire::UpdateEnding;
+use crewshed_feed::{DEVELOPMENT_VERSION, newer};
+use crewshed_view::{Cause, Connection, Platform};
 use tokio::time::Instant;
 
 use super::{CALL_WITHIN, Ended, Internal, Session, Stage, keeps_stopped, launch_for};
@@ -112,6 +112,7 @@ impl<D: Dial> Session<D> {
             return;
         };
         self.checking = true;
+        self.check_began_ms = Some(self.now_ms());
         self.next_check = Some(Instant::now() + CHECK_EVERY);
         let report = self.report.clone();
         tokio::spawn(async move {
@@ -122,6 +123,7 @@ impl<D: Dial> Session<D> {
 
     pub(super) fn checked(&mut self, checked: Checked) {
         self.checking = false;
+        self.checked_ms = self.check_began_ms;
         self.update_status.checked(&checked);
         match checked {
             Checked::Verified(verified) => {
@@ -154,7 +156,7 @@ impl<D: Dial> Session<D> {
         if self.older_agent() {
             self.log.info(&format!(
                 "The agent is version {}, older than this app's agent, {}.",
-                marshal_view::plain(&self.agent.version),
+                crewshed_view::plain(&self.agent.version),
                 self.agent_version
             ));
         }
@@ -182,7 +184,7 @@ impl<D: Dial> Session<D> {
                 self.told_no_drain = true;
                 self.log.info(&format!(
                     "The agent, version {}, cannot drain for an update, so nothing installs while it runs.",
-                    marshal_view::plain(&self.agent.version)
+                    crewshed_view::plain(&self.agent.version)
                 ));
             }
             return;
@@ -420,6 +422,11 @@ impl<D: Dial> Session<D> {
             self.log.warn(&format!(
                 "The record of how the runners stood for the update was not written: {why}"
             ));
+            if self.words.platform == Platform::Windows {
+                self.update_failed(version, UpdateFailureReason::InstallerNotStarted);
+                self.restart_after_drop();
+                return;
+            }
         }
         let Some(verified) = self.verified.take() else {
             self.log

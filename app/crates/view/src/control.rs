@@ -11,13 +11,16 @@ use crate::state::{Context, Resident};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Action {
-    OpenMarshal,
+    OpenCrewshed,
     StartAll,
     StopAll,
     BuildImage,
     StopBuild,
     TryAgain,
     Quit,
+    /// reads `config.toml` again in the editor, which asks first about changes it has not
+    /// applied; the page runs it, not the agent.
+    ReloadConfiguration,
     SetToken(String),
     ReplaceToken(String),
     RemoveToken(String),
@@ -80,19 +83,19 @@ impl Availability {
     }
 }
 
-/// the reason that holds for every action when Marshal does not control the runners or
+/// the reason that holds for every action when Crewshed does not control the runners or
 /// is on its way out, or `None` when the agent's own state decides.
 fn not_in_control(resident: &Resident) -> Option<&'static str> {
     match resident {
-        Resident::StartingMarshal => Some("Marshal is starting."),
-        Resident::Quitting => Some("Marshal is quitting."),
-        Resident::LostContact { .. } => Some("Marshal has lost contact with the agent."),
-        Resident::NoAgent => Some("Marshal cannot reach its agent."),
+        Resident::StartingCrewshed => Some("Crewshed is starting."),
+        Resident::Quitting => Some("Crewshed is quitting."),
+        Resident::LostContact { .. } => Some("Crewshed has lost contact with the agent."),
+        Resident::NoAgent => Some("Crewshed cannot reach its agent."),
         Resident::NotAnswering => Some("the agent is not answering."),
-        Resident::LockHeld => Some("another Marshal is running."),
-        Resident::OutsideApplications => Some("this copy of Marshal is not in Applications."),
+        Resident::LockHeld => Some("another Crewshed is running."),
+        Resident::OutsideApplications => Some("this copy of Crewshed is not in Applications."),
         Resident::Unknown(_) => {
-            Some("this version of Marshal does not know what the agent is doing.")
+            Some("this version of Crewshed does not know what the agent is doing.")
         }
         _ => None,
     }
@@ -113,8 +116,8 @@ pub const BUILD_NEEDS_CONFIGURATION: &str =
 pub fn availability(context: &Context<'_>, action: &Action) -> Availability {
     let resident = &context.resident;
     match action {
-        Action::OpenMarshal | Action::Quit => match resident {
-            Resident::Quitting => Availability::no("Marshal is quitting."),
+        Action::OpenCrewshed | Action::Quit => match resident {
+            Resident::Quitting => Availability::no("Crewshed is quitting."),
             _ => Availability::yes(),
         },
         Action::TryAgain => match resident {
@@ -123,8 +126,12 @@ pub fn availability(context: &Context<'_>, action: &Action) -> Availability {
             }
             _ => Availability::no("there is nothing to try again."),
         },
-        Action::SetToken(_) | Action::ReplaceToken(_) | Action::RemoveToken(_) => {
-            // the agent takes a token in any state it answers in
+        Action::SetToken(_)
+        | Action::ReplaceToken(_)
+        | Action::RemoveToken(_)
+        | Action::ReloadConfiguration => {
+            // the agent takes a token in any state it answers in, and the editor's own
+            // reasons for not reloading are the page's to give
             not_in_control(resident).map_or_else(Availability::yes, Availability::no)
         }
         Action::StartAll | Action::StopAll | Action::BuildImage | Action::StopBuild => {

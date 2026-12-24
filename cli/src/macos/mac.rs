@@ -25,8 +25,8 @@ impl MacSignals {
         }
     }
 
-    /// the source with the `MARSHAL_TEST_ROUTE`, `MARSHAL_TEST_ARP` and
-    /// `MARSHAL_TEST_CAFFEINATE` programs in a debug build, else the system's.
+    /// the source with the `CREWSHED_TEST_ROUTE`, `CREWSHED_TEST_ARP` and
+    /// `CREWSHED_TEST_CAFFEINATE` programs in a debug build, else the system's.
     #[must_use]
     pub fn from_environment() -> Self {
         Self::new(

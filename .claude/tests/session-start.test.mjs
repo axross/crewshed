@@ -103,6 +103,7 @@ function checkReminder(result) {
     "Response Approach",
     "Before planning, delegating or editing",
     "Loop Engineering",
+    "Multiagent Orchestration",
   ]) {
     assert.ok(lines[0].includes(instruction), result.stdout);
   }
@@ -164,7 +165,7 @@ for (const rustStatus of [0, 1]) {
       ? "remote startup with a Rust installer warning"
       : "normal remote startup",
     (t) => {
-      const fixture = setup(t, "runners checkout", { rustStatus });
+      const fixture = setup(t, "crewshed checkout", { rustStatus });
       checkReminder(fixture.reminder(true));
       assert.ok(!existsSync(fixture.trace));
       assert.ok(!existsSync(fixture.envFile));
@@ -186,7 +187,7 @@ for (const rustStatus of [0, 1]) {
   );
 }
 
-for (const name of ["runners", "runners checkout"]) {
+for (const name of ["crewshed", "crewshed checkout"]) {
   test(`a failing bootstrap in "${name}" keeps its status while the reminder prints`, (t) => {
     const fixture = setup(t, name, { envFileFails: true });
     const result = fixture.bootstrap(true);
@@ -203,7 +204,7 @@ for (const name of ["runners", "runners checkout"]) {
 }
 
 test("local startup without opt-in is silent and skips provisioning", (t) => {
-  const fixture = setup(t, "runners checkout");
+  const fixture = setup(t, "crewshed checkout");
   for (const result of [fixture.reminder(false), fixture.bootstrap(false)]) {
     assert.equal(result.status, 0, result.stderr);
     assert.equal(result.stdout, "");

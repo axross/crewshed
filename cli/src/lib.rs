@@ -1,5 +1,5 @@
 //! the management CLI for the runner hosts in this repository; see
-//! `docs/marshal-cli/entry-points.md`.
+//! `docs/core/entry-points.md`.
 
 pub mod affinity;
 pub mod agent;

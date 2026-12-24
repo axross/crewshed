@@ -10,12 +10,54 @@ export function bridge({ views, scenario }) {
       [
         "stopped",
         "settings",
+        "settings-no-entry",
+        "settings-cannot-replace",
         "github",
         "tokens",
         "diagnostics",
         "diagnostics-other",
         "calm",
-      ].includes(scenario)
+        "no-agent",
+        "build-failed",
+        "restart-limit",
+        "first-launch",
+        "setup-leftover",
+        "setup-no-pools",
+        "setup-unreadable",
+        "region-worst-case",
+        "waiting-for-docker",
+        "stop-armed",
+        "stop-unarmed",
+        "stop-too-often",
+        "stop-no-gateway",
+        "configuration-last-valid",
+        "configuration-pending",
+        "configuration-json",
+        "github-unavailable",
+        "github-for-now",
+        "github-oversize",
+        "update-failed",
+        "update-cannot-replace",
+        "update-not-opened",
+        "listener-items",
+        "image-may-be-out-of-date",
+        "image-out-of-date",
+        "image-out-of-date-stopped",
+        "image-mismatch",
+        "image-mismatch-backing-off",
+        "image-card-building",
+        "image-card-missing",
+        "image-card-no-configuration",
+        "image-card-leftovers",
+        "image-card-leftover-unconfigured",
+        "image-card-not-used",
+        "image-card-not-used-linux",
+        "build-stopped",
+        "restarting",
+        "listener-not-listening",
+        "on-demand-only",
+        "on-demand-only-stopping",
+      ].includes(scenario) || scenario.startsWith("labels-")
         ? scenario
         : "running"
     ],
@@ -80,6 +122,8 @@ export function bridge({ views, scenario }) {
     hold: scenario === "checking",
     stopped: scenario === "stopped",
     hasRunners: true,
+    // the view the page was last handed, which the checks compare what it draws to
+    view: () => current,
     emit(kind) {
       current = structuredClone(views[kind]);
       state.stopped = kind === "stopped";
@@ -97,6 +141,9 @@ export function bridge({ views, scenario }) {
       invoke: async (command, args) => {
         if (command === "read_view") return shown();
         state.calls.push({ command, ...args });
+        // the command's own failure: a sentence, as the app's commands reject with one
+        if (command === "open_log_folder" && state.openLogFolderError)
+          throw state.openLogFolderError;
         if (command === "start_all") {
           state.emit("running");
           return;

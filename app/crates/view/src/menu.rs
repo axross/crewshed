@@ -28,7 +28,7 @@ pub struct Menu {
 
 /// the items in order; their labels are the host's words.
 const ITEMS: [Action; 5] = [
-    Action::OpenMarshal,
+    Action::OpenCrewshed,
     Action::StartAll,
     Action::StopAll,
     Action::BuildImage,

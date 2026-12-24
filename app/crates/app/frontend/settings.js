@@ -7,8 +7,11 @@
 // does not toggle it. the agent writes a change, and the next view shows what it came to.
 // on macOS the first setting also shows its login item's state, with a button to Login
 // Items while the state differs from the setting.
+//
+// the "Crewshed" group after them changes no setting, so nothing locks it: its Open Log
+// Folder button is an ordinary button, never disabled.
 
-import { nextId } from "./controls.js";
+import { destinationKey, nextId } from "./controls.js";
 import { h } from "./dom.js";
 import { icon } from "./icons.js";
 import { attachTip } from "./tooltip.js";
@@ -101,6 +104,79 @@ function settingRow(row, off, ctx) {
   );
 }
 
+/**
+ * a path as parts that each end at a `\` or a `/` and that never break inside, so that a
+ * line wraps only after a separator and not at a hyphen, as in THIRD-PARTY-NOTICES.txt.
+ */
+function pathParts(path) {
+  return path
+    .match(/[^\\/]*[\\/]?/g)
+    .filter(Boolean)
+    .flatMap((part, index) => [
+      index > 0 ? h("wbr") : null,
+      h("span", { class: "set-path-part", text: part }),
+    ]);
+}
+
+function crewshedRow(row, ctx) {
+  const { button } = row;
+  const logButton = button
+    ? h("button", {
+        type: "button",
+        class: "button neutral",
+        "data-key": `crewshed:${destinationKey(button.opens)}`,
+        text: button.label,
+        on: { click: () => ctx.openLink(button.opens, logButton) },
+      })
+    : null;
+  const value = row.path
+    ? h("span", {}, pathParts(row.value))
+    : h("span", { class: "wrap", text: row.value });
+  return h(
+    "div",
+    {
+      class: "set-row set-fact",
+      // a row a jump leads to takes focus from the page, not from the keyboard
+      "data-key": row.key,
+      tabindex: row.key ? "-1" : null,
+    },
+    h("dt", { class: "set-term", text: row.term }),
+    h(
+      "dd",
+      { class: "set-value" },
+      value,
+      row.note
+        ? h("span", { class: "description low wrap", text: row.note })
+        : null,
+      row.after.map((line) => h("span", { class: "wrap", text: line })),
+      logButton,
+    ),
+  );
+}
+
+/** a titled group of rows, which a screen reader names by its title. */
+function group(title, list) {
+  const titleId = nextId("settings-group");
+  return h(
+    "div",
+    { class: "set-group", role: "group", "aria-labelledby": titleId },
+    h("h2", { class: "set-group-title", id: titleId, text: title }),
+    list,
+  );
+}
+
+/** the "Crewshed" group: the app's facts in rows, and the button that opens the log folder. */
+function crewshedGroup(crewshed, ctx) {
+  return group(
+    crewshed.title,
+    h(
+      "dl",
+      { class: "set-list" },
+      crewshed.rows.map((row) => crewshedRow(row, ctx)),
+    ),
+  );
+}
+
 /** the Settings panel. */
 export function settingsPanel(tab, ctx) {
   // a reason the view gives takes precedence over the open configuration editor's
@@ -121,20 +197,18 @@ export function settingsPanel(tab, ctx) {
           text: unavailable,
         })
       : null,
-    tab.groups.map((group) => {
-      const titleId = nextId("settings-group");
-      return h(
-        "div",
-        { class: "set-group", role: "group", "aria-labelledby": titleId },
-        h("h2", { class: "set-group-title", id: titleId, text: group.title }),
+    tab.groups.map((settings) =>
+      group(
+        settings.title,
         h(
           "div",
           { class: "set-list" },
-          group.rows.map((row) =>
+          settings.rows.map((row) =>
             settingRow(row, offId && { id: offId, reason: unavailable }, ctx),
           ),
         ),
-      );
-    }),
+      ),
+    ),
+    crewshedGroup(tab.crewshed, ctx),
   ];
 }

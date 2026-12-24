@@ -1,5 +1,5 @@
 //! the instance: the state it is in, and what each request and each failure of the
-//! runtime core does to it, as `docs/marshal-cli/foreground-instance.md` describes; one task owns the
+//! runtime core does to it, as `docs/core/foreground-instance.md` describes; one task owns the
 //! state, so a request that arrives during a transition is answered at once: `status`
 //! tells the truth, `stop` is taken, and `restart`, `diagnostics` and `resume` are
 //! refused until the transition ends.
@@ -112,6 +112,9 @@ pub enum StopReason {
     /// a host prerequisite refused at a restart or a resume; the text is the
     /// refusal, which names the host document's section.
     Prerequisite(String),
+    /// Marshal runs, or whether it does cannot be told; the text says which and what
+    /// to do.
+    Marshal(String),
     /// the Mac slept, or woke: a wake is when the instance learns of the sleep.
     Slept,
     /// the primary network differed from its record on two checks in a row.
@@ -130,7 +133,9 @@ impl fmt::Display for StopReason {
                 super::restart::DELAYS.len() + 1,
                 WINDOW.as_secs() / 60
             ),
-            Self::Image(reason) | Self::Prerequisite(reason) => f.write_str(reason),
+            Self::Image(reason) | Self::Prerequisite(reason) | Self::Marshal(reason) => {
+                f.write_str(reason)
+            }
             Self::Slept => f.write_str(&sleep_reason()),
             Self::NetworkChanged(change) => f.write_str(&change.reason()),
         }
@@ -176,6 +181,9 @@ pub enum Ending {
     /// a host prerequisite refused before the first run of the core, so the instance
     /// ended without starting anything.
     PrerequisiteRefused,
+    /// Marshal's lock is not free; at the first run of the core this ends the instance,
+    /// at a later run it stops it, and it is never counted as a failure.
+    MarshalRefused,
 }
 
 /// how the runtime core ended when no stop was asked for.
@@ -206,6 +214,10 @@ pub trait Core {
     /// the image cannot run jobs, or `Ok` when it can or Docker could not say, since
     /// the next run checks again.
     fn check_image(&self, plan: &Plan) -> impl Future<Output = Result<(), String>>;
+
+    /// looks whether Marshal runs; returns the refusal's message when it does or that
+    /// cannot be told, so nothing may start.
+    fn check_marshal(&self) -> Result<(), String>;
 
     /// checks the host prerequisites of the pools `plan` runs once, without waiting for
     /// anything; returns the refusal's message, or `Ok` when they pass or nothing in
@@ -327,6 +339,9 @@ enum CycleEnd {
     NothingToRun,
     ImageRefusedAtStart(String),
     ImageRefused(String),
+    /// Marshal's lock was not free, at the first run of the core or at a later one.
+    MarshalRefusedAtStart(String),
+    MarshalRefused(String),
 }
 
 enum Reloaded {
@@ -334,6 +349,7 @@ enum Reloaded {
     Invalid(Vec<String>),
     PrerequisiteRefused(String),
     ImageRefused(String),
+    MarshalRefused(String),
 }
 
 /// polls the core, turning a panic into an error carrying its message, so a
@@ -499,14 +515,20 @@ impl<'a, B: Backend, K: Clock, C: Core, S: Source, M: Monitor> Instance<'a, B, K
     /// every request that reaches `requests`; when the channel closes while the
     /// instance is stopped, nothing can resume it, so it ends.
     pub async fn run(&self, plan: Plan, requests: &mut Requests) -> Ended {
-        let checking = self.core.check_prerequisites(&plan, VERSION_BUDGET);
-        let mut next = match self.serve(requests, true, checking).await {
-            None => Next::Exit,
-            Some(Ok(())) => Next::Run(plan),
-            Some(Err(refusal)) => {
-                self.log.warn(&format!("The instance ends: {refusal}"));
-                self.ending.set(Ending::PrerequisiteRefused);
-                Next::Exit
+        let mut next = if let Err(refusal) = self.core.check_marshal() {
+            self.log.warn(&format!("The instance ends: {refusal}."));
+            self.ending.set(Ending::MarshalRefused);
+            Next::Exit
+        } else {
+            let checking = self.core.check_prerequisites(&plan, VERSION_BUDGET);
+            match self.serve(requests, true, checking).await {
+                None => Next::Exit,
+                Some(Ok(())) => Next::Run(plan),
+                Some(Err(refusal)) => {
+                    self.log.warn(&format!("The instance ends: {refusal}"));
+                    self.ending.set(Ending::PrerequisiteRefused);
+                    Next::Exit
+                }
             }
         };
         loop {
@@ -557,8 +579,8 @@ impl<'a, B: Backend, K: Clock, C: Core, S: Source, M: Monitor> Instance<'a, B, K
     fn image_reason(&self, refusal: &str) -> StopReason {
         let config = &self.settings.config_path;
         StopReason::Image(format!(
-            "{refusal}; run `marshal stop`, then `marshal build --config {config}`, \
-             then `marshal start --config {config}`"
+            "{refusal}; run `crewshed stop`, then `crewshed build --config {config}`, \
+             then `crewshed start --config {config}`"
         ))
     }
 
@@ -618,11 +640,22 @@ impl<'a, B: Backend, K: Clock, C: Core, S: Source, M: Monitor> Instance<'a, B, K
                         CycleEnd::ImageRefusedAtStart(refusal) => {
                             let config = &self.settings.config_path;
                             self.log.warn(&format!(
-                                "The instance ends: {refusal}. Run `marshal build --config {config}`, \
-                                 then `marshal start --config {config}`."
+                                "The instance ends: {refusal}. Run `crewshed build --config {config}`, \
+                                 then `crewshed start --config {config}`."
                             ));
                             self.ending.set(Ending::ImageRefused);
                             Next::Exit
+                        }
+                        CycleEnd::MarshalRefusedAtStart(refusal) => {
+                            self.log.warn(&format!("The instance ends: {refusal}."));
+                            self.ending.set(Ending::MarshalRefused);
+                            Next::Exit
+                        }
+                        CycleEnd::MarshalRefused(refusal) => {
+                            let reason = StopReason::Marshal(refusal);
+                            self.log.warn(&format!("The instance is stopped: {reason}."));
+                            self.set_state(State::Stopped(reason));
+                            Next::Idle
                         }
                         CycleEnd::ImageRefused(refusal) => {
                             let reason = self.image_reason(&refusal);
@@ -785,6 +818,9 @@ impl<'a, B: Backend, K: Clock, C: Core, S: Source, M: Monitor> Instance<'a, B, K
                 Ok(plan) => plan,
                 Err(problems) => return Reloaded::Invalid(problems),
             };
+            if let Err(refusal) = self.core.check_marshal() {
+                return Reloaded::MarshalRefused(refusal);
+            }
             if let Err(refusal) = self
                 .core
                 .check_prerequisites(&plan, RESUME_VERSION_BUDGET)
@@ -794,7 +830,11 @@ impl<'a, B: Backend, K: Clock, C: Core, S: Source, M: Monitor> Instance<'a, B, K
             }
             match self.core.check_image(&plan).await {
                 Ok(()) => Reloaded::Run(plan),
-                Err(refusal) => Reloaded::ImageRefused(refusal),
+                // Marshal is the reason even when the image would be refused too
+                Err(refusal) => match self.core.check_marshal() {
+                    Ok(()) => Reloaded::ImageRefused(refusal),
+                    Err(marshal) => Reloaded::MarshalRefused(marshal),
+                },
             }
         };
         let (next, response) = match self.serve(requests, true, reload).await {
@@ -813,6 +853,9 @@ impl<'a, B: Backend, K: Clock, C: Core, S: Source, M: Monitor> Instance<'a, B, K
                 self.stay_stopped(StopReason::Prerequisite(refusal))
             }
             Some(Reloaded::ImageRefused(refusal)) => self.stay_stopped(self.image_reason(&refusal)),
+            Some(Reloaded::MarshalRefused(refusal)) => {
+                self.stay_stopped(StopReason::Marshal(refusal))
+            }
         };
         let _ = reply.send(response);
         next
@@ -903,6 +946,14 @@ impl<'a, B: Backend, K: Clock, C: Core, S: Source, M: Monitor> Instance<'a, B, K
                         CycleEnd::ImageRefusedAtStart(message)
                     } else {
                         CycleEnd::ImageRefused(message)
+                    };
+                }
+                Ending::MarshalRefused => {
+                    self.container_steps(failure.containers).await;
+                    return if first_run {
+                        CycleEnd::MarshalRefusedAtStart(message)
+                    } else {
+                        CycleEnd::MarshalRefused(message)
                     };
                 }
                 Ending::NothingToRun if first_run => {

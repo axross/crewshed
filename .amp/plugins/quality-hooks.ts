@@ -19,7 +19,7 @@ const FORMAT_EXTENSIONS = new Set([
   ".mjs",
   ".rs",
 ]);
-const CONTINUATION_MARKER = "[runners-quality-hooks:lint-follow-up]";
+const CONTINUATION_MARKER = "[crewshed-quality-hooks:lint-follow-up]";
 const OUTPUT_TAIL_LENGTH = 8_000;
 
 export interface QualityHooksRuntime {

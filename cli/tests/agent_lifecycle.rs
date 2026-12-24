@@ -14,11 +14,11 @@ mod support;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use marshal_cli::agent::CallError;
-use marshal_cli::agent::machine::{Launch, NOT_STARTED_AT_LAUNCH};
-use marshal_cli::agent::snapshot::ApplyInfo;
-use marshal_cli::profile::Profile;
-use marshal_cli::runtime::fake::Call;
+use crewshed_core::agent::CallError;
+use crewshed_core::agent::machine::{Launch, NOT_STARTED_AT_LAUNCH};
+use crewshed_core::agent::snapshot::ApplyInfo;
+use crewshed_core::profile::Profile;
+use crewshed_core::runtime::fake::Call;
 use serde_json::{Value, json};
 use support::agent::{Conn, ONE_POOL_TOML, Rig, TOKEN};
 use tokio::sync::Notify;

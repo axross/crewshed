@@ -3,14 +3,15 @@
 //! rule, the job and its Open run, the pool notices, the budget, the pause, the summary's
 //! running jobs, and the announcements, queued and said once each.
 
-use marshal_cli::agent::snapshot::Snapshot;
-use marshal_cli::github_status::GithubStatus;
-use marshal_view::{
-    BannerKind, Connection, GithubFeed, HIDDEN_NAMES, Input, Tracker, View, build, job_page,
+use crewshed_core::agent::snapshot::Snapshot;
+use crewshed_core::github_status::GithubStatus;
+use crewshed_view::{
+    BannerKind, Connection, GithubFeed, HIDDEN_NAMES, Input, MACOS, Tone, Tracker, View, WINDOWS,
+    build, job_page,
 };
 use serde_json::Value;
 
-use crate::support::{at, clock_at, list, load, load_json, now, patched};
+use crate::support::{at, calm_running, clock_at, list, load, load_json, now, patched};
 
 /// when the window opened in these tests: before the recorded check at 03:51:40.
 const OPENED: (u64, u64, u64) = (3, 50, 0);
@@ -29,7 +30,7 @@ fn live(status: &GithubStatus) -> GithubFeed<'_> {
 }
 
 fn view_with(status: &GithubStatus) -> View {
-    let snapshot = load("running");
+    let snapshot = calm_running();
     build(&Input::new(Connection::Connected, Some(&snapshot), now()).github(live(status)))
 }
 
@@ -260,14 +261,30 @@ fn runners_an_oversize_value_left_out_are_marked_not_shown_and_counted() {
         states(&view)[2],
         pair(Some("site-1-20261104033907412"), Some("GitHub: not shown"))
     );
-    assert_eq!(
-        view.window.footer.github[1],
-        "GitHub's state cannot be shown for 1 runner: the agent's report is too large."
-    );
+    // the words are the same on both hosts
+    for words in [WINDOWS, MACOS] {
+        let snapshot = calm_running();
+        let view = build(
+            &Input::new(Connection::Connected, Some(&snapshot), now())
+                .words(words)
+                .github(live(&status)),
+        );
+        assert_eq!(view.window.footer.github.len(), 1, "the budget line alone");
+        let item = &list(&view).region.items[0];
+        assert_eq!(item.kind, BannerKind::GithubOversize);
+        assert_eq!(item.tone, Tone::Neutral);
+        assert_eq!(
+            item.heading,
+            "GitHub's state cannot be shown for 1 runner: the agent's report is too large"
+        );
+        assert!(item.lines.is_empty());
+        assert!(item.action.is_none());
+        assert_eq!(item.announcement, item.heading);
+    }
     let two = github_of(|value| value["omitted_runners"] = 2.into());
     assert_eq!(
-        view_with(&two).window.footer.github[1],
-        "GitHub's state cannot be shown for 2 runners: the agent's report is too large."
+        list(&view_with(&two)).region.items[0].heading,
+        "GitHub's state cannot be shown for 2 runners: the agent's report is too large"
     );
 }
 
@@ -312,7 +329,7 @@ fn hidden_and_unreadable_job_names_are_said_on_the_pools_card() {
 }
 
 #[test]
-fn each_repository_cause_is_said_with_when_marshal_tries_again_and_the_states_keep_their_time() {
+fn each_repository_cause_is_said_with_when_crewshed_tries_again_and_the_states_keep_their_time() {
     for (word, text) in [
         (
             "token_rejected",
@@ -430,14 +447,14 @@ fn the_budget_is_the_footers_first_line_and_its_words_follow_the_level() {
 }
 
 #[test]
-fn a_pause_is_a_banner_and_the_states_keep_the_last_checks_time() {
+fn a_pause_is_an_item_and_the_states_keep_the_last_checks_time() {
     let view = view_with(&github_of(|value| {
         value["budget"]["remaining"] = 410.into();
         value["budget"]["level"] = "paused".into();
     }));
     let banner = view
         .banners()
-        .iter()
+        .into_iter()
         .find(|banner| banner.kind == BannerKind::GithubPaused)
         .unwrap();
     assert_eq!(banner.heading, "GitHub checks paused until 04:05");
@@ -461,7 +478,7 @@ fn the_summary_line_counts_running_jobs_and_the_menu_and_tooltip_do_not() {
     let with = view_with(&status);
     assert_eq!(
         list(&with).header.line,
-        format!("{} · 2 running jobs", list(&without).header.line)
+        format!("{} · 2\u{a0}running jobs", list(&without).header.line)
     );
     assert_eq!(
         with.summary.spoken,
@@ -473,7 +490,7 @@ fn the_summary_line_counts_running_jobs_and_the_menu_and_tooltip_do_not() {
     let one = view_with(&github_of(|value| {
         value["repositories"][1]["runners"][0]["github"] = "idle".into();
     }));
-    assert!(list(&one).header.line.ends_with(" · 1 running job"));
+    assert!(list(&one).header.line.ends_with(" · 1\u{a0}running job"));
 }
 
 #[test]
@@ -488,30 +505,59 @@ fn the_summary_line_keeps_counting_running_jobs_while_the_agent_drains() {
         build(&Input::new(Connection::Connected, Some(&snapshot), now()).github(live(&status)));
     assert_eq!(
         list(&view).header.line,
-        "Updating to 1.4.0: waiting for 2 runners to finish · 2 running jobs"
+        "Updating to 1.4.0: waiting for 2\u{a0}runners to finish · 2\u{a0}running jobs"
     );
-    assert_eq!(view.summary.spoken, list(&view).header.line);
+    // the announcement says the same words with plain spaces
+    assert_eq!(
+        view.summary.spoken,
+        list(&view).header.line.replace('\u{a0}', " ")
+    );
 }
 
 #[test]
-fn github_status_unavailable_is_said_in_the_footer_and_no_state_shows() {
-    let snapshot = load("running");
-    for (feed, text) in [
+fn github_status_unavailable_is_a_note_of_the_region_and_no_state_shows() {
+    let snapshot = calm_running();
+    for (feed, kind, heading, lines, announcement) in [
         (
             GithubFeed::Unavailable,
+            BannerKind::GithubUnavailable,
+            "GitHub status unavailable: the running agent does not report it",
+            Vec::new(),
             "GitHub status unavailable: the running agent does not report it.",
         ),
         (
             GithubFeed::UnavailableForNow,
+            BannerKind::GithubUnavailableForNow,
+            "GitHub status unavailable for now: the agent has no room for another subscription",
+            vec!["Asking again every 60 s."],
             "GitHub status unavailable for now: the agent has no room for another subscription. Asking again every 60 s.",
         ),
     ] {
-        let view = build(&Input::new(Connection::Connected, Some(&snapshot), now()).github(feed));
-        assert_eq!(view.window.footer.github, [text]);
-        assert!(states(&view).iter().all(|(_, github)| github.is_none()));
+        // the words are the same on both hosts
+        for words in [WINDOWS, MACOS] {
+            let view = build(
+                &Input::new(Connection::Connected, Some(&snapshot), now())
+                    .words(words)
+                    .github(feed),
+            );
+            let items = &list(&view).region.items;
+            assert_eq!(items.len(), 1);
+            assert_eq!(items[0].kind, kind);
+            assert_eq!(items[0].tone, Tone::Neutral);
+            assert_eq!(items[0].heading, heading);
+            assert_eq!(items[0].lines, lines);
+            assert_eq!(items[0].announcement, announcement);
+            assert!(items[0].action.is_none());
+            assert!(
+                view.window.footer.github.is_empty(),
+                "the footer holds only the budget"
+            );
+            assert!(states(&view).iter().all(|(_, github)| github.is_none()));
+        }
     }
     let off = build(&Input::new(Connection::Connected, Some(&snapshot), now()));
     assert!(off.window.footer.github.is_empty());
+    assert!(list(&off).region.items.is_empty());
 }
 
 #[test]
@@ -522,7 +568,7 @@ fn after_contact_is_lost_the_states_stay_and_open_run_is_not_offered() {
         &Input::new(
             Connection::LostContact {
                 last_heard_ms: at(3, 51, 50),
-                cause: marshal_view::Cause::Dropped,
+                cause: crewshed_view::Cause::Dropped,
             },
             Some(&snapshot),
             now(),
@@ -657,7 +703,7 @@ fn organisation_rows_match_their_own_group_and_name_without_a_job_link() {
             .all(|row| row.open_run.is_none())
     );
     assert!(notes(&view, 1).is_empty());
-    assert!(list(&view).header.line.ends_with(" · 2 running jobs"));
+    assert!(list(&view).header.line.ends_with(" · 2\u{a0}running jobs"));
     assert_eq!(
         list(&view).pools[0].runners[1].github.as_deref(),
         Some("GitHub: idle")
@@ -759,7 +805,7 @@ fn organisation_freshness_and_held_values_follow_the_window_and_runner_state() {
         &Input::new(
             Connection::LostContact {
                 last_heard_ms: at(3, 51, 50),
-                cause: marshal_view::Cause::Dropped,
+                cause: crewshed_view::Cause::Dropped,
             },
             Some(&snapshot),
             now(),
@@ -950,8 +996,20 @@ fn on_demand_cards_show_all_six_listener_states_and_keep_always_on_controls() {
     assert_eq!(cards[6], list(&baseline).pools[6]);
     assert!(cards[6].on_demand.is_none());
     assert_eq!(list(&view).header.controls, list(&baseline).header.controls);
-    assert_eq!(view.menu, baseline.menu);
-    assert_eq!(view.tooltip, baseline.tooltip);
+    // only the count differs: the on-demand pools leave it, and the baseline, which has
+    // them as always-on pools, counts their slots too; five of the listeners do not
+    // listen, which the phrase says
+    assert_eq!(view.menu.items, baseline.menu.items);
+    assert_eq!(
+        view.menu.summary,
+        "1 of 1 runners up, 5 on-demand pools not listening"
+    );
+    assert_eq!(baseline.menu.summary, "1 of 7 runners up");
+    assert_eq!(
+        view.tooltip,
+        "Crewshed: 1 of 1 runners up, 5 on-demand pools not listening"
+    );
+    assert_eq!(baseline.tooltip, "Crewshed: 1 of 7 runners up");
 }
 
 /// the reasons the agent reports are the `Display` of its scale-set client's error, which
@@ -1058,7 +1116,7 @@ fn assigned_count_requires_subscription_contact_and_all_three_identity_fields() 
         &Input::new(
             Connection::LostContact {
                 last_heard_ms: at(3, 51, 50),
-                cause: marshal_view::Cause::Dropped,
+                cause: crewshed_view::Cause::Dropped,
             },
             Some(&snapshot),
             now(),
@@ -1207,7 +1265,7 @@ fn listener_changes_are_announced_once_and_assigned_count_changes_are_silent() {
 }
 
 /// a native macOS pool's job VM, which GitHub does not list.
-const MAC_VM: &str = "marshal-job-native-1-20261104033000000";
+const MAC_VM: &str = "crewshed-job-native-1-20261104033000000";
 /// the name that pool's runner registers under, which GitHub lists.
 const MAC_REGISTERED: &str = "native-1-20261104033000000";
 
@@ -1296,4 +1354,38 @@ fn a_runner_row_without_a_registered_name_is_matched_by_its_workload_as_before()
         native_runner_github(&snapshot, &by_registered).as_deref(),
         Some("GitHub: not listed")
     );
+}
+
+#[test]
+fn a_runner_waiting_for_its_vms_deletion_gets_no_github_row_label_or_running_job() {
+    // GitHub lists the VM's name as a busy runner, which the row must not borrow: the
+    // slot holds no registration while its VM waits to be deleted
+    let status = native_pool_status(MAC_VM, "busy");
+    let running = load("on_demand_mac");
+    let waiting = patched("on_demand_mac", |value| {
+        value["pools"][2]["runners"][0]["state"] = "waiting_for_vm_deletion".into();
+    });
+    let view_of = |snapshot: &Snapshot| {
+        build(&Input::new(Connection::Connected, Some(snapshot), now()).github(live(&status)))
+    };
+
+    let before = view_of(&running);
+    let row = &list(&before).pools[2].runners[0];
+    assert_eq!(row.github.as_deref(), Some("GitHub: running a job"));
+    assert!(list(&before).header.line.contains("running job"));
+
+    let after = view_of(&waiting);
+    let row = &list(&after).pools[2].runners[0];
+    assert_eq!(
+        row.state,
+        format!("Waiting for the deletion of VM {MAC_VM}")
+    );
+    assert_eq!(row.github, None);
+    assert_eq!(row.github_checked, None);
+    assert_eq!(row.job, None);
+    assert_eq!(row.open_run, None);
+    assert!(!row.label.contains("GitHub"), "{}", row.label);
+    assert!(!list(&after).header.line.contains("running job"));
+    assert!(!after.summary.spoken.contains("running job"));
+    assert_eq!(job_page(&waiting, &status, "native", MAC_VM), None);
 }

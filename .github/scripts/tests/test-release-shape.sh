@@ -1198,7 +1198,7 @@ expect_fail "update-tool with mise's cache left out" "release.yaml update-tool: 
 expect_fail "update-tool with mise's cache on" "release.yaml update-tool: mise-action must set cache: false" \
   "$release" $'          install_args: cargo-deny\n          cache: false\n' $'          install_args: cargo-deny\n          cache: true\n'
 expect_fail "update-tool without the mise action" "release.yaml update-tool does not use jdx/mise-action" \
-  "$release" 'uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0' 'uses: other/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0'
+  "$release" 'uses: jdx/mise-action@v5' 'uses: other/mise-action@v5'
 expect_fail "update-tool with a cache action" "release.yaml update-tool uses a cache" \
   "$release" $'      - name: Build The Update Tools\n' $'      - name: Cache\n        uses: actions/cache@v4\n        with:\n          path: x\n          key: y\n      - name: Build The Update Tools\n'
 expect_fail "update-tool that does not run the script" "release.yaml update-tool does not run .github/scripts/build-update-tools.sh" \
@@ -1257,7 +1257,7 @@ expect_fail "a Mac app job that writes the release version only after the build"
   "$release_build" $'      - name: Fail If The Build Changed A Tracked File\n        run: |\n' $'      - name: Fail If The Build Changed A Tracked File\n        run: |\n          bash ../.github/scripts/set-release-version.sh x\n'
 expect_fail "a Mac app job that writes the release version after the location test" "app-macos job must write the release version before any step that runs cargo" \
   "$release_build" "$stamp_step" $'          git diff > "${RUNNER_TEMP}/stamp.diff"\n' \
-  "$release_build" 'run: cargo test --locked --release --package marshal-session --lib location' $'run: |\n          cargo test --locked --release --package marshal-session --lib location\n          bash ../.github/scripts/set-release-version.sh x'
+  "$release_build" 'run: cargo test --locked --release --package crewshed-session --lib location' $'run: |\n          cargo test --locked --release --package crewshed-session --lib location\n          bash ../.github/scripts/set-release-version.sh x'
 expect_fail "a release version step with a condition" "must write the release version with set-release-version.sh in a step with no condition" \
   "$release_build" $'      # stamped tree is kept for the check after the build.\n      - name: Write The Release Version\n' $'      # stamped tree is kept for the check after the build.\n      - name: Write The Release Version\n        if: github.event_name == \'workflow_dispatch\'\n'
 expect_fail "a release version step that writes a fixed version" "must pass set-release-version.sh \"\$VERSION\", set from inputs.version, and no fixed version" \
@@ -1277,7 +1277,7 @@ expect_fail "a Mac app job that checks for another host target" "must fail unles
   "$release_build" '[[ "$host" != "aarch64-apple-darwin" ]]' '[[ "$host" != "x86_64-apple-darwin" ]]'
 expect_fail "a host target check with a condition" "must fail unless rustc's host target is aarch64-apple-darwin" \
   "$release_build" $'      - name: Check The Compiler\'s Host Target\n        run: |\n          host="$(rustc -vV | tr -d \'\\r\' | sed -n \'s/^host: //p\')"\n          if [[ "$host" != "aarch64-apple' $'      - name: Check The Compiler\'s Host Target\n        if: github.event_name == \'workflow_dispatch\'\n        run: |\n          host="$(rustc -vV | tr -d \'\\r\' | sed -n \'s/^host: //p\')"\n          if [[ "$host" != "aarch64-apple'
-location_test='run: cargo test --locked --release --package marshal-session --lib location'
+location_test='run: cargo test --locked --release --package crewshed-session --lib location'
 expect_fail "a Mac app job that checks the compiler's host target after the location test" "must check rustc's host target before any step that runs cargo" \
   "$release_build" "$host_block" '' \
   "$release_build" "$location_test" "${location_test}"$'\n'"${host_block%$'\n'}"

@@ -1,6 +1,6 @@
 //! the `docker` steps of `build`, and what a stop does at each of them; the configured
 //! name changes only at the commit, the final retag, so a stop before it keeps the
-//! previous image; see `docs/marshal-cli/build-images.md`.
+//! previous image; see `docs/core/build-images.md`.
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -15,6 +15,7 @@ use tokio::sync::watch;
 use tokio::time::Instant;
 
 use crate::image::check::{ImageLabels, checked_reference};
+use crate::instance::marshal::{MarshalLock, Remedy};
 use crate::runtime::docker::client_command;
 use crate::runtime::docker_args::{image_inspect_arguments, image_list_arguments, info_arguments};
 use crate::runtime::log::Log;
@@ -181,6 +182,9 @@ pub struct Steps<'a> {
     pub log: &'a dyn Log,
     pub limits: BuildLimits,
     pub output: BuildOutput,
+    /// Marshal's lock, looked at before each leftover tag is removed and before the
+    /// image tag moves.
+    pub marshal: &'a MarshalLock,
     /// when a stop was asked for; it is set once.
     pub stop: watch::Receiver<Option<Instant>>,
 }
@@ -244,6 +248,15 @@ impl Steps<'_> {
         }
         if self.stop.borrow().is_some() {
             return self.abort_before_commit(Some(&temporary)).await;
+        }
+        // looked at directly before the tag moves, as Marshal may have started during
+        // the build
+        if let Some(refusal) = self.marshal.refusal(Remedy::Build) {
+            self.remove_temporary(&temporary).await;
+            return Err(format!(
+                "{} keeps its previous image, since {refusal}",
+                self.image
+            ));
         }
         match self.retag(&temporary, built).await {
             Retag::Committed => {
@@ -348,7 +361,7 @@ impl Steps<'_> {
     }
 
     /// removes the temporary tags of this repository that a killed `build` left; a
-    /// failure is a warning.
+    /// failure is a warning. Once Marshal's lock is not free, the rest are left.
     async fn remove_leftovers(&self) {
         let listed = match self.checked(&leftover_list_arguments(self.image)).await {
             Ok(listed) => listed,
@@ -365,6 +378,13 @@ impl Steps<'_> {
             .map(str::trim)
             .filter(|reference| is_temporary_tag(self.image, reference))
         {
+            if !self.marshal.is_free() {
+                self.log.info(&format!(
+                    "The temporary tag {reference} is left, with any after it, since Marshal's \
+                     lock is not free."
+                ));
+                return;
+            }
             self.log.info(&format!(
                 "Removing the temporary tag {reference}, left by an earlier build."
             ));
@@ -597,8 +617,10 @@ mod tests {
     /// to `calls`; its `tag` runs the shell command `tag`, and its inspect reports
     /// `inspected` or the build's own time.
     fn docker(name: &str, tag: &str, inspected: Option<&str>) -> PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("marshal-build-steps-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!(
+            "crewshed-build-steps-{name}-{}",
+            std::process::id()
+        ));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let at = dir.display();
@@ -611,7 +633,8 @@ mod tests {
                for argument; do case \"$argument\" in {BUILT_LABEL}=*) \
              printf '%s' \"${{argument#*=}}\" > '{at}/built' ;; esac; done ;;\n\
              tag) {tag} ;;\n\
-             image) if [ \"$2\" = inspect ]; then printf '[\"\",\"%s\",\"\",\"\"]\\n' \"{built}\"; fi ;;\n\
+             image) if [ \"$2\" = ls ]; then cat '{at}/leftovers' 2>/dev/null; fi\n\
+               if [ \"$2\" = inspect ]; then printf '[\"\",\"%s\",\"\",\"\"]\\n' \"{built}\"; fi ;;\n\
              esac\n"
         );
         let path = dir.join("docker");
@@ -657,9 +680,85 @@ mod tests {
             log,
             limits,
             output: BuildOutput::Inherit,
+            marshal: &MarshalLock::absent(),
             stop,
         };
         steps.run().await
+    }
+
+    /// Marshal starts as the first leftover temporary tag is about to be removed.
+    struct StartsAtRemoval<'a> {
+        log: &'a MemoryLog,
+        lock: &'a std::fs::File,
+    }
+
+    impl Log for StartsAtRemoval<'_> {
+        fn info(&self, line: &str) {
+            if line.starts_with("Removing the temporary tag ") {
+                let _ = self.lock.try_lock();
+            }
+            self.log.info(line);
+        }
+
+        fn warn(&self, line: &str) {
+            self.log.warn(line);
+        }
+
+        fn masks(&self) -> &crate::runtime::log::Masks {
+            self.log.masks()
+        }
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn marshal_starting_between_two_leftover_tags_leaves_the_second() {
+        let dir = docker("leftovers", "true", None);
+        std::fs::write(
+            dir.join("leftovers"),
+            "runner:crewshed-build-20240101000000000\nrunner:crewshed-build-20240101000000001\n",
+        )
+        .unwrap();
+        let marshal = crate::instance::roots::Roots::for_tests(&dir).marshal_lock();
+        let held = std::fs::File::create(marshal.file()).unwrap();
+        let log = MemoryLog::default();
+        let starting = StartsAtRemoval {
+            log: &log,
+            lock: &held,
+        };
+        let (_stop, receiver) = watch::channel(None);
+        let error = Steps {
+            program: dir.join("docker").into_os_string(),
+            environment: Vec::new(),
+            image: IMAGE,
+            context: Vec::new(),
+            log: &starting,
+            limits: BuildLimits::default(),
+            output: BuildOutput::Inherit,
+            marshal: &marshal,
+            stop: receiver,
+        }
+        .run()
+        .await
+        .unwrap_err();
+        held.unlock().unwrap();
+
+        assert!(
+            error.contains("keeps its previous image, since "),
+            "{error}"
+        );
+        // the first leftover tag, and the tag this build made
+        let removals = calls(&dir)
+            .iter()
+            .filter(|call| *call == "image rm")
+            .count();
+        assert_eq!(removals, 2, "{:?}", calls(&dir));
+        assert!(
+            log.lines()
+                .iter()
+                .any(|line| line.contains("crewshed-build-20240101000000001 is left")),
+            "{:?}",
+            log.lines()
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[tokio::test(flavor = "current_thread")]

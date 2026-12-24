@@ -7,17 +7,17 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use marshal_cli::agent::Launch;
-use marshal_cli::agent::snapshot::Snapshot;
-use marshal_cli::agent::wire::UpdateEnding;
-use marshal_cli::github_status::GithubStatus;
-use marshal_session::{
+use crewshed_core::agent::Launch;
+use crewshed_core::agent::snapshot::Snapshot;
+use crewshed_core::agent::wire::UpdateEnding;
+use crewshed_core::github_status::GithubStatus;
+use crewshed_session::{
     AgentInfo, CheckFailureReason, Checked, ConfigAnswer, ConfigRequest, Connected, Dial,
     DialError, Ended, Failure, Handle, InstallError, Later, Launcher, Link, Log, LoginItem,
     LoginItemError, LoginItemRecord, LoginItemService, LoginStatus, Method, Present, Process,
     Processes, Pushed, Record, Seams, Session, Shown, TimeSource, Updater, Verified,
 };
-use marshal_view::{Clock, MACOS, View, WINDOWS};
+use crewshed_view::{Clock, HostWords, MACOS, View, WINDOWS};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
@@ -547,6 +547,7 @@ impl Log for MemoryLog {
 struct UpdatesState {
     checks: VecDeque<Checked<String>>,
     checked: Vec<Instant>,
+    check_takes: Duration,
     installed: Vec<String>,
     install_error: Option<InstallError>,
     /// processes by ID: whether each has exited, and when it does
@@ -554,6 +555,7 @@ struct UpdatesState {
     /// IDs of processes that cannot be opened for watching
     unwatchable: Vec<u32>,
     record: Vec<RecordEvent>,
+    record_error: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -578,6 +580,10 @@ impl Updates {
     /// the next check finds the update to `version`, downloaded and verified.
     pub fn offer(&self, version: &str) -> &Self {
         self.then(Checked::Verified(version.to_string()))
+    }
+
+    pub fn hold_checks(&self, takes: Duration) {
+        locked(&self.0).check_takes = takes;
     }
 
     pub fn fail_check(&self, why: &str) -> &Self {
@@ -624,6 +630,10 @@ impl Updates {
 
     pub fn refuse_install(&self, why: &str) {
         locked(&self.0).install_error = Some(InstallError::Installer(why.to_string()));
+    }
+
+    pub fn refuse_record(&self, why: &str) {
+        locked(&self.0).record_error = Some(why.to_string());
     }
 
     pub fn refuse_exchange(&self, why: &str) {
@@ -699,13 +709,15 @@ impl Verified for FakeVerified {
 
 impl Updater for Updates {
     fn check(&self) -> Later<Checked> {
-        let found = {
+        let (found, takes) = {
             let mut state = locked(&self.0);
             state.checked.push(Instant::now());
-            state.checks.pop_front().unwrap_or(Checked::UpToDate)
+            let found = state.checks.pop_front().unwrap_or(Checked::UpToDate);
+            (found, state.check_takes)
         };
         let updates = self.clone();
         Box::pin(async move {
+            tokio::time::sleep(takes).await;
             found.map(|version| Box::new(FakeVerified { version, updates }) as Box<dyn Verified>)
         })
     }
@@ -752,12 +764,16 @@ impl Processes for Updates {
 
 impl Record for Updates {
     fn write(&self, version: &str, _at_ms: u64, stopped: bool) -> Result<(), String> {
+        let mut state = locked(&self.0);
+        if let Some(error) = &state.record_error {
+            return Err(error.clone());
+        }
         let event = if stopped {
             RecordEvent::Written(version.to_string())
         } else {
             RecordEvent::WrittenRunning(version.to_string())
         };
-        locked(&self.0).record.push(event);
+        state.record.push(event);
         Ok(())
     }
 
@@ -934,11 +950,24 @@ pub const PID: u32 = 4242;
 /// `updates.process(PID)` for one that runs, or `updates.unwatchable(PID)` for one that
 /// cannot be watched.
 pub async fn connected_with(updates: Updates) -> (Agent, Running) {
+    connected_on(updates, WINDOWS).await
+}
+
+pub async fn connected_on(updates: Updates, words: HostWords) -> (Agent, Running) {
     let (agent, connected) = Agent::new();
     agent.answer_pid(PID);
     let world = World::default();
     world.then(Answer::Agent(connected));
-    let session = start_as(world, updates, "1.3.0", Launch::Running);
+    let session = start_session(
+        world,
+        Start {
+            updates,
+            version: "1.3.0",
+            agent_version: "1.3.0",
+            words,
+            ..Start::default()
+        },
+    );
     agent.push(fixture("running"));
     session.settle().await;
     (agent, session)
@@ -950,6 +979,7 @@ pub fn start_with_login_item(world: World, login_item: LoginItem) -> Running {
         world,
         Start {
             login_item: Some(login_item),
+            words: MACOS,
             ..Start::default()
         },
     )
@@ -968,7 +998,21 @@ pub fn start_fresh(world: World) -> Running {
     )
 }
 
-/// starts a session for a copy of Marshal outside Applications.
+/// starts a session of an app at `version` whose notices are in a bundle in `~/Applications`.
+pub fn start_with_notices(world: World, version: &str) -> Running {
+    start_session(
+        world,
+        Start {
+            version,
+            shape: |session| {
+                session.notices_at(Some("~/Applications/Marshal.app/n.txt".to_string()))
+            },
+            ..Start::default()
+        },
+    )
+}
+
+/// starts a session for a copy of Crewshed outside Applications.
 pub fn start_outside_applications(world: World) -> Running {
     start_session(
         world,
@@ -983,6 +1027,7 @@ pub fn start_outside_applications(world: World) -> Running {
 /// starts.
 struct Start<'a> {
     updates: Updates,
+    words: HostWords,
     version: &'a str,
     agent_version: &'a str,
     launch: Launch,
@@ -996,6 +1041,7 @@ impl Default for Start<'_> {
     fn default() -> Self {
         Self {
             updates: Updates::default(),
+            words: WINDOWS,
             version: "0.0.0-dev",
             agent_version: "0.0.0-dev",
             launch: Launch::Running,
@@ -1009,6 +1055,7 @@ impl Default for Start<'_> {
 fn start_session(world: World, start: Start) -> Running {
     let Start {
         updates,
+        words,
         version,
         agent_version,
         launch,
@@ -1019,8 +1066,6 @@ fn start_session(world: World, start: Start) -> Running {
     let screen = Arc::new(Screen::default());
     let log = Arc::new(MemoryLog::default());
     let started_at = Instant::now();
-    // only the Mac app keeps a login item, so a session that does is drawn in the Mac's words
-    let words = if login_item.is_some() { MACOS } else { WINDOWS };
     let (session, handle) = Session::new(Seams {
         dial: world.clone(),
         launcher: Arc::new(world.clone()),
@@ -1077,7 +1122,7 @@ impl Running {
 
 pub fn temp_dir(name: &str) -> PathBuf {
     let directory = std::env::temp_dir().join(format!(
-        "marshal-session-test-{name}-{}",
+        "crewshed-session-test-{name}-{}",
         std::process::id()
     ));
     let _ = std::fs::remove_dir_all(&directory);
@@ -1089,14 +1134,15 @@ pub fn temp_dir(name: &str) -> PathBuf {
 /// lost-contact banner gives, or "list" when the list shows with nothing to say about it.
 pub fn what(view: &View) -> String {
     if let Some(full) = view.full() {
-        if full.heading == "Marshal cannot reach its agent" && full.lines.join(" ").contains("busy")
+        if full.heading == "Crewshed cannot reach its agent"
+            && full.lines.join(" ").contains("busy")
         {
             return "lost contact (busy)".to_string();
         }
         return full.heading.clone();
     }
     match view.banners().first() {
-        Some(banner) if banner.kind == marshal_view::BannerKind::LostContact => {
+        Some(banner) if banner.kind == crewshed_view::BannerKind::LostContact => {
             let line = banner.lines.join(" ");
             let cause = if line.contains("Reconnecting") {
                 "dropped"
@@ -1107,8 +1153,8 @@ pub fn what(view: &View) -> String {
             };
             format!("lost contact ({cause})")
         }
-        Some(banner) if banner.kind == marshal_view::BannerKind::Quitting => {
-            "Quitting Marshal".to_string()
+        Some(banner) if banner.kind == crewshed_view::BannerKind::Quitting => {
+            "Quitting Crewshed".to_string()
         }
         _ => "list".to_string(),
     }

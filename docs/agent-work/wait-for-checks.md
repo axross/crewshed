@@ -10,11 +10,12 @@ description: Identify the host mechanism that delivers a check or review result 
 
 [Waiting and Watching](./independent-review.md#waiting-and-watching) governs what each host waits on, when it may schedule a check-in,
 and which results are human waits.
-[Loop Engineering's waiting bound](../../.claude/skills/loop-engineering/references/post-push-review.md#waiting-bound) governs deadlines, budget resets, human waits, and teardown at each stop. A cloud environment's lifetime is not that deadline.
-Authorization and recovery state belong to
-[Loop Engineering's grant and run-state reference](../../.claude/skills/loop-engineering/references/run-state-and-reporting.md).
+Its waiting bound governs deadlines, budget resets and teardown at each stop. A cloud environment's lifetime is not that deadline.
+Authorization belongs to [Operation grants](./host-permissions.md#operation-grants)
+and recovery state to [run state](./run-state.md#what-run-state-records).
 The [standing delivery grant](./delivery-grant.md#authorizing-delivery-operations) covers neither scheduling nor subscriptions.
-On Claude Code, the human's consent to watch this pull request is the watch answer of the [plan-gate confirmation](./host-permissions.md#confirming-delivery-at-the-plan-gate-in-claude-code); [Waiting and Watching](./independent-review.md#waiting-and-watching) states what each of its states allows.
+For initial and renewed watch consent in Claude Code, follow
+[Waiting and Watching](./independent-review.md#waiting-and-watching).
 
 For a Codex-authored pull request, the awaited results are its required GitHub
 checks and the [Codex post-push review](./codex-review.md).
@@ -45,13 +46,13 @@ can return only a first page of workflow runs, so it cannot establish complete
 required-check coverage by itself. Read the selected review's posted result and
 its findings through the tools the session exposes, and respect each read's
 pagination and completeness limits. Missing output leaves the check or review
-unverified. [Loop Engineering's Review Completion Evidence](../../.claude/skills/loop-engineering/references/post-push-review.md#review-completion-evidence) defines review-completion evidence.
+unverified. [Review coverage evidence](./independent-review.md#review-coverage-evidence) defines review-completion evidence.
 
 Claude Code on the web also documents
 [PR auto-fix](https://code.claude.com/docs/en/claude-code-on-the-web), which
 delivers review comments and CI failures when enabled. It also investigates
 events, pushes clear fixes, and can publish review-thread replies under the
-user's GitHub identity. The plan-gate confirmation covers the Remote event
+user's GitHub identity. Watch consent covers the Remote event
 subscription. Enabling Auto-fix requires a scoped grant for its subscription,
 pushes, and replies. Its documented stop path
 is clearing **Auto-fix** in the session's CI status bar or asking Claude to stop

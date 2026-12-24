@@ -8,7 +8,7 @@ description: Request the review for a Codex or manual change and qualify the out
 
 ## Codex review from Codex or a manual change
 
-Start from [the provider selection and review gate](./independent-review.md#the-post-push-review). For an agent-authored change, verify that [the standing grant](./delivery-grant.md#authorizing-delivery-operations) covers the request and that the host permits the write. For a manual change, record the authoring route in the pull request description.
+Start from [the provider selection and review gate](./independent-review.md#the-post-push-review). For an agent-authored change, verify that [the standing grant or specific additional authority](./delivery-grant.md#authorizing-delivery-operations) covers the request and that the host permits the write. For a manual change, record the authoring route in the pull request description.
 
 The Codex route is the external Codex GitHub App, not an in-repository workflow.
 The root [`AGENTS.md`](../../AGENTS.md) `Code Review Rules` section instructs
@@ -22,17 +22,17 @@ Before a request or the ready transition, a run MUST confirm that effective
 preference. If it is on or unknown, block that action and ask the maintainer to
 confirm the setup; the standing grant does not authorize changing it. This
 prevents pull request events from starting extra billable reviews outside the
-four-round ledger. See the
+authorized rounds. See the
 [Codex GitHub integration guide](https://learn.chatgpt.com/codex/third-party/github#enable-automatic-reviews).
-If an automatic review is observed, count it against the four-round cap, record
+If an automatic review is observed, count it once against the current limit, record
 its trigger, revision, and result in the round ledger, and do not add a duplicate
 manual request.
 
 Codex documents loading applicable `AGENTS.md` review rules, not whether it
 follows an indirect link to a separate policy file.
 [`REVIEW.md`](../../REVIEW.md) owns the explicitly adopted native presentation
-and reporting scope, including its accepted reporting filter. Loop Engineering's
-[Review Completion Evidence](../../.claude/skills/loop-engineering/references/post-push-review.md#review-completion-evidence) states how a run
+and reporting scope, including its accepted reporting filter.
+[Review coverage evidence](./independent-review.md#review-coverage-evidence) states how a run
 separates repository guidance, provider input, and the reviewer-origin result,
 and what a completed review establishes.
 
@@ -43,13 +43,13 @@ review gate. The App's native no-findings response or final thumbs-up reaction o
 the request can confirm a clean round without a separate review object. Acknowledgment without a terminal result
 remains pending, and the App's result is a human wait under [Waiting and Watching](./independent-review.md#waiting-and-watching). On resume the run reads the App's status and any posted result.
 If the round has no acknowledgment or terminal result once
-[Loop Engineering's waiting bound](../../.claude/skills/loop-engineering/references/post-push-review.md#waiting-bound)
+the [waiting bound](./independent-review.md#waiting-and-watching)
 has passed, the run MUST confirm the repository setup and keep the review gate
 blocked rather than read silence as a clean review.
 
 Code Review's
 [Project-Adopted Review Arrangements](../../.claude/skills/code-review/references/posted-review-policy.md#project-adopted-review-arrangements),
-Loop Engineering's [Review Completion Evidence](../../.claude/skills/loop-engineering/references/post-push-review.md#review-completion-evidence)
-and [Ready Gate](../../.claude/skills/loop-engineering/references/post-push-review.md#ready-gate) state how a run assesses the correlated result,
+the project's [Review coverage evidence](./independent-review.md#review-coverage-evidence)
+and [Ready Gate](./independent-review.md#ready-gate) state how a run assesses the correlated result,
 what a service's Completed status establishes, and what still prevents
 readiness.

@@ -2,16 +2,15 @@
 
 ## Project Overview
 
-- **runners** holds generic GitHub Actions self-hosted runner images, the
-  `marshal-cli` library under `cli/` that runs them, and Marshal, the app under
-  `app/` that runs that library's resident agent; the WSL 2 host configuration
-  for Claude Code Remote Control and Amp runner agent hosts is still planned. It
-  is being extracted from the runner setup of a private application repository,
-  in steps. [README.md](./README.md) introduces the project and its current
-  status, and [Development Setup](./docs/operations/development-setup.md) owns
-  setup. [Directory Structure](./docs/conventions/directory-structure.md) owns
-  the layout and the technologies, including the toolchain and the format and
-  lint tools.
+- **Crewshed** holds generic GitHub Actions self-hosted runner images, the
+  `crewshed-core` library under `cli/` that runs them, and the Crewshed app under
+  `app/` that runs that library's resident agent. It is being extracted from the
+  runner setup of a private application repository, in steps.
+  [README.md](./README.md) introduces the project and its current status, and
+  [Development Setup](./docs/operations/development-setup.md) owns setup.
+  [Directory Structure](./docs/conventions/directory-structure.md) owns the
+  layout and the technologies, including the toolchain and the format and lint
+  tools.
 - [Testing](./docs/conventions/testing.md) is the authoritative record of this
   project's check commands. It is not a skill, so skill discovery never
   surfaces it on its own.
@@ -35,9 +34,8 @@
   [GitHub Operation](./.claude/skills/github-operation/references/identity-and-targets.md#attribute-comments-without-inventing-a-bot)
   owns how an agent comment is marked and recognized.
 - This repository's default branch is `main`, which agents never push to
-  ([Delivery Defaults](./.claude/skills/loop-engineering/references/phase-progression.md#delivery-defaults)).
-  Work on a branch named `issue-<N>-…` or `noissue-…` under
-  [Branches and Merging](./docs/agent-work/branches.md#branches-and-merging) as
+  ([Branches and Merging](./docs/agent-work/branches.md#branches-and-merging)).
+  Work on a branch named `issue-<N>-…` or `noissue-…` under that section as
   adopted on the default branch, not an unmerged amendment, and leave merging to
   the maintainer, `@axross`.
 - Repository artifacts — code, code comments, commit messages, issues, pull requests, reviews, and documentation — are written in English; the conversation with the human follows the language of the human's latest message.
@@ -55,25 +53,27 @@
 names the specific document for a kind of change this project already
 distinguishes, so a session does not have to open the index for one of these.
 
-| Kind of change                                                          | Document                                                                                                                                 |
-| ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| A project run-script command                                            | [README.md](./README.md)                                                                                                                 |
-| Choosing or running a check                                             | [docs/conventions/testing.md](./docs/conventions/testing.md)                                                                             |
-| The change loop or branch governance                                    | [docs/agent-work/change-delivery.md](./docs/agent-work/change-delivery.md), [docs/agent-work/branches.md](./docs/agent-work/branches.md) |
-| Where a run's state is stored, or how a run resumes                     | [docs/agent-work/run-state.md](./docs/agent-work/run-state.md)                                                                           |
-| Installing or refreshing a skill                                        | [docs/agent-work/skill-installation.md](./docs/agent-work/skill-installation.md)                                                         |
-| How an agent session starts, its hooks, its subagents, or its telemetry | [docs/agent-work/index.md](./docs/agent-work/index.md)                                                                                   |
-| Adding, renaming, or correcting a document under `docs/`                | [docs/conventions/documentation.md](./docs/conventions/documentation.md)                                                                 |
-| Where a file goes, or what a technology is                              | [docs/conventions/directory-structure.md](./docs/conventions/directory-structure.md)                                                     |
-| A trust boundary, a secret, or the dependency surface                   | [docs/security/index.md](./docs/security/index.md)                                                                                       |
-| The `marshal-cli` library or its resident agent                         | [docs/marshal-cli/index.md](./docs/marshal-cli/index.md)                                                                                 |
-| The Marshal app                                                         | [docs/marshal/index.md](./docs/marshal/index.md)                                                                                         |
-| A runner host                                                           | [docs/runner-hosts/index.md](./docs/runner-hosts/index.md)                                                                               |
-| A release                                                               | [docs/releases/index.md](./docs/releases/index.md)                                                                                       |
+| Kind of change                                                          | Document                                                                                                                                     |
+| ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| A project run-script command                                            | [README.md](./README.md)                                                                                                                     |
+| Choosing or running a check                                             | [docs/conventions/testing.md](./docs/conventions/testing.md)                                                                                 |
+| The change loop or branch governance                                    | [docs/agent-work/change-delivery.md](./docs/agent-work/change-delivery.md), [docs/agent-work/branches.md](./docs/agent-work/branches.md)     |
+| A plan, its approval, or a private review                               | [docs/agent-work/plan-approval.md](./docs/agent-work/plan-approval.md), [docs/agent-work/review-gates.md](./docs/agent-work/review-gates.md) |
+| A commit message or a pull request title                                | [docs/conventions/commit-messages.md](./docs/conventions/commit-messages.md)                                                                 |
+| Where a run's state is stored, or how a run resumes                     | [docs/agent-work/run-state.md](./docs/agent-work/run-state.md)                                                                               |
+| Installing or refreshing a skill                                        | [docs/agent-work/skill-installation.md](./docs/agent-work/skill-installation.md)                                                             |
+| How an agent session starts, its hooks, its subagents, or its telemetry | [docs/agent-work/index.md](./docs/agent-work/index.md)                                                                                       |
+| Adding, renaming, or correcting a document under `docs/`                | [docs/conventions/documentation.md](./docs/conventions/documentation.md)                                                                     |
+| Where a file goes, or what a technology is                              | [docs/conventions/directory-structure.md](./docs/conventions/directory-structure.md)                                                         |
+| A trust boundary, a secret, or the dependency surface                   | [docs/security/index.md](./docs/security/index.md)                                                                                           |
+| The `crewshed-core` library or its resident agent                       | [docs/core/index.md](./docs/core/index.md)                                                                                                   |
+| The Crewshed app                                                        | [docs/app/index.md](./docs/app/index.md)                                                                                                     |
+| A runner host                                                           | [docs/runner-hosts/index.md](./docs/runner-hosts/index.md)                                                                                   |
+| A release                                                               | [docs/releases/index.md](./docs/releases/index.md)                                                                                           |
 
 ## Response Approach
 
-For a code or documentation change, enter the intended runners checkout and read
+For a code or documentation change, enter the intended Crewshed checkout and read
 its scoped AGENTS.md before planning, delegating, or editing, including when the
 request names a skill or asks to continue an issue. For launch examples, see
 [Agent Sessions](./docs/agent-work/session-setup.md#starting-codex-in-the-intended-checkout).
@@ -84,7 +84,7 @@ work:
 - MUST load [Professional Behavior](./.claude/skills/professional-behavior/SKILL.md) first in every session, including read-only questions and investigations.
 - MUST load [Software Development](./.claude/skills/software-development/SKILL.md) when a task touches the project.
 - MUST load [Code Maintainability](./.claude/skills/code-maintainability/SKILL.md) before a comment or a doc-comment is written or kept, rather than relying on the skill's own trigger words to fire for a session that is only writing a comment.
-- For code or document changes, MUST load [Loop Engineering](./.claude/skills/loop-engineering/SKILL.md) before planning or making changes and follow its change gates. Read-only work stays outside the change loop.
+- For code or documentation changes, MUST load [Loop Engineering](./.claude/skills/loop-engineering/SKILL.md) and [Multiagent Orchestration](./.claude/skills/multiagent-orchestration/SKILL.md) before planning, assigning work or editing. [The change loop](./docs/agent-work/change-delivery.md#the-change-loop) says how they relate to the project documents. Standalone read-only work follows the host’s actor and read routing.
 - MUST read [Development Workflow](./docs/agent-work/change-delivery.md) for project changes or tracking issue management, including integration reports.
 - MUST load each matching skill's body, not act from its discovery description alone. Domain skills govern their subject, not host tool selection.
 - MUST read [README.md](./README.md) and the relevant command guide it links before running project commands. Software Development owns the procedure when a command is undocumented.
@@ -99,16 +99,17 @@ deliver through its required verification and the
 then reach ready or a reported stop naming an unmet gate, without a further
 prompt.
 
-This agreement is also the maintainer's standing request that agents delegate
-investigation, implementation, and the plan and pre-push reviews to the
-subagents in `.claude/agents/`, as
-[Loop Engineering's delegation matrix](./.claude/skills/loop-engineering/references/subagent-delegation.md#delegation-matrix)
-sets out and qualified under
-[Agent sessions](./docs/agent-work/delegate.md#subagents), wherever the host
-permits; a host that requires the request explicitly obtains it as that host's
-entry file states. The matrix grants no authorization. A run records a role that
-is unavailable or refused. The post-push review follows its host's route and is
-not delegated.
+This agreement is also the maintainer's standing request that each change run delegate
+investigation, implementation, and the plan and pre-push reviews as
+[the delegation matrix](./docs/agent-work/delegate.md#delegation-matrix)
+sets out. Qualify the assignment under [Agent sessions](./docs/agent-work/delegate.md#subagents)
+and the current host’s tool conditions. The matrix grants no authorization.
+Reuse sufficient requests and grants.
+Ask only for missing decisions the user can supply. Respect refusals and
+record refused or unavailable roles. Deferring publication leaves eligible local work
+and private reviews due. At a verified limit without convergence, follow
+[the maintainer decision for that stage](./docs/agent-work/change-delivery.md#when-review-reaches-its-limit).
+For post-push review, use the host route below.
 
 ## Host and delivery routing
 
@@ -154,7 +155,7 @@ Choose guidance from the actual session and the changed surface:
 
 MUST read and apply [REVIEW.md](./REVIEW.md) as this repository's review policy,
 and load [Code Review](./.claude/skills/code-review/SKILL.md) for the review
-methodology. [Loop Engineering](./.claude/skills/loop-engineering/SKILL.md)
+methodology. [Review terms](./docs/agent-work/review-gates.md#review-terms)
 defines plan review, pre-push review, and post-push review;
 [Development Workflow](./docs/agent-work/change-delivery.md) and
 [The Post-Push Review](./docs/agent-work/independent-review.md#the-post-push-review)

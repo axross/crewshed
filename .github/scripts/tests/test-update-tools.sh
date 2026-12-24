@@ -153,7 +153,7 @@ printf 'msi\n' >"$msi"
 printf 'c2lnbmF0dXJl\n' >"${work}/msi.sig"
 expect "the feed for one signed file" 0 '"version": "1.2.3"' \
   bash "${scripts}/write-update-feed.sh" "$version" "${work}/latest.json" "windows-x86_64=${msi}=${work}/msi.sig"
-want="https://github.com/axross/runners/releases/download/v1.2.3/marshal-1.2.3-windows-x64.msi c2lnbmF0dXJl"
+want="https://github.com/axross/crewshed/releases/download/v1.2.3/marshal-1.2.3-windows-x64.msi c2lnbmF0dXJl"
 got="$(jq -r '.platforms["windows-x86_64"] | "\(.url) \(.signature)"' "${work}/latest.json")"
 if [[ "$got" != "$want" || "$(jq -r '.platforms | keys | join(" ")' "${work}/latest.json")" != windows-x86_64 ]]; then
   echo "FAIL the feed's entry: ${got}" >&2
@@ -225,6 +225,9 @@ scope_case pull_request app/tauri-cli.crate.sha256 true
 scope_case pull_request app/tauri-cli.signer-lock.patch true
 scope_case pull_request app/crates/app/src/updates/macos.rs true
 scope_case pull_request app/crates/app/tests/update_feed.rs true
+scope_case pull_request app/Cargo.toml true
+scope_case pull_request app/crates/updater-parity/Cargo.toml true
+scope_case pull_request app/crates/updater-parity/src/lib.rs true
 scope_case pull_request .github/workflows/merge-checks.yaml true
 scope_case pull_request app/crates/app/src/main.rs false
 scope_case pull_request README.md false

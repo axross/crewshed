@@ -6,6 +6,9 @@ description: "Collect the approved read-only evidence from a stuck Linux job VM 
 
 # Observe a Linux job VM whose network overlaps Docker's bridge
 
+This page describes `main`. For an installed Marshal `v0.3.0`, use
+[this page at that tag](https://github.com/axross/crewshed/blob/v0.3.0/docs/runner-hosts/mac-overlap-observation.md).
+
 [#124](https://github.com/axross/runners/issues/124) tracks a Linux job VM on axmc
 whose Softnet address and gateway, which is also its DNS server, fell inside Docker's
 default bridge range, so the runner container in it could not reach DNS. The cause is a
@@ -37,7 +40,7 @@ Do not start unless all of the following hold:
 - **The affected job VM still exists.** `tart list --source local` shows it, as
   [Health checks](./mac-pools.md#health-checks) describes.
 - **A usable access route to axmc.** You have a terminal as the macOS user that runs
-  Marshal, because Tart lists and runs only that user's VMs. How to reach axmc from
+  Crewshed, because Tart lists and runs only that user's VMs. How to reach axmc from
   elsewhere is open on #124, and this page does not choose a route.
 - **The maintainer's approval at the time.** #124's decisions require it for this
   observation and for each operation on axmc.
@@ -84,15 +87,15 @@ happens:
   Each of these ends every VM within seconds, or leaves it for the next `start` to
   delete; see
   [Starting, watching and stopping](./mac-pools.md#starting-watching-and-stopping) and
-  [The Clients](../marshal-cli/foreground-commands.md#the-clients).
+  [The Clients](../core/foreground-commands.md#the-clients).
 - Apply a configuration change, an edit or a reload, through the Mac app. One that
   removes a pool, lowers its `runners` or restarts it stops those slots, and each
   stopped slot deletes its VM; see
-  [Editing the Configuration](../marshal-cli/config-protocol.md#editing-the-configuration).
+  [Editing the Configuration](../core/config-protocol.md#editing-the-configuration).
 - Start an app update. Its drain stops and deletes at once the VM of a runner whose
   output carried `Listening for Jobs` and not `Running job:`, and waits for any other
   until the guest's run ends or the drain's 6-hour bound; see
-  [The Update Drain](../marshal-cli/agent-lifecycle.md#the-update-drain).
+  [The Update Drain](../core/agent-lifecycle.md#the-update-drain).
 - Let the runner container exit. The slot then deletes the VM when the job ends; see
   the slot's cycle in [The Golden VM Contract](./linux-vm.md#the-golden-vm-contract).
 
@@ -101,7 +104,7 @@ Nothing guarantees how long a stuck VM stays. In the first incident it stayed un
 
 ## Collecting the Evidence
 
-Run each command in the terminal of the macOS user that runs Marshal. Replace the
+Run each command in the terminal of the macOS user that runs Crewshed. Replace the
 `<placeholders>` with your values, and keep them out of anything you post, except the
 addresses that [Post the Evidence](#post-the-evidence) says stay. Each command goes
 through `tart exec`, which runs it in the VM as `admin` directly and without a shell.
@@ -172,7 +175,7 @@ UTC, in the same form as the VM and container names, so convert only times that 
 from elsewhere, such as GitHub's pages.
 
 `marshal status` is a client of the last command-line release, which
-[The Last Command-Line Release](../marshal-cli/release-artifacts.md#the-last-command-line-release)
+[The Last Command-Line Release](../core/release-artifacts.md#the-last-command-line-release)
 identifies and [macOS Runner Host](./mac-setup.md) describes; the Mac app has no
 command line. Run it by its installed path if `marshal` is not on your `PATH`; a manual
 copy is `~/.local/bin/marshal`. When the Mac app's agent runs the pools, there is no
@@ -190,7 +193,7 @@ printf 'skipped: marshal status, the Mac app runs the pools\n' >>"$EVIDENCE"
 
 ```bash
 obs tart list --source local
-obs sh -c 'grep -hF -e "<pool> slot <slot>: booting job VM" -e "<pool> slot <slot>: starting container" ~/Library/Logs/marshal/*.log | tail -n 2'
+obs sh -c 'grep -hF -e "<pool> slot <slot>: booting job VM" -e "<pool> slot <slot>: starting container" ~/Library/Logs/crewshed/*.log | tail -n 2'
 ```
 
 The two log lines name the VM the slot booted and the container it started, and so

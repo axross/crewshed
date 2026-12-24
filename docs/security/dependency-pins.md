@@ -1,44 +1,48 @@
 ---
 type: Convention
 title: "Pinning tools, actions and app dependencies"
-description: "Select a reproducible input, check its identity and review the exceptions for first-party actions and app dependencies."
+description: "Select a reproducible input, check its identity and review the exceptions for workflows and app dependencies."
 ---
 
 # Pinning tools, actions and app dependencies
 
-Resolve inputs before a workflow executes them. The first-party action and app dependency rules below identify which changes require individual review.
+Resolve inputs before a workflow executes them. Review the accepted risk of
+[Claude CI](#claude-ci-dependency-exceptions), the trust in
+[GitHub's own actions](#actions-stays-on-major-tags) and the policy for
+[app dependencies](#the-apps-dependencies).
 
 ## Pinning Convention
 
-A third-party action, anything outside the `actions/` GitHub organization, is
-pinned to the full 40-character commit SHA behind its latest release, with that
-release's tag kept as a trailing comment for a human to read:
+Name every action by its major tag and record its commit in
+[`.github/workflows/actions.lock`](../../.github/workflows/actions.lock), which
+`gh actions-lock` generates and Actions Merge Checks verifies. [Locking the actions
+that workflows run](./actions-lockfile.md) holds the reference rule and the
+procedure to add, bump, re-lock and verify an action.
 
 ```yaml
-uses: owner/action@d34db33fd34db33fd34db33fd34db33fd34db33f # v1.2.3
+uses: owner/action@v1
 ```
 
 A mutable tag (`@v1`, `@v1.2.3`, `@main`) can be repointed by whoever controls it.
-A compromised maintainer account or release pipeline moves the tag, and every
-workflow that trusts it runs the new code on its next dispatch without anyone here
-changing a line. A commit SHA cannot be repointed: it names one immutable tree.
+A compromised maintainer account or release pipeline moves the tag. The lockfile
+is documented to make the runner use the commit it recorded
+([GitHub's documentation](https://docs.github.com/en/actions/concepts/security/workflow-dependency-lockfiles)),
+so new code runs here only after someone re-locks and reads the diff, which changes
+a line in `actions.lock`. [Locking the actions that workflows run](./actions-lockfile.md#what-the-lockfile-does-not-protect)
+says what that rests on.
+`mise run check:action-references` enforces the
+[reference rule](./actions-lockfile.md#action-references).
 
-The SHA MUST be resolved from a release tag with
+A commit SHA stays for a reusable workflow called from another repository, which
+the lockfile does not record. The SHA MUST be resolved from a release tag with
 `git ls-remote URL 'refs/tags/vX.Y.Z^{}'`, never guessed or copied from somewhere
 other than that resolution. The `^{}` peel matters because a release tag may be an
 annotated tag, for which `git ls-remote` returns the tag _object's_ SHA unless the
-peel is applied, a value `uses:` will not resolve as a commit. Of the two
-third-party actions pinned today, `anthropics/claude-code-action` uses annotated
-tags (its `v1.0.237` names a tag object that peels to the pinned commit) and
-`jdx/mise-action` uses lightweight tags, where the peeled and unpeeled refs give
-the same SHA. That is a fact about those repositories today, not a property to
-rely on, so the peel is always the right thing to write. A SHA that was not
-resolved this way MUST NOT be written: a wrong one fails at the run that first
-uses it, not at review time.
+peel is applied. A SHA that was not resolved this way MUST NOT be written.
 
 The same standard applies to anything else a workflow or script fetches and
-executes: a `docker://` reference, a reusable workflow, and a downloaded binary
-are pinned to an immutable identifier, and a download is verified against a
+executes that the lockfile does not record: a `docker://` reference is pinned to an
+image digest, and a downloaded binary is verified against a
 checksum before it runs. The runner image's base is pinned the same way, to a
 version and the digest of that version's image index, resolved from the registry
 and never guessed; Dependabot's `docker` entry proposes its refreshes.
@@ -51,7 +55,10 @@ checksum, and [`mise.toml`](../../mise.toml) pins every tool to an exact version
 [`mise.lock`](../../mise.lock), with the npm dependency locks it references under
 `.mise/locks/`, records each tool's download URL and checksum for `linux-x64`;
 `locked = true` is deliberately not set, so a platform the lockfile does not cover
-still installs. Dependabot's `github-actions` entry refreshes action pins monthly;
+still installs. Dependabot's `github-actions` entry refreshes the workflows' action tags monthly and,
+as GitHub documents, regenerates the matching `actions.lock` entry; whether it also
+reads the composite actions under `.github/actions/` is unconfirmed, as
+[Locking the actions that workflows run](./actions-lockfile.md#bump-an-action) says;
 the versions in `mise.toml` are refreshed by hand, looked up with `mise latest`,
 never recalled. PSScriptAnalyzer is not a mise tool: `lint:powershell` downloads
 its package from the PowerShell Gallery and refuses it unless its SHA-256 matches
@@ -87,7 +94,7 @@ and the crates it uses, `toml_parser`, `toml_writer`, `toml_datetime`, `winnow`,
 `Apache-2.0`, so the allowlist does not change, and none runs code at build time. The
 HTTPS client's TLS
 stack also needs the `ISC` and `BSD-3-Clause` licences on the allowlist, and the
-Windows pipe crate needs `0BSD`; the maintainer approved all three, and [CLI](../marshal-cli/dependencies.md#dependencies) records why
+Windows pipe crate needs `0BSD`; the maintainer approved all three, and [CLI](../core/dependencies.md#dependencies) records why
 each crate is there. `rustup` itself is
 installed by [`.agents/install-rust`](../../.agents/install-rust) from a pinned
 `rustup-init` release for `x86_64-unknown-linux-gnu`, refused unless its SHA-256
@@ -102,14 +109,14 @@ The app under [`app/`](../../app) is pinned the same way, with its own
 [`app/rust-toolchain.toml`](../../app/rust-toolchain.toml), which names the CLI's
 channel; `mise run check:app-pins` fails when the two files differ, and Dependabot's
 `rust-toolchain` entry bumps both in one pull request. `mise run check:app-lock`
-fails when the app's lockfile resolves a crate `marshal-cli` builds with to another
+fails when the app's lockfile resolves a crate `crewshed-core` builds with to another
 version than the CLI's. Its `cargo` entry covers the
 app's crates, and the weekly advisory check covers its lockfile. [The App's
 Dependencies](#the-apps-dependencies) holds the rest of its policy.
 `cargo-about`, which writes the app's licence notices, is a mise tool like
 `cargo-deny`: pinned in `mise.toml` and installed as the project's prebuilt
 release, with its download URL and checksum in `mise.lock`, so it needs no compile
-in CI and no exception here. [App](../marshal/notices.md#licence-notices) describes how
+in CI and no exception here. [App](../app/notices.md#licence-notices) describes how
 the notices check holds that version.
 
 The Linux x64 editor rendering gate adds only the test controller `playwright-core`
@@ -176,8 +183,8 @@ text and the pin together, with the maintainer's review. Both are in `sign-macos
 `.github/scripts/tests/test-sign-macos.sh`, refuses a run in which the embedded text
 and the pin differ. The job downloads only the run's own artifacts.
 
-The Rust toolchain is one of three downloads in this repository that are not
-checksum-pinned, and the maintainer accepted that exception when approving the
+Outside [Claude CI](#claude-ci-dependency-exceptions), three downloads lack a
+checksum pin. The maintainer accepted the Rust toolchain exception when approving the
 CLI's plan. `rustup` fetches a channel manifest over HTTPS and checks each
 component's hash against that manifest, but it does not verify the manifest's
 signature, so the trust rests on the HTTPS connection to the Rust project's
@@ -215,7 +222,7 @@ signer is the exception: W4's `update-tool` job in
 other, and applies the [signer lockfile patch](../../app/tauri-cli.signer-lock.patch)
 after checking the upstream lockfile hash. The patch selects `serde_json` 1.0.157
 for the signer. The job audits that lockfile with the pinned `cargo-deny` and builds
-with `--locked`. The pinned `jdx/mise-action` selects only `cargo-deny` with
+with `--locked`. `jdx/mise-action`, locked in `actions.lock`, selects only `cargo-deny` with
 `cache: false`. The checksum moves with the pin, and a check in `mise run check`
 fails when their versions differ. The
 `cargo install` goes to `$RUNNER_TEMP`, uses no cache, and so compiles on every run: a cache
@@ -233,33 +240,57 @@ code at build time under those jobs' accounts,
 which is why the jobs are what bounds them; in the release build the tool's output is
 the app that the next jobs attest and publish, so the exception covers the released
 app's build too. Nothing else installs the tool. To move the pin, see
-[App](../marshal/building.md#the-tauri-cli-pin); the change needs the maintainer's
+[App](../app/building.md#the-tauri-cli-pin); the change needs the maintainer's
 review, since it changes the supply-chain surface (see
-[REVIEW.md](../../REVIEW.md)). Any other unpinned download remains a finding.
+[REVIEW.md](../../REVIEW.md)). Flag any unpinned download outside the recorded exceptions.
+
+## Claude CI dependency exceptions
+
+The maintainer accepts one risk for [Claude CI](../../.github/workflows/claude-review.yaml)
+to use Anthropic's official review plugin, and records how the Action is locked.
+
+- **Action.** `anthropics/claude-code-action@v1` follows the rule of every action
+  here: a major tag in the workflow and its commit in `actions.lock`. It is named
+  because it holds the review's model credential and exchanges the job's OpenID
+  Connect token, so a re-lock that moves its commit is read through its upstream
+  comparison, as [REVIEW.md](../../REVIEW.md#public-repository-safety-lenses)
+  requires.
+- **Plugin (the accepted risk).** The Action installs `code-review@claude-code-plugins` at runtime.
+  Anthropic's [marketplace](https://github.com/anthropics/claude-code/blob/main/.claude-plugin/marketplace.json)
+  points to the [plugin on `main`](https://github.com/anthropics/claude-plugins-official/tree/main/plugins/code-review).
+  Even a locked Action can fetch new instructions or tool approvals.
+  Check the [review tools and token access](./workflow-permissions.md#review-tools-and-token-access)
+  when assessing an update.
 
 ## `actions/*` Stays on Major Tags
 
-GitHub's own `actions/` organization is excluded from the [SHA-pinning rule](./dependency-pins.md#pinning-convention)
-and kept on a plain major-version tag (`actions/checkout@v7`), across every
-workflow in this repository. This is a recorded decision, not an oversight.
+Every action here is named by a major tag, `actions/checkout@v7` included (the one
+documented full tag, the verify action's, is the exception), and
+`actions.lock` records its commit; [Pinning Convention](#pinning-convention) states
+the rule. This section records what the trust in GitHub's own `actions/`
+organization still justifies, which the lockfile does not cover.
 
 The reasoning is a joint-trust argument: GitHub itself owns both the `actions/`
 organization and the GitHub-hosted runner that executes it, so trusting
-`actions/*`'s own tag is trusting the same party this project already trusts to
-run the workflow at all, a materially different position from trusting an
-independent third-party maintainer's tag. Every job here runs on a GitHub-hosted
-runner, so the argument holds for all of them.
+`actions/*` is trusting the same party this project already trusts to run the
+workflow at all, a materially different position from trusting an independent
+third-party maintainer. Every job here runs on a GitHub-hosted runner, so the
+argument holds for all of them. It is why the Node that `actions/setup-node`
+installs in `release.yaml` is trusted without a checksum of its own, as
+[release authority](./release-authority.md#a-release-is-published-only-from-a-dispatch-on-main)
+records, and why a re-lock of an `actions/*` entry is read through its upstream
+comparison but needs no further reason to be accepted. `actions/attest` is the
+exception to that light reading, because it is on the signing path, and REVIEW.md
+names it.
 
 The argument does not hold for a job that runs on a machine the maintainer owns.
 If a workflow ever dispatches onto a self-hosted runner, this decision has to be
 revisited for that workflow on its own terms; see
 [Self-Hosted Runners Stay Out of This Repository's Own Jobs](./workflow-permissions.md#self-hosted-runners-stay-out-of-this-repositorys-own-jobs).
-A review finding this file's `actions/*` references unpinned is seeing this
-decision working as intended, not a gap.
 
 ## The App's Dependencies
 
-The app's workspace under [`app/`](../../app) links the `marshal-cli` library and the
+The app's workspace under [`app/`](../../app) links the `crewshed-core` library and the
 Tauri framework, so its tree is far larger than the CLI's, and its policy differs from
 the CLI's where that size makes the CLI's rule unworkable. The pinning of the lockfile,
 the toolchain and the build tools is in [Pinning Convention](#pinning-convention).
@@ -280,8 +311,13 @@ app is built for, `x86_64-pc-windows-msvc` and `aarch64-apple-darwin`.
   the licence notices do. The exceptions match what `cargo deny` reports, and it
   reports an exception that no crate uses. Any other crate under another licence
   returns to the maintainer.
-- **Experimental GPUI shell.** The selectable build uses `gpui-kit` exactly 0.12.0
-  with defaults disabled. Its `gpui-pre` feature supplies Base and engine 0.3.15.
+- **Experimental GPUI shell.** The selectable build uses `gpui-kit` exactly 1.1.0
+  with defaults disabled. Its `gpui-pre` feature, which in Kit 1.x selects the
+  official `gpui` 0.3.0 engine, supplies that engine and the Base layer,
+  `gpui-base` 1.1.0; [Building Crewshed](../app/building.md#the-gpui-engine)
+  records the choice. Kit also takes `gpui-pre-macros` 0.3.16 at compile time.
+  The app's tests turn on Kit's `test-support` through `shell-test-support`,
+  which adds no GPUI to a Tauri build.
   The app owns a Tokio 1.54.1 runtime for the session while GPUI handles foreground
   presentation. `deny:app` checks this graph separately for each native target.
   Both accept only `arrayref` 0.3.9 (BSD-2-Clause, via tiny-skia) and
@@ -310,20 +346,20 @@ app is built for, `x86_64-pc-windows-msvc` and `aarch64-apple-darwin`.
   `warn`, because Tauri's tree carries many duplicate versions and each would need a
   skip that the next Tauri release changes. This is the app only: the CLI's
   duplicates stay denied beyond its one listed skip. Wildcard version requirements
-  are denied except for the path dependencies the app's crates and `marshal-cli` have
+  are denied except for the path dependencies the app's crates and `crewshed-core` have
   on each other.
 - **Procedural macros are accepted as a class, in the app only.** Tauri's tree holds
   many, and a review of each crate would add nothing the lockfile's checksums and
   `cargo-deny` do not already give. `app/Cargo.lock` resolves every crate
-  `cli/Cargo.lock` resolves for `marshal-cli`, for Windows, macOS and Linux, to the same
+  `cli/Cargo.lock` resolves for `crewshed-core`, for Windows, macOS and Linux, to the same
   version, with nothing more among them, and `mise run check` fails otherwise
-  (`check:app-lock`), so a procedural-macro crate that `marshal-cli`'s own dependencies
+  (`check:app-lock`), so a procedural-macro crate that `crewshed-core`'s own dependencies
   bring changes `cli/Cargo.lock`, and the CLI's rule, which needs the maintainer's
   review, applies to it there. A crate that a feature the app turns on adds to a crate
   both trees share is the app's own and falls under this class rule: features the
   app's other dependencies turn on in `futures-util`, `reqwest` and `tracing` add `futures-macro`,
   `tracing-attributes`, `tokio-util`, `futures-io`, `futures-sink` and `syn` 2 that way.
-- **Marshal's own crates forbid `unsafe_code`.** Tauri's macros expand into the app's
+- **Crewshed's own crates forbid `unsafe_code`.** Tauri's macros expand into the app's
   crates under that lint, and they build, so the macros emit none; Tauri's and the
   platform crates' own code is outside the claim.
 - **Features are named.** Tauri's default features are off and the manifest lists each
@@ -334,10 +370,15 @@ app is built for, `x86_64-pc-windows-msvc` and `aarch64-apple-darwin`.
   means no capability can be added while the app runs. A new feature, or one of
   those four, is a change to this list.
 - **Direct dependencies.** `tauri` 2.12, `tauri-build` 2.7 and
-  `tauri-plugin-single-instance` 2.5 for the app, `tauri-plugin-opener` 2.7.2 to open a
-  running job's page in the default browser from the Rust side (on Windows through the
-  `open` crate's `ShellExecuteExW`, so the address never passes through another
-  program's command line; it adds `open`, its build helper `tauri-plugin`, and on Linux
+  `tauri-plugin-single-instance` 2.5 for the app, `tauri-plugin-opener` 2.7.2, locked at 2.7.3, to open a
+  running job's page in the default browser, and the host's log folder in Explorer or
+  the Finder, from the Rust side (a job's page through the registered plugin and the
+  folder through `tauri_plugin_opener::open_path`, which checks that the path
+  exists first; on Windows the `open` crate opens a page with `ShellExecuteExW` and a
+  folder with `SHOpenFolderAndSelectItems`, falling back to `ShellExecuteExW`, so
+  neither passes through another program's command line; on the Mac it runs
+  `/usr/bin/open -- <target>`, so there the job page's address or the folder's path
+  does; it adds `open`, its build helper `tauri-plugin`, and on Linux
   `is-wsl` and `is-docker`, and needs no licence exception), and `embed-resource` 3.0 to build
   it, the resource compiler `tauri-build` already builds with, which `build.rs` calls
   to link the common controls manifest into the integration tests, so it adds no crate
@@ -375,43 +416,38 @@ app is built for, `x86_64-pc-windows-msvc` and `aarch64-apple-darwin`.
   Feed](./app-trust.md#updates-come-only-from-the-signed-feed)), the app checks and downloads through
   `reqwest` pinned to `=0.13.5`, with defaults off and `rustls-no-provider`. It uses
   the CLI’s ring provider and honors HTTP proxy environment variables. The Cargo
-  features exclude OS proxy discovery. The same locked `time` and `url` crates as
-  the updater validate the static manifest’s publication date and platform URLs. Installation still uses `tauri-plugin-updater`, pinned to
-  `=2.14.1`, on Windows and on macOS, with its defaults off and only `rustls-tls` on, so
-  it links no zip reader and reads no system proxy; `winsafe` 0.0.29's `kernel` feature on
-  Windows, the crate the library already uses, to check without `unsafe` code whether the
-  agent's process has exited; the wait itself is the session's own `Process` default,
-  which polls with the `tokio` the session already builds; and `serde_json`, at the
-  version the session builds, which adds no crate. The code `generate_context!` writes for
-  the updater's configuration names it, the update check names it to tell a feed answer that
-  is no JSON from one that broke off, and the rehearsal build rewrites the updater's
-  configuration with it. The
-  `marshal-feed` crate takes `minisign-verify`, `base64`, `semver`, `url` and `sha2`,
-  each at the version the updater plugin or the library already links on Windows, so
-  that its feed check verifies exactly as the plugin does, and `serde` and
-  `serde_json`, at the versions the session builds, to read the feed and the application key; on macOS they add
-  `minisign-verify` to the tree. On macOS the plugin builds in, without a feature, what
+  features exclude OS proxy discovery. The locked `time` and `url` crates validate the
+  manifest's publication date and platform URLs. Windows uses `winsafe` 0.0.29
+  for the agent process handle and Windows APIs used to stage the verified MSI
+  and locate the system installer. The session polls the handle through its
+  `Process` interface. Only macOS installs through `tauri-plugin-updater`,
+  pinned to `=2.14.1` with defaults off and `rustls-tls` enabled. The Windows
+  feed tests use the same pin through the development dependency
+  `crewshed-updater-parity` to compare signature and signed-version checks. The
+  `crewshed-feed` crate uses `minisign-verify`, `base64`, `semver`, `url` and
+  `sha2` for feed verification and `serde` and `serde_json` to read the feed and
+  application key. On macOS the plugin builds in, without a feature, what
   installs an app bundle: `tar` 0.4 and `flate2`, which unpack the update's `tar.gz`
   archive, and `osakit` 0.3 with `objc2-osa-kit` 0.3.2, which the plugin runs to ask an
   administrator for a password when it cannot exchange the bundle itself. The app keeps
   that fallback off its path in the expected case: it checks that its user can make an entry in the bundle's
   folder and owns the bundle before it downloads and again before it installs, and
-  never calls the plugin's install otherwise (see [Updates](../marshal/updates.md#updates)). The plugin's other
+  never calls the plugin's install otherwise (see [Updates](../app/updates.md#updates)). The plugin's other
   new macOS crates are `filetime`, `xattr`, `tempfile`, `rustix`, `tokio-util` and two
   `futures` crates; all are MIT or Apache-2.0, `objc2-osa-kit` shares the `objc2`
   repository's licence, and its version is one of the pairs `app/notices/generate.sh`
   lists. The app's own code stays without `unsafe`: the exchange, the relaunch and the
   ownership check use the standard library, `/bin/sh`, `/usr/bin/open` and `/bin/ps`. The token store's crates come through the library, and
-  [CLI](../marshal-cli/dependencies.md#dependencies) lists them. A new direct dependency of an
+  [CLI](../core/dependencies.md#dependencies) lists them. A new direct dependency of an
   app crate MUST be added here with its reason, and needs the maintainer's review.
-- **No crate sends telemetry or a crash report.** Marshal sends none. The app's only
+- **No crate sends telemetry or a crash report.** Crewshed sends none. The app's only
   network requests are the update check and the update's download, both over HTTPS
   to `github.com`; a dependency or a feature that makes any other is a finding.
 - **Refreshes.** Dependabot's `cargo` entry for `/app` proposes the crate refreshes,
   and a red pull request is fixed there, as for the CLI. A refresh of a crate
-  `marshal-cli` uses fails `check:app-lock` until `cli/Cargo.lock` takes the same
+  `crewshed-core` uses fails `check:app-lock` until `cli/Cargo.lock` takes the same
   version in the same change. The licence notices must be written again whenever the
-  lockfile changes; see [App](../marshal/notices.md#licence-notices).
+  lockfile changes; see [App](../app/notices.md#licence-notices).
 
 **Front end.** The web view's pages are plain files in
 [`app/crates/app/frontend/`](../../app/crates/app/frontend):

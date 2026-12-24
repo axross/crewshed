@@ -38,6 +38,6 @@ non-zero delays the next attempt, doubling from 5 seconds to a 300-second ceilin
 a container that ran a job to completion is replaced at once. When the part of
 the agent that runs the pools fails as a whole, it is started again after 10 s, 30 s,
 and 60 s; a fourth failure within 10 minutes stops the runners, with the restart
-limit as the reason the window shows. [CLI](../marshal-cli/pool-runtime.md#names-and-the-slot-loop)
-gives the slot loop and its backoff, and [CLI](../marshal-cli/foreground-instance.md#instance-state) the
+limit as the reason the window shows. [CLI](../core/pool-runtime.md#names-and-the-slot-loop)
+gives the slot loop and its backoff, and [CLI](../core/foreground-instance.md#instance-state) the
 restarts.

@@ -3,6 +3,7 @@
 Use the boundary a proposed change would cross. Host setup and recovery procedures live in [Runner hosts](../runner-hosts/index.md).
 
 - [Which tools and dependencies require an immutable pin or explicit review?](./dependency-pins.md)
+- [How is the commit of each action a workflow runs recorded, verified and kept current, and what do the optional relock token and the Require lockfile policy reach?](./actions-lockfile.md)
 - [Where may CI run, and what permission can each workflow receive?](./workflow-permissions.md)
 - [Who can dispatch, approve, sign and publish a release?](./release-authority.md)
 - [Which pools may share credentials, networks and persistent storage?](./pool-isolation.md)

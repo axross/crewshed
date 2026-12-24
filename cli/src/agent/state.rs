@@ -24,6 +24,8 @@ impl Reason {
     pub const INVALID_CONFIGURATION: &'static str = "invalid_configuration";
     pub const IMAGE_UNUSABLE: &'static str = "image_unusable";
     pub const NO_POOL_STARTED: &'static str = "no_pool_started";
+    /// Marshal runs, or whether it does cannot be told, so nothing was started.
+    pub const MARSHAL_RUNNING: &'static str = "marshal_running";
     pub const RESTART_LIMIT: &'static str = "restart_limit";
     pub const IMAGE_BUILD_FAILED: &'static str = "image_build_failed";
     /// the computer slept, or woke, which stops every runner.
@@ -245,7 +247,7 @@ impl Inner {
 mod tests {
     use super::*;
 
-    /// the table of the resident states in `docs/marshal-cli/resident-agent.md`, row by row, in the
+    /// the table of the resident states in `docs/core/resident-agent.md`, row by row, in the
     /// order stop all, start all, build, quit.
     #[test]
     fn each_phase_answers_the_lifecycle_methods_as_the_documented_table_says() {
@@ -288,7 +290,7 @@ mod tests {
         }
     }
 
-    /// the table of The Update Drain in `docs/marshal-cli/agent-lifecycle.md#the-update-drain`: a drain begins from running or
+    /// the table of The Update Drain in `docs/core/agent-lifecycle.md#the-update-drain`: a drain begins from running or
     /// stopped and is refused elsewhere, and while one is under way start all, build
     /// and another drain are refused while stop all and quit are taken.
     #[test]

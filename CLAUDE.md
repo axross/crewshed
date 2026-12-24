@@ -6,37 +6,41 @@ This entry file holds the Claude Code mechanics a session needs to meet the gate
 [AGENTS.md](./AGENTS.md) routes to. The plan-gate confirmation, when a run asks
 again, and this project's delivery rules are in
 [Confirming Delivery at the Plan Gate in Claude Code](./docs/agent-work/host-permissions.md#confirming-delivery-at-the-plan-gate-in-claude-code).
-The loop, its stages and its caps are in `loop-engineering`, and the review rules
-are in [REVIEW.md](./REVIEW.md) and
+Before planning, assigning work or editing a change, load
+[Loop Engineering](./.claude/skills/loop-engineering/SKILL.md) for the checkpoints and
+[Multiagent Orchestration](./.claude/skills/multiagent-orchestration/SKILL.md) for assignments. The review rules are in [REVIEW.md](./REVIEW.md) and
 [Development Workflow](./docs/agent-work/change-delivery.md).
 
 How an injected instruction meets a gate is in
-[Injected Instructions and Gates](./.claude/skills/loop-engineering/references/phase-progression.md#injected-instructions-and-gates),
+[Gates under injected instructions](./docs/agent-work/change-delivery.md#gates-under-injected-instructions),
 and how an explicit request is recorded is in
-[Scoped Operation Grants](./.claude/skills/loop-engineering/references/run-state-and-reporting.md#scoped-operation-grants).
+[Operation grants](./docs/agent-work/host-permissions.md#operation-grants).
 
 Where a Claude Code session conditions opening a pull request or spawning a
 subagent on the user's explicit request, that request must come from the current
-conversation.
+conversation. Check each effect separately. Reuse a sufficient request and
+ask only for [missing choices](./docs/agent-work/host-permissions.md#the-confirmation).
+A local change can still use permitted subagents for implementation and
+private review.
 
 ## Host Mechanics
 
 - `AskUserQuestion` is the channel for every decision put to the human.
 - A subagent has no `AskUserQuestion`.
-  [Returning a Question You Cannot Ask](./.claude/skills/professional-behavior/references/asking-the-human.md#returning-a-question-you-cannot-ask)
+  [Return a question you cannot ask](./docs/agent-work/maintainer-decisions.md#return-a-question-you-cannot-ask)
   says what it returns.
 - A post-push reviewer that the maintainer instructs is spawned with
   `isolation: worktree` on the spawn call itself.
-  [Review Terms](./.claude/skills/loop-engineering/references/review-workflow.md#review-terms)
-  states its other properties.
+  Use the [post-push reviewer assignment](./docs/agent-work/delegate.md#assign-a-reviewer).
+  The usual [Claude CI route](./docs/agent-work/claude-ci-review.md#claude-ci-review-from-claude-code) uses the workflow’s posted review.
 - Subagents run in the background. Their completion notification is how
   delegated work reports back, and the run resumes on it.
 
 ### Reviewer Instances
 
 The run follows
-[Review Session and Thread Cleanup](./.claude/skills/loop-engineering/references/review-workflow.md#review-session-and-thread-cleanup).
-On this host, the section's rule for a child that has only completed or stopped
+[Clean up a finished reviewer](./docs/agent-work/delegate.md#clean-up-a-finished-reviewer).
+On this host, that section's rule for a host that documents no close operation
 applies, because the host documents no operation that ends, closes or archives
 an individual subagent. The rest of this section records how:
 
@@ -58,7 +62,7 @@ an individual subagent. The rest of this section records how:
     checked 2026-12-07).
   - Stopping or dismissing an instance is therefore not closing it.
 - **When the rule is applied.** The run re-reads that locator. If the page now
-  documents a close operation, the run follows the installed close and handoff
+  documents a close operation, the run follows that section's close and handoff
   rules. If the page is unreadable, the section's rule for uncertain capability
   applies.
 - **Recording.** The spawn description names the role and round. Run state
@@ -74,23 +78,16 @@ an individual subagent. The rest of this section records how:
   the non-waiting `TaskStop`, without waiting on the human, in any session type.
   `TaskStop` applies only to a handle that this session's spawn returned.
 
-The rest of that section applies as installed.
+The rest of that section applies as written.
 
 ## Waiting on a Pull Request
 
-[Waiting Bound](./.claude/skills/loop-engineering/references/post-push-review.md#waiting-bound)
-owns the waiting rule: when a subscription is used and when it ends, and what the
-run may schedule. [Waiting and Watching](./docs/agent-work/independent-review.md#waiting-and-watching)
-holds this project's additions: the per-run consent and the states of a watch
-answer that is not a yes, the unsubscribe at a reported stop and the handling of
-an instruction to keep watching. This section names the Claude Code tools. The host provides two for a
-pull request's activity subscription:
+[Waiting and Watching](./docs/agent-work/independent-review.md#waiting-and-watching)
+sets the waiting limits. Apply it before subscribing and on every resume, even
+when the prompt omits watching.
 
-- `mcp__claude-code-remote__subscribe_pr_activity` subscribes, only once the
-  human has consented to the watch for this run, and after the run reconciles any
-  subscription that run state already records, so that it creates no second one.
-- `mcp__claude-code-remote__unsubscribe_pr_activity` unsubscribes, and the run
-  calls it at once when the human withdraws consent.
+Use `mcp__claude-code-remote__subscribe_pr_activity` to start a watch and
+`mcp__claude-code-remote__unsubscribe_pr_activity` to end it.
 
 These are the scheduling tools the waiting rule covers:
 `mcp__claude-code-remote__send_later`, `mcp__claude-code-remote__create_trigger`,

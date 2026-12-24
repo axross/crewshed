@@ -2,7 +2,7 @@
 //! any view state, whatever the agent was sent. The token-shaped words are built here
 //! from pieces, so no token-shaped literal is in any file.
 
-use marshal_view::{
+use crewshed_view::{
     Cause, Connection, Input, NotSaved, TokenResult, TokenUi, Tracker, plain, pools_started_by,
 };
 use serde_json::Value;
@@ -48,11 +48,7 @@ fn markup_in_snapshot_text_comes_through_as_the_same_text() {
         r"Configuration: C:\Users\<i>user</i>\config.toml"
     );
     assert_eq!(list.tokens.rows[0].pools, "Used by pool <b>app</b>");
-    assert!(
-        view.window.footer.image_lines[0].contains("<b>1 day ago</b>"),
-        "{:?}",
-        view.window.footer.image_lines
-    );
+    assert_eq!(list.image_card.images[0].label, "<u>img</u>");
 }
 
 #[test]
@@ -159,7 +155,7 @@ fn tainted(value: &mut Value, word: &str) {
     }
 }
 
-const FIXTURES: [&str; 42] = [
+const FIXTURES: [&str; 44] = [
     "all_up",
     "build_cancelled",
     "build_failed",
@@ -175,12 +171,14 @@ const FIXTURES: [&str; 42] = [
     "image_out_of_date_stopped",
     "leftover",
     "leftover_running",
+    "listener_not_listening",
     "markup",
     "markup_invalid_configuration",
     "newer_agent",
     "newer_agent_stopped",
     "on_demand",
     "on_demand_mac",
+    "on_demand_only",
     "packages_old",
     "quitting",
     "restarting",
@@ -211,7 +209,7 @@ fn connections() -> [Connection; 8] {
     };
     [
         Connection::Connected,
-        Connection::StartingMarshal,
+        Connection::StartingCrewshed,
         Connection::NoAgent,
         Connection::NotAnswering,
         Connection::LockHeld,
@@ -269,7 +267,7 @@ fn no_token_is_in_any_view_state_whatever_text_the_agent_sends() {
     let announcements: Vec<String> = ui
         .results
         .iter()
-        .map(|(repository, result)| result.announcement(repository, &marshal_view::WINDOWS))
+        .map(|(repository, result)| result.announcement(repository, &crewshed_view::WINDOWS))
         .collect();
     let (mut form_error, mut refused_status, mut confirming) = (false, false, false);
     let (mut rejected, mut started) = (false, Vec::new());

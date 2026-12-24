@@ -13,7 +13,7 @@
 use std::path::Path;
 use std::process::ExitCode;
 
-use marshal_feed::{Released, check_feed, recorded_sha256};
+use crewshed_feed::{Released, check_feed, recorded_sha256};
 
 const USAGE: &str = "usage: marshal-feed-check [--public-key <file>] <latest.json> <version> <SHA256SUMS> <platform>=<file>... [--recorded <file>=<sha256>]...";
 

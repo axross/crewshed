@@ -1,5 +1,5 @@
 # cargo-deny policy for the app's workspace, which covers everything the
-# executable links, `marshal-cli` and its crates included. `mise run deny:app` runs
+# executable links, `crewshed-core` and its crates included. `mise run deny:app` runs
 # the bans, licenses and sources checks, which need no advisory database;
 # docs/security/dependency-pins.md records why each licence and exception is accepted.
 
@@ -45,7 +45,7 @@ allow = ["Zlib"]
 [bans]
 multiple-versions = "warn"
 wildcards = "deny"
-# the app's crates and `marshal-cli` are path dependencies of each other.
+# the app's crates and `crewshed-core` are path dependencies of each other.
 allow-wildcard-paths = true
 
 [sources]

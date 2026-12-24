@@ -3,7 +3,7 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use marshal_session::{TimeSource, WallClock};
+use crewshed_session::{TimeSource, WallClock};
 
 fn nine_hours_ahead() -> i32 {
     540

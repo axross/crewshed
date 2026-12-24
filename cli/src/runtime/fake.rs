@@ -75,12 +75,21 @@ pub struct FakeContainer {
     pub diagnostic: bool,
 }
 
+/// a test's hook on a container listing, given the name listed for.
+pub type OnList = Box<dyn FnMut(&str)>;
+
 /// what a [`FakeBackend`] answers and what it saw.
 #[derive(Default)]
 pub struct FakeState {
     pub calls: Vec<Call>,
     pub containers: Vec<FakeContainer>,
     pub list_error: Option<BackendError>,
+    /// the CPU probes Marshal left, which a listing of their pool names.
+    pub marshal_probes: Vec<String>,
+    /// whether leftovers are job VMs, which are deleted without an export.
+    pub unexported: bool,
+    /// runs as a pool's containers are listed.
+    pub on_list: Option<OnList>,
     pub remove_error: Option<BackendError>,
     /// a volume name whose preparation fails.
     pub failing_volume: Option<String>,
@@ -107,6 +116,9 @@ pub struct FakeState {
     /// the answers to `check_image`; when they run out, every check matches, with
     /// [`matching_labels`] as the image's labels.
     pub image_answers: VecDeque<ImageCheck>,
+    /// what `golden_macos` reports: the newest golden macOS VM's name, `Some(None)` for
+    /// none, or `None` for a backend without macOS pools.
+    pub golden_macos: Option<Option<String>>,
     /// when set, a `check_image` waits for a permit of this before it answers, which
     /// holds an agent in its resume.
     pub image_gate: Option<Rc<Notify>>,
@@ -284,6 +296,10 @@ impl Backend for FakeBackend {
         self.release_budget
     }
 
+    fn golden_macos(&self) -> Option<Option<String>> {
+        self.state.borrow().golden_macos.clone()
+    }
+
     async fn check_image(&self, image: &str) -> ImageCheck {
         self.timeline.push("check_image");
         let gate = {
@@ -301,9 +317,16 @@ impl Backend for FakeBackend {
             .unwrap_or_else(|| ImageCheck::Matching(matching_labels()))
     }
 
+    fn deletes_leftovers_unexported(&self) -> bool {
+        self.state.borrow().unexported
+    }
+
     async fn list_pool_containers(&self, pool: &str) -> Result<PoolContainers, BackendError> {
         let mut state = self.state.borrow_mut();
         state.calls.push(Call::ListPoolContainers(pool.to_string()));
+        if let Some(on_list) = state.on_list.as_mut() {
+            on_list(pool);
+        }
         if let Some(error) = state.list_error.clone() {
             return Err(error);
         }
@@ -322,6 +345,13 @@ impl Backend for FakeBackend {
                 .iter()
                 .filter(|container| container.diagnostic)
                 .map(|container| container.name.clone())
+                .collect(),
+            marshal_diagnostic: Vec::new(),
+            marshal_probes: state
+                .marshal_probes
+                .iter()
+                .filter(|name| name.starts_with(&needle))
+                .cloned()
                 .collect(),
         })
     }

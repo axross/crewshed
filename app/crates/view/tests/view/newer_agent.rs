@@ -3,7 +3,7 @@
 //! ignores what it does not know, shows an unknown runner state by the runner's reason
 //! and takes an unknown stop code for a stop that is not an error.
 
-use marshal_view::{Action, BannerKind, Connection, IconState, Mark, Tone};
+use crewshed_view::{Action, BannerKind, Connection, IconState, ImageState, Mark, Tone};
 
 use crate::support::*;
 
@@ -50,29 +50,44 @@ fn fields_topics_and_warnings_the_app_does_not_know_are_ignored() {
     let view = view_of(&load("newer_agent"));
     assert_eq!(view.summary.heading, "2 of 6 runners up");
     assert_eq!(
-        view.window.footer.warnings,
-        ["Warning: runner 2.338.2 was released 9 days ago, and a newer runner may exist."],
+        image_item_lines(&view),
+        [(
+            "The runner image may be out of date".to_string(),
+            vec![
+                "Runner 2.338.2 was released 9 days ago, and a newer runner may exist.".to_string()
+            ]
+        )],
         "the warning code the app does not know says nothing"
     );
 }
 
 #[test]
-fn an_image_the_app_does_not_know_is_listed_by_its_lines() {
+fn an_image_the_app_does_not_know_is_drawn_by_the_lines_it_reads() {
     let view = view_of(&load("newer_agent"));
-    let lines = &view.window.footer.image_lines;
-    assert_eq!(lines.len(), 2);
+    let card = &list(&view).image_card;
+    assert_eq!(card.images.len(), 2);
+    let rows: Vec<_> = card.images[0]
+        .rows
+        .iter()
+        .map(|row| (row.term, row.value.as_str()))
+        .collect();
     assert_eq!(
-        lines[0],
-        "Runner image: contract 3 · built 2 days ago · runner 2.338.2, released 9 days ago"
+        rows,
+        [
+            ("Built", "2 days ago"),
+            ("Contract", "3"),
+            ("Runner", "2.338.2, released 9 days ago")
+        ]
     );
-    assert!(lines[1].contains("golden-vm"), "{}", lines[1]);
-    assert!(lines[1].contains("ready"), "{}", lines[1]);
+    // the second image has no line the app reads a verdict from
+    assert_eq!(card.images[1].label, "golden-vm");
+    assert_eq!(card.images[1].state, ImageState::NotChecked);
 }
 
 #[test]
 fn an_unknown_stop_code_is_a_stop_that_is_not_an_error() {
     let view = view_of(&load("newer_agent_stopped"));
-    assert_eq!(view.tooltip, "Marshal: runners stopped");
+    assert_eq!(view.tooltip, "Crewshed: runners stopped");
     assert_eq!(view.icon, IconState::Stopped);
     let banner = first_banner(&view);
     assert_eq!(banner.kind, BannerKind::StoppedForAnotherReason);
@@ -80,14 +95,14 @@ fn an_unknown_stop_code_is_a_stop_that_is_not_an_error() {
     assert_eq!(
         banner.lines,
         [
-            "the virtual machine host is not available",
+            "The virtual machine host is not available",
             "Choose Start All to run them again."
         ]
     );
     assert_ne!(banner.tone, Tone::Error);
     assert_eq!(
         banner.announcement,
-        "Runners stopped. the virtual machine host is not available"
+        "Runners stopped. The virtual machine host is not available"
     );
 }
 
@@ -115,7 +130,7 @@ fn an_unknown_agent_state_is_named_and_nothing_is_offered() {
     let view = view_of(&load("unknown_agent_state"));
     assert_eq!(
         view.tooltip,
-        "Marshal: the agent is in a state this version does not know"
+        "Crewshed: the agent is in a state this version does not know"
     );
     assert_eq!(view.icon, IconState::NotInControl);
     assert_eq!(
@@ -126,18 +141,18 @@ fn an_unknown_agent_state_is_named_and_nothing_is_offered() {
     assert_eq!(banner.kind, BannerKind::UnknownState);
     assert_eq!(
         banner.heading,
-        "Marshal does not know what the agent is doing"
+        "Crewshed does not know what the agent is doing"
     );
     assert_eq!(
         banner.lines,
         [
-            "The agent reports the state \u{201c}hibernating\u{201d}, which this version of Marshal does not know."
+            "The agent reports the state \u{201c}hibernating\u{201d}, which this version of Crewshed does not know."
         ]
     );
     for action in [Action::StartAll, Action::StopAll, Action::BuildImage] {
         assert_eq!(
             menu_item(&view, &action).reason.as_deref(),
-            Some("Unavailable: this version of Marshal does not know what the agent is doing."),
+            Some("Unavailable: this version of Crewshed does not know what the agent is doing."),
             "{action:?}"
         );
     }
@@ -167,7 +182,7 @@ fn quitting_in_an_unknown_agent_state_asks_about_the_agent_it_still_reaches() {
 
 #[test]
 fn the_reason_codes_the_view_reads_are_the_ones_the_agent_writes() {
-    use marshal_cli::agent::StopReason;
+    use crewshed_core::agent::StopReason;
     assert_eq!(
         [
             StopReason::BY_YOU,
@@ -177,6 +192,7 @@ fn the_reason_codes_the_view_reads_are_the_ones_the_agent_writes() {
             StopReason::NO_POOL_STARTED,
             StopReason::RESTART_LIMIT,
             StopReason::IMAGE_BUILD_FAILED,
+            StopReason::MARSHAL_RUNNING,
         ],
         [
             "by_you",
@@ -186,6 +202,7 @@ fn the_reason_codes_the_view_reads_are_the_ones_the_agent_writes() {
             "no_pool_started",
             "restart_limit",
             "image_build_failed",
+            concat!("mar", "shal_running"),
         ]
     );
 }
@@ -199,7 +216,7 @@ fn a_snapshot_of_an_older_shape_with_fields_missing_still_reads() {
     let view = view_of(&snapshot);
     assert_eq!(list(&view).pools[0].runners[0].state, "Container running");
     assert_eq!(
-        view.window.footer.image_lines,
-        ["Runner image: not checked"]
+        list(&view).image_card.images[0].state,
+        ImageState::NotChecked
     );
 }

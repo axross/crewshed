@@ -1,12 +1,12 @@
+use crewshed_core::agent::config::ConfigChange;
+use crewshed_session::{ConfigAnswer, ConfigRequest, Failure};
+use crewshed_view::EditorAccess;
 use gpui_kit::base::input::{Input, InputAccessibility, InputState};
 use gpui_kit::base::{Dialog, DialogBackdrop, DialogPopup};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     App, Context, Div, Entity, FocusHandle, KeyDownEvent, Role, ScrollHandle, Window, div, px,
 };
-use marshal_cli::agent::config::ConfigChange;
-use marshal_session::{ConfigAnswer, ConfigRequest, Failure};
-use marshal_view::EditorAccess;
 use serde_json::json;
 
 use super::{Screen, button, panel};
@@ -28,11 +28,6 @@ pub(super) struct Routing {
 }
 
 impl Routing {
-    #[cfg(all(test, debug_assertions, target_os = "linux"))]
-    pub(super) fn input(&self) -> Option<&Entity<InputState>> {
-        self.input.as_ref()
-    }
-
     pub(super) fn hidden(&mut self, cx: &App) {
         self.keep_input(cx);
         self.invalidate_review();
@@ -281,8 +276,8 @@ fn confirmation(
         };
         details = details.child(format!(
             "{}: {} ({} → {} runners).{}",
-            marshal_view::plain(&effect.pool),
-            marshal_view::plain(&effect.change),
+            crewshed_view::plain(&effect.pool),
+            crewshed_view::plain(&effect.change),
             effect.runners_before,
             effect.runners_after,
             warning
@@ -410,49 +405,6 @@ pub(super) fn controls(screen: &mut Screen, window: &mut Window, cx: &mut Contex
             .track_focus(opener)
             .on_click(cx.listener(|screen, _, _, cx| review(screen, false, cx))),
     )
-}
-
-#[cfg(all(test, debug_assertions, target_os = "linux"))]
-#[allow(clippy::unwrap_used)]
-pub(super) fn exercise_review_bounds(screen: &Entity<Screen>, cx: &mut App) {
-    use gpui_kit::{Bounds, Keystroke, WindowBounds, WindowOptions, size};
-
-    let options = WindowOptions {
-        window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
-            None,
-            size(px(300.), px(240.)),
-            cx,
-        ))),
-        ..Default::default()
-    };
-    let (probe, _) = gpui_kit::open_window(options, cx, |_, _| screen.clone()).unwrap();
-    screen.update(cx, |screen, cx| {
-        screen.routing.review = Some(serde_json::from_value(json!({
-            "revision": "checked",
-            "effects": (0..50).map(|n| json!({"pool": format!("worker-{n}"), "change": "restarted"})).collect::<Vec<_>>(),
-        })).unwrap());
-        cx.notify();
-    });
-    probe
-        .update(cx, |_, window, cx| {
-            window.draw(cx).clear(cx);
-            let scroll = screen.read(cx).routing.effects_scroll.clone();
-            let bounds = scroll.bounds();
-            assert!(bounds.size.height > px(0.) && scroll.max_offset().y > bounds.size.height);
-            assert!(bounds.origin.x >= px(0.) && bounds.right() <= window.viewport_size().width);
-            assert!(
-                bounds.origin.y >= px(0.)
-                    && bounds.bottom() + px(24.) <= window.viewport_size().height
-            );
-            window.focus_prev(cx);
-            window.dispatch_keystroke(Keystroke::parse("end").unwrap(), cx);
-            assert_eq!(scroll.offset().y, -scroll.max_offset().y);
-            window.focus_next(cx);
-            window.dispatch_keystroke(Keystroke::parse("escape").unwrap(), cx);
-            assert!(screen.read(cx).routing.review.is_none());
-            window.remove_window();
-        })
-        .unwrap();
 }
 
 #[cfg(test)]

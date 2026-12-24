@@ -1,7 +1,7 @@
 //! the hidden modes the app's executable relaunches itself in (the diagnostics
 //! exporter, and on Unix the container and VM shims), and reading a host
 //! configuration file for the agent, `start` and `build`. there are no user-facing
-//! commands; see `docs/marshal-cli/entry-points.md`.
+//! commands; see `docs/core/entry-points.md`.
 
 use std::ffi::OsString;
 use std::io::{self, Read, Write};
@@ -23,17 +23,17 @@ pub const EXIT_OK: u8 = 0;
 pub const EXIT_FAILED: u8 = 1;
 pub const EXIT_USAGE: u8 = 2;
 
-// only debug builds honour the four test overrides below; see docs/marshal-cli/foreground-commands.md#start.
-pub const TEST_ROOT_VARIABLE: &str = "MARSHAL_TEST_ROOT";
+// only debug builds honour the four test overrides below; see docs/core/foreground-commands.md#start.
+pub const TEST_ROOT_VARIABLE: &str = "CREWSHED_TEST_ROOT";
 
-pub const TEST_GITHUB_API_VARIABLE: &str = "MARSHAL_TEST_GITHUB_API";
+pub const TEST_GITHUB_API_VARIABLE: &str = "CREWSHED_TEST_GITHUB_API";
 
-pub const TEST_DOCKER_VARIABLE: &str = "MARSHAL_TEST_DOCKER";
+pub const TEST_DOCKER_VARIABLE: &str = "CREWSHED_TEST_DOCKER";
 
-pub const TEST_BUILD_DEFINITION_VARIABLE: &str = "MARSHAL_TEST_BUILD_DEFINITION";
+pub const TEST_BUILD_DEFINITION_VARIABLE: &str = "CREWSHED_TEST_BUILD_DEFINITION";
 
 fn command() -> Command {
-    let command = Command::new("marshal")
+    let command = Command::new("crewshed")
         .subcommand_required(true)
         .subcommand(
             Command::new(EXPORT_COMMAND)

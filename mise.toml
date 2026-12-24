@@ -15,7 +15,7 @@ shellcheck = "0.11.0"
 hadolint = "2.15.1"
 actionlint = "1.7.12"
 powershell = "7.6.6"
-# the install block suites apply the blocks' --jq expressions with it in the gh stand-in.
+# the relock report test's gh stand-in applies the report script's filters with it.
 jq = "1.8.2"
 cargo-deny = "0.20.2"
 # generates the app's THIRD-PARTY-NOTICES files (app/notices/generate.sh). The pinned release
@@ -105,13 +105,13 @@ run = "cargo fmt --all --check"
 description = "Lint the app's platform-independent crates (the modes, the view, the session, the icon and the update feed) with clippy, warnings as errors; the Tauri crate is linted by the Windows and macOS app jobs"
 depends = ["rust:require"]
 dir = "app"
-run = "cargo clippy --locked --package marshal-modes --package marshal-view --package marshal-session --package marshal-tray --package marshal-feed --all-targets -- -D warnings"
+run = "cargo clippy --locked --package crewshed-modes --package crewshed-view --package crewshed-session --package crewshed-tray --package crewshed-feed --all-targets -- -D warnings"
 
 [tasks."test:app"]
 description = "Run the tests of the app's platform-independent crates: the mode dispatch, the view, the session lifecycle, the icon and the update feed"
 depends = ["rust:require"]
 dir = "app"
-run = "cargo test --locked --package marshal-modes --package marshal-view --package marshal-session --package marshal-tray --package marshal-feed"
+run = "cargo test --locked --package crewshed-modes --package crewshed-view --package crewshed-session --package crewshed-tray --package crewshed-feed"
 
 [tasks."test:app-frontend"]
 description = "Run the main window page's own tests with Node, which check the order it draws views in, that it clears a typed token, and what a settings checkbox does"
@@ -185,17 +185,17 @@ echo "tauri-cli is pinned at $(bash .github/scripts/tauri-cli-version.sh)."
 description = "Check the script that reads the tauri-cli pin and refuses a file that is not one exact version"
 run = "bash .github/scripts/tests/test-tauri-cli-version.sh"
 
-# marshal-cli is not a member of the app's workspace, so the CLI's tests cover its
+# crewshed-core is not a member of the app's workspace, so the CLI's tests cover its
 # crates only at the versions cli/Cargo.lock holds; the app must link those. A crate a
 # feature the app turns on adds to a shared crate is the app's own, so the app's tree is
 # followed only through crates the CLI's tree names.
 [tasks."check:app-lock"]
-description = "Fail when app/Cargo.lock resolves any crate marshal-cli builds with in the CLI, for Windows, macOS or Linux, to another version than cli/Cargo.lock"
+description = "Fail when app/Cargo.lock resolves any crate crewshed-core builds with in the CLI, for Windows, macOS or Linux, to another version than cli/Cargo.lock"
 depends = ["rust:require", "fetch:rust", "fetch:app"]
 run = '''
 #!/usr/bin/env bash
 set -euo pipefail
-# prints "name version" for every crate marshal-cli builds with, dev-dependencies aside,
+# prints "name version" for every crate crewshed-core builds with, dev-dependencies aside,
 # as workspace $1 resolves it for target $2, following only crates named in the JSON
 # object $3, when it is given.
 tree() {
@@ -204,7 +204,7 @@ tree() {
     (.packages | map({key: .id, value: .name}) | from_entries) as $name
     | (.packages | map({key: .id, value: "\(.name) \(.version)"}) | from_entries) as $names
     | (.resolve.nodes | map({key: .id, value: [.deps[] | select(any(.dep_kinds[]; .kind != "dev")) | .pkg | select($held == null or $held[$name[.]])]}) | from_entries) as $deps
-    | (.packages[] | select(.name == "marshal-cli") | .id) as $root
+    | (.packages[] | select(.name == "crewshed-core") | .id) as $root
     | {seen: {}, todo: $deps[$root]}
     | until(.todo | length == 0;
         .todo[0] as $p | .todo |= .[1:]
@@ -216,22 +216,22 @@ for target in x86_64-pc-windows-msvc aarch64-apple-darwin x86_64-unknown-linux-g
   # each list is captured, so a failed cargo metadata or jq stops the task here
   cli="$(tree cli "$target")"
   if [ -z "$cli" ]; then
-    echo "error: no crates of marshal-cli were listed for ${target} from cli/Cargo.lock; the comparison cannot run." >&2
+    echo "error: no crates of crewshed-core were listed for ${target} from cli/Cargo.lock; the comparison cannot run." >&2
     exit 1
   fi
   held="$(echo "$cli" | jq -R -s 'split("\n") | map(select(. != "") | split(" ")[0] | {(.): true}) | add')"
   app="$(tree app "$target" "$held")"
   if [ -z "$app" ]; then
-    echo "error: no crates of marshal-cli were listed for ${target} from app/Cargo.lock; the comparison cannot run." >&2
+    echo "error: no crates of crewshed-core were listed for ${target} from app/Cargo.lock; the comparison cannot run." >&2
     exit 1
   fi
   if ! diff -u --label "cli/Cargo.lock (${target})" --label "app/Cargo.lock (${target})" \
     <(echo "$cli") <(echo "$app"); then
-    echo "error: app/Cargo.lock resolves marshal-cli's crates for ${target} to other versions than cli/Cargo.lock; pin them to the CLI's with 'cargo update -p <crate>@<version> --precise <version>' in app/." >&2
+    echo "error: app/Cargo.lock resolves crewshed-core's crates for ${target} to other versions than cli/Cargo.lock; pin them to the CLI's with 'cargo update -p <crate>@<version> --precise <version>' in app/." >&2
     status=1
   fi
 done
-[ "$status" -eq 0 ] && echo "app/Cargo.lock resolves marshal-cli's crates as cli/Cargo.lock does."
+[ "$status" -eq 0 ] && echo "app/Cargo.lock resolves crewshed-core's crates as cli/Cargo.lock does."
 exit "$status"
 '''
 
@@ -303,7 +303,7 @@ PSSCRIPTANALYZER_FILES="$(printf '%s\n' "${files[@]}")" pwsh -NoProfile -NonInte
   $version = $env:PSSCRIPTANALYZER_VERSION
   $expected = $env:PSSCRIPTANALYZER_SHA256.ToLowerInvariant()
   # keyed by version and hash, so changing the pin installs and verifies afresh.
-  $root = Join-Path $HOME ".cache/runners/PSScriptAnalyzer-$version-$expected"
+  $root = Join-Path $HOME ".cache/crewshed/PSScriptAnalyzer-$version-$expected"
   $manifest = Join-Path $root "PSScriptAnalyzer.psd1"
   if (-not (Test-Path -LiteralPath $manifest)) {
     # per-process name in the user cache, not a fixed name in the shared temp
@@ -419,9 +419,54 @@ run = "bash .github/scripts/tests/test-set-release-version.sh"
 description = "Check the release gate that semantic-release runs before it tags and publishes"
 run = "bash .github/scripts/tests/test-verify-release.sh"
 
-[tasks."test:read-head"]
-description = "Check the Claude CI review workflow's head-reading boundary and review behaviour, and the command and copy step behind it; the tests that need a root-owned directory run as root or with passwordless sudo, skip with a note elsewhere, and fail on GitHub Actions"
-run = "bash .github/scripts/tests/test-read-head.sh"
+[tasks."test:claude-review"]
+description = "Check the Claude review workflow trigger, trusted target, permissions, isolation and plugin invocation"
+run = "node --test .github/scripts/tests/test-claude-review.mjs"
+
+[tasks."check:action-references"]
+description = "Fail unless every action a workflow or composite action runs is named by a major tag, $/ for this repository's composite actions, or the one documented full tag"
+run = "node .github/scripts/check-action-references.mjs"
+
+[tasks."test:action-references"]
+description = "Run the action reference check against scratch workflows and expect it to fail on a commit SHA, a ./.github/actions/ reference and an undocumented full tag"
+run = "node --test .github/scripts/tests/test-action-references.mjs"
+
+[tasks."test:verify-actions-lock"]
+description = "Check the lockfile verify composite action, that its callers pass only inputs it declares, the workflow that calls it and the actionlint exception for $/ references"
+run = "node --test .github/scripts/tests/test-verify-actions-lock.mjs"
+
+[tasks."test:actions-relock-workflow"]
+description = "Check the trust split of Actions Relock: that only relock runs the third-party gh-actions-lock action, what each job may hold and read, that no checkout keeps a credential, that the composite actions name one gh-actions-lock version, and that every link the relock scripts write resolves to a heading, with a case for each way it can fail"
+run = "node --test .github/actions/relock-actions-lock/actions-relock-workflow.spec.mjs"
+
+[tasks."test:relock-actions-lock"]
+description = "Check the relock-actions-lock composite action and its scripts: the action's spec, the logging helper, the branch key and SHA-256 helpers, and the result collection and comparison against lockfiles that moved a commit, changed more than commits or were not regular files"
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+node --test .github/actions/relock-actions-lock/relock-actions-lock.spec.mjs
+bash .github/actions/relock-actions-lock/test-ci-log.sh
+bash .github/actions/relock-actions-lock/test-actions-relock-lib.sh
+bash .github/actions/relock-actions-lock/test-collect-actions-relock.sh
+'''
+
+[tasks."test:propose-actions-relock"]
+description = "Check the propose-actions-relock composite action and its script against a local remote and a gh stand-in: the pull request it opens or updates, the proposal branch per base, a lockfile that changed by more than commits, a run on a tag and a missing optional token"
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+node --test .github/actions/propose-actions-relock/propose-actions-relock.spec.mjs
+bash .github/actions/propose-actions-relock/test-propose-actions-relock.sh
+'''
+
+[tasks."test:report-actions-relock"]
+description = "Check the report-actions-relock composite action and its script against a stateful gh stand-in: the issue it opens, updates and closes, an existing report issue, the optional assignee variable, a lockfile that changed by more than commits and a failed relock that writes no issue"
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+node --test .github/actions/report-actions-relock/report-actions-relock.spec.mjs
+bash .github/actions/report-actions-relock/test-report-actions-relock.sh
+'''
 
 [tasks."test:installer-version"]
 description = "Check the script that maps a release version to the version its MSI carries"
@@ -468,7 +513,7 @@ description = "Run release.yaml's verify-macos disk image and update archive che
 run = "bash .github/scripts/tests/test-signed-dmg-refusals.sh"
 
 [tasks.check]
-description = "Run every gate: format check, lint, link check, docs validators, skills lock, Amp plugin, Claude SessionStart and check-before-stop hook tests, release script tests, the update signing and feed tests, release shape check and its test, assemble test, head-reader tests, the Mac app signing, update archive entry and disk image tests, installer version, WiX fetch and CPU smoke removal tests, Rust tests, Rust dependency check, the app's toolchain and tauri-cli pin checks, lockfile check, licence notices, tests, page tests and dependency check"
+description = "Run every gate: format check, lint, link check, docs validators, skills lock, Amp plugin, Claude SessionStart and check-before-stop hook tests, release script tests, the update signing and feed tests, release shape check and its test, action reference check and its test, lockfile verify action test, Actions Relock workflow, composite action and script tests, assemble test, Claude review workflow tests, the Mac app signing, update archive entry and disk image tests, installer version, WiX fetch and CPU smoke removal tests, Rust tests, Rust dependency check, the app's toolchain and tauri-cli pin checks, lockfile check, licence notices, tests, page tests and dependency check"
 depends = [
   "format:check",
   "lint",
@@ -482,9 +527,16 @@ depends = [
   "test:assemble-release",
   "test:sign-update",
   "test:update-tools",
-  "test:read-head",
+  "test:claude-review",
   "check:release-shape",
   "test:release-shape",
+  "check:action-references",
+  "test:action-references",
+  "test:verify-actions-lock",
+  "test:actions-relock-workflow",
+  "test:relock-actions-lock",
+  "test:propose-actions-relock",
+  "test:report-actions-relock",
   "test:sign-macos",
   "test:update-archive",
   "test:signed-dmg",

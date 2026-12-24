@@ -1,7 +1,7 @@
 //! what depends on the time passed in: the settled count, the summary announcement and
 //! the glyph's colour, all as pure functions of the clock a test sets.
 
-use marshal_view::{
+use crewshed_view::{
     Announced, Announcer, Cause, Clock, Connection, FALL_DELAY_MS, GlyphColour, IconState, Input,
     Rgb, SUMMARY_INTERVAL_MS, Settled, TaskbarMode, Tracker, build, elapsed,
 };
@@ -10,16 +10,27 @@ use crate::support::*;
 
 const SECOND: u64 = 1_000;
 
-/// the `all_up` snapshot with `up` of its 3 runners up.
-fn with_up(up: u32) -> marshal_cli::agent::snapshot::Snapshot {
-    patched("all_up", |value| value["runners_up"] = up.into())
+/// the `all_up` snapshot with `up` of its 3 runners up, the first pool holding the
+/// difference.
+fn with_up(up: u32) -> crewshed_core::agent::snapshot::Snapshot {
+    patched("all_up", |value| {
+        value["runners_up"] = up.into();
+        let pools = value["pools"].as_array_mut().unwrap();
+        let mut left = up;
+        for pool in pools {
+            let slots = pool["slots"].as_u64().unwrap() as u32;
+            let here = left.min(slots);
+            pool["runners_up"] = here.into();
+            left -= here;
+        }
+    })
 }
 
 fn step(
     tracker: &mut Tracker,
-    snapshot: &marshal_cli::agent::snapshot::Snapshot,
+    snapshot: &crewshed_core::agent::snapshot::Snapshot,
     offset_s: u64,
-) -> marshal_view::Update {
+) -> crewshed_view::Update {
     let clock = Clock::new(at(3, 52, 0) + offset_s * SECOND, 0);
     tracker.update(Input::new(Connection::Connected, Some(snapshot), clock))
 }
@@ -38,15 +49,15 @@ fn a_fall_in_the_count_shows_after_it_has_lasted_30_s() {
     // wait
     let after_10 = step(&mut tracker, &two, 10);
     assert_eq!(after_10.view.summary.heading, "2 of 3 runners up");
-    assert_eq!(after_10.view.tooltip, "Marshal: all 3 runners up");
+    assert_eq!(after_10.view.tooltip, "Crewshed: all 3 runners up");
     assert_eq!(after_10.view.menu.summary, "All 3 runners up");
     assert_eq!(after_10.view.icon, IconState::AllUp);
 
     let before = step(&mut tracker, &two, 10 + 30 - 1);
-    assert_eq!(before.view.tooltip, "Marshal: all 3 runners up");
+    assert_eq!(before.view.tooltip, "Crewshed: all 3 runners up");
 
     let settled = step(&mut tracker, &two, 10 + 30);
-    assert_eq!(settled.view.tooltip, "Marshal: 2 of 3 runners up");
+    assert_eq!(settled.view.tooltip, "Crewshed: 2 of 3 runners up");
     assert_eq!(settled.view.menu.summary, "2 of 3 runners up");
     assert_eq!(settled.view.icon, IconState::SomeNotUp);
     assert_eq!(FALL_DELAY_MS, 30 * SECOND);
@@ -64,7 +75,7 @@ fn a_fall_with_no_later_snapshot_asks_for_an_update_when_it_counts() {
 
     // the agent sends nothing new, so the update at that time has the same snapshot
     let settled = step(&mut tracker, &two, 10 + 30);
-    assert_eq!(settled.view.tooltip, "Marshal: 2 of 3 runners up");
+    assert_eq!(settled.view.tooltip, "Crewshed: 2 of 3 runners up");
     assert_eq!(settled.announced.recheck_at_ms, None);
 }
 
@@ -74,11 +85,11 @@ fn a_rise_in_the_count_shows_at_once() {
     let two = with_up(2);
     assert_eq!(
         step(&mut tracker, &two, 0).view.tooltip,
-        "Marshal: 2 of 3 runners up"
+        "Crewshed: 2 of 3 runners up"
     );
     let all = with_up(3);
     let rise = step(&mut tracker, &all, 1);
-    assert_eq!(rise.view.tooltip, "Marshal: all 3 runners up");
+    assert_eq!(rise.view.tooltip, "Crewshed: all 3 runners up");
     assert_eq!(rise.view.icon, IconState::AllUp);
 }
 
@@ -91,7 +102,7 @@ fn a_runner_that_registers_again_between_jobs_never_flips_the_count() {
     for (offset, snapshot) in [(5, &two), (12, &all), (20, &two), (28, &all), (90, &all)] {
         let update = step(&mut tracker, snapshot, offset);
         assert_eq!(
-            update.view.tooltip, "Marshal: all 3 runners up",
+            update.view.tooltip, "Crewshed: all 3 runners up",
             "at {offset} s"
         );
         assert!(update.announced.messages.is_empty(), "at {offset} s");
@@ -105,10 +116,10 @@ fn stopping_and_stopped_show_the_count_at_once() {
     let stopping = step(&mut tracker, &load("stopping"), 2);
     assert_eq!(
         stopping.view.tooltip,
-        "Marshal: stopping, 3 of 6 runners up"
+        "Crewshed: stopping, 3 of 6 runners up"
     );
     let stopped = step(&mut tracker, &load("stopped_by_you"), 3);
-    assert_eq!(stopped.view.tooltip, "Marshal: stopped by you");
+    assert_eq!(stopped.view.tooltip, "Crewshed: stopped by you");
     assert_eq!(stopped.view.summary.heading, "0 of 6 runners up");
 }
 
@@ -127,15 +138,15 @@ fn an_action_changes_the_view_at_once_without_waiting_for_the_snapshot() {
     let running = load("running");
     let mut tracker = Tracker::new();
     let before = step(&mut tracker, &running, 0);
-    assert_eq!(before.view.tooltip, "Marshal: 3 of 6 runners up");
-    let pending = marshal_view::Pending {
-        kind: marshal_view::PendingKind::StopAll,
+    assert_eq!(before.view.tooltip, "Crewshed: 3 of 6 runners up");
+    let pending = crewshed_view::Pending {
+        kind: crewshed_view::PendingKind::StopAll,
         since_ms: at(3, 52, 1),
     };
     let clock = Clock::new(at(3, 52, 1), 0);
     let after = tracker
         .update(Input::new(Connection::Connected, Some(&running), clock).pending(Some(pending)));
-    assert_eq!(after.view.tooltip, "Marshal: stopping, 3 of 6 runners up");
+    assert_eq!(after.view.tooltip, "Crewshed: stopping, 3 of 6 runners up");
     assert_eq!(after.view.menu.summary, "Stopping, 3 of 6 runners up");
     assert!(
         after
@@ -150,7 +161,7 @@ fn an_action_changes_the_view_at_once_without_waiting_for_the_snapshot() {
 
 fn announce(
     announcer: &mut Announcer,
-    snapshot: &marshal_cli::agent::snapshot::Snapshot,
+    snapshot: &crewshed_core::agent::snapshot::Snapshot,
     up: u32,
     seconds: u64,
 ) -> Announced {
@@ -255,7 +266,10 @@ fn a_banner_whose_words_change_with_time_is_still_one_banner() {
     let mut announcer = Announcer::new();
     let stopped = load("stopped_by_you");
     announce(&mut announcer, &stopped, 0, 0);
-    let building = load("building");
+    // an image that exists is built again
+    let building = patched("building", |value| {
+        value["images"][0]["lines"][1]["value"] = "3".into();
+    });
     let first = announce(&mut announcer, &building, 0, 1);
     assert_eq!(first.messages, ["Building the runner image"]);
     let later = announce(&mut announcer, &building, 0, 11);
@@ -266,12 +280,12 @@ fn a_banner_whose_words_change_with_time_is_still_one_banner() {
 fn a_full_window_state_is_announced_with_its_heading_and_text() {
     let mut announcer = Announcer::new();
     let view = |connection| build(&Input::new(connection, None, now()));
-    announcer.update(&view(Connection::StartingMarshal), at(3, 52, 0));
+    announcer.update(&view(Connection::StartingCrewshed), at(3, 52, 0));
     let spoken = announcer.update(&view(Connection::NotAnswering), at(3, 52, 5));
     assert_eq!(
         spoken.messages,
         [
-            "The agent is not answering. Marshal's agent did not answer within 5 s, and its runners may still be running."
+            "The agent is not answering. Crewshed's agent did not answer within 5 s, and its runners may still be running."
         ]
     );
 }

@@ -1,15 +1,18 @@
-# runners
+<a id="runners"></a>
 
-Generic GitHub Actions self-hosted runner images and Marshal, the Windows app that
-runs them, and later the host configuration for Claude Code Remote Control and Amp
-runner agent hosts on WSL 2.
+# Crewshed
 
-The repository holds one runner image, the Rust library `marshal-cli` that runs it
-for several repositories, and Marshal, a Windows notification-area app whose
+Generic GitHub Actions self-hosted runner images and Crewshed, the app that runs
+them. The app's installer, bundle and executable still carry its former name,
+Marshal; [Crewshed host names](./docs/core/host-names.md#where-the-old-names-remain)
+says where else that name remains.
+
+The repository holds one runner image, the Rust library `crewshed-core` that runs it
+for several repositories, and Crewshed, a Windows notification-area app whose
 resident agent runs that library from a Windows machine with Docker Desktop. Each
 release after the CLI recovery release ships Marshal with a per-user MSI. There is no command line: the `marshal`
 command line ended with the
-[last command-line release](./docs/marshal-cli/release-artifacts.md#the-last-command-line-release),
+[last command-line release](./docs/core/release-artifacts.md#the-last-command-line-release),
 though the axpc host still runs the command line until it moves to the app.
 [Windows Runner Host](./docs/runner-hosts/index.md#windows-with-docker-desktop) owns the operator
 procedure, including how a host moves to the app, and states what has and has
@@ -22,8 +25,7 @@ golden VMs. Since 0.3.0 the Mac app in its signed, notarized disk image is the w
 runs its runners; running it on a real Mac has not been verified yet. The first release
 after M4's pull request 2 also carries the update archive that the Mac app updates from.
 [macOS Runner Host](./docs/runner-hosts/index.md#macos-with-tart) owns that runtime and
-states what has and has not been run on the Mac. The agent-host configuration is
-not here yet.
+states what has and has not been run on the Mac.
 
 This repository is public. Its GitHub Actions CI and review jobs run on
 GitHub-hosted runners, never on a self-hosted one; see
@@ -43,8 +45,12 @@ Read these guides before making a change:
 - [Development setup](./docs/operations/development-setup.md) — install the
   pinned tools and the Rust toolchain.
 - [Contributor agreement](./AGENTS.md) — working rules for agent sessions.
-- [Development workflow](./docs/agent-work/change-delivery.md) — plan,
-  verify, review, and deliver a change; the same gates apply without an agent.
+- [Development workflow](./docs/agent-work/change-delivery.md) — independent
+  review of the current plan before ordinary approval, pre-push review before
+  the first push, and a completed posted post-push review of the current
+  change before ready. The guide covers verification and delivery, including
+  the separately authorized draft exception; the same gates apply without an
+  agent.
 - [Testing](./docs/conventions/testing.md) — the check commands and what CI runs.
 - [Directory structure and technologies](./docs/conventions/directory-structure.md)
   — where runner material lives and what it is built with.

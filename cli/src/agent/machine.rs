@@ -1,5 +1,5 @@
 //! the resident agent: the state it is in, and what each request, each failure of
-//! the runtime core and a changed executable do to it, as `docs/marshal-cli/resident-agent.md`
+//! the runtime core and a changed executable do to it, as `docs/core/resident-agent.md`
 //! describes; one task owns the state, so a request that arrives during a transition
 //! is answered at once: `status` tells the truth, a stop is taken, and anything
 //! that would start another transition is `busy`.
@@ -15,26 +15,29 @@ use serde_json::json;
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::time::{Instant, MissedTickBehavior, interval, sleep_until, timeout};
 
+use crate::build::{GoldenVmOutcome, GoldenVmProgress};
 use crate::checkout;
 use crate::edit::CONFIG_FILE_NAME;
 use crate::host_config::{
     FileStatus, Loaded, Migration, MigrationFailure, Origin, StandardChecks, load_at_start,
     load_at_start_all,
 };
+use crate::image::check::ImageCheck;
 use crate::instance::lifecycle::{
     CatchPanic, CoreFailure, Ending, Monitor, NoMonitor, StopReason as SignalStop, StopTimes,
 };
+use crate::instance::marshal::{MarshalLock, Remedy};
 use crate::instance::restart::{RestartPolicy, Verdict};
 use crate::instance::resume::Resume;
 use crate::instance::steps::{self, Steps};
 use crate::lifecycle_settings::Current;
 use crate::macos::count::ConfiguredPool;
 use crate::macos::network::NetworkReading;
-use crate::profile::Profile;
+use crate::profile::{Os, Profile};
 use crate::runtime::backend::Backend;
 use crate::runtime::board::{Board, PoolState, SlotState};
 use crate::runtime::clock::Clock;
-use crate::runtime::image::check_image;
+use crate::runtime::image::check_images;
 use crate::runtime::log::Log;
 use crate::runtime::pool::image_name;
 use crate::runtime::registration::{HttpLimits, Registrar};
@@ -49,7 +52,7 @@ use super::api::{ApiError, ApiResult, Call, Method};
 use super::builder::ImageBuilder;
 use super::core::{AgentCore, ApplyOrder};
 use super::on_demand::{SessionRecovery, View as ListenerView};
-use super::snapshot::{BuildInfo, MAX_SNAPSHOT_BYTES, Snapshot};
+use super::snapshot::{BuildInfo, GoldenVmBuild, MAX_SNAPSHOT_BYTES, Snapshot};
 use super::state::{Action, Drain, Inner, Phase, Reason};
 use super::tokens::StoreTokens;
 use super::view::{View, migration_failure_text, millis};
@@ -117,6 +120,9 @@ pub struct Ended {
 type Requests = mpsc::UnboundedReceiver<Call>;
 type Reply = oneshot::Sender<ApiResult>;
 
+/// the check a stopped agent has under way, with the configuration it is of.
+type StoppedCheck<'a> = (Plan, Pin<Box<dyn Future<Output = ()> + 'a>>);
+
 enum Next {
     Resume(Option<Reply>),
     Run(Plan),
@@ -147,6 +153,7 @@ enum CycleEnd {
     LimitReached,
     NothingToRun,
     ImageRefused(String),
+    MarshalRefused(String),
 }
 
 enum Reloaded {
@@ -158,6 +165,83 @@ fn ticker() -> tokio::time::Interval {
     let mut ticker = interval(REFRESH_EVERY);
     ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
     ticker
+}
+
+const BUILDING: &str = "building";
+const READY: &str = "ready";
+const FAILED: &str = "failed";
+const CANCELLED: &str = "cancelled";
+const NOT_STARTED: &str = "not_started";
+
+/// a golden VM's build as the snapshot words it, its error scrubbed as the build's is.
+fn golden_vm_build(progress: &GoldenVmProgress) -> GoldenVmBuild {
+    let (outcome, message) = match &progress.outcome {
+        GoldenVmOutcome::Building => (BUILDING, None),
+        GoldenVmOutcome::Built => (READY, None),
+        GoldenVmOutcome::Failed(error) => (FAILED, Some(scrub_error_text(error, ""))),
+        GoldenVmOutcome::Cancelled => (CANCELLED, None),
+        GoldenVmOutcome::NotStarted => (NOT_STARTED, None),
+    };
+    GoldenVmBuild {
+        name: progress.name.clone(),
+        outcome: outcome.to_string(),
+        message,
+    }
+}
+
+/// how a build ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum BuildEnd {
+    Ready,
+    Failed,
+    Cancelled,
+}
+
+impl BuildEnd {
+    /// the word `agent.build.outcome` carries.
+    fn word(self) -> &'static str {
+        match self {
+            Self::Ready => READY,
+            Self::Failed => FAILED,
+            Self::Cancelled => CANCELLED,
+        }
+    }
+}
+
+/// ends the golden VMs a finished build left `building`, as when the exit deadline
+/// abandoned it: after a stop the first one was the one being built and any later one
+/// never started, and after a failure each failed with the build's own message.
+fn settle_golden_vms(golden_vms: &mut [GoldenVmBuild], end: BuildEnd, message: Option<&str>) {
+    let mut open = golden_vms
+        .iter_mut()
+        .filter(|golden| golden.outcome == BUILDING);
+    match end {
+        BuildEnd::Cancelled => {
+            if let Some(first) = open.next() {
+                first.outcome = CANCELLED.to_string();
+            }
+            for golden in open {
+                golden.outcome = NOT_STARTED.to_string();
+            }
+        }
+        BuildEnd::Failed => {
+            for golden in open {
+                golden.outcome = FAILED.to_string();
+                golden.message = message.map(str::to_string);
+            }
+        }
+        BuildEnd::Ready => {}
+    }
+}
+
+/// whether `plan` has a macOS pool, which runs in a golden VM of its own.
+fn has_macos_pool(plan: &Plan) -> bool {
+    plan.entries.iter().any(|entry| entry.os == Some(Os::Macos))
+}
+
+/// whether every pool of `plan` is a macOS one, so that nothing runs the image it names.
+fn has_only_macos_pools(plan: &Plan) -> bool {
+    !plan.entries.is_empty() && plan.entries.iter().all(|entry| entry.os == Some(Os::Macos))
 }
 
 fn refused(message: impl Into<String>) -> ApiResult {
@@ -172,6 +256,7 @@ pub struct Agent<'a, B, K, R, D, M = NoMonitor> {
     builder: &'a D,
     tokens: &'a StoreTokens,
     log: &'a dyn Log,
+    marshal: &'a MarshalLock,
     monitor: &'a M,
     in_effect: &'a Current,
     sign_in: Option<&'a dyn SignInItem>,
@@ -189,6 +274,11 @@ pub struct Agent<'a, B, K, R, D, M = NoMonitor> {
     /// `lifecycle_set` is refused as busy.
     checking_image: Cell<bool>,
     board: Board,
+    /// the configuration the latest check of a stopped agent ran for, answered or not: it is
+    /// not checked again while it stays the one in use, unless a build ran.
+    checked: RefCell<Option<Plan>>,
+    /// a build ended and no check has seen what it left, so the record may no longer hold.
+    outdated: Cell<bool>,
     scale_set_client: Result<crate::scaleset::Client, crate::scaleset::Error>,
     listeners: watch::Sender<BTreeMap<String, ListenerView>>,
     session_recovery: RefCell<SessionRecovery>,
@@ -203,6 +293,8 @@ pub struct Agent<'a, B, K, R, D, M = NoMonitor> {
     force: watch::Sender<bool>,
     /// whether the pools of the latest start are admitted and prepared.
     admitted: watch::Sender<bool>,
+    /// see [`AgentCore::down`].
+    down: RefCell<BTreeSet<String>>,
     /// true while the agent drains for an update.
     drain: watch::Sender<bool>,
     /// what `ending` says when the agent ends for an update.
@@ -258,6 +350,8 @@ pub struct Seams<'a, B, K, R, D, M = NoMonitor> {
     pub builder: &'a D,
     pub tokens: &'a StoreTokens,
     pub log: &'a dyn Log,
+    /// Marshal's lock, looked at before anything starts, builds or is cleared.
+    pub marshal: &'a MarshalLock,
     /// the signals that stop every runner, and the keep-awake hold; it holds while
     /// the agent runs, resumes, stops or builds, and releases in stopped.
     pub monitor: &'a M,
@@ -284,6 +378,7 @@ fn signal_reason(stop: SignalStop) -> Reason {
         // instance's own
         SignalStop::RestartLimit => Reason::new(Reason::RESTART_LIMIT, stop.to_string()),
         SignalStop::Image(_) => Reason::new(Reason::IMAGE_UNUSABLE, stop.to_string()),
+        SignalStop::Marshal(_) => Reason::new(Reason::MARSHAL_RUNNING, stop.to_string()),
         SignalStop::InvalidConfiguration(_) | SignalStop::Prerequisite(_) => {
             Reason::new(Reason::INVALID_CONFIGURATION, stop.to_string())
         }
@@ -305,6 +400,7 @@ impl<'a, B: Backend, K: Clock, R: Registrar, D: ImageBuilder, M: Monitor> Agent<
             builder: seams.builder,
             tokens: seams.tokens,
             log: seams.log,
+            marshal: seams.marshal,
             monitor: seams.monitor,
             in_effect: seams.in_effect,
             sign_in: seams.sign_in,
@@ -314,6 +410,8 @@ impl<'a, B: Backend, K: Clock, R: Registrar, D: ImageBuilder, M: Monitor> Agent<
             read_revision: RefCell::new(None),
             checking_image: Cell::new(false),
             board: Board::default(),
+            checked: RefCell::new(None),
+            outdated: Cell::new(false),
             scale_set_client: crate::scaleset::Client::new(
                 seams.registrar.base_override(),
                 HttpLimits::default(),
@@ -331,6 +429,7 @@ impl<'a, B: Backend, K: Clock, R: Registrar, D: ImageBuilder, M: Monitor> Agent<
             orders: RefCell::new(None),
             applied: watch::Sender::new(None),
             admitted: watch::Sender::new(false),
+            down: RefCell::default(),
             drain: watch::Sender::new(false),
             update: RefCell::new(None),
             stopped_in_drain: Cell::new(false),
@@ -645,7 +744,7 @@ impl<'a, B: Backend, K: Clock, R: Registrar, D: ImageBuilder, M: Monitor> Agent<
                 );
                 if *migration == Migration::Pending {
                     message.push_str(
-                        "; Marshal migrates config.json when it next starts: quit Marshal and \
+                        "; Crewshed migrates config.json when it next starts: quit Crewshed and \
                          launch it again",
                     );
                 }
@@ -692,6 +791,8 @@ impl<'a, B: Backend, K: Clock, R: Registrar, D: ImageBuilder, M: Monitor> Agent<
             listeners: &self.listeners,
             session_recovery: &self.session_recovery,
             host: self.settings.profile.name(),
+            marshal: self.marshal,
+            down: &self.down,
         }
     }
 
@@ -742,11 +843,25 @@ impl<'a, B: Backend, K: Clock, R: Registrar, D: ImageBuilder, M: Monitor> Agent<
         // the network check a pending resume waits on, kept across calls so a call does
         // not put the check off
         let mut reading: Option<Pin<Box<dyn Future<Output = NetworkReading> + '_>>> = None;
+        // the check of images none has answered for, with the configuration it is of; it is
+        // kept across calls, and dropped unrecorded when a call replaces the configuration
+        // or ends the stop
+        let mut checking: Option<StoppedCheck<'_>> = None;
         loop {
             if !self.resume_pending() {
                 reading = None;
             } else if reading.is_none() {
                 reading = Some(Box::pin(self.monitor.next_reading()));
+            }
+            let unchecked = self.plan_to_check();
+            if checking.as_ref().map(|(plan, _)| plan) != unchecked.as_ref() {
+                checking = unchecked.map(|plan| {
+                    let check = plan.clone();
+                    let check = async move {
+                        self.check_images_of(&check).await;
+                    };
+                    (plan, Box::pin(check) as _)
+                });
             }
             tokio::select! {
                 biased;
@@ -798,8 +913,61 @@ impl<'a, B: Backend, K: Clock, R: Registrar, D: ImageBuilder, M: Monitor> Agent<
                         return Next::Resume(None);
                     }
                 }
+                () = async {
+                    match checking.as_mut() {
+                        Some((_, check)) => check.await,
+                        None => pending().await,
+                    }
+                } => {
+                    if let Some((plan, _)) = checking.take() {
+                        *self.checked.borrow_mut() = Some(plan);
+                        self.publish();
+                    }
+                }
             }
         }
+    }
+
+    /// the configuration in use, when a stopped agent has yet to check its images: none
+    /// while no configuration is usable, once a check has answered for what it runs, and
+    /// once this agent's own check of it has ended, whether or not the engine answered.
+    /// A build that ran no check of its own calls for one more.
+    fn plan_to_check(&self) -> Option<Plan> {
+        let plan = self.inner.borrow().plan().cloned()?;
+        if self.checked.borrow().as_ref() == Some(&plan) && !self.outdated.get() {
+            return None;
+        }
+        // another configuration or a build came after the last check, which counts no more
+        self.checked.replace(None);
+        if !has_macos_pool(&plan) && self.board.macos_golden().is_some() {
+            self.board.forget_macos_golden();
+            self.publish();
+        }
+        (self.outdated.get() || !self.images_checked(&plan)).then_some(plan)
+    }
+
+    /// whether a check has answered for every image `plan` runs.
+    fn images_checked(&self, plan: &Plan) -> bool {
+        let image_checked = self.board.image_record().is_some_and(|(name, check)| {
+            name == image_name(plan)
+                && check.is_some_and(|check| {
+                    // an answer given while no pool ran Linux, or while some did, is not
+                    // one for a configuration that says otherwise
+                    matches!(check, ImageCheck::NoLinuxPool) == has_only_macos_pools(plan)
+                })
+        });
+        image_checked && (!has_macos_pool(plan) || self.board.macos_golden().is_some())
+    }
+
+    /// checks the images of `plan` and records what was found. The backend is told the
+    /// pools first: without them a Tart backend does not look at the golden macOS VM, and
+    /// looks for a Linux one that no pool runs.
+    async fn check_images_of(&self, plan: &Plan) -> ImageCheck {
+        self.backend.use_plan(plan);
+        let check = check_images(self.backend, &self.board, image_name(plan)).await;
+        // answered or not, this was the one check a build's end calls for
+        self.outdated.set(false);
+        check
     }
 
     /// reads the configuration again and checks the image, answering `reply` with
@@ -828,15 +996,31 @@ impl<'a, B: Backend, K: Clock, R: Registrar, D: ImageBuilder, M: Monitor> Agent<
         next
     }
 
+    /// why nothing may start now, when Marshal's lock is not free.
+    fn marshal_reason(&self) -> Option<Reason> {
+        self.marshal
+            .refusal(Remedy::Start)
+            .map(|refusal| Reason::new(Reason::MARSHAL_RUNNING, refusal))
+    }
+
+    /// reads the configuration, looks at Marshal's lock and checks the image, in that
+    /// order; a lock that is not free is the reason even when the image would be
+    /// refused too.
     async fn reload(&self) -> Reloaded {
         let plan = match self.read_configuration() {
             Ok(plan) => plan,
             Err(reason) => return Reloaded::Stopped(reason),
         };
+        if let Some(reason) = self.marshal_reason() {
+            return Reloaded::Stopped(reason);
+        }
         let image = image_name(&plan);
-        let check = check_image(self.backend, &self.board, image).await;
+        let check = self.check_images_of(&plan).await;
         match check.refusal(image) {
-            Some(refusal) => Reloaded::Stopped(Reason::new(Reason::IMAGE_UNUSABLE, refusal)),
+            Some(refusal) => Reloaded::Stopped(
+                self.marshal_reason()
+                    .unwrap_or_else(|| Reason::new(Reason::IMAGE_UNUSABLE, refusal)),
+            ),
             None => Reloaded::Run(plan),
         }
     }
@@ -1142,6 +1326,10 @@ impl<'a, B: Backend, K: Clock, R: Registrar, D: ImageBuilder, M: Monitor> Agent<
                 self.log.warn(&format!("The agent is stopped: {refusal}."));
                 Reason::new(Reason::IMAGE_UNUSABLE, refusal)
             }
+            CycleEnd::MarshalRefused(refusal) => {
+                self.log.warn(&format!("The agent is stopped: {refusal}."));
+                Reason::new(Reason::MARSHAL_RUNNING, refusal)
+            }
         };
         self.after_stop(reason)
     }
@@ -1373,6 +1561,10 @@ impl<'a, B: Backend, K: Clock, R: Registrar, D: ImageBuilder, M: Monitor> Agent<
                     self.container_steps(failure.containers).await;
                     return CycleEnd::ImageRefused(message);
                 }
+                Ending::MarshalRefused => {
+                    self.container_steps(failure.containers).await;
+                    return CycleEnd::MarshalRefused(message);
+                }
                 Ending::NothingToRun => {
                     self.log.warn(&message);
                     self.container_steps(failure.containers).await;
@@ -1433,12 +1625,23 @@ impl<'a, B: Backend, K: Clock, R: Registrar, D: ImageBuilder, M: Monitor> Agent<
                 return Next::Idle;
             }
         };
+        if let Some(refusal) = self.marshal.refusal(Remedy::Build) {
+            self.log.warn(&format!("The build was refused: {refusal}."));
+            let _ = reply.send(refused(refusal));
+            return Next::Idle;
+        }
         let started = SystemTime::now();
         self.inner.borrow_mut().build = Some(BuildInfo {
             started: millis(started),
-            outcome: "building".to_string(),
+            outcome: BUILDING.to_string(),
             finished: None,
             message: None,
+            golden_vms: self
+                .builder
+                .golden_vms(&image, &pools)
+                .iter()
+                .map(golden_vm_build)
+                .collect(),
         });
         self.log.info(&format!("Building {image}."));
         self.set_phase(Phase::Building);
@@ -1447,7 +1650,11 @@ impl<'a, B: Backend, K: Clock, R: Registrar, D: ImageBuilder, M: Monitor> Agent<
         ));
 
         let (stop, stop_receiver) = watch::channel(None::<Instant>);
-        let mut work = pin!(self.builder.build(&image, &pools, self.log, stop_receiver));
+        let progress = |covered: &[GoldenVmProgress]| self.golden_vms_progress(covered);
+        let mut work = pin!(
+            self.builder
+                .build(&image, &pools, self.log, stop_receiver, &progress)
+        );
         let mut waiting: Vec<Reply> = Vec::new();
         let mut cancelled = false;
         let mut ticker = ticker();
@@ -1484,12 +1691,20 @@ impl<'a, B: Backend, K: Clock, R: Registrar, D: ImageBuilder, M: Monitor> Agent<
                 },
             }
         };
-        let reason = self.build_ended(requests, &image, outcome, cancelled).await;
+        let reason = self.build_ended(requests, outcome, cancelled).await;
         let next = self.after_stop(reason);
         for reply in waiting {
             let _ = reply.send(Ok(self.state_result()));
         }
         next
+    }
+
+    /// records how each golden VM of the build stands, for the snapshot.
+    fn golden_vms_progress(&self, covered: &[GoldenVmProgress]) {
+        if let Some(build) = self.inner.borrow_mut().build.as_mut() {
+            build.golden_vms = covered.iter().map(golden_vm_build).collect();
+        }
+        self.publish();
     }
 
     /// asks the build to stop; true when this asked.
@@ -1524,40 +1739,116 @@ impl<'a, B: Backend, K: Clock, R: Registrar, D: ImageBuilder, M: Monitor> Agent<
     async fn build_ended(
         &self,
         requests: &mut Requests,
-        image: &str,
         outcome: Result<(), String>,
         cancelled: bool,
     ) -> Reason {
         let finished = Some(millis(SystemTime::now()));
-        let (word, message, reason) = match outcome {
-            Ok(()) => ("ready", None, Reason::by_you()),
+        let (end, message, reason) = match outcome {
+            Ok(()) => (BuildEnd::Ready, None, Reason::by_you()),
             Err(error) => {
                 let error = scrub_error_text(&error, "");
                 if cancelled {
-                    ("cancelled", Some(error), Reason::by_you())
+                    (BuildEnd::Cancelled, Some(error), Reason::by_you())
                 } else {
                     self.log.warn(&format!("The image build failed: {error}"));
                     let reason = Reason::new(
                         Reason::IMAGE_BUILD_FAILED,
                         format!("the image build failed: {error}"),
                     );
-                    ("failed", Some(error), reason)
+                    (BuildEnd::Failed, Some(error), reason)
                 }
             }
         };
-        if word == "ready" && !cancelled {
-            self.serve(
-                requests,
-                true,
-                check_image(self.backend, &self.board, image),
-            )
-            .await;
+        // the record stays until a check answers: the one below, or the stopped agent's
+        self.outdated.set(true);
+        let built = self.inner.borrow().plan().cloned();
+        if end == BuildEnd::Ready
+            && !cancelled
+            && let Some(plan) = built
+        {
+            let check = async {
+                self.check_images_of(&plan).await;
+            };
+            self.serve(requests, true, check).await;
         }
         if let Some(build) = self.inner.borrow_mut().build.as_mut() {
-            build.outcome = word.to_string();
+            build.outcome = end.word().to_string();
             build.finished = finished;
+            settle_golden_vms(&mut build.golden_vms, end, message.as_deref());
             build.message = message;
         }
         reason
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn golden_vms_of(outcomes: &[&str]) -> Vec<GoldenVmBuild> {
+        outcomes
+            .iter()
+            .map(|outcome| GoldenVmBuild {
+                name: "vm".to_string(),
+                outcome: (*outcome).to_string(),
+                message: None,
+            })
+            .collect()
+    }
+
+    fn settled(outcomes: &[&str], end: BuildEnd) -> Vec<(String, Option<String>)> {
+        let mut golden_vms = golden_vms_of(outcomes);
+        settle_golden_vms(&mut golden_vms, end, Some("the build broke"));
+        golden_vms
+            .into_iter()
+            .map(|golden| (golden.outcome, golden.message))
+            .collect()
+    }
+
+    #[test]
+    fn a_build_that_ends_settles_only_the_golden_vms_it_left_building() {
+        let none = || None;
+        let broke = || Some("the build broke".to_string());
+        assert_eq!(
+            settled(&[READY, BUILDING], BuildEnd::Cancelled),
+            [(READY.to_string(), none()), (CANCELLED.to_string(), none())]
+        );
+        assert_eq!(
+            settled(&[BUILDING, BUILDING], BuildEnd::Cancelled),
+            [
+                (CANCELLED.to_string(), none()),
+                (NOT_STARTED.to_string(), none())
+            ]
+        );
+        assert_eq!(
+            settled(&[READY, BUILDING], BuildEnd::Failed),
+            [(READY.to_string(), none()), (FAILED.to_string(), broke())]
+        );
+        assert_eq!(
+            settled(&[READY, BUILDING], BuildEnd::Ready),
+            [(READY.to_string(), none()), (BUILDING.to_string(), none())]
+        );
+    }
+
+    #[test]
+    fn each_golden_vm_outcome_has_its_wire_word_and_only_a_failure_has_a_message() {
+        let words = [
+            (GoldenVmOutcome::Building, BUILDING, None),
+            (GoldenVmOutcome::Built, READY, None),
+            (
+                GoldenVmOutcome::Failed("no  disk".to_string()),
+                "failed",
+                Some("no disk".to_string()),
+            ),
+            (GoldenVmOutcome::Cancelled, "cancelled", None),
+            (GoldenVmOutcome::NotStarted, "not_started", None),
+        ];
+        for (outcome, word, message) in words {
+            let wire = golden_vm_build(&GoldenVmProgress {
+                name: "vm".to_string(),
+                outcome,
+            });
+            assert_eq!((wire.outcome.as_str(), wire.message), (word, message));
+        }
     }
 }

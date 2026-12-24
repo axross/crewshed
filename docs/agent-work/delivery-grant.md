@@ -10,7 +10,7 @@ description: Identify the exact authorized targets, effects, costs, exclusions a
 
 The maintainer, @axross, issues this **standing delivery grant** once, here, to
 every agent run in this repository. It is the operation grant that
-`loop-engineering` and `github-operation` require before an external effect:
+[Operation grants](./host-permissions.md#operation-grants) and `github-operation` require before an external effect:
 actual human authorization that names its targets, its effects, its lifetime,
 and its exclusions, rather than an inference from project policy. Its
 human-evidence locator is the act that adopted it: @axross's merge of the pull
@@ -70,7 +70,7 @@ Its covered effects, each performed without asking, are:
   `(verified out of tree: <where the evidence will be published>)` marker
 - review requests on that pull request through the mapped provider, which for a
   Claude Code run is the Claude CI review, one per round, including fresh
-  reviews after fixes, up to the four-round cap, with the consequences listed
+  reviews after fixes, for the first four requests, with the consequences listed
   below
 - for an Amp run, which the Amp review child thread route serves: creation of
   one review child thread per round, that child's COMMENT-type review on the
@@ -79,9 +79,10 @@ Its covered effects, each performed without asking, are:
 
 The grant is standing: it holds across runs, sessions, and executors until the
 maintainer amends or removes this section, and no run's own end expires it.
-Rounds beyond the fourth are not covered; they need a human direction stating
-how many additional fix-and-review rounds it allows, and that direction covers
-only those rounds. The ready transition is not a grant-gated effect: it follows
+For rounds beyond the fourth, obtain [explicit authority](./change-delivery.md#when-review-reaches-its-limit)
+for the exact number of additional rounds, including the provider's usage
+charges and publication. The authorization covers only those rounds.
+The ready transition is not a grant-gated effect: it follows
 the post-push review gate, and a run that has satisfied that gate needs no
 grant to flip its pull request to ready.
 
@@ -116,7 +117,7 @@ match `app/Cargo.lock`, a check
 that both Rust toolchain files name one channel and that `app/tauri-cli.version`
 holds one exact version, the test of the script that reads that version
 (`test:tauri-cli-version`), and `check:app-lock`, which fails when the app's
-lockfile resolves a crate `marshal-cli` builds with to another version than the
+lockfile resolves a crate `crewshed-core` builds with to another version than the
 CLI's. Before that run, the job prepares the editor rendering gate with
 `mise run prepare:app-render` and installs Chromium's OS libraries on its disposable
 runner. After it, the job runs `mise run test:app-render`, which `check` does not
@@ -151,7 +152,7 @@ left a file that is neither tracked nor ignored, and keeps the built
 holds `contents: read` and lints and tests every crate of the workspace with the
 `fake-engine` feature. None of the app jobs uses a cache action, so `tauri-cli`
 compiles on every run, and the `app` job's timeout is 45 minutes;
-[App](../marshal/building.md#building-the-app) records how it was set.
+[App](../app/building.md#building-the-app) records how it was set.
 The workflow also builds the
 runner image for linux/arm64 on the hosted `ubuntu-24.04-arm` runner, in a job of its
 own that builds the image, runs the same smoke test, which expects no Android toolchain
@@ -173,14 +174,13 @@ bundle's layout, and builds an unsigned disk image with `hdiutil`. It keeps the 
 unsigned set, and hands the archive's SHA-256 over as the workflow output
 `app_sha256`. The dry run signs nothing and references no Environment, and no
 job of any workflow but `release.yaml`'s `sign-update` and `sign-macos` declares one. It holds
-`contents: read`, and nothing is attested or published; [CLI](../marshal-cli/release-artifacts.md#releases)
+`contents: read`, and nothing is attested or published; [CLI](../core/release-artifacts.md#releases)
 describes the build. Its `Install Blocks` job runs on Windows, needs that dry run,
-and holds `contents: read`. It downloads the dry run's artifact and runs the check and
-uninstall blocks that [CLI](../marshal-cli/install-on-windows.md#installing-updating-and-rolling-back) documents:
+and holds `contents: read`. It downloads the dry run's artifact and runs the
+uninstall block that [CLI](../core/install-on-windows.md#installing-updating-and-rolling-back) documents:
 against stand-ins, under Windows PowerShell 5.1 and PowerShell 7, and then against
-the dry run's real MSI with only `gh` stubbed. A standard local user without
-administrator rights also runs the check block, installs the MSI and runs the
-uninstall block. A pull request from a fork runs without
+the dry run's real MSI. A standard local user without administrator rights also
+installs the MSI and runs the uninstall block. A pull request from a fork runs without
 repository secrets.
 [`rust-advisories.yaml`](../../.github/workflows/rust-advisories.yaml) checks the
 CLI's locked crates and, in a second step, the app's, against the RustSec advisory
@@ -188,7 +188,16 @@ database every week, on manual dispatch, and on a pull request that changes
 `cli/Cargo.lock`, `cli/deny.toml`, `app/Cargo.lock`, `app/deny.toml`, or the workflow
 itself. It needs the network and moves with the outside world, so it is not
 part of `mise run check` and is not a required check: a new advisory turns it red and
-the maintainer triages it. Codex review may:
+the maintainer triages it.
+[`actions-merge-checks.yaml`](../../.github/workflows/actions-merge-checks.yaml)
+starts on a pull request that changes `.github/workflows/` or `.github/actions/` and on
+a push to `main` that does. It verifies [`actions.lock`](../../.github/workflows/actions.lock)
+against every workflow, holds `contents: read`, reads no secret and is advisory,
+not a required check. [`actions-relock.yaml`](../../.github/workflows/actions-relock.yaml)
+has no pull request trigger, so a draft pull request does not start it; it runs
+weekly and on dispatch only.
+
+Codex review may:
 
 - incur charges
 - read the pull request and repository content, including files outside the diff
@@ -196,22 +205,21 @@ the maintainer triages it. Codex review may:
 
 A [Claude CI review](./claude-ci-review.md#claude-ci-review-from-claude-code) request, which is a Claude Code run's mapped provider, can:
 
-- start the GitHub-hosted `claude-review.yaml` job, which runs a third-party
-  artificial intelligence action with repository-reading and shell tools
-- let the Anthropic action read pull request content and fetch its review
-  plugin from a marketplace that is not pinned to a commit, an accepted risk that
-  [Security](../security/workflow-permissions.md#the-review-plugin-marketplace-is-not-pinned-accepted-risk)
-  records
-- pass the repository secret `CLAUDE_CODE_OAUTH_TOKEN` to the Anthropic action
-- let the action request a GitHub OpenID Connect identity token through the
-  job's `id-token: write` permission
-- give the job's token only `contents: read` and `id-token: write`; the action
-  publishes findings with a Claude GitHub App token it obtains by exchanging the
-  OpenID Connect token, so the job holds no pull request, issue, or check write
-  scope
-- incur charges through the Anthropic action
-- publish findings to the pull request through the Anthropic action, with the
-  permissions of the installed Claude GitHub App
+- start the GitHub-hosted [Claude review workflow](../../.github/workflows/claude-review.yaml)
+  with `contents: read` and `id-token: write`
+- run the Claude Code Action, named by its major tag and recorded in
+  [`actions.lock`](../../.github/workflows/actions.lock), and install Anthropic's
+  official code-review plugin from the [marketplace](../security/dependency-pins.md#claude-ci-dependency-exceptions),
+  including updates that arrive at runtime
+- let the plugin inspect pull request content under the
+  [trusted merge target's rules](../security/workflow-permissions.md#trusted-review-instructions)
+  with restricted shell and repository read tools
+- pass the repository secret `CLAUDE_CODE_OAUTH_TOKEN` to the Action and
+  incur Anthropic usage charges
+- exchange the job's OpenID Connect token for a Claude GitHub App token
+- use the App token to publish review output and inline comments only on
+  the requested pull request, despite the token's
+  [potentially broader write access](../security/workflow-permissions.md#review-tools-and-token-access)
 
 An Amp review child thread can:
 

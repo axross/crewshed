@@ -20,6 +20,47 @@ const ROW = {
   note: null,
 };
 
+const NOTICES = "%LOCALAPPDATA%\\Programs\\marshal\\THIRD-PARTY-NOTICES.txt";
+const LOGS = "%LOCALAPPDATA%\\crewshed\\logs\\";
+
+const CREWSHED = {
+  title: "Crewshed",
+  rows: [
+    {
+      term: "Version",
+      value: "0.4.0",
+      path: false,
+      note: "The agent runs version 0.3.2.",
+      after: [],
+      button: null,
+    },
+    {
+      term: "Updates",
+      value: "Up to date.",
+      path: false,
+      note: "Last checked today 03:15.",
+      after: [],
+      button: null,
+    },
+    {
+      term: "Licence notices",
+      value: NOTICES,
+      path: true,
+      note: null,
+      after: [],
+      button: null,
+    },
+    {
+      term: "Logs",
+      value: LOGS,
+      path: true,
+      note: null,
+      after: [],
+      button: { label: "Open Log Folder", opens: "log_folder" },
+    },
+  ],
+};
+
 function tab(changes = {}) {
   return {
     intro: "Saved in config.toml as soon as you change it.",
@@ -27,6 +68,7 @@ function tab(changes = {}) {
     reason_in_intro: false,
     chip: null,
     groups: [{ title: "Sleep and network", rows: [ROW] }],
+    crewshed: CREWSHED,
     ...changes,
   };
 }
@@ -89,7 +131,7 @@ test("a reason the intro gives is the checkbox's description, not a second parag
 
 test("a reason the intro does not give is its own paragraph the checkbox points to", () => {
   const why =
-    "Settings cannot be changed while Marshal's agent does not answer.";
+    "Settings cannot be changed while Crewshed's agent does not answer.";
   const panel = settingsPanel(tab({ unavailable: why }), {});
   const paragraphs = elements(panel).filter(
     (element) => element.tag === "p" && element.textContent === why,
@@ -188,7 +230,7 @@ test("the login item's line is part of the description and its button opens Logi
     open_login_items: "Open Login Items Settings",
   };
   const panel = settingsPanel(
-    tab({ groups: [{ title: "Starting Marshal", rows: [first] }] }),
+    tab({ groups: [{ title: "Starting Crewshed", rows: [first] }] }),
     { openLoginItems: () => (opened += 1) },
   );
   const described = checkbox(panel)
@@ -210,7 +252,10 @@ test("the login item's line is part of the description and its button opens Logi
 });
 
 test("a row without a login item has no line and no button", () => {
-  const panel = settingsPanel(tab(), {});
+  const panel = settingsPanel(
+    tab({ crewshed: { title: "Crewshed", rows: [] } }),
+    {},
+  );
   assert.equal(
     elements(panel).find((element) => element.tag === "button"),
     undefined,
@@ -221,4 +266,135 @@ test("a row without a login item has no line and no button", () => {
     ),
     undefined,
   );
+});
+
+/** the text under `element`, as the page's text nodes and elements give it. */
+function words(element) {
+  return (
+    element.textContent ||
+    element.children.map((child) => child.text ?? words(child)).join("")
+  );
+}
+
+function factRows(panel) {
+  return elements(panel).filter((element) =>
+    element.getAttribute("class")?.includes("set-fact"),
+  );
+}
+
+test("the Crewshed group follows the settings, one labelled row for each fact", () => {
+  const panel = settingsPanel(tab(), {});
+  const group = panel.flat().filter(Boolean).at(-1);
+  assert.equal(group.getAttribute("role"), "group");
+  assert.equal(group.find("h2").textContent, "Crewshed");
+  assert.equal(
+    group.getAttribute("aria-labelledby"),
+    group.find("h2").getAttribute("id"),
+  );
+  assert.deepEqual(
+    factRows(panel).map((row) => [
+      row.find("dt").textContent,
+      words(row.find("dd")),
+    ]),
+    [
+      ["Version", "0.4.0The agent runs version 0.3.2."],
+      ["Updates", "Up to date.Last checked today 03:15."],
+      ["Licence notices", NOTICES],
+      ["Logs", `${LOGS}Open Log Folder`],
+    ],
+  );
+});
+
+test("the Updates row draws its note in the low tone, and its other lines in the normal tone and able to wrap", () => {
+  const row = {
+    ...CREWSHED.rows[1],
+    value: "Could not check for updates today 03:15.",
+    note: "Crewshed checks again at 04:15.",
+    after: [
+      "The update to 0.4.0 did not install: its installer did not start.",
+    ],
+  };
+  const rows = [row, ...CREWSHED.rows.slice(2)];
+  const panel = settingsPanel(
+    tab({ crewshed: { title: "Crewshed", rows } }),
+    {},
+  );
+  assert.deepEqual(
+    factRows(panel)[0]
+      .find("dd")
+      .children.map((span) => [span.textContent, span.getAttribute("class")]),
+    [
+      [row.value, "wrap"],
+      [row.note, "description low wrap"],
+      [row.after[0], "wrap"],
+    ],
+  );
+});
+
+test("a path wraps only after a separator, so a hyphen never breaks it", () => {
+  const panel = settingsPanel(tab(), {});
+  for (const [row, path] of [
+    [factRows(panel)[2], NOTICES],
+    [factRows(panel)[3], LOGS],
+  ]) {
+    const parts = row
+      .find("dd")
+      .find("span")
+      .children.filter((child) => child.tag === "span")
+      .map((part) => part.textContent);
+    assert.equal(parts.join(""), path);
+    for (const part of parts.slice(0, -1))
+      assert.match(part, /[\\/]$/, `${part} ends before a separator`);
+  }
+  const notices = factRows(panel)[2].find("dd").find("span").children;
+  assert.ok(
+    notices.some((child) => child.textContent === "THIRD-PARTY-NOTICES.txt"),
+    "the file's name is one part",
+  );
+  // a break is offered between parts and nowhere else
+  const kinds = notices.map((child) => child.tag);
+  assert.deepEqual(kinds, [
+    "span",
+    "wbr",
+    "span",
+    "wbr",
+    "span",
+    "wbr",
+    "span",
+  ]);
+});
+
+test("Open Log Folder is an ordinary button whatever locks the settings", () => {
+  const opened = [];
+  const ctx = { openLink: (opens) => opened.push(opens) };
+  for (const changes of [
+    {},
+    { unavailable: "Settings cannot be changed while Crewshed is quitting." },
+  ]) {
+    for (const editor of [
+      undefined,
+      {
+        settingsReason: "The editor holds a draft.",
+        chosenFor: () => undefined,
+      },
+    ]) {
+      const panel = settingsPanel(tab(changes), { ...ctx, editor });
+      const button = elements(panel).find(
+        (element) => element.dataset.key === "crewshed:log_folder",
+      );
+      assert.equal(button.tag, "button");
+      assert.equal(button.textContent, "Open Log Folder");
+      assert.match(button.getAttribute("class"), /\bbutton neutral\b/);
+      assert.equal(button.getAttribute("aria-disabled"), null);
+      assert.equal(button.getAttribute("aria-describedby"), null);
+      assert.equal(button.parent.getAttribute("class"), "set-value");
+      button.dispatchEvent({ type: "click" });
+    }
+  }
+  assert.deepEqual(opened, [
+    "log_folder",
+    "log_folder",
+    "log_folder",
+    "log_folder",
+  ]);
 });

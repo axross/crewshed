@@ -8,12 +8,13 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
-use marshal_cli::agent::Launch;
-use marshal_cli::agent::config::{ConfigChange, ConfigRead, Problem};
-use marshal_cli::agent::snapshot::Snapshot;
-use marshal_cli::agent::wire::UpdateEnding;
-use marshal_cli::github_status::GithubStatus;
-use marshal_view::{Clock, View};
+use crewshed_core::agent::Launch;
+use crewshed_core::agent::config::{ConfigChange, ConfigRead, Problem};
+use crewshed_core::agent::snapshot::Snapshot;
+use crewshed_core::agent::wire::UpdateEnding;
+use crewshed_core::github_status::GithubStatus;
+pub use crewshed_view::CheckFailureReason;
+use crewshed_view::{Clock, View};
 use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 
@@ -27,18 +28,18 @@ pub enum Method {
     StopAll,
     Build,
     Quit,
-    /// token-bearing methods use a [`Secret`](marshal_cli::runtime::secret::Secret)
+    /// token-bearing methods use a [`Secret`](crewshed_core::runtime::secret::Secret)
     /// whose `Debug` hides it.
     TokenSet {
         repository: String,
-        token: marshal_cli::runtime::secret::Secret,
+        token: crewshed_core::runtime::secret::Secret,
     },
     TokenRemove {
         repository: String,
     },
     OrganizationTokenSet {
         organization: String,
-        token: marshal_cli::runtime::secret::Secret,
+        token: crewshed_core::runtime::secret::Secret,
     },
     OrganizationTokenRemove {
         organization: String,
@@ -119,14 +120,17 @@ impl Failure {
         match self {
             Self::Busy(_) => "The agent is busy. Try again in a moment.".to_string(),
             Self::Store { .. } => "The token store refused the request.".to_string(),
-            Self::Refused(words) | Self::Other(words) => marshal_view::plain(words),
-            Self::Config { message, .. } => marshal_view::plain(message),
-            Self::Lost => "Marshal has lost contact with the agent.".to_string(),
+            Self::Refused(words) | Self::Other(words) => crewshed_view::plain(words),
+            Self::Config { message, .. } => crewshed_view::plain(message),
+            Self::Lost => "Crewshed has lost contact with the agent.".to_string(),
             Self::TimedOut => {
                 "The agent has not answered yet. The list shows what it is doing.".to_string()
             }
             Self::NotServed(method) => {
-                format!("This agent does not offer {}.", marshal_view::plain(method))
+                format!(
+                    "This agent does not offer {}.",
+                    crewshed_view::plain(method)
+                )
             }
             Self::NotSubscribed => "The agent ended the GitHub subscription.".to_string(),
         }
@@ -265,18 +269,6 @@ pub trait Updater: Send + Sync + 'static {
     fn check(&self) -> Later<Checked>;
 }
 
-/// why a check failed, where the failure says why; any other failed check has none.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum CheckFailureReason {
-    FeedUnreachable,
-    /// the feed was reached, but its answer is not a release.
-    FeedContentsInvalid,
-    DownloadAddressRefused,
-    DownloadFailed {
-        version: String,
-    },
-}
-
 /// what a check of the update feed found; `V` is the update it verified.
 pub enum Checked<V = Box<dyn Verified>> {
     /// the feed offers nothing newer than this app.
@@ -333,12 +325,9 @@ pub trait Verified: Send + 'static {
     /// the version it installs.
     fn version(&self) -> &str;
 
-    /// installs it. On Windows it starts the installer, which replaces Marshal and asks,
-    /// through `AUTOLAUNCHAPP`, for the new app to start, which only an MSI that honours
-    /// it does, and the app's process ends here when the installer started, so `Ok`
-    /// returns only to a test. On the Mac it replaces the bundle in place and starts a
-    /// shell that opens the new one once this process has exited, and `Ok` returns so the
-    /// session can end the app.
+    /// On Windows, starts Windows Installer with the MSI's app relaunch properties.
+    /// On the Mac, replaces the bundle and starts a shell to open it after this process exits.
+    /// A successful handoff returns `Ok` so the session can end the current app.
     fn install(self: Box<Self>) -> Result<(), InstallError>;
 }
 
@@ -399,7 +388,7 @@ pub enum LoginStatus {
     /// registered, and waiting for the maintainer's approval in Login Items, which macOS
     /// also reports once that approval is withdrawn.
     RequiresApproval,
-    /// what macOS 27 reports for a Marshal that has never registered; the app reads it as
+    /// what macOS 27 reports for a Crewshed that has never registered; the app reads it as
     /// not registered.
     NotFound,
 }
@@ -425,7 +414,7 @@ pub trait LoginItemService: Send + Sync + 'static {
     fn unregister(&self) -> Result<(), LoginItemError>;
 }
 
-/// the record that Marshal registered its login item itself.
+/// the record that Crewshed registered its login item itself.
 pub trait LoginItemRecord: Send + Sync + 'static {
     fn exists(&self) -> bool;
     fn write(&self) -> Result<(), String>;

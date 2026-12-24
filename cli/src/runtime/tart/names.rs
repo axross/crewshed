@@ -1,5 +1,5 @@
-//! the names of Marshal's VMs, and the readers that find them again in Tart's
-//! listing; a name is read back strictly, so cleanup never matches a VM Marshal
+//! the names of Crewshed's VMs, and the readers that find them again in Tart's
+//! listing; a name is read back strictly, so cleanup never matches a VM Crewshed
 //! does not own.
 
 use std::fmt;
@@ -15,21 +15,21 @@ use super::list::{VmEntry, VmSource};
 
 /// the number the golden VM's name records; it goes up whenever the base digest,
 /// the provisioning steps, the launcher or the Docker Engine versions change.
-pub const GOLDEN_VM_VERSION: u32 = 2;
+pub const GOLDEN_VM_VERSION: u32 = 3;
 
-const JOB_PREFIX: &str = "marshal-job-";
-const GOLDEN_PREFIX: &str = "marshal-golden-linux-";
-const BUILD_PREFIX: &str = "marshal-build-linux-";
+const JOB_PREFIX: &str = "crewshed-job-";
+const GOLDEN_PREFIX: &str = "crewshed-golden-linux-";
+const BUILD_PREFIX: &str = "crewshed-build-linux-";
 const MAX_RUNNER_VERSION_BYTES: usize = 32;
 
 /// the next job VM name of a pool's slot, counting slots from 1:
-/// `marshal-job-<pool>-<slot>-<yyyyMMddHHmmssfff>`.
+/// `crewshed-job-<pool>-<slot>-<yyyyMMddHHmmssfff>`.
 #[must_use]
 pub fn job_vm_name(pool: &str, slot: u32, now: SystemTime) -> String {
     format!("{JOB_PREFIX}{pool}-{slot}-{}", stamp(now))
 }
 
-/// a build VM name: `marshal-build-linux-<yyyyMMddHHmmssfff>`.
+/// a build VM name: `crewshed-build-linux-<yyyyMMddHHmmssfff>`.
 #[must_use]
 pub fn build_vm_name(now: SystemTime) -> String {
     format!("{BUILD_PREFIX}{}", stamp(now))
@@ -44,7 +44,7 @@ pub struct JobVmName {
     pub started_millis: u64,
 }
 
-/// reads `marshal-job-<pool>-<slot>-<yyyyMMddHHmmssfff>`; a pool name may hold
+/// reads `crewshed-job-<pool>-<slot>-<yyyyMMddHHmmssfff>`; a pool name may hold
 /// hyphens, because the slot and the time are read from the end.
 #[must_use]
 pub fn parse_job_vm_name(name: &str) -> Option<JobVmName> {
@@ -61,7 +61,7 @@ pub fn parse_job_vm_name(name: &str) -> Option<JobVmName> {
     })
 }
 
-/// reads `marshal-build-linux-<yyyyMMddHHmmssfff>` as the time in it, in
+/// reads `crewshed-build-linux-<yyyyMMddHHmmssfff>` as the time in it, in
 /// milliseconds since the Unix epoch.
 #[must_use]
 pub fn parse_build_vm_name(name: &str) -> Option<u64> {
@@ -69,7 +69,7 @@ pub fn parse_build_vm_name(name: &str) -> Option<u64> {
 }
 
 /// a golden VM's name,
-/// `marshal-golden-linux-g<golden VM version>-c<image contract version>-r<runner version>-<yyyyMMddHHmmss>`,
+/// `crewshed-golden-linux-g<golden VM version>-c<image contract version>-r<runner version>-<yyyyMMddHHmmss>`,
 /// which is all `start`, `status` and a job launch know of the VM without booting it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GoldenVmName {
@@ -167,7 +167,7 @@ fn valid_runner_version(text: &str) -> bool {
 }
 
 /// whether `name` is a job VM of one of `pools`, and nothing else: not a golden VM,
-/// a build VM, a job VM of another pool, or a VM Marshal does not own.
+/// a build VM, a job VM of another pool, or a VM Crewshed does not own.
 #[must_use]
 pub fn is_job_vm_of_pools<S: AsRef<str>>(name: &str, pools: &[S]) -> bool {
     parse_job_vm_name(name).is_some_and(|job| pools.iter().any(|pool| pool.as_ref() == job.pool))

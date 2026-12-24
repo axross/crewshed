@@ -10,15 +10,15 @@ mod support;
 
 use std::time::Duration;
 
-use marshal_cli::runtime::backend::{
+use crewshed_core::runtime::backend::{
     BackendError, ContainerSpec, DiagnosticRecord, ExportOutcome, JobHost, Mount,
 };
-use marshal_cli::runtime::board::Board;
-use marshal_cli::runtime::clock::SystemClock;
-use marshal_cli::runtime::fake::{Call, FakeBackend, FakeClock, FakeRegistrar, MemoryLog};
-use marshal_cli::runtime::log::Log;
-use marshal_cli::runtime::registration::RegistrationError;
-use marshal_cli::runtime::worker::{Services, run_one_job_with, run_slot, stop_channel};
+use crewshed_core::runtime::board::Board;
+use crewshed_core::runtime::clock::SystemClock;
+use crewshed_core::runtime::fake::{Call, FakeBackend, FakeClock, FakeRegistrar, MemoryLog};
+use crewshed_core::runtime::log::Log;
+use crewshed_core::runtime::registration::RegistrationError;
+use crewshed_core::runtime::worker::{Services, run_one_job_with, run_slot, stop_channel};
 use support::{TempDir, slot_spec, write_token_file};
 
 const TOKEN: &str = "ghp_slottoken";
@@ -34,11 +34,11 @@ async fn one_admitted_job_uses_the_alias_but_keeps_its_logical_host_and_never_re
         backend: &rig.backend,
         clock: &rig.clock,
         registrar: &rig.registrar,
-        tokens: &marshal_cli::runtime::token::TokenFiles,
+        tokens: &crewshed_core::runtime::token::TokenFiles,
         log: &rig.log,
         board: &rig.board,
         drain: None,
-        stop_times: marshal_cli::instance::lifecycle::StopTimes::default(),
+        stop_times: crewshed_core::instance::lifecycle::StopTimes::default(),
     };
     run_one_job_with(&slot, &services, receiver).await.unwrap();
     assert!(!*stop.borrow());
@@ -66,9 +66,9 @@ async fn one_admitted_job_uses_the_alias_but_keeps_its_logical_host_and_never_re
         slot: slot.number,
     };
     assert!(hosts.iter().any(|call| matches!(call,
-        marshal_cli::runtime::fake::HostCall::Prepare(request) if request.host == logical)));
+        crewshed_core::runtime::fake::HostCall::Prepare(request) if request.host == logical)));
     assert!(hosts.iter().any(|call| matches!(call,
-        marshal_cli::runtime::fake::HostCall::Release(host, _) if *host == logical)));
+        crewshed_core::runtime::fake::HostCall::Release(host, _) if *host == logical)));
     assert!(rig.backend.state.borrow().hosts.is_empty());
 }
 
@@ -100,7 +100,7 @@ impl Rig {
     }
 
     /// runs the slot, changed by `change`, until the scripted exits run out.
-    async fn run_with(&self, change: impl FnOnce(&mut marshal_cli::runtime::pool::SlotSpec)) {
+    async fn run_with(&self, change: impl FnOnce(&mut crewshed_core::runtime::pool::SlotSpec)) {
         let (stop, receiver) = stop_channel();
         self.backend.state.borrow_mut().stop_when_exits_run_out = Some(stop);
         let mut slot = slot_spec(self.scratch.path().join("token"));
@@ -349,7 +349,7 @@ async fn a_container_runs_under_the_run_contract_with_the_jit_config_and_a_utc_n
     );
     assert_eq!(
         seen.target,
-        marshal_cli::validate::PoolTarget::Repository {
+        crewshed_core::validate::PoolTarget::Repository {
             owner: "example-owner".to_string(),
             repository: "example-repo-one".to_string()
         }

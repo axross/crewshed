@@ -23,13 +23,13 @@ use std::future::pending;
 use std::sync::Arc;
 use std::time::Duration;
 
-use marshal_cli::agent::config::Problem;
-use marshal_cli::agent::snapshot::Snapshot;
-use marshal_cli::agent::wire::ENDING_UPDATE;
-use marshal_cli::agent::{EXECUTABLE_CHANGED, Launch, QUIT, StopReason};
-use marshal_cli::github_status::GithubStatus;
-use marshal_cli::token_store::{TokenKey, TokenRefusal, accepted_token};
-use marshal_view::{
+use crewshed_core::agent::config::Problem;
+use crewshed_core::agent::snapshot::Snapshot;
+use crewshed_core::agent::wire::ENDING_UPDATE;
+use crewshed_core::agent::{EXECUTABLE_CHANGED, Launch, QUIT, StopReason};
+use crewshed_core::github_status::GithubStatus;
+use crewshed_core::token_store::{TokenKey, TokenRefusal, accepted_token};
+use crewshed_view::{
     Cause, Connection, GithubFeed, HostWords, Input, NextStep, NotSaved, Pending, PendingKind,
     SettingResult, SettingsUi, TokenResult, TokenUi, Tracker, Update, View, job_page,
     pools_started_by, setting_label,
@@ -213,7 +213,7 @@ pub struct Handle {
     commands: mpsc::UnboundedSender<Command>,
 }
 
-const GONE: &str = "Marshal is closing.";
+const GONE: &str = "Crewshed is closing.";
 
 impl Handle {
     async fn ask<T>(&self, command: impl FnOnce(Reply<T>) -> Command) -> Result<T, String> {
@@ -475,7 +475,7 @@ pub struct Seams<D> {
     /// the runners as `start_runners_on_launch` says.
     pub fresh: bool,
     /// the words that name the operating system, which also choose the settings the
-    /// window draws: [`marshal_view::HOST`] in the app.
+    /// window draws: [`crewshed_view::HOST`] in the app.
     pub words: HostWords,
     /// the login item kept in step with `start_at_login`; `None` where the agent keeps
     /// the sign-in item itself.
@@ -538,6 +538,10 @@ pub struct Session<D: Dial> {
     /// the update downloaded and verified, until it installs or is dropped.
     verified: Option<Box<dyn Verified>>,
     update_status: UpdateStatus,
+    /// when the check under way began, and when the latest check that finished did, in
+    /// milliseconds since the Unix epoch, for the window.
+    check_began_ms: Option<u64>,
+    checked_ms: Option<u64>,
     /// the drain this app asked for.
     drain: Option<Drain>,
     /// when a drain the agent did not take is asked for again.
@@ -549,14 +553,16 @@ pub struct Session<D: Dial> {
     github: Github<D::Link>,
     /// the pools whose Open run found its job ended, with when.
     ended_jobs: BTreeMap<String, u64>,
-    /// whether this launch follows an agent that ended because Marshal was moved.
+    /// whether this launch follows an agent that ended because Crewshed was moved.
     after_moved: bool,
+    /// where the licence notices are, when this copy knows its own bundle's.
+    notices: Option<String>,
     words: HostWords,
     login_item: Option<LoginItem>,
 }
 
 impl<D: Dial> Session<D> {
-    /// a session that never reaches or starts an agent, for a copy of Marshal running
+    /// a session that never reaches or starts an agent, for a copy of Crewshed running
     /// outside Applications; its Quit ends only the app.
     #[must_use]
     pub fn outside_applications(mut self) -> Self {
@@ -565,11 +571,19 @@ impl<D: Dial> Session<D> {
         self
     }
 
-    /// a session that follows an agent that ended because Marshal was moved, renamed or
+    /// a session that follows an agent that ended because Crewshed was moved, renamed or
     /// replaced while it ran; the window says so for this launch.
     #[must_use]
     pub fn after_moved(mut self) -> Self {
         self.after_moved = true;
+        self
+    }
+
+    /// a session whose window names `path` as where the licence notices are, in place
+    /// of the host's.
+    #[must_use]
+    pub fn notices_at(mut self, path: Option<String>) -> Self {
+        self.notices = path;
         self
     }
 
@@ -597,7 +611,7 @@ impl<D: Dial> Session<D> {
             next_tick: Instant::now() + TICK,
             recheck: None,
             ended: None,
-            connection: Connection::StartingMarshal,
+            connection: Connection::StartingCrewshed,
             snapshot: None,
             last_heard_ms: None,
             pending: None,
@@ -621,6 +635,8 @@ impl<D: Dial> Session<D> {
             checking: false,
             verified: None,
             update_status: UpdateStatus::default(),
+            check_began_ms: None,
+            checked_ms: None,
             drain: None,
             drain_again_at: None,
             told_no_drain: false,
@@ -628,6 +644,7 @@ impl<D: Dial> Session<D> {
             github: Github::new(),
             ended_jobs: BTreeMap::new(),
             after_moved: false,
+            notices: None,
             words: seams.words,
             login_item: seams.login_item,
         };
@@ -713,6 +730,19 @@ impl<D: Dial> Session<D> {
             },
         };
         let login_item = self.login_item.as_ref().and_then(LoginItem::state);
+        // the schedule is monotonic, which a sleep may not advance, so the wall-clock time
+        // of the next check is worked out from what is left of it
+        let next_check_ms = self.next_check.map(|at| {
+            let left = at.saturating_duration_since(Instant::now());
+            clock
+                .now_ms
+                .saturating_add(u64::try_from(left.as_millis()).unwrap_or(u64::MAX))
+        });
+        let cannot_drain =
+            (self.link().is_some() && !self.agent.drains).then(|| self.agent.version.clone());
+        let updates = self
+            .update_status
+            .for_view(self.checked_ms, next_check_ms, cannot_drain);
         let input = Input::new(self.connection, self.snapshot.as_ref(), clock)
             .words(self.words)
             .login_item(login_item)
@@ -722,7 +752,10 @@ impl<D: Dial> Session<D> {
             .github(feed)
             .ended_jobs(&self.ended_jobs)
             .editor(self.agent.edits)
-            .after_moved(self.after_moved);
+            .after_moved(self.after_moved)
+            .app_version(&self.version)
+            .notices_path(self.notices.as_deref())
+            .updates(&updates);
         let Update { view, announced } = self.tracker.update(input);
         self.recheck = announced
             .recheck_at_ms
@@ -1076,7 +1109,7 @@ impl<D: Dial> Session<D> {
             && old != new
         {
             self.announce
-                .push(marshal_view::discarded_announcement(old, false));
+                .push(crewshed_view::discarded_announcement(old, false));
         }
         self.tokens.editing = forms.editing;
         self.tokens.removing = forms.removing;
@@ -1113,7 +1146,7 @@ impl<D: Dial> Session<D> {
 
     fn unavailable(&self) -> String {
         if matches!(self.stage, Stage::Quitting) {
-            "Marshal is quitting.".to_string()
+            "Crewshed is quitting.".to_string()
         } else {
             Failure::Lost.words()
         }
@@ -1123,14 +1156,14 @@ impl<D: Dial> Session<D> {
         if self.connection == Connection::OutsideApplications
             || !matches!(self.stage, Stage::Parked | Stage::Waiting)
         {
-            let _ = reply.send(Err("Marshal is not waiting to try again.".to_string()));
+            let _ = reply.send(Err("Crewshed is not waiting to try again.".to_string()));
             return;
         }
         if matches!(
             self.connection,
             Connection::NoAgent | Connection::NotAnswering
         ) {
-            self.connection = Connection::StartingMarshal;
+            self.connection = Connection::StartingCrewshed;
         }
         self.starts_left = 1;
         self.begin_attempt();
@@ -1273,7 +1306,7 @@ impl<D: Dial> Session<D> {
         let Some(label) = setting_label(&key, self.words.platform) else {
             let _ = reply.send(Err(format!(
                 "{} is not a setting.",
-                marshal_view::plain(&key)
+                crewshed_view::plain(&key)
             )));
             return;
         };
@@ -1319,7 +1352,7 @@ impl<D: Dial> Session<D> {
         let input = Input::new(self.connection, self.snapshot.as_ref(), self.time.clock())
             .pending(self.pending)
             .editor(self.agent.edits);
-        marshal_view::next_step(&input)
+        crewshed_view::next_step(&input)
     }
 
     /// removes the notes an edit or a reload has made obsolete; a saved value keeps
@@ -1594,7 +1627,7 @@ impl<D: Dial> Session<D> {
             .as_ref()
             .is_some_and(|snapshot| snapshot.pools.iter().any(|each| each.name == pool));
         if !known {
-            return Err("Marshal has no such pool.".to_string());
+            return Err("Crewshed has no such pool.".to_string());
         }
         if self.link().is_none() {
             return Err(self.unavailable());
@@ -1672,7 +1705,10 @@ impl<D: Dial> Session<D> {
             }
             Internal::ConfigWritten => self.config_written(),
             Internal::QuitAnswered(outcome) => self.quit_answered(outcome),
-            Internal::Checked(outcome) => self.checked(outcome),
+            Internal::Checked(outcome) => {
+                self.checked(outcome);
+                self.refresh();
+            }
             Internal::DrainAnswered(outcome) => self.drain_answered(outcome),
             Internal::AgentGone(gone) => self.agent_gone(gone),
             Internal::GithubAttempted { generation, found } => {
@@ -1851,7 +1887,7 @@ fn not_saved(failure: Failure) -> NotSaved {
 }
 
 /// a refused setting's words with its problems after them, worded as the snapshot
-/// words them (line N: path: message) and joined as the footer joins them.
+/// words them (line N: path: message) and joined as the configuration's item joins them.
 fn with_problems(message: &str, problems: &[Problem]) -> String {
     if problems.is_empty() {
         return message.to_string();

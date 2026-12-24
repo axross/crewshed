@@ -11,12 +11,12 @@ mod support;
 
 use std::time::Duration;
 
-use marshal_cli::agent::Push;
-use marshal_cli::agent::machine::{Launch, UPDATE};
-use marshal_cli::agent::wire::UpdateEnding;
-use marshal_cli::instance::lifecycle::StopTimes;
-use marshal_cli::runtime::backend::Backend;
-use marshal_cli::runtime::fake::Call;
+use crewshed_core::agent::Push;
+use crewshed_core::agent::machine::{Launch, UPDATE};
+use crewshed_core::agent::wire::UpdateEnding;
+use crewshed_core::instance::lifecycle::StopTimes;
+use crewshed_core::runtime::backend::Backend;
+use crewshed_core::runtime::fake::Call;
 use serde_json::json;
 use support::agent::{Conn, ONE_POOL, ONE_POOL_TOML, Rig, TOKEN, TWO_POOLS};
 
@@ -138,7 +138,7 @@ async fn an_idle_runner_is_stopped_and_a_busy_one_finishes_before_the_agent_ends
 async fn an_idle_runner_whose_stop_fails_is_killed() {
     let rig = rig(ONE_POOL);
     rig.backend.state.borrow_mut().stop_error = Some(
-        marshal_cli::runtime::backend::BackendError::new("the engine refused"),
+        crewshed_core::runtime::backend::BackendError::new("the engine refused"),
     );
     let rig = &rig;
     let (ended, ()) = rig
@@ -696,7 +696,7 @@ async fn a_backing_off_slot_registers_nothing_during_a_drain() {
             // the first runner's job fails, so its slot backs off
             rig.backend.state.borrow_mut().exits.push_back(Ok(1));
             rig.backend
-                .stop_containers(&marshal_cli::runtime::backend::StopRequest {
+                .stop_containers(&crewshed_core::runtime::backend::StopRequest {
                     names: vec![names[0].clone()],
                     grace: Duration::ZERO,
                     budget: Duration::from_secs(1),

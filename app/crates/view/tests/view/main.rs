@@ -11,15 +11,25 @@
 
 mod availability;
 mod configuration;
+mod count;
 mod diagnostics;
 mod github;
+mod golden_macos_image;
 mod host;
+mod image_items;
+mod images;
+mod labels;
+mod listener_items;
 mod newer_agent;
 mod next_step;
 mod privacy;
+mod region;
 mod settings;
+mod setup;
 mod states;
 mod support;
 mod time;
 mod tokens;
 mod update;
+mod update_items;
+mod update_row;

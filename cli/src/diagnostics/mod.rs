@@ -1,6 +1,6 @@
 //! the exporter: writes a diagnostic container's bundle into its pool's sink in a
 //! child process, so a hung sink or client holds only the child; its file formats and
-//! exit codes are stated in `docs/marshal-cli/diagnostics.md`.
+//! exit codes are stated in `docs/core/diagnostics.md`.
 
 pub mod archive;
 pub mod exporter;
@@ -159,7 +159,7 @@ mod tests {
         let request = ExportRequest {
             pool: "d".to_string(),
             container: Some("d-1-x".to_string()),
-            vm: Some("marshal-job-d-1-20260101000000000".to_string()),
+            vm: Some("crewshed-job-d-1-20260101000000000".to_string()),
             directory: "/diag".to_string(),
             raw_records: false,
             checkout: None,
@@ -181,7 +181,7 @@ mod tests {
                 "--container",
                 "d-1-x",
                 "--vm",
-                "marshal-job-d-1-20260101000000000",
+                "crewshed-job-d-1-20260101000000000",
                 "--deadline-ms",
                 "1000",
                 "--",

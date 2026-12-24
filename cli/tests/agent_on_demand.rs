@@ -12,12 +12,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use marshal_cli::agent::machine::{Launch, UPDATE};
-use marshal_cli::agent::{CallError, Push};
-use marshal_cli::instance::lifecycle::StopTimes;
-use marshal_cli::runtime::backend::{BackendError, ContainerSpec};
-use marshal_cli::runtime::fake::{Call, FakeContainer, HostCall};
-use marshal_cli::token_store::{StoreError, StoreErrorKind};
+use crewshed_core::agent::machine::{Launch, UPDATE};
+use crewshed_core::agent::{CallError, Push};
+use crewshed_core::instance::lifecycle::StopTimes;
+use crewshed_core::runtime::backend::{BackendError, ContainerSpec};
+use crewshed_core::runtime::fake::{Call, FakeContainer, HostCall};
+use crewshed_core::token_store::{StoreError, StoreErrorKind};
 use serde_json::{Value, json};
 use support::agent::{JIT, ONE_POOL, OTHER_TOKEN, Rig, TOKEN};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -72,6 +72,8 @@ struct ServiceState {
     polls: usize,
     reject_labels: bool,
     fail_deletion: bool,
+    /// called once a registration deletion is answered, before the answer is sent.
+    on_deletion: Option<Box<dyn FnMut() + Send>>,
     /// answers every registration deletion with this status, as a token that lost its permission.
     deletion_status: Option<u16>,
     fail_listing: bool,
@@ -420,6 +422,12 @@ async fn serve(mut stream: TcpStream, base: &str, state: &Mutex<ServiceState>) {
         tokio::time::sleep(delay).await;
     }
     let (status, body) = answer(method, path, &body, base, &mut state.lock().unwrap());
+    if method == "DELETE"
+        && path.contains("/actions/runners/")
+        && let Some(on_deletion) = state.lock().unwrap().on_deletion.as_mut()
+    {
+        on_deletion();
+    }
     {
         let state = state.lock().unwrap();
         if (path.ends_with("generatejitconfig") && state.lose_jit_response)
@@ -551,7 +559,7 @@ const MAC_HEAD: &str = "schema_version = 1\nrouting_label = \"axmc\"\n\n[budget]
 fn mac_rig(service: &Service, config: &str) -> Rig {
     let mut rig = Rig::new(ONE_POOL);
     rig.remove("config.json");
-    rig.profile.set(marshal_cli::profile::Profile::Axmc);
+    rig.profile.set(crewshed_core::profile::Profile::Axmc);
     rig.write_toml(config);
     rig.registrar.base_override = Some(service.base.clone());
     rig.clock.real.set(true);
@@ -710,6 +718,17 @@ async fn a_sleep_stops_an_on_demand_pool_beside_an_always_on_one_and_cleans_exac
             assert_eq!(
                 snapshot.pools[0].on_demand.as_ref().unwrap().state,
                 "stopped"
+            );
+            // the on-demand pool registers under its scale set's name alone and reports no
+            // labels, and the always-on pool beside it reports its own also while stopped
+            assert_eq!(snapshot.pools[0].labels, None);
+            assert_eq!(
+                snapshot.pools[1].labels.as_deref(),
+                Some(
+                    ["self-hosted", "linux", "x64", "axpc"]
+                        .map(str::to_string)
+                        .as_slice()
+                )
             );
             conn.ok("quit").await;
             took
@@ -1527,10 +1546,11 @@ async fn a_token_change_after_failed_cleanup_uses_each_waiting_pools_current_rep
 async fn stopping_recovery_does_not_delay_another_pool_or_extend_stop() {
     let service = Service::start(1).await;
     let rig = rig(&service);
-    rig.times.set(marshal_cli::instance::lifecycle::StopTimes {
-        exit_deadline: EXIT_DEADLINE,
-        ..rig.times.get()
-    });
+    rig.times
+        .set(crewshed_core::instance::lifecycle::StopTimes {
+            exit_deadline: EXIT_DEADLINE,
+            ..rig.times.get()
+        });
     let (rig, service) = (&rig, &service);
     let (_, ()) = rig
         .drive(Launch::Running, |conn| async move {
@@ -1678,10 +1698,11 @@ async fn session_close_recovery_survives_stop_start_and_uses_the_fresh_token() {
     ] {
         let service = Service::start(0).await;
         let rig = rig(&service);
-        rig.times.set(marshal_cli::instance::lifecycle::StopTimes {
-            exit_deadline: EXIT_DEADLINE,
-            ..rig.times.get()
-        });
+        rig.times
+            .set(crewshed_core::instance::lifecycle::StopTimes {
+                exit_deadline: EXIT_DEADLINE,
+                ..rig.times.get()
+            });
         let (rig, service) = (&rig, &service);
         let (_, ()) = rig
             .drive(Launch::Running, |conn| async move {
@@ -2010,7 +2031,7 @@ fn rig_with_failing_deletion(service: &Service) -> Rig {
     rig
 }
 
-fn cleanup_backing_off(snapshot: &marshal_cli::agent::snapshot::Snapshot) -> bool {
+fn cleanup_backing_off(snapshot: &crewshed_core::agent::snapshot::Snapshot) -> bool {
     snapshot.pools[0].runners.iter().any(|runner| {
         runner.state == "backing_off"
             && runner
@@ -2367,7 +2388,7 @@ async fn a_job_that_fails_while_the_agent_drains_does_not_lengthen_the_next_back
 
 /// ends one job container by name, as a job that ends while others run.
 async fn end_container(rig: &Rig, name: &str) {
-    use marshal_cli::runtime::backend::{Backend, StopRequest};
+    use crewshed_core::runtime::backend::{Backend, StopRequest};
     rig.backend
         .stop_containers(&StopRequest {
             names: vec![name.to_owned()],
@@ -2571,6 +2592,310 @@ async fn a_start_removes_only_its_own_offline_runners() {
                 assert_eq!(reads, ["GET", "DELETE"]);
                 assert!(state.jit_names.is_empty());
             }
+            conn.ok("quit").await;
+        })
+        .await;
+}
+
+/// how often the log said that a pool's old registrations are left.
+fn said_left(rig: &Rig) -> usize {
+    let line = format!(
+        ": old offline runner registrations are left, since {}'s lock is not free.",
+        support::marshal::PRODUCT
+    );
+    rig.log
+        .lines()
+        .iter()
+        .filter(|logged| logged.starts_with("INFO: pool ") && logged.ends_with(&line))
+        .count()
+}
+
+/// how many sessions the listener has asked the service for.
+fn sessions_asked_for(service: &Service) -> usize {
+    service
+        .state
+        .lock()
+        .unwrap()
+        .requests
+        .iter()
+        .filter(|(method, path, _)| method == "POST" && path.ends_with("sessions"))
+        .count()
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn offline_runners_are_left_when_marshal_starts_before_they_are_listed() {
+    let service = service_with_leftovers().await;
+    service.state.lock().unwrap().fail_listing = true;
+    let rig = rig(&service);
+    let (rig, service) = (&rig, &service);
+    let (_, ()) = rig
+        .drive(Launch::Running, |conn| async move {
+            conn.until("the listing failure backing off", |snapshot| {
+                snapshot.pools[0]
+                    .on_demand
+                    .as_ref()
+                    .is_some_and(|listener| listener.state == "backing_off")
+            })
+            .await;
+            let _running = support::marshal::run(rig.root.path());
+            {
+                let mut state = service.state.lock().unwrap();
+                state.fail_listing = false;
+                state.create_status = Some(409);
+            }
+            // the open that skips the listing fails, and its retry says nothing more
+            conn.eventually("the open failed", || sessions_asked_for(service) == 1)
+                .await;
+            assert_eq!(said_left(rig), 1);
+            service.state.lock().unwrap().create_status = None;
+            conn.until("the listener listening", |snapshot| {
+                snapshot.pools[0]
+                    .on_demand
+                    .as_ref()
+                    .is_some_and(|listener| listener.state == "listening")
+            })
+            .await;
+            conn.ok("stop_all").await;
+            conn.until_state("stopped").await;
+            assert!(deletions(service).is_empty());
+            assert!(
+                service
+                    .state
+                    .lock()
+                    .unwrap()
+                    .registrations
+                    .contains_key(&LEFTOVER.0)
+            );
+            assert_eq!(said_left(rig), 1);
+            conn.ok("quit").await;
+        })
+        .await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn no_offline_runner_is_deleted_once_marshal_has_started() {
+    // the listener retries the deletion itself, or the stop's recovery does
+    for stop_at_once in [false, true] {
+        let service = service_with_leftovers().await;
+        service.state.lock().unwrap().fail_deletion = true;
+        let rig = rig(&service);
+        let (rig, service) = (&rig, &service);
+        let (_, ()) = rig
+            .drive(Launch::Running, |conn| async move {
+                conn.until("the deletion failure backing off", |snapshot| {
+                    snapshot.pools[0]
+                        .on_demand
+                        .as_ref()
+                        .is_some_and(|listener| listener.state == "backing_off")
+                })
+                .await;
+                let _running = support::marshal::run(rig.root.path());
+                let attempted = deletions_attempted(service);
+                service.state.lock().unwrap().fail_deletion = false;
+                if !stop_at_once {
+                    conn.until("the listener leaving the registration", |snapshot| {
+                        snapshot.pools[0]
+                            .on_demand
+                            .as_ref()
+                            .is_some_and(|listener| {
+                                listener.state == "listening" && !listener.cleanup_incomplete
+                            })
+                    })
+                    .await;
+                }
+                conn.ok("stop_all").await;
+                conn.until_state("stopped").await;
+                assert_eq!(
+                    deletions_attempted(service),
+                    attempted,
+                    "stop at once: {stop_at_once}"
+                );
+                // a stop sent at once may come before the listener tries again, and then
+                // nothing is left until the next start
+                if stop_at_once {
+                    assert!(said_left(rig) <= 1);
+                } else {
+                    assert_eq!(said_left(rig), 1);
+                }
+                assert!(
+                    service
+                        .state
+                        .lock()
+                        .unwrap()
+                        .registrations
+                        .contains_key(&LEFTOVER.0)
+                );
+                conn.ok("quit").await;
+            })
+            .await;
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_found_registration_still_pending_is_left_when_marshal_starts_after_a_start() {
+    let service = service_with_leftovers().await;
+    service.state.lock().unwrap().fail_deletion = true;
+    let rig = rig(&service);
+    // at the next start the listener's pool waits for its cleanup, one pool is
+    // prepared, and Marshal starts as the last one is looked at
+    rig.write_toml(&format!(
+        "{CONFIG}\n[[pool]]\nname = \"alpha\"\nrepository = \"o/d\"\nrunners = 1\n\
+         \n[[pool]]\nname = \"zeta\"\nrepository = \"o/e\"\nrunners = 1\n"
+    ));
+    rig.store_token("o", "d", TOKEN);
+    rig.store_token("o", "e", TOKEN);
+    let (rig, service) = (&rig, &service);
+    let (_, ()) = rig
+        .drive(Launch::Running, |conn| async move {
+            conn.until("the deletion failure backing off", |snapshot| {
+                snapshot.pools.iter().any(|pool| {
+                    pool.on_demand
+                        .as_ref()
+                        .is_some_and(|listener| listener.state == "backing_off")
+                })
+            })
+            .await;
+            rig.mark_running();
+            conn.ok("stop_all").await;
+            conn.until_state("stopped").await;
+            service.state.lock().unwrap().fail_deletion = false;
+            let attempted = deletions_attempted(service);
+            let said = said_left(rig);
+            let running: Arc<Mutex<Option<support::marshal::Running>>> = Arc::default();
+            {
+                let running = Arc::clone(&running);
+                let root = rig.root.path().to_path_buf();
+                rig.backend.state.borrow_mut().on_list = Some(Box::new(move |pool| {
+                    let mut running = running.lock().unwrap();
+                    if pool == "zeta" && running.is_none() {
+                        *running = Some(support::marshal::run(&root));
+                    }
+                }));
+            }
+            conn.ok("start_all").await;
+            conn.eventually("the old registration left", || said_left(rig) == said + 1)
+                .await;
+            rig.mark_running();
+            conn.ok("stop_all").await;
+            conn.until_state("stopped").await;
+            assert!(running.lock().unwrap().is_some(), "Marshal never started");
+            assert_eq!(deletions_attempted(service), attempted);
+            assert!(
+                service
+                    .state
+                    .lock()
+                    .unwrap()
+                    .registrations
+                    .contains_key(&LEFTOVER.0)
+            );
+            conn.ok("quit").await;
+        })
+        .await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn marshal_starting_between_two_deletions_of_the_recovery_leaves_the_second() {
+    const SECOND: (u64, &str) = (107, "axpc-jobs-3-20261117000000006");
+    let service = service_with_leftovers().await;
+    {
+        let mut state = service.state.lock().unwrap();
+        state.registrations.insert(SECOND.0, SECOND.1.to_string());
+        state.offline.insert(SECOND.0);
+        state.fail_deletion = true;
+    }
+    let rig = rig(&service);
+    let (rig, service) = (&rig, &service);
+    let (_, ()) = rig
+        .drive(Launch::Running, |conn| async move {
+            conn.until("the deletion failure backing off", |snapshot| {
+                snapshot.pools[0]
+                    .on_demand
+                    .as_ref()
+                    .is_some_and(|listener| listener.state == "backing_off")
+            })
+            .await;
+            rig.mark_running();
+            conn.ok("stop_all").await;
+            conn.until_state("stopped").await;
+            let attempted = deletions_attempted(service);
+            let said = said_left(rig);
+            {
+                let mut state = service.state.lock().unwrap();
+                state.fail_deletion = false;
+                let root = rig.root.path().to_path_buf();
+                let mut running = None;
+                state.on_deletion = Some(Box::new(move || {
+                    running.get_or_insert_with(|| support::marshal::run(&root));
+                }));
+            }
+            // the next start finishes the recovery, which deletes the first of the two
+            conn.ok("start_all").await;
+            conn.eventually("the second registration left", || {
+                said_left(rig) == said + 1
+            })
+            .await;
+            rig.mark_running();
+            conn.ok("stop_all").await;
+            conn.until_state("stopped").await;
+            assert_eq!(deletions_attempted(service), attempted + 1);
+            {
+                let state = service.state.lock().unwrap();
+                let left = [LEFTOVER.0, SECOND.0]
+                    .iter()
+                    .filter(|id| state.registrations.contains_key(id))
+                    .count();
+                assert_eq!(left, 1);
+            }
+            conn.ok("quit").await;
+        })
+        .await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_listing_put_off_for_marshal_leaves_the_runners_reserved_since() {
+    let service = service_with_leftovers().await;
+    service.state.lock().unwrap().fail_listing = true;
+    let rig = rig(&service);
+    let (rig, service) = (&rig, &service);
+    let (_, ()) = rig
+        .drive(Launch::Running, |conn| async move {
+            conn.until("the listing failure backing off", |snapshot| {
+                snapshot.pools[0]
+                    .on_demand
+                    .as_ref()
+                    .is_some_and(|listener| listener.state == "backing_off")
+            })
+            .await;
+            let running = support::marshal::run(rig.root.path());
+            {
+                let mut state = service.state.lock().unwrap();
+                state.fail_listing = false;
+                state.offers = vec![11];
+            }
+            // the job's runner is registered and not connected yet, so it is offline
+            conn.eventually("the runner registered", || {
+                service.state.lock().unwrap().jit_names.len() == 1
+            })
+            .await;
+            service.state.lock().unwrap().offline.insert(1);
+            assert!(deletions(service).is_empty());
+            drop(running);
+            // a session that is gone makes the listener open again, and list
+            service.state.lock().unwrap().refuse = Some(("/queue", 404));
+            conn.eventually("the old registration deleted", || {
+                !service
+                    .state
+                    .lock()
+                    .unwrap()
+                    .registrations
+                    .contains_key(&LEFTOVER.0)
+            })
+            .await;
+            service.state.lock().unwrap().refuse = None;
+            assert_eq!(deletions(service), [leftover_path()]);
+            assert!(service.state.lock().unwrap().registrations.contains_key(&1));
+            rig.mark_running();
+            conn.ok("stop_all").await;
             conn.ok("quit").await;
         })
         .await;
@@ -2803,7 +3128,7 @@ async fn an_update_draining_pool_acquires_no_offer_while_a_busy_job_runs_on() {
             .await;
             // one job ends and frees a seat while the other keeps the drain open
             {
-                use marshal_cli::runtime::backend::{Backend, StopRequest};
+                use crewshed_core::runtime::backend::{Backend, StopRequest};
                 rig.backend
                     .stop_containers(&StopRequest {
                         names: vec![names[0].clone()],
@@ -2838,8 +3163,8 @@ fn requests_made(service: &Service) -> usize {
 }
 
 fn on_demand_of(
-    snapshot: &marshal_cli::agent::snapshot::Snapshot,
-) -> &marshal_cli::agent::snapshot::OnDemandInfo {
+    snapshot: &crewshed_core::agent::snapshot::Snapshot,
+) -> &crewshed_core::agent::snapshot::OnDemandInfo {
     snapshot.pools[0].on_demand.as_ref().unwrap()
 }
 
@@ -3388,7 +3713,7 @@ async fn no_credential_reaches_a_github_topic_push_or_the_log_during_an_on_deman
 #[cfg(unix)]
 mod on_tart {
     use super::*;
-    use marshal_cli::runtime::backend::{Backend, StopRequest};
+    use crewshed_core::runtime::backend::{Backend, StopRequest};
     use support::rig::{Rig as Vms, golden_name};
 
     const MAC_CONFIG: &str = r#"schema_version = 1
@@ -3435,7 +3760,7 @@ scale_set = "axmc-jobs"
     }
 
     fn job_vm(pool: &str, slot: u32) -> String {
-        format!("marshal-job-{pool}-{slot}-{STAMP}")
+        format!("crewshed-job-{pool}-{slot}-{STAMP}")
     }
 
     fn vms() -> Vms {
@@ -3449,7 +3774,7 @@ scale_set = "axmc-jobs"
         vms.fake
             .vm_names()
             .into_iter()
-            .filter(|name| name.starts_with("marshal-job-"))
+            .filter(|name| name.starts_with("crewshed-job-"))
             .collect()
     }
 
@@ -3467,14 +3792,14 @@ scale_set = "axmc-jobs"
         }
     }
 
-    fn listening(snapshot: &marshal_cli::agent::snapshot::Snapshot) -> bool {
+    fn listening(snapshot: &crewshed_core::agent::snapshot::Snapshot) -> bool {
         snapshot.pools[0]
             .on_demand
             .as_ref()
             .is_some_and(|listener| listener.state == "listening")
     }
 
-    fn runner_of(snapshot: &marshal_cli::agent::snapshot::Snapshot) -> Option<String> {
+    fn runner_of(snapshot: &crewshed_core::agent::snapshot::Snapshot) -> Option<String> {
         snapshot.pools[0].runners.iter().find_map(|runner| {
             runner
                 .workload
@@ -3521,7 +3846,7 @@ scale_set = "axmc-jobs"
                     conn.ok("quit").await;
                 })
                 .await;
-            assert_eq!(ended.reason, marshal_cli::agent::machine::QUIT);
+            assert_eq!(ended.reason, crewshed_core::agent::machine::QUIT);
         });
     }
 
@@ -3611,7 +3936,7 @@ scale_set = "axmc-jobs"
             let own = job_vm("logical", 7);
             let kept = [
                 golden_name(),
-                format!("marshal-build-linux-{STAMP}"),
+                format!("crewshed-build-linux-{STAMP}"),
                 job_vm("other", 1),
                 job_vm("axmc-jobs", 1),
                 job_vm("axmc-jobs-extra", 1),

@@ -26,7 +26,7 @@ section applies to the axmc profile; the Windows host is not affected.
   takes the hold. The resident agent takes it only while `keep_awake` is on, which it is
   by default, and releases it within a sample of the setting turning off; a Mac that
   then sleeps stops every runner at its wake, as [What Stops Every Runner](#what-stops-every-runner)
-  describes. [The Agent's Signals](../marshal-cli/agent-lifecycle.md#the-agents-signals)
+  describes. [The Agent's Signals](../core/agent-lifecycle.md#the-agents-signals)
   owns the agent's settings.
 - Stopped, the instance holds nothing: the Mac may sleep when it is idle.
   `marshal build` on the command line never holds it either; keep the Mac awake for that
@@ -106,7 +106,7 @@ and starting every pool, resumes it. The resident agent resumes only with
 `resume_after_stop` on, and then by itself: once two readings of the network in a row
 match the network the runners ran on, with the router's hardware address read in both,
 it reads the configuration again as a `start_all` does, as
-[The Agent's Signals](../marshal-cli/agent-lifecycle.md#the-agents-signals)
+[The Agent's Signals](../core/agent-lifecycle.md#the-agents-signals)
 describes. Either resume records the primary network and arms the sleep
 check afresh, so the time spent stopped counts as neither a sleep nor a change. Do
 this only on a network you trust, because the signals only stop the runners; they

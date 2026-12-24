@@ -31,7 +31,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Install Pinned Tools
-        uses: jdx/mise-action@9149ea85001c7435d5a66bb127d6a1b6227cb0a5 # v5.0.0
+        uses: jdx/mise-action@v5
         with:
           version: 2026.9.17
           # SHA-256 of the extracted mise binary, not of the archive the action
@@ -108,24 +108,32 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./tests/ci/control-pipe-security.ps1 -Helper target/debug/instance-helper.exe
       # the debug-only overrides move only in a debug build; this builds the same
-      # tests in the release profile. MARSHAL_EXPECT_RELEASE makes each test fail
+      # tests in the release profile. CREWSHED_EXPECT_RELEASE makes each test fail
       # if built in the wrong profile, so a mistake here cannot pass quietly.
       - name: Test That A Release Build Ignores The Debug-Only Overrides
         if: runner.os == 'Linux'
         env:
-          MARSHAL_EXPECT_RELEASE: "1"
+          CREWSHED_EXPECT_RELEASE: "1"
         run: cargo test --locked --release --test base_address --test instance_roots --test build_definition --test release_overrides --test agent_overrides --test scaleset_client
+      # a release build looks for a running Marshal at its real lock, whatever test
+      # root it is given; this names the lock without opening it. the release
+      # workflow's Windows job runs the same tests.
+      - name: Test That A Release Build Looks For Marshal At Its Real Lock
+        if: runner.os == 'macOS'
+        env:
+          CREWSHED_EXPECT_RELEASE: "1"
+        run: cargo test --locked --release --test instance_roots
       # the real-Docker tests need the base stage and a daemon; the Windows and macOS
       # hosted runners have no Linux daemon, and a missing daemon or image fails each
       # test, so it cannot be skipped unseen. the image is never pushed, so the job
       # holds no credential.
       - name: Build Runner Base Image For The Docker Test
         if: runner.os == 'Linux'
-        run: docker build --target base --tag runners-docker-test:ci ../images/actions-runner
+        run: docker build --target base --tag crewshed-docker-test:ci ../images/actions-runner
       - name: Run Real Docker Test
         if: runner.os == 'Linux'
         env:
-          MARSHAL_REAL_DOCKER_IMAGE: runners-docker-test:ci
+          CREWSHED_REAL_DOCKER_IMAGE: crewshed-docker-test:ci
         run: cargo test --locked --test real_docker -- --ignored
       # the library's `build`, run by the commands helper, against the same daemon,
       # with the debug-only test definition in tests/build-definition. a missing
@@ -153,27 +161,27 @@ jobs:
       - name: Install Pinned Rust Toolchain
         run: rustup show active-toolchain || rustup toolchain install
       - name: Lint The Mode Dispatch With Clippy
-        run: cargo clippy --locked --package marshal-modes --all-targets -- -D warnings
+        run: cargo clippy --locked --package crewshed-modes --all-targets -- -D warnings
       - name: Test The Mode Dispatch
-        run: cargo test --locked --package marshal-modes
+        run: cargo test --locked --package crewshed-modes
       # the debug-only variables move the agent only in a debug build; this builds the
       # same tests in the release profile, which is the only profile that runs the
-      # test that a release build ignores them. MARSHAL_EXPECT_RELEASE makes a test
+      # test that a release build ignores them. CREWSHED_EXPECT_RELEASE makes a test
       # fail if built in the wrong profile, as in the rust job's step of the same kind,
       # so a dropped --release cannot pass quietly. the three variables are set so that
       # the test that a release build ignores them fails if it does not.
       - name: Test That A Release Build Ignores The Debug-Only Variables
         env:
-          MARSHAL_EXPECT_RELEASE: "1"
-          MARSHAL_TEST_ROOT: /nonexistent/marshal-test-root
-          MARSHAL_TEST_DOCKER: /nonexistent/docker
-          MARSHAL_TEST_GITHUB_API: http://127.0.0.1:9
-        run: cargo test --locked --release --package marshal-modes
+          CREWSHED_EXPECT_RELEASE: "1"
+          CREWSHED_TEST_ROOT: /nonexistent/crewshed-test-root
+          CREWSHED_TEST_DOCKER: /nonexistent/docker
+          CREWSHED_TEST_GITHUB_API: http://127.0.0.1:9
+        run: cargo test --locked --release --package crewshed-modes
 
   # the app's whole workspace, which needs the Windows web view and so cannot run in
   # mise run check. `tauri-cli` is installed from source at the pin in
   # app/tauri-cli.version, the one place the pin is set, so it compiles on every run.
-  # no cache action, for the reason the rust job gives. docs/marshal/building.md records
+  # no cache action, for the reason the rust job gives. docs/app/building.md records
   # how the timeout was set.
   app:
     name: Build App On Windows
@@ -190,6 +198,13 @@ jobs:
           persist-credentials: false
       - name: Install Pinned Rust Toolchain
         run: rustup show active-toolchain || rustup toolchain install
+      - name: Check The Windows Production Updater Dependencies
+        run: |
+          cargo tree --locked -p marshal-app -e normal,build --prefix none > "${RUNNER_TEMP}/marshal-production.txt"
+          if grep '^tauri-plugin-updater v' "${RUNNER_TEMP}/marshal-production.txt"; then
+            echo 'The Windows executable must use the native MSI installer.' >&2
+            exit 1
+          fi
       - name: Install tauri-cli At The Pin
         run: |
           version="$(bash ../.github/scripts/tauri-cli-version.sh)"
@@ -270,6 +285,25 @@ jobs:
           persist-credentials: false
       - name: Install Pinned Rust Toolchain
         run: rustup show active-toolchain || rustup toolchain install
+      - name: Check GPUI Test Dependencies
+        run: |
+          cargo tree --locked -p marshal-app --no-default-features --features gpui-shell,fake-engine --prefix none > "${RUNNER_TEMP}/marshal-gpui.txt"
+          if grep -E '^(tauri(-[^ ]+)?|wry) v' "${RUNNER_TEMP}/marshal-gpui.txt"; then
+            echo 'GPUI tests must build without the Tauri runtime and updater.' >&2
+            exit 1
+          fi
+      # the app takes GPUI Kit's unstyled base layer and the official gpui engine alone.
+      # gpui-pre-macros is allowed: Kit 1.1.0 takes its own derive and test macros from
+      # it at compile time, whichever engine it runs on. the tree of the step above has
+      # to list the engine first, so that a name it does not list is really absent.
+      - name: Check The GPUI Engine And Layer
+        run: |
+          tree="${RUNNER_TEMP}/marshal-gpui.txt"
+          grep -m 1 '^gpui v' "$tree"
+          if grep -E '^(gpui-component|gpui-fast|gpui-pre)(-[^ ]+)? v' "$tree" | grep -v '^gpui-pre-macros v'; then
+            echo 'The GPUI build must take no styled component layer, GPUI Fast or gpui-pre engine.' >&2
+            exit 1
+          fi
       - name: Install Libraries For The Headless Window Test
         if: runner.os == 'Linux'
         run: |
@@ -281,9 +315,202 @@ jobs:
       - name: Build The GPUI Executable
         if: runner.os != 'Linux'
         run: cargo build --locked -p marshal-app --bin marshal-app --no-default-features --features gpui-shell
-      - name: Test The GPUI Bridge And Executable Modes
+      - name: Lint The GPUI Build With Clippy
+        if: runner.os != 'Linux'
+        run: cargo clippy --locked -p marshal-app --no-default-features --features gpui-shell,fake-engine --all-targets -- -D warnings
+      - name: Test The GPUI Windows, Bridge And Executable Modes
         if: runner.os != 'Linux'
         run: cargo test --locked -p marshal-app --no-default-features --features gpui-shell,fake-engine --lib --test process
+
+  # the experimental shell as a release build, which the job below launches. no cache
+  # action, for the reason the rust job gives.
+  gpui-release:
+    name: Build GPUI Release On ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+        working-directory: app
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install Pinned Rust Toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+      - name: Build The GPUI Release Executable
+        run: cargo build --locked --release -p marshal-app --bin marshal-app --no-default-features --features gpui-shell
+      - name: Keep The GPUI Release Executable
+        uses: actions/upload-artifact@v7
+        with:
+          name: marshal-gpui-${{ runner.os }}
+          path: app/target/release/marshal-app${{ runner.os == 'Windows' && '.exe' || '' }}
+          # the job below takes it at once, and it carries no licence notices.
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true
+
+  # launches the release executable where nothing else of the repository is: no checkout
+  # and no Rust build, so the scripts are written here. a release build ignores the
+  # CREWSHED_TEST_ variables, so it uses the runner's own user folders. the first launch
+  # is a sign-in launch, which opens no window; a second launch opens one in the first
+  # process. on Windows the window is then closed, the display released, and a third
+  # launch opens a window again. every process the check started is stopped at its end.
+  gpui-launch:
+    name: Launch GPUI Release On ${{ matrix.os }}
+    needs: gpui-release
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+      - name: Download The GPUI Release Executable
+        uses: actions/download-artifact@v8
+        with:
+          name: marshal-gpui-${{ runner.os }}
+          path: ${{ runner.temp }}/marshal
+      - name: Check The Launch On Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $app = Join-Path $env:RUNNER_TEMP 'marshal\marshal-app.exe'
+          $logs = Join-Path $env:LOCALAPPDATA 'crewshed\logs'
+          $gui = $null
+
+          function Get-Started {
+            Get-CimInstance Win32_Process -Filter "Name = 'marshal-app.exe'" |
+              Where-Object ExecutablePath -eq $app
+          }
+          # the app starts its agent from the same executable, and it is not a GUI process.
+          function Get-Gui {
+            Get-Started | Where-Object CommandLine -notmatch '\sagent(\s|$)'
+          }
+          # the lines of the first GUI process's own log that hold the pattern.
+          function Find-Line([string] $pattern) {
+            Get-ChildItem -Path $logs -Filter "app-*-$($gui.Id).log" -ErrorAction SilentlyContinue |
+              Select-String -Pattern $pattern
+          }
+          function Wait-Line([string] $pattern, [int] $count) {
+            $deadline = (Get-Date).AddSeconds(60)
+            while (@(Find-Line $pattern).Count -lt $count) {
+              if ($gui.HasExited) { throw "The app ended while the check waited for: $pattern" }
+              if ((Get-Date) -gt $deadline) { throw "No line after 60 s: $pattern" }
+              Start-Sleep -Milliseconds 200
+            }
+          }
+          function Assert-Windows([int] $count) {
+            $opened = @(Find-Line 'Marshal opened').Count
+            if ($opened -ne $count) { throw "Expected $count window lines, found $opened." }
+            if (Find-Line 'Marshal cannot (show|attach|release)') { throw 'The app logged a failure.' }
+            $ids = @(Get-Gui | ForEach-Object ProcessId)
+            if ($ids.Count -ne 1 -or $ids[0] -ne $gui.Id) {
+              throw "Expected only the GUI process $($gui.Id), found: $ids"
+            }
+          }
+          function Start-Again {
+            $again = Start-Process -FilePath $app -PassThru
+            $null = $again.Handle
+            if (-not $again.WaitForExit(30000)) { throw 'A later launch did not end.' }
+            if ($again.ExitCode -ne 0) { throw "A later launch ended with $($again.ExitCode)." }
+          }
+
+          try {
+            $gui = Start-Process -FilePath $app -ArgumentList '--sign-in' -PassThru
+            $null = $gui.Handle
+            Wait-Line 'Marshal finished launching\.' 1
+            Assert-Windows 0
+
+            Start-Again
+            Wait-Line 'Marshal opened its window\.' 1
+            Start-Sleep -Seconds 5
+            Assert-Windows 1
+
+            $gui.Refresh()
+            if ($gui.MainWindowTitle -ne 'Marshal') { throw "No window to close: '$($gui.MainWindowTitle)'" }
+            if (-not $gui.CloseMainWindow()) { throw 'The window could not be asked to close.' }
+            Wait-Line 'Marshal released the display\.' 1
+
+            Start-Again
+            Wait-Line 'Marshal opened its window\.' 2
+            Start-Sleep -Seconds 5
+            Assert-Windows 2
+          } finally {
+            # the GUI first, so that it starts no other agent.
+            Get-Gui | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+            Start-Sleep -Seconds 1
+            Get-Started | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+            Get-ChildItem -Path $logs -Filter 'app-*.log' -ErrorAction SilentlyContinue | Get-Content
+          }
+      - name: Check The Launch On macOS
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          app="${RUNNER_TEMP}/marshal/marshal-app"
+          logs="${HOME}/Library/Logs/crewshed"
+          output="${RUNNER_TEMP}/marshal-output.txt"
+          gui=
+          # an artifact keeps no file mode.
+          chmod +x "$app"
+
+          fail() {
+            echo "error: $*" >&2
+            exit 1
+          }
+          # every process of the downloaded executable.
+          started() { pgrep -f "^${app}( |\$)" || true; }
+          stop_all() {
+            local pid
+            for pid in $(started); do kill "$pid" 2>/dev/null || true; done
+            sleep 1
+            for pid in $(started); do kill -9 "$pid" 2>/dev/null || true; done
+            cat "$output" "$logs"/app-*.log 2>/dev/null || true
+          }
+          trap stop_all EXIT
+          # how many lines of the first GUI process's own log hold the pattern.
+          count() { cat "$logs"/app-*-"$gui".log 2>/dev/null | grep -cE "$1" || true; }
+          wait_line() {
+            local _
+            for _ in $(seq 300); do
+              if [[ "$(count "$1")" -ge 1 ]]; then return; fi
+              kill -0 "$gui" 2>/dev/null || fail "the app ended while the check waited for: $1"
+              sleep 0.2
+            done
+            fail "no line after 60 s: $1"
+          }
+          assert_windows() {
+            local opened
+            opened="$(count 'Marshal opened')"
+            [[ "$opened" == "$1" ]] || fail "expected $1 window lines, found ${opened}"
+            [[ "$(count 'Marshal cannot (show|attach|release)')" == 0 ]] || fail 'the app logged a failure'
+            [[ "$(started)" == "$gui" ]] || fail "expected only the process ${gui}, found: $(started)"
+          }
+
+          "$app" --sign-in >>"$output" 2>&1 &
+          gui=$!
+          wait_line 'Marshal finished launching\.'
+          assert_windows 0
+
+          "$app" >>"$output" 2>&1 &
+          again=$!
+          for _ in $(seq 150); do
+            kill -0 "$again" 2>/dev/null || break
+            sleep 0.2
+          done
+          if kill -0 "$again" 2>/dev/null; then fail 'the second launch did not end'; fi
+          wait "$again" || fail 'the second launch failed'
+          wait_line 'Marshal opened its window\.'
+          sleep 5
+          assert_windows 1
 
   # the same reusable workflow release.yaml calls, at a dry-run version; it
   # publishes and attests nothing.
@@ -333,7 +560,7 @@ jobs:
             exit 0
           fi
           changed="$(git diff --name-only "$BASE" "$HEAD")"
-          pattern='^(\.github/workflows/(release|release-build|merge-checks)\.yaml|\.github/scripts/|app/tauri-cli\.|app/Cargo\.lock|app/crates/feed/|app/crates/app/(Cargo\.toml|tauri\.conf\.json|src/updates(\.rs|/)|tests/update_feed\.rs))'
+          pattern='^(\.github/workflows/(release|release-build|merge-checks)\.yaml|\.github/scripts/|app/tauri-cli\.|app/Cargo\.(toml|lock)|app/crates/(updater-parity|feed)/|app/crates/app/(Cargo\.toml|tauri\.conf\.json|src/updates(\.rs|/)|tests/update_feed\.rs))'
           if grep -qE "$pattern" <<<"$changed"; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
@@ -425,7 +652,7 @@ jobs:
         working-directory: app
         run: rustup show active-toolchain || rustup toolchain install
       - name: Install The Pinned cargo-deny
-        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        uses: jdx/mise-action@v5
         with:
           version: 2026.9.17
           # SHA-256 of the extracted mise binary, not of the archive the action
@@ -522,10 +749,10 @@ jobs:
           MARSHAL_UPDATE_FEED_DIR: ${{ runner.temp }}/round-trip
         run: cargo test --locked --package marshal-app --test update_feed -- --ignored
 
-  # the install, check, and uninstall blocks of docs/marshal-cli/install-on-windows.md, extracted
-  # from the document: first against stand-ins, then against the dry run's real
-  # MSI with only gh stubbed. it downloads the dry run's artifact and holds
-  # contents: read; nothing is attested or published.
+  # the uninstall block of docs/core/install-on-windows.md, extracted from
+  # the document: first against stand-ins, then against the dry run's real MSI,
+  # which a standard user also installs. it downloads the dry run's artifact and
+  # holds contents: read; nothing is attested or published.
   install-blocks:
     name: Install Blocks On windows-latest
     needs: release-build
@@ -545,21 +772,21 @@ jobs:
         with:
           name: ${{ needs.release-build.outputs.artifact }}
           path: ${{ runner.temp }}/release
-      - name: Run The Windows Blocks Against Stand-Ins Under Windows PowerShell 5.1
+      - name: Run The Windows Block Against Stand-Ins Under Windows PowerShell 5.1
         timeout-minutes: 8
         shell: powershell
         run: .\.github\scripts\tests\test-install-blocks.ps1
-      - name: Run The Windows Blocks Against Stand-Ins Under PowerShell 7
+      - name: Run The Windows Block Against Stand-Ins Under PowerShell 7
         timeout-minutes: 8
         shell: pwsh
         run: ./.github/scripts/tests/test-install-blocks.ps1
-      - name: Run The Windows Blocks Against The Dry Run MSI
+      - name: Run The Windows Block Against The Dry Run MSI
         timeout-minutes: 10
         shell: powershell
         run: .\.github\scripts\tests\test-install-blocks-real.ps1 -ReleaseDirectory (Join-Path $env:RUNNER_TEMP 'release') -Version $env:RELEASE_VERSION -LogDirectory (Join-Path $env:RUNNER_TEMP 'install-block-logs')
-      # the hosted runner is elevated, so a standard local user runs the check
-      # block's extraction and the install, and the outcome is a MEASURED line.
-      - name: Run The Check Block And The Install As A Standard User
+      # the hosted runner is elevated, so a standard local user runs the install
+      # and the uninstall block, and the outcome is a MEASURED line.
+      - name: Run The Install And Uninstall As A Standard User
         timeout-minutes: 12
         shell: powershell
         run: .\.github\scripts\tests\test-msi-standard-user.ps1 -ReleaseDirectory (Join-Path $env:RUNNER_TEMP 'release') -Version $env:RELEASE_VERSION

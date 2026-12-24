@@ -14,7 +14,7 @@ use super::probe::{resolve_program, system_command};
 pub const CAFFEINATE_PROGRAM: &str = "/usr/bin/caffeinate";
 
 /// the variable that names `caffeinate` in a debug build; a release build ignores it.
-pub const TEST_CAFFEINATE_VARIABLE: &str = "MARSHAL_TEST_CAFFEINATE";
+pub const TEST_CAFFEINATE_VARIABLE: &str = "CREWSHED_TEST_CAFFEINATE";
 
 /// how long after a failed start, or an early end, the hold is tried again.
 pub const RETRY_INTERVAL: Duration = Duration::from_secs(10);
@@ -49,7 +49,7 @@ impl Default for KeepAwakeConfig {
 }
 
 impl KeepAwakeConfig {
-    /// the `MARSHAL_TEST_CAFFEINATE` program in a debug build, else the system's.
+    /// the `CREWSHED_TEST_CAFFEINATE` program in a debug build, else the system's.
     #[must_use]
     pub fn from_environment() -> Self {
         Self {

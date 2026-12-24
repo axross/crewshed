@@ -1,6 +1,7 @@
-// a button for one of the view's controls. An unavailable control keeps the neutral
-// look, stays focusable and is never dimmed: it reports itself disabled, its reason is
-// its accessible description, and the same words open as a balloon (tooltip.js).
+// a button for one of the view's controls, and the text link a message carries. An
+// unavailable control keeps the neutral look, stays focusable and is never dimmed: it
+// reports itself disabled, its reason is its accessible description, and the same words
+// open as a balloon (tooltip.js).
 
 import { h } from "./dom.js";
 import { icon } from "./icons.js";
@@ -33,6 +34,14 @@ export function keyOf(action) {
   }
   const [[name, repository]] = Object.entries(action);
   return `${name}:${repository}`;
+}
+
+/**
+ * what tells a link's destination from another's in a key: the name of a plain one, and the
+ * target of a jump.
+ */
+export function destinationKey(opens) {
+  return typeof opens === "string" ? opens : `jump:${opens.jump.target}`;
 }
 
 /** an unavailable control's reason as a hidden description and a balloon on `wrap`. */
@@ -78,4 +87,30 @@ export function controlButton(spec, { shape, key, name, onPress }) {
   const wrap = h("span", { class: "tipwrap" }, button);
   describe(wrap, button, spec.reason);
   return wrap;
+}
+
+/**
+ * a link that runs `onActivate` with the link itself on a click and on Enter. The page sets
+ * no `href`, so it is a `span` with the link role and a Tab stop. `name` is given only when
+ * the accessible name is more than the text.
+ */
+export function textLink({ className, key, text, name, onActivate }) {
+  const link = h("span", {
+    class: className,
+    role: "link",
+    tabindex: "0",
+    "aria-label": name,
+    "data-key": key,
+    text,
+    on: {
+      click: () => onActivate(link),
+      keydown: (event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          onActivate(link);
+        }
+      },
+    },
+  });
+  return link;
 }

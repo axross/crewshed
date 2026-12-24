@@ -6,22 +6,25 @@ description: "Set pool resources and routing, set up an on-demand pool, migrate 
 
 # Configure Windows runner pools
 
+This page describes `main`. For an installed Marshal `v0.3.0`, use
+[this page at that tag](https://github.com/axross/crewshed/blob/v0.3.0/docs/runner-hosts/windows-pools.md).
+
 ## The Host Configuration
 
-Marshal reads its configuration from `%LOCALAPPDATA%\marshal\config.toml`, which its
+Crewshed reads its configuration from `%LOCALAPPDATA%\crewshed\config.toml`, which its
 first start migrates from a `config.json` in that folder, the command line's JSON
 form. Start from
 [`config.example.toml`](../../hosts/windows-docker-desktop/config.example.toml), and
 see the Host configuration section of the
 [host README](../../hosts/windows-docker-desktop/README.md) for every field, which
-names each by its JSON key, and [Schema Version 1](../marshal-cli/toml-configuration.md#schema-version-1) for
+names each by its JSON key, and [Schema Version 1](../core/toml-configuration.md#schema-version-1) for
 the TOML key each JSON key becomes, such as `runners` for `slots` and `memory_gb` for
-`memoryGb`; [The Agent's Configuration](../marshal-cli/resident-agent.md#the-agents-configuration) says how
+`memoryGb`; [The Agent's Configuration](../core/resident-agent.md#the-agents-configuration) says how
 the agent loads it. Its `[lifecycle]` table sets what the agent does around sign-in,
 sleep and the network: with no table it does not register at sign-in, starts the
 runners at launch, keeps Windows from idle sleep while runners run, stops every
 runner on a sleep or a primary-network change, and does not start them again on its
-own; [The Agent's Signals](../marshal-cli/agent-lifecycle.md#the-agents-signals) gives each setting, the Run
+own; [The Agent's Signals](../core/agent-lifecycle.md#the-agents-signals) gives each setting, the Run
 key value, and Windows' Startup apps. The rules below name the JSON keys. The rules
 that matter operationally:
 
@@ -49,7 +52,7 @@ that matter operationally:
   Per-Repository Isolation on a Runner Host section of
   [Security](../security/pool-isolation.md#per-repository-isolation-on-a-runner-host).
 - **One configuration per machine is the supported setup**, because the instance
-  lock is machine-wide: one Marshal agent runs the pools on the machine, whichever
+  lock is machine-wide: one Crewshed agent runs the pools on the machine, whichever
   user runs it.
 - **Every job container has CPU and memory limits.** `cpus` is a number above 0
   and at most 64, 2 when absent. `memoryGb` is an integer from 1 to 256, 8 when
@@ -61,16 +64,16 @@ that matter operationally:
   The limit applies to each container, not to an entry's slots together or to the
   host. The short container that resets volume ownership at startup has none.
 
-Marshal checks the file when it starts, at every **Start all runners** and at every
+Crewshed checks the file when it starts, at every **Start all runners** and at every
 **Reload config.toml** or Apply of the window's configuration editor, and calls
 neither Docker nor GitHub to do it. A file that breaks a rule is not used: the window
-names every problem, by its key and line, in its stopped banner when Marshal has no
-configuration in use, and in a footer warning beside the last valid configuration
-when it has one, which it keeps running on, as
-[The Configuration File](../marshal/configuration.md#the-configuration-file) describes. Marshal does not
+names every problem, by its key and line, in its stopped banner when Crewshed has no
+configuration in use, and in a warning item of the Messages region about the last valid
+configuration when it has one, which it keeps running on, as
+[The Configuration File](../app/configuration.md#the-configuration-file) describes. Crewshed does not
 watch the file, so after an edit by hand take
-[the one step the window names](../marshal/configuration.md#the-configuration-file)
-in its footer warning, its Settings tab and its stopped banner, and read the window.
+[the one step the window names](../app/configuration.md#the-configuration-file)
+in that item, its Settings tab and its stopped banner, and read the window.
 **Reload config.toml** in the window's footer lists each pool's effect and warns
 before a change stops a running job. A Reload or an applied edit in the window also puts
 the file's `[lifecycle]` settings in effect at once, the Run key and the keep-awake,
@@ -79,14 +82,14 @@ Tokens tab shows which have none.
 
 ### On-Demand Pools in the Resident Agent
 
-On-demand pools run in the resident agent of a Marshal that contains them, from its
+On-demand pools run in the resident agent of a build that contains them, from its
 TOML configuration. No published release does yet: the last command-line release
 builds a program tree that predates on-demand pools
-([The Last Command-Line Release](../marshal-cli/release-artifacts.md#the-last-command-line-release)),
-so these pools need a Marshal release that includes them. Build the runner image and meet the same Docker
+([The Last Command-Line Release](../core/release-artifacts.md#the-last-command-line-release)),
+so these pools need a release that includes them. Build the runner image and meet the same Docker
 Desktop prerequisites before starting these pools.
 
-In `%LOCALAPPDATA%\marshal\config.toml`, add `scale_set` to the intended pool and
+In `%LOCALAPPDATA%\crewshed\config.toml`, add `scale_set` to the intended pool and
 leave `labels` absent or empty. For example, with `routing_label = "axpc"`, a pool
 without cache volumes can be written as:
 
@@ -100,7 +103,7 @@ scale_set = "axpc-linux"
 
 Replace the repository placeholder. Keep the file's required `schema_version`,
 `routing_label` and `image_name`; this pool is not a complete configuration. The
-schema chapter of [TOML configuration](../marshal-cli/toml-configuration.md#schema-version-1)
+schema chapter of [TOML configuration](../core/toml-configuration.md#schema-version-1)
 gives name, collision and editor rules.
 `runners` is the concurrency cap, not an idle runner count, and a distinct `name`
 remains the pool's logical identity. Other pool settings, including each
@@ -116,10 +119,10 @@ container's resource limits and the cache boundaries, keep their meanings.
    and save the configuration. These controls stop every pool. A client using
    `config_edit` or `config_reload`, such as the window's **Reload config.toml**, can instead
    apply the change to only the affected pool, as
-   [the configuration editing protocol](../marshal-cli/config-protocol.md#editing-the-configuration)
+   [the configuration editing protocol](../core/config-protocol.md#editing-the-configuration)
    describes; changing `scale_set` stops that pool's jobs.
 3. Read the file again with
-   [the one step the window names](../marshal/configuration.md#the-configuration-file).
+   [the one step the window names](../app/configuration.md#the-configuration-file).
    Invalid settings leave the last valid
    configuration in use. Check the pool card for its scale-set name and
    listener state. A listening pool with no demand has no registered runner or
@@ -127,9 +130,9 @@ container's resource limits and the cache boundaries, keep their meanings.
    a healthy zero-runner result.
 4. In the target repository's workflow, use `runs-on: axpc-linux` for this example,
    not `[self-hosted, linux, x64, axpc]`. The scale-set name is the only label.
-   Workflows in this public runners repository still use GitHub-hosted runners.
+   Workflows in this public repository still use GitHub-hosted runners.
 
-[On-demand pools](../marshal-cli/on-demand-pools.md#pool-local-failures) explains listener errors and recovery.
+[On-demand pools](../core/on-demand-pools.md#pool-local-failures) explains listener errors and recovery.
 **Stop all runners** closes the listener and stops its runners without deleting the scale
 set. A job queued while the pool is stopped can wait for **Start all runners**. Hiding the
 window stops display collection, not job listening. Token replacement applies to
@@ -137,9 +140,9 @@ the next registration even before cached service credentials expire; removal or 
 store failure prevents it, while an already running job keeps its current JIT
 configuration.
 
-For `another_listener`, leave Marshal to retry with back-off; a crashed session
+For `another_listener`, leave Crewshed to retry with back-off; a crashed session
 can take time to expire. For `scale-set label mismatch`, follow
-[Retained Scale Sets and Label Mismatch](../marshal-cli/on-demand-pools.md#retained-scale-sets-and-label-mismatch).
+[Retained Scale Sets and Label Mismatch](../core/on-demand-pools.md#retained-scale-sets-and-label-mismatch).
 
 ### Split a repository into general and Android pools
 
@@ -160,7 +163,7 @@ runners = 1
 ```
 
 Use operator-local values, not these example names. Neither the image name nor
-the entry name identifies a workload to Marshal. Set resource limits
+the entry name identifies a workload to Crewshed. Set resource limits
 only from approved host evidence; a dedicated slot does not reserve host memory.
 No shared SDK, workspace, or new persistent cache is needed. Existing storage
 choices follow the [shared-storage rules in Security](../security/pool-isolation.md#shared-runner-storage-is-a-cache-poisoning-surface).
@@ -208,7 +211,7 @@ For rollback, first finish affected jobs and obtain the required operation
 scope. In a quiet window, choose **Stop all runners**. If the runners do not stop,
 keep rollback pending rather than force an unsafe stop. Restore the saved
 host configuration/images, keeping the explicit `axpc` migration in restored
-general custom-label lists, because Marshal reads a non-empty list as a
+general custom-label lists, because Crewshed reads a non-empty list as a
 replacement for `axpc`.
 Restore consumer routing under its separate authorization while the runners
 remain stopped, then choose **Start all runners**, confirm that the window names no
@@ -241,9 +244,9 @@ cardinality fits and can overlap when overcommitted. Topology changes between
 observations can also create overlap. No CPU is reserved or exclusive.
 
 Discovery waits at most 30 seconds, and removing a leftover probe at most 5
-seconds; [CLI](../marshal-cli/pool-runtime.md#cpu-placement) gives the exact budgets. Each slot uses one
+seconds; [CLI](../core/pool-runtime.md#cpu-placement) gives the exact budgets. Each slot uses one
 stable probe name, `<name>-cpu-probe-<index>`, and immutable marker
-`runners.cpu-probe=1`. A retry or restart removes that exact marked probe before
+`crewshed.cpu-probe=1`. A retry or restart removes that exact marked probe before
 creating another. Malformed/empty output, insufficient capacity, timeout, or
 unconfirmed cleanup fails the attempt before JIT registration. An unavailable
 daemon can prevent confirmed deletion; the deadline bounds waiting, not guaranteed
@@ -276,9 +279,11 @@ there. Do not publish tokens, full inspect output, or raw private diagnostics.
 There is no configuration switch to disable affinity, and every release applies
 it, so there is no supported way back to placement without affinity. The
 PowerShell scripts that once offered one remain only in this repository's history,
-unsupported, and a fault in affinity is fixed forward in a new release. The feature
-changes no WSL allocation and no Windows process-affinity setting. A failed runtime
-readback blocks rollout, not independent pool work.
+unsupported, and a fault in affinity is fixed forward in a new release, and
+[no release is dispatched](../releases/publish.md#cutting-a-release) before the first
+Crewshed CLI release. The feature changes no WSL allocation and no Windows
+process-affinity setting. A failed runtime readback blocks rollout, not independent
+pool work.
 
 ## Cache Volumes
 
@@ -323,11 +328,11 @@ section of [Security](../security/pool-isolation.md#shared-runner-storage-is-a-c
 ## Moving to the New Configuration Format
 
 A configuration that still has `hostPrefix` or a per-entry `prefix` is rejected,
-naming the field, including the `config.json` Marshal migrates at its first start.
+naming the field, including the `config.json` Crewshed migrates at its first start.
 To move it:
 
 1. Note the `hostPrefix`, and each entry's prefix, `<hostPrefix>-<owner>-<repository>`
-   in lowercase unless the entry set `prefix`. Quit Marshal if it runs.
+   in lowercase unless the entry set `prefix`. Quit Crewshed if it runs.
 2. Rewrite the file: give every entry a `name`, and delete `hostPrefix` and every
    `prefix`. An entry whose `name` equals its previous prefix, which is possible
    only when the prefix is a valid `name`, keeps its volumes; any other `name`
@@ -341,8 +346,8 @@ To move it:
    docker volume rm <previous prefix>-<suffix>
    ```
 
-4. Continue from [Installing Marshal](./windows-setup.md#installing-marshal) on a host without it, or
-   start Marshal on one that has it, and confirm that the window names no
+4. Continue from [Installing Marshal](./windows-setup.md#installing-marshal) on a host without the app, or
+   start Crewshed from its Start menu entry, Marshal, on one that has it, and confirm that the window names no
    configuration problem.
 
 Job containers had no CPU or memory limit before. Without `cpus` and `memoryGb`,
@@ -365,10 +370,10 @@ in the repository settings, following [Removing an Unwanted Scale Set](#removing
 
 ### Removing an Unwanted Scale Set
 
-Marshal retains a pool's scale set when the pool stops, is removed or changes its
-scale-set name, as [Retained Scale Sets and Label Mismatch](../marshal-cli/on-demand-pools.md#retained-scale-sets-and-label-mismatch)
+Crewshed retains a pool's scale set when the pool stops, is removed or changes its
+scale-set name, as [Retained Scale Sets and Label Mismatch](../core/on-demand-pools.md#retained-scale-sets-and-label-mismatch)
 says. Stop the pool and workflows that target an unwanted set,
 then delete that exact scale set manually in the repository's **Settings, Actions,
 Runners**. Remove or change `scale_set` in the configuration before starting again
 if the set must stay deleted. For a label mismatch, the remedy is on the
-[on-demand pools page](../marshal-cli/on-demand-pools.md#retained-scale-sets-and-label-mismatch).
+[on-demand pools page](../core/on-demand-pools.md#retained-scale-sets-and-label-mismatch).

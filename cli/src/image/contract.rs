@@ -1,26 +1,26 @@
 //! the image contract: what a built image must declare for this CLI to run jobs in
 //! it; the tests below go red when the run contract changes without a version bump
-//! or the runner pin and its release date disagree; see `docs/marshal-cli/runner-images.md`.
+//! or the runner pin and its release date disagree; see `docs/core/runner-images.md`.
 
 use super::definition::DOCKERFILE;
 
 /// the image contract version an image declares.
-pub const CONTRACT_LABEL: &str = "com.github.axross.runners.contract";
+pub const CONTRACT_LABEL: &str = "com.github.axross.crewshed.contract";
 
 /// the runner version the image's base pins.
-pub const RUNNER_VERSION_LABEL: &str = "com.github.axross.runners.runner-version";
+pub const RUNNER_VERSION_LABEL: &str = "com.github.axross.crewshed.runner-version";
 
 /// the runner release's date, as `YYYY-MM-DD`, read as 00:00 UTC.
-pub const RUNNER_RELEASED_LABEL: &str = "com.github.axross.runners.runner-released";
+pub const RUNNER_RELEASED_LABEL: &str = "com.github.axross.crewshed.runner-released";
 
 /// the label `build` gives every image it builds, and prunes dangling images by.
-pub const IMAGE_LABEL: &str = "com.github.axross.runners.image";
+pub const IMAGE_LABEL: &str = "com.github.axross.crewshed.image";
 
 /// the value of [`IMAGE_LABEL`].
 pub const IMAGE_LABEL_VALUE: &str = "actions-runner";
 
 /// the build time `build` gives an image, in Unix seconds.
-pub const BUILT_LABEL: &str = "com.github.axross.runners.built";
+pub const BUILT_LABEL: &str = "com.github.axross.crewshed.built";
 
 /// the image contract version of this CLI, as the embedded Dockerfile declares it.
 #[allow(clippy::panic)] // evaluated at compile time, so a bad declaration fails the build
@@ -29,9 +29,9 @@ pub const CONTRACT_VERSION: u32 = match declared_contract(DOCKERFILE) {
     None => panic!("the Dockerfile does not declare a positive contract version"),
 };
 
-const CONTRACT_DECLARATION: &[u8] = b"com.github.axross.runners.contract=\"";
+const CONTRACT_DECLARATION: &[u8] = b"com.github.axross.crewshed.contract=\"";
 
-/// the version in the first `com.github.axross.runners.contract="<n>"` of `text`:
+/// the version in the first `com.github.axross.crewshed.contract="<n>"` of `text`:
 /// a positive decimal integer without a leading zero.
 const fn declared_contract(mut text: &[u8]) -> Option<u32> {
     loop {
@@ -97,6 +97,7 @@ mod tests {
     use crate::runtime::backend::{ContainerSpec, DiagnosticRecord, Mount};
     use crate::runtime::docker_args::{
         RUN_COMMAND, image_inspect_arguments, image_list_arguments, job_run_arguments,
+        marshal_diagnostic_list_arguments, marshal_probe_list_arguments,
         pool_diagnostic_list_arguments, pool_list_arguments, probe_run_arguments,
         vm_job_run_arguments, volume_chown_arguments,
     };
@@ -109,6 +110,7 @@ mod tests {
         (1, 0xd875_2700_4418_2c5d),
         (2, 0xe31b_192f_60bd_b1d1),
         (3, 0xe31b_192f_60bd_b1d1),
+        (4, 0xf7e0_31cb_2aac_2cca),
     ];
 
     fn dockerfile() -> String {
@@ -140,16 +142,16 @@ mod tests {
     fn a_contract_version_is_a_positive_integer_without_a_leading_zero() {
         let read = |text: &str| declared_contract(text.as_bytes());
         assert_eq!(
-            read("LABEL com.github.axross.runners.contract=\"12\""),
+            read("LABEL com.github.axross.crewshed.contract=\"12\""),
             Some(12)
         );
         for refused in [
-            "LABEL com.github.axross.runners.contract=\"0\"",
-            "LABEL com.github.axross.runners.contract=\"01\"",
-            "LABEL com.github.axross.runners.contract=\"\"",
-            "LABEL com.github.axross.runners.contract=\"1a\"",
-            "LABEL com.github.axross.runners.contract=\"99999999999\"",
-            "LABEL com.github.axross.runners.contract=1",
+            "LABEL com.github.axross.crewshed.contract=\"0\"",
+            "LABEL com.github.axross.crewshed.contract=\"01\"",
+            "LABEL com.github.axross.crewshed.contract=\"\"",
+            "LABEL com.github.axross.crewshed.contract=\"1a\"",
+            "LABEL com.github.axross.crewshed.contract=\"99999999999\"",
+            "LABEL com.github.axross.crewshed.contract=1",
             "LABEL something.else=\"1\"",
         ] {
             assert_eq!(read(refused), None, "{refused}");
@@ -271,7 +273,7 @@ mod tests {
             "$launcher = $guard + \"`n\" + 'if [ -x /usr/local/bin/runner-diagnostics ]; then exec /usr/local/bin/runner-diagnostics' + $mode +",
             "'; else printf \"Diagnostic gap: collector missing.\\n\" >&2; exec /home/runner/run.sh; fi'",
             "return @('run', '--pull', 'never', '--name', $Name,",
-            "'--label', 'runners.diagnostic-lifecycle=1',",
+            "'--label', 'crewshed.diagnostic-lifecycle=1',",
             "'--cpus', $Cpus, '--cpuset-cpus', $CpusetCpus, '--memory', \"${MemoryGb}g\", '--memory-swap', \"${MemoryGb}g\") + @($Mounts) +",
             "@('-e', $JitConfigVariable, $ImageName, 'bash', '-c', $launcher, '--', $CpusetCpus, $RunCommand)",
         ] {
@@ -325,6 +327,8 @@ mod tests {
             volume_chown_arguments(&spec.image, &volumes),
             pool_list_arguments("pool"),
             pool_diagnostic_list_arguments("pool"),
+            marshal_diagnostic_list_arguments("pool"),
+            marshal_probe_list_arguments("pool"),
             image_inspect_arguments(&spec.image),
             image_list_arguments(&spec.image),
             vec![
@@ -438,7 +442,7 @@ mod tests {
         let declared = |text: &str| -> Vec<(String, String)> {
             final_stage_labels(text)
                 .into_iter()
-                .filter(|(key, _)| key.starts_with("com.github.axross.runners."))
+                .filter(|(key, _)| key.starts_with("com.github.axross.crewshed."))
                 .collect()
         };
         assert_eq!(declared(&test_definition), declared(&dockerfile()));

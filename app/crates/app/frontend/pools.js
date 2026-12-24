@@ -1,9 +1,15 @@
-// the banners, the pool cards with their runners and diagnostics, and the footer: the
-// text of every field is set as text.
+// the messages region, the pool cards with their runners and diagnostics, the image card and the
+// footer: the text of every field is set as text.
 
-import { controlButton, keyOf, nextId } from "./controls.js";
+import {
+  controlButton,
+  destinationKey,
+  keyOf,
+  nextId,
+  textLink,
+} from "./controls.js";
 import { h } from "./dom.js";
-import { editorPools } from "./editor.js";
+import { editorPools, RELOAD_FROM_ITEM } from "./editor.js";
 import { icon } from "./icons.js";
 
 /** the mark a runner's or a pool's state carries; the state is always written out too. */
@@ -53,15 +59,71 @@ function bannerMark(banner) {
   }
 }
 
-function bannerBody(banner, ctx) {
+/**
+ * what tells a banner's link from every other link in a key: its kind and destination, and
+ * the message's own `key` where the view gives one, since a kind that has several messages,
+ * as a listener's has one for each pool, can name one destination in all of them.
+ */
+function bannerLinkKey(banner, link) {
+  const own = banner.key ? `${banner.key}:` : "";
+  return `banner-link:${banner.kind}:${own}${destinationKey(link.opens)}`;
+}
+
+/**
+ * a step's mark: a check once it is done, else its place in the order, in a filled circle for the
+ * next step and an outlined one for a later step. Assistive technology reads the step's own
+ * word instead.
+ */
+function stepMark(step, index) {
+  return step.progress === "done"
+    ? icon("check", 16, "step-mark done")
+    : h("span", {
+        class: "step-mark number",
+        "aria-hidden": "true",
+        text: String(index + 1),
+      });
+}
+
+/**
+ * the setup list's steps, an ordered list: each has its mark, its name behind the hidden word
+ * that says whether it is done, next or later, and its state.
+ */
+function setupSteps(steps) {
+  return h(
+    "ol",
+    { class: "steps" },
+    steps.map((step, index) =>
+      h(
+        "li",
+        { class: "step", "data-progress": step.progress },
+        stepMark(step, index),
+        h(
+          "span",
+          { class: "step-name" },
+          h("span", { class: "vh", text: step.progress_word }),
+          step.name,
+        ),
+        h("span", { class: "step-state wrap", text: step.state }),
+      ),
+    ),
+  );
+}
+
+function bannerBody(banner, ctx, { state }) {
   const lines = banner.lines;
-  const boxed = banner.tone === "error" && lines.length > 1;
+  const boxed = state && banner.tone === "error" && lines.length > 1;
   const details = boxed ? lines.slice(0, -1) : [];
   const plain = boxed ? lines.slice(-1) : lines;
   return h(
     "div",
     { class: "banner-body" },
-    h("p", { class: "label", text: banner.heading }),
+    h(
+      "p",
+      { class: "label" },
+      h("span", { class: "vh", text: banner.tone_word }),
+      banner.heading,
+    ),
+    banner.steps ? setupSteps(banner.steps) : null,
     details.length > 0
       ? h(
           "ul",
@@ -75,30 +137,107 @@ function bannerBody(banner, ctx) {
           ),
         )
       : null,
-    plain.map((line) => h("p", { class: "description low wrap", text: line })),
-    banner.action
-      ? h(
-          "div",
-          { class: "banner-action" },
-          controlButton(banner.action, {
-            shape: "button",
-            key: `banner:${keyOf(banner.action.action)}`,
-            onPress: (button) => ctx.press(banner.action, button),
-          }),
-        )
-      : null,
+    plain.map((line) => h("p", { class: "caption low wrap", text: line })),
+    messageActions(banner, ctx, {
+      className: "banner-actions",
+      actionKey: (action) => `banner:${keyOf(action)}`,
+      linkKey: (link) => bannerLinkKey(banner, link),
+    }),
   );
 }
 
-/** the banners that lead the scrolling list, over every tab. */
-export function banners(list, ctx) {
-  return list.map((banner) =>
+/**
+ * a message's button as the page offers it. The configuration item's Reload config.toml runs
+ * the editor's reload, so it is held back for the reasons the footer's button is held back
+ * for, and has its own name; every other button is the view's control as it came.
+ */
+function offered(action, ctx) {
+  if (action.action !== "reload_configuration") {
+    return { control: action, name: undefined };
+  }
+  const reason = ctx.editor?.reloadReason ?? null;
+  return {
+    control: reason
+      ? { ...action, look: "neutral", available: false, reason }
+      : action,
+    name: RELOAD_FROM_ITEM,
+  };
+}
+
+export function messageActions(
+  message,
+  ctx,
+  { className, actionKey, linkKey },
+) {
+  const { link } = message;
+  const action = message.action ? offered(message.action, ctx) : null;
+  return action || link
+    ? h(
+        "div",
+        { class: className },
+        action
+          ? controlButton(action.control, {
+              shape: "button",
+              key: actionKey(action.control.action),
+              name: action.name,
+              onPress: (button) => ctx.press(action.control, button),
+            })
+          : null,
+        link
+          ? textLink({
+              className: "log-link caption",
+              key: linkKey(link),
+              text: link.label,
+              onActivate: (pressed) => ctx.openLink(link.opens, pressed),
+            })
+          : null,
+      )
+    : null;
+}
+
+function messageBox(banner, ctx, { state = false } = {}) {
+  return h(
+    "section",
+    { class: "banner", "data-kind": banner.kind, "data-tone": banner.tone },
+    bannerMark(banner),
+    bannerBody(banner, ctx, { state }),
+  );
+}
+
+/**
+ * the region that leads the scrolling list, over every tab, as one card: its heading and
+ * the count beside it, the state message, then the items in a list. It is not drawn while
+ * it holds nothing, so it takes no height. The count is outside the heading that names the
+ * region.
+ */
+export function region(leading, ctx) {
+  if (!leading.state && leading.items.length === 0) {
+    return null;
+  }
+  const headingId = nextId("messages");
+  return h(
+    "section",
+    { class: "region", "aria-labelledby": headingId },
     h(
-      "section",
-      { class: "banner", "data-kind": banner.kind },
-      bannerMark(banner),
-      bannerBody(banner, ctx),
+      "div",
+      { class: "region-head" },
+      h("h2", {
+        id: headingId,
+        class: "label description",
+        text: leading.heading,
+      }),
+      leading.count
+        ? h("p", { class: "caption low", text: leading.count })
+        : null,
     ),
+    leading.state ? messageBox(leading.state, ctx, { state: true }) : null,
+    leading.items.length > 0
+      ? h(
+          "ul",
+          { class: "region-items" },
+          leading.items.map((item) => h("li", {}, messageBox(item, ctx))),
+        )
+      : null,
   );
 }
 
@@ -129,22 +268,12 @@ function githubCell(card, row, ctx) {
           { class: "caption job wrap" },
           h("span", { class: "job-name", text: row.job }),
           open
-            ? h("span", {
-                class: "run-link",
-                role: "link",
-                tabindex: "0",
-                "aria-label": open.name,
-                "data-key": `run:${card.name}:${open.runner}`,
+            ? textLink({
+                className: "run-link",
+                key: `run:${card.name}:${open.runner}`,
                 text: open.label,
-                on: {
-                  click: () => ctx.openRun(card.name, open.runner),
-                  keydown: (event) => {
-                    if (event.key === "Enter") {
-                      event.preventDefault();
-                      ctx.openRun(card.name, open.runner);
-                    }
-                  },
-                },
+                name: open.name,
+                onActivate: () => ctx.openRun(card.name, open.runner),
               })
             : null,
         )
@@ -219,6 +348,27 @@ function diagnostics(section) {
   );
 }
 
+/**
+ * an always-on card's labels line: the view's words, drawn with the lead in the low tone
+ * and each label, comma attached, kept whole. A card with none (an on-demand pool, or a
+ * page that was handed no field) draws no line.
+ */
+function labelsLine(labels) {
+  if (!labels) {
+    return null;
+  }
+  const items = labels.items.flatMap((item, at) => [
+    at === 0 ? null : " ",
+    h("span", { class: "pool-label", text: item }),
+  ]);
+  return h(
+    "p",
+    { class: "caption card-line card-labels" },
+    h("span", { class: "low", text: labels.lead }),
+    items,
+  );
+}
+
 function card(poolCard, ctx) {
   const headingId = nextId("pool");
   const tokenKey = poolCard.organization ?? poolCard.repository;
@@ -281,6 +431,7 @@ function card(poolCard, ctx) {
             text: `Runs jobs for the repositories that the runner group ${poolCard.runner_group} admits`,
           })
         : null,
+    labelsLine(poolCard.labels),
     note,
     poolCard.github_notes.map((githubNote) =>
       h(
@@ -328,27 +479,123 @@ export function poolsPanel(list, ctx) {
   ];
 }
 
+/** what the image card's mark is for a tone: a neutral state word has none. */
+function imageMark(tone) {
+  switch (tone) {
+    case "busy":
+      return mark("ring");
+    case "warning":
+      return icon("warning", 20, "mark");
+    case "error":
+      return mark("flag");
+    default:
+      return null;
+  }
+}
+
+/** a value as text, with each date kept in one piece so that it never breaks at a hyphen. */
+function withDates(text) {
+  return text
+    .split(/(\d{4}-\d{2}-\d{2})/)
+    .map((part, at) =>
+      at % 2 === 1 ? h("span", { class: "image-date", text: part }) : part,
+    );
+}
+
+function imageRow(row) {
+  return h(
+    "div",
+    { class: "image-row" },
+    h("dt", { class: "set-term", text: row.term }),
+    h("dd", { class: "image-value wrap" }, withDates(row.value)),
+  );
+}
+
+/** an image's block: its label and its state word with the tone's mark, then its rows. */
+function imageBlock(block) {
+  const labelId = nextId("image");
+  return h(
+    "div",
+    { class: "image-block", role: "group", "aria-labelledby": labelId },
+    h(
+      "div",
+      { class: "card-head" },
+      h("h3", { id: labelId, class: "row-label wrap", text: block.label }),
+      h("span", { class: "grow" }),
+      h(
+        "span",
+        { class: "caption card-state" },
+        imageMark(block.tone),
+        block.word,
+      ),
+    ),
+    block.rows.length > 0
+      ? h("dl", { class: "image-rows" }, block.rows.map(imageRow))
+      : null,
+  );
+}
+
+function imageLeftovers(leftovers) {
+  const headingId = nextId("image-leftovers");
+  return h(
+    "div",
+    { class: "image-leftovers", role: "group", "aria-labelledby": headingId },
+    h(
+      "div",
+      { class: "card-head" },
+      h("h3", {
+        id: headingId,
+        class: "row-label wrap",
+        text: leftovers.heading,
+      }),
+    ),
+    h(
+      "ul",
+      { class: "leftover-lines" },
+      leftovers.lines.map((line) =>
+        h("li", { class: "image-line description wrap", text: line }),
+      ),
+    ),
+  );
+}
+
 /**
- * the footer: GitHub's request budget, the image lines and warnings, the configuration
- * path, and the note.
+ * the image card, the last card of the Pools tab: a block for each image, then what a stop
+ * left behind. Its heading has the key the view gives it, which the image items' jump moves
+ * focus to; it shows no warning and no button.
  */
+export function imageCard(card) {
+  const headingId = nextId("image-card");
+  return h(
+    "section",
+    { class: "card image-card", "aria-labelledby": headingId },
+    h(
+      "div",
+      { class: "card-head" },
+      h("h2", {
+        id: headingId,
+        class: "row-label wrap",
+        // focus lands here only by a jump
+        tabindex: "-1",
+        "data-key": card.key,
+        text: card.title,
+      }),
+    ),
+    card.note
+      ? h("p", { class: "description low wrap image-note", text: card.note })
+      : null,
+    card.images.map(imageBlock),
+    card.leftovers ? imageLeftovers(card.leftovers) : null,
+  );
+}
+
+/** the footer: GitHub's request budget, the configuration path, and the note. */
 export function footer(model, configuration = null, expanded = false) {
   return h(
     "footer",
     { class: expanded ? "footer config-expanded" : "footer" },
     model.github.map((line) =>
       h("p", { class: "caption low wrap github-line", text: line }),
-    ),
-    model.image_lines.map((line) =>
-      h("p", { class: "caption low", text: line }),
-    ),
-    model.warnings.map((line) =>
-      h(
-        "p",
-        { class: "caption warning" },
-        icon("warning", 16),
-        h("span", { text: line }),
-      ),
     ),
     configuration ??
       h("p", {

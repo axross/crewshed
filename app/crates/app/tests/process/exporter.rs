@@ -5,19 +5,19 @@ use std::fs;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use marshal_cli::diagnostics::exporter::COMPLETE_TEXT;
-use marshal_cli::runtime::backend::{
+use crewshed_core::diagnostics::exporter::COMPLETE_TEXT;
+use crewshed_core::runtime::backend::{
     Backend, Deadlines, DiagnosticRecord, ExportOutcome, Finalized,
 };
-use marshal_cli::runtime::diagnostic;
-use marshal_cli::runtime::docker::{DockerBackend, DockerConfig, DockerLimits};
-use marshal_cli::runtime::fake::{FakeClock, MemoryLog};
+use crewshed_core::runtime::diagnostic;
+use crewshed_core::runtime::docker::{DockerBackend, DockerConfig, DockerLimits};
+use crewshed_core::runtime::fake::{FakeClock, MemoryLog};
 use tokio::time::Instant;
 
 use crate::support::{APP, FAKE_DOCKER, Scratch};
 
 const NAME: &str = "d-1-20240305060708009";
-const LABEL: &str = "runners.diagnostic-lifecycle=1";
+const LABEL: &str = "crewshed.diagnostic-lifecycle=1";
 
 #[cfg(unix)]
 fn private(path: &std::path::Path) {

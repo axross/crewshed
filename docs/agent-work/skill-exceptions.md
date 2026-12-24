@@ -34,80 +34,75 @@ to depend on that issue landing. This project deletes an entry that is resolved
 or retired from the register rather than keeping it with a Resolved status; its
 history stays in git.
 
-A conflicting choice is only valid after human adoption under
+A conflicting choice is only valid after a person adopts it. Its entry MUST
+record:
+
+- the installed rule with its source and revision
+- the concrete counterexample
+- the alternative behavior and its rationale
+- the evidence of the person's adoption, with its location and what was accepted
+- the scope and the conditions for reassessment
+
+An agent's assertion, the entry's existence or an upstream request is not
+adoption evidence. An exception applies only while its adoption, scope and
+assumptions hold, and never against a host restriction. Reassess it when the
+installed rule or those assumptions change.
+
 [Agent Skill Management](../../.claude/skills/agent-skill-management/SKILL.md)'s
-installed-rule change contract, whose
+installed-rule change contract owns how to route a finding, whose
 [Distinguish addition, exception, and proposal](../../.claude/skills/agent-skill-management/references/installed-rule-changes.md#distinguish-addition-exception-and-proposal)
 section also covers an additive local convention and checking an exception
-against the host's priority and tool restrictions. This project's register MUST retain that
-contract's required exception and adoption evidence. For an entry adopted by
+against the host's priority and tool restrictions. For an entry adopted by
 the maintainer's merge, GitHub records both the merge and the plan approval on
-the tracking issue, as the [standing delivery grant](./delivery-grant.md#authorizing-delivery-operations) explains. The contract owns validity
-and reassessment; this register owns their local record. The contract's
+the tracking issue, as the [standing delivery grant](./delivery-grant.md#authorizing-delivery-operations) explains. The contract's
 [Publish a third-party proposal only with permission](../../.claude/skills/agent-skill-management/references/installed-rule-changes.md#publish-a-third-party-proposal-only-with-permission)
 section covers upstream publication, and its
 [Route the finding, not an immediate edit](../../.claude/skills/agent-skill-management/references/installed-rule-changes.md#route-the-finding-not-an-immediate-edit)
 section covers how the exposing task continues and what to report about a pending
 upstream request.
 
+<a id="gap---github-operation-names-no-rewrite-by-the-hosted-write-path"></a>
+
+[GitHub Write Fidelity](./github-write-fidelity.md#github-write-fidelity-in-claude-code-cloud-sessions)
+covers hosted writes. GitHub Operation explains how to
+[compare stored bytes](../../.claude/skills/github-operation/references/body-integrity.md#obtain-and-compare-stored-bytes)
+and [correct a confirmed difference](../../.claude/skills/github-operation/references/publication-and-recovery.md#correct-a-verified-body-difference).
+
+<a id="deviation---a-breaking-change-releases-a-minor-version-not-a-major"></a>
+
+The project explicitly maps breaking changes to a minor bump during `0.x`
+under [Version Rules](../releases/versions.md#version-rules).
+
 ## The Register
 
-### Gap - the library has no Docker, shell, or GitHub Actions workflow skill
+This register covers gaps in the installed skills and the project's
+active deviations from their rules.
 
-This repository's main artifacts are Dockerfiles, shell and PowerShell scripts,
-and GitHub Actions workflows. `axross/skills` has no skill for any of them, so no
-installed capability states how to write or review one. What governs them
-instead:
+<a id="gap---the-library-has-no-docker-shell-or-github-actions-workflow-skill"></a>
 
-- the pinned linters in [`mise.toml`](../../mise.toml), which enforce
-  well-formedness (hadolint, shellcheck, PSScriptAnalyzer, actionlint);
-- [Security](../security/index.md), which states the supply-chain and
-  runner trust-boundary rules;
-- the language lenses in [REVIEW.md](../../REVIEW.md), which the post-push
-  reviewer applies;
-- `application-security` and `code-maintainability` for the generic rules they
-  already state.
+### Local guidance for Dockerfiles, scripts and workflows
 
-A session that meets a question none of these answers takes it to the maintainer
-rather than inventing a convention. **Upstream status:** not filed. The
-maintainer has not yet given the go-ahead for an issue on `axross/skills`; the
-completion report of any change that touches one of these surfaces names the gap
-as pending. The library at `661af6a` lists no skill for any of them (checked
-2026-12-07 PST).
+The three authoring skills added in
+[axross/skills#1030](https://github.com/axross/skills/pull/1030) remain
+outside this project's [installed inventory](../../skills-lock.json).
+Use the [pinned linters](../../mise.toml) for each file type and the
+[language-specific review criteria](../../REVIEW.md#language-lenses).
 
-### Gap - github-operation names no rewrite by the hosted write path
+Apply the general rules in `application-security` and `code-maintainability`.
+[Security](../security/index.md) covers supply chains and runner trust
+boundaries. Ask the maintainer about questions these sources leave open.
 
-The project installation of `github-operation`, whose computed hash in
-`skills-lock.json` is
-`9176f6686676246940caba27389fd94a7648a16e79c7e5c1e0bcf49ca8a91b84`, reports `OK`
-from `check-installed-copies.mjs` against `axross/skills` at commit
-`661af6a305457302c44f40e363387d99d9c2b228`, the upstream commit the lockfile
-records for the refresh in #260. The check ran on 2026-12-07 (PST). The
-installed skill holds six files: `SKILL.md`, `references/body-integrity.md`,
-`references/channel-selection.md`, `references/identity-and-targets.md`,
-`references/publication-and-recovery.md`, and `scripts/decode-sanitized-read.mjs`.
+#### Dockerfiles and workflows
 
-The skill requires reading back each write, comparing the exact stored fields
-with the intended text, and reporting an unverified result when they cannot be
-shown to match. The only write-side changes it names are `--attach`'s intended
-ones, the rewrite of relative references and the appended attachments, which
-Body Integrity still accepts after such a write at `661af6a`; it names none made
-by the hosted write path. In Claude Code cloud sessions, the hosted write path was observed
-wrapping long URLs in code spans, appending the comment footer, replacing a pull
-request's attribution with that footer, and removing U+200B, so a write can be
-stored differently from the text sent.
+For Dockerfiles, the upstream skill is `dockerfile-authoring` and the local
+linter is hadolint. For GitHub Actions workflows, the upstream skill is
+`github-actions-workflow-authoring` and the local linter is actionlint.
 
-This project handles the case in the GitHub Write Fidelity in Claude Code Cloud
-Sessions section of [Agent Sessions](./github-write-fidelity.md#github-write-fidelity-in-claude-code-cloud-sessions). An agent composes the
-text in a local file, checks it by command before writing, and compares a stored
-issue or pull request body with that file by command. It compares a comment by
-command where the REST read is allowed, and otherwise checks it as MCP returns
-it, a check whose result stays unverified. It corrects a difference only within
-the recovery limits that section states. The installed skill is left as it is.
+#### Shell and PowerShell scripts
 
-**Upstream status:** not filed. The maintainer has not yet given the go-ahead
-for an issue on `axross/skills`, so the gap is pending and a completion report
-names it.
+The upstream `shell-script-authoring` skill covers shell scripts.
+This project checks shell scripts with shellcheck and PowerShell scripts
+with PSScriptAnalyzer.
 
 ### Deviation - the Claude CI review token is not bounded to read access
 
@@ -124,34 +119,14 @@ names it.
   can include writing contents. Bounding it needs the job token passed through the
   action's `github_token` input, which changes the posting identity and needs
   pull request write scope.
-- **Alternative behaviour:** no allowlist entry writes files or repository
-  contents, and the `git` command is denied. Head files are read through a fixed
-  read-only command, as the
-  [Security](../security/workflow-permissions.md#the-review-job-reads-head-files-only-through-a-fixed-command)
-  page records.
-- **Rationale:** the App token posts the Claude CI review summaries as
-  `claude[bot]`, as the
-  [first](https://github.com/axross/runners/pull/262#issuecomment-7494098080) and
-  the [second](https://github.com/axross/runners/pull/262#issuecomment-7494241992)
-  review summary on PR #262 show, and
-  [REVIEW.md](../../REVIEW.md#reporting) describes the workflow's loop guard for
-  that identity: it admits the reviewer's own `claude[bot]` comments unless they
-  carry a Markdown heading, so a summary that quotes the trigger phrase can
-  start another review. A different token changes the posting identity: the
-  library's review documentation expects `github-actions[bot]` with the Actions
-  token
-  ([`docs/operations/code-review.md` at `661af6a`](https://github.com/axross/skills/blob/661af6a305457302c44f40e363387d99d9c2b228/docs/operations/code-review.md#L74-L75)),
-  so switching it is a separate decision. `axross/skills` moved its own review
-  workflow to the Actions job token, with `contents: read` kept and
-  `pull-requests: write` in place of `id-token: write`, as a least-privilege
-  hardening trial
-  ([`a10c315`](https://github.com/axross/skills/commit/a10c315f8db70b6c051bef7d4ee5754e7065d759),
-  axross/skills#840), an ancestor of the installed `661af6a`. Its
-  [register entry for that trial](https://github.com/axross/skills/blob/661af6a305457302c44f40e363387d99d9c2b228/docs/operations/agent-skills.md#deviation--claude-app-token-and-the-actions-token-trial)
-  reads "Active pending qualification" and says to resolve the exception "after
-  both paths and their authors are confirmed on the merged route", meaning the
-  summary and the inline comment. The library's entry reads so at `661af6a`
-  and was unchanged at the library tip `46d954f`, checked on 2026-12-08 (PST).
+- **Alternative behaviour:** restrict [review tools](../security/workflow-permissions.md#review-tools-and-token-access)
+  and instruct the reviewer to write only review output on the requested pull
+  request. These instructions cannot reduce the token's permissions.
+- **Rationale:** keep the distinct `claude[bot]` identity seen on
+  [PR #262](https://github.com/axross/runners/pull/262#issuecomment-7494098080).
+  The [upstream job-token trial](https://github.com/axross/skills/issues/1033#issuecomment-7538133109)
+  produced a summary under the shared `github-actions[bot]` identity.
+  Verify the author of each post on the actual round.
 - **Adoption evidence:** the maintainer's answers of 2026-11-27 (PST) in the run's
   question tool, recorded at
   [#182 comment 7230279897](https://github.com/axross/runners/issues/182#issuecomment-7230279897);
@@ -172,67 +147,62 @@ names it.
   recorded at
   [#261 comment 7536777482](https://github.com/axross/runners/issues/261#issuecomment-7536777482),
   and adopted by the maintainer's merge of the pull request for #261.
+  [#339](https://github.com/axross/runners/issues/339) retains the App token
+  with the marketplace plugin on the maintainer's merge.
 - **Scope:** the Claude CI review job.
-- **Reassessment:** when the token, the allowlist, the review plugin's
-  pre-approved tools, or the rule changes, or when the library's entry "Deviation —
+- **Reassessment:** when the token, the allowlist, any additional tool
+  approvals, or the rule changes, or when the library's entry "Deviation —
   Claude App token and the Actions token trial" in its
   `docs/operations/agent-skills.md` changes status: resolved, a blocker or an
   App-token fallback recorded, in the entry or where the entry says to record
   it, or removed or renamed. At each skills refresh, read that entry at the
-  refresh's target commit, not at the pinned link in the Rationale, and read
-  where it says to record a blocker.
-  - Switching to the job token (`github_token`, with `pull-requests: write` in
-    place of `id-token: write`, as the trial does) would touch the job
-    permissions and the action's `github_token` input in
-    [`claude-review.yaml`](../../.github/workflows/claude-review.yaml); the
-    allowed inputs of its guard,
-    [`check-review-workflow.mjs`](../../.github/scripts/check-review-workflow.mjs),
-    and its head-reader test,
-    [`test-read-head.sh`](../../.github/scripts/tests/test-read-head.sh); the
-    [Security](../security/workflow-permissions.md) page on workflow permissions;
-    the [Claude CI review runbook](./claude-ci-review.md) and the pages that name
-    `claude[bot]` as the reviewer, such as
-    [Independent Review](./independent-review.md); the effect list of the
-    [standing delivery grant](./delivery-grant.md#authorizing-delivery-operations);
-    and a re-read of the loop guard in [REVIEW.md](../../REVIEW.md).
-- **Upstream status:** no skill defect is claimed. The library's own register
-  records its move to the job token as a trial in the entry linked in the
-  Rationale, which is the source for the trial's status.
+  refresh's target commit and check where the entry records blockers.
+  Recheck the workflow and its tests before changing the token. Reconcile
+  the review identity across policy, trigger controls and the delivery grant.
+- **Upstream status:** the [trial register](https://github.com/axross/skills/blob/42795d63d857ea17367a5b28495066107f1db9eb/docs/operations/agent-skills.md#deviation--claude-app-token-and-the-actions-token-trial)
+  records the library's decision. No skill defect is claimed.
 
-### Deviation - a breaking change releases a minor version, not a major
+<a id="deviation---a-failed-claude-ci-inline-publication-gets-a-failure-notice"></a>
 
-- **Status:** Active.
-- **Rule:** `conventional-commits`' Body and Footers reference
-  (`references/body-and-footers.md`), Breaking Changes section, the guideline
-  that either breaking marker, the header `!` or the `BREAKING CHANGE:` footer,
-  MUST be treated as MAJOR for every type. Checked at the installed revision
-  `661af6a` that `skills-lock.json` records for `conventional-commits`, where
-  `check-installed-copies.mjs` reported `OK` on 2026-12-07 (PST).
-- **Counterexample:** `feat(image)!: add the GitHub CLI at a pinned release`
-  (#213) carries the marker the skill treats as MAJOR. Under the project's release
-  configuration it releases a minor. As of `1c380a7`, five commits since `v0.1.0`
-  carry such a marker, and they make the next release `0.2.0`, not `1.0.0`.
-- **Alternative behaviour:** a commit still carries `!` or `BREAKING CHANGE:` as the
-  skill requires, so the breaking change stays marked and appears in the release
-  notes. The release configuration, `release/.releaserc.json`, maps a
-  breaking-marked commit to a minor through the commit-analyzer rule
-  `{ "breaking": true, "release": "minor" }`. [Version Rules](../releases/versions.md#version-rules)
-  states the mapping.
-- **Rationale:** the maintainer's policy is that releases stay on `0.x`. On
-  2026-12-01 (PST) the maintainer chose a release rule over a local analyzer plugin
-  and over a title convention that avoids the markers, which no check enforces and
-  which would drop breaking changes from the notes.
-- **Adoption evidence:** adopted by the maintainer's merge of the pull request that
-  carries this entry. The plan approval and the maintainer's choices are recorded at
-  [#215](https://github.com/axross/runners/issues/215), the approval at
-  [#215 comment 7318426942](https://github.com/axross/runners/issues/215#issuecomment-7318426942).
-- **Scope:** the bump that the release configuration gives a breaking-marked
-  commit. The skill's header, marker and footer rules apply as installed. This
-  entry decides no other commit's release effect, and it does not record the
-  patches that commit-analyzer's default rules give `perf` and a Git-style revert,
-  or that the configuration's `build(deps)` rule gives.
-- **Reassessment:** when the skill's rule changes, when the rule leaves the release
-  configuration, or when the project leaves `0.x`.
-- **Upstream status:** no skill defect is claimed. The skill treats a
-  breaking marker as MAJOR in general, and this project departs from it on
-  purpose.
+### Claude CI plugin review
+
+The following exceptions become active for the Claude CI job only when
+the maintainer merges the pull request implementing
+[the approved #339 plan](https://github.com/axross/runners/issues/339).
+They apply to the [installed copies](../../skills-lock.json) from
+`axross/skills` at `661af6a305457302c44f40e363387d99d9c2b228`.
+Reassess them when those rules or the plugin, Action or review permissions
+change. No upstream change is requested.
+
+**Review scope.** Code Review requires [full files for changed hunks](../../.claude/skills/code-review/references/scoping.md#reading-surrounding-context).
+The [first measured round](https://github.com/axross/runners/issues/258#issuecomment-7568401030)
+left files unread despite a dedicated retrieval tool. Claude CI checks
+[the full diff and necessary context](./claude-ci-review.md#what-a-claude-ci-round-reads)
+to focus on what can affect the change. It may omit unrelated unchanged
+lines. Missing required material still blocks completion.
+
+**PR data and triggers.** [Running a Reviewer Safely in CI](../../.claude/skills/code-review/references/posted-review-policy.md#running-a-reviewer-safely-in-ci)
+forbids a head checkout and requires trusted author association. A diff
+can omit necessary context. A [separate checkout](../security/workflow-permissions.md#trusted-review-instructions)
+may supply that context only as data outside the workspace and instruction paths.
+The reviewer cannot create one. The [guarded App login](../security/workflow-permissions.md#the-review-gate-admits-one-bot-identity-by-login-not-association)
+can request review even without a trusted association so Claude Code can
+request its mapped review. The same login posts results, so the reviewer
+must omit trigger phrases.
+
+**Posting.** [Project-adopted arrangements](../../.claude/skills/code-review/references/posted-review-policy.md#project-adopted-review-arrangements)
+allow [native posts](../../REVIEW.md#adopted-review-arrangements).
+A successful inline can conceal another pending write. Retain
+[the failure notice adopted in PR #297](https://github.com/axross/runners/pull/297)
+under the [current posting rule](../../REVIEW.md#claude-ci-publication-failures)
+so the requester receives the affected finding. The maintainer accepts
+the risk that a silent omission may go undetected.
+
+**Dependencies.** Application Security permits [trusted Action tags](../../.claude/skills/application-security/references/supply-chain.md#ci-action-identity-and-exposure),
+and the project names the Action by its major tag like every other action, with its
+commit recorded in [`actions.lock`](../../.github/workflows/actions.lock) under the
+[project's rule](../security/dependency-pins.md#claude-ci-dependency-exceptions), so
+the Action no longer departs from the project's own pinning rule. The marketplace
+plugin updates at runtime outside [dependency locking](../../.claude/skills/application-security/references/supply-chain.md#build-securely).
+The maintainer accepts those updates to avoid maintaining a vendored
+copy. Revisit the exception when workflow dependency locking changes.

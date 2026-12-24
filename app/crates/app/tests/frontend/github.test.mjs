@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { Element, installDocument } from "./document.mjs";
+import { listView } from "./view.mjs";
 
 const OPEN_NAME =
   "Open run of CI · test (ubuntu-latest), app, Runner 1, on GitHub";
@@ -39,66 +40,49 @@ function shown(runners, { announce = [], notes = [], listener = null } = {}) {
   return {
     revision,
     announce,
-    view: {
-      window: {
-        body: {
-          kind: "list",
-          header: {
-            heading: "2 of 2 runners up",
-            line: "Running since today 03:15 · 1 pool · 1 running job",
-            controls: [],
-            tokens_chip: null,
-            settings_chip: null,
-            opens_on: "pools",
-          },
-          banners: [],
-          pools: [
-            {
-              name: "app",
-              repository: "owner/app",
-              state: "Running",
-              mark: null,
-              count: "2 of 2 up",
-              tags: [],
-              from: null,
-              line: "Running · 2 of 2 up",
-              on_demand: listener,
-              note: "No token for owner/app.",
-              pill: {
-                action: { set_token: "owner/app" },
-                label: "Set Token",
-                available: true,
-                look: "tonal",
-                reason: null,
-                confirmation: null,
-              },
-              github_notes: notes,
-              runners,
-              diagnostics: null,
-            },
-          ],
-          pools_note: null,
-          stale: false,
-          tokens: { intro: "Tokens.", rows: [] },
-          settings: {
-            intro: "Settings.",
-            unavailable: null,
-            reason_in_intro: false,
-            groups: [],
-            chip: null,
-          },
-        },
-        footer: {
-          github: [
-            "GitHub requests: 4,210 of 5,000 left this hour · resets 04:05 · checked every 15 s",
-          ],
-          image_lines: ["Runner image: contract 3"],
-          warnings: [],
-          configuration: "Configuration: config.json",
-          note: "A note.",
-        },
+    view: listView({
+      header: {
+        heading: "2 of 2 runners up",
+        line: "Running since today 03:15 · 1 pool · 1 running job",
+        controls: [],
+        tokens_chip: null,
+        settings_chip: null,
+        opens_on: "pools",
       },
-    },
+      pools: [
+        {
+          name: "app",
+          repository: "owner/app",
+          state: "Running",
+          mark: null,
+          count: "2 of 2 up",
+          tags: [],
+          from: null,
+          line: "Running · 2 of 2 up",
+          on_demand: listener,
+          note: "No token for owner/app.",
+          pill: {
+            action: { set_token: "owner/app" },
+            label: "Set Token",
+            available: true,
+            look: "tonal",
+            reason: null,
+            confirmation: null,
+          },
+          github_notes: notes,
+          runners,
+          diagnostics: null,
+        },
+      ],
+      poolsNote: null,
+      footer: {
+        github: [
+          "GitHub requests: 4,210 of 5,000 left this hour · resets 04:05 · checked every 15 s",
+        ],
+        configuration: "Configuration: config.json",
+        note: "A note.",
+      },
+    }),
   };
 }
 

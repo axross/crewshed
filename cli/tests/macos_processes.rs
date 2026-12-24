@@ -13,15 +13,15 @@ use std::ffi::OsString;
 use std::net::Ipv4Addr;
 use std::time::{Duration, Instant};
 
-use marshal_cli::macos::keep_awake::{
+use crewshed_core::macos::keep_awake::{
     CAFFEINATE_PROGRAM, HoldEvent, KeepAwake, KeepAwakeConfig, RETRY_INTERVAL,
 };
-use marshal_cli::macos::mac::MacSignals;
-use marshal_cli::macos::network::{
+use crewshed_core::macos::mac::MacSignals;
+use crewshed_core::macos::network::{
     ARP_PROGRAM, HardwareAddress, NetworkReading, NetworkTools, PrimaryNetwork, ROUTE_PROGRAM,
 };
-use marshal_cli::macos::probe::{MAX_OUTPUT_BYTES, PROBE_BUDGET, ProbeError, run_bounded};
-use marshal_cli::macos::signals::{SignalSource, Signals};
+use crewshed_core::macos::probe::{MAX_OUTPUT_BYTES, PROBE_BUDGET, ProbeError, run_bounded};
+use crewshed_core::macos::signals::{SignalSource, Signals};
 use support::macos::{ARP_ROUTER, FAKE_MACOS, Fake, ROUTE_WIFI};
 
 const WIFI_HARDWARE: [u8; 6] = [0x00, 0x00, 0x5e, 0, 0x53, 1];
@@ -151,7 +151,7 @@ async fn a_routing_table_that_cannot_be_read_is_no_default_route() {
 async fn a_route_program_that_is_missing_is_no_default_route() {
     let fake = Fake::wifi();
     let mut tools = fake.tools();
-    tools.route = OsString::from("/nonexistent/marshal-test/route");
+    tools.route = OsString::from("/nonexistent/crewshed-test/route");
     assert_eq!(tools.read().await, NetworkReading::NoDefaultRoute);
 }
 
@@ -202,7 +202,7 @@ async fn an_arp_that_cannot_be_read_leaves_the_hardware_address_unread_not_the_r
     );
     let fake = Fake::wifi();
     let mut missing = fake.tools();
-    missing.arp = OsString::from("/nonexistent/marshal-test/arp");
+    missing.arp = OsString::from("/nonexistent/crewshed-test/arp");
     let reading = missing.read().await;
     assert!(matches!(&reading, NetworkReading::Primary(read) if read.hardware.is_none()));
 }
@@ -372,22 +372,67 @@ async fn a_caffeinate_that_ends_early_warns_once_and_is_retried_after_the_interv
     hold.release();
 }
 
+/// the first poll after the first `caffeinate` ended is the one warning. Each retry is
+/// started by one poll and checked by the next, which must change nothing, and each
+/// `caffeinate` it starts has ended before that check. A retry that is still running at
+/// a check would count as recovered, so no check happens before the call's lock is
+/// released.
 #[tokio::test(flavor = "current_thread")]
 async fn a_caffeinate_that_keeps_ending_warns_only_once() {
+    const RETRY: Duration = Duration::from_millis(50);
+    // keeps the poll that starts a retry past the retry interval
+    const PAST_RETRY: Duration = Duration::from_millis(75);
+    // how long the exit of an ended fake `caffeinate` gets to reach the hold once it
+    // has released its lock: its return from `main` and the system's process teardown
+    const EXIT_SETTLE: Duration = Duration::from_millis(250);
+    const RETRIES: usize = 3;
+    const BOUND: Duration = Duration::from_secs(10);
     let fake = Fake::new();
     fake.script("caffeinate_exit", "1");
-    let hold = KeepAwake::new(fake.keep_awake(Duration::from_millis(50)));
+    let hold = KeepAwake::new(fake.keep_awake(RETRY));
     hold.hold();
-    let mut warnings = 0;
-    for _ in 0..8 {
-        std::thread::sleep(Duration::from_millis(300));
-        if matches!(hold.poll(), HoldEvent::Warned(_)) {
-            warnings += 1;
-        }
+
+    let wait_for_end = |call: usize| {
+        assert!(
+            fake.invocations_after(call + 1).len() > call,
+            "caffeinate {call} never started"
+        );
+        assert!(
+            fake.ended_within(call, BOUND),
+            "caffeinate {call} did not end"
+        );
+        std::thread::sleep(EXIT_SETTLE);
+    };
+
+    wait_for_end(0);
+    let HoldEvent::Warned(text) = hold.poll() else {
+        panic!("the first caffeinate that ended did not warn");
+    };
+    assert_eq!(hold.warning(), Some(text));
+
+    for call in 1..=RETRIES {
+        std::thread::sleep(PAST_RETRY);
+        assert_eq!(
+            hold.poll(),
+            HoldEvent::Unchanged,
+            "the poll that starts retry {call} changed the hold"
+        );
+        wait_for_end(call);
+        assert_eq!(
+            hold.poll(),
+            HoldEvent::Unchanged,
+            "the check after retry {call} ended changed the hold"
+        );
+        assert!(
+            hold.warning().is_some(),
+            "no warning stands after retry {call}"
+        );
     }
-    assert_eq!(warnings, 1);
-    assert!(fake.invocations().len() > 2, "no retry ran");
-    assert!(hold.warning().is_some());
+    assert!(
+        fake.invocations().len() > RETRIES,
+        "fewer than {} caffeinates started",
+        RETRIES + 1
+    );
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -452,7 +497,7 @@ fn a_release_build_runs_the_system_programs_by_absolute_path() {
 #[cfg(debug_assertions)]
 mod scripted {
     use super::*;
-    use marshal_cli::macos::scripted::parse_scripted_network;
+    use crewshed_core::macos::scripted::parse_scripted_network;
 
     fn source(fake: &Fake) -> Signals {
         Signals::from_scripted_directory(Some(fake.dir.path().as_os_str()))

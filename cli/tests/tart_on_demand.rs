@@ -15,19 +15,19 @@ mod support;
 use std::cell::RefCell;
 use std::time::{Duration, Instant};
 
-use marshal_cli::profile::Profile;
-use marshal_cli::runtime::backend::{
+use crewshed_core::profile::Profile;
+use crewshed_core::runtime::backend::{
     Backend, ContainerSpec, HostPreparation, HostRequest, JobHost, StopRequest,
 };
-use marshal_cli::runtime::board::Board;
-use marshal_cli::runtime::clock::Clock;
-use marshal_cli::runtime::fake::FakeClock;
-use marshal_cli::runtime::name::job_container_name;
-use marshal_cli::runtime::pool::{PoolSpec, SlotSpec, pools_from_plan};
-use marshal_cli::runtime::registration::{JitRequest, Registrar, RegistrationError};
-use marshal_cli::runtime::secret::Secret;
-use marshal_cli::runtime::worker::{run_slot, stop_channel};
-use marshal_cli::validate::{Plan, validate_toml};
+use crewshed_core::runtime::board::Board;
+use crewshed_core::runtime::clock::Clock;
+use crewshed_core::runtime::fake::FakeClock;
+use crewshed_core::runtime::name::job_container_name;
+use crewshed_core::runtime::pool::{PoolSpec, SlotSpec, pools_from_plan};
+use crewshed_core::runtime::registration::{JitRequest, Registrar, RegistrationError};
+use crewshed_core::runtime::secret::Secret;
+use crewshed_core::runtime::worker::{run_slot, stop_channel};
+use crewshed_core::validate::{Plan, validate_toml};
 use support::rig::{Rig, START_MILLIS, TestClock, golden_name};
 use support::{TempDir, slot_spec, write_token_file};
 
@@ -88,7 +88,7 @@ fn request(pool: &str, slot: u32) -> HostRequest {
 }
 
 fn job_vm_of(pool: &str, slot: u32) -> String {
-    marshal_cli::runtime::tart::names::job_vm_name(pool, slot, TestClock.now())
+    crewshed_core::runtime::tart::names::job_vm_name(pool, slot, TestClock.now())
 }
 
 fn runner_name(scale_set: &str, slot: u32) -> String {
@@ -123,7 +123,7 @@ async fn while_running<A: std::future::Future>(
     name: &str,
     act: A,
 ) -> (
-    Result<i32, marshal_cli::runtime::backend::BackendError>,
+    Result<i32, crewshed_core::runtime::backend::BackendError>,
     A::Output,
 ) {
     let spec = spec(name);
@@ -165,7 +165,7 @@ async fn a_runner_named_for_the_scale_set_runs_in_the_job_vm_of_its_configured_p
 
     let alpha_vm = job_vm_of("alpha", 1);
     let bravo_vm = job_vm_of("bravo", 1);
-    assert_eq!(alpha_vm, format!("marshal-job-alpha-1-{STAMP}"));
+    assert_eq!(alpha_vm, format!("crewshed-job-alpha-1-{STAMP}"));
     let ran_in: Vec<String> = rig
         .tart_calls_of("exec")
         .into_iter()
@@ -175,7 +175,7 @@ async fn a_runner_named_for_the_scale_set_runs_in_the_job_vm_of_its_configured_p
                 .any(|argument| argument.contains(&name))
         })
         .flat_map(|call| call.arguments)
-        .filter(|argument| argument.starts_with("marshal-job-"))
+        .filter(|argument| argument.starts_with("crewshed-job-"))
         .collect();
     assert!(!ran_in.is_empty(), "{:?}", rig.tart_calls());
     assert!(
@@ -299,7 +299,7 @@ async fn stop_and_release_reach_the_runner_through_its_configured_pools_vm() {
     assert!(rig.backend.prepared_hosts().is_empty());
 }
 
-/// a routing label of `marshal` lets a scale set be `marshal-job-foo`, so its runner's name has
+/// a routing label of `crewshed` lets a scale set be `crewshed-job-foo`, so its runner's name has
 /// the form of pool `foo`'s job VM: a removal of the runner by name must not delete that VM.
 #[tokio::test(flavor = "current_thread")]
 async fn a_runner_whose_name_has_a_job_vms_form_is_removed_as_a_container_and_never_as_that_vm() {
@@ -312,7 +312,7 @@ async fn a_runner_whose_name_has_a_job_vms_form_is_removed_as_a_container_and_ne
     ]);
     prepared(&rig, "alpha", 1).await;
     rig.docker_script("run_mode", "hold");
-    let name = runner_name("marshal-job-foo", 1);
+    let name = runner_name("crewshed-job-foo", 1);
     assert_eq!(name, lookalike, "the runner's name is the VM's name");
     let removal = async {
         rig.backend
@@ -349,12 +349,12 @@ async fn a_runner_whose_name_has_a_job_vms_form_is_removed_as_a_container_and_ne
     );
 }
 
-/// `TWO_POOLS` under a routing label of `marshal`, with `alpha`'s scale set `marshal-job-foo`
+/// `TWO_POOLS` under a routing label of `crewshed`, with `alpha`'s scale set `crewshed-job-foo`
 /// and, when `with_foo`, an always-on pool `foo` beside them.
 fn lookalike_source(with_foo: bool) -> String {
     let source = TWO_POOLS
-        .replace("routing_label = \"axmc\"", "routing_label = \"marshal\"")
-        .replace("axmc-alpha", "marshal-job-foo");
+        .replace("routing_label = \"axmc\"", "routing_label = \"crewshed\"")
+        .replace("axmc-alpha", "crewshed-job-foo");
     if !with_foo {
         return source;
     }
@@ -381,7 +381,7 @@ async fn a_runner_named_like_a_job_vm_is_never_torn_down_as_that_vm_before_or_af
         (&golden_name(), "stopped", "local"),
         (&lookalike, "stopped", "local"),
     ]);
-    let name = runner_name("marshal-job-foo", 1);
+    let name = runner_name("crewshed-job-foo", 1);
     assert_eq!(name, lookalike, "the runner's name is the VM's name");
     let remove = || {
         rig.backend
@@ -416,7 +416,7 @@ async fn a_removal_by_a_runners_name_spares_the_live_vm_of_the_pool_its_form_nam
     rig.fake.seed(&[(&golden_name(), "stopped", "local")]);
     prepared(&rig, "foo", 1).await;
     let live = rig.backend.host_vm(&host("foo", 1)).unwrap();
-    let name = runner_name("marshal-job-foo", 1);
+    let name = runner_name("crewshed-job-foo", 1);
     assert_eq!(name, live, "the runner's name is the live VM's name");
     rig.backend
         .remove_containers(std::slice::from_ref(&name), Duration::from_secs(6))
@@ -485,25 +485,25 @@ async fn start_deletes_only_the_configured_pools_own_job_vms_whatever_its_scale_
     let golden = golden_name();
     let leftovers = [
         // the on-demand pool's earlier always-on VMs and the always-on pool's, by logical name
-        format!("marshal-job-alpha-1-{STAMP}"),
-        format!("marshal-job-alpha-2-{STAMP}"),
-        format!("marshal-job-bravo-1-{STAMP}"),
+        format!("crewshed-job-alpha-1-{STAMP}"),
+        format!("crewshed-job-alpha-2-{STAMP}"),
+        format!("crewshed-job-bravo-1-{STAMP}"),
     ];
     let kept = [
         golden,
-        format!("marshal-build-linux-{STAMP}"),
+        format!("crewshed-build-linux-{STAMP}"),
         // another pool's, and pools named like the scale set and like a prefix of it
-        format!("marshal-job-charlie-1-{STAMP}"),
-        format!("marshal-job-axmc-alpha-1-{STAMP}"),
-        format!("marshal-job-axmc-alpha-extra-1-{STAMP}"),
-        format!("marshal-job-axmc-1-{STAMP}"),
+        format!("crewshed-job-charlie-1-{STAMP}"),
+        format!("crewshed-job-axmc-alpha-1-{STAMP}"),
+        format!("crewshed-job-axmc-alpha-extra-1-{STAMP}"),
+        format!("crewshed-job-axmc-1-{STAMP}"),
         // a runner's name is no VM name, and neither is a pool prefix of one
         format!("axmc-alpha-1-{STAMP}"),
-        format!("marshal-job-alpha-extra-1-{STAMP}"),
-        "marshal-job-alpha-1-nonsense".to_string(),
+        format!("crewshed-job-alpha-extra-1-{STAMP}"),
+        "crewshed-job-alpha-1-nonsense".to_string(),
         "someone-elses-vm".to_string(),
     ];
-    let cached = format!("marshal-job-alpha-9-{STAMP}");
+    let cached = format!("crewshed-job-alpha-9-{STAMP}");
     let mut vms: Vec<(&str, &str, &str)> = kept
         .iter()
         .map(|name| (name.as_str(), "stopped", "local"))
@@ -559,8 +559,8 @@ async fn start_deletes_only_the_configured_pools_own_job_vms_whatever_its_scale_
 #[tokio::test(flavor = "current_thread")]
 async fn a_pool_changed_to_on_demand_still_loses_its_old_always_on_vms_and_nothing_more() {
     let rig = Rig::new();
-    let old = format!("marshal-job-alpha-1-{STAMP}");
-    let neighbour = format!("marshal-job-bravo-2-{STAMP}");
+    let old = format!("crewshed-job-alpha-1-{STAMP}");
+    let neighbour = format!("crewshed-job-bravo-2-{STAMP}");
     rig.fake.seed(&[
         (&golden_name(), "stopped", "local"),
         (&old, "stopped", "local"),
@@ -652,7 +652,7 @@ async fn a_slot_cycle_registers_the_scale_set_name_and_runs_it_in_its_pools_vm_t
     let registered = recorder.names.into_inner();
     assert_eq!(registered[0], format!("axmc-example-2-{STAMP}"));
     let vm = support::rig::job_vm();
-    assert_eq!(vm, format!("marshal-job-example-repo-one-2-{STAMP}"));
+    assert_eq!(vm, format!("crewshed-job-example-repo-one-2-{STAMP}"));
     let ran = rig
         .tart_calls_of("exec")
         .into_iter()

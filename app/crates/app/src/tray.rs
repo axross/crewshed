@@ -3,9 +3,9 @@
 
 use std::sync::{Mutex, PoisonError};
 
-use marshal_session::{Chosen, choose};
-use marshal_tray::{Look, Watch, bitmap, menu_id};
-use marshal_view::Menu;
+use crewshed_session::{Chosen, choose};
+use crewshed_tray::{Look, Watch, bitmap, menu_id};
+use crewshed_view::Menu;
 use tauri::image::Image;
 use tauri::menu::{Menu as TauriMenu, MenuEvent, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};

@@ -222,7 +222,7 @@ The direct read writes the item to a file, prints its update time, and compares
 the body. Use `pulls/<number>` in place of `issues/<number>` for a pull request.
 
 ```sh
-gh api repos/axross/runners/issues/<number> > stored.json
+gh api repos/axross/crewshed/issues/<number> > stored.json
 jq -r .updated_at stored.json
 jq -j .body stored.json | cmp - body.md && echo "ok: stored body is identical"
 ```
@@ -230,7 +230,7 @@ jq -j .body stored.json | cmp - body.md && echo "ok: stored body is identical"
 The search read selects the item by number. Use `is:issue` for an issue.
 
 ```sh
-gh api -X GET search/issues -f q='repo:axross/runners is:pr' \
+gh api -X GET search/issues -f q='repo:axross/crewshed is:pr' \
   -f sort=updated -f order=desc -f per_page=100 > stored.json
 jq -r '.items[] | select(.number == <number>) | .updated_at' stored.json
 jq -j '.items[] | select(.number == <number>) | .body' stored.json \
@@ -286,7 +286,7 @@ command through the direct REST read of it, as a body is compared. Here
 `body.md` is the composed comment, footer included.
 
 ```sh
-gh api repos/axross/runners/issues/comments/<comment id> > stored.json
+gh api repos/axross/crewshed/issues/comments/<comment id> > stored.json
 jq -r .updated_at stored.json
 jq -j .body stored.json | cmp - body.md && echo "ok: stored comment is identical"
 ```
@@ -362,8 +362,8 @@ that the comparison was not byte-exact.
 
 A plan's identity is derived from its stored bytes, so a rewrite of the plan
 body changes what the maintainer approves. An identity mismatch after approval
-is handled under Plan Revision Identity in
-[Loop Engineering's plan document reference](../../.claude/skills/loop-engineering/references/plan-document.md).
+is handled under
+[Plan identity and approval](./plan-approval.md#plan-identity-and-approval).
 
 **Guidelines:**
 

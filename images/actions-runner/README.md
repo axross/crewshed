@@ -1,6 +1,6 @@
 # actions-runner image
 
-The runner image that the CLI, [`marshal`](../../docs/marshal-cli/index.md), starts,
+The runner image that the CLI, [`crewshed`](../../docs/core/index.md), starts,
 one throwaway container per job. The host configuration it runs under is described
 in [`hosts/windows-docker-desktop/`](../../hosts/windows-docker-desktop/README.md). It is GitHub's own
 `ghcr.io/actions/actions-runner` image plus the build dependencies jobs commonly
@@ -107,8 +107,8 @@ there. The axmc host's job VMs mount their own VM's socket,
 so `runner` can use it;
 [Security](../../docs/security/vm-isolation.md#the-vm-local-docker-socket) says why that
 needs no `--group-add`. The Dockerfile fails the build if the base's group has another
-id. The image contract version is 3; this client and group came with
-contract 2, and [CLI](../../docs/marshal-cli/runner-images.md#the-image-contract) says
+id. The image contract version is 4; this client and group came with
+contract 2, and [CLI](../../docs/core/runner-images.md#the-image-contract) says
 what the contract means for a built image and what contract 3 adds.
 
 ## The GitHub CLI
@@ -130,7 +130,7 @@ package set differs by exactly `gh`. It then removes the download and itself, an
 unless `/usr/bin/gh` reports the pinned version and belongs to the `gh` package. It
 configures no authentication: a job supplies its own token.
 
-[CLI](../../docs/marshal-cli/runner-images.md#the-image-contract) says who owns
+[CLI](../../docs/core/runner-images.md#the-image-contract) says who owns
 `/usr/bin/gh`, what `sudo` can still change, and why contract 3 relies on it; the
 smoke test below checks it. The Dockerfile adds no sudo rule and changes no group.
 
@@ -265,22 +265,22 @@ To refresh an input:
 The final stage declares three labels, which the CLI reads from the built image
 and embeds from this Dockerfile:
 
-| Label                                       | Value                                          |
-| ------------------------------------------- | ---------------------------------------------- |
-| `com.github.axross.runners.contract`        | The image contract version, a positive integer |
-| `com.github.axross.runners.runner-version`  | The runner version the `FROM` line pins        |
-| `com.github.axross.runners.runner-released` | That runner release's date as `YYYY-MM-DD`     |
+| Label                                        | Value                                          |
+| -------------------------------------------- | ---------------------------------------------- |
+| `com.github.axross.crewshed.contract`        | The image contract version, a positive integer |
+| `com.github.axross.crewshed.runner-version`  | The runner version the `FROM` line pins        |
+| `com.github.axross.crewshed.runner-released` | That runner release's date as `YYYY-MM-DD`     |
 
 The library's build adds two more on the `docker build` command line, because they describe the
 build rather than the definition:
 
-- `com.github.axross.runners.image=actions-runner`, which the prune after a build
+- `com.github.axross.crewshed.image=actions-runner`, which the prune after a build
   filters by;
-- `com.github.axross.runners.built=<Unix seconds>`, the build time.
+- `com.github.axross.crewshed.built=<Unix seconds>`, the build time.
 
 So an image built by CI or by hand carries the
 three declared labels, passes the CLI's contract check, and shows an unknown
-build age. The [CLI document](../../docs/marshal-cli/runner-images.md#the-image-contract)
+build age. The [CLI document](../../docs/core/runner-images.md#the-image-contract)
 says what the CLI does with each label, and when the contract version changes.
 
 ## The base pin

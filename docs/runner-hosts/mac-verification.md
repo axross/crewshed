@@ -30,7 +30,7 @@ the run goes in this order:
    as [Setting Up Softnet](./mac-setup.md#setting-up-softnet) lists it.
 2. Install the last command-line release's macOS binary with the macOS procedure at
    its tag, since no later build carries one. Open that guide as
-   [The Last Command-Line Release](../marshal-cli/release-artifacts.md#the-last-command-line-release)
+   [The Last Command-Line Release](../core/release-artifacts.md#the-last-command-line-release)
    says. Record its version, the commit of its tag and the
    program commit it was built from.
 3. Build the golden VM, then start the pools, with that release's `build` and
@@ -92,7 +92,7 @@ boot of 28 to 32 s; and a rebuild within the 100 GB reserve.
   configured pool's own job VMs and never another pool's, a lookalike's, or a golden or
   build VM.
 
-The [runtime test coverage](../marshal-cli/pool-runtime.md#what-the-tests-cover) identifies the suites that exercise the Tart backend and the VM shim.
+The [runtime test coverage](../core/pool-runtime.md#what-the-tests-cover) identifies the suites that exercise the Tart backend and the VM shim.
 
 **What no run has confirmed.** Each of these rests on a source or on the output
 of an Apple tool as the source prints it, and not on a run:
@@ -100,7 +100,7 @@ of an Apple tool as the source prints it, and not on a run:
 - An on-demand Linux pool on a Mac with Tart: that a job's VM boots after GitHub reports
   the demand, how long that takes, that the VM is deleted after the job, and that a
   stop, a sleep or a hard kill leave no VM, as the always-on checks above record. No
-  published release contains on-demand pools, so a run needs a Marshal build that does.
+  published release contains on-demand pools, so a run needs a build that does.
 - The guest agent runs commands as `admin`, and `admin` is in the `docker` group in a
   job VM without `sudo` (from the guest agent's source, not from a running VM).
 - In the build VM, the image build works with `sudo -n docker`, and the build creates

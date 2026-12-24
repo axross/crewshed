@@ -1,12 +1,11 @@
 //! helpers for the plain text the view shows. Text from the configuration, Docker or
 //! the agent is data: the view never marks it up, and the page sets it as text.
 
-use marshal_cli::instance::restart::{DELAYS, STOPPING_FAILURE, WINDOW};
+use crewshed_core::instance::restart::{DELAYS, STOPPING_FAILURE, WINDOW};
 
-/// what to do so a pending migration of `config.json` runs: it runs only when the
-/// agent starts.
-pub const MIGRATE_ON_NEXT_START: &str =
-    "Marshal migrates config.json when it next starts: quit Marshal and launch it again.";
+/// what a pending migration of `config.json` waits for: it runs only when the agent
+/// starts.
+pub const MIGRATES_ON_NEXT_START: &str = "Crewshed migrates config.json when it next starts";
 
 /// how many failures of the runtime core within the restart window stop the instance.
 pub const RESTART_FAILURES: usize = STOPPING_FAILURE;
@@ -92,6 +91,21 @@ pub fn capitalised(text: &str) -> String {
     })
 }
 
+/// `text` with its first letter in upper case, unless it starts with a file name such as
+/// `config.toml`, which is written as it is.
+#[must_use]
+pub fn capitalised_unless_file(text: &str) -> String {
+    let first = text.split_whitespace().next().unwrap_or_default();
+    let is_file = first.split_once('.').is_some_and(|(stem, extension)| {
+        !stem.is_empty() && extension.starts_with(|c: char| c.is_ascii_alphanumeric())
+    });
+    if is_file {
+        text.to_string()
+    } else {
+        capitalised(text)
+    }
+}
+
 /// a code of the agent's open sets, as words: `some_code` reads "Some code".
 #[must_use]
 pub fn humanised(code: &str) -> String {
@@ -108,10 +122,40 @@ pub fn list_of(names: &[String]) -> String {
     }
 }
 
-/// `count` with the noun in its singular or its plural.
+/// the space between a count and the word after it: the context line, and the Updates
+/// row's drain text that repeats it, keep the two on one line, so a count never breaks
+/// from its word, and every other surface (the tooltip, the menu's first line, the
+/// announcement) uses a plain space.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Gap {
+    Plain,
+    NoBreak,
+}
+
+impl Gap {
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Plain => " ",
+            Self::NoBreak => "\u{a0}",
+        }
+    }
+}
+
+/// `count` with the noun in its singular or its plural, a plain space between them.
 #[must_use]
 pub fn counted(count: u32, singular: &str, plural: &str) -> String {
-    format!("{count} {}", if count == 1 { singular } else { plural })
+    counted_with(count, singular, plural, Gap::Plain)
+}
+
+/// [`counted`] with the space between the count and the noun given.
+#[must_use]
+pub fn counted_with(count: u32, singular: &str, plural: &str, gap: Gap) -> String {
+    format!(
+        "{count}{}{}",
+        gap.as_str(),
+        if count == 1 { singular } else { plural }
+    )
 }
 
 #[cfg(test)]
@@ -163,5 +207,26 @@ mod tests {
     fn a_code_reads_as_words() {
         assert_eq!(humanised("some_new_state"), "Some new state");
         assert_eq!(capitalised(""), "");
+    }
+
+    #[test]
+    fn a_file_name_at_the_start_keeps_its_case_and_any_other_word_takes_a_capital() {
+        assert_eq!(
+            capitalised_unless_file("config.toml was not written"),
+            "config.toml was not written"
+        );
+        assert_eq!(
+            capitalised_unless_file("config.json is not valid"),
+            "config.json is not valid"
+        );
+        assert_eq!(
+            capitalised_unless_file("the file was not written."),
+            "The file was not written."
+        );
+        assert_eq!(
+            capitalised_unless_file("done. then more"),
+            "Done. then more"
+        );
+        assert_eq!(capitalised_unless_file(""), "");
     }
 }

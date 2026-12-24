@@ -12,7 +12,7 @@ The resident agent holds the lock, handles credentials and runs jobs. The app an
 
 The CLI's single-instance lock and control channel decide who can start, stop, or
 query the process that holds every pool's token, so who can reach them is a
-security rule. [CLI](../marshal-cli/foreground-instance.md#the-instance-layer) owns how each is
+security rule. [CLI](../core/foreground-instance.md#the-instance-layer) owns how each is
 built: its names, modes, and checks.
 
 - The lock is machine-wide and no child process inherits it. Every local user can
@@ -20,8 +20,19 @@ built: its names, modes, and checks.
   on. The lock does not say who holds it, so another local user can hold it or take
   its name first and so keep `start` from running. On Unix the lock file's owner
   can also replace the file while an instance holds it, so a second instance can
-  start: the [Unix residual case](../marshal-cli/foreground-instance.md#single-instance-lock). Both
+  start: the [Unix residual case](../core/foreground-instance.md#single-instance-lock). Both
   are accepted on a single-user host, and `start` reports a held lock.
+- Marshal, the product this one was renamed from, holds another lock, so this lock
+  does not keep a start of one from removing the other's job containers.
+  [The check for Marshal](../core/foreground-instance.md#the-check-for-marshal)
+  MUST refuse to prepare a pool or to build while Marshal's lock is held or cannot
+  be looked at, MUST look without creating the lock and without connecting to the
+  pipe, and MUST NOT take that lock for longer than the look. It does not protect
+  against a Marshal that starts later, which can remove this product's job and
+  retained diagnostic containers and the registrations of on-demand runners that are
+  not connected yet; that is accepted on a single-user host. Another local user can
+  make the check refuse by holding Marshal's lock or name, as they can hold this
+  product's own.
 - The control channel is per user: only the instance's own user can reach it, and
   no remote client can. Another user who takes this user's pipe name first stops
   the channel from opening, which is also accepted on a single-user host.
@@ -34,7 +45,7 @@ built: its names, modes, and checks.
   the instance can compare it with the one it started with.
 - The resident agent takes the same lock and opens the same channel with the same
   access rules, so only its user reaches it, and it serves protocol version 2
-  there; [Agent protocol version 2](../marshal-cli/agent-protocol.md#protocol-version-2) owns the protocol. A first line
+  there; [Agent protocol version 2](../core/agent-protocol.md#protocol-version-2) owns the protocol. A first line
   that is not a `hello` is refused and the connection closed, so no version 1
   request reaches the agent. A silent or stalled client cannot hold the agent:
   every connection limit is a timer, a client that stops reading is closed after
@@ -46,9 +57,10 @@ built: its names, modes, and checks.
   mode, refusal of remote clients and the only-user descriptor from one function,
   `instance::windows::control_pipe_options`, so the two cannot differ. A test on
   Windows shows a second pipe of the same name is refused as taken.
-- Only a debug build can move the lock, the channel, the log directory, or their
-  roots, for the tests; a release build always uses the host's fixed locations,
-  and a CI step checks in the release profile that it ignores the request. The
+- Only a debug build can move the lock, the channel, the log directory, the lock
+  looked at for Marshal, or their roots, for the tests; a release build always uses
+  the host's fixed locations, and CI steps check in the release profile that it
+  ignores the request. The
   `instance-helper` binary that the tests and CI run does nothing in a release
   build, including its mode that runs the agent. The `commands-helper` binary,
   which runs the library's foreground `start`, `build` and clients for the tests,
@@ -59,12 +71,12 @@ built: its names, modes, and checks.
 
 The resident agent reads each token from the operating system's
 credential store, not from a file, and it receives a token from a client over its
-control channel. [CLI](../marshal-cli/token-store.md#the-token-store) owns how the store is
+control channel. [CLI](../core/token-store.md#the-token-store) owns how the store is
 named and used.
 
 - On Windows a token is a generic credential in the user's Credential Manager,
-  named `app.axross.marshal:github.com/<owner>/<name>` for a repository or
-  `app.axross.marshal:github.com/<org>` for an organization, with **local** persistence.
+  named `app.axross.crewshed:github.com/<owner>/<name>` for a repository or
+  `app.axross.crewshed:github.com/<org>` for an organization, with **local** persistence.
   The crate's default persistence is the enterprise one, which roams with the user's
   profile and so would carry a repository's token to other machines of a domain
   account; the store asks for the local one, and a test on Windows reads the
@@ -72,9 +84,9 @@ named and used.
   can read a token file the user owns: the Credential Manager is not a boundary
   against the user's other programs.
 - On macOS a token is a generic password in the user's login keychain, with the
-  service `app.axross.marshal` and the account `github.com/<owner>/<name>` for a
+  service `app.axross.crewshed` and the account `github.com/<owner>/<name>` for a
   repository or `github.com/<org>` for an organization; its label, which Keychain
-  Access shows, is `Marshal: <owner>/<name>` or `Marshal: <org> (organisation)`. The
+  Access shows, is `Crewshed: <owner>/<name>` or `Crewshed: <org> (organisation)`. The
   agent is its only writer and reader. It adds each item with no access object of its
   own, so macOS trusts the adding program by its designated requirement and its
   team's partition, `teamid:<team>`. The requirement names the identifier
@@ -125,7 +137,7 @@ Residual risks, accepted on a single-user host:
   name a request names, until the next configuration read replaces it; each key is
   bounded by its form, `owner/name` for a repository or a login for an organization.
   The agent also keeps, for the life of the process, a record of what it has learned
-  about each key for its [re-reads](../marshal-cli/token-store.md#re-reading-a-miss),
+  about each key for its [re-reads](../core/token-store.md#re-reading-a-miss),
   and a configuration read does not replace it as it does the record above. A save or
   a removal the store accepts adds an entry for the key it names, as does an admission
   or a presence read of a configured key. Apart from a failed save, which drops its
@@ -143,7 +155,7 @@ Residual risks, accepted on a single-user host:
 ## Tokens Stay Out of the Log, and Job Clients End With `start`
 
 `start` holds every pool's token and each slot's JIT configuration for as long as it
-runs, and it writes a log that lives after it. [CLI](../marshal-cli/foreground-commands.md#running-a-host)
+runs, and it writes a log that lives after it. [CLI](../core/foreground-commands.md#running-a-host)
 owns how the log is written and masked and how its children are contained.
 
 - No token or JIT configuration reaches a log line, the terminal, a debug form, an
@@ -187,7 +199,7 @@ Residual risks, accepted on a single-user host:
 ## The TOML Configuration Holds No Token and Quotes No Line
 
 A configuration file is untrusted input, and an operator can paste a token into one
-by mistake. [TOML configuration](../marshal-cli/toml-configuration.md) owns the format, its problems, and the write
+by mistake. [TOML configuration](../core/toml-configuration.md) owns the format, its problems, and the write
 path; these are the properties it keeps.
 
 - The TOML format has no key for a token or a token file. `token_path` is an
@@ -229,7 +241,7 @@ The agent's `config_read`, `config_edit` and `config_reload` methods change the
 configuration, which decides the repositories runners register to, their labels and
 the folder diagnostics are exported to, and an applied edit or reload also puts the
 file's `[lifecycle]` settings in effect, such as the Run key value and keep-awake.
-[CLI](../marshal-cli/config-protocol.md#editing-the-configuration)
+[CLI](../core/config-protocol.md#editing-the-configuration)
 owns the methods; these are the properties they keep.
 
 - Only the agent's own user reaches the channel, under
@@ -276,20 +288,20 @@ Residual risks, accepted on a single-user host:
 ## Diagnostic Evidence Stays Private
 
 A diagnostic container's bundle holds what the collector observed during a job, and
-the job ran code from the repository. [CLI](../marshal-cli/diagnostics.md#diagnostics) owns
+the job ran code from the repository. [CLI](../core/diagnostics.md#diagnostics) owns
 how a bundle is written.
 
 - The sink is a directory the operator created, outside the checkout and private
   to the user who runs the CLI, so the evidence reaches no other user and none of
   the repository's files. The CLI refuses a sink that fails its checks and never
   creates, repairs, or relaxes one; the checks and the modes a bundle is written
-  with are under Sink checks in [CLI](../marshal-cli/diagnostics.md#diagnostics).
+  with are under Sink checks in [CLI](../core/diagnostics.md#diagnostics).
 - For `start` the checkout is the one above the configuration file; the agent's
   configuration lives outside any checkout, so the agent finds the checkout from
   the sink itself, the first directory at or above it that holds both `.git` and
   `cli/Cargo.toml`, and refuses a sink at or under it, with the same lexical,
   link-free comparison and the per-profile case rule ([The Checkout
-  Rule](../marshal-cli/json-validation.md#the-checkout-rule)). A sink the agent could not look at
+  Rule](../core/json-validation.md#the-checkout-rule)). A sink the agent could not look at
   from its own place, such as a path of another host, is not compared.
 - On Windows the CLI does not check the sink's owner or access rules, because no
   safe call reads them; a bundle inherits the sink's rules. The operator's ACL step
@@ -307,21 +319,28 @@ how a bundle is written.
   warning names only the pool, the container, and the gap.
 - A labelled container is removed only by a finalisation or by the manual
   recovery, so a later `start` with the pool's diagnostics off does not destroy its
-  evidence. [CLI](../marshal-cli/diagnostics.md#diagnostics) owns when a finalisation
+  evidence. [CLI](../core/diagnostics.md#diagnostics) owns when a finalisation
   exports, and the cases where it removes a container without an export.
+- A container with the diagnostics label of Marshal 0.3.0 is never stopped,
+  exported or removed by the CLI, only by
+  [its manual recovery](../runner-hosts/windows-diagnostics.md#recover-a-diagnostic-container-that-marshal-left).
+  That recovery is an exception to the archive reader above: the operator copies the
+  collector's directory with `docker cp`, which does not restrict names, links or
+  sizes, so the copy needs the care the procedure states. It still reads only the
+  identity allowlist from `docker inspect`.
 - A diagnostic VM on axmc is the exception, by design: the VM is the retained
   container, and it is deleted without an export in three cases only, a forced stop
   (a second SIGINT), a `start` that ends while it still holds the VM, whose VM shim
   deletes it, and a leftover at the next `start`. Each reports a diagnostic gap that
   names only the pool, the VM or container, and the gap. The paragraph "Evidence a
-  VM loses" in the [Tart backend](../marshal-cli/tart-backend.md#tart-backend) section of the
+  VM loses" in the [Tart backend](../core/tart-backend.md#tart-backend) section of the
   CLI document owns the cases.
 
 ## `build` Builds Only What the Binary Embeds
 
 The runner image every job runs in is built by `build` from the definition the CLI
 embeds when it is compiled, so what a host builds is what was reviewed and merged.
-[CLI](../marshal-cli/build-images.md#build) owns the steps.
+[CLI](../core/build-images.md#build) owns the steps.
 
 - `build` reads nothing from a checkout, the working directory, or the
   environment for its context: the embedded Dockerfile and the files it copies,

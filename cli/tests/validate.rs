@@ -7,8 +7,8 @@
     clippy::indexing_slicing
 )]
 
-use marshal_cli::profile::Profile;
-use marshal_cli::validate::{Failure, validate};
+use crewshed_core::profile::Profile;
+use crewshed_core::validate::{Failure, validate};
 
 fn errors(profile: Profile, configuration: &str) -> Vec<String> {
     match validate(configuration.as_bytes(), profile, None).outcome {

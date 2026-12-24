@@ -1,8 +1,8 @@
 //! the question before an action that costs something, when the main window is not shown
 //! to ask it: a small window of its own with Cancel focused.
 
-use marshal_session::{Confirmable, Then};
-use marshal_view::Confirmation;
+use crewshed_session::{Confirmable, Then};
+use crewshed_view::Confirmation;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewUrl, WebviewWindowBuilder};
 

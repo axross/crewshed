@@ -13,19 +13,19 @@ use std::future::Future;
 use std::rc::Rc;
 use std::time::Duration;
 
-use marshal_cli::instance::fake::{FakeCore, FakeSource};
-use marshal_cli::instance::lifecycle::{
+use crewshed_core::instance::fake::{FakeCore, FakeSource};
+use crewshed_core::instance::lifecycle::{
     Core, Ended, Instance, Monitor, Settings, Source, StopTimes,
 };
-use marshal_cli::instance::protocol::{Incoming, Request, Response};
-use marshal_cli::profile::Profile;
-use marshal_cli::runtime::backend::Backend;
-use marshal_cli::runtime::clock::Clock;
-use marshal_cli::runtime::fake::{FakeBackend, FakeClock, MemoryLog};
-use marshal_cli::validate::{Plan, validate};
+use crewshed_core::instance::protocol::{Incoming, Request, Response};
+use crewshed_core::profile::Profile;
+use crewshed_core::runtime::backend::Backend;
+use crewshed_core::runtime::clock::Clock;
+use crewshed_core::runtime::fake::{FakeBackend, FakeClock, MemoryLog};
+use crewshed_core::validate::{Plan, validate};
 use tokio::sync::{mpsc, oneshot};
 
-pub const CONFIG_PATH: &str = "/etc/marshal/host.json";
+pub const CONFIG_PATH: &str = "/etc/crewshed/host.json";
 
 pub const START: u64 = 1_709_618_828_009;
 

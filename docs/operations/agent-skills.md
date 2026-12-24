@@ -16,6 +16,10 @@ description: Find the installation procedure or the adopted decision that govern
 
 [Checking for Drift](../agent-work/skill-installation.md#checking-for-drift)
 
+### Delivering a Skill Refresh
+
+[Delivering a Skill Refresh](../agent-work/skill-installation.md#delivering-a-skill-refresh)
+
 ### When Upstream Renames a Skill
 
 [When Upstream Renames a Skill](../agent-work/skill-installation.md#when-upstream-renames-a-skill)
@@ -32,14 +36,14 @@ description: Find the installation procedure or the adopted decision that govern
 
 [The Register](../agent-work/skill-exceptions.md#the-register)
 
-### Gap - the library has no Docker, shell, or GitHub Actions workflow skill
+<a id="gap---the-library-has-no-docker-shell-or-github-actions-workflow-skill"></a>
 
-[Gap - the library has no Docker, shell, or GitHub Actions workflow skill](../agent-work/skill-exceptions.md#gap---the-library-has-no-docker-shell-or-github-actions-workflow-skill)
+[Local guidance for Dockerfiles, scripts and workflows](../agent-work/skill-exceptions.md#local-guidance-for-dockerfiles-scripts-and-workflows)
 
-### Gap - github-operation names no rewrite by the hosted write path
+<a id="gap---github-operation-names-no-rewrite-by-the-hosted-write-path"></a>
 
-[Gap - github-operation names no rewrite by the hosted write path](../agent-work/skill-exceptions.md#gap---github-operation-names-no-rewrite-by-the-hosted-write-path)
+[GitHub Write Fidelity in Claude Code Cloud Sessions](../agent-work/github-write-fidelity.md#github-write-fidelity-in-claude-code-cloud-sessions)
 
-### Deviation - a breaking change releases a minor version, not a major
+<a id="deviation---a-breaking-change-releases-a-minor-version-not-a-major"></a>
 
-[Deviation - a breaking change releases a minor version, not a major](../agent-work/skill-exceptions.md#deviation---a-breaking-change-releases-a-minor-version-not-a-major)
+[Version Rules](../releases/versions.md#version-rules)

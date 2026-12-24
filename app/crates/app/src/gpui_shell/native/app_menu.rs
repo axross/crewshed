@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
+use crewshed_tray::menu_id;
+use crewshed_view::{Action, Menu as ViewMenu};
 use gpui_kit::base::input;
 use gpui_kit::{App, KeyBinding, Menu, MenuItem, OsAction};
-use marshal_tray::menu_id;
-use marshal_view::{Action, Menu as ViewMenu};
 use objc2::MainThreadMarker;
 use objc2_app_kit::NSApplication;
 
@@ -77,7 +77,7 @@ fn item(
 }
 
 pub(super) fn set(view: Option<&ViewMenu>, cx: &App) {
-    let [_, start, stop, build, quit] = marshal_view::HOST.menu;
+    let [_, start, stop, build, quit] = crewshed_view::HOST.menu;
     cx.set_menus([
         Menu::new("Marshal").items([
             MenuItem::action("About Marshal", About),
@@ -118,7 +118,7 @@ mod tests {
         assert!(item(None, Action::StopAll, "Stop", StopAll).is_disabled());
         let mut menu = ViewMenu {
             summary: String::new(),
-            items: vec![marshal_view::MenuItem {
+            items: vec![crewshed_view::MenuItem {
                 action: Action::StopAll,
                 label: "Stop All Runners".into(),
                 available: false,

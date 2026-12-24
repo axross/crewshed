@@ -7,7 +7,7 @@
     clippy::indexing_slicing
 )]
 
-use marshal_feed::{
+use crewshed_feed::{
     Refusal, Released, check_feed, download_allowed, newer, recorded_sha256, release_address,
     sha256_hex, verify,
 };
@@ -86,7 +86,7 @@ fn a_changed_file_or_another_key_does_not_verify() {
     ));
     // the committed key reads as a minisign key, so a throwaway key's signature fails
     // on the key, not on reading it
-    let committed = marshal_feed::committed_public_key().unwrap();
+    let committed = crewshed_feed::committed_public_key().unwrap();
     match verify(
         &release_file(),
         &fixture("signed-1.4.0.sig"),
@@ -147,20 +147,20 @@ fn the_signature_must_name_the_feeds_version() {
 fn only_this_repositorys_release_files_are_downloaded() {
     let allowed = |address: &str| download_allowed(&Url::parse(address).expect("an address"));
     assert_eq!(
-        allowed("https://github.com/axross/runners/releases/download/v1.4.0/marshal.msi"),
+        allowed("https://github.com/axross/crewshed/releases/download/v1.4.0/marshal.msi"),
         Ok(())
     );
     for refused in [
-        "http://github.com/axross/runners/releases/download/v1.4.0/marshal.msi",
-        "https://github.com.example.invalid/axross/runners/releases/download/v1.4.0/m.msi",
-        "https://objects.githubusercontent.com/axross/runners/releases/download/v1/m.msi",
-        "https://github.com:8443/axross/runners/releases/download/v1.4.0/marshal.msi",
-        "https://someone@github.com/axross/runners/releases/download/v1.4.0/marshal.msi",
-        "https://github.com/axross/runners-fork/releases/download/v1.4.0/marshal.msi",
-        "https://github.com/axross/runners/releases/downloads/v1.4.0/marshal.msi",
-        "https://github.com/axross/runners/archive/refs/tags/v1.4.0.zip",
+        "http://github.com/axross/crewshed/releases/download/v1.4.0/marshal.msi",
+        "https://github.com.example.invalid/axross/crewshed/releases/download/v1.4.0/m.msi",
+        "https://objects.githubusercontent.com/axross/crewshed/releases/download/v1/m.msi",
+        "https://github.com:8443/axross/crewshed/releases/download/v1.4.0/marshal.msi",
+        "https://someone@github.com/axross/crewshed/releases/download/v1.4.0/marshal.msi",
+        "https://github.com/axross/crewshed-fork/releases/download/v1.4.0/marshal.msi",
+        "https://github.com/axross/crewshed/releases/downloads/v1.4.0/marshal.msi",
+        "https://github.com/axross/crewshed/archive/refs/tags/v1.4.0.zip",
         // dot segments are resolved before the path is read
-        "https://github.com/axross/runners/releases/download/../../../other/r/m.msi",
+        "https://github.com/axross/crewshed/releases/download/../../../other/r/m.msi",
     ] {
         assert!(
             matches!(allowed(refused), Err(Refusal::Address(_))),
@@ -213,7 +213,7 @@ fn the_feed_check_passes_the_feed_the_release_run_writes() {
     assert_eq!(checked(&good, "1.4.0", &sha, "key.pub"), Ok(()));
     assert_eq!(
         release_address("1.4.0", MSI),
-        "https://github.com/axross/runners/releases/download/v1.4.0/marshal-1.4.0-windows-x64.msi"
+        "https://github.com/axross/crewshed/releases/download/v1.4.0/marshal-1.4.0-windows-x64.msi"
     );
 }
 
@@ -334,7 +334,7 @@ fn the_updater_is_configured_as_the_plan_says_with_no_dangerous_option() {
     );
     assert_eq!(
         updater["endpoints"],
-        serde_json::json!([marshal_feed::ENDPOINT])
+        serde_json::json!([crewshed_feed::ENDPOINT])
     );
     assert_eq!(updater["requireSignedVersion"], true);
     assert_eq!(
@@ -342,7 +342,7 @@ fn the_updater_is_configured_as_the_plan_says_with_no_dangerous_option() {
         serde_json::json!({ "installMode": "passive" })
     );
     assert_eq!(
-        marshal_feed::committed_public_key().ok().as_deref(),
+        crewshed_feed::committed_public_key().ok().as_deref(),
         updater["pubkey"].as_str()
     );
     // the maintainer's update-feed key, minisign key ID 6F39E3131E21E1E4; a replaced key
@@ -433,7 +433,7 @@ fn no_default_feature_workflow_or_task_enables_the_rehearsal_build() {
         .collect();
     assert_eq!(
         rehearsal,
-        ["rehearsal = [\"tauri-shell\"]"],
+        [r#"rehearsal = ["tauri-shell"]"#],
         "no default or other feature turns the rehearsal on"
     );
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");

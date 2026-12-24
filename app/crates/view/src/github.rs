@@ -3,18 +3,18 @@
 //! the pause, and the job page Open run opens. Workflow and job names come from GitHub
 //! and are shown only as plain text.
 
-use marshal_cli::agent::snapshot::{PoolInfo, RunnerInfo, Snapshot};
-use marshal_cli::github_status::{
+use crewshed_core::agent::snapshot::{PoolInfo, RunnerInfo, Snapshot};
+use crewshed_core::github_status::{
     GithubStatus, OrganizationStatus, RepositoryStatus, RunnerStatus, clean,
 };
-use marshal_cli::token_store::TokenKey;
+use crewshed_core::token_store::TokenKey;
 use serde::Serialize;
 
-use crate::banner::{Banner, BannerKind, Tone};
+use crate::banner::{Banner, BannerKind, Tone, banner, spoken};
 use crate::host::WINDOWS;
 use crate::input::GithubFeed;
 use crate::state::Context;
-use crate::text::{counted, plain};
+use crate::text::{Gap, counted, counted_with, plain};
 use crate::view::Attention;
 
 /// where the hidden-names notice sends the reader, in one string so a platform where
@@ -26,9 +26,15 @@ fn hidden_names(context: &Context<'_>) -> String {
     HIDDEN_NAMES.replace(WINDOWS.host_document, context.input.words.host_document)
 }
 
-pub const UNAVAILABLE: &str = "GitHub status unavailable: the running agent does not report it.";
+/// the heading of the item that says the running agent does not report GitHub status.
+pub const UNAVAILABLE: &str = "GitHub status unavailable: the running agent does not report it";
 
-pub const UNAVAILABLE_FOR_NOW: &str = "GitHub status unavailable for now: the agent has no room for another subscription. Asking again every 60 s.";
+/// the heading of the item that says the agent has no room for another subscription.
+pub const UNAVAILABLE_FOR_NOW: &str =
+    "GitHub status unavailable for now: the agent has no room for another subscription";
+
+/// the one line of the item that says the agent has no room for another subscription.
+const ASKING_AGAIN: &str = "Asking again every 60 s.";
 
 pub const JOB_ENDED: &str = "That job has ended.";
 
@@ -252,10 +258,13 @@ pub fn running_jobs(context: &Context<'_>) -> u32 {
 }
 
 /// " · 2 running jobs", or nothing while no runner runs one.
-pub fn running_jobs_phrase(context: &Context<'_>) -> String {
+pub fn running_jobs_phrase(context: &Context<'_>, gap: Gap) -> String {
     match running_jobs(context) {
         0 => String::new(),
-        count => format!(" · {}", counted(count, "running job", "running jobs")),
+        count => format!(
+            " · {}",
+            counted_with(count, "running job", "running jobs", gap)
+        ),
     }
 }
 
@@ -422,18 +431,15 @@ fn thousands(value: u64) -> String {
     out
 }
 
-/// the footer's GitHub lines: the budget, or why there is no GitHub status, and the
-/// runners an oversize value left out.
+/// the footer's GitHub line: the request budget, none while the window shows no GitHub
+/// status or the agent cannot give it.
 pub fn footer_lines(context: &Context<'_>) -> Vec<String> {
-    let (opened_ms, value) = match context.input.github {
-        GithubFeed::Off => return Vec::new(),
-        GithubFeed::Unavailable => return vec![UNAVAILABLE.to_string()],
-        GithubFeed::UnavailableForNow => return vec![UNAVAILABLE_FOR_NOW.to_string()],
-        GithubFeed::Live { opened_ms, status } => (opened_ms, status),
+    let Some((opened_ms, value)) = status(context) else {
+        return Vec::new();
     };
     let clock = &context.input.clock;
     let budget = value.and_then(|value| value.budget.as_ref());
-    let mut lines = vec![match budget {
+    vec![match budget {
         None => format!("{BUDGET_LABEL}: not known yet"),
         Some(budget) => {
             let mut parts = vec![
@@ -461,17 +467,51 @@ pub fn footer_lines(context: &Context<'_>) -> Vec<String> {
             }
             parts.join(" · ")
         }
-    }];
-    if let Some(omitted) = value
-        .map(|value| value.omitted_runners)
-        .filter(|count| *count > 0)
-    {
-        lines.push(format!(
-            "GitHub's state cannot be shown for {}: the agent's report is too large.",
-            counted(omitted, "runner", "runners")
-        ));
+    }]
+}
+
+/// a neutral item of `kind` about the feed, with its `line` if it has one, announced as
+/// `announcement`.
+fn feed_item(kind: BannerKind, heading: &str, line: Option<&str>, announcement: String) -> Banner {
+    let lines = line.map(str::to_string).into_iter().collect();
+    banner(kind, Tone::Neutral, heading, lines, announcement)
+}
+
+/// the item that says which runners an oversize value left out. It is one item while it
+/// shows, whatever the count, so its announcement is keyed by its kind alone.
+fn oversize_item(omitted: u32) -> Banner {
+    let heading = format!(
+        "GitHub's state cannot be shown for {}: the agent's report is too large",
+        counted(omitted, "runner", "runners")
+    );
+    let mut item = feed_item(BannerKind::GithubOversize, &heading, None, heading.clone());
+    item.announce_key = Some("oversize".to_string());
+    item
+}
+
+/// the neutral item that says why there is no GitHub status, or which runners an oversize
+/// value left out.
+pub(crate) fn status_item(context: &Context<'_>) -> Option<Banner> {
+    match context.input.github {
+        GithubFeed::Off => None,
+        // announced with a final stop that its heading does not have
+        GithubFeed::Unavailable => Some(feed_item(
+            BannerKind::GithubUnavailable,
+            UNAVAILABLE,
+            None,
+            format!("{UNAVAILABLE}."),
+        )),
+        GithubFeed::UnavailableForNow => Some(feed_item(
+            BannerKind::GithubUnavailableForNow,
+            UNAVAILABLE_FOR_NOW,
+            Some(ASKING_AGAIN),
+            spoken(UNAVAILABLE_FOR_NOW, ASKING_AGAIN),
+        )),
+        GithubFeed::Live { status, .. } => status
+            .map(|value| value.omitted_runners)
+            .filter(|count| *count > 0)
+            .map(oversize_item),
     }
-    lines
 }
 
 /// the budget's level while the view shows GitHub status.
@@ -496,27 +536,14 @@ pub fn paused_banner(context: &Context<'_>) -> Option<Banner> {
         thousands(budget.remaining),
         thousands(budget.limit)
     );
-    Some(Banner {
-        kind: BannerKind::GithubPaused,
-        tone: Tone::Warning,
-        announcement: format!("{heading}: {body}"),
-        heading,
-        lines: vec![body],
-        action: None,
-    })
-}
-
-/// the one-time announcements of the feed itself.
-pub fn feed_attention(context: &Context<'_>) -> Option<Attention> {
-    let (key, text) = match context.input.github {
-        GithubFeed::Unavailable => ("github:unavailable", UNAVAILABLE),
-        GithubFeed::UnavailableForNow => ("github:unavailable-for-now", UNAVAILABLE_FOR_NOW),
-        _ => return None,
-    };
-    Some(Attention {
-        key: key.to_string(),
-        text: text.to_string(),
-    })
+    let announcement = format!("{heading}: {body}");
+    Some(banner(
+        BannerKind::GithubPaused,
+        Tone::Warning,
+        &heading,
+        vec![body],
+        announcement,
+    ))
 }
 
 /// the address of the job a runner of `pool` named `runner` runs, built from the pool's

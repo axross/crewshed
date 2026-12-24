@@ -16,8 +16,8 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
 
-use marshal_cli::golden::steps::LAUNCHER;
-use marshal_cli::runtime::docker_args::JIT_VARIABLE;
+use crewshed_core::golden::steps::LAUNCHER;
+use crewshed_core::runtime::docker_args::JIT_VARIABLE;
 use support::{TempDir, settle_executable};
 
 const SECRET: &str = "eyJmYWtlIjoianVzdC1hLXRlc3QifQ==";
@@ -32,7 +32,7 @@ impl Launcher {
     /// with `docker_exit`.
     fn new(docker_exit: i32) -> Self {
         let dir = TempDir::new();
-        let script = dir.write("marshal-launch", LAUNCHER.as_bytes());
+        let script = dir.write("crewshed-launch", LAUNCHER.as_bytes());
         let docker = dir.write(
             "bin/docker",
             format!(

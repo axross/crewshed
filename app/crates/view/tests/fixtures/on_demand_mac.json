@@ -5,7 +5,7 @@
     "since": 1793762100000
   },
   "configuration": {
-    "path": "/Users/<user>/Library/Application Support/marshal/config.toml",
+    "path": "/Users/<user>/Library/Application Support/crewshed/config.toml",
     "problems": []
   },
   "runners_up": 2,
@@ -54,7 +54,7 @@
         {
           "slot": 1,
           "state": "running",
-          "workload": "marshal-job-native-1-20261104033000000",
+          "workload": "crewshed-job-native-1-20261104033000000",
           "workload_kind": "vm",
           "since": 1793763400000
         },

@@ -13,16 +13,16 @@ mod support;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use marshal_cli::edit::{
+use crewshed_core::edit::{
     ConfigFile, Edit, EditError, Operation, Value, edit_config, remove_leftover_temporary_files,
     rewrite,
 };
-use marshal_cli::profile::Profile;
-use marshal_cli::validate::{Failure, Key, KeyPath, validate_toml};
+use crewshed_core::profile::Profile;
+use crewshed_core::validate::{Failure, Key, KeyPath, validate_toml};
 use support::TempDir;
 
 const SAMPLE: &str = "\
-# Marshal configuration for this host.
+# Crewshed configuration for this host.
 schema_version = 1
 routing_label = \"axpc\" # the label the old profile implied
 image_name = \"ghcr.io/octo/runner:1\"
@@ -909,7 +909,7 @@ fn an_edit_that_names_a_place_the_document_lacks_is_refused_and_the_file_stays()
 #[test]
 fn a_file_holding_the_removal_marker_is_refused_as_the_files_form() {
     let config = Config::new(&format!(
-        "# marshal-edit-removed-9f4c1e7a2b6d8035\n{SAMPLE}"
+        "# crewshed-edit-removed-9f4c1e7a2b6d8035\n{SAMPLE}"
     ));
     let error = config
         .edit(&[set(pool(0, Key::Slots), Value::Integer(3))])

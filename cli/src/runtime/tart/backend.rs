@@ -1,6 +1,6 @@
 //! the Tart backend: a job VM per job, cloned from the golden VM and booted for one
 //! job, with every Docker command of the run contract run inside it through the
-//! guest agent; `docs/marshal-cli/tart-backend.md` describes the steps, the budgets and the
+//! guest agent; `docs/core/tart-backend.md` describes the steps, the budgets and the
 //! texts.
 
 use std::cell::{Cell, RefCell};
@@ -1086,6 +1086,8 @@ impl<C: Clock> Backend for TartBackend<C> {
                 .map(|entry| entry.name.clone())
                 .collect(),
             diagnostic: Vec::new(),
+            marshal_diagnostic: Vec::new(),
+            marshal_probes: Vec::new(),
         })
     }
 

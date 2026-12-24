@@ -16,7 +16,7 @@ pub const GUEST_USER: &str = "admin";
 
 /// where the launcher is installed, which `tart exec` runs with the arguments of a
 /// `docker run` and the JIT configuration on standard input.
-pub const LAUNCHER_PATH: &str = "/usr/local/bin/marshal-launch";
+pub const LAUNCHER_PATH: &str = "/usr/local/bin/crewshed-launch";
 
 /// the id of the `docker` group, which owns the socket the runner container mounts:
 /// the golden VM creates the group with it, and the runner image's `docker` group

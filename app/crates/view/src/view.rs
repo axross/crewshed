@@ -2,37 +2,96 @@
 //! computed from the agent's latest snapshot and the app's own state. The page sets the
 //! text of every field as text and never as markup.
 
-use marshal_cli::agent::snapshot::Snapshot;
+use crewshed_core::agent::snapshot::Snapshot;
 use serde::Serialize;
 
-use crate::banner::{Banner, banners};
+use crate::banner::Banner;
 use crate::clock::Clock;
 use crate::confirm::confirmation;
 use crate::control::{Action, Control, Look, control};
 use crate::footer::{Footer, footer};
+use crate::host::HostWords;
 use crate::icon::{IconState, shape};
+use crate::images::{self, ImageCard};
 use crate::input::{Cause, Connection, Input};
 use crate::menu::{Menu, menu};
 use crate::pools::{PoolCard, cards};
+use crate::region::Region;
 use crate::settings::{self, SettingsTab};
-use crate::state::{Context, ImageStatus, Resident, Stop};
+use crate::state::{Context, Resident, Stop};
 use crate::summary::{Summary, summary};
 use crate::tokens::{self, TokensTab};
 
-/// the tab the window opens on.
+/// a tab of the window; the window opens on Pools or Tokens.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Tab {
     Pools,
     Tokens,
+    Settings,
 }
 
-/// the whole window saying why Marshal does not control the runners.
+/// where a link or button takes the reader.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Destination {
+    LogFolder,
+    /// selects `tab`, then moves focus to the element of the page whose key is `target`;
+    /// where no such element is drawn, focus stays where it was.
+    Jump {
+        tab: Tab,
+        target: String,
+    },
+}
+
+/// an action that takes the reader somewhere, as a message's link beside its one action or
+/// the "Crewshed" group's button: its text, and where the window takes them when it is
+/// activated. The view names both, and the page follows them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct MessageLink {
+    pub label: String,
+    pub opens: Destination,
+}
+
+impl MessageLink {
+    /// Open Log Folder.
+    pub(crate) fn log_folder() -> Self {
+        Self {
+            label: "Open Log Folder".to_string(),
+            opens: Destination::LogFolder,
+        }
+    }
+
+    /// a link that moves the reader to the element of `tab` whose key is `target`.
+    pub(crate) fn jump(label: &str, tab: Tab, target: &str) -> Self {
+        Self {
+            label: label.to_string(),
+            opens: Destination::Jump {
+                tab,
+                target: target.to_string(),
+            },
+        }
+    }
+
+    /// the link a message's lines call for: Open Log Folder when a line names the host's log
+    /// folder, which is when a message sends the reader there.
+    pub(crate) fn for_lines(lines: &[String], words: &HostWords) -> Option<Self> {
+        lines
+            .iter()
+            .any(|line| line.contains(words.log_folder))
+            .then(Self::log_folder)
+    }
+}
+
+/// the whole window saying why Crewshed does not control the runners.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct FullWindow {
     pub heading: String,
     pub lines: Vec<String>,
     pub action: Option<Control>,
+    /// Open Log Folder, when a line names the host's log folder. The announcement does
+    /// not carry it.
+    pub link: Option<MessageLink>,
     pub announcement: String,
 }
 
@@ -40,7 +99,7 @@ pub struct FullWindow {
 pub struct Header {
     pub heading: String,
     pub line: String,
-    /// Start All, Stop All and, while the image needs building, Build Image.
+    /// Start All, Stop All and, while an image needs building, Build Image.
     pub controls: Vec<Control>,
     /// the tab the window opens on: Tokens while no repository has a token.
     pub opens_on: Tab,
@@ -53,11 +112,15 @@ pub struct Header {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ListWindow {
     pub header: Header,
-    /// the first items of the scrolling list, over every tab.
-    pub banners: Vec<Banner>,
+    /// the region that leads the scrolling list, over every tab. Boxed, so the list
+    /// window stays near the size of the full window.
+    pub region: Box<Region>,
     pub pools: Vec<PoolCard>,
     /// what stands where the pools would be when there are none.
     pub pools_note: Option<String>,
+    /// each image's state and rows, and the leftovers, as the image card draws them. Boxed, as
+    /// the region is, so the list window stays near the size of the full window.
+    pub image_card: Box<ImageCard>,
     pub tokens: TokensTab,
     pub settings: SettingsTab,
     /// whether the list is the last one heard: its words take the low-emphasis colour.
@@ -109,7 +172,7 @@ fn full_window(context: &Context<'_>) -> FullWindow {
             cause: Cause::RestartFailed,
             ..
         } => (
-            "Marshal cannot reach its agent",
+            "Crewshed cannot reach its agent",
             vec![format!(
                 "The agent did not start, or stopped answering and did not come back after one restart. The log in {} says why.",
                 context.input.words.log_folder
@@ -119,46 +182,46 @@ fn full_window(context: &Context<'_>) -> FullWindow {
         Resident::LostContact {
             cause: Cause::Busy, ..
         } => (
-            "Marshal cannot reach its agent",
-            vec!["The agent is busy. Marshal tries again every 5 s.".to_string()],
+            "Crewshed cannot reach its agent",
+            vec!["The agent is busy. Crewshed tries again every 5 s.".to_string()],
             Some(try_again()),
         ),
         Resident::NotAnswering => (
             "The agent is not answering",
             vec![
-                "Marshal's agent did not answer within 5 s, and its runners may still be running."
+                "Crewshed's agent did not answer within 5 s, and its runners may still be running."
                     .to_string(),
                 context.input.words.end_stuck_agent.to_string(),
             ],
             Some(try_again()),
         ),
         Resident::LockHeld => (
-            "Another Marshal is running",
+            "Another Crewshed is running",
             vec![context.input.words.lock_held.to_string()],
             None,
         ),
         Resident::OutsideApplications => (
             "Move Marshal to Applications",
             vec![
-                "Marshal runs its runners only when it is opened from Applications.".to_string(),
+                "Crewshed runs its runners only when it is opened from Applications.".to_string(),
                 "Quit this copy, move Marshal to the Applications folder, and open it from there."
                     .to_string(),
             ],
             Some(control(
                 context,
                 Action::Quit,
-                "Quit Marshal",
+                "Quit Crewshed",
                 Look::Solid,
                 None,
             )),
         ),
         Resident::Quitting => (
-            "Quitting Marshal",
+            "Quitting Crewshed",
             vec!["The window closes with the app.".to_string()],
             None,
         ),
         _ => (
-            "Starting Marshal",
+            "Starting Crewshed",
             vec!["Connecting to the agent.".to_string()],
             None,
         ),
@@ -167,30 +230,29 @@ fn full_window(context: &Context<'_>) -> FullWindow {
     FullWindow {
         heading: heading.to_string(),
         announcement: format!("{heading}. {lead}"),
+        link: MessageLink::for_lines(&lines, &context.input.words),
         lines,
         action,
     }
 }
 
-/// whether the header offers Build Image: the image is missing, being built, failed or
-/// out of date.
-fn header_offers_build(context: &Context<'_>) -> bool {
+/// whether the header offers Build Image: a build runs or has just failed, or any image is
+/// missing, does not match, is out of date or failed to build.
+fn header_offers_build(context: &Context<'_>, images: &ImageCard) -> bool {
     matches!(context.resident, Resident::Building { .. })
         || matches!(context.resident, Resident::Stopped(Stop::ImageBuildFailed))
-        || matches!(
-            context.image,
-            ImageStatus::Missing | ImageStatus::Mismatched | ImageStatus::OutOfDate
-        )
+        || images.calls_for_a_build()
 }
 
 fn header(
     context: &Context<'_>,
     summary: &Summary,
-    banners: &[Banner],
+    region: &Region,
+    images: &ImageCard,
     tokens: &TokensTab,
     settings: &SettingsTab,
 ) -> Header {
-    let banner_leads = banners.iter().any(|banner| {
+    let banner_leads = region.messages().any(|banner| {
         banner.action.as_ref().is_some_and(|action| {
             action.available && matches!(action.action, Action::BuildImage | Action::TryAgain)
         })
@@ -210,7 +272,7 @@ fn header(
             confirmation(context, &Action::StopAll),
         ),
     ];
-    if header_offers_build(context) {
+    if header_offers_build(context, images) {
         controls.push(control(
             context,
             Action::BuildImage,
@@ -282,8 +344,8 @@ fn attention(cards: &[PoolCard]) -> Vec<Attention> {
     found
 }
 
-fn github_attention(context: &Context<'_>, cards: &[PoolCard]) -> Vec<Attention> {
-    let mut found: Vec<Attention> = crate::github::feed_attention(context).into_iter().collect();
+fn github_attention(cards: &[PoolCard]) -> Vec<Attention> {
+    let mut found: Vec<Attention> = Vec::new();
     for item in cards
         .iter()
         .flat_map(|card| &card.github_notes)
@@ -303,9 +365,9 @@ pub fn build(input: &Input<'_>) -> View {
     let editor = input.editor.then(|| {
         crate::editor_access(
             if cfg!(target_os = "macos") {
-                marshal_cli::profile::Profile::Axmc
+                crewshed_core::profile::Profile::Axmc
             } else {
-                marshal_cli::profile::Profile::Axpc
+                crewshed_core::profile::Profile::Axpc
             },
             input.connection,
             input.snapshot,
@@ -332,24 +394,26 @@ pub fn build(input: &Input<'_>) -> View {
             github_level: None,
         };
     }
-    let banners = banners(&context);
+    let region = Box::new(Region::of(&context));
     let tokens = tokens::tab(&context);
     let settings = settings::tab(&context);
-    let header = header(&context, &summary, &banners, &tokens, &settings);
+    let images = images::card(&context);
+    let header = header(&context, &summary, &region, &images, &tokens, &settings);
     let pools = cards(&context);
     View {
         icon,
         tooltip,
         menu,
         attention: attention(&pools),
-        github_attention: github_attention(&context, &pools),
+        github_attention: github_attention(&pools),
         github_level: crate::github::level(&context),
         window: Window {
             body: Body::List(ListWindow {
                 header,
-                banners,
+                region,
                 pools_note: pools_note(&context),
                 pools,
+                image_card: Box::new(images),
                 tokens,
                 settings,
                 stale: context.is_stale(),
@@ -362,12 +426,13 @@ pub fn build(input: &Input<'_>) -> View {
 }
 
 impl View {
-    /// the banners of the list, or none while the whole window speaks.
+    /// the messages of the list's region, the state message first, or none while the
+    /// whole window speaks.
     #[must_use]
-    pub fn banners(&self) -> &[Banner] {
+    pub fn banners(&self) -> Vec<&Banner> {
         match &self.window.body {
-            Body::List(list) => &list.banners,
-            Body::Full(_) => &[],
+            Body::List(list) => list.region.messages().collect(),
+            Body::Full(_) => Vec::new(),
         }
     }
 
@@ -396,7 +461,7 @@ fn of_snapshot(snapshot: Option<&Snapshot>) -> View {
     let connection = if snapshot.is_some() {
         Connection::Connected
     } else {
-        Connection::StartingMarshal
+        Connection::StartingCrewshed
     };
     build(&Input::new(connection, snapshot, Clock::new(0, 0)))
 }

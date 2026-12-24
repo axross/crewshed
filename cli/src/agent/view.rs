@@ -9,6 +9,7 @@ use crate::host_config::{FileStatus, Loaded, Migration, MigrationFailure, Origin
 use crate::image::check::{Freshness, freshness_findings, status_fields};
 use crate::image::macos_base::MACOS_BASE;
 use crate::image::macos_golden::{self, MacosFreshness};
+use crate::profile::{Os, Profile};
 use crate::runtime::backend::{ExportOutcome, HostWait};
 use crate::runtime::board::{Board, PoolState, Row, SlotState};
 use crate::runtime::diagnostic::BUNDLE_QUOTA;
@@ -75,8 +76,8 @@ fn export_word(outcome: ExportOutcome) -> &'static str {
 
 fn warning(finding: &Freshness) -> ImageWarning {
     match finding {
-        Freshness::NotBuiltByMarshal => ImageWarning {
-            code: "not_built_by_marshal".to_string(),
+        Freshness::NotBuiltByCrewshed => ImageWarning {
+            code: "not_built_by_crewshed".to_string(),
             ..ImageWarning::default()
         },
         Freshness::PackagesOld { days } => ImageWarning {
@@ -418,6 +419,8 @@ impl View<'_> {
             ),
             slots: entry.slots,
             runners,
+            // an on-demand pool registers under its scale set's name alone
+            labels: entry.scale_set.is_none().then(|| entry.labels.clone()),
             diagnostics: self.diagnostics(entry),
             on_demand: self.on_demand(
                 &entry.name,
@@ -527,9 +530,20 @@ impl View<'_> {
     }
 
     /// the golden macOS VM's entry, after the Linux one, once a check found it or
-    /// found none.
+    /// found none, or, once the image check has run on a host with no macOS pool,
+    /// the entry that says it is not used.
     fn macos_image(&self) -> Option<ImageInfo> {
-        let golden = self.inner.macos_golden.as_ref()?.as_deref();
+        let Some(golden) = self.inner.macos_golden.as_ref() else {
+            return self.macos_not_used().then(|| ImageInfo {
+                name: macos_golden::IMAGE_NAME.to_string(),
+                lines: vec![ImageLine {
+                    name: "golden-vm-version".to_string(),
+                    value: "not used, no macOS pool".to_string(),
+                }],
+                warnings: Vec::new(),
+            });
+        };
+        let golden = golden.as_deref();
         let lines = macos_golden::lines(golden, &MACOS_BASE, self.now)
             .into_iter()
             .map(|(name, value)| ImageLine {
@@ -540,6 +554,11 @@ impl View<'_> {
         let warnings = macos_golden::findings(golden, &MACOS_BASE, self.now)
             .into_iter()
             .map(|finding| match finding {
+                MacosFreshness::ImageOld { days } => ImageWarning {
+                    code: "image_old".to_string(),
+                    days: Some(days),
+                    version: None,
+                },
                 MacosFreshness::RunnerMayBeNewer { version, days } => ImageWarning {
                     code: "runner_may_be_newer".to_string(),
                     days: Some(days),
@@ -566,6 +585,17 @@ impl View<'_> {
             lines,
             warnings,
         })
+    }
+
+    /// whether the host runs its pools on Tart with none of them macOS, and its image
+    /// check has run, so the golden macOS VM is not used.
+    fn macos_not_used(&self) -> bool {
+        let checked = matches!(&self.inner.image, Some((_, Some(_))));
+        checked
+            && self.inner.plan().is_some_and(|plan| {
+                plan.profile == Profile::Axmc
+                    && !plan.entries.iter().any(|entry| entry.os == Some(Os::Macos))
+            })
     }
 
     fn image(&self) -> Option<ImageInfo> {
@@ -600,7 +630,7 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
-    use crate::image::check::date_seconds;
+    use crate::image::check::{ImageCheck, date_seconds};
     use crate::image::runner::release;
     use crate::profile::Profile;
     use crate::token_store::TokenStore;
@@ -656,8 +686,14 @@ mod tests {
         listeners: &BTreeMap<String, ListenerView>,
         tokens: &StoreTokens,
     ) -> Snapshot {
-        let mut inner = Inner::new(Phase::Running);
+        let mut inner = running_with(vec![entry]);
         inner.macos_golden = macos_golden;
+        snapshot_of(&inner, board, listeners, tokens)
+    }
+
+    /// a running agent whose configuration in use holds `entries`.
+    fn running_with(entries: Vec<Entry>) -> Inner {
+        let mut inner = Inner::new(Phase::Running);
         inner.loaded = Some(Loaded {
             file: FileStatus::Valid,
             in_use: Some(crate::host_config::InUse {
@@ -665,7 +701,7 @@ mod tests {
                 plan: Plan {
                     profile: Profile::Axmc,
                     image_name: None,
-                    entries: vec![entry],
+                    entries,
                     budget: None,
                     settings: None,
                 },
@@ -674,10 +710,19 @@ mod tests {
             migration: Migration::None,
             problems: Vec::new(),
         });
+        inner
+    }
+
+    fn snapshot_of(
+        inner: &Inner,
+        board: &Board,
+        listeners: &BTreeMap<String, ListenerView>,
+        tokens: &StoreTokens,
+    ) -> Snapshot {
         let retained = Retained::default();
         View {
             version: "test",
-            inner: &inner,
+            inner,
             config_path: "config.toml",
             board,
             retained: &retained,
@@ -767,13 +812,26 @@ mod tests {
     }
 
     #[test]
+    fn an_always_on_entry_keeps_its_labels_while_its_old_listeners_cleanup_is_pending() {
+        let labels = platform_and_routing_labels();
+        let mut edited = entry();
+        edited.labels.clone_from(&labels);
+        let listeners = BTreeMap::from([("pool".to_string(), listener_of("owner", "repository"))]);
+        let tokens = StoreTokens::new(None, Duration::ZERO);
+        let snapshot = snapshot_with(&Board::default(), None, edited, &listeners, &tokens);
+        let card = &snapshot.pools[0];
+        assert!(card.on_demand.as_ref().unwrap().cleanup_incomplete);
+        assert_eq!(card.labels, Some(labels));
+    }
+
+    #[test]
     fn a_found_golden_macos_vm_is_an_image_entry_with_its_lines_and_a_check_without_one_is_none() {
         let board = Board::default();
         assert!(snapshot(&board, None).images.is_empty());
         let images = snapshot(
             &board,
             Some(Some(
-                "marshal-golden-macos-g1-r9.9.9-20260101000000".to_string(),
+                "crewshed-golden-macos-g1-r9.9.9-20260101000000".to_string(),
             )),
         )
         .images;
@@ -787,13 +845,14 @@ mod tests {
             [
                 "name",
                 "golden-vm-version",
+                "image-built",
                 "runner-version",
                 "base-published"
             ]
         );
         assert_eq!(
             image.lines[0].value,
-            "marshal-golden-macos-g1-r9.9.9-20260101000000"
+            "crewshed-golden-macos-g1-r9.9.9-20260101000000"
         );
         assert!(
             image
@@ -846,7 +905,7 @@ mod tests {
 
     #[test]
     fn the_golden_macos_vm_entry_warns_of_its_runner_in_the_linux_golden_vms_age_bands() {
-        let golden = Some("marshal-golden-macos-g1-r2.337.0-20260101000000");
+        let golden = Some("crewshed-golden-macos-g1-r2.337.0-20260101000000");
         let warnings = |days| runner_age_warnings(golden, days);
         let warning =
             |code: &str, days| (code.to_string(), Some(days), Some("2.337.0".to_string()));
@@ -857,10 +916,157 @@ mod tests {
         assert_eq!(warnings(21), [warning("runner_old", 21)]);
     }
 
+    /// the golden macOS VM's entry of a view whose clock is `days` after the build
+    /// time its name records, 2026-01-01.
+    fn golden_entry_after(golden: Option<&str>, days: u64) -> ImageInfo {
+        let midnight = date_seconds("2026-01-01").unwrap();
+        golden_entry_at(golden, midnight + days * 86_400)
+    }
+
+    /// the golden macOS VM's entry of a view whose clock reads `now` Unix seconds.
+    fn golden_entry_at(golden: Option<&str>, now: u64) -> ImageInfo {
+        let mut inner = Inner::new(Phase::Running);
+        inner.macos_golden = Some(golden.map(str::to_string));
+        let board = Board::default();
+        let retained = Retained::default();
+        let tokens = StoreTokens::new(None, Duration::ZERO);
+        let snapshot = View {
+            version: "test",
+            inner: &inner,
+            config_path: "config.toml",
+            board: &board,
+            retained: &retained,
+            tokens: &tokens,
+            listeners: &BTreeMap::new(),
+            left: &[],
+            now: UNIX_EPOCH + Duration::from_secs(now),
+        }
+        .snapshot();
+        let [image] = snapshot.images.as_slice() else {
+            panic!("{:?}", snapshot.images)
+        };
+        image.clone()
+    }
+
+    fn image_built(image: &ImageInfo) -> Option<&str> {
+        image
+            .lines
+            .iter()
+            .find(|line| line.name == "image-built")
+            .map(|line| line.value.as_str())
+    }
+
+    const BUILT_2026_01_01: &str = "crewshed-golden-macos-g1-r2.337.0-20260101000000";
+
+    #[test]
+    fn the_golden_macos_vm_entry_reports_its_build_age_in_the_words_of_the_linux_entry() {
+        let after = |days| golden_entry_after(Some(BUILT_2026_01_01), days);
+        assert_eq!(image_built(&after(0)), Some("0 days ago"));
+        assert_eq!(image_built(&after(5)), Some("5 days ago"));
+        assert_eq!(image_built(&golden_entry_after(None, 5)), Some("unknown"));
+        let unreadable = "crewshed-golden-macos-g1-r2.337.0-20261301000000";
+        assert_eq!(
+            image_built(&golden_entry_after(Some(unreadable), 5)),
+            Some("unknown")
+        );
+    }
+
+    #[test]
+    fn the_snapshots_build_age_counts_24_hour_days_from_the_name_not_calendar_dates() {
+        // built at 23:00 on 2026-01-01
+        let golden = Some("crewshed-golden-macos-g1-r2.337.0-20260101230000");
+        let built = date_seconds("2026-01-01").unwrap() + 23 * 3600;
+        let after =
+            |seconds| image_built(&golden_entry_at(golden, built + seconds)).map(str::to_string);
+        assert_eq!(after(2 * 3600).as_deref(), Some("0 days ago"));
+        assert_eq!(after(86_400 - 1).as_deref(), Some("0 days ago"));
+        assert_eq!(after(86_400).as_deref(), Some("1 days ago"));
+    }
+
+    #[test]
+    fn the_golden_macos_vm_entry_warns_image_old_from_7_days_of_build_age_with_its_days() {
+        let old = |days| -> Vec<Option<u64>> {
+            golden_entry_after(Some(BUILT_2026_01_01), days)
+                .warnings
+                .iter()
+                .filter(|warning| warning.code == "image_old")
+                .map(|warning| warning.days)
+                .collect()
+        };
+        assert_eq!(old(6), []);
+        for days in [7, 20, 21] {
+            assert_eq!(old(days), [Some(days)]);
+        }
+    }
+
+    /// the snapshot's images of an agent on `profile` that runs `os` pools and whose
+    /// image check found `check`, or has not run.
+    fn images_of(profile: Profile, os: Os, check: Option<ImageCheck>) -> Vec<ImageInfo> {
+        let mut pool = entry();
+        pool.os = Some(os);
+        let mut inner = running_with(vec![pool]);
+        if let Some(loaded) = &mut inner.loaded
+            && let Some(in_use) = &mut loaded.in_use
+        {
+            in_use.plan.profile = profile;
+        }
+        inner.image = Some(("image".to_string(), check));
+        snapshot_of(
+            &inner,
+            &Board::default(),
+            &BTreeMap::new(),
+            &StoreTokens::new(None, Duration::ZERO),
+        )
+        .images
+    }
+
+    #[test]
+    fn a_tart_host_with_no_macos_pool_lists_its_golden_macos_vm_as_not_used_once_checked() {
+        let images = images_of(Profile::Axmc, Os::Linux, Some(ImageCheck::Missing));
+        let [linux, macos] = images.as_slice() else {
+            panic!("{images:?}")
+        };
+        assert_eq!(linux.name, "image");
+        assert_eq!(macos.name, "golden macOS VM");
+        assert_eq!(
+            macos.lines,
+            [ImageLine {
+                name: "golden-vm-version".to_string(),
+                value: "not used, no macOS pool".to_string(),
+            }]
+        );
+        assert_eq!(macos.warnings, []);
+    }
+
+    #[test]
+    fn the_golden_macos_vm_is_not_called_unused_before_the_check_or_with_a_macos_pool_or_on_docker()
+    {
+        let names = |images: Vec<ImageInfo>| -> Vec<String> {
+            images.into_iter().map(|image| image.name).collect()
+        };
+        assert_eq!(names(images_of(Profile::Axmc, Os::Linux, None)), ["image"]);
+        assert_eq!(
+            names(images_of(
+                Profile::Axmc,
+                Os::Macos,
+                Some(ImageCheck::Missing)
+            )),
+            ["image"]
+        );
+        assert_eq!(
+            names(images_of(
+                Profile::Axpc,
+                Os::Linux,
+                Some(ImageCheck::Missing)
+            )),
+            ["image"]
+        );
+    }
+
     #[test]
     fn an_unknown_runner_gives_only_an_unknown_age() {
         assert_eq!(
-            runner_age_warnings(Some("marshal-golden-macos-g1-r9.9.9-20260101000000"), 10),
+            runner_age_warnings(Some("crewshed-golden-macos-g1-r9.9.9-20260101000000"), 10),
             [("runner_age_unknown".to_string(), None, None)]
         );
     }
@@ -889,7 +1095,7 @@ mod tests {
         board.set_slot("pool slot 1", SlotState::Waiting(HostWait::VmLimit));
         board.set_slot(
             "pool slot 2",
-            SlotState::Waiting(HostWait::VmDeletion("marshal-job-pool-2-x".to_string())),
+            SlotState::Waiting(HostWait::VmDeletion("crewshed-job-pool-2-x".to_string())),
         );
         let waiting = runners(&board);
         assert_eq!(waiting[0].state, "waiting_for_vm_limit");
@@ -905,18 +1111,21 @@ mod tests {
             (None, None)
         );
         assert_eq!(waiting[1].state, "waiting_for_vm_deletion");
-        assert_eq!(waiting[1].workload.as_deref(), Some("marshal-job-pool-2-x"));
+        assert_eq!(
+            waiting[1].workload.as_deref(),
+            Some("crewshed-job-pool-2-x")
+        );
         assert_eq!(waiting[1].workload_kind.as_deref(), Some("vm"));
 
         board.set_slot(
             "pool slot 1",
             SlotState::RunningVm {
-                vm: "marshal-job-pool-1-x".to_string(),
+                vm: "crewshed-job-pool-1-x".to_string(),
                 registered: "pool-1-x".to_string(),
             },
         );
         let running = &runners(&board)[0];
-        assert_eq!(running.workload.as_deref(), Some("marshal-job-pool-1-x"));
+        assert_eq!(running.workload.as_deref(), Some("crewshed-job-pool-1-x"));
         assert_eq!(running.workload_kind.as_deref(), Some("vm"));
         assert_eq!(running.registered_name.as_deref(), Some("pool-1-x"));
         // a Linux job on axmc runs in a container inside its VM
@@ -933,12 +1142,154 @@ mod tests {
         board.set_slot("pool slot 2", SlotState::Held("no disk".to_string()));
         board.set_slot(
             "pool slot 3",
-            SlotState::Waiting(HostWait::VmDeletion("marshal-job-pool-3-x".to_string())),
+            SlotState::Waiting(HostWait::VmDeletion("crewshed-job-pool-3-x".to_string())),
         );
         assert!(
             runners(&board)
                 .iter()
                 .all(|runner| runner.registered_name.is_none())
         );
+    }
+
+    fn platform_and_routing_labels() -> Vec<String> {
+        ["self-hosted", "macOS", "ARM64", "axmc"]
+            .map(str::to_string)
+            .to_vec()
+    }
+
+    #[test]
+    fn an_always_on_pool_reports_its_labels_in_every_state_it_is_listed_in() {
+        let labels = platform_and_routing_labels();
+        let mut always_on = entry();
+        always_on.labels.clone_from(&labels);
+        let states = [
+            ("running", Some(PoolState::Running)),
+            ("preparing", Some(PoolState::Preparing)),
+            (
+                "waiting_for_docker",
+                Some(PoolState::WaitingForEngine("not up")),
+            ),
+            ("skipped", Some(PoolState::Skipped("no token".to_string()))),
+            ("stopped", None),
+        ];
+        for (word, state) in states {
+            let board = Board::default();
+            if let Some(state) = state {
+                board.set_pool("pool", state);
+            }
+            let snapshot = snapshot_with(
+                &board,
+                None,
+                always_on.clone(),
+                &BTreeMap::new(),
+                &StoreTokens::new(None, Duration::ZERO),
+            );
+            assert_eq!(snapshot.pools[0].state, word);
+            assert_eq!(snapshot.pools[0].labels.as_ref(), Some(&labels), "{word}");
+        }
+    }
+
+    #[test]
+    fn a_pool_reports_the_labels_a_validated_configuration_gave_it_after_the_platform_labels() {
+        use crate::validate::validate_toml;
+        let config = r#"schema_version = 1
+routing_label = "axmc"
+[budget]
+cpus = 8
+memory_gb = 32
+disk_gb = 300
+[[pool]]
+name = "mac"
+repository = "o/mac"
+os = "macos"
+runners = 1
+disk_gb = 60
+[[pool]]
+name = "own"
+repository = "o/own"
+os = "linux"
+labels = ["big", "gpu"]
+runners = 1
+disk_gb = 40
+[[pool]]
+name = "default"
+repository = "o/default"
+os = "linux"
+runners = 1
+disk_gb = 40
+"#;
+        let plan = validate_toml(config.as_bytes(), Profile::Axmc, None)
+            .outcome
+            .unwrap_or_else(|failure| panic!("the configuration is valid: {failure:?}"));
+        let inner = running_with(plan.entries);
+        let snapshot = snapshot_of(
+            &inner,
+            &Board::default(),
+            &BTreeMap::new(),
+            &StoreTokens::new(None, Duration::ZERO),
+        );
+        let labels = |name: &str| {
+            snapshot
+                .pools
+                .iter()
+                .find(|pool| pool.name == name)
+                .and_then(|pool| pool.labels.clone())
+                .unwrap()
+        };
+        assert_eq!(labels("mac"), ["self-hosted", "macOS", "ARM64", "axmc"]);
+        assert_eq!(
+            labels("own"),
+            ["self-hosted", "linux", "ARM64", "big", "gpu"]
+        );
+        assert_eq!(labels("default"), ["self-hosted", "linux", "ARM64", "axmc"]);
+    }
+
+    #[test]
+    fn an_on_demand_pool_and_a_listeners_cleanup_alone_report_no_labels() {
+        let mut on_demand = entry();
+        on_demand.scale_set = Some("axmc-pool".to_string());
+        on_demand.labels = vec!["axmc-pool".to_string()];
+        let tokens = StoreTokens::new(None, Duration::ZERO);
+        let snapshot = snapshot_with(
+            &Board::default(),
+            None,
+            on_demand,
+            &BTreeMap::new(),
+            &tokens,
+        );
+        assert!(snapshot.pools[0].on_demand.is_some());
+        assert_eq!(snapshot.pools[0].labels, None);
+
+        // a listener that still cleans up a pool the file no longer names
+        let mut other = entry();
+        other.name = "other".to_string();
+        let listeners = BTreeMap::from([("pool".to_string(), listener_of("owner", "repository"))]);
+        let snapshot = snapshot_with(&Board::default(), None, other, &listeners, &tokens);
+        let cleanup = snapshot
+            .pools
+            .iter()
+            .find(|pool| pool.name == "pool")
+            .unwrap();
+        assert!(cleanup.on_demand.is_some());
+        assert_eq!(cleanup.labels, None);
+    }
+
+    #[test]
+    fn a_pool_an_apply_removes_still_reports_its_labels_while_it_is_listed() {
+        let labels = platform_and_routing_labels();
+        let mut leaving = entry();
+        leaving.labels.clone_from(&labels);
+        let mut inner = running_with(Vec::new());
+        inner.leaving.push(leaving);
+        let board = Board::default();
+        board.set_slot("pool slot 1", SlotState::Leaving(LEAVING.to_string()));
+        let snapshot = snapshot_of(
+            &inner,
+            &board,
+            &BTreeMap::new(),
+            &StoreTokens::new(None, Duration::ZERO),
+        );
+        assert_eq!(snapshot.pools[0].reason.as_deref(), Some(LEAVING));
+        assert_eq!(snapshot.pools[0].labels, Some(labels));
     }
 }

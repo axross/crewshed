@@ -186,7 +186,7 @@ fn opening_comment(source: &Path, clock: &impl Clock) -> String {
         .unwrap_or(Duration::ZERO)
         .as_secs();
     format!(
-        "# Converted from {name} by Marshal at {}.\n\n",
+        "# Converted from {name} by Crewshed at {}.\n\n",
         utc_time(seconds)
     )
 }

@@ -1,9 +1,9 @@
+use crewshed_session::Handle;
+use crewshed_view::{Action, Control, TokenRow, View};
 use gpui_kit::base::input::{Input, InputAccessibility, InputEvent, InputState};
 use gpui_kit::base::{A11yDisabledExt, ColorTokens, Tooltip};
 use gpui_kit::prelude::*;
 use gpui_kit::{App, Context, Div, Entity, Role, Subscription, Window, div};
-use marshal_session::Handle;
-use marshal_view::{Action, Control, TokenRow, View};
 
 use super::Screen;
 
@@ -85,11 +85,6 @@ impl TokenEditor {
         {
             self.clear();
         }
-    }
-
-    #[cfg(all(test, debug_assertions, target_os = "linux"))]
-    pub(super) fn input(&self) -> Option<&Entity<InputState>> {
-        self.field.as_ref().map(|field| &field.input)
     }
 
     pub(super) fn render(

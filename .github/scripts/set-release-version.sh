@@ -3,7 +3,7 @@
 # Cargo.toml and Cargo.lock, in the runner only, so the app executable's product
 # version is the release's; refuses unless it is X.Y.Z or X.Y.Z-<prerelease> and
 # each file has the version lines it expects, all holding the placeholder. uses a
-# temporary file, not `sed -i`, for CRLF checkouts. see docs/marshal-cli/release-artifacts.md.
+# temporary file, not `sed -i`, for CRLF checkouts. see docs/core/release-artifacts.md.
 set -euo pipefail
 
 placeholder="0.0.0-dev"
@@ -109,9 +109,9 @@ check() {
 }
 
 check "${root}/cli/Cargo.toml" "[package] version" "" manifest_version_package
-check "${root}/cli/Cargo.lock" "path package version" "marshal-cli" lockfile_version
+check "${root}/cli/Cargo.lock" "path package version" "crewshed-core" lockfile_version
 check "${root}/app/Cargo.toml" "[workspace.package] version" "" manifest_version_workspace
-check "${root}/app/Cargo.lock" "path package version" "marshal-app marshal-cli" lockfile_version
+check "${root}/app/Cargo.lock" "path package version" "marshal-app crewshed-core" lockfile_version
 if [[ $failed -ne 0 ]]; then
   exit 1
 fi

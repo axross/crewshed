@@ -13,30 +13,30 @@ use std::ffi::OsString;
 use std::process::Command;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use marshal_cli::image::contract::{CONTRACT_VERSION, RUNNER_VERSION_LABEL};
-use marshal_cli::image::definition::declared_label;
-use marshal_cli::runtime::tart::args::{
+use crewshed_core::image::contract::{CONTRACT_VERSION, RUNNER_VERSION_LABEL};
+use crewshed_core::image::definition::declared_label;
+use crewshed_core::runtime::tart::args::{
     SOFTNET_ALLOW, SOFTNET_BLOCK, clone_arguments, delete_arguments, exec_arguments,
     force_stop_arguments, is_digest_reference, list_arguments, pull_arguments, rename_arguments,
     run_arguments, set_arguments, stop_arguments,
 };
-use marshal_cli::runtime::tart::client::{
+use crewshed_core::runtime::tart::client::{
     TART_PROGRAM, TEST_TART_VARIABLE, program_from_environment,
 };
-use marshal_cli::runtime::tart::golden_check::clone_source;
-use marshal_cli::runtime::tart::list::{MAX_ENTRIES, parse_vm_list};
-use marshal_cli::runtime::tart::names::{
+use crewshed_core::runtime::tart::golden_check::clone_source;
+use crewshed_core::runtime::tart::list::{MAX_ENTRIES, parse_vm_list};
+use crewshed_core::runtime::tart::names::{
     GOLDEN_VM_VERSION, GoldenVmName, build_vm_name, golden_vms, is_job_vm_of_pools, job_vm_name,
     leftover_build_vms, leftover_job_vms, newest_golden_vm, parse_build_vm_name, parse_job_vm_name,
 };
-use marshal_cli::runtime::tart::{
+use crewshed_core::runtime::tart::{
     MAX_OUTPUT_BYTES, TartError, TartLimits, VmEntry, VmSource, VmState,
 };
 use support::tart::{FAKE_TART, Fake};
 
 const JIT_VARIABLE: &str = "ACTIONS_RUNNER_INPUT_JITCONFIG";
 const BUDGET: Duration = Duration::from_secs(20);
-const GOLDEN: &str = "marshal-golden-linux-g1-c1-r2.337.0-20240305060708";
+const GOLDEN: &str = "crewshed-golden-linux-g1-c1-r2.337.0-20240305060708";
 const DIGEST: &str = "ghcr.io/cirruslabs/ubuntu@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
 fn at(millis: u64) -> SystemTime {
@@ -88,7 +88,7 @@ fn the_argument_lists_are_exact() {
 
 #[test]
 fn a_run_is_headless_without_clipboard_audio_or_usb_and_on_softnet_with_the_rules() {
-    let arguments = run_arguments("marshal-job-pool-1-20240305060708009");
+    let arguments = run_arguments("crewshed-job-pool-1-20240305060708009");
     assert_eq!(
         arguments,
         words(&[
@@ -102,7 +102,7 @@ fn a_run_is_headless_without_clipboard_audio_or_usb_and_on_softnet_with_the_rule
             "out proto udp @host port 53,out proto tcp @host port 53",
             "--net-softnet-block",
             "out @host,224.0.0.0/4",
-            "marshal-job-pool-1-20240305060708009",
+            "crewshed-job-pool-1-20240305060708009",
         ])
     );
     assert_eq!(SOFTNET_ALLOW, arguments[7]);
@@ -158,7 +158,7 @@ async fn each_call_reaches_tart_with_its_arguments_and_the_fake_state_follows() 
     let fake = Fake::new();
     fake.seed(&[(GOLDEN, "stopped", "local")]);
     let client = &fake.client;
-    let job = "marshal-job-pool-1-20240305060708009";
+    let job = "crewshed-job-pool-1-20240305060708009";
 
     client.clone_vm(GOLDEN, job).await.unwrap();
     client.set_resources(job, 4, 8, 60).await.unwrap();
@@ -223,7 +223,7 @@ async fn each_call_reaches_tart_with_its_arguments_and_the_fake_state_follows() 
 async fn a_clone_gets_the_resources_set_and_a_forced_stop_ends_the_vm() {
     let fake = Fake::new();
     fake.seed(&[(GOLDEN, "stopped", "local")]);
-    let job = "marshal-job-pool-1-20240305060708009";
+    let job = "crewshed-job-pool-1-20240305060708009";
     fake.client.clone_vm(GOLDEN, job).await.unwrap();
     fake.client.set_resources(job, 3, 2, 21).await.unwrap();
     assert_eq!(
@@ -246,7 +246,7 @@ async fn a_clone_gets_the_resources_set_and_a_forced_stop_ends_the_vm() {
 async fn every_call_gets_the_environment_and_a_standard_output_that_is_not_a_terminal() {
     let fake = Fake::new();
     fake.seed(&[(GOLDEN, "stopped", "local")]);
-    let job = "marshal-job-pool-1-20240305060708009";
+    let job = "crewshed-job-pool-1-20240305060708009";
     fake.client.list().await.unwrap();
     fake.client.clone_vm(GOLDEN, job).await.unwrap();
     fake.client.set_resources(job, 1, 1, 20).await.unwrap();
@@ -590,7 +590,7 @@ async fn a_name_tart_would_read_as_an_option_and_a_pull_not_by_digest_are_never_
 #[test]
 fn job_vm_names_are_the_pool_the_slot_and_the_time() {
     let name = job_vm_name("example-repo-one", 2, at(1_709_618_828_009));
-    assert_eq!(name, "marshal-job-example-repo-one-2-20240305060708009");
+    assert_eq!(name, "crewshed-job-example-repo-one-2-20240305060708009");
     let parsed = parse_job_vm_name(&name).unwrap();
     assert_eq!(parsed.pool, "example-repo-one");
     assert_eq!(parsed.slot, 2);
@@ -600,14 +600,14 @@ fn job_vm_names_are_the_pool_the_slot_and_the_time() {
 #[test]
 fn build_vm_names_are_linux_and_the_time() {
     let name = build_vm_name(at(1_709_618_828_009));
-    assert_eq!(name, "marshal-build-linux-20240305060708009");
+    assert_eq!(name, "crewshed-build-linux-20240305060708009");
     assert_eq!(parse_build_vm_name(&name), Some(1_709_618_828_009));
     for other in [
-        "marshal-build-linux-20240305060708",
-        "marshal-build-linux-20240230060708009",
-        "marshal-build-linux-20240305060708009x",
-        "marshal-build-linux-",
-        "marshal-build-macos-20240305060708009",
+        "crewshed-build-linux-20240305060708",
+        "crewshed-build-linux-20240230060708009",
+        "crewshed-build-linux-20240305060708009x",
+        "crewshed-build-linux-",
+        "crewshed-build-macos-20240305060708009",
         GOLDEN,
     ] {
         assert_eq!(parse_build_vm_name(other), None, "{other}");
@@ -618,14 +618,14 @@ fn build_vm_names_are_linux_and_the_time() {
 fn the_golden_vm_name_records_the_versions_and_the_build_second() {
     let runner = declared_label(RUNNER_VERSION_LABEL).unwrap();
     let current = GoldenVmName::current(at(1_709_618_828_999)).unwrap();
-    assert_eq!(GOLDEN_VM_VERSION, 2);
+    assert_eq!(GOLDEN_VM_VERSION, 3);
     assert_eq!(current.golden_version, GOLDEN_VM_VERSION);
     assert_eq!(current.contract_version, CONTRACT_VERSION);
     assert_eq!(current.runner_version, runner);
     assert_eq!(
         current.to_string(),
         format!(
-            "marshal-golden-linux-g{GOLDEN_VM_VERSION}-c{CONTRACT_VERSION}-r{runner}-20240305060708"
+            "crewshed-golden-linux-g{GOLDEN_VM_VERSION}-c{CONTRACT_VERSION}-r{runner}-20240305060708"
         )
     );
     assert_eq!(
@@ -666,43 +666,58 @@ fn a_golden_vm_name_with_another_version_reads_back_and_only_another_runner_vers
 #[test]
 fn only_exact_names_read_back() {
     for name in [
-        "marshal-golden-linux-g1-c1-r2.337.0-2024030506070",
-        "marshal-golden-linux-g1-c1-r2.337.0-202403050607089",
-        "marshal-golden-linux-g1-c1-r2.337.0-20240305060708009",
-        "marshal-golden-linux-g01-c1-r2.337.0-20240305060708",
-        "marshal-golden-linux-g0-c1-r2.337.0-20240305060708",
-        "marshal-golden-linux-g1-c1-r2.337.0.-20240305060708",
-        "marshal-golden-linux-g1-c1-r2..337-20240305060708",
-        "marshal-golden-linux-g1-c1-r-20240305060708",
-        "marshal-golden-linux-g1-c1-r2.337.0-rc1-20240305060708",
-        "marshal-golden-linux-g1-c1-r2.337.0-20240230060708",
-        "marshal-golden-linux-g1-r2.337.0-20240305060708",
-        "marshal-golden-linux-g1-c1-2.337.0-20240305060708",
-        "marshal-golden-linux-gx-c1-r2.337.0-20240305060708",
-        "marshal-golden-linux-g+1-c1-r2.337.0-20240305060708",
-        "marshal-golden-macos-g1-c1-r2.337.0-20240305060708",
-        "marshal-golden-g1-c1-r2.337.0-20240305060708",
-        "Marshal-golden-linux-g1-c1-r2.337.0-20240305060708",
-        "marshal-golden-linux-g1-c1-r2.337.0-20240305060708\n",
-        " marshal-golden-linux-g1-c1-r2.337.0-20240305060708",
+        "crewshed-golden-linux-g1-c1-r2.337.0-2024030506070",
+        "crewshed-golden-linux-g1-c1-r2.337.0-202403050607089",
+        "crewshed-golden-linux-g1-c1-r2.337.0-20240305060708009",
+        "crewshed-golden-linux-g01-c1-r2.337.0-20240305060708",
+        "crewshed-golden-linux-g0-c1-r2.337.0-20240305060708",
+        "crewshed-golden-linux-g1-c1-r2.337.0.-20240305060708",
+        "crewshed-golden-linux-g1-c1-r2..337-20240305060708",
+        "crewshed-golden-linux-g1-c1-r-20240305060708",
+        "crewshed-golden-linux-g1-c1-r2.337.0-rc1-20240305060708",
+        "crewshed-golden-linux-g1-c1-r2.337.0-20240230060708",
+        "crewshed-golden-linux-g1-r2.337.0-20240305060708",
+        "crewshed-golden-linux-g1-c1-2.337.0-20240305060708",
+        "crewshed-golden-linux-gx-c1-r2.337.0-20240305060708",
+        "crewshed-golden-linux-g+1-c1-r2.337.0-20240305060708",
+        "crewshed-golden-macos-g1-c1-r2.337.0-20240305060708",
+        "crewshed-golden-g1-c1-r2.337.0-20240305060708",
+        "Crewshed-golden-linux-g1-c1-r2.337.0-20240305060708",
+        "crewshed-golden-linux-g1-c1-r2.337.0-20240305060708\n",
+        " crewshed-golden-linux-g1-c1-r2.337.0-20240305060708",
     ] {
         assert_eq!(GoldenVmName::parse(name), None, "{name:?}");
     }
     for name in [
-        "marshal-job-example-20240305060708009",
-        "marshal-job-example-x-20240305060708009",
-        "marshal-job--1-20240305060708009",
-        "marshal-job-example-1-2024030506070800",
-        "marshal-job-example-1-20240305060708",
-        "marshal-job-example-1-20240230060708009",
-        "marshal-job-example-1-20240305060708009\n",
-        "marshal-job-example-99999999999-20240305060708009",
-        "marshal-jobs-example-1-20240305060708009",
-        "Marshal-job-example-1-20240305060708009",
+        "crewshed-job-example-20240305060708009",
+        "crewshed-job-example-x-20240305060708009",
+        "crewshed-job--1-20240305060708009",
+        "crewshed-job-example-1-2024030506070800",
+        "crewshed-job-example-1-20240305060708",
+        "crewshed-job-example-1-20240230060708009",
+        "crewshed-job-example-1-20240305060708009\n",
+        "crewshed-job-example-99999999999-20240305060708009",
+        "crewshed-jobs-example-1-20240305060708009",
+        "Crewshed-job-example-1-20240305060708009",
         "example-1-20240305060708009",
     ] {
         assert_eq!(parse_job_vm_name(name), None, "{name:?}");
     }
+}
+
+/// a VM Marshal made is no job VM, build VM or golden VM here, so none of this CLI's
+/// removals takes it.
+#[test]
+fn a_vm_under_marshals_prefixes_is_none_of_this_clis() {
+    let job = concat!("mar", "shal-job-example-1-20240305060708009");
+    let build = concat!("mar", "shal-build-linux-20240305060708009");
+    let golden = concat!("mar", "shal-golden-linux-g3-c4-r2.337.0-20240305060708");
+    for name in [job, build, golden] {
+        assert_eq!(parse_job_vm_name(name), None, "{name}");
+        assert_eq!(parse_build_vm_name(name), None, "{name}");
+        assert_eq!(GoldenVmName::parse(name), None, "{name}");
+    }
+    assert!(clone_source(&[local(golden)]).is_none());
 }
 
 fn local(name: &str) -> VmEntry {
@@ -718,53 +733,53 @@ fn the_job_vm_matcher_matches_only_job_vms_of_configured_pools() {
     let pools = ["example-repo-one", "example-repo-two"];
     let stamp = "20240305060708009";
     let mine = [
-        format!("marshal-job-example-repo-one-1-{stamp}"),
-        format!("marshal-job-example-repo-one-12-{stamp}"),
-        format!("marshal-job-example-repo-two-2-{stamp}"),
+        format!("crewshed-job-example-repo-one-1-{stamp}"),
+        format!("crewshed-job-example-repo-one-12-{stamp}"),
+        format!("crewshed-job-example-repo-two-2-{stamp}"),
     ];
     for name in &mine {
         assert!(is_job_vm_of_pools(name, &pools), "{name}");
     }
     let not_mine = [
         ("a golden VM", GOLDEN.to_string()),
-        ("a build VM", format!("marshal-build-linux-{stamp}")),
+        ("a build VM", format!("crewshed-build-linux-{stamp}")),
         (
             "a pool no longer configured",
-            format!("marshal-job-example-repo-three-1-{stamp}"),
+            format!("crewshed-job-example-repo-three-1-{stamp}"),
         ),
         (
             "a pool that extends a configured one",
-            format!("marshal-job-example-repo-one-extra-1-{stamp}"),
+            format!("crewshed-job-example-repo-one-extra-1-{stamp}"),
         ),
         (
             "a pool that a configured one extends",
-            format!("marshal-job-example-1-{stamp}"),
+            format!("crewshed-job-example-1-{stamp}"),
         ),
         ("a foreign VM", "ubuntu-base".to_string()),
         ("a container name", format!("example-repo-one-1-{stamp}")),
         (
             "a short time",
-            "marshal-job-example-repo-one-1-2024030506070800".to_string(),
+            "crewshed-job-example-repo-one-1-2024030506070800".to_string(),
         ),
         (
             "a long time",
-            format!("marshal-job-example-repo-one-1-{stamp}0"),
+            format!("crewshed-job-example-repo-one-1-{stamp}0"),
         ),
         (
             "a non-numeric slot",
-            format!("marshal-job-example-repo-one-x-{stamp}"),
+            format!("crewshed-job-example-repo-one-x-{stamp}"),
         ),
         (
             "another case",
-            format!("marshal-job-Example-repo-one-1-{stamp}"),
+            format!("crewshed-job-Example-repo-one-1-{stamp}"),
         ),
         (
             "a trailing newline",
-            format!("marshal-job-example-repo-one-1-{stamp}\n"),
+            format!("crewshed-job-example-repo-one-1-{stamp}\n"),
         ),
         (
             "a time that is no date",
-            "marshal-job-example-repo-one-1-20241301060708009".to_string(),
+            "crewshed-job-example-repo-one-1-20241301060708009".to_string(),
         ),
     ];
     for (what, name) in &not_mine {
@@ -775,7 +790,7 @@ fn the_job_vm_matcher_matches_only_job_vms_of_configured_pools() {
 
 #[test]
 fn a_pool_that_extends_another_never_matches_through_its_prefix() {
-    let name = "marshal-job-a-1-2-20240305060708009";
+    let name = "crewshed-job-a-1-2-20240305060708009";
     assert!(!is_job_vm_of_pools(name, &["a"]));
     assert!(is_job_vm_of_pools(name, &["a-1"]));
     assert!(is_job_vm_of_pools(name, &["a", "a-1"]));
@@ -785,19 +800,19 @@ fn a_pool_that_extends_another_never_matches_through_its_prefix() {
 fn cleanup_picks_job_vms_of_configured_pools_and_build_vms_from_the_local_ones_only() {
     let stamp = "20240305060708009";
     let mut entries = vec![
-        local(&format!("marshal-job-example-repo-one-1-{stamp}")),
-        local(&format!("marshal-job-other-1-{stamp}")),
+        local(&format!("crewshed-job-example-repo-one-1-{stamp}")),
+        local(&format!("crewshed-job-other-1-{stamp}")),
         local(GOLDEN),
-        local(&format!("marshal-build-linux-{stamp}")),
+        local(&format!("crewshed-build-linux-{stamp}")),
         local("ubuntu-base"),
     ];
     entries.push(VmEntry {
-        name: format!("marshal-job-example-repo-one-2-{stamp}"),
+        name: format!("crewshed-job-example-repo-one-2-{stamp}"),
         source: VmSource::Oci,
         state: VmState::Stopped,
     });
     entries.push(VmEntry {
-        name: format!("marshal-build-linux-{stamp}"),
+        name: format!("crewshed-build-linux-{stamp}"),
         source: VmSource::Oci,
         state: VmState::Stopped,
     });
@@ -806,7 +821,7 @@ fn cleanup_picks_job_vms_of_configured_pools_and_build_vms_from_the_local_ones_o
         jobs.iter()
             .map(|entry| entry.name.as_str())
             .collect::<Vec<_>>(),
-        vec![format!("marshal-job-example-repo-one-1-{stamp}")]
+        vec![format!("crewshed-job-example-repo-one-1-{stamp}")]
     );
     let builds = leftover_build_vms(&entries);
     assert_eq!(builds.len(), 1);
@@ -817,13 +832,13 @@ fn cleanup_picks_job_vms_of_configured_pools_and_build_vms_from_the_local_ones_o
 #[test]
 fn the_newest_golden_vm_is_the_one_built_last() {
     let entries = [
-        local("marshal-golden-linux-g1-c1-r2.337.0-20240101000000"),
-        local("marshal-golden-linux-g1-c1-r2.337.0-20240305060708"),
-        local("marshal-golden-linux-g1-c1-r2.337.0-20231231235959"),
-        local("marshal-golden-linux-g1-c1-r2.337.0-20240305060707"),
+        local("crewshed-golden-linux-g1-c1-r2.337.0-20240101000000"),
+        local("crewshed-golden-linux-g1-c1-r2.337.0-20240305060708"),
+        local("crewshed-golden-linux-g1-c1-r2.337.0-20231231235959"),
+        local("crewshed-golden-linux-g1-c1-r2.337.0-20240305060707"),
         local("ubuntu-base"),
         VmEntry {
-            name: "marshal-golden-linux-g1-c1-r2.337.0-20250101000000".to_string(),
+            name: "crewshed-golden-linux-g1-c1-r2.337.0-20250101000000".to_string(),
             source: VmSource::Oci,
             state: VmState::Stopped,
         },
@@ -831,7 +846,7 @@ fn the_newest_golden_vm_is_the_one_built_last() {
     let (entry, name) = newest_golden_vm(&entries).unwrap();
     assert_eq!(
         entry.name,
-        "marshal-golden-linux-g1-c1-r2.337.0-20240305060708"
+        "crewshed-golden-linux-g1-c1-r2.337.0-20240305060708"
     );
     assert_eq!(name.built_seconds, 1_709_618_828);
 }
@@ -839,8 +854,8 @@ fn the_newest_golden_vm_is_the_one_built_last() {
 #[test]
 fn the_newest_golden_vm_wins_even_when_its_versions_are_not_this_cli() {
     let entries = [
-        local("marshal-golden-linux-g1-c1-r2.337.0-20240101000000"),
-        local("marshal-golden-linux-g9-c1-r2.337.0-20240201000000"),
+        local("crewshed-golden-linux-g1-c1-r2.337.0-20240101000000"),
+        local("crewshed-golden-linux-g9-c1-r2.337.0-20240201000000"),
     ];
     let (_, name) = newest_golden_vm(&entries).unwrap();
     assert_eq!(name.golden_version, 9);
@@ -850,27 +865,27 @@ fn the_newest_golden_vm_wins_even_when_its_versions_are_not_this_cli() {
 #[test]
 fn a_tie_in_build_time_goes_to_the_name_that_sorts_last() {
     let entries = [
-        local("marshal-golden-linux-g1-c1-r2.337.0-20240305060708"),
-        local("marshal-golden-linux-g1-c1-r2.338.0-20240305060708"),
+        local("crewshed-golden-linux-g1-c1-r2.337.0-20240305060708"),
+        local("crewshed-golden-linux-g1-c1-r2.338.0-20240305060708"),
     ];
     let (entry, _) = newest_golden_vm(&entries).unwrap();
     assert_eq!(
         entry.name,
-        "marshal-golden-linux-g1-c1-r2.338.0-20240305060708"
+        "crewshed-golden-linux-g1-c1-r2.338.0-20240305060708"
     );
 }
 
 #[test]
 fn no_golden_vm_gives_none() {
     assert!(newest_golden_vm(&[]).is_none());
-    assert!(newest_golden_vm(&[local("ubuntu-base"), local("marshal-golden-linux-x")]).is_none());
+    assert!(newest_golden_vm(&[local("ubuntu-base"), local("crewshed-golden-linux-x")]).is_none());
 }
 
 /// the listing as Tart 2.41.1 prints it, with its escaped slashes.
 const REAL_LISTING: &str = r#"[
   {
     "Source" : "local",
-    "Name" : "marshal-golden-linux-g1-c1-r2.337.0-20240305060708",
+    "Name" : "crewshed-golden-linux-g1-c1-r2.337.0-20240305060708",
     "Disk" : 20,
     "Size" : 3,
     "Accessed" : "2026-01-01T00:00:00Z",
@@ -888,7 +903,7 @@ const REAL_LISTING: &str = r#"[
   },
   {
     "Source" : "local",
-    "Name" : "marshal-job-pool-1-20240305060708009",
+    "Name" : "crewshed-job-pool-1-20240305060708009",
     "Disk" : null,
     "Size" : 1,
     "Accessed" : "2026-01-01T00:00:00Z",

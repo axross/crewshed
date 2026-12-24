@@ -17,28 +17,29 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use marshal_cli::agent::builder::ImageBuilder;
-use marshal_cli::agent::machine::{Ended, Launch, Settings};
-use marshal_cli::agent::server::Limits;
-use marshal_cli::agent::snapshot::Snapshot;
-use marshal_cli::agent::wire::ClientInfo;
-use marshal_cli::agent::{CallError, Client, Push, RawStream, Resident, connect, run_resident};
-use marshal_cli::github_status::http::GitHubReader;
-use marshal_cli::instance::lifecycle::StopTimes;
-use marshal_cli::instance::lock::InstanceLock;
-use marshal_cli::instance::roots::Roots;
-use marshal_cli::lifecycle_settings::Current;
-use marshal_cli::macos::count::ConfiguredPool;
-use marshal_cli::macos::fake::FakeSignals;
-use marshal_cli::macos::monitor::Cadence;
-use marshal_cli::profile::Os;
-use marshal_cli::runtime::clock::SystemClock;
-use marshal_cli::runtime::fake::{Call, FakeBackend, FakeClock, FakeRegistrar, MemoryLog};
-use marshal_cli::runtime::log::Log;
-use marshal_cli::runtime::registration::HttpLimits;
-use marshal_cli::token_store::{MemoryTokenStore, TokenKey, TokenStore};
-use marshal_cli::windows_host::monitor::WindowsMonitor;
-use marshal_cli::windows_host::run_key::MemorySignIn;
+use crewshed_core::agent::builder::ImageBuilder;
+use crewshed_core::agent::machine::{Ended, Launch, Settings};
+use crewshed_core::agent::server::Limits;
+use crewshed_core::agent::snapshot::Snapshot;
+use crewshed_core::agent::wire::ClientInfo;
+use crewshed_core::agent::{CallError, Client, Push, RawStream, Resident, connect, run_resident};
+use crewshed_core::build::GoldenVmProgress;
+use crewshed_core::github_status::http::GitHubReader;
+use crewshed_core::instance::lifecycle::StopTimes;
+use crewshed_core::instance::lock::InstanceLock;
+use crewshed_core::instance::roots::Roots;
+use crewshed_core::lifecycle_settings::Current;
+use crewshed_core::macos::count::ConfiguredPool;
+use crewshed_core::macos::fake::FakeSignals;
+use crewshed_core::macos::monitor::Cadence;
+use crewshed_core::profile::Os;
+use crewshed_core::runtime::clock::SystemClock;
+use crewshed_core::runtime::fake::{Call, FakeBackend, FakeClock, FakeRegistrar, MemoryLog};
+use crewshed_core::runtime::log::Log;
+use crewshed_core::runtime::registration::HttpLimits;
+use crewshed_core::token_store::{MemoryTokenStore, TokenKey, TokenStore};
+use crewshed_core::windows_host::monitor::WindowsMonitor;
+use crewshed_core::windows_host::run_key::MemorySignIn;
 use serde_json::{Value, json};
 use tokio::io::WriteHalf;
 use tokio::sync::{Notify, mpsc, watch};
@@ -91,17 +92,34 @@ pub struct FakeBuilder {
     /// a stop that interrupts the hold ends the build ready, as a retag that commits
     /// within the grace of a stop.
     pub ok_after_stop: Cell<bool>,
+    /// the golden VMs the build reports from its start, as an axmc build does.
+    pub golden_at_start: RefCell<Vec<GoldenVmProgress>>,
+    /// the golden VMs the build reports once released, as it ends.
+    pub golden_at_end: RefCell<Vec<GoldenVmProgress>>,
+    /// the golden VMs the builder says a build covers, before it runs.
+    pub covers: RefCell<Vec<GoldenVmProgress>>,
+    /// the hold ends only when released, whatever a stop asks, as a build that does not
+    /// answer a stop.
+    pub ignore_stop: Cell<bool>,
 }
 
 impl ImageBuilder for FakeBuilder {
+    fn golden_vms(&self, _image: &str, _pools: &[ConfiguredPool]) -> Vec<GoldenVmProgress> {
+        self.covers.borrow().clone()
+    }
+
     async fn build(
         &self,
         image: &str,
         pools: &[ConfiguredPool],
         _log: &dyn Log,
         mut stop: watch::Receiver<Option<tokio::time::Instant>>,
+        progress: &dyn Fn(&[GoldenVmProgress]),
     ) -> Result<(), String> {
         self.images.borrow_mut().push(image.to_string());
+        if !self.golden_at_start.borrow().is_empty() {
+            progress(&self.golden_at_start.borrow());
+        }
         self.pools.borrow_mut().push(
             pools
                 .iter()
@@ -111,7 +129,7 @@ impl ImageBuilder for FakeBuilder {
         if self.hold.get() {
             tokio::select! {
                 () = self.release.notified() => {}
-                _ = stop.wait_for(Option::is_some) => {
+                _ = stop.wait_for(Option::is_some), if !self.ignore_stop.get() => {
                     self.stopped.set(true);
                     if self.ok_after_stop.get() {
                         return Ok(());
@@ -119,6 +137,9 @@ impl ImageBuilder for FakeBuilder {
                     return Err("the build was aborted".to_string());
                 }
             }
+        }
+        if !self.golden_at_end.borrow().is_empty() {
+            progress(&self.golden_at_end.borrow());
         }
         self.results.borrow_mut().pop_front().unwrap_or(Ok(()))
     }
@@ -143,7 +164,7 @@ impl std::ops::Deref for PacedClock {
     }
 }
 
-impl marshal_cli::runtime::clock::Clock for PacedClock {
+impl crewshed_core::runtime::clock::Clock for PacedClock {
     fn now(&self) -> std::time::SystemTime {
         if self.real.get() {
             std::time::SystemTime::now()
@@ -182,7 +203,7 @@ pub struct Rig {
     /// the agent has no token store, as on a host without one.
     pub no_store: Cell<bool>,
     /// the profile the agent checks its configuration under; axpc unless a test says.
-    pub profile: Cell<marshal_cli::profile::Profile>,
+    pub profile: Cell<crewshed_core::profile::Profile>,
     /// a store the agent uses in place of the in-memory one, as the Credential Manager.
     pub other_store: RefCell<Option<Arc<dyn TokenStore>>>,
     /// the signals the agent's Windows monitor reads; a test makes it sleep or move
@@ -225,10 +246,10 @@ impl Rig {
             log: MemoryLog::default(),
             limits: Cell::new(Limits::default()),
             times: Cell::new(StopTimes::default()),
-            drain_bound: Cell::new(marshal_cli::agent::machine::DRAIN_BOUND),
+            drain_bound: Cell::new(crewshed_core::agent::machine::DRAIN_BOUND),
             executable: RefCell::new(None),
             no_store: Cell::new(false),
-            profile: Cell::new(marshal_cli::profile::Profile::Axpc),
+            profile: Cell::new(crewshed_core::profile::Profile::Axpc),
             other_store: RefCell::new(None),
             signals: Rc::new(FakeSignals::new()),
             in_effect: Current::default(),
@@ -240,7 +261,7 @@ impl Rig {
 
     /// stores `token` for the repository `owner/name`.
     pub fn store_token(&self, owner: &str, name: &str, token: &str) {
-        use marshal_cli::runtime::secret::Secret;
+        use crewshed_core::runtime::secret::Secret;
         self.store
             .set(&TokenKey::of(owner, name), &Secret::new(token.to_string()))
             .unwrap();
@@ -310,7 +331,7 @@ impl Rig {
     /// backend on fake processes is.
     pub async fn drive_on<B, F, Fut, T>(&self, backend: &B, launch: Launch, script: F) -> (Ended, T)
     where
-        B: marshal_cli::runtime::backend::Backend,
+        B: crewshed_core::runtime::backend::Backend,
         F: FnOnce(Conn) -> Fut,
         Fut: Future<Output = T>,
     {
@@ -524,7 +545,7 @@ impl Raw {
     pub async fn open(roots: &Roots) -> Self {
         let started = Instant::now();
         loop {
-            match marshal_cli::agent::connect_raw(roots).await {
+            match crewshed_core::agent::connect_raw(roots).await {
                 Ok(stream) => {
                     let (read, writer) = tokio::io::split(stream);
                     return Self {
@@ -708,7 +729,7 @@ impl Rig {
     /// ends every job container the fake engine holds, as jobs that finish, without
     /// stopping the agent; each runner then registers again.
     pub async fn end_jobs(&self) {
-        use marshal_cli::runtime::backend::{Backend, StopRequest};
+        use crewshed_core::runtime::backend::{Backend, StopRequest};
         self.backend
             .stop_containers(&StopRequest {
                 names: Vec::new(),

@@ -5,12 +5,12 @@ $ErrorActionPreference = 'Stop'
 # compiles the built-in Windows lifetime boundary before container work begins.
 function Initialize-DiagnosticProcessContainment {
     if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) { return }
-    if ('Runners.DiagnosticJob' -as [type]) { return }
+    if ('Crewshed.DiagnosticJob' -as [type]) { return }
     Add-Type -TypeDefinition @'
 using System;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
-namespace Runners {
+namespace Crewshed {
     /// <summary>owns a Windows process tree's lifetime without resource limits.</summary>
     public sealed class DiagnosticJob {
         const uint KillOnJobClose = 0x2000;

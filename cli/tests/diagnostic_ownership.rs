@@ -14,15 +14,15 @@ mod support;
 use std::rc::Rc;
 use std::time::Duration;
 
-use marshal_cli::instance::fake::FakeSource;
-use marshal_cli::instance::lifecycle::{Ended, Instance, Settings};
-use marshal_cli::instance::protocol::{Outcome, Request, Response};
-use marshal_cli::instance::runtime_core::RuntimeCore;
-use marshal_cli::profile::Profile;
-use marshal_cli::runtime::backend::{BackendError, DiagnosticRecord, ExportOutcome};
-use marshal_cli::runtime::clock::SystemClock;
-use marshal_cli::runtime::fake::{Call, FakeBackend, FakeRegistrar, MemoryLog};
-use marshal_cli::validate::{Plan, validate};
+use crewshed_core::instance::fake::FakeSource;
+use crewshed_core::instance::lifecycle::{Ended, Instance, Settings};
+use crewshed_core::instance::protocol::{Outcome, Request, Response};
+use crewshed_core::instance::runtime_core::RuntimeCore;
+use crewshed_core::profile::Profile;
+use crewshed_core::runtime::backend::{BackendError, DiagnosticRecord, ExportOutcome};
+use crewshed_core::runtime::clock::SystemClock;
+use crewshed_core::runtime::fake::{Call, FakeBackend, FakeRegistrar, MemoryLog};
+use crewshed_core::validate::{Plan, validate};
 use support::TempDir;
 use support::instance::{CONFIG_PATH, Control, drive, resume};
 use tokio::sync::Notify;
@@ -121,7 +121,7 @@ impl World {
         Fut: std::future::Future<Output = T>,
     {
         self.backend.state.borrow_mut().containers.push(
-            marshal_cli::runtime::fake::FakeContainer {
+            crewshed_core::runtime::fake::FakeContainer {
                 name: LEFT_IN_OTHER.to_string(),
                 diagnostic: true,
             },
@@ -135,7 +135,14 @@ impl World {
         F: FnOnce(Control) -> Fut,
         Fut: std::future::Future<Output = T>,
     {
-        let core = RuntimeCore::new(&self.backend, &SystemClock, &self.registrar, &self.log);
+        let marshal = support::marshal::lock(self.scratch.path());
+        let core = RuntimeCore::new(
+            &self.backend,
+            &SystemClock,
+            &self.registrar,
+            &self.log,
+            marshal,
+        );
         let settings = Settings {
             config_path: CONFIG_PATH.to_string(),
             profile: Profile::Axpc,
@@ -274,7 +281,7 @@ async fn a_stop_during_a_startup_export_finalises_the_container_the_preparation_
         .state
         .borrow_mut()
         .containers
-        .push(marshal_cli::runtime::fake::FakeContainer {
+        .push(crewshed_core::runtime::fake::FakeContainer {
             name: left.to_string(),
             diagnostic: true,
         });

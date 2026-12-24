@@ -1,9 +1,9 @@
 //! each pool as a card: its state, its runners, its diagnostics, and what its
 //! repository's token needs.
 
-use marshal_cli::agent::snapshot::{OnDemandInfo, PoolInfo, RunnerInfo, RunnerState};
-use marshal_cli::github_status::clean;
-use serde::Serialize;
+use crewshed_core::agent::snapshot::{OnDemandInfo, PoolInfo, RunnerInfo, RunnerState};
+use crewshed_core::github_status::clean;
+use serde::{Serialize, Serializer};
 
 use crate::control::Control;
 use crate::diagnostics::{Diagnostics, section};
@@ -57,6 +57,70 @@ pub struct RunnerRow {
     pub label: String,
 }
 
+/// what an always-on card says before its labels, in the low tone.
+const LABELS_LEAD: &str = "Labels: ";
+
+/// what an always-on card says of an agent that does not report its labels, as the Messages
+/// region says of one that does not report GitHub status.
+const LABELS_UNAVAILABLE: &str = "Labels unavailable: the running agent does not report them.";
+
+/// the labels a pool's runners register with, as the agent reports them. The page receives
+/// the words composed, through this type's serialization: a `lead` and the `items` after
+/// it, each label with its comma attached.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PoolLabels {
+    /// in the order the agent reports them: the platform's, then the routing label or
+    /// the pool's own.
+    Reported(Vec<String>),
+    /// the snapshot has none for the pool, as one from an agent that does not report them.
+    NotReported,
+}
+
+/// the words of the labels line, split where the page's tones and breaks differ.
+#[derive(Serialize)]
+struct LabelsLine {
+    /// "Labels: ", or the whole sentence of an agent that does not report them.
+    lead: &'static str,
+    /// "self-hosted,", "linux,", ..., "axpc": each is kept whole when the line wraps, and
+    /// the page draws one space between them.
+    items: Vec<String>,
+}
+
+impl PoolLabels {
+    fn words(&self) -> LabelsLine {
+        match self {
+            Self::Reported(labels) if labels.is_empty() => LabelsLine {
+                lead: LABELS_LEAD,
+                items: vec!["none".to_string()],
+            },
+            Self::Reported(labels) => LabelsLine {
+                lead: LABELS_LEAD,
+                items: labels
+                    .iter()
+                    .enumerate()
+                    .map(|(at, label)| {
+                        if at + 1 < labels.len() {
+                            format!("{label},")
+                        } else {
+                            label.clone()
+                        }
+                    })
+                    .collect(),
+            },
+            Self::NotReported => LabelsLine {
+                lead: LABELS_UNAVAILABLE,
+                items: Vec::new(),
+            },
+        }
+    }
+}
+
+impl Serialize for PoolLabels {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.words().serialize(serializer)
+    }
+}
+
 /// listener health stays visible without the subscribed demand statistics.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct OnDemand {
@@ -84,6 +148,9 @@ pub struct PoolCard {
     /// the whole line as the boards write it: "Running · 1 of 2 up · diagnostics on".
     pub line: String,
     pub on_demand: Option<OnDemand>,
+    /// the labels of an always-on pool, reported or marked as not reported; none for an
+    /// on-demand pool, which registers under its scale set's name alone.
+    pub labels: Option<PoolLabels>,
     /// why the pool is skipped, or what its repository's token needs.
     pub note: Option<String>,
     /// Set Token or Replace Token, which opens the Tokens tab on the repository's row.
@@ -98,7 +165,7 @@ pub struct PoolCard {
 /// refusal and cleanup details are plain text, never a service response or credential.
 /// the agent words its reason with the status or host it found, as in "rejected by GitHub
 /// (403)", so the status or host is added only when the reason does not already say it.
-fn listener_detail(info: &OnDemandInfo) -> Option<String> {
+pub(crate) fn listener_detail(info: &OnDemandInfo) -> Option<String> {
     let mut parts = Vec::new();
     let reason = info.reason.as_deref().map(plain);
     if let Some(reason) = &reason {
@@ -266,6 +333,18 @@ fn runner_row(context: &Context<'_>, pool: &PoolInfo, runner: &RunnerInfo) -> Ru
     }
 }
 
+/// reported labels are trusted, so an always-on pool that still carries its old listener's
+/// on-demand block keeps them; without any, an on-demand block marks an on-demand pool.
+fn labels(pool: &PoolInfo) -> Option<PoolLabels> {
+    match (&pool.labels, &pool.on_demand) {
+        (Some(labels), _) => Some(PoolLabels::Reported(
+            labels.iter().map(|label| plain(label)).collect(),
+        )),
+        (None, Some(_)) => None,
+        (None, None) => Some(PoolLabels::NotReported),
+    }
+}
+
 fn card(context: &Context<'_>, repositories: &[TokenOwner], pool: &PoolInfo) -> PoolCard {
     let (state, mark) = pool_state(pool, &context.input.words);
     let diagnostics = section(pool, &context.input.words);
@@ -304,6 +383,7 @@ fn card(context: &Context<'_>, repositories: &[TokenOwner], pool: &PoolInfo) -> 
         from,
         line: line.join(" · "),
         on_demand: on_demand(context, pool),
+        labels: labels(pool),
         note,
         pill,
         github_notes,

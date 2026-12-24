@@ -1,8 +1,8 @@
-//! what the window's one polite live region says: a banner or a full-window state when
-//! it appears, anything that needs the user's eye when it starts, the settled summary at
-//! most once per 5 s, and GitHub status's one-time announcements, queued and written one
-//! at a time at least 5 s after the last write. A pure state machine over the time
-//! passed in.
+//! what the window's one polite live region says: a message of the region or a
+//! full-window state when it appears, anything that needs the user's eye when it starts,
+//! the settled summary at most once per 5 s, and GitHub status's one-time announcements,
+//! queued and written one at a time at least 5 s after the last write. A pure state
+//! machine over the time passed in.
 
 use std::collections::{BTreeSet, VecDeque};
 
@@ -15,16 +15,16 @@ pub const SUMMARY_INTERVAL_MS: u64 = 5_000;
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Announced {
     pub messages: Vec<String>,
-    /// when a held summary may be announced or the settled count may fall, in
-    /// milliseconds since the Unix epoch; the caller updates again then.
+    /// when a held summary may be announced or the settled count or a settled listener
+    /// may fall, in milliseconds since the Unix epoch; the caller updates again then.
     pub recheck_at_ms: Option<u64>,
 }
 
 #[derive(Debug, Clone, Default)]
 pub struct Announcer {
     started: bool,
-    /// the banners and full-window states announced, so one is announced once while it
-    /// shows.
+    /// the region's messages and full-window states announced, so one is announced once
+    /// while it shows.
     shown: BTreeSet<String>,
     attention: BTreeSet<String>,
     summary: Option<String>,
@@ -48,31 +48,46 @@ fn level_change(before: Option<&str>, level: Option<&str>) -> Option<String> {
         (before, "slowed") if before != Some("slowed") => {
             Some("GitHub requests: checks slowed to once a minute to save the budget".to_string())
         }
-        // a pause is said by its banner
+        // a pause is said by its message
         _ => None,
     }
 }
 
-/// the banners or the full-window state `view` shows, keyed by what the live region
-/// says of them, so a banner whose lines change with time, like a build's elapsed time,
-/// is still one banner, and one whose cause changes under the same heading is a new one.
-fn spoken(view: &View) -> Vec<(String, String)> {
+/// a message of the region or the full-window state, as the live region says it.
+struct Spoken {
+    /// what tells it from another message, so that it is said once while it shows.
+    key: String,
+    text: String,
+    /// whether it stands in for a summary that changes in the same update.
+    stands_for_the_summary: bool,
+}
+
+/// the region's messages or the full-window state `view` shows, keyed by what the live
+/// region says of them, so a message whose lines change with time, like a build's elapsed
+/// time, is still one message, and one whose cause changes under the same heading is a new
+/// one. A message that gives an `announce_key` is told apart by its kind and that key alone.
+/// A message with no announcement is left out: something else says it.
+fn spoken(view: &View) -> Vec<Spoken> {
     match &view.window.body {
-        Body::Full(full) => vec![(
-            format!("full:{}", full.announcement),
-            full.announcement.clone(),
-        )],
+        Body::Full(full) => vec![Spoken {
+            key: format!("full:{}", full.announcement),
+            text: full.announcement.clone(),
+            stands_for_the_summary: true,
+        }],
         Body::List(list) => list
-            .banners
-            .iter()
-            .map(|banner| {
-                (
-                    format!(
+            .region
+            .messages()
+            .filter(|banner| !banner.announcement.is_empty())
+            .map(|banner| Spoken {
+                key: match &banner.announce_key {
+                    Some(announce_key) => format!("{:?}:{announce_key}", banner.kind),
+                    None => format!(
                         "{:?}:{}:{}",
                         banner.kind, banner.heading, banner.announcement
                     ),
-                    banner.announcement.clone(),
-                )
+                },
+                text: banner.announcement.clone(),
+                stands_for_the_summary: banner.kind.stands_for_the_summary(),
             })
             .collect(),
     }
@@ -91,7 +106,7 @@ impl Announcer {
         let attention: Vec<&Attention> = view.attention.iter().collect();
         if !self.started {
             self.started = true;
-            self.shown = spoken.into_iter().map(|(key, _)| key).collect();
+            self.shown = spoken.into_iter().map(|each| each.key).collect();
             self.attention = attention.iter().map(|item| item.key.clone()).collect();
             self.summary = Some(view.summary.spoken.clone());
             self.github = view
@@ -103,10 +118,13 @@ impl Announcer {
             return Announced::default();
         }
         let mut messages = Vec::new();
-        let now_showing: BTreeSet<String> = spoken.iter().map(|(key, _)| key.clone()).collect();
-        for (key, text) in &spoken {
-            if !self.shown.contains(key) {
-                messages.push(text.clone());
+        let now_showing: BTreeSet<String> = spoken.iter().map(|each| each.key.clone()).collect();
+        // a message stands in for a summary that changes in the same update
+        let mut summary_covered = false;
+        for each in &spoken {
+            if !self.shown.contains(&each.key) {
+                messages.push(each.text.clone());
+                summary_covered |= each.stands_for_the_summary;
             }
         }
         self.shown = now_showing;
@@ -115,18 +133,18 @@ impl Announcer {
         for item in &attention {
             if !self.attention.contains(&item.key) {
                 messages.push(item.text.clone());
+                summary_covered = true;
             }
         }
         self.attention = now_attending;
-        let spoke = !messages.is_empty();
         let summary = &view.summary.spoken;
         let mut recheck_at_ms = None;
         if self.summary.as_ref() != Some(summary) {
             let due = self
                 .summary_at_ms
                 .map_or(now_ms, |at| at.saturating_add(SUMMARY_INTERVAL_MS));
-            if spoke {
-                // the banner already says it, so the summary is not said twice
+            if summary_covered {
+                // the message stands in for it, so the summary is not said as well
                 self.summary = Some(summary.clone());
                 self.summary_at_ms = Some(now_ms);
             } else if now_ms >= due {

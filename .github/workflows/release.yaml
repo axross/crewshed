@@ -1,7 +1,7 @@
 name: Release
 
-# releases Marshal with semantic-release from a manual dispatch on main, and on
-# nothing else. docs/marshal-cli/release-artifacts.md describes the nine jobs and
+# releases Crewshed with semantic-release from a manual dispatch on main, and on
+# nothing else. docs/core/release-artifacts.md describes the nine jobs and
 # docs/security/release-authority.md the controls and residual risks. it runs on
 # GitHub-hosted runners only.
 #
@@ -20,7 +20,7 @@ name: Release
 # approval each of sign-update and sign-macos waits for are the decisions of a
 # release.
 # .github/scripts/check-release-shape.mjs, which `mise run check` runs, fails if
-# these jobs drift from that shape; docs/marshal-cli/release-extensions.md says
+# these jobs drift from that shape; docs/core/release-extensions.md says
 # how M2 and M4 extended them.
 
 on:
@@ -109,7 +109,7 @@ jobs:
       # only cargo-deny, at mise.toml's pin, for the advisory check of the archive's
       # lockfile.
       - name: Install The Pinned cargo-deny
-        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        uses: jdx/mise-action@v5
         with:
           version: 2026.9.17
           # SHA-256 of the extracted mise binary, not of the archive the action

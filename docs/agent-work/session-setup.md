@@ -10,7 +10,7 @@ Claude Code and Amp share the pinned toolchain in [`mise.toml`](../../mise.toml)
 
 ## Starting Codex in the intended checkout
 
-From the runners checkout root, pass the task to Codex.
+From the Crewshed checkout root, pass the task to Codex.
 
 ```sh
 codex 'Use Technical Document Authoring to update the contributor launch guide.'
@@ -18,18 +18,19 @@ codex 'Use Technical Document Authoring to update the contributor launch guide.'
 
 Codex starts in the directory containing [`AGENTS.md`](../../AGENTS.md).
 Its Response Approach routes the change through Professional Behavior, Software
-Development and Loop Engineering before planning, delegation or edits. A named
+Development, Loop Engineering and Multiagent Orchestration before planning, delegation or edits. A named
 skill also applies to its subject.
 
 From the parent directory, put the checkout and the route in the **initial
-task**. Replace `./runners checkout` with the intended checkout's path and the
+task**. Replace `./crewshed checkout` with the intended checkout's path and the
 last sentence with the task. A launcher that already starts Codex above the
 checkout can pass the same text.
 
 ```sh
-codex 'Enter the runners checkout at "./runners checkout".
+codex 'Enter the Crewshed checkout at "./crewshed checkout".
 Read its scoped AGENTS.md and follow its Response Approach, including the
-prerequisites and Loop Engineering, before planning, assigning work or editing.
+prerequisites, Loop Engineering and Multiagent Orchestration, before planning,
+assigning work or editing.
 Use Technical Document Authoring to update the contributor launch guide.'
 ```
 
@@ -59,8 +60,8 @@ the child even if a sibling also contains an AGENTS.md.
   prerequisites, answer the question directly.
 
 The shell walkthrough captured the working directory and initial task passed to
-a stand-in for Codex, then traced the project links. Startup by a live host and
-an actor receiving and following the guidance were unobserved.
+a stand-in for Codex, then traced the project links. That walkthrough did not
+exercise live host startup or observe an actor receiving and following the guidance.
 
 ## Amp Environment Provisioning
 
@@ -89,7 +90,7 @@ it does not use the archive's checksum.
 [`.claude/settings.example.json`](../../.claude/settings.example.json) is the one
 settings file this repository commits. It registers the two SessionStart
 commands and the two quality hooks, sets the session's default reasoning effort,
-tags telemetry with `repository=runners`, and pre-approves the two pull request
+tags telemetry with `repository=crewshed`, and pre-approves the two pull request
 activity subscription tools. A session reads it as `.claude/settings.json`,
 which is gitignored, so every checkout holds its own copy and something has to
 make that copy:
@@ -178,8 +179,9 @@ environment's setup script and start a new session.
 [The settings example](#the-settings-file) registers exactly two independent
 SessionStart commands, which run where the copy of the example is read.
 [The reminder](../../.claude/hooks/session-guidance.sh)
-directs the actor to the checkout's AGENTS.md, its prerequisites and Loop
-Engineering before planning, delegating or editing a change. The reminder
+directs the actor to the checkout's AGENTS.md and its prerequisites, including
+Loop Engineering and Multiagent Orchestration, before planning, delegating or
+editing a change. The reminder
 names [`AGENTS.md`](../../AGENTS.md) directly so the actor can read the working
 agreement even on a host that treats the `@AGENTS.md` import in
 [`CLAUDE.md`](../../CLAUDE.md) as literal text.

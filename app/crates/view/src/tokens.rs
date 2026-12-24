@@ -2,9 +2,9 @@
 //! never holds a token: it knows whether the store has one, what the agent says of a
 //! registration GitHub refused, and what the last save came to.
 
-use marshal_cli::agent::snapshot::{PoolInfo, RunnerState, Snapshot};
-use marshal_cli::agent::tokens::{NO_TOKEN, NO_TOKEN_STORE, STORE_FAILED, STORED_UNREADABLE};
-use marshal_cli::runtime::registration::REJECTED_MARK;
+use crewshed_core::agent::snapshot::{PoolInfo, RunnerState, Snapshot};
+use crewshed_core::agent::tokens::{NO_TOKEN, NO_TOKEN_STORE, STORE_FAILED, STORED_UNREADABLE};
+use crewshed_core::runtime::registration::REJECTED_MARK;
 use serde::Serialize;
 
 use crate::control::{Action, Confirmation, Control, Look, control};
@@ -72,7 +72,8 @@ pub(crate) fn token_owners(context: &Context<'_>) -> Vec<TokenOwner> {
     found
 }
 
-fn pool_key(pool: &PoolInfo) -> String {
+/// the key of the token a pool uses: its organisation, or its repository.
+pub(crate) fn pool_key(pool: &PoolInfo) -> String {
     plain(pool.organization.as_deref().unwrap_or(&pool.repository))
 }
 
@@ -99,9 +100,15 @@ pub(crate) fn store_problem(context: &Context<'_>, repository: &str) -> Option<S
         .pools
         .iter()
         .filter(|pool| pool_key(pool) == repository)
-        .filter_map(|pool| pool.reason.as_deref().map(skip_cause))
-        .find(|cause| cause.starts_with(STORE_FAILED) || *cause == NO_TOKEN_STORE)
-        .map(|cause| format!("{}.", capitalised(&plain(cause))))
+        .find_map(|pool| pool.reason.as_deref().and_then(store_words))
+}
+
+/// the words of the Tokens row for a reason that says the store failed, or that there is no
+/// store, or `None` for any other reason.
+pub(crate) fn store_words(reason: &str) -> Option<String> {
+    let cause = skip_cause(reason);
+    (cause.starts_with(STORE_FAILED) || cause == NO_TOKEN_STORE)
+        .then(|| format!("{}.", capitalised(&plain(cause))))
 }
 
 /// whether a pool was skipped for a token the agent knows is stored but could not read,
@@ -310,12 +317,12 @@ fn intro(words: &HostWords, organizations: bool) -> String {
     if organizations {
         return format!(
             "Each repository has one token, used by its pools, and each organisation one token, used by its organisation pools. \
-Marshal keeps tokens in {store} and never shows one."
+Crewshed keeps tokens in {store} and never shows one."
         );
     }
     format!(
         "Each repository has one token, and every pool on that repository uses it. \
-Marshal keeps tokens in {store} and never shows one."
+Crewshed keeps tokens in {store} and never shows one."
     )
 }
 
@@ -325,12 +332,12 @@ fn hint(repository: &TokenOwner, words: &HostWords) -> String {
     if repository.organization {
         return format!(
             "A fine-grained token created by an owner of {key}, with the organisation permission Self-hosted runners: read and write, \
-and no repository permission; repository access, public repositories only. Marshal keeps it in {store} and never shows it again."
+and no repository permission; repository access, public repositories only. Crewshed keeps it in {store} and never shows it again."
         );
     }
     format!(
         "A fine-grained personal access token with Administration: read and write for {key} only. \
-Marshal keeps it in {store} and never shows it again."
+Crewshed keeps it in {store} and never shows it again."
     )
 }
 
@@ -468,7 +475,7 @@ impl NotSaved {
             }
             Self::Store { detail: None } => format!("{store} refused the token"),
             Self::Refused(words) => plain(words),
-            Self::LostContact => "Marshal has lost contact with the agent".to_string(),
+            Self::LostContact => "Crewshed has lost contact with the agent".to_string(),
         };
         format!("Not saved: {}. {ENTER_AGAIN}", reason.trim_end_matches('.'))
     }
@@ -540,7 +547,7 @@ impl TokenResult {
 pub fn discarded_announcement(repository: &str, lost_contact: bool) -> String {
     if lost_contact {
         format!(
-            "The token for {repository} was not saved. Marshal has lost contact with the agent."
+            "The token for {repository} was not saved. Crewshed has lost contact with the agent."
         )
     } else {
         format!("The token for {repository} was not saved.")

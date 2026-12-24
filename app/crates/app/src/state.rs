@@ -1,10 +1,11 @@
 //! what the commands and the menu share with the session.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::{Mutex, PoisonError};
 
-use marshal_session::{Handle, Log, Then};
-use marshal_view::{Confirmation, Menu};
+use crewshed_session::{Handle, Log, Then};
+use crewshed_view::{Confirmation, Menu};
 
 /// a question the confirmation window is showing, and what a yes does.
 #[derive(Debug, Clone)]
@@ -36,15 +37,23 @@ pub struct AppState {
     pub handle: Handle,
     pub latest: Arc<Latest>,
     pub log: Arc<dyn Log>,
+    /// the folder the app writes its own log in, which `open_log_folder` opens.
+    pub log_folder: PathBuf,
     asking: Mutex<Option<Asking>>,
 }
 
 impl AppState {
-    pub fn new(handle: Handle, latest: Arc<Latest>, log: Arc<dyn Log>) -> Self {
+    pub fn new(
+        handle: Handle,
+        latest: Arc<Latest>,
+        log: Arc<dyn Log>,
+        log_folder: PathBuf,
+    ) -> Self {
         Self {
             handle,
             latest,
             log,
+            log_folder,
             asking: Mutex::new(None),
         }
     }

@@ -7,7 +7,7 @@ url=$1
 expected=$2
 directory=$3
 owner=$4
-archive=$(mktemp /tmp/marshal-runner.XXXXXX)
+archive=$(mktemp /tmp/crewshed-runner.XXXXXX)
 trap 'rm -f "$archive"' EXIT
 curl --fail --silent --show-error --location --proto '=https' --max-time 540 \
   --output "$archive" "$url"

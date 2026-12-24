@@ -2,9 +2,10 @@
 //! agent's state and a change's result put under a setting, the chip, and when no
 //! setting can be changed.
 
-use marshal_view::{
-    Cause, Connection, Input, LoginItemState, MACOS, NEEDS_ATTENTION, NoteTone, OPEN_LOGIN_ITEMS,
-    Platform, SettingResult, SettingRow, SettingsTab, SettingsUi, build, setting_label,
+use crewshed_view::{
+    Cause, Connection, CrewshedGroup, CrewshedRow, HostWords, Input, LoginItemState, MACOS,
+    NEEDS_ATTENTION, NoteTone, OPEN_LOGIN_ITEMS, Platform, SettingResult, SettingRow, SettingsTab,
+    SettingsUi, WINDOWS, build, setting_label,
 };
 use serde_json::{Value, json};
 
@@ -13,7 +14,7 @@ use crate::support::{list, now, patched, view_in, view_of};
 /// `running.json` with a `lifecycle` part: sign-in set on (its default is off),
 /// keep-awake at its default, the network stop set off (its default is on), the resume
 /// set off, which is its default, and the launch setting left at its default.
-fn with_lifecycle(change: impl FnOnce(&mut Value)) -> marshal_cli::agent::snapshot::Snapshot {
+fn with_lifecycle(change: impl FnOnce(&mut Value)) -> crewshed_core::agent::snapshot::Snapshot {
     patched("running", |value| {
         value["configuration"]["status"] = json!("valid");
         value["lifecycle"] = json!({
@@ -31,7 +32,7 @@ fn with_lifecycle(change: impl FnOnce(&mut Value)) -> marshal_cli::agent::snapsh
     })
 }
 
-fn settings(view: &marshal_view::View) -> &SettingsTab {
+fn settings(view: &crewshed_view::View) -> &SettingsTab {
     &list(view).settings
 }
 
@@ -44,9 +45,9 @@ fn row<'a>(tab: &'a SettingsTab, key: &str) -> &'a SettingRow {
 }
 
 fn view_with(
-    snapshot: &marshal_cli::agent::snapshot::Snapshot,
+    snapshot: &crewshed_core::agent::snapshot::Snapshot,
     ui: &SettingsUi,
-) -> marshal_view::View {
+) -> crewshed_view::View {
     build(&Input::new(Connection::Connected, Some(snapshot), now()).settings(ui))
 }
 
@@ -68,7 +69,7 @@ fn the_settings_are_in_two_groups_in_the_designs_order() {
         groups,
         vec![
             (
-                "Starting Marshal",
+                "Starting Crewshed",
                 vec!["start_at_login", "start_runners_on_launch"]
             ),
             (
@@ -79,7 +80,7 @@ fn the_settings_are_in_two_groups_in_the_designs_order() {
     );
     assert_eq!(
         row(tab, "start_at_login").label,
-        "Start Marshal when I sign in"
+        "Start Crewshed when I sign in"
     );
     assert_eq!(tab.unavailable, None);
     assert_eq!(tab.chip, None);
@@ -110,7 +111,7 @@ fn each_state_is_read_against_its_default_not_against_whether_the_file_sets_it()
 }
 
 #[test]
-fn startup_apps_turning_marshal_off_is_a_warning_under_sign_in_and_needs_attention() {
+fn startup_apps_turning_crewshed_off_is_a_warning_under_sign_in_and_needs_attention() {
     let view = view_of(&with_lifecycle(|value| {
         value["lifecycle"]["sign_in"] = json!("turned_off");
     }));
@@ -144,7 +145,7 @@ fn a_failed_run_key_write_keeps_the_windows_error_and_says_when_it_is_tried_agai
     assert_eq!(note.tone, NoteTone::Error);
     assert_eq!(
         note.text,
-        "Marshal could not register itself to start at sign-in (the Run key value could not be written: Access is denied. (os error 5)). It tries again at the next launch, at Start All, or when a change to config.toml is applied."
+        "Crewshed could not register itself to start at sign-in (the Run key value could not be written: Access is denied. (os error 5)). It tries again at the next launch, at Start All, or when a change to config.toml is applied."
     );
 }
 
@@ -232,7 +233,7 @@ fn a_change_refused_because_the_file_changed_stays_under_its_setting_and_needs_a
     assert_eq!(
         refused.announcement(
             "Keep the computer awake while runners run",
-            marshal_view::NextStep::StopAndStart
+            crewshed_view::NextStep::StopAndStart
         ),
         note.text
     );
@@ -286,7 +287,7 @@ fn a_saved_change_shows_no_note_holds_its_value_and_is_announced_with_its_label(
     assert_eq!(
         saved.announcement(
             "Keep the computer awake while runners run",
-            marshal_view::NextStep::StartAll
+            crewshed_view::NextStep::StartAll
         ),
         "Saved: \"Keep the computer awake while runners run\" is off."
     );
@@ -382,7 +383,7 @@ fn under_lost_contact_the_last_values_stay_and_nothing_can_be_changed() {
     let tab = settings(&view);
     assert_eq!(
         tab.unavailable.as_deref(),
-        Some("Settings cannot be changed while Marshal's agent does not answer.")
+        Some("Settings cannot be changed while Crewshed's agent does not answer.")
     );
     assert_eq!(row(tab, "start_at_login").checked, Some(true));
     assert!(!tab.reason_in_intro);
@@ -413,7 +414,7 @@ fn the_intro_gives_the_reason_only_when_it_is_that_the_file_has_problems() {
     assert!(tab.intro.contains("has problems"));
     assert_eq!(
         tab.unavailable.as_deref(),
-        Some("Settings cannot be changed while Marshal's agent does not answer.")
+        Some("Settings cannot be changed while Crewshed's agent does not answer.")
     );
     assert!(!tab.reason_in_intro);
 }
@@ -450,7 +451,7 @@ fn a_mac_snapshot_without_settings_leaves_every_setting_unavailable_without_the_
     }
     assert_eq!(
         row(tab, "start_at_login").label,
-        "Open Marshal when I log in"
+        "Open Crewshed when I log in"
     );
     assert!(!tab.reason_in_intro);
     assert_eq!(tab.chip, None);
@@ -458,9 +459,9 @@ fn a_mac_snapshot_without_settings_leaves_every_setting_unavailable_without_the_
 }
 
 fn mac_view(
-    snapshot: &marshal_cli::agent::snapshot::Snapshot,
+    snapshot: &crewshed_core::agent::snapshot::Snapshot,
     login: Option<LoginItemState>,
-) -> marshal_view::View {
+) -> crewshed_view::View {
     build(
         &Input::new(Connection::Connected, Some(snapshot), now())
             .words(MACOS)
@@ -482,12 +483,12 @@ fn the_mac_words_each_setting_for_the_mac_and_fixes_the_network_row() {
         words,
         vec![
             (
-                "Open Marshal when I log in",
-                "Marshal opens with only its icon in the menu bar."
+                "Open Crewshed when I log in",
+                "Crewshed opens with only its icon in the menu bar."
             ),
             (
-                "Start the runners when Marshal opens",
-                "Applies when you open Marshal or log in, not after an update."
+                "Start the runners when Crewshed opens",
+                "Applies when you open Crewshed or log in, not after an update."
             ),
             (
                 "Keep the Mac awake while runners run",
@@ -578,11 +579,11 @@ fn each_login_item_state_has_its_line_note_button_and_chip() {
         value["lifecycle"]["settings"]["start_at_login"] =
             json!({ "on": false, "defaulted": true });
     });
-    let approval = "macOS needs your approval before Marshal opens at login. Allow Marshal in System\u{a0}Settings >\u{a0}General >\u{a0}Login\u{a0}Items\u{a0}&\u{a0}Extensions.";
-    let removed = "Marshal was removed from Open at Login, so it does not open at login. To have it open at login again, add Marshal under Open at Login in System\u{a0}Settings >\u{a0}General >\u{a0}Login\u{a0}Items\u{a0}&\u{a0}Extensions.";
-    let failed = "Marshal could not add itself to Open at Login. It tries again at the next launch or Start All, or when you change a setting.";
-    let still = "Marshal is still in Open at Login, so it opens at login. To stop that, turn Marshal off under Open at Login in System\u{a0}Settings >\u{a0}General >\u{a0}Login\u{a0}Items\u{a0}&\u{a0}Extensions.";
-    let not_removed = "Marshal could not remove itself from Open at Login, so it still opens at login. It tries again at the next launch or Start All, or when you change a setting. To stop that now, turn Marshal off under Open at Login in System\u{a0}Settings >\u{a0}General >\u{a0}Login\u{a0}Items\u{a0}&\u{a0}Extensions.";
+    let approval = "macOS needs your approval before Crewshed opens at login. Allow Marshal in System\u{a0}Settings >\u{a0}General >\u{a0}Login\u{a0}Items\u{a0}&\u{a0}Extensions.";
+    let removed = "Crewshed was removed from Open at Login, so it does not open at login. To have it open at login again, add Marshal under Open at Login in System\u{a0}Settings >\u{a0}General >\u{a0}Login\u{a0}Items\u{a0}&\u{a0}Extensions.";
+    let failed = "Crewshed could not add itself to Open at Login. It tries again at the next launch or Start All, or when you change a setting.";
+    let still = "Crewshed is still in Open at Login, so it opens at login. To stop that, turn Marshal off under Open at Login in System\u{a0}Settings >\u{a0}General >\u{a0}Login\u{a0}Items\u{a0}&\u{a0}Extensions.";
+    let not_removed = "Crewshed could not remove itself from Open at Login, so it still opens at login. It tries again at the next launch or Start All, or when you change a setting. To stop that now, turn Marshal off under Open at Login in System\u{a0}Settings >\u{a0}General >\u{a0}Login\u{a0}Items\u{a0}&\u{a0}Extensions.";
     let cases = [
         (&on, LoginItemState::On, "On", None, false),
         (
@@ -704,4 +705,126 @@ fn on_the_mac_the_windows_startup_apps_note_is_not_shown() {
     let tab = settings(&view);
     assert_eq!(row(tab, "start_at_login").note, None);
     assert_eq!(tab.chip, None);
+}
+
+const WINDOWS_NOTICES: &str = "%LOCALAPPDATA%\\Programs\\marshal\\THIRD-PARTY-NOTICES.txt";
+const MAC_NOTICES: &str = "/Applications/Marshal.app/Contents/Resources/THIRD-PARTY-NOTICES.txt";
+const FINDER: &str = "In Finder, Control-click Marshal and choose Show Package Contents.";
+
+/// the "Crewshed" group of the running Settings tab, for an app of version `app` on `words`.
+fn group_of(
+    snapshot: &crewshed_core::agent::snapshot::Snapshot,
+    app: &str,
+    words: HostWords,
+) -> CrewshedGroup {
+    let view = build(
+        &Input::new(Connection::Connected, Some(snapshot), now())
+            .words(words)
+            .app_version(app),
+    );
+    settings(&view).crewshed.clone()
+}
+
+/// the row of the group called `term`.
+fn fact<'a>(group: &'a CrewshedGroup, term: &str) -> &'a CrewshedRow {
+    group
+        .rows
+        .iter()
+        .find(|row| row.term == term)
+        .unwrap_or_else(|| panic!("no {term} row"))
+}
+
+#[test]
+fn the_crewshed_group_has_its_four_rows_in_order_on_both_hosts() {
+    let snapshot = with_lifecycle(|value| value["agent"]["version"] = json!("0.4.0"));
+    for (words, notices, note, logs) in [
+        (
+            WINDOWS,
+            WINDOWS_NOTICES,
+            None,
+            "%LOCALAPPDATA%\\crewshed\\logs\\",
+        ),
+        (MACOS, MAC_NOTICES, Some(FINDER), "~/Library/Logs/crewshed/"),
+    ] {
+        let group = group_of(&snapshot, "0.4.0", words);
+        assert_eq!(group.title, "Crewshed");
+        let terms: Vec<&str> = group.rows.iter().map(|row| row.term.as_str()).collect();
+        assert_eq!(terms, ["Version", "Updates", "Licence notices", "Logs"]);
+        let version = fact(&group, "Version");
+        assert_eq!((version.value.as_str(), version.path), ("0.4.0", false));
+        let licence = fact(&group, "Licence notices");
+        assert_eq!((licence.value.as_str(), licence.path), (notices, true));
+        assert_eq!(licence.note.as_deref(), note);
+        let folder = fact(&group, "Logs");
+        assert_eq!((folder.value.as_str(), folder.path), (logs, true));
+    }
+}
+
+#[test]
+fn the_logs_row_offers_open_log_folder_and_nothing_else_does() {
+    let group = group_of(&with_lifecycle(|_| {}), "0.4.0", WINDOWS);
+    let button = fact(&group, "Logs").button.as_ref().expect("a button");
+    assert_eq!(
+        json!(button),
+        json!({"label": "Open Log Folder", "opens": "log_folder"})
+    );
+    assert_eq!(
+        group.rows.iter().filter(|row| row.button.is_some()).count(),
+        1
+    );
+}
+
+#[test]
+fn the_agents_version_shows_only_when_it_differs_from_the_apps() {
+    let running = |agent: Option<&str>| {
+        with_lifecycle(|value| match agent {
+            Some(version) => value["agent"]["version"] = json!(version),
+            None => {
+                value["agent"].as_object_mut().unwrap().remove("version");
+            }
+        })
+    };
+    for words in [WINDOWS, MACOS] {
+        let note = |agent: Option<&str>| {
+            fact(&group_of(&running(agent), "0.4.0", words), "Version")
+                .note
+                .clone()
+        };
+        assert_eq!(note(Some("0.4.0")), None);
+        assert_eq!(
+            note(Some("0.3.2")).as_deref(),
+            Some("The agent runs version 0.3.2.")
+        );
+        assert_eq!(note(None), None);
+        assert_eq!(note(Some("")), None);
+    }
+}
+
+#[test]
+fn the_group_is_the_same_in_every_state_and_raises_no_chip() {
+    let usable = with_lifecycle(|_| {});
+    let expected = group_of(&usable, "0.4.0", WINDOWS);
+    let lost = Connection::LostContact {
+        last_heard_ms: now().now_ms,
+        cause: Cause::Dropped,
+    };
+    let invalid = with_lifecycle(|value| value["configuration"]["status"] = json!("invalid"));
+    let missing = with_lifecycle(|value| value["configuration"]["status"] = json!("missing"));
+    // each state, with whether the settings are locked and whether the tab raises its chip
+    for (connection, snapshot, locked, chip) in [
+        (Connection::Connected, &usable, false, false),
+        (lost, &usable, true, false),
+        (Connection::Quitting, &usable, true, false),
+        (Connection::Connected, &invalid, true, true),
+        (Connection::Connected, &missing, true, false),
+    ] {
+        let view = build(&Input::new(connection, Some(snapshot), now()).app_version("0.4.0"));
+        let tab = settings(&view);
+        let state = format!("{connection:?}, locked {locked}, chip {chip}");
+        assert_eq!(tab.unavailable.is_some(), locked, "{state}");
+        // the chip is the settings' alone, and the group is the same with and without it
+        assert_eq!(tab.chip.is_some(), chip, "{state}");
+        assert_eq!(list(&view).header.settings_chip.is_some(), chip, "{state}");
+        assert_eq!(tab.crewshed, expected, "{state}");
+    }
 }

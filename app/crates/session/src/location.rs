@@ -1,4 +1,4 @@
-//! where Marshal runs from on macOS: it starts and controls an agent only from a bundle
+//! where Crewshed runs from on macOS: it starts and controls an agent only from a bundle
 //! directly inside `/Applications` or `~/Applications`. The rule reads the app's own
 //! path alone, so a translocated copy, which runs from a random folder, is refused with
 //! no translocation check, for which Apple offers no supported way.
@@ -7,7 +7,9 @@ use std::path::Path;
 
 /// the variable that lets a debug build run from anywhere, for the tests; a release
 /// build ignores it.
-pub const ANY_LOCATION_VARIABLE: &str = "MARSHAL_TEST_ANY_LOCATION";
+pub const ANY_LOCATION_VARIABLE: &str = "CREWSHED_TEST_ANY_LOCATION";
+
+const NOTICES: &str = "Contents/Resources/THIRD-PARTY-NOTICES.txt";
 
 /// the bundle that the executable at `executable` runs from, `<name>.app` in
 /// `<name>.app/Contents/MacOS/<file>`, or `None` when it is not at that path.
@@ -33,6 +35,18 @@ pub fn in_applications(executable: &Path, home: Option<&Path>) -> bool {
         || home.is_some_and(|home| folder == home.join("Applications"))
 }
 
+/// where the licence notices are in the bundle that the executable at `executable` runs
+/// from, as the window writes it: the full path in `/Applications`, or one starting `~/`
+/// in `home`'s `Applications`. `None` elsewhere, where the window names `/Applications`.
+#[must_use]
+pub fn notices_path(executable: &Path, home: Option<&Path>) -> Option<String> {
+    let bundle = bundle_of(executable).filter(|_| in_applications(executable, home))?;
+    Some(match home.and_then(|home| bundle.strip_prefix(home).ok()) {
+        Some(inside) => format!("~/{}/{NOTICES}", inside.display()),
+        None => format!("{}/{NOTICES}", bundle.display()),
+    })
+}
+
 /// whether this process may start and control an agent: always off macOS, and on macOS
 /// only from Applications, or in a debug build that a test lets run anywhere.
 #[must_use]
@@ -51,12 +65,12 @@ pub fn may_control_agent(executable: &Path) -> bool {
 mod tests {
     use std::path::Path;
 
-    use super::{bundle_of, in_applications};
+    use super::{bundle_of, in_applications, notices_path};
 
     #[test]
     fn the_profile_is_the_one_ci_asked_for() {
         let debug_profile = cfg!(debug_assertions);
-        match std::env::var("MARSHAL_EXPECT_RELEASE").as_deref() {
+        match std::env::var("CREWSHED_EXPECT_RELEASE").as_deref() {
             Ok("1") => assert!(!debug_profile, "this test was built in the debug profile"),
             Ok("0") => assert!(debug_profile, "this test was built in the release profile"),
             _ => {}
@@ -69,7 +83,7 @@ mod tests {
         use super::{ANY_LOCATION_VARIABLE, may_control_agent};
 
         // CI's release step sets it, so the test fails if a release build reads it
-        if std::env::var("MARSHAL_EXPECT_RELEASE").as_deref() == Ok("1") {
+        if std::env::var("CREWSHED_EXPECT_RELEASE").as_deref() == Ok("1") {
             assert!(
                 std::env::var_os(ANY_LOCATION_VARIABLE).is_some(),
                 "the release step sets {ANY_LOCATION_VARIABLE}"
@@ -146,6 +160,43 @@ mod tests {
             "marshal-app",
         ] {
             assert_eq!(bundle_of(Path::new(path)), None, "{path}");
+        }
+    }
+
+    #[test]
+    fn the_notices_are_in_the_running_bundle_as_each_applications_folder_writes_it() {
+        let home = Some(Path::new(HOME));
+        for (executable, shown) in [
+            (
+                "/Applications/Marshal.app/Contents/MacOS/marshal-app",
+                "/Applications/Marshal.app/Contents/Resources/THIRD-PARTY-NOTICES.txt",
+            ),
+            (
+                "/Users/someone/Applications/Marshal.app/Contents/MacOS/marshal-app",
+                "~/Applications/Marshal.app/Contents/Resources/THIRD-PARTY-NOTICES.txt",
+            ),
+        ] {
+            assert_eq!(
+                notices_path(Path::new(executable), home).as_deref(),
+                Some(shown)
+            );
+        }
+    }
+
+    #[test]
+    fn outside_a_bundle_in_applications_there_is_no_path_of_its_own() {
+        let home = Some(Path::new(HOME));
+        for executable in [
+            "/Users/someone/dev/target/debug/marshal-app",
+            "/Volumes/Marshal/Marshal.app/Contents/MacOS/marshal-app",
+            "/Applications/Marshal.app/Contents/Resources/marshal-app",
+            "C:\\Users\\someone\\AppData\\Local\\Programs\\marshal\\marshal-app.exe",
+        ] {
+            assert_eq!(
+                notices_path(Path::new(executable), home),
+                None,
+                "{executable}"
+            );
         }
     }
 }

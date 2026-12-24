@@ -4,10 +4,10 @@ use std::ffi::OsString;
 use std::sync::Arc;
 use std::time::Duration;
 
-use marshal_cli::agent::config::ConfigRead;
-use marshal_cli::agent::{AgentOptions, Launch};
-use marshal_cli::token_store::{MemoryTokenStore, TokenKey, TokenStore};
-use marshal_session::{ConfigAnswer, ConfigRequest, Handle};
+use crewshed_core::agent::config::ConfigRead;
+use crewshed_core::agent::{AgentOptions, Launch};
+use crewshed_core::token_store::{MemoryTokenStore, TokenKey, TokenStore};
+use crewshed_session::{ConfigAnswer, ConfigRequest, Handle};
 use serde_json::json;
 
 use crate::support::{FAKE_DOCKER, NoLauncher, ONE_POOL, Scratch, Screens, run_session};
@@ -78,7 +78,7 @@ async fn a_real_pool_accepts_a_reviewed_edit_and_reports_token_results_without_e
             options.docker_environment = vec![(OsString::from("FAKE_DOCKER_DIR"), engine)];
             options.store = Some(store);
             let mut log = Vec::new();
-            let code = marshal_cli::agent::run(options, &mut log);
+            let code = crewshed_core::agent::run(options, &mut log);
             (code, log)
         })
     };

@@ -3,9 +3,9 @@
 //! every 60 s when the agent has no room, and none at all from an agent without the
 //! topic; and Open run's address, or a job that has ended.
 
-use marshal_cli::github_status::GithubStatus;
-use marshal_session::{Failure, GITHUB_ASK_AGAIN, RENEW_EVERY};
-use marshal_view::View;
+use crewshed_core::github_status::GithubStatus;
+use crewshed_session::{Failure, GITHUB_ASK_AGAIN, RENEW_EVERY};
+use crewshed_view::{BannerKind, View};
 
 use crate::support::{Agent, Answer, Called, NOW_MS, Running, World, fixture, secs, start};
 
@@ -35,6 +35,20 @@ async fn connected() -> (Running, Agent, Agent) {
     main.push(fixture("running"));
     session.settle().await;
     (session, main, side)
+}
+
+/// the headings and lines of the items that say why there is no GitHub status.
+fn unavailable_items(view: &View) -> Vec<(String, Vec<String>)> {
+    view.banners()
+        .iter()
+        .filter(|banner| {
+            matches!(
+                banner.kind,
+                BannerKind::GithubUnavailable | BannerKind::GithubUnavailableForNow
+            )
+        })
+        .map(|banner| (banner.heading.clone(), banner.lines.clone()))
+        .collect()
 }
 
 fn rows(view: &View) -> Vec<(String, Option<String>)> {
@@ -150,7 +164,7 @@ async fn the_value_the_agent_sent_before_the_window_opened_reads_as_checking_and
             .unwrap()
             .header
             .line
-            .ends_with(" · 2 running jobs"),
+            .ends_with(" · 2\u{a0}running jobs"),
         "{}",
         view.list().unwrap().header.line
     );
@@ -208,26 +222,35 @@ async fn a_subscription_the_agent_has_no_room_for_is_asked_for_again_every_60_s(
     session.settle().await;
     session.handle.window_shown(true);
     session.settle().await;
+    let view = session.screen.view();
     assert_eq!(
-        session.screen.view().window.footer.github,
-        [
-            "GitHub status unavailable for now: the agent has no room for another subscription. Asking again every 60 s."
-        ]
+        unavailable_items(&view),
+        [(
+            "GitHub status unavailable for now: the agent has no room for another subscription"
+                .to_string(),
+            vec!["Asking again every 60 s.".to_string()]
+        )]
     );
+    assert!(view.window.footer.github.is_empty());
     assert!(
         rows(&session.screen.view())
             .iter()
             .all(|(_, github)| github.is_none())
     );
-    // it waits its turn, 5 s after the region was last written to
+    // the region says it when it appears, and the GitHub queue does not say it again
     session.wait(secs(6)).await;
-    assert!(
-        session
-            .screen
-            .announced()
-            .iter()
-            .any(|said| said.starts_with("GitHub status unavailable for now")),
-        "it is announced"
+    let said: Vec<String> = session
+        .screen
+        .announced()
+        .into_iter()
+        .filter(|said| said.starts_with("GitHub status unavailable for now"))
+        .collect();
+    assert_eq!(
+        said,
+        [
+            "GitHub status unavailable for now: the agent has no room for another subscription. Asking again every 60 s."
+        ],
+        "it is announced once"
     );
 
     session.wait(GITHUB_ASK_AGAIN - secs(7)).await;
@@ -259,7 +282,19 @@ async fn an_agent_without_the_topic_gets_no_more_asking_and_the_window_says_so()
     session.handle.window_shown(true);
     session.settle().await;
     assert_eq!(
-        session.screen.view().window.footer.github,
+        unavailable_items(&session.screen.view()),
+        [(
+            "GitHub status unavailable: the running agent does not report it".to_string(),
+            Vec::new()
+        )]
+    );
+    assert_eq!(
+        session
+            .screen
+            .announced()
+            .into_iter()
+            .filter(|said| said.starts_with("GitHub status unavailable"))
+            .collect::<Vec<_>>(),
         ["GitHub status unavailable: the running agent does not report it."]
     );
     session.handle.window_shown(false);
@@ -271,8 +306,11 @@ async fn an_agent_without_the_topic_gets_no_more_asking_and_the_window_says_so()
         "not asked again until another agent is reached"
     );
     assert_eq!(
-        session.screen.view().window.footer.github,
-        ["GitHub status unavailable: the running agent does not report it."]
+        unavailable_items(&session.screen.view()),
+        [(
+            "GitHub status unavailable: the running agent does not report it".to_string(),
+            Vec::new()
+        )]
     );
 }
 
@@ -325,7 +363,7 @@ async fn open_run_gets_the_job_page_built_from_the_pools_repository_or_says_the_
             "app-1-20261104031522114".to_string(),
         )
         .await;
-    assert_eq!(refused, Err("Marshal has no such pool.".to_string()));
+    assert_eq!(refused, Err("Crewshed has no such pool.".to_string()));
 }
 
 #[tokio::test(start_paused = true)]
@@ -350,7 +388,7 @@ async fn a_job_has_no_page_once_contact_is_lost() {
         .await;
     assert_eq!(
         page,
-        Err("Marshal has lost contact with the agent.".to_string())
+        Err("Crewshed has lost contact with the agent.".to_string())
     );
 }
 

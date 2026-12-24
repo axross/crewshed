@@ -11,7 +11,7 @@ description: Choose operator-specific session settings and distinguish them from
 [`.claude/settings.example.json`](../../.claude/settings.example.json) carries an
 `env` block setting two OpenTelemetry variables, so this project's usage
 separates from every other repository sharing an account or a cloud environment.
-`OTEL_RESOURCE_ATTRIBUTES` stamps `repository=runners` onto the resource Claude
+`OTEL_RESOURCE_ATTRIBUTES` stamps `repository=crewshed` onto the resource Claude
 Code exports; `OTEL_METRICS_INCLUDE_ENTRYPOINT` adds the session's launch surface
 to metric datapoints. They are two mechanisms rather than one: the resource
 describes what is emitting, and the datapoint attribute describes one emission.

@@ -16,11 +16,12 @@ pub enum IconState {
     NotInControl,
 }
 
-/// the icon's state; building shows stopped, and a stop for a reason this reader does
-/// not know is not taken for an error.
+/// the icon's state; building shows stopped, a stop for a reason this reader does not
+/// know is not taken for an error, and nor is a sleep or network stop whose resume is
+/// armed.
 pub fn shape(context: &Context<'_>) -> IconState {
     match &context.resident {
-        Resident::StartingMarshal
+        Resident::StartingCrewshed
         | Resident::NoAgent
         | Resident::NotAnswering
         | Resident::LockHeld
@@ -28,16 +29,26 @@ pub fn shape(context: &Context<'_>) -> IconState {
         | Resident::LostContact { .. }
         | Resident::Unknown(_) => IconState::NotInControl,
         Resident::Running if context.restart_due.is_some() => IconState::SomeNotUp,
-        Resident::Running if context.wanted > 0 && context.up_settled >= context.wanted => {
-            IconState::AllUp
-        }
+        Resident::Running if all_up(context) => IconState::AllUp,
         Resident::Running | Resident::Resuming | Resident::Stopping | Resident::Quitting => {
             IconState::SomeNotUp
         }
         Resident::Building { .. } => IconState::Stopped,
-        Resident::Stopped(stop) if stop.is_error() => IconState::StoppedByError,
+        Resident::Stopped(stop) if stop.is_error(context.resume_armed()) => {
+            IconState::StoppedByError
+        }
         Resident::Stopped(_) => IconState::Stopped,
     }
+}
+
+/// whether the running agent has every runner it counts up and every listener listening,
+/// as the icon shows them: the always-on slots, or on a host with only on-demand pools the
+/// listeners alone.
+fn all_up(context: &Context<'_>) -> bool {
+    context.not_listening_settled.is_empty()
+        && (context.only_on_demand()
+            || (context.always_on_wanted > 0
+                && context.always_on_up_settled >= context.always_on_wanted))
 }
 
 /// whether the taskbar is dark or light.

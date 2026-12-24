@@ -1,6 +1,6 @@
 //! the Windows Credential Manager store: one generic credential per key named
-//! `app.axross.marshal:github.com/<owner>/<name>` for a repository and
-//! `app.axross.marshal:github.com/<org>` for an organization, written as UTF-16 with
+//! `app.axross.crewshed:github.com/<owner>/<name>` for a repository and
+//! `app.axross.crewshed:github.com/<org>` for an organization, written as UTF-16 with
 //! local persistence, because the crate's default persistence is the enterprise one, which
 //! roams with the user's profile.
 
@@ -8,8 +8,8 @@ use keyring_core::Error;
 
 use super::{Classified, EntryName, KeyringTokenStore, StoreError, StoreErrorKind, TokenKey};
 
-/// the signing identifier that names every Marshal credential.
-pub const CREDENTIAL_PREFIX: &str = "app.axross.marshal:github.com/";
+/// the prefix that names every credential; it is not the signing identifier, which stays.
+pub const CREDENTIAL_PREFIX: &str = "app.axross.crewshed:github.com/";
 
 /// the credential's target name for `key`.
 #[must_use]
@@ -19,7 +19,7 @@ pub fn target_name(key: &TokenKey) -> String {
 
 fn naming(key: &TokenKey) -> EntryName {
     EntryName {
-        service: "app.axross.marshal".to_string(),
+        service: "app.axross.crewshed".to_string(),
         user: key.to_string(),
         modifiers: vec![
             ("target", target_name(key)),
@@ -74,8 +74,16 @@ mod tests {
     #[test]
     fn a_credential_is_named_for_the_lower_case_repository() {
         assert_eq!(
-            target_name(&TokenKey::of("Axross", "Runners")),
-            "app.axross.marshal:github.com/axross/runners"
+            target_name(&TokenKey::of("Axross", "Crewshed")),
+            "app.axross.crewshed:github.com/axross/crewshed"
+        );
+    }
+
+    #[test]
+    fn the_credential_carries_the_service_of_this_product() {
+        assert_eq!(
+            naming(&TokenKey::of("o", "r")).service,
+            "app.axross.crewshed"
         );
     }
 
@@ -83,7 +91,7 @@ mod tests {
     fn a_credential_is_named_for_the_lower_case_organization() {
         assert_eq!(
             target_name(&TokenKey::parse_organization("Axross").unwrap()),
-            "app.axross.marshal:github.com/axross"
+            "app.axross.crewshed:github.com/axross"
         );
     }
 

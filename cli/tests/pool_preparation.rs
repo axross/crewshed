@@ -9,16 +9,16 @@
 
 mod support;
 
-use marshal_cli::affinity::select_cpus;
-use marshal_cli::profile::Profile;
+use crewshed_core::affinity::select_cpus;
+use crewshed_core::profile::Profile;
 use std::time::Duration;
 
-use marshal_cli::runtime::backend::{Backend, BackendError, DiagnosticRecord, StopRequest};
-use marshal_cli::runtime::board::Board;
-use marshal_cli::runtime::fake::{Call, FakeBackend, FakeContainer, MemoryLog};
-use marshal_cli::runtime::log::Log;
-use marshal_cli::runtime::pool::{NoPoolStartable, PoolSpec, pools_from_plan};
-use marshal_cli::validate::{Plan, validate};
+use crewshed_core::runtime::backend::{Backend, BackendError, DiagnosticRecord, StopRequest};
+use crewshed_core::runtime::board::Board;
+use crewshed_core::runtime::fake::{Call, FakeBackend, FakeContainer, MemoryLog};
+use crewshed_core::runtime::log::Log;
+use crewshed_core::runtime::pool::{NoPoolStartable, PoolSpec, pools_from_plan};
+use crewshed_core::validate::{Plan, validate};
 use support::{TempDir, prepare_pools, write_token_file};
 
 const STAMP: &str = "20240305060708009";
@@ -508,7 +508,7 @@ fn an_axmc_plan_keeps_its_summary_without_an_image_name() {
     let plan = axmc_plan("", "linux");
     assert_eq!(plan.image_name, None);
     assert!(
-        marshal_cli::summary::plan_summary(&plan)
+        crewshed_core::summary::plan_summary(&plan)
             .iter()
             .all(|line| !line.contains("actions-runner:local")),
         "the default is applied by the start-side path, not by validation"

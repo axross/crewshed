@@ -1,10 +1,10 @@
 //! the runner releases this CLI has declared: each one's release date and the
 //! SHA-256 of its osx-arm64 archive, the version the Linux image and the macOS
 //! golden VM both install, and the debug-only override of that declaration; see
-//! `docs/marshal-cli/macos-pools.md`.
+//! `docs/core/macos-pools.md`.
 
 /// the variable that declares another runner in a debug build.
-pub const TEST_RUNNER_VARIABLE: &str = "MARSHAL_TEST_RUNNER";
+pub const TEST_RUNNER_VARIABLE: &str = "CREWSHED_TEST_RUNNER";
 
 /// the runner version the CLI declares: the Linux image's base pins it, and the
 /// macOS golden VM installs it.
@@ -273,7 +273,7 @@ mod tests {
         ] {
             let error = parse_override(&requested).unwrap_err();
             assert!(
-                error.starts_with("MARSHAL_TEST_RUNNER must be <version>=<sha256>"),
+                error.starts_with("CREWSHED_TEST_RUNNER must be <version>=<sha256>"),
                 "{requested:?}: {error}"
             );
         }

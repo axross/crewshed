@@ -7,7 +7,7 @@
 # file adds an argument. release.yaml's assemble-signed feed step runs it, and
 # merge-checks.yaml's update-feed job runs it on the dry run; the feed check,
 # marshal-feed-check, then checks what it wrote. needs jq, which ubuntu-latest
-# has. see docs/marshal/updates.md.
+# has. see docs/app/updates.md.
 set -euo pipefail
 
 if [[ $# -lt 3 ]]; then
@@ -41,7 +41,7 @@ for entry in "$@"; do
   [[ "$text" =~ ^[A-Za-z0-9+/]+=*$ ]] || refuse "${signature} is not one line of base64"
   platforms="$(jq --compact-output \
     --arg platform "$platform" \
-    --arg url "https://github.com/axross/runners/releases/download/v${version}/${file##*/}" \
+    --arg url "https://github.com/axross/crewshed/releases/download/v${version}/${file##*/}" \
     --arg signature "$text" \
     '. + {($platform): {url: $url, signature: $signature}}' <<<"$platforms")"
 done

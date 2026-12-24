@@ -1,9 +1,14 @@
 # An example config.toml for an axmc host. The agent reads it from
-# ~/Library/Application Support/marshal/config.toml. Copy it there and
+# ~/Library/Application Support/crewshed/config.toml. Copy it there and
 # replace every value. Tokens are not kept here.
 schema_version = 1
 # added to the runners of a pool that lists no labels
 routing_label = "axmc"
+# the tag the runner image is built under, inside the golden VM. Marshal 0.3.0 and
+# a later build each use a golden VM of their own, so neither replaces the other's
+# image.
+# Optional here; the value shown is the default.
+# image_name = "actions-runner:local"
 
 [budget]
 cpus = 12

@@ -14,7 +14,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use marshal_cli::diagnostics::exporter::COMPLETE_TEXT;
+use crewshed_core::diagnostics::exporter::COMPLETE_TEXT;
 use support::host::{Host, JIT, Started, TOKEN, registered, texts};
 use support::stub::{Reply, Stub};
 
@@ -143,7 +143,7 @@ fn a_finished_diagnostic_job_leaves_a_complete_bundle_and_no_container() {
         .find(|words| {
             words
                 .iter()
-                .any(|word| word == "runners.diagnostic-lifecycle=1")
+                .any(|word| word == "crewshed.diagnostic-lifecycle=1")
         })
         .expect("the job ran the diagnostic variant");
     assert!(!job.iter().any(|word| word == "--rm"));
@@ -289,7 +289,7 @@ fn diagnostics_fails_for_a_container_left_to_the_manual_recovery_and_shows_an_un
     let left = "r-1-20240101000000000";
     host.script(
         "containers",
-        &format!("{left}\trunners.diagnostic-lifecycle=1\texited"),
+        &format!("{left}\tcrewshed.diagnostic-lifecycle=1\texited"),
     );
     let stub = Stub::start(vec![registered(), Reply::Stall]);
     let started = host.start(&stub);

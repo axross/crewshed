@@ -8,6 +8,7 @@ import test from "node:test";
 
 import { ConfigEditor } from "../../frontend/config-editor.js";
 import { installDocument } from "./document.mjs";
+import { listView } from "./view.mjs";
 
 const OPEN_REASON =
   "Settings cannot be changed while the configuration is open for editing. Apply, discard or close your changes first.";
@@ -18,13 +19,27 @@ const BUSY_REASON =
 const SAVING_REASON = "Unavailable while a setting is being saved.";
 const WAITING = "Waiting for the agent's answer.";
 const VIEW_REASON =
-  "Settings cannot be changed while Marshal's agent does not answer.";
+  "Settings cannot be changed while Crewshed's agent does not answer.";
 
 const FILE = {
   status: "valid",
   settings: { routing_label: "axpc" },
   problems: [],
   pools: [{ name: "a", repository: "owner/a", runners: 2 }],
+};
+
+const CREWSHED = {
+  title: "Crewshed",
+  rows: [
+    {
+      term: "Logs",
+      value: "%LOCALAPPDATA%\\crewshed\\logs\\",
+      path: true,
+      note: null,
+      after: [],
+      button: { label: "Open Log Folder", opens: "log_folder" },
+    },
+  ],
 };
 
 const CHANGE = { effects: [], repositories_released: [], applies: true };
@@ -52,57 +67,33 @@ function shown({ editor = true, settingsReason = null, checked = true } = {}) {
   return {
     revision: viewRevision,
     announce: [],
-    view: {
-      window: {
-        ...(editor
-          ? {
-              editor: {
-                stopped: false,
-                settings: [field("routing_label")],
-                pool: [field("name"), field("repository"), field("runners")],
-                volume: [],
-              },
-            }
-          : {}),
-        body: {
-          kind: "list",
-          header: {
-            heading: "Marshal",
-            line: "Running",
-            controls: [],
-            opens_on: "pools",
-          },
-          banners: [],
-          pools: [
-            {
-              ...FILE.pools[0],
-              line: "Running",
-              github_notes: [],
-              runners: [],
-              diagnostics: null,
-            },
-          ],
-          tokens: { intro: "Tokens.", rows: [] },
-          settings: {
-            intro: "Saved in config.toml as soon as you change it.",
-            unavailable: settingsReason,
-            reason_in_intro: false,
-            groups: [
-              { title: "Sleep and network", rows: [{ ...ROW, checked }] },
-            ],
-            chip: null,
-          },
-          stale: false,
+    view: listView({
+      editor: editor
+        ? {
+            stopped: false,
+            settings: [field("routing_label")],
+            pool: [field("name"), field("repository"), field("runners")],
+            volume: [],
+          }
+        : undefined,
+      pools: [
+        {
+          ...FILE.pools[0],
+          line: "Running",
+          github_notes: [],
+          runners: [],
+          diagnostics: null,
         },
-        footer: {
-          github: [],
-          image_lines: [],
-          warnings: [],
-          configuration: "config.toml",
-          note: "",
-        },
+      ],
+      settings: {
+        intro: "Saved in config.toml as soon as you change it.",
+        unavailable: settingsReason,
+        reason_in_intro: false,
+        groups: [{ title: "Sleep and network", rows: [{ ...ROW, checked }] }],
+        crewshed: CREWSHED,
+        chip: null,
       },
-    },
+    }),
   };
 }
 
@@ -124,6 +115,7 @@ async function mount({ editor = true } = {}) {
     holdRead: null,
     holdCheck: null,
     settingError: null,
+    openLogFolderError: null,
     calls: [],
     settingCalls: 0,
   };
@@ -138,6 +130,11 @@ async function mount({ editor = true } = {}) {
             await agent.holdSetting;
             if (agent.settingError) throw agent.settingError;
             agent.revision += 1;
+            return undefined;
+          }
+          if (command === "open_log_folder") {
+            agent.calls.push("open_log_folder");
+            if (agent.openLogFolderError) throw agent.openLogFolderError;
             return undefined;
           }
           if (command !== "configuration") return undefined;
@@ -171,6 +168,7 @@ async function mount({ editor = true } = {}) {
   };
   const page = {
     agent,
+    layer: elements.get("layer"),
     settled,
     byKey: (key) =>
       [...app.descendants()].find((element) => element.dataset.key === key),
@@ -178,6 +176,10 @@ async function mount({ editor = true } = {}) {
       [...app.descendants()].filter((element) =>
         element.dataset.key?.startsWith(prefix),
       ),
+    notices: () =>
+      [...app.descendants()]
+        .filter((element) => element.classList.contains("notice"))
+        .map((element) => element.textContent),
     spoken: () =>
       elements.get("live").children.map((paragraph) => paragraph.textContent),
     /** sends a view as the app does, to the page's `marshal:view` listener. */
@@ -405,6 +407,43 @@ function assertOpen(page) {
     1,
   );
 }
+
+test("the Crewshed group's Open Log Folder stays usable under every reason the checkboxes lock for, and its failure opens the dialog, not a notice", async () => {
+  const LOG_BUTTON = "crewshed:log_folder";
+  const page = await (await mount()).ready();
+  await page.changeRunners();
+  assertLocked(page, OPEN_REASON);
+  const button = page.byKey(LOG_BUTTON);
+  assert.equal(button.getAttribute("aria-disabled"), null);
+  assert.equal(button.getAttribute("aria-describedby"), null);
+  await page.press(LOG_BUTTON);
+  assert.deepEqual(page.agent.calls.slice(-1), ["open_log_folder"]);
+  await page.send({ settingsReason: VIEW_REASON });
+  await page.settled();
+  assert.ok(page.descriptions("setting:keep_awake").includes(VIEW_REASON));
+  assert.equal(page.byKey(LOG_BUTTON).getAttribute("aria-disabled"), null);
+  await page.press(LOG_BUTTON);
+  assert.equal(
+    page.agent.calls.filter((call) => call === "open_log_folder").length,
+    2,
+  );
+  const refusal =
+    "The log folder %LOCALAPPDATA%\\crewshed\\logs\\ does not exist.";
+  page.agent.openLogFolderError = refusal;
+  page.byKey(LOG_BUTTON).focus();
+  const spoken = page.spoken();
+  await page.press(LOG_BUTTON);
+  assert.deepEqual(page.spoken(), spoken, "the live region said the failure");
+  assert.deepEqual(page.notices(), []);
+  const [dialog] = page.layer.children;
+  assert.ok(dialog, "the dialog is not in the layer");
+  const [ok] = [...dialog.descendants()].filter((el) => el.tag === "button");
+  assert.equal(ok.textContent, "OK");
+  assert.equal(globalThis.document.activeElement, ok);
+  ok.dispatchEvent({ type: "click" });
+  assert.equal(page.byKey(LOG_BUTTON), globalThis.document.activeElement);
+  assert.equal(page.layer.children.length, 0);
+});
 
 test("a pool's form that is shown makes the checkboxes unavailable until it closes", async () => {
   const page = await (await mount()).ready();
@@ -808,7 +847,7 @@ test("no form opens when the read fails, and the next try reads again", async ()
   const page = await afterSetting();
   page.agent.readError = {
     code: "lost_contact",
-    message: "Marshal is not answering.",
+    message: "Crewshed is not answering.",
   };
   await page.press("add-pool");
   await page.press("host-settings");

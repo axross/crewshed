@@ -26,13 +26,13 @@ designated requirement, which a documentation change records in the CLI document
 after the first signed release as the contract text for later work. The team ID is
 public in every signed file, so recording it discloses nothing; it is not an account
 credential. Another is the maintainer's update-feed public key, committed in
-`app/crates/feed/application-feed.json` and the coexisting installer's
+`app/crates/feed/application-feed.json` and the macOS Tauri installer's
 `app/crates/app/tauri.conf.json`, and the separate release-verification public key in
 `app/crates/feed/release-public-key.txt`, with the tests that pin each. The app and
 the publication check need these public values in their builds, and a public key lets
 no one sign or sign in. The two may differ during a rotation. This exception permits
 only those public sources and their pinning tests, never a private key or a password;
-the key's custody is in [Updates](../marshal/updates.md#the-update-feed-key).
+the key's custody is in [Updates](../app/updates.md#the-update-feed-key).
 
 The checked-in licence notices under `app/notices/` reproduce third-party licence
 texts and copyright notices verbatim, as those licences require, including the names
@@ -42,7 +42,7 @@ only verbatim licence and copyright text that `app/notices/generate.sh` produces
 that the repository's licence copies hold (`app/notices/licences/` and the licence
 files beside the window's bundled fonts and colours). It also covers the published
 repository URL that `generate.sh` writes into the notices for each crate, and a
-reference in `docs/marshal/notices.md` to a third-party crate's public repository,
+reference in `docs/app/notices.md` to a third-party crate's public repository,
 today `wravery/webview2-rs` and `madsmtm/objc2`; an account name, personal name or
 e-mail address of any other kind, or anywhere else, is still a finding.
 
@@ -50,7 +50,11 @@ e-mail address of any other kind, or anywhere else, is still a finding.
 token files, and private keys so that a local working file cannot be committed by
 accident; it is a backstop, not the control. The workflows read one repository
 secret, `CLAUDE_CODE_OAUTH_TOKEN`, used by `claude-review.yaml` and added by the
-maintainer. The `release` Environment keeps six Apple Environment secrets, five of
+maintainer, and one optional repository secret, `ACTIONS_RELOCK_GITHUB_TOKEN`, which
+the `propose` job of `actions-relock.yaml` alone reads and which does not exist until
+the maintainer creates it; [the lockfile document](./actions-lockfile.md#the-optional-relock-token)
+says what scope it takes and what it reaches. The same workflow reads the optional
+repository variable `ACTIONS_RELOCK_ASSIGNEE`, a login that is not secret. The `release` Environment keeps six Apple Environment secrets, five of
 them read by `sign-macos` alone and `APPLE_INSTALLER_P12_BASE64` by no job:
 `APPLE_APPLICATION_P12_BASE64`, `APPLE_INSTALLER_P12_BASE64`, `APPLE_P12_PASSWORD`,
 `APPLE_NOTARY_KEY_P8`, `APPLE_NOTARY_TEAM_KEY_ID` and `APPLE_NOTARY_ISSUER_ID`, and one

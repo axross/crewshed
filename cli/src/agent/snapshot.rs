@@ -44,6 +44,27 @@ pub struct BuildInfo {
     /// why a build failed or was cancelled.
     #[serde(default)]
     pub message: Option<String>,
+    /// each golden VM an axmc build covers, in build order and from the build's start;
+    /// absent for a Docker build and from an agent that does not report it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub golden_vms: Vec<GoldenVmBuild>,
+}
+
+/// how the build of one golden VM stands.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct GoldenVmBuild {
+    /// the name of the golden VM's entry in `images`, which joins the two.
+    #[serde(default)]
+    pub name: String,
+    /// `building` (being built, or waiting behind the VM that is), `ready`, `failed`,
+    /// `cancelled` (a stop was asked for while it was being built) or `not_started` (a
+    /// stop was asked for before it started).
+    #[serde(default)]
+    pub outcome: String,
+    /// why the VM's build failed, as that VM's own error.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -256,9 +277,13 @@ impl RunnerInfo {
 
     /// the name to look the runner up under at GitHub: its registered name, or, from an
     /// agent that reports none, its workload, which every runner but a macOS one
-    /// registers under.
+    /// registers under. a runner waiting for its VM's deletion has none: its workload
+    /// is the VM that waits to be deleted, and the slot holds no registration.
     #[must_use]
     pub fn github_name(&self) -> Option<&str> {
+        if self.kind() == RunnerState::WaitingForVmDeletion {
+            return None;
+        }
         self.registered_name.as_deref().or(self.workload.as_deref())
     }
 
@@ -349,6 +374,12 @@ pub struct PoolInfo {
     pub slots: u32,
     #[serde(default)]
     pub runners: Vec<RunnerInfo>,
+    /// the labels the pool's runners register with, in registration order: the
+    /// platform's, then the routing label or the pool's own. present for an always-on
+    /// pool in every state the agent lists it, also while no runner runs; absent for
+    /// an on-demand pool and from an agent that does not report labels.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub labels: Option<Vec<String>>,
     /// present for a pool with diagnostics on.
     #[serde(default)]
     pub diagnostics: Option<DiagnosticsInfo>,
@@ -401,7 +432,7 @@ pub struct ImageLine {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct ImageWarning {
-    /// `not_built_by_marshal`, `packages_old`, `image_old`, `runner_old`,
+    /// `not_built_by_crewshed`, `packages_old`, `image_old`, `runner_old`,
     /// `runner_may_be_newer`, or for the golden macOS VM (M3) `runner_age_unknown` and
     /// `base_old`.
     #[serde(default)]
@@ -417,7 +448,7 @@ pub struct ImageWarning {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum WarningKind {
-    NotBuiltByMarshal,
+    NotBuiltByCrewshed,
     PackagesOld,
     ImageOld,
     RunnerOld,
@@ -431,7 +462,7 @@ impl ImageWarning {
     #[must_use]
     pub fn kind(&self) -> WarningKind {
         match self.code.as_str() {
-            "not_built_by_marshal" => WarningKind::NotBuiltByMarshal,
+            "not_built_by_crewshed" => WarningKind::NotBuiltByCrewshed,
             "packages_old" => WarningKind::PackagesOld,
             "image_old" => WarningKind::ImageOld,
             "runner_old" => WarningKind::RunnerOld,
@@ -750,13 +781,40 @@ mod tests {
     #[test]
     fn a_runner_is_looked_up_under_its_registered_name_else_its_workload() {
         let mut runner = RunnerInfo {
-            workload: Some("marshal-job-pool-1-x".to_string()),
+            workload: Some("crewshed-job-pool-1-x".to_string()),
             ..RunnerInfo::default()
         };
-        assert_eq!(runner.github_name(), Some("marshal-job-pool-1-x"));
+        assert_eq!(runner.github_name(), Some("crewshed-job-pool-1-x"));
         runner.registered_name = Some("pool-1-x".to_string());
         assert_eq!(runner.github_name(), Some("pool-1-x"));
         assert_eq!(RunnerInfo::default().github_name(), None);
+    }
+
+    #[test]
+    fn a_runner_waiting_for_its_vms_deletion_has_no_name_to_look_up() {
+        let mut waiting = RunnerInfo {
+            state: "waiting_for_vm_deletion".to_string(),
+            workload: Some("crewshed-job-pool-1-x".to_string()),
+            workload_kind: Some("vm".to_string()),
+            ..RunnerInfo::default()
+        };
+        assert_eq!(waiting.github_name(), None);
+        // a registered name from another agent does not make the VM a registration
+        waiting.registered_name = Some("pool-1-x".to_string());
+        assert_eq!(waiting.github_name(), None);
+        for state in [
+            "waiting_for_vm_limit",
+            "registering",
+            "held",
+            "future_state",
+        ] {
+            let other = RunnerInfo {
+                state: state.to_string(),
+                workload: Some("pool-1-x".to_string()),
+                ..RunnerInfo::default()
+            };
+            assert_eq!(other.github_name(), Some("pool-1-x"), "{state}");
+        }
     }
 
     #[test]
@@ -767,6 +825,76 @@ mod tests {
             serde_json::from_str(r#"{"slot":1,"state":"running","workload":"a-1-x"}"#).unwrap();
         assert_eq!(older.registered_name, None);
         assert_eq!(older.github_name(), Some("a-1-x"));
+    }
+
+    #[test]
+    fn a_pools_labels_read_in_order_and_an_agent_that_reports_none_reads_as_absent() {
+        let reported: PoolInfo =
+            serde_json::from_str(r#"{"name":"a","labels":["self-hosted","linux","x64","axpc"]}"#)
+                .unwrap();
+        assert_eq!(
+            reported.labels,
+            Some(vec![
+                "self-hosted".to_string(),
+                "linux".to_string(),
+                "x64".to_string(),
+                "axpc".to_string()
+            ])
+        );
+        let older: PoolInfo = serde_json::from_str(r#"{"name":"a","state":"running"}"#).unwrap();
+        assert_eq!(older.labels, None);
+        let empty: PoolInfo = serde_json::from_str(r#"{"name":"a","labels":[]}"#).unwrap();
+        assert_eq!(empty.labels, Some(Vec::new()));
+    }
+
+    #[test]
+    fn labels_that_are_not_reported_are_left_out_when_the_pool_is_written() {
+        let absent = serde_json::to_value(PoolInfo::default()).unwrap();
+        assert!(absent.get("labels").is_none(), "{absent}");
+        let present = serde_json::to_value(PoolInfo {
+            labels: Some(vec!["self-hosted".to_string()]),
+            ..PoolInfo::default()
+        })
+        .unwrap();
+        assert_eq!(present["labels"], serde_json::json!(["self-hosted"]));
+    }
+
+    #[test]
+    fn a_build_without_golden_vms_is_written_without_the_key_and_one_with_them_reads_back() {
+        let docker = serde_json::to_value(BuildInfo {
+            outcome: "ready".to_string(),
+            ..BuildInfo::default()
+        })
+        .unwrap();
+        assert!(docker.get("golden_vms").is_none(), "{docker}");
+        let golden = |name: &str, outcome: &str, message: Option<&str>| GoldenVmBuild {
+            name: name.to_string(),
+            outcome: outcome.to_string(),
+            message: message.map(str::to_string),
+        };
+        let build = BuildInfo {
+            outcome: "failed".to_string(),
+            golden_vms: vec![
+                golden("actions-runner:local", "ready", None),
+                golden("golden macOS VM", "failed", Some("no disk space")),
+            ],
+            ..BuildInfo::default()
+        };
+        let wire = serde_json::to_value(&build).unwrap();
+        assert!(wire["golden_vms"][0].get("message").is_none(), "{wire}");
+        assert_eq!(serde_json::from_value::<BuildInfo>(wire).unwrap(), build);
+    }
+
+    #[test]
+    fn a_snapshot_without_the_golden_macos_values_still_reads() {
+        let older = r#"{"agent":{"state":"stopped","build":{"started":1,"outcome":"ready"}},
+            "images":[{"name":"golden macOS VM","lines":[
+                {"name":"name","value":"crewshed-golden-macos-g1-r2.337.0-20260101000000"},
+                {"name":"golden-vm-version","value":"1"}],"warnings":[]}]}"#;
+        let snapshot: Snapshot = serde_json::from_str(older).unwrap();
+        assert_eq!(snapshot.agent.build.unwrap().golden_vms, []);
+        let lines = &snapshot.images[0].lines;
+        assert!(lines.iter().all(|line| line.name != "image-built"));
     }
 
     fn pool(name: &str, runners: usize) -> PoolInfo {
@@ -839,6 +967,53 @@ mod tests {
             size(&one_more) > MAX_SNAPSHOT_BYTES || kept == 1200,
             "one more row would not fit"
         );
+    }
+
+    #[test]
+    fn labels_stay_with_their_pool_so_a_cut_snapshot_still_fits_and_counts_what_it_left_out() {
+        let labelled = |name: &str, runners: usize| PoolInfo {
+            labels: Some(
+                (0..40)
+                    .map(|index| format!("label-{index:02}-{name}"))
+                    .collect(),
+            ),
+            ..pool(name, runners)
+        };
+        let mut snapshot = Snapshot {
+            pools: vec![labelled("first", 600), labelled("second", 600)],
+            runners_up: 1200,
+            runners_wanted: 1200,
+            ..Snapshot::default()
+        };
+        assert!(size(&snapshot) > MAX_SNAPSHOT_BYTES);
+        snapshot.fit(MAX_SNAPSHOT_BYTES);
+        assert!(size(&snapshot) <= MAX_SNAPSHOT_BYTES);
+        let shown: usize = snapshot.pools.iter().map(|pool| pool.runners.len()).sum();
+        assert_eq!(shown + snapshot.omitted.runners as usize, 1200);
+        assert!(snapshot.omitted.runners > 0);
+        assert!(
+            snapshot.pools.iter().all(|pool| pool
+                .labels
+                .as_ref()
+                .is_some_and(|labels| labels.len() == 40)),
+            "a pool that stays keeps every label"
+        );
+
+        // pools with long label lists and no rows go from the end, and are counted
+        let mut crowded = Snapshot {
+            pools: (0..60)
+                .map(|index| PoolInfo {
+                    name: format!("pool-{index}"),
+                    labels: Some((0..100).map(|label| format!("label-{label:03}")).collect()),
+                    ..PoolInfo::default()
+                })
+                .collect(),
+            ..Snapshot::default()
+        };
+        crowded.fit(MAX_SNAPSHOT_BYTES);
+        assert!(size(&crowded) <= MAX_SNAPSHOT_BYTES);
+        assert!(crowded.omitted.pools > 0);
+        assert_eq!(crowded.pools.len() + crowded.omitted.pools as usize, 60);
     }
 
     #[test]

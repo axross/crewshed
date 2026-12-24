@@ -2,7 +2,7 @@
 //! that names no operating system, an in-memory store for tests, an adapter over a
 //! `keyring-core` store, which the Windows Credential Manager provides, and the Mac's
 //! Keychain store; the agent is the only caller, one call at a time;
-//! `docs/marshal-cli/token-store.md` describes the keys, the Windows entries and the Keychain
+//! `docs/core/token-store.md` describes the keys, the Windows entries and the Keychain
 //! items.
 
 mod keyring;
@@ -299,12 +299,12 @@ mod tests {
     #[test]
     fn no_organization_key_equals_a_repository_key() {
         let organization = TokenKey::parse_organization("axross").unwrap();
-        for repository in ["axross/axross", "axross/.github", "axross/runners"] {
+        for repository in ["axross/axross", "axross/.github", "axross/crewshed"] {
             assert_ne!(organization, TokenKey::parse(repository).unwrap());
         }
         assert!(!organization.as_str().contains('/'));
         assert_eq!(
-            TokenKey::of("axross", "runners")
+            TokenKey::of("axross", "crewshed")
                 .as_str()
                 .matches('/')
                 .count(),

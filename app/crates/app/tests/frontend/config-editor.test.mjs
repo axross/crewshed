@@ -9,6 +9,7 @@ import {
 } from "../../frontend/editor.js";
 import { h } from "../../frontend/dom.js";
 import { Element, installDocument } from "./document.mjs";
+import { listView } from "./view.mjs";
 
 const text = (key) => ({ key, kind: "text" });
 const access = {
@@ -893,49 +894,22 @@ test("the window edits in cards, keeps drafts across views and hides, labels pro
   const shown = () => ({
     revision: ++revision,
     announce: [],
-    view: {
-      window: {
-        editor: {
-          stopped: false,
-          settings: fields(access.settings),
-          pool: fields(access.pool),
-          volume: fields(access.volume),
-        },
-        body: {
-          kind: "list",
-          header: {
-            heading: "Marshal",
-            line: "Running",
-            controls: [],
-            opens_on: "pools",
-          },
-          banners: [],
-          pools: doc.pools.map((pool) => ({
-            ...pool,
-            line: "Running",
-            github_notes: [],
-            runners: [],
-            diagnostics: null,
-          })),
-          tokens: { rows: [] },
-          settings: {
-            intro: "Settings.",
-            unavailable: null,
-            reason_in_intro: false,
-            groups: [],
-            chip: null,
-          },
-          stale: false,
-        },
-        footer: {
-          github: [],
-          image_lines: [],
-          warnings: [],
-          configuration: "config.toml",
-          note: "",
-        },
+    view: listView({
+      editor: {
+        stopped: false,
+        settings: fields(access.settings),
+        pool: fields(access.pool),
+        volume: fields(access.volume),
       },
-    },
+      pools: doc.pools.map((pool) => ({
+        ...pool,
+        line: "Running",
+        github_notes: [],
+        runners: [],
+        diagnostics: null,
+      })),
+      tokens: { rows: [] },
+    }),
   });
   globalThis.window = {
     __TAURI__: {

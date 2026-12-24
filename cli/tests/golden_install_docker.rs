@@ -15,9 +15,9 @@ use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::process::{Command, Output, Stdio};
 
-use marshal_cli::golden::key::check_key_listing;
-use marshal_cli::golden::pins::DOCKER_GROUP_ID;
-use marshal_cli::golden::steps::{GuestCall, docker_sources, install_docker_call};
+use crewshed_core::golden::key::check_key_listing;
+use crewshed_core::golden::pins::DOCKER_GROUP_ID;
+use crewshed_core::golden::steps::{GuestCall, docker_sources, install_docker_call};
 use support::{TempDir, settle_executable, stderr};
 
 const KEY_LISTING: &str = include_str!("../src/golden/fixtures/docker-key-listing.txt");

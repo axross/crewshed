@@ -8,10 +8,14 @@ description: Prepare signing, check the planned release version, dispatch from m
 
 ## Cutting a Release
 
+Releases are on hold: no release is dispatched before the first Crewshed CLI
+release. Crewshed is what Marshal becomes under
+[Epic #376](https://github.com/axross/runners/issues/376).
+
 The maintainer releases the app by dispatching
 [`release.yaml`](../../.github/workflows/release.yaml) on main. semantic-release
 works out the version from the commits, as [Version Rules](./versions.md#version-rules) describes.
-[Release artifacts and workflow boundaries](../marshal-cli/release-artifacts.md#releases) describes what the workflow builds, and the
+[Release artifacts and workflow boundaries](../core/release-artifacts.md#releases) describes what the workflow builds, and the
 [release policy](../security/release-authority.md#a-release-is-published-only-from-a-dispatch-on-main)
 records why each control is there. The maintainer takes every step in this
 section. The [standing delivery grant](../agent-work/delivery-grant.md#authorizing-delivery-operations) lets an explicit human instruction cover release,
@@ -37,7 +41,7 @@ Do these once, before the first dispatch:
    and variable. Do this before the first dispatch: a dispatch that finds no `release`
    Environment makes GitHub create one with no protection rules and no secrets, and
    a signing job then refuses on the empty secrets. Set it as
-   [CLI](../marshal-cli/signing.md#the-signing-contracts) and
+   [CLI](../core/signing.md#the-signing-contracts) and
    [Security](../security/release-authority.md#a-release-is-published-only-from-a-dispatch-on-main)
    record it:
    - **Deployment branches:** selected branches, `main` only, no tags.
@@ -66,7 +70,7 @@ Do these once, before the first dispatch:
 
    The update-feed key is the private half of the `tauri-cli` signer key pair whose
    public half, `app/crates/feed/release-public-key.txt`, is committed.
-   [Updates](../marshal/updates.md#the-update-feed-key) describes the key, its
+   [Updates](../app/updates.md#the-update-feed-key) describes the key, its
    rotation and its offline backup.
 
    Never write a secret value into a file, an issue, a pull request or a session.
@@ -95,9 +99,9 @@ Do these once, before the first dispatch:
    first release names:
 
    ```bash
-   gh api repos/axross/runners/immutable-releases
-   gh api repos/axross/runners/environments --jq '[.environments[].name]'
-   gh api repos/axross/runners/git/ref/tags/v0.0.0 --jq .object.sha
+   gh api repos/axross/crewshed/immutable-releases
+   gh api repos/axross/crewshed/environments --jq '[.environments[].name]'
+   gh api repos/axross/crewshed/git/ref/tags/v0.0.0 --jq .object.sha
    ```
 
    Also report the Environment's settings from the Settings page: the branch rule, the
@@ -107,17 +111,19 @@ Do these once, before the first dispatch:
 
 ### Each Release
 
+While [releases are on hold](#cutting-a-release), do not dispatch.
+
 1. Before dispatching, check that every commit on main since the last release
    came from a merged pull request:
 
    ```bash
    git fetch origin main --tags
    last="$(git describe --tags --abbrev=0 --match 'v*' origin/main)"
-   gh release view "$last" --repo axross/runners --json tagName,isDraft \
+   gh release view "$last" --repo axross/crewshed --json tagName,isDraft \
      --jq 'if .isDraft then "NO PUBLISHED RELEASE: \(.tagName)" else "start: \(.tagName)" end' \
      || echo "NO PUBLISHED RELEASE: ${last}"
    for sha in $(git rev-list --first-parent "${last}..origin/main"); do
-     pr="$(gh api "repos/axross/runners/commits/${sha}/pulls" --jq '[.[] | select(.merged_at != null and .base.ref == "main") | "#\(.number)"] | join(" ")')"
+     pr="$(gh api "repos/axross/crewshed/commits/${sha}/pulls" --jq '[.[] | select(.merged_at != null and .base.ref == "main") | "#\(.number)"] | join(" ")')"
      printf '%s %s\n' "$(git log -1 --format='%h %s' "$sha")" "${pr:-NO MERGED PULL REQUEST}"
    done
    ```
@@ -138,7 +144,7 @@ Do these once, before the first dispatch:
    records this as a residual risk of the npm tree's token.
 
 2. Dispatch `release.yaml` on main, from Actions, Release, Run workflow, or with
-   `gh workflow run release.yaml --repo axross/runners --ref main`. A dispatch made
+   `gh workflow run release.yaml --repo axross/crewshed --ref main`. A dispatch made
    while another release runs is queued behind it. The `release` concurrency group
    holds one queued run, so a later dispatch cancels an earlier one that is still
    queued, and only the latest of them runs.
@@ -161,7 +167,7 @@ Do these once, before the first dispatch:
    (`marshal-<version>-macos-arm64.app.tar.gz`), `latest.json` and `SHA256SUMS`:
 
    ```bash
-   gh release view v<version> --repo axross/runners --json isDraft,assets --jq '{isDraft, assets: [.assets[].name]}'
+   gh release view v<version> --repo axross/crewshed --json isDraft,assets --jq '{isDraft, assets: [.assets[].name]}'
    ```
 
    A green run can still release nothing. The plan and release jobs both check out
@@ -172,18 +178,11 @@ Do these once, before the first dispatch:
    after the plan job, the release job logs the same line and ends without a tag or
    a release. Either way, run step 1 again and dispatch again.
 
-6. Check the release with the optional check block in
-   [Checking and installing the Windows app MSI](../marshal-cli/install-on-windows.md#installing-updating-and-rolling-back) before opening its
-   installer on a host. This is the maintainer's release verification, not a step
-   an operator must take. 0.3.0, the first release of the app, was the first release the check block ran against: the maintainer ran it on
-   0.3.0's MSI on a Windows host before opening it, and it passed
-   ([#236 comment](https://github.com/axross/runners/issues/236#issuecomment-7402303754)).
-   The record does not say that host was axpc. A failure of the block is a release
-   defect, and it leaves the check unusable for that release. The WiX pin is
-   recorded under [Pinning Convention](../security/dependency-pins.md#pinning-convention).
-   The MSI and the app are not signed, as
-   [Security](../security/release-authority.md#a-release-is-published-only-from-a-dispatch-on-main)
-   records.
+The MSI and the app are not signed, and nothing checks a hand-downloaded installer
+before it runs on a host, as
+[Security](../security/release-authority.md#a-release-is-published-only-from-a-dispatch-on-main)
+records. The WiX pin is recorded under
+[Pinning Convention](../security/dependency-pins.md#pinning-convention).
 
 ### Cleaning Up a Partial Release
 
@@ -194,7 +193,7 @@ tag is left without a published release. It still counts as the last release, so
 the next dispatch would skip that version. The [release policy](../security/release-authority.md#a-release-is-published-only-from-a-dispatch-on-main) reserves cleanup and dispatch to the maintainer. Before deleting a tag, confirm that the release was never published. Then:
 
 1. Delete the draft release, if there is one, from the repository's Releases page
-   or with `gh release delete v<version> --repo axross/runners`.
+   or with `gh release delete v<version> --repo axross/crewshed`.
 2. Delete the tag and the note:
 
    ```bash

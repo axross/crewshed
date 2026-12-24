@@ -4,8 +4,8 @@
 use std::fs;
 use std::sync::Arc;
 
-use marshal_cli::agent::Launch;
-use marshal_session::{Launcher, OwnExecutable};
+use crewshed_core::agent::Launch;
+use crewshed_session::{Launcher, OwnExecutable};
 
 use crate::support::{MemoryLog, temp_dir};
 
@@ -115,7 +115,7 @@ fn the_unchanged_executable_is_started_in_agent_mode_with_the_launch_as_its_argu
 #[cfg(unix)]
 #[tokio::test]
 async fn a_child_the_launcher_started_is_seen_to_exit_by_its_own_wait() {
-    use marshal_session::Children;
+    use crewshed_session::Children;
     use std::os::unix::fs::PermissionsExt;
 
     let directory = temp_dir("launcher-children");

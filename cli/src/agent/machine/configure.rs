@@ -16,6 +16,7 @@ use crate::diagnostics::sink::{SinkError, checked_sink};
 use crate::edit::{ConfigFile, Edit, EditError, rewrite};
 use crate::host_config::{Checks, FileStatus, InUse, Loaded, Migration, Origin, StandardChecks};
 use crate::instance::lifecycle::Monitor;
+use crate::instance::marshal::Remedy;
 use crate::runtime::backend::Backend;
 use crate::runtime::clock::Clock;
 use crate::runtime::registration::Registrar;
@@ -266,6 +267,11 @@ impl<B: Backend, K: Clock, R: Registrar, D: ImageBuilder, M: Monitor> Agent<'_, 
 
     async fn configure_running_result(&self, request: Request, check: bool) -> ApiResult {
         let prepared = self.prepare(request)?;
+        // a change that would start something is refused whole while Marshal's lock is
+        // not free, and before the image it names is looked at
+        if self.would_start(&prepared.effects) {
+            self.refuse_change_for_marshal()?;
+        }
         let in_use = self
             .inner
             .borrow()
@@ -281,6 +287,11 @@ impl<B: Backend, K: Clock, R: Registrar, D: ImageBuilder, M: Monitor> Agent<'_, 
                 let _waiting = CheckingImage::begin(&self.checking_image);
                 self.backend.check_image(image).await
             };
+            // Marshal may have started during the check, and is the reason ahead of the
+            // image's
+            if self.would_start(&prepared.effects) {
+                self.refuse_change_for_marshal()?;
+            }
             if let Some(refusal) = found.refusal(image) {
                 return Err(error(ErrorCode::ImageUnusable, refusal));
             }
@@ -298,6 +309,24 @@ impl<B: Backend, K: Clock, R: Registrar, D: ImageBuilder, M: Monitor> Agent<'_, 
             self.board.record_image(&image, &found);
         }
         Ok(result)
+    }
+
+    /// whether applying `effects` would start a runner, as the core takes them.
+    fn would_start(&self, effects: &[Effect]) -> bool {
+        effects.iter().any(|effect| match effect.change {
+            Change::Added | Change::Restarted | Change::RunnersAdded => true,
+            Change::RunnersRemoved => self.down.borrow().contains(&effect.pool),
+            Change::Unchanged | Change::Removed => false,
+        })
+    }
+
+    fn refuse_change_for_marshal(&self) -> Result<(), ApiError> {
+        let Some(refusal) = self.marshal.refusal(Remedy::Change) else {
+            return Ok(());
+        };
+        self.log
+            .warn(&format!("The configuration change was refused: {refusal}."));
+        Err(error(ErrorCode::Refused, refusal))
     }
 
     /// reads `config.toml` for a change; a file that is gone or cannot be read is
@@ -441,7 +470,7 @@ impl<B: Backend, K: Clock, R: Registrar, D: ImageBuilder, M: Monitor> Agent<'_, 
             )),
             Some(Migration::Pending) => Err(error(
                 ErrorCode::ConfigUnusable,
-                "Marshal migrates config.json when it next starts: quit Marshal and launch it again",
+                "Crewshed migrates config.json when it next starts: quit Crewshed and launch it again",
             )),
             _ => Ok(()),
         }

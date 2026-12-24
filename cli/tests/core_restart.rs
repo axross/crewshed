@@ -10,11 +10,11 @@ mod support;
 
 use std::time::Duration;
 
-use marshal_cli::instance::fake::{CoreStep, FakeCore};
-use marshal_cli::instance::lifecycle::Ending;
-use marshal_cli::instance::protocol::{Outcome, Request};
-use marshal_cli::profile::Profile;
-use marshal_cli::runtime::fake::Call;
+use crewshed_core::instance::fake::{CoreStep, FakeCore};
+use crewshed_core::instance::lifecycle::Ending;
+use crewshed_core::instance::protocol::{Outcome, Request};
+use crewshed_core::profile::Profile;
+use crewshed_core::runtime::fake::Call;
 use support::instance::{CONFIG_PATH, Control, Rig, resume};
 
 const MINUTE: Duration = Duration::from_secs(60);
@@ -68,11 +68,12 @@ async fn the_core_restarts_after_10_30_and_60_seconds_and_a_fourth_failure_stops
 #[tokio::test(flavor = "current_thread")]
 async fn each_failure_stops_and_removes_the_containers_the_failed_core_had_started() {
     let rig = Rig::new();
-    rig.core.push(marshal_cli::instance::fake::CoreStep::Fail {
-        message: "boom".to_string(),
-        containers: vec!["r-1-20240305060708009".to_string()],
-        after: Duration::ZERO,
-    });
+    rig.core
+        .push(crewshed_core::instance::fake::CoreStep::Fail {
+            message: "boom".to_string(),
+            containers: vec!["r-1-20240305060708009".to_string()],
+            after: Duration::ZERO,
+        });
     let core = &rig.core;
     let (_, ()) = rig
         .drive(|control| async move {
@@ -91,16 +92,17 @@ async fn each_failure_stops_and_removes_the_containers_the_failed_core_had_start
 #[tokio::test(flavor = "current_thread")]
 async fn each_failure_also_releases_the_job_hosts_the_failed_core_left_prepared() {
     let rig = Rig::new();
-    let host = marshal_cli::runtime::backend::JobHost {
+    let host = crewshed_core::runtime::backend::JobHost {
         pool: "r".to_string(),
         slot: 1,
     };
     rig.backend.state.borrow_mut().hosts = vec![host.clone()];
-    rig.core.push(marshal_cli::instance::fake::CoreStep::Fail {
-        message: "boom".to_string(),
-        containers: Vec::new(),
-        after: Duration::ZERO,
-    });
+    rig.core
+        .push(crewshed_core::instance::fake::CoreStep::Fail {
+            message: "boom".to_string(),
+            containers: Vec::new(),
+            after: Duration::ZERO,
+        });
     let core = &rig.core;
     let (_, ()) = rig
         .drive(|control| async move {
@@ -110,7 +112,7 @@ async fn each_failure_also_releases_the_job_hosts_the_failed_core_left_prepared(
         .await;
     assert_eq!(
         rig.backend.state.borrow().host_calls,
-        [marshal_cli::runtime::fake::HostCall::Release(
+        [crewshed_core::runtime::fake::HostCall::Release(
             host,
             Duration::ZERO
         )]
@@ -121,12 +123,13 @@ async fn each_failure_also_releases_the_job_hosts_the_failed_core_left_prepared(
 async fn a_removal_that_failed_after_a_core_failure_is_reported_when_the_instance_ends() {
     let rig = Rig::new();
     rig.backend.state.borrow_mut().remove_error =
-        Some(marshal_cli::runtime::backend::BackendError::new("busy"));
-    rig.core.push(marshal_cli::instance::fake::CoreStep::Fail {
-        message: "boom".to_string(),
-        containers: vec!["r-1-20240305060708009".to_string()],
-        after: Duration::ZERO,
-    });
+        Some(crewshed_core::runtime::backend::BackendError::new("busy"));
+    rig.core
+        .push(crewshed_core::instance::fake::CoreStep::Fail {
+            message: "boom".to_string(),
+            containers: vec!["r-1-20240305060708009".to_string()],
+            after: Duration::ZERO,
+        });
     let core = &rig.core;
     let (ended, ()) = rig
         .drive(|control| async move {

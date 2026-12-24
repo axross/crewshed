@@ -19,10 +19,10 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
-use marshal_cli::de::Deserializer;
-use marshal_cli::json;
-use marshal_cli::profile::Profile;
-use marshal_cli::validate::{Failure, Validation, validate, validate_toml};
+use crewshed_core::de::Deserializer;
+use crewshed_core::json;
+use crewshed_core::profile::Profile;
+use crewshed_core::validate::{Failure, Validation, validate, validate_toml};
 
 use translate::{NotTranslated, translate};
 
@@ -297,7 +297,7 @@ fn difference(fixture: &Fixture, document: &str) -> Option<String> {
     let toml = validate_toml(document.as_bytes(), fixture.profile, None);
     match (&json.outcome, &toml.outcome) {
         (Ok(original), Ok(converted)) => {
-            marshal_cli::convert::first_difference(original, converted)
+            crewshed_core::convert::first_difference(original, converted)
                 .map(|difference| format!("both accept it, but {difference}"))
         }
         (Err(_), Err(_)) => {

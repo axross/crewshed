@@ -19,15 +19,15 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use marshal_cli::build::{BuildRequest, build};
-use marshal_cli::command::{
+use crewshed_core::build::{BuildRequest, build};
+use crewshed_core::command::{
     EXIT_FAILED, EXIT_OK, EXIT_USAGE, TEST_BUILD_DEFINITION_VARIABLE, TEST_DOCKER_VARIABLE,
     TEST_GITHUB_API_VARIABLE, TEST_ROOT_VARIABLE, checkout_rule_note, load_plan,
 };
-use marshal_cli::control::{Client, run_client};
-use marshal_cli::profile::Profile;
-use marshal_cli::start::{StartRequest, start};
-use marshal_cli::summary::plan_summary;
+use crewshed_core::control::{Client, run_client};
+use crewshed_core::profile::Profile;
+use crewshed_core::start::{StartRequest, start};
+use crewshed_core::summary::plan_summary;
 
 /// the options of `validate`, `build` and `start`.
 struct Options {
@@ -115,7 +115,7 @@ fn main() -> ExitCode {
         return ExitCode::from(run_client(client, test_root, out, err));
     }
     if !matches!(word, "validate" | "build" | "start") {
-        return marshal_cli::command::run(args, out, err);
+        return crewshed_core::command::run(args, out, err);
     }
     let options = match options(rest, err) {
         Ok(options) => options,

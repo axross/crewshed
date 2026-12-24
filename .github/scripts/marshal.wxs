@@ -5,8 +5,8 @@
   notices for Windows) and MarshalVersion (X.Y.Z, from installer-version.sh). it
   has no dialogs and no UI extension. besides the downgrade message, its custom
   actions start the installed app after an install when the msiexec line sets
-  AUTOLAUNCHAPP=True, and delete the HKCU Run value Marshal on an uninstall that is
-  not part of an upgrade. docs/marshal-cli/release-artifacts.md describes it.
+  AUTOLAUNCHAPP=True, and delete the HKCU Run value Crewshed on an uninstall that is
+  not part of an upgrade. docs/core/release-artifacts.md describes it.
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <!--
@@ -24,7 +24,7 @@
     InstallerVersion="500"
     Compressed="yes"
   >
-    <SummaryInformation Description="Marshal, from github.com/axross/runners" />
+    <SummaryInformation Description="Marshal, from github.com/axross/crewshed" />
     <MajorUpgrade
       DowngradeErrorMessage="A newer version of Marshal is already installed."
       AllowSameVersionUpgrades="yes"
@@ -32,7 +32,7 @@
     <MediaTemplate EmbedCab="yes" />
 
     <Property Id="ARPNOMODIFY" Value="1" />
-    <Property Id="ARPURLINFOABOUT" Value="https://github.com/axross/runners" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/axross/crewshed" />
     <!-- set on the msiexec line: AUTOLAUNCHAPP=True starts the app with LAUNCHAPPARGS. -->
     <Property Id="AUTOLAUNCHAPP" Secure="yes" />
     <Property Id="LAUNCHAPPARGS" Secure="yes" />
@@ -43,7 +43,7 @@
         Id="MarshalRunValue"
         Root="HKCU"
         Key="Software\Microsoft\Windows\CurrentVersion\Run"
-        Name="Marshal"
+        Name="Crewshed"
         Type="raw"
       />
     </Property>
@@ -73,7 +73,7 @@
     <CustomAction
       Id="RemoveRunValue"
       Directory="System64Folder"
-      ExeCommand="&quot;[System64Folder]reg.exe&quot; delete &quot;HKCU\Software\Microsoft\Windows\CurrentVersion\Run&quot; /v Marshal /f"
+      ExeCommand="&quot;[System64Folder]reg.exe&quot; delete &quot;HKCU\Software\Microsoft\Windows\CurrentVersion\Run&quot; /v Crewshed /f"
       Execute="deferred"
       Impersonate="yes"
       Return="ignore"

@@ -17,6 +17,7 @@ use std::time::{Duration, SystemTime};
 use tokio::sync::{Mutex, Notify, watch};
 use tokio::time::Instant;
 
+use crate::instance::marshal::MarshalLock;
 use crate::runtime::clock::Clock;
 use crate::runtime::log::Log;
 use crate::runtime::token::TokenSource;
@@ -72,6 +73,8 @@ pub struct Controls {
     pub stop: watch::Receiver<bool>,
     pub drain: watch::Receiver<bool>,
     pub capacity: watch::Receiver<u32>,
+    /// looked at before an old registration is deleted.
+    pub marshal: MarshalLock,
 }
 
 /// non-secret states for the board and the state topic.
@@ -180,6 +183,8 @@ struct State {
     last_recreation: Option<SystemTime>,
     queue_refreshed: bool,
     stop_deadline: Option<Instant>,
+    /// set once the open in hand has said that old registrations are left.
+    said_left: bool,
 }
 
 /// one instance is shared by the listener future and all of its slot futures; it spawns nothing.
@@ -267,6 +272,7 @@ impl<'a, T: TokenSource, K: Clock> Coordinator<'a, T, K> {
                 last_recreation: None,
                 queue_refreshed: false,
                 stop_deadline: None,
+                said_left: false,
             }),
             changed: watch::Sender::new(0),
             wake: Notify::new(),

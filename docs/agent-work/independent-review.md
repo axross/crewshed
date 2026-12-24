@@ -10,14 +10,25 @@ description: Select the provider for the authoring host and decide whether its p
 
 ## The Post-Push Review
 
-Loop Engineering's [Independence](../../.claude/skills/loop-engineering/references/post-push-review.md#independence) and
-[Post-Push Review Route](../../.claude/skills/loop-engineering/references/review-workflow.md#post-push-review-route) sections
-state the context the review needs. Loop Engineering's
-[Review Terms](../../.claude/skills/loop-engineering/references/review-workflow.md#review-terms) state that the review is
-non-fork, not resumed, and given no pre-push findings;
-[Select Each Checkpoint's Route](../../.claude/skills/loop-engineering/references/review-workflow.md#select-each-checkpoints-route)
-states that a pre-push review never satisfies the gate; and
-[Plan Review](../../.claude/skills/loop-engineering/references/plan-review.md) states that plan reviews do not count as the post-push review.
+Post-push review is review of the pull request after it is opened. The reviewer
+or the review service posts its own result on the pull request, and that post is
+the completion evidence. The review gates [Ready](#ready-gate).
+
+**Guidelines:**
+
+- MUST use a fresh reviewer context for each round: not the author, not a fork
+  and not resumed, and given no pre-push findings.
+- MUST NOT self-certify post-push review. A pre-push review or a plan review
+  never counts as it, and an unavailable pre-push review does not waive it.
+- MUST give the first round the whole change, every commit pushed before the
+  pull request opened included.
+- MUST request a fresh review of each fix batch within the
+  [round limit](./change-delivery.md#when-review-reaches-its-limit), unless the
+  maintainer ends review there. Recording and verification alone need no round.
+- MUST leave the gate unmet when the selected route is unavailable. No other
+  route replaces it.
+- MUST check, before a request, that the route can reach the required material
+  and policy and can publish, and that the request is authorized.
 
 The Codex
 route and the Claude CI route run under a separate reviewer identity, except when a run posts a Claude CI
@@ -27,8 +38,8 @@ reviewer, an Amp review child thread, may post under the same GitHub operator
 account and runs on the same infrastructure as its author. The maintainer
 accepts context independence for that route, a fresh Amp thread that carries
 none of the author's conversation, as the
-[Routes That Create a Review Child](../../.claude/skills/loop-engineering/references/review-workflow.md#routes-that-create-a-review-child)
-section of Loop Engineering's review workflow allows. The mapped provider's review, a Claude CI review, a Codex review, or on
+[post-push child assignment](./delegate.md#assign-a-reviewer)
+allows. The mapped provider's review, a Claude CI review, a Codex review, or on
 Amp a fresh review child thread, is the post-push review for its route when
 the run requests or starts it after the draft pull request exists and it posts
 its own review. A run MUST NOT count any other review as satisfying or
@@ -42,10 +53,9 @@ A review session that another session starts for a run is not a route: it adds a
 second actor between the author and the review, and the grant's targets name only
 the mapped provider and the Amp review child threads the run creates. A review
 session the maintainer instructs for a run counts as that run's post-push
-review only when it meets
-[the qualification in Loop Engineering's Post-Push Review Route](../../.claude/skills/loop-engineering/references/review-workflow.md#post-push-review-route)
-and is given a neutral assignment that carries no implementation receipt,
-pre-push findings, or claimed verdicts. The run records the maintainer's instruction, with its
+review only when it can read the required material and publish on the pull
+request, and receives [the neutral reviewer brief](./delegate.md#assign-a-reviewer)
+without claimed verdicts. The run records the maintainer's instruction, with its
 locator, in run state. A decision another session relays without that
 instruction is not one. Reviews already completed that way are unaffected.
 
@@ -61,17 +71,21 @@ The authoring host determines the provider and request route:
 Claude Code uses the Claude CI review, an in-repository workflow. Codex uses the
 external Codex App. Amp uses a fresh review child thread, [described in the Amp review procedure](./amp-review.md#amp-review-child-thread-from-amp), and
 requests no comment-triggered review. Manual changes have no agent host, so they
-use Codex rather than claiming a Claude Code route.
+use Codex rather than claiming a Claude Code route. A comment-triggered route
+starts no review child: the driver posts the request and reads the service's
+posted result.
 
 Before the first request, an agent run MUST record its authoring host and the
-selected provider in recoverable Loop Engineering run state, through
+selected provider in recoverable run state, through
 [Save and resume run state](./run-state.md#save-and-resume-run-state). For a manually
 authored pull request, the author MUST record "manual" and "Codex review" in the
 pull request description before requesting review and keep that record current
 across rounds. Before each later request, confirm that the recorded host and
 provider remain unchanged; if the maintainer explicitly changes the provider,
 append that decision to the run state or pull request description and update the
-selection first. Each round invokes exactly one provider. A failed, silent, or
+selection first. Before requesting a new round, recover any pending request or
+valid current result, and recheck that the route still qualifies.
+Each round invokes exactly one provider. A failed, silent, or
 unavailable selected route blocks the review gate; it never causes an automatic
 request to another provider.
 
@@ -82,66 +96,235 @@ GitHub comment, that round's intentional top-level request. Do not copy it into
 a plan or pull request body, recoverable state, summary, progress comment, or
 reply. Everywhere else, refer to the applicable phrase by name. This prevents a
 comment-triggered integration from starting a duplicate review while permitting
-a fresh request after a fix batch. The review has a round cap; see
-[Loop Engineering's round cap](../../.claude/skills/loop-engineering/references/post-push-review.md#round-cap).
+a fresh request after a fix batch. The review has a
+[round limit](./change-delivery.md#when-review-reaches-its-limit).
 
 ### Review coverage evidence
+
+A posted result, not a service's status label, establishes that a review is
+complete. It must match the reviewed material and satisfy the adopted
+[review arrangement](../../REVIEW.md#adopted-review-arrangements).
 
 For every round, the author MUST compare the reviewer-origin result with
 [`REVIEW.md`](../../REVIEW.md)'s Reporting section. In recoverable run state,
 saved through [Save and resume run state](./run-state.md#save-and-resume-run-state), record
-the correlation that [Loop Engineering's Review Completion Evidence](../../.claude/skills/loop-engineering/references/post-push-review.md#review-completion-evidence)
-requires. That section keeps policy availability, observable provider input,
-execution completion, and published output separate.
+the correlation of the result with the reviewer, the request, the reviewed
+material and the pull request's acceptance criteria.
 
-A policy link or a proposed policy change in the diff establishes availability,
-not consumption. The author's reconstruction cannot establish what the reviewer
-consumed or checked.
+**Guidelines:**
 
-A completed, identifiable post-push review uses the treatment of unflagged items
-in [Loop Engineering's Review Completion Evidence](../../.claude/skills/loop-engineering/references/post-push-review.md#review-completion-evidence),
-which also states what establishes completion.
+- MUST verify the reviewer's or service's own post on the pull request and match
+  it to the request and reviewed material. A status, a label, a reaction, a
+  private reply or the driver's summary leaves the gate unmet, except where an
+  adopted [review arrangement](../../REVIEW.md#adopted-review-arrangements) says
+  so.
+- MUST NOT hold the gate on an item outside the required review scope, such as a
+  test the reviewer could not run. Required checks still apply.
+- MUST keep policy availability, observable provider input, execution completion
+  and published output separate. An input that cannot be observed stays unknown.
+  A policy link or a proposed change does not establish what the reviewer
+  consumed, and the author cannot reconstruct it.
+- MUST accept the items that a completed, identifiable review does not mention as
+  satisfied for this gate, without affirmative per-check statements. MUST NOT
+  request a round only to get them. This accepts the risk of an omission the
+  reviewer did not report. It does not prove that a check ran.
+- MUST treat missing required review material as an incomplete review, never as
+  a clean one.
+- MUST NOT add a presentation or reporting-scope requirement that the adopted
+  arrangement replaced.
+
+For Claude CI,
+[check the full round](./claude-ci-review.md#verify-the-posted-result)
+against the trusted merge target's policy. Native posts can establish
+completion without a tally. Even one failed or unconfirmed inline
+submission blocks the round.
+
 The author MUST keep the review gate unresolved and the pull request in draft
 for any of these blockers:
 
 - No posted post-push review identifiable against the reviewed material.
-- Reported unchecked required material, as [Loop Engineering's Review Completion Evidence](../../.claude/skills/loop-engineering/references/post-push-review.md#review-completion-evidence)
-  sorts it. This project has adopted no route exclusion.
-- Unresolved blocking findings.
-- Known material fixes after the review that lack fresh review.
+- Reported [unchecked required material](#unchecked-items).
+- A known requirement of the adopted arrangement that is unmet.
+- Any finding without a verified fix or an explicit, reasoned dismissal
+  by an authorized human.
+- Fixes lacking fresh review, unless the maintainer explicitly accepts
+  those disclosed fixes at a [verified limit](./change-delivery.md#when-review-reaches-its-limit)
+  after completed posted review of the underlying change.
+
+Acceptance replaces only the further round for those fixes. The one-retry rule
+for reachable unchecked required scope MUST still apply after an extension.
 
 Record the specific blocker and resume the applicable recovery or address
 phase; return a decision to the maintainer when that phase cannot resolve it.
-Do not invent findings to explain missing assertions; Review Completion Evidence
-covers a round requested only to obtain them. All other prerequisites in
-[Loop Engineering's post-push review reference](../../.claude/skills/loop-engineering/references/post-push-review.md#ready-gate),
-in its Ready Gate section, remain required. Code Review's
+Do not invent findings to explain missing assertions. All other conditions of the
+[ready gate](#ready-gate) remain required. Code Review's
 [Acceptance Criteria lens](../../.claude/skills/code-review/references/review-lenses.md#acceptance-criteria)
 covers known unmet requirements, which remain unmet when the review is silent
 about them. The contributor's out-of-tree obligations in
 [Acceptance Criteria Verified Out of Tree](./acceptance-evidence.md#acceptance-criteria-verified-out-of-tree)
 remain blockers for the same reason.
 
+### Unchecked items
+
+Classify each item that the reviewer reports as not checked.
+
+| Class                      | What it covers                                                                                                                                        | What to do                                         |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| Outside the required scope | What only running code, a device or a measurement could settle, and material the policy and assignment do not ask for, such as earlier review threads | Do not hold this gate. Required checks still apply |
+| Required and reachable     | Required material the route could have given the reviewer, or where that is unknown                                                                   | Request review once more for that item             |
+| Required and unreachable   | Required material that no reviewer on the route can read                                                                                              | Hold the gate, unless a route exclusion covers it  |
+
+**Guidelines:**
+
+- MUST request review once more for an item of required material that the route
+  could have reached, or where that is unknown.
+- MUST treat unreachable required material as unchecked required scope unless a
+  route exclusion covers it.
+- MUST count the repeat request as a round within the round limit and the grant,
+  and use the selected route. Naming the missed files in a trigger comment does
+  not assign them to a reviewer with a fixed prompt.
+- MUST stop and report a blocker when the same item is reported again, without
+  spending the remaining rounds on it or changing the route.
+- MUST treat a **route exclusion** as applying only when it is part of an
+  adopted review arrangement, a human adopted it, it names the route, the
+  excluded scope and the reason, and it is verified and read again from the
+  default branch as a [standing grant](./host-permissions.md#operation-grants)
+  is. Cite it there. One that exists only in the change's own edit does not
+  count. An exclusion never exempts delivered material that changes later. This
+  project has adopted no route exclusion.
+- MUST record each item's class with the review result, and an exclusion's
+  default-branch location where one applies.
+
+### Address posted findings
+
+[Findings and dismissal](./review-gates.md#findings-and-dismissal) says how to
+judge a finding and who may dismiss it.
+
+**Guidelines:**
+
+- MUST fix every blocking finding and unmet acceptance criterion on the same
+  pull request.
+- MUST keep each finding's ID, original severity, citation, the reviewer result
+  and the disposition.
+- MUST tie a fixed finding to its fixing commit and rerun the affected checks. A
+  partial fix is not a fix.
+- MUST record a dismissed finding as not fixed, with the authorized human's
+  decision, its scope and reason. MUST NOT invent a fixing commit.
+- MUST keep a deferred, undecided or partly addressed finding outstanding. A
+  human may decline a leftover recommendation as its own recorded dismissal,
+  without calling the whole finding fixed or waiving an unmet criterion.
+- MUST ask the maintainer about an ambiguous product or architecture finding,
+  and return to plan approval when a disposition changes approved scope. A
+  dismissal amends no plan and waives no gate.
+- MUST complete the required replies and thread resolution, under the
+  [grant](./delivery-grant.md#authorizing-delivery-operations), and read them
+  back. A granted closure is the agent's own next step, not a handoff, and a
+  route that cannot close it is a named delivery blocker.
+
+## Ready Gate
+
+A change is ready only when all of these hold:
+
+- All required checks are green.
+- Post-push review has converged: a valid, completed review exists, every
+  finding is fixed or dismissed by an authorized human, and no blocking finding
+  remains. Fixes made since have a fresh review, or the maintainer's explicit
+  [acceptance at the limit](./change-delivery.md#when-review-reaches-its-limit).
+- The implemented plan revision is still approved and no approved criterion is
+  unmet.
+- All required evidence is present, published out-of-tree evidence included.
+- The pull request is mergeable under
+  [branch policy](./branches.md#branches-and-merging).
+- The required assignees, replies and thread resolutions are read back.
+
+A gap in pre-push review leaves only the maintainer able to mark the pull request
+ready, under
+[the draft-delivery exception](./change-delivery.md#deliver-a-draft-when-pre-push-review-is-unavailable).
+
+**Guidelines:**
+
+- MUST mark the pull request ready as soon as every condition holds. Meeting
+  this gate warrants that one step, which needs no operation grant. The warrant
+  does not extend to merge, release, deployment or any other effect.
+- MUST keep the pull request in draft while a condition is unknown, unavailable,
+  stale or failed.
+- MUST NOT let a dismissal, a resolved thread or the service calling the pull
+  request mergeable stand for a missing, stale or incomplete review, an unmet
+  criterion or a new plan approval.
+- MUST review again after a substantive change to delivered material, including
+  decision content in the issue or pull request when the commit is unchanged.
+  Where the route cannot cover that change, record the unmet gate.
+- MUST NOT require a round only to record an authorized disposition or its
+  verified evidence.
+- MUST return to addressing after later human feedback, and restore draft status
+  when needed.
+
 ## Waiting and Watching
 
-Loop Engineering's [Waiting Bound](../../.claude/skills/loop-engineering/references/post-push-review.md#waiting-bound) states
-three rules that apply on every host: use a subscription route before anything
-else, never poll inside a turn, and unsubscribe at the loop's stops. It names
-three stops: the ready transition ([Ready Gate](../../.claude/skills/loop-engineering/references/post-push-review.md#ready-gate)),
-non-convergence at the round cap ([Round Cap](../../.claude/skills/loop-engineering/references/post-push-review.md#round-cap)),
-and the waiting bound itself. This section adds what this project requires.
+These rules apply to every awaited machine result, a delegated actor's run
+included.
 
-A run uses a subscription route only when it holds authorization for it, and
-this project requires per-run consent from the human before a watch. The
-[standing delivery grant](./delivery-grant.md#authorizing-delivery-operations)
-covers no subscription, so in Claude Code the only authorization is the watch
-answer of the
-[plan-gate confirmation](./host-permissions.md#confirming-delivery-at-the-plan-gate-in-claude-code),
-which also says when it is asked and how it is recorded. The answer covers each
-pull request the approved plan delivers; a split change's later parts use it
-under the fresh-session and recording rules there. A yes lets the run subscribe
-once the pull request opens. Otherwise, or once a yes is withdrawn, the answer
-is in one of four states:
+**Guidelines:**
+
+- MUST use a subscription or completion notification when the session offers one
+  for the result and it is permitted.
+- MUST NOT poll inside a turn. Reading an already published result needs no
+  consent. Arranging a future wake does.
+- MUST read the check, review and mergeability state again on every wake, not
+  trust the event that caused it. A success may never be delivered.
+- MUST inspect published results on intake and on resume, and reconcile an
+  existing subscription or check-in before creating another.
+- MUST end the turn and report the result as pending when no independent action
+  remains. A turn that waits for a person ends, and is never polled.
+
+The **waiting bound** is the awaited work's declared timeout plus a margin, or
+**2 hours** where no timeout is declared. It resets when a new result arrives,
+and when a new push or equivalent revision starts fresh checks. At the next wake
+or resume after it expires, MUST report the result as partial or unavailable,
+keep what recovery needs and stop waiting on it.
+
+A run MUST scope a watch to the post-push review and its checks, and end a
+delegated worker's notification with its handback. It stops a watch at four
+stops: the [ready transition](#ready-gate), a [review
+limit](./change-delivery.md#when-review-reaches-its-limit) without convergence,
+the waiting bound and any other reported stop. At each, it MUST unsubscribe and
+cancel any permitted check-in in the same turn, with no exception for expected
+follow-up work.
+
+The run MUST obtain the maintainer's consent, given for that run, before
+subscribing, even where a grant covers the watch, and use only a permitted
+route. The [standing delivery
+grant](./delivery-grant.md#authorizing-delivery-operations) covers no
+subscription. In Claude Code, the maintainer must agree to watching in the
+subscribing session's own conversation. A prior session's answer and the tool
+allowlist cannot supply that consent. Carry refusals and withdrawals across
+sessions until the maintainer changes them.
+
+On every Claude Code resume, compare [run state](./run-state.md#retrieve-state-on-resume)
+with the available [subscription evidence](./wait-for-checks.md#waiting-on-ci-and-review).
+Release this run's previous-session watch immediately, regardless of the
+answer. Do this even while an answer is pending or after a refusal.
+Release it even if you skip the question. Never take over another run's
+watch. If ownership or release is uncertain, report the gap and leave any
+new subscription off.
+Avoid duplicating a current watch. Schedule no substitute check-in.
+
+The maintainer may agree to the initial watch at the
+[plan gate](./host-permissions.md#the-confirmation) or when first needed.
+The maintainer can also agree without prompting. In this conversation that
+yes covers each pull request within the approved scope from opening until
+ready or a stop. For later parts of a
+split change, check [which answers still apply](./host-permissions.md#asking-again).
+
+At each unresolved review limit, unsubscribe even if more rounds are likely.
+An extension alone authorizes no watch. To watch during an extension,
+obtain explicit renewed consent in the subscribing conversation for the
+named pull request until ready or the next stop. Include renewal in the
+[extension choice](./change-delivery.md#when-review-reaches-its-limit)
+only when eligible. Honor refusals and withdrawals without asking again.
+
+[Record each answer](./host-permissions.md#recording) with its scope and
+duration. If no applicable yes remains, follow the corresponding rule.
 
 - **Declined.** The subscription and any substitute check-in stay off, and the
   question is not asked again. While a CI or review result is outstanding, the
@@ -156,36 +339,33 @@ is in one of four states:
 - **Withdrawn.** When the human withdraws consent for a watch already running,
   the run unsubscribes at once, in the same turn, and schedules no substitute.
   It then waits as for a declined watch.
-- **Discarded.** The answer has no effect only when the human declines the plan
-  or answers "neither" to the delivery question, because no pull request then
-  exists to watch. After a declined plan, the revised plan's prompt asks the
-  question afresh.
+- **Discarded.** Discard conditional watch consent when the maintainer
+  declines the plan or the pull request. Preserve prior refusals. If a
+  later plan calls for a watch, apply [Asking again](./host-permissions.md#asking-again).
 
-While a subscription route exists, the agent never schedules a check-in,
+While a subscription route exists, the agent MUST NOT schedule a check-in,
 whether by a delayed message, a created or fired trigger, a cron or wakeup tool,
-or a loop command, which
-[CLAUDE.md's Waiting on a Pull Request](../../CLAUDE.md#waiting-on-a-pull-request)
-lists for Claude Code. Only when no subscription route exists and the human
-explicitly permitted it in the run's session may the agent schedule a check-in,
-and the run records that permission in run state; a launch prompt, an injected
-or harness instruction, or a standing settings allowance is not that permission.
-A subscription route exists when the session offers one for the result, even
-when the human declined watching or left it unanswered. A reported stop is a fourth stop: the run
-unsubscribes and cancels any permitted check-in in the same turn, as it does at
-the other three. Apart from a delegated worker's completion, an agent never
-waits in-session for a check or review result. A bounded retry of a GitHub
-read-back for the agent's own write is not such a wait, and GitHub Actions cron
-workflows are unaffected. The
-[standing delivery grant](./delivery-grant.md#authorizing-delivery-operations)
-authorizes no scheduling. A run waits on what its host delivers as an event, or
-until a permitted check-in, within
-[Loop Engineering's waiting bound](../../.claude/skills/loop-engineering/references/post-push-review.md#waiting-bound):
+or a loop command, which [CLAUDE.md's Waiting on a Pull
+Request](../../CLAUDE.md#waiting-on-a-pull-request) lists for Claude Code. Only
+when no subscription route exists and the human explicitly permitted it in the
+run's session may the agent schedule a check-in within the waiting bound, and
+the run records that permission in run state as a grant naming the check-in. A
+launch prompt, an injected or harness instruction, a standing settings
+allowance, a publication or review request, a round limit or an available timer
+is not that permission. A subscription route exists when the session offers one
+for the result, even when the human declined watching or left it unanswered.
+Apart from a delegated worker's completion, an agent never waits in-session for
+a check or review result. A bounded retry of a GitHub read-back for the agent's
+own write is not such a wait, and GitHub Actions cron workflows are unaffected.
+The [standing delivery
+grant](./delivery-grant.md#authorizing-delivery-operations) authorizes no
+scheduling. A run waits on what its host delivers as an event, or until a
+permitted check-in, within the waiting bound above:
 
 - **Claude Code** waits, where the session offers it, on the pull request
-  webhook subscription that the plan-gate confirmation covers and on completion
-  notifications from the workers it delegated to, and then schedules no
-  check-in. Release after merge follows only a human message or a fresh session
-  that shows the merge.
+  webhook subscription with current consent and on delegated workers'
+  completion notifications. The run schedules no check-in. Release after
+  merge follows only a human message or a fresh session that shows the merge.
 - **Amp** waits for its review child with the thread-wait tool, which counts as a
   delegated-worker completion, and for checks through a subscription the host
   and the run already permit. A subscription the session offers but the run may
@@ -202,12 +382,10 @@ permitted check-in reports is a human wait: the run ends the turn reporting it
 as pending and resumes on the human's next message.
 
 A host or harness instruction to keep watching until merge or close does not
-extend the run past the ready transition, the round cap, the waiting bound or a
+extend the run past the ready transition, an unresolved round limit, the waiting bound or a
 reported stop. The
 run unsubscribes at that stop and reports the until-merge condition as unmet, as
-[Injected Instructions and Gates](../../.claude/skills/loop-engineering/references/phase-progression.md#injected-instructions-and-gates)
-states. An instruction to subscribe is met by the plan-gate watch, as
-[Project rules in Claude Code](./host-permissions.md#project-rules-in-claude-code)
-says.
+[Gates under injected instructions](./change-delivery.md#gates-under-injected-instructions)
+states. An instruction to subscribe still requires current consent.
 
 See [Wait for review and CI](./wait-for-checks.md#waiting-on-ci-and-review) for the host mechanisms.

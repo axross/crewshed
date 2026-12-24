@@ -1,30 +1,31 @@
 //! what the view is computed from: the latest snapshot from the agent and the app's
 //! own state, which no snapshot carries.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use marshal_cli::agent::snapshot::Snapshot;
-use marshal_cli::github_status::GithubStatus;
+use crewshed_core::agent::snapshot::Snapshot;
+use crewshed_core::github_status::GithubStatus;
 
 use crate::clock::Clock;
 use crate::host::{HostWords, WINDOWS};
+use crate::update_row::UpdateState;
 
 /// why the app lost contact with a running agent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Cause {
-    /// the connection dropped, and Marshal is starting the agent again, once.
+    /// the connection dropped, and Crewshed is starting the agent again, once.
     Dropped,
-    /// Marshal started the agent again and it did not answer.
+    /// Crewshed started the agent again and it did not answer.
     RestartFailed,
-    /// the agent answered `busy`; Marshal tries again every 5 s.
+    /// the agent answered `busy`; Crewshed tries again every 5 s.
     Busy,
 }
 
 /// the app's connection to its agent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Connection {
-    /// Marshal is starting, or connecting to its agent.
-    StartingMarshal,
+    /// Crewshed is starting, or connecting to its agent.
+    StartingCrewshed,
     /// the snapshot is the agent's latest.
     Connected,
     /// the connection ended; the last snapshot stays, with when it was last heard.
@@ -128,7 +129,7 @@ pub struct SettingsUi {
 pub enum LoginItemState {
     On,
     WaitingForApproval,
-    /// not registered, though Marshal registered it: someone removed it in Login Items.
+    /// not registered, though Crewshed registered it: someone removed it in Login Items.
     Removed,
     /// macOS refused to register it, with `SMAppService`'s error code.
     NotAdded {
@@ -169,9 +170,13 @@ pub struct Input<'a> {
     pub snapshot: Option<&'a Snapshot>,
     pub pending: Option<Pending>,
     pub clock: Clock,
-    /// the settled count of runners up, from [`crate::Settled`]; without it the
-    /// snapshot's count is shown.
+    /// the settled count of the always-on pools' runners up, from [`crate::Settled`];
+    /// without it the pools' count as it is now is shown.
     pub settled_up: Option<u32>,
+    /// the on-demand pools, by name, whose listener the icon, tooltip, menu and
+    /// announcement show as not listening, from the [`crate::Tracker`]; without it the
+    /// listeners as they are now are shown.
+    pub settled_not_listening: Option<&'a BTreeSet<String>>,
     pub tokens: Option<&'a TokenUi>,
     pub settings: Option<&'a SettingsUi>,
     pub github: GithubFeed<'a>,
@@ -181,13 +186,20 @@ pub struct Input<'a> {
     /// the words that name the operating system; W1's Windows words unless
     /// [`Input::words`] gives the host's.
     pub words: HostWords,
-    /// whether the agent before this launch ended because Marshal's executable was
+    /// whether the agent before this launch ended because Crewshed's executable was
     /// moved, renamed or replaced while it ran.
     pub after_moved: bool,
     /// on macOS, the login item's state, `None` until the app has learned it.
     pub login_item: Option<LoginItemState>,
     /// the agent lists all three configuration methods.
     pub editor: bool,
+    /// the app's own version, which the Settings tab names; empty until the app gives it.
+    pub app_version: &'a str,
+    /// the running bundle's notices path on the Mac, in place of the host's.
+    pub notices_path: Option<&'a str>,
+    /// what the app knows of its own update; without it the Settings tab says "Not
+    /// checked yet."
+    pub updates: Option<&'a UpdateState>,
 }
 
 impl<'a> Input<'a> {
@@ -199,6 +211,7 @@ impl<'a> Input<'a> {
             pending: None,
             clock,
             settled_up: None,
+            settled_not_listening: None,
             tokens: None,
             settings: None,
             github: GithubFeed::Off,
@@ -207,7 +220,31 @@ impl<'a> Input<'a> {
             after_moved: false,
             login_item: None,
             editor: false,
+            app_version: "",
+            notices_path: None,
+            updates: None,
         }
+    }
+
+    /// the app's own version, which the Settings tab shows.
+    #[must_use]
+    pub fn app_version(mut self, version: &'a str) -> Self {
+        self.app_version = version;
+        self
+    }
+
+    /// where the licence notices are, in place of [`HostWords::notices`].
+    #[must_use]
+    pub fn notices_path(mut self, path: Option<&'a str>) -> Self {
+        self.notices_path = path;
+        self
+    }
+
+    /// the app's own update state, which the Settings tab shows.
+    #[must_use]
+    pub fn updates(mut self, updates: &'a UpdateState) -> Self {
+        self.updates = Some(updates);
+        self
     }
 
     /// the login item's state as last learned, which only the Mac window shows.
@@ -238,6 +275,12 @@ impl<'a> Input<'a> {
     }
 
     #[must_use]
+    pub fn settled_not_listening(mut self, pools: &'a BTreeSet<String>) -> Self {
+        self.settled_not_listening = Some(pools);
+        self
+    }
+
+    #[must_use]
     pub fn tokens(mut self, tokens: &'a TokenUi) -> Self {
         self.tokens = Some(tokens);
         self
@@ -261,7 +304,7 @@ impl<'a> Input<'a> {
         self
     }
 
-    /// says this launch follows an agent that ended because Marshal was moved, renamed
+    /// says this launch follows an agent that ended because Crewshed was moved, renamed
     /// or replaced while it ran.
     #[must_use]
     pub fn after_moved(mut self, after_moved: bool) -> Self {

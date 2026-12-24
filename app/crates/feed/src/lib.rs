@@ -13,7 +13,8 @@ use sha2::{Digest, Sha256};
 use url::Url;
 
 /// where the app reads the feed: `latest.json` on the repository's latest release.
-pub const ENDPOINT: &str = "https://github.com/axross/runners/releases/latest/download/latest.json";
+pub const ENDPOINT: &str =
+    "https://github.com/axross/crewshed/releases/latest/download/latest.json";
 
 /// the only host the app downloads an update from; GitHub's redirects from it are
 /// followed.
@@ -21,7 +22,7 @@ pub const DOWNLOAD_HOST: &str = "github.com";
 
 /// the path every download address starts with: a file of one of this repository's
 /// releases.
-pub const DOWNLOAD_PATH: &str = "/axross/runners/releases/download/";
+pub const DOWNLOAD_PATH: &str = "/axross/crewshed/releases/download/";
 
 /// the version a build carries before a release stamps its own; such a build never
 /// checks for an update.

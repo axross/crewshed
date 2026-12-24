@@ -8,12 +8,16 @@ use std::path::Path;
 /// the argument that starts the app with its icon and without its window.
 pub const SIGN_IN_ARGUMENT: &str = "--sign-in";
 
-/// the value's name: `Marshal` in a release build, and a test name in a debug build,
-/// so a test never touches the installed copy's value.
+/// the value's name in a release build. the installer keeps that value on an upgrade
+/// and deletes it on an uninstall, by the name `.github/scripts/marshal.wxs` gives.
+const RELEASE_VALUE_NAME: &str = "Crewshed";
+
+/// the value's name: `RELEASE_VALUE_NAME` in a release build, and a test name in a
+/// debug build, so a test never touches the installed copy's value.
 pub const VALUE_NAME: &str = if cfg!(debug_assertions) {
-    "MarshalTest"
+    "CrewshedTest"
 } else {
-    "Marshal"
+    RELEASE_VALUE_NAME
 };
 
 /// the longest command line a Run value may hold, in UTF-16 code units.
@@ -280,7 +284,12 @@ mod tests {
 
     #[test]
     fn a_debug_build_never_names_the_installed_value() {
-        assert_ne!(VALUE_NAME, "Marshal");
+        assert_eq!(VALUE_NAME, "CrewshedTest");
+    }
+
+    #[test]
+    fn a_release_build_names_the_value_the_installer_does() {
+        assert_eq!(RELEASE_VALUE_NAME, "Crewshed");
     }
 
     #[cfg(windows)]

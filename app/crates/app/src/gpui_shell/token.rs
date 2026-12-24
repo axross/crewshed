@@ -44,9 +44,13 @@ fn offer(view: &View) -> Option<Offer<'_>> {
     let list = view.list()?;
     let pool = list.pools.first()?;
     let key = pool.organization.as_ref().unwrap_or(&pool.repository);
-    // an organization's login holds no slash and a repository's key does
-    let mut rows = list.tokens.rows.iter().chain(&list.tokens.organizations);
-    let row = rows.find(|row| row.organization.as_ref().unwrap_or(&row.repository) == key)?;
+    let rows = match pool.organization {
+        Some(_) => &list.tokens.organizations,
+        None => &list.tokens.rows,
+    };
+    let row = rows
+        .iter()
+        .find(|row| row.organization.as_ref().unwrap_or(&row.repository) == key)?;
     let control = row.controls.iter().find(|control| {
         matches!(
             control.action,

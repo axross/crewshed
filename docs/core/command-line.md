@@ -123,6 +123,8 @@ how a stop is kept without a core.
 
 ## Older, newer and other cores
 
+A command acts on what it finds as follows:
+
 | What the command line finds                           | What a command that needs the core does                                                                  |
 | ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | No core                                               | [The table above](#without-a-running-core)                                                               |
@@ -134,14 +136,15 @@ how a stop is kept without a core.
 | A newer core                                          | Works with it, within the limits below                                                                   |
 
 Every command that has a method behind it needs the core, and so do `core start`
-and `update install`. `update install` refuses before it installs when the table
-gives an exit code. There are two exceptions:
+and `update install`, with these two exceptions:
 
 - `config show`, `config check` and the `logs` commands work as
   [without a core](#without-a-running-core) when the table gives an exit code or
   there is no common version, and say so on standard error.
 - `core version` always prints the command line's own version. It adds the
   core's, or why that is not known.
+
+`update install` refuses before it installs when the table gives an exit code.
 
 While Marshal runs, the core answers, and a command that would start runners or
 build an image is [refused](./core-service.md#finding-the-core).
@@ -164,10 +167,21 @@ command line then says to start it outside.
 
 ## Waiting and following
 
+Commands wait and follow by these rules:
+
 - `runners status`, `github status` and `logs show` take `--follow`.
-  Interrupting a follow changes nothing.
+  Interrupting a follow changes nothing. When a replacement ends the core, the
+  follow goes on with the newer one. When a stop ends it, or it is lost, the
+  follow ends with exit code 3. When the core ends the subscription as
+  `too_large`, it ends with 13. For logs,
+  [#364](https://github.com/axross/crewshed/issues/364) decides whether a follow
+  goes on without a core.
 - A command waits for its [operation](./protocol-v3.md#operations) and shows
   progress. `--no-wait` prints the operation instead.
+- `core start` succeeds with nothing to do when a core of the same or a newer
+  version runs, and says which. `update install` replaces only a core that is
+  older than the installed release, and otherwise succeeds without a
+  replacement.
 - `core start` and `update install`, after a replacement, print the older core's
   finished operation and the version of the core that now answers.
 - `operations cancel` and `images cancel` wait until the operation has ended,
@@ -178,9 +192,13 @@ command line then says to start it outside.
   [exit code](#exit-codes) of the operation's error, with 14 when the operation
   was cancelled, and with 0 when it succeeded. `operations show` ends with 0
   whatever the operation's state is.
-- `--request-key` passes the caller's key.
+- `--request-key` passes the caller's key. A repeat of a command that writes the
+  configuration has to pass the same `--revision` too, since the parameters have
+  to be the same.
 
 ## Output
+
+Every command prints by these rules:
 
 - Results go to standard output, and messages and errors to standard error.
 - `--json` prints one document, or one per line with `--follow`, and errors as
@@ -239,9 +257,10 @@ A runner whose job state is not known counts as busy.
 
 `core start` and `update install` ask when they would replace a core on which a
 job or a build runs, that holds evidence, or whose runners would not all start
-again. When the confirmed loss includes running jobs or a build, the replacement
-waits at most 6 hours. With `--after-jobs` they accept no job failure and wait
-without a limit, so a running job or build needs no confirmation.
+again. When the accepted loss includes running jobs or a build, by an answer or
+by `--yes`, the replacement waits at most 6 hours. With `--after-jobs` they
+accept no job failure and wait without a limit, so a running job or build needs
+no confirmation.
 
 Without a core, `tokens remove` and `diagnostics collect` ask by name before the
 core starts. `images cancel` without a build says that there is nothing to do
@@ -261,6 +280,8 @@ still runs, with the reason and `core start` as the next step. The exit code is
 that of the refusal.
 
 ## Secrets
+
+A token reaches the command line by these rules only:
 
 - `tokens set` reads the token from standard input.
 - When standard input and standard error are both a terminal, it prompts and

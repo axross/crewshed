@@ -92,10 +92,11 @@ version 3 until [#272](https://github.com/axross/crewshed/issues/272).
 ## What starts the core and the runners
 
 One setting, start at login (`start_at_login`), decides whether login starts the
-core and the runners. Otherwise runners start only on an explicit start from the
-command line or the GUI, and opening the GUI starts none. The setting
-`start_runners_on_launch` goes away. The command line and the GUI can both
-change start at login.
+core and the runners. Otherwise only an explicit start from the command line or
+the GUI makes them start, and opening the GUI starts none. After a crash, a
+replacement or a wait to resume, they start again if they are still wanted. The
+setting `start_runners_on_launch` goes away. The command line and the GUI can
+both change start at login.
 
 | Event                                                                                             | Core                                     | Runners                                                 |
 | ------------------------------------------------------------------------------------------------- | ---------------------------------------- | ------------------------------------------------------- |
@@ -132,6 +133,8 @@ While the core waits to resume, only the resume, a plain start, a restart or a
 login starts runners, and the last three end the wait.
 
 ### Changes to the value
+
+Besides explicit requests, these events change the value:
 
 - Cancelling a waiting stop makes runners wanted when they still run. Cancelling
   a start makes them not wanted.
@@ -204,6 +207,8 @@ replaced. So does a core that is already being replaced.
 
 ### Steps
 
+A replacement takes these steps:
+
 1. The client, or the login entry,
    [previews](./protocol-v3.md#preview-and-accepted-loss) and asks where it can,
    and calls [`core.replace`](./protocol-v3.md#core) on the older core with the
@@ -262,6 +267,8 @@ under [Updates](./command-line.md#updates).
 
 ### When the replacement does not go through
 
+The following cases end or change a replacement:
+
 - The operation fails, and the older core goes on as before, when no newer core
   has been attached for 30 seconds, counted from the start or from a broken
   connection. A newer core whose connection breaks attaches again.
@@ -286,6 +293,8 @@ Every other replacement, such as one at login or one confirmed only for evidence
 or an image, has no limit. A GUI asks in its own window or sets no limit.
 
 ## Installed files
+
+Changes to the installed files have these effects:
 
 - Replacing the installed files alone fails no running job.
 - Removing the last copy stops the core at once, as today, so running jobs fail.

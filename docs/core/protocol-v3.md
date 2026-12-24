@@ -25,6 +25,8 @@ The [core service](./core-service.md) serves version 3 to the
 
 ## Transport
 
+The transport follows these rules:
+
 - The protocol is [JSON-RPC 2.0](https://www.jsonrpc.org/specification), one
   UTF-8 message per line, on today's per-user
   [socket or pipe](./foreground-instance.md#control-channel) with its access
@@ -53,6 +55,8 @@ operation. This is what the client says of itself, not proof.
 
 ## Methods
 
+The following methods exist, by subject:
+
 | Subject       | Methods                                                                                               | Methods without a command, and why                                                                                                                                                   |
 | ------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Core          | `core.hello`, `core.ping`, `core.status`, `core.describe`, `core.stop`, `core.replace`, `core.attach` | `core.hello`, `core.ping`, `core.replace`, `core.attach`: the client library's own; `core.describe`: for clients not built here, since `describe` prints the command line's own copy |
@@ -70,6 +74,8 @@ operation. This is what the client says of itself, not proof.
 
 ### Shared parameters and results
 
+Several methods take the following parameters:
+
 | Parameter            | Value                                                | Taken by                                              |
 | -------------------- | ---------------------------------------------------- | ----------------------------------------------------- |
 | `request_key`        | A string of the caller's own, at most 200 characters | Each method that starts an operation                  |
@@ -86,6 +92,8 @@ tables below, "shared" names the parameters of this table that a method takes,
 and `?` marks an optional field.
 
 ### Core
+
+These methods concern the core itself:
 
 | Method          | Parameters                                                                                         | Result                                                                   |
 | --------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
@@ -115,14 +123,15 @@ two methods are for.
   core calls it again with `check`, which is `{"passed": true}` or
   `{"passed": false, "reason": …, "lost": …}`. The `reason` is a
   [reason code](#errors), which the failed replacement gives as its `cause`, and
-  `lost` is the loss. The older core begins to wait only after it passed.
+  `lost` is the loss, with only the fields that this page gives it, because
+  `core.attach` keeps its form. The older core begins to wait only after it
+  passed.
 
 These two methods carry words of a newer version to an older core, so for them
-the older core does not refuse three things that it does not know. An image of
-an unknown `kind` counts as one that has to be built, which is a loss to accept.
-An unknown `reason` is passed on as it is, and an unknown field of `lost` as
-well. It refuses every other word that it does not know. So the older core still
-does nothing that the request did not accept.
+the older core does not refuse two things that it does not know. An image of an
+unknown `kind` counts as one that has to be built, which is a loss to accept. An
+unknown `reason` is passed on as it is. It refuses every other word that it does
+not know. So the older core still does nothing that the request did not accept.
 
 ### Runners
 
@@ -144,6 +153,8 @@ left. `leftovers` names what a stop could not remove. An entry of either has a
 
 ### Images
 
+These methods list and build images:
+
 | Method         | Parameters                                 | Result                                                       |
 | -------------- | ------------------------------------------ | ------------------------------------------------------------ |
 | `images.list`  | none                                       | `images`: `name`, `kind`, `presence`, `lines`, `warnings`    |
@@ -157,6 +168,8 @@ left. `leftovers` names what a stop could not remove. An entry of either has a
 whether build output travels as progress or through the logs.
 
 ### Configuration
+
+These methods read, check and change the configuration:
 
 | Method          | Parameters                                                                           | Result                                                                     |
 | --------------- | ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
@@ -173,7 +186,8 @@ whether build output travels as progress or through the logs.
   100, and `problems_omitted` beside it counts the rest. One thing differs from
   today, where the name of an unknown key is repeated: `path` names only the
   table that holds the key, and no field holds the key's text, which can be a
-  token pasted by mistake.
+  token pasted by mistake. The same holds for an error about an unknown key in
+  `edits`.
 - `config.edit` changes named values, pools and volumes, and addresses a pool by
   its name. `config.apply` replaces the file with a complete one, `file`, the
   TOML text, or creates it when the caller says with `create` that none exists.
@@ -236,6 +250,8 @@ of its page. The core builds it from the configured repository.
 
 ### Settings
 
+These methods read and change the lifecycle settings:
+
 | Method         | Parameters                                                               | Result                                      |
 | -------------- | ------------------------------------------------------------------------ | ------------------------------------------- |
 | `settings.get` | none                                                                     | `settings`, `login_entry`                   |
@@ -253,6 +269,8 @@ configuration file and, as today, is a `conflict` when the file changed since
 the core last read or wrote it.
 
 ### Logs, diagnostics and host checks
+
+These methods read logs, handle diagnostics and check the host:
 
 | Method                | Parameters                                                               | Result                                                                   |
 | --------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
@@ -311,12 +329,13 @@ operation. It goes on when the requester disconnects.
 - Before a core ends, it answers every waiting `operations.wait` with the
   operation that it named, now finished, also when that is the stop or the
   replacement itself. It then sends the [ending notice](#events-and-notices). So
-  failed jobs and leftovers reach the client. If that answer is lost, the notice
-  and the free lock still show the end of a core stop, and the client says that
-  the details are missing.
+  failed jobs and leftovers reach the client. The client learns the end of a
+  core stop from the notice and the free lock, and reports success only then. If
+  the answer was lost, it still succeeds, and says that the details are missing.
 - A replacement has succeeded when the newer core answers, which the client sees
-  from its version. A replacement that fails is an operation of the older core,
-  which still answers.
+  from its version. If the older core ended and no newer one answers, that is
+  `unavailable`, with the reason `newer_core_missing`. A replacement that fails
+  is an operation of the older core, which still answers.
 
 ### Cancelling
 
@@ -353,13 +372,14 @@ runs. `runners.stop` leaves a build alone.
 ## Overlapping requests
 
 The core does one thing at a time, besides running runners or not. The columns
-below name what it can be doing. "Waiting" means that a stop, a restart or a
-core stop waits for jobs, or a core stop for a build. "Stopping" and "Starting"
-also cover the two halves of a restart, and "Starting" covers the wait to start
-again after a runtime failure. The table says what a method does in each, and
-its `runners.start` is the plain form. A stop during a replacement makes runners
-not wanted and changes how the older core ends them, but the state stays "Being
-replaced".
+below name what it can be doing, except applying a configuration and collecting
+diagnostics, which a bullet after the table covers. "Waiting" means that a stop,
+a restart or a core stop waits for jobs, or a core stop for a build. "Stopping"
+and "Starting" also cover the two halves of a restart, and "Starting" covers the
+wait to start again after a runtime failure. The table says what a method does
+in each, and its `runners.start` is the plain form. A stop during a replacement
+makes runners not wanted and changes how the older core ends them, but the state
+stays "Being replaced".
 
 | Method                                         | Stopped                                               | Starting                      | Running          | Waiting                  | Stopping                                                      | Building                                           | Being replaced                             |
 | ---------------------------------------------- | ----------------------------------------------------- | ----------------------------- | ---------------- | ------------------------ | ------------------------------------------------------------- | -------------------------------------------------- | ------------------------------------------ |
@@ -508,7 +528,7 @@ the state once it has reached that revision.
 | `build?`                          | [Today's](./agent-protocol.md#the-snapshot) latest build, with `golden_vms` on a Mac                                                                                                                  |
 | `leftovers`, `leftovers_possible` | What a stop could not remove, and whether a crash may have left more                                                                                                                                  |
 | `settings`, `login_entry`         | As `settings.get`                                                                                                                                                                                     |
-| `keep_awake`                      | `held`, `released`, `warning` with its text, or `off`                                                                                                                                                 |
+| `keep_awake`                      | `state`: `held`, `released`, `warning` or `off`; `message?`, the text of a warning                                                                                                                    |
 | `operations`                      | The operations that run                                                                                                                                                                               |
 
 The `reason` of `runners` says why they are stopped, with
@@ -553,6 +573,8 @@ an older one does the same and attaches again.
 
 ## Liveness
 
+The following rules find a dead connection:
+
 - A client sends `core.ping` at least every 30 seconds.
 - The core closes a connection that is silent for 90 seconds, which also ends
   its subscriptions.
@@ -565,20 +587,23 @@ nobody is subscribed.
 
 ## Limits
 
-| Limit                                   | Value                  | When it is passed                                                |
-| --------------------------------------- | ---------------------- | ---------------------------------------------------------------- |
-| Connections                             | 32                     | The next one gets an error and is closed                         |
-| Subscriptions                           | 16 for each connection | The next one is refused                                          |
-| From connecting to `core.hello`         | 5 seconds              | The connection gets an error and is closed                       |
-| Writing one message                     | 10 seconds             | The connection is closed, with an error where it still takes one |
-| Silence from a client                   | 90 seconds             | The connection is closed, and its subscriptions end              |
-| A message to the core                   | 4 MiB                  | The connection gets an error and is closed                       |
-| A message from the core: answer         | 16 MiB                 | The answer is an error that says it does not fit                 |
-| A message from the core: event          | 16 MiB                 | The subscription ends with a notice that says so                 |
-| Finished operations kept                | 100                    | The oldest is forgotten, and its id is `not_found`               |
-| Problems of a configuration in one list | 100                    | `problems_omitted` counts the rest                               |
+Each limit below has a value and a consequence:
 
-An error that answers no request has `id` null, as JSON-RPC 2.0 says.
+| Limit                                   | Value                                  | When it is passed                                                |
+| --------------------------------------- | -------------------------------------- | ---------------------------------------------------------------- |
+| Connections                             | 32                                     | The next one gets an error and is closed                         |
+| Subscriptions                           | 16 for each connection                 | The next one is refused                                          |
+| From connecting to `core.hello`         | 5 seconds                              | The connection gets an error and is closed                       |
+| Writing one message                     | 10 seconds                             | The connection is closed, with an error where it still takes one |
+| Silence from a client                   | 90 seconds                             | The connection is closed, and its subscriptions end              |
+| A message to the core                   | 4 MiB                                  | The connection gets an error and is closed                       |
+| A message from the core: answer         | 16 MiB                                 | The answer is an error that says it does not fit                 |
+| A message from the core: event          | 16 MiB                                 | The subscription ends with a notice that says so                 |
+| A `request_key`                         | 200 characters (Unicode scalar values) | The request is refused as `invalid_parameter`                    |
+| Finished operations kept                | 100                                    | The oldest is forgotten, and its id is `not_found`               |
+| Problems of a configuration in one list | 100                                    | `problems_omitted` counts the rest                               |
+
+An error that answers no request has `id` null.
 
 4 MiB holds a configuration file of the largest size. Nothing is left out
 silently.
@@ -666,6 +691,8 @@ repeat with the same `request_key` is safe while the same run of the core
 answers, which `run_id` shows.
 
 ## Secrets
+
+The following rules keep secrets out of what the core sends:
 
 - Only `tokens.set` carries one, for a repository or an organization, and the
   schema marks it write-only.

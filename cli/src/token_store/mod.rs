@@ -13,6 +13,7 @@ mod memory;
 pub mod windows;
 
 use std::fmt;
+use std::time::Duration;
 
 use crate::runtime::secret::Secret;
 use crate::validate::PoolTarget;
@@ -24,6 +25,12 @@ pub use memory::{HIT, MISS, MemoryTokenStore};
 /// the most UTF-16 code units a token may have, so an accepted token always fits the
 /// 2560 bytes the Credential Manager keeps a password in.
 pub const MAX_TOKEN_UTF16_UNITS: usize = 1280;
+
+/// how often a read that may only have missed is repeated before it is believed.
+pub(crate) const REREADS: u32 = 2;
+
+/// how long a caller waits before each such re-read.
+pub(crate) const REREAD_PAUSE: Duration = Duration::from_millis(100);
 
 /// what a token belongs to, as the store names it, in lower case the way the
 /// configuration's checks compare an owner and a repository: a repository is

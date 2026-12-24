@@ -94,9 +94,8 @@ impl KeychainTokenStore {
     }
 }
 
-/// what a code that needs the user may mean: the codes a locked keychain returns may
-/// also be the ones an item another build of Crewshed added returns, which only the Mac
-/// run tells apart, so the words name both.
+/// what a code that needs the user may mean: a read returns -25293 both for a locked
+/// keychain and for an item another build of Crewshed added, so the words name both.
 const LOCKED_OR_OTHER_BUILD: &str =
     "the login keychain is locked, or another build of Crewshed stored this token";
 

@@ -13,7 +13,7 @@ use security_framework::passwords::{
 };
 
 use crate::runtime::secret::Secret;
-use crate::token_store::{StoreError, StoreErrorKind, TokenKey};
+use crate::token_store::{REREAD_PAUSE, REREADS, StoreError, StoreErrorKind, TokenKey};
 
 use super::{ITEM_NOT_FOUND, KeychainTokenStore, account, kind_of, label};
 
@@ -26,9 +26,6 @@ const SECURITY: &str = "/usr/bin/security";
 const SECURITY_ITEM_NOT_FOUND: i32 = 44;
 const SECURITY_LIMIT: Duration = Duration::from_secs(10);
 const POLL: Duration = Duration::from_millis(20);
-
-const READS_AFTER_A_MISS: u32 = 2;
-const READ_PAUSE: Duration = Duration::from_millis(100);
 
 const PROBE_LABEL: &str = "Crewshed: keychain check";
 const PROBE_VALUE: &[u8] = b"no token";
@@ -114,18 +111,21 @@ pub(super) fn set(
 
     // a token store has been seen to answer a read right after a write with no entry,
     // or with the earlier value
-    for read in 0..=READS_AFTER_A_MISS {
+    for read in 0..=REREADS {
         if read > 0 {
-            system.pause(READ_PAUSE);
+            system.pause(REREAD_PAUSE);
         }
         match system.read(&account) {
             Ok(Some(stored)) if stored == value => return Ok(()),
             Ok(_) => {}
             Err(error) => {
-                return Err(none_stored(
-                    Some(error.code()),
-                    "the new one cannot be read back",
-                ));
+                let why = match kind_of(error.code()) {
+                    StoreErrorKind::NeedsUser => {
+                        "the new one cannot be read back while the Keychain needs you, so unlock the login keychain in Keychain Access"
+                    }
+                    _ => "the new one cannot be read back",
+                };
+                return Err(none_stored(Some(error.code()), why));
             }
         }
     }

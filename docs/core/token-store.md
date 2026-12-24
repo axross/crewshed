@@ -52,8 +52,9 @@ units, which keeps it inside the Credential Manager's 2560 bytes.
   deletes any item for the key and adds a new one, so the item trusts the build that
   stored it last; if the add fails after the delete, the key has no token. Removing
   deletes the item, and removing a key without one is not an error. The Keychain
-  refuses the delete of an item another build stored, unless the store is told to
-  [replace such an item](#another-builds-item-on-macos). The store turns
+  refuses the store's delete of an item that does not trust this build. Only a store
+  told to [replace such an item](#another-builds-item-on-macos) then has `security`
+  delete it. The store turns
   the Keychain's user interaction off for as long as it lives, which is the agent's
   life, so a call that would need the user fails at once instead of showing a dialog.
   `tests/keychain_store.rs` sets, reads, replaces and removes a real item of each
@@ -86,10 +87,24 @@ the reason of a pool skipped because the store failed (`the token store failed: 
 (kind needs_user, code 1312)`), and in the log line of a registration that failed
 for the same reason. None of them ever holds a token.
 
+The agent reads a token from the store when a pool is admitted, in the presence check,
+again at each registration, and at each GitHub status check, so a `token_set` takes
+effect at the next registration and check, and a `token_remove` makes the next
+registration fail and its slot back off with "no token". A running job container keeps
+the JIT configuration it was started with.
+
+`has_token` in the snapshot is the agent's answer as of the last configuration read, not
+a live reading. It is the store's answer, except that a token this process knows is
+stored stays stored when its reads miss (see [Re-reading a Miss](#re-reading-a-miss)).
+It refreshes only on a configuration read, a `token_set` or a `token_remove`. The
+presence check makes that read at each configuration load and committed edit, and Start
+all loads the configuration again.
+
 ### Another Build's Item on macOS
 
-The Keychain trusts the build that added an item. To another build, such as a
-rebuilt ad-hoc one, it refuses a read and a delete, and an update in place reports
+An item trusts the build that added it, and a later release that the same team
+signs under the same identifier. To a build the item does not trust, such as a
+rebuilt ad-hoc one, the Keychain refuses a read and a delete, and an update in place reports
 success and leaves an item that neither build can read.
 `KeychainTokenStore::replacing_other_builds` gives a store that can replace and
 remove such an item. It is off by default and **no program turns it on yet**: the
@@ -122,19 +137,6 @@ and replaces and removes it with it. Unit tests answer for the system where a re
 keychain cannot be made to: a locked keychain, a `security` that fails or does not
 end, a failed add and a read back that misses. No real locked keychain has been
 tried.
-
-The agent reads a token from the store when a pool is admitted, in the presence check,
-again at each registration, and at each GitHub status check, so a `token_set` takes
-effect at the next registration and check, and a `token_remove` makes the next
-registration fail and its slot back off with "no token". A running job container keeps
-the JIT configuration it was started with.
-
-`has_token` in the snapshot is the agent's answer as of the last configuration read, not
-a live reading. It is the store's answer, except that a token this process knows is
-stored stays stored when its reads miss (see [Re-reading a Miss](#re-reading-a-miss)).
-It refreshes only on a configuration read, a `token_set` or a `token_remove`. The
-presence check makes that read at each configuration load and committed edit, and Start
-all loads the configuration again.
 
 ### Re-reading a Miss
 

@@ -370,6 +370,7 @@ fn a_read_back_the_keychain_refuses_is_not_read_again() {
         words.starts_with("no usable token is stored now: "),
         "{words}"
     );
+    assert!(words.contains("unlock the login keychain"), "{words}");
     assert!(!system.asked().iter().any(|call| call.starts_with("pause")));
 }
 

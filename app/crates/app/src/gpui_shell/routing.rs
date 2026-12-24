@@ -3,7 +3,7 @@ use crewshed_session::{ConfigAnswer, ConfigRequest, Failure, with_problems};
 use crewshed_view::EditorAccess;
 use gpui_kit::TestSupportExt as _;
 use gpui_kit::base::input::{Input, InputAccessibility, InputEditorStyle, InputState};
-use gpui_kit::base::{Dialog, DialogBackdrop, DialogPopup};
+use gpui_kit::base::{Dialog, DialogBackdrop, DialogPopup, InputBase, RoleOverride};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     App, Context, Div, Entity, FocusHandle, Focusable as _, KeyDownEvent, Role, ScrollHandle, Text,
@@ -116,10 +116,18 @@ impl Routing {
         }
     }
 
-    fn keep_input(&mut self, cx: &App) {
-        if let Some(input) = self.input.take() {
+    /// takes what the field holds as the draft. the field stays, and with it its cursor and
+    /// undo history.
+    fn copy_input(&mut self, cx: &App) {
+        if let Some(input) = &self.input {
             self.draft = input.read(cx).value().to_string();
         }
+    }
+
+    /// takes the draft and lets the field go, so that the next one starts from the draft.
+    fn keep_input(&mut self, cx: &App) {
+        self.copy_input(cx);
+        self.input = None;
     }
 
     /// closes the open review, and has a check still running open none.
@@ -231,7 +239,7 @@ fn review(screen: &mut Screen, apply: bool, cx: &mut Context<Screen>) {
     if screen.routing.busy || access(screen).is_none_or(|a| a.reason.is_some()) {
         return;
     }
-    screen.routing.keep_input(cx);
+    screen.routing.copy_input(cx);
     let Some(request) = screen.routing.request(true) else {
         screen.routing.message = UNCHANGED.into();
         cx.notify();
@@ -409,6 +417,9 @@ fn confirmation(
         .gap_2()
         .p_3()
         .overflow_hidden()
+        // the backdrop is not dimmed, so the border is all that shows where the dialog ends
+        .border_1()
+        .border_color(colors.border)
         .bg(colors.background)
         .child(
             div()
@@ -501,16 +512,17 @@ pub(super) fn controls(screen: &mut Screen, window: &mut Window, cx: &mut Contex
         };
         input.update(cx, |input, _| input.set_editor_style(style));
         focus.hand_on(&focus.review, &input.focus_handle(cx), window, cx);
+        // Kit's frame, unlike a plain one, tells the panel where the field is when Tab reaches it
         controls = controls
             .child(line("routing-label", "Routing label"))
             .child(
-                div()
-                    .id("routing-input")
+                InputBase::new("routing-input")
+                    // the field inside is what assistive technology reads
+                    .role(RoleOverride::Presentational)
                     .w_full()
                     .border_1()
                     .border_color(colors.border)
-                    .child(Input::new(input))
-                    .test_support(),
+                    .child(Input::new(input)),
             );
     }
     let running = editor.busy.then_some(editor.message.as_str());

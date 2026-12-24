@@ -19,12 +19,12 @@ use std::time::Duration;
 
 use crewshed_session::{Act, Chosen, Confirmable, Handle, Log, NoUpdates, Present, Then, choose};
 use crewshed_view::View;
-use gpui_kit::base::{Button, ColorTokens};
+use gpui_kit::base::{Button, ColorTokens, ScrollBounce};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyWindowHandle, App, Context, Div, ElementId, Entity, Global, QuitMode,
-    Result as EngineResult, Role, SharedString, Task, TestSupportExt as _, Text, TitlebarOptions,
-    Window, WindowAppearance, WindowId, WindowOptions, div,
+    Result as EngineResult, Role, ScrollHandle, SharedString, Task, TestSupportExt as _, Text,
+    TitlebarOptions, Window, WindowAppearance, WindowId, WindowOptions, div,
 };
 use tokio::runtime::{Builder, Handle as RuntimeHandle};
 
@@ -502,6 +502,11 @@ impl Render for Screen {
             .use_keyed_state("quit-focus", cx, |_, cx| cx.focus_handle())
             .read(cx)
             .clone();
+        // kept through a confirmation too, which gives focus back to a control further down
+        let panel_scroll = window
+            .use_keyed_state("panel-scroll", cx, |_, _| ScrollHandle::new())
+            .read(cx)
+            .clone();
         if let Some(question::Pending::InMain(_, question)) = self.question.open() {
             return div().size_full().child(question.clone()).into_any_element();
         }
@@ -548,9 +553,10 @@ impl Render for Screen {
             &colors,
             cx.listener(|screen, _, _, _| screen.bridge.send(Effect::Menu("quit".into()))),
         );
-        panel
+        let panel = panel
             .id("marshal-panel")
             .overflow_y_scroll()
+            .track_scroll(&panel_scroll)
             .child(routing::controls(self, window, cx))
             .child(
                 div()
@@ -558,7 +564,12 @@ impl Render for Screen {
                     .role(Role::Status)
                     .child(self.announced.clone()),
             )
-            .child(quit)
+            .child(quit);
+        // only inside a scroll area of its own does Kit bring the control that Tab reaches into
+        // view. the panel goes on scrolling itself, without a bounce
+        ScrollBounce::new("panel-bounce", &panel_scroll, panel)
+            .enabled(false)
+            .scroll_wheel(false)
             .into_any_element()
     }
 }

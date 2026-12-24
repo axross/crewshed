@@ -789,6 +789,39 @@ fn agree<P: Params + std::fmt::Debug>(method: &str, cases: &[(Value, bool)]) {
     }
 }
 
+/// how many schemas of an object `schema` holds, each of which takes no property that
+/// it does not declare.
+fn closed_objects(method: &str, schema: &Value) -> usize {
+    let inner: usize = match schema {
+        Value::Object(rules) => rules.values().map(|v| closed_objects(method, v)).sum(),
+        Value::Array(items) => items.iter().map(|v| closed_objects(method, v)).sum(),
+        _ => 0,
+    };
+    if schema.get("type") != Some(&json!("object")) {
+        return inner;
+    }
+    assert_eq!(
+        schema.get("additionalProperties"),
+        Some(&json!(false)),
+        "{method}: {schema}"
+    );
+    inner + 1
+}
+
+#[test]
+fn every_object_in_a_parameter_schema_is_closed() {
+    let description = describe();
+    for method in &description.methods {
+        let params = serde_json::to_value(&method.params).unwrap();
+        let least = if method.name == "core.hello" { 2 } else { 1 };
+        assert!(
+            closed_objects(&method.name, &params) >= least,
+            "{}",
+            method.name
+        );
+    }
+}
+
 #[test]
 fn the_parameter_schemas_take_what_decoding_takes() {
     let most = u64::from(u32::MAX);

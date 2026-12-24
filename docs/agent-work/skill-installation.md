@@ -89,7 +89,8 @@ Three checks cover different failures:
   `commit`. It also fails for uncommitted changes, a symbolic link, a file that
   no lock entry owns, a tracked file under `node_modules/`, a commit that is not
   on the library's main branch, and a lock entry without a full commit, with
-  another source or skill path, or whose `ref` names another commit.
+  another source or skill path, or whose `ref` names another commit. A copy that it proves is
+  [not required review reading](./independent-review.md#proven-skill-copies).
 - The installed `agent-skill-management` skill ships a script that compares the
   copies with whatever a clone of the library holds now, which shows whether the
   library has moved on since the install. From such a clone, run it with the

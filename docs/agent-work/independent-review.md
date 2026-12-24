@@ -168,11 +168,11 @@ remain blockers for the same reason.
 
 Classify each item that the reviewer reports as not checked.
 
-| Class                      | What it covers                                                                                                                                        | What to do                                         |
-| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| Outside the required scope | What only running code, a device or a measurement could settle, and material the policy and assignment do not ask for, such as earlier review threads | Do not hold this gate. Required checks still apply |
-| Required and reachable     | Required material the route could have given the reviewer, or where that is unknown                                                                   | Request review once more for that item             |
-| Required and unreachable   | Required material that no reviewer on the route can read                                                                                              | Hold the gate, unless a route exclusion covers it  |
+| Class                      | What it covers                                                                                                                                                                                        | What to do                                         |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| Outside the required scope | What only running code, a device or a measurement could settle, and material the policy and assignment do not ask for, such as earlier review threads and [proven skill copies](#proven-skill-copies) | Do not hold this gate. Required checks still apply |
+| Required and reachable     | Required material the route could have given the reviewer, or where that is unknown                                                                                                                   | Request review once more for that item             |
+| Required and unreachable   | Required material that no reviewer on the route can read                                                                                                                                              | Hold the gate, unless a route exclusion covers it  |
 
 **Guidelines:**
 
@@ -194,6 +194,39 @@ Classify each item that the reviewer reports as not checked.
   project has adopted no route exclusion.
 - MUST record each item's class with the review result, and an exclusion's
   default-branch location where one applies.
+
+### Proven skill copies
+
+The `check:skill-copies` task compares each installed copy under
+`.claude/skills/`, as Git tracks it, with the library at the commit in
+`skills-lock.json`. A copy that it proves identical is outside the required
+scope of plan review, pre-push review and post-push review on every route. So is
+a file that disappears because its skill was refreshed to a proven copy, and a
+skill removed together with its lock entry. A reviewer who names any of these as
+unread reports no gap. This says what is required material, and is not a route
+exclusion. The
+[exceptions register](./skill-exceptions.md#deviation---proven-skill-copies-are-not-read-in-review)
+records why.
+
+It covers a copy as material under review only. A reviewer still reads the
+skills it applies as its standard, and a copy that a hand-written change names
+as the owner of a rule. Every file written here and the lockfile's changes stay
+required reading, and so does a file that a change moves from elsewhere into a
+skill directory.
+
+**Guidelines:**
+
+- MUST confirm, before counting a posted round, that the `Check` job of Merge
+  Checks passed at the reviewed head. Until it has, the copies stay in scope.
+- MUST have a private reviewer run `mise run check:skill-copies` on the reviewed
+  commit. Without a passing result, the copies stay in scope.
+- MUST NOT take a result of `NOT CHECKED` as proof.
+- MUST NOT apply this to a pull request that changes the check
+  (`skill-copies.mjs` and `check-skill-copies.mjs` in `.github/scripts/`), its
+  test (`.github/scripts/tests/test-skill-copies.mjs`), its tasks in `mise.toml`
+  (`check:skill-copies`, `test:skill-copies` and their entries in `check`), or
+  the `Check` job of `merge-checks.yaml`, which runs them. A change to another
+  task, such as another skill's script path, does not void it.
 
 ### Address posted findings
 

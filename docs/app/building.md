@@ -160,13 +160,15 @@ at the window on a screen. These stay untried:
   covered one, which is what empties the token field.
 - Saving a token from this window into a real credential store.
 
-Four limits are known:
+Five limits are known:
 
 - `gpui` 0.3.0 sets no live region, so a screen reader is not told when a message
   changes. This is read from the sources, not tried.
 - `gpui` 0.3.0 has no secure text entry: an input method stays on in the masked
   field and may see what is typed there, and macOS secure keyboard entry is not
   requested. This is read from the sources, not tried.
+- The window does not wipe a token from memory once it is sent or cleared; it only
+  lets go of it.
 - On Windows, a window that others cover entirely, or one on a sleeping display,
   still counts as shown, so a token typed there stays in the field. This is read
   from the sources, not tried.
@@ -174,6 +176,9 @@ Four limits are known:
   out of view until the user scrolls or presses Tab. The reason under a focused
   unavailable action, such as **Save token** with an empty field, can lie below
   the window until the user scrolls or moves the focus on.
+
+[The App Surface](../security/app-trust.md#the-app-surface) records those that
+concern a token.
 
 ### The Build Script and the Test Manifest
 

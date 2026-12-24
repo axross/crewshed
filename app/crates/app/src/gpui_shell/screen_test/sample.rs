@@ -243,8 +243,8 @@ fn focus_the_app_moves_is_brought_into_view(cx: &mut TestAppContext) {
         assert!(shell.focused(id, cx));
     };
 
-    // the field after a first read
-    cx.simulate_window_resize(shell.window, size(px(300.), px(160.)));
+    // the field after a first read, in a window too low for it and the action under it
+    cx.simulate_window_resize(shell.window, size(px(300.), px(50.)));
     shell.answer([read("r1", json!({"routing_label": "initial"}))]);
     shell.press("tab", cx);
     shell.press("enter", cx);
@@ -264,11 +264,13 @@ fn focus_the_app_moves_is_brought_into_view(cx: &mut TestAppContext) {
     assert!(shell.focused("read-routing", cx));
     assert!(in_view("read-routing", cx));
 
-    // the review action, which a refused apply leaves lower than it was handed the focus
+    // the review action, which a long refusal of an apply leaves far lower than where it
+    // was handed the focus
     shell.answer([read("r2", json!({"routing_label": "initial"}))]);
     shell.press("enter", cx);
     tab_to("review-routing", cx);
-    shell.answer([change("r2", 1), Err(Failure::Other("refused".into()))]);
+    let refused = || Err(Failure::Other("refused ".repeat(20)));
+    shell.answer([change("r2", 1), refused()]);
     shell.press("enter", cx);
     shell.press("tab", cx);
     shell.press("enter", cx);
@@ -288,11 +290,12 @@ fn focus_the_app_moves_is_brought_into_view(cx: &mut TestAppContext) {
     assert_eq!(top(cx), scrolled);
 
     // nor does the view go after a request the user has left
-    shell.answer([change("r2", 1), Err(Failure::Other("refused".into()))]);
+    shell.answer([change("r2", 1), refused()]);
     shell.press("enter", cx);
     shell.press("tab", cx);
     let check = shell.hold();
     shell.press("enter", cx);
+    cx.simulate_window_resize(shell.window, size(px(300.), px(60.)));
     tab_to("quit", cx);
     let left = top(cx);
     drop(check);

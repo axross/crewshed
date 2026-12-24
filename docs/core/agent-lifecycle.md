@@ -147,9 +147,10 @@ the version of the update, three numbers and an optional suffix, at most 64
 characters in all; anything else is `invalid_request`.
 
 This drain is version 2's, and closing the connection that asked for it can cancel
-it. Version 3 has no drain request: an update
-[replaces the core](./core-service.md#replacing-the-core), and an
-[operation goes on](./protocol-v3.md#operations) when its requester disconnects.
+it. [Protocol version 3](./protocol-v3.md), which is designed and not built, has no
+drain request. There an update
+[replaces the core](./core-service.md#replacing-the-core), and once the newer core
+has attached, the replacement goes on without its requester.
 
 A runner is busy once its container's output has carried a line that reads
 `Running job:` after the runner's timestamp, and idle once it has carried

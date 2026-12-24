@@ -9,7 +9,8 @@ description: "How does the resident agent serialize requests, maintain configura
 **This page describes today's app, in which the agent is a hidden mode of the app's
 executable and speaks
 [protocol version 2](./agent-protocol.md#protocol-version-2).** In a design that is
-not built, the [core service](./core-service.md) is a process of its own, and
+not built, the [core service](./core-service.md) takes the agent's place and serves
+a [command line](./command-line.md) and the GUI alike, and
 [protocol version 3](./protocol-v3.md#methods) replaces the requests below, the
 configuration and token requests included.
 

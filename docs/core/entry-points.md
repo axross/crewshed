@@ -16,8 +16,8 @@ user-facing command is dispatched there, so the executable never serves protocol
 version 1.
 
 This is today's app, in which one executable is both the app and the agent. In the
-[core service](./core-service.md) design, which is not built, the core is a process
-of its own, and a [command line](./command-line.md) and the GUI are its clients.
+[core service](./core-service.md) design, which is not built, the core belongs to
+neither client: a [command line](./command-line.md) and the GUI both connect to it.
 
 The tests run the library's `validate`, `build`, `start` and the four clients as real
 processes through [`commands-helper`](../../cli/helpers/commands_helper.rs), a

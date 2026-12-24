@@ -170,8 +170,8 @@ version 2, and a later client works against today's agent by calling only what
 [The Window's Page](../app/window.md#the-windows-page) and
 [The Agent and the App's Session](../app/session.md#the-agent-and-the-apps-session). A
 change that removes or reinterprets anything above is a version 3, not an addition.
-[Protocol version 3](./protocol-v3.md), which is not built, has its own
-[transport and framing](./protocol-v3.md#transport).
+[Protocol version 3](./protocol-v3.md), which is designed and not built, keeps the
+channel and one message per line, and [uses JSON-RPC 2.0](./protocol-v3.md#transport).
 
 ## The Snapshot
 

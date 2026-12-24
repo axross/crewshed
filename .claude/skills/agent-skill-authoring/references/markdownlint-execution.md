@@ -242,8 +242,8 @@ RFC-keyword main items outside routing and examples. Empty/comment-only/empty-wr
 not establish applicability; AS005 still diagnoses their main items. The first
 rendered main-item paragraph or heading establishes explicit-list applicability:
 `- ### MUST preserve output.` qualifies, but quoted/code headings, keyword-name
-mentions and nested explanatory headings do not. References and non-normative
-parents have no universal declaration requirement. Recognized authored root
+mentions and nested explanatory headings do not. AS003 checks neither
+references nor parents without rules of their own. Recognized authored root
 paragraphs establish declaration count. Comments, definitions, formatted
 comment-only paragraphs and empty/whitespace HTML wrappers do not affect position.
 Real prose, inline code, Markdown images and opening img/svg elements remain

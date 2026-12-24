@@ -1,14 +1,14 @@
 # Project Documentation
 
-Apply this reference whenever a task needs to perform a project-specific operation — running tests, starting a development server, building, formatting, linting, deploying, or any other command whose correct invocation depends on how this particular project is set up.
+Use the project's instructions for every operation whose invocation depends on its setup, including tests, starting a development server, builds, format, lint and deployment.
 
-Its subject is the project's **own** contributor-facing documentation, conventionally `README.md` (substitute the project's equivalent — a `CONTRIBUTING.md`, a docs site, a developer handbook — where it keeps that content elsewhere). For **vendor** documentation — a framework, service, or tool whose own behavior may have changed — see [current-docs.md](./current-docs.md) instead.
+Read the contributor guide, usually `README.md` or its equivalent (`CONTRIBUTING.md`, docs site or developer handbook). For vendor behavior in a framework, service or tool, including read-only questions, see [current-docs.md](./current-docs.md).
 
-The loop is three steps: consult the documentation, ask the human when it is silent, and record the answer so the next run does not have to ask. Each step exists because the alternative costs someone time — a reinvented command costs the agent's, an unanswered gap costs the next agent's, and a guessed command written down costs everyone's.
+Consult the guide, ask a human about gaps and record confirmed answers. Repeated discovery wastes time, and documenting a guess spreads the cost to every contributor.
 
 ## Consult the Documentation First
 
-A project's documentation is the cheapest available source for how to operate it, and it is authoritative in a way inference is not: a manifest shows which scripts exist but not which one a contributor is meant to run, and a plausible-looking command can succeed while doing the wrong thing.
+The contributor guide is the cheapest authority on intent. A manifest lists available scripts, even ones a contributor should never run.
 
 **Guidelines:**
 
@@ -19,7 +19,7 @@ A project's documentation is the cheapest available source for how to operate it
 
 ## Ask Instead of Guessing
 
-When the documentation does not cover the operation, the honest position is that the project's intent is unknown. A guessed command is the failure mode this step prevents: it can appear to succeed — the process exits zero, some tests run — while skipping the suite the project actually gates on, targeting the wrong environment, or bypassing a required setup step. That failure is expensive precisely because it looks like success.
+A zero exit can hide a skipped suite, the wrong environment or missing setup. Only the human can settle the intended invocation when the guide gives no answer.
 
 **Guidelines:**
 
@@ -31,9 +31,9 @@ When the documentation does not cover the operation, the honest position is that
 
 ## Record the Answer, With Approval
 
-An answered question that goes unrecorded is asked again on the next task, by the next agent, forever. Writing it into the project's documentation converts a one-time interruption into a permanent answer — which is why recording it is the productive end of the loop rather than an optional courtesy.
+Record a working answer so the next contributor can act without another interruption.
 
-Two conditions bound the recording, and both matter. The answer must have been **exercised**, because a command written into documentation is trusted by everyone who reads it next and a recorded guess is worse than a documented gap. And the update must be **approved**, because writing into a project's documentation on the agent's own initiative turns every unfamiliar command into an unrequested change.
+Exercise comes first because readers trust a documented command. Approval comes next because an answer alone does not authorize a documentation change.
 
 **Guidelines:**
 

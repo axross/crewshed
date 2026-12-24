@@ -34,6 +34,10 @@ struct AgentState {
     held: Option<oneshot::Receiver<()>>,
     pushes: Option<mpsc::UnboundedReceiver<Pushed>>,
     calls: Vec<String>,
+    /// each token call: its method, whose token it is and the value.
+    tokens: Vec<(&'static str, String, String)>,
+    /// what the next calls are answered with; any other succeeds.
+    refusals: VecDeque<Failure>,
 }
 
 /// an agent that keeps each configuration request and answers with what the test queued.
@@ -90,8 +94,30 @@ impl Link for Agent {
     }
 
     async fn call(&self, method: Method) -> Result<(), Failure> {
-        self.state().calls.push(format!("{method:?}"));
-        Ok(())
+        let (held, answer) = {
+            let mut state = self.state();
+            state.calls.push(format!("{method:?}"));
+            match method {
+                Method::TokenSet { repository, token } => {
+                    let value = token.expose().to_owned();
+                    state.tokens.push(("token_set", repository, value));
+                }
+                Method::OrganizationTokenSet {
+                    organization,
+                    token,
+                } => {
+                    let value = token.expose().to_owned();
+                    let call = ("organization_token_set", organization, value);
+                    state.tokens.push(call);
+                }
+                _ => {}
+            }
+            (state.held.take(), state.refusals.pop_front())
+        };
+        if let Some(held) = held {
+            let _ = held.await;
+        }
+        answer.map_or(Ok(()), Err)
     }
 
     async fn drain_for_update(&self, _version: &str) -> Result<Option<u32>, Failure> {
@@ -112,6 +138,7 @@ struct Shell {
     bridge: Arc<Bridge>,
     screen: Entity<Screen>,
     window: AnyWindowHandle,
+    log: Arc<Lines>,
 }
 
 impl Shell {
@@ -123,7 +150,9 @@ impl Shell {
         let agent = Agent::default();
         let (pushes, receiver) = mpsc::unbounded_channel();
         agent.state().pushes = Some(receiver);
-        let (session, handle) = session(agent.clone(), bridge.clone());
+        // the session and the shell log to the same place, as they do in the app
+        let log = Arc::new(Lines::default());
+        let (session, handle) = session(agent.clone(), bridge.clone(), log.clone());
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_time()
             .start_paused(true)
@@ -134,8 +163,8 @@ impl Shell {
             tray: Box::new(NoTray),
             display: None,
         };
-        let log = Arc::new(Lines::default());
-        cx.update(|cx| attach(handle, bridge.clone(), inbox, false, log, desktop, cx));
+        let shell_log = log.clone();
+        cx.update(|cx| attach(handle, bridge.clone(), inbox, false, shell_log, desktop, cx));
         cx.run_until_parked();
         let screen = cx.read(|cx| cx.global::<Resident>().screen.clone());
         let window = cx.read(|cx| *screen.read(cx).main.open().unwrap());
@@ -146,6 +175,7 @@ impl Shell {
             bridge,
             screen,
             window,
+            log,
         };
         shell.attach_to_window(cx);
         shell
@@ -401,8 +431,9 @@ fn reviewed(answers: impl IntoIterator<Item = Answer>, cx: &mut TestAppContext) 
     shell
 }
 
-/// closes the main window, as the user does.
+/// closes the main window as its close button does: the window is asked, and then goes.
 fn close(shell: &Shell, cx: &mut TestAppContext) {
+    assert!(VisualTestContext::from_window(shell.window, cx).simulate_close());
     shell.act(cx, |window, _| window.remove_window());
     assert!(cx.update(|cx| cx.windows().is_empty()));
 }
@@ -667,3 +698,4 @@ fn a_click_on_quit_reaches_the_agent(cx: &mut TestAppContext) {
 
 mod guards;
 mod sample;
+mod token;

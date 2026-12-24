@@ -1,10 +1,10 @@
 # Comments
 
-There are two kinds of comment, each with its own style: **doc-comments** that document an API, and **explanatory comments** that explain a specific spot in the code. A comment is the last resort: the code is made to carry its own explanation first, and a comment carries only what a reader still cannot understand without natural language. Both kinds are written in the comment voice below, and both are held to the admissibility test that follows it before either kind's own form and length rules apply. That test is the one verdict on whether a comment may exist, subject to a project rule that mandates a comment, so the coverage rule in Doc-Comments and the deletion protection in Explanatory Comments apply it and never override it. These rules apply to source-code comments only, not to commit messages — which the project's Conventional Commits practices own — or to prose documentation.
+Let code explain itself first. Use doc-comments for API contracts and explanatory comments for individual steps. Apply the same voice and admissibility test to both before choosing form or length. A project mandate can require a comment. Otherwise neither doc coverage nor deletion protection overrides admissibility. These rules cover source comments only. Project policy governs commit messages, and prose documentation has its own conventions.
 
 ## Comment Scope
 
-What makes text a comment is what it does, not what syntax carries it: text whose only purpose is to explain the artifact it sits beside, and that no program reads as data. Most languages carry that text in dedicated comment syntax — `//`, `#`, `/* */` — and every rule in this section reaches it directly. A format that offers no comment syntax at all does not fall outside these rules by construction: where the format provides a field or keyword for commentary and nothing reads that field to render, validate, or act on it — JSON Schema's `$comment` keyword is the worked example — that field carries a comment, and every rule in this section reaches it too. The reverse also holds: a field the format defines for something a program does read — renders to a user, validates input against, or hands to a downstream consumer — is data, not commentary, however prose-like its content looks; JSON Schema's own `description` keyword is exactly that, since a tool renders or consumes it, so the rules in this section do not reach it.
+Ask who uses the text. Dedicated syntax such as `//`, `#` and `/* */` usually carries explanations. In a format without comment syntax, JSON Schema's `$comment` does the same job when no program uses it as data. A tool can render or consume `description`, so treating that field as commentary could change output.
 
 **Guidelines:**
 
@@ -14,9 +14,9 @@ What makes text a comment is what it does, not what syntax carries it: text whos
 
 ## Comment Voice
 
-The voice is stated here rather than inferred from the surrounding files, because inferring it fails exactly when it matters. A codebase drifts the moment one large change is written in a different style, and from then on the surrounding files answer two ways — so a rule that points at them hands the next author whichever answer they happened to open, and no linter can see the disagreement. A stated voice answers once.
+A single large edit can leave surrounding files with conflicting styles. A stated convention gives every contributor the same answer even where lint cannot detect drift.
 
-Comment prose is lowercase, and emphasis comes from what a sentence says rather than from capitalising a word. All-caps shouts at a reader who has no way to tell an emphasised word from an identifier, and it decays fastest in the comments that carry the most weight, where several emphasised phrases in one paragraph leave none of them emphatic.
+Lowercase prose helps readers distinguish ordinary words from identifiers. Capitalizing for emphasis blurs that distinction and loses force with repetition.
 
 **Guidelines:**
 
@@ -28,15 +28,15 @@ Comment prose is lowercase, and emphasis comes from what a sentence says rather 
 
 ## Admissibility
 
-A comment earns its place only by carrying something the code beside it does not already say, and the code gets the first chance to say it: a name, a type, or the way the work is divided carries a fact at lower cost than a comment. The project's maintainability practices order those remedies, and this section requires that they be tried first, in the order name and types, then structure where no such practice sets one. A remedy the change cannot use leaves its fact to a comment, which then carries only what the remedy would have carried.
+A name, a type or a change in structure can keep a fact with the code it describes. Try the available remedies in the project's maintainability order, otherwise names and types before structure. A comment can carry a fact left behind by an unavailable remedy.
 
-What remains faces the recoverability test, which asks what a reader recovers. Read the code — including following it to the definition, type, callee, call site, or test in the project's own code that it names — and a comment that only reports what that reading already produced has added a second copy of the same fact, not a second fact. The reading is the same for every declaration: a public one's implementation, and the project definitions it names, count as recoverable exactly as a private one's do. That failure is not fixed by phrasing it more carefully: a restated fact stays a restated fact no matter how it is worded, so the fix is deleting the comment, never rewriting it.
+Read the implementation and follow named project definitions, types, callees, call sites and tests. Public and private code count equally. Delete a duplicate fact because rewording leaves two copies that can drift.
 
-Some facts cannot be recovered that way, because no reading the project's own code offers states them, and a comment for one stays admissible. The clearest case is a fact that varies behind an interface, an override, an injected dependency, or a callback: no one body states it to a reader who reaches the code through that interface, and following a call into `fs` or a network client recovers nothing about a fact that originates beyond the project's own code.
+Contracts can vary behind interfaces, overrides, injected dependencies and callbacks. Following a call into `fs` or a network client cannot reveal a fact originating outside the project. Those missing facts can earn a comment.
 
-Two comment forms fail this test regardless of what they say, because neither carries a fact in the first place: an author line or a change-history block in a file header, which version control already owns and keeps more accurately than a comment anyone could forget to update; and a banner or section-divider comment, which marks a boundary the code's own structure — a file, a function, a blank line — already marks.
+Version control preserves authorship and change history more accurately than file headers. Files, functions and blank lines already mark the boundaries that banners repeat.
 
-The bad example below leans on a comment to supply the unit its name omits; the good example names the unit, so there is nothing left for a comment to carry.
+Naming the unit eliminates the need to explain it.
 
 **Bad Example:**
 
@@ -62,7 +62,7 @@ const timeoutMs = 500;
 
 ## Comment Subject
 
-A comment can be about two different things: the code beside it, or the work that produced that code. Only the first belongs in the comment; the second is a work record — a decision's deliberation, an alternative considered and discarded, a bug's investigation, a verification log, an approval, a comparison against a prior implementation — and belongs to one of the destinations in Outside the Code below, never to the comment itself. The test is which of the two the comment is about, not what tense it is written in: a work record rewritten into the present tense is still about the work, because re-conjugating its verbs does not change its subject.
+Distinguish the reason the code has its current shape from the record of producing it. A reader needs the former at the code. Send deliberations, discarded alternatives, investigations, verification logs, approvals and comparisons to the destinations in Outside the Code. Present tense alone cannot turn history into a constraint.
 
 "per-keystroke writes measure 40ms on low-end android, so writes are batched" states a measurement that characterizes the code's current behavior, and stays. "we benchmarked it and found 40ms", "confirmed on device", "approved by the maintainer", and "a bug report found this" each name a completed act — measuring, confirming, approving, discovering — rather than the code's behavior, and fail this test regardless of tense.
 
@@ -81,9 +81,9 @@ This test does not always decide as cleanly as the pair above: whether "this wor
 
 ## Doc-Comments
 
-Doc-comments carry the API-level documentation, written in the project's doc-comment standard. Whether one is owed follows the admissibility test above, applied to the declaration's contract: what it is or does, its invariants, and its side effects. A contract that the implementation, and the project definitions it names, already state owes nothing, because a reader who needs it reads those; a doc-comment is owed for the part they leave unstated once the remedies in Admissibility are used. A comment at the top of a module or file is a doc-comment like any other, whatever syntax the language uses to carry it — a leading `//` block in a language with no dedicated module-doc form documents the unit the same way `/** */`, `///`, or a docstring does elsewhere, so it follows the doc-comment standard's own form and length rather than the Explanatory Comments rules below.
+Document the part of an API contract a reader still cannot recover after the remedies above, including purpose, invariants and side effects. A leading `//` block can document a module in a language without dedicated module docs. Like `/** */`, `///` or a docstring, it follows the project's doc-comment standard for form and length.
 
-The cases below fix one verdict each. Every row applies the same two questions: what remains after the remedies, and what a reader cannot recover.
+Each row asks what remains after remedies and what a reader cannot recover.
 
 | Case                                                                                                                    | Doc-comment on the declaration | Explanatory comment on a step         | Throws tag             |
 | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------ | ------------------------------------- | ---------------------- |
@@ -126,7 +126,7 @@ export async function saveOrder(
 }
 ```
 
-A throws tag follows the same test. A throw stated in the body, or by a named project callee, is recovered by reading, so it owes none; neither does a fake or stub whose purpose is to throw, nor an assertion helper in test code, which exists to fail. Omitting a tag that is not owed is not a finding, and writing one is inadmissible unless a project rule requires it, as the project-rule bullet below sets out.
+A body or named project callee can reveal a throw. A throwing fake or stub and a test assertion helper exist to fail. None owes a throws tag in those cases. Its absence is no finding and its presence needs a project mandate.
 
 **Guidelines:**
 
@@ -139,7 +139,9 @@ A throws tag follows the same test. A throw stated in the body, or by a named pr
 
 ## Tests Identified by a Title or a Name
 
-A test already carries an identifier the runner prints when it fails, so a comment above it restates that identifier; where the identifier falls short, the remedy is the identifier. A test is identified in one of two ways, and the way, not the runner, decides which rule reaches it: by a title string passed to a registering call (`it`, `test`, `describe`, or a Go `t.Run` subtest), or by a test-function name (a Go `TestXxx`, a Rust `#[test]` function, a `unittest` method, or a pytest function). That identifier is the test's summary. A collection whose callback only registers children has its summary in its own title and its children's, and a test class in a function-named runner has it in its own name and its methods' names. A table-driven registration has it in a title that carries the row's distinguishing values, and an end-to-end test whose title is a section label has it in that label and its step titles together, so renaming the label is outside this rule. The runner reports a failing assertion, and the rejection of a promise the test awaits or returns, as the test's own failure, so neither owes a throws tag. The line falls at the await: an awaited `readFile` rejection owes none, while a synchronous `JSON.parse` failure the test does not exercise is an incidental platform failure under the general throws rule. A hook, fixture, other helper, nested fake or observer has no title and keeps its own contract under the rules above. A fact that neither the identifier nor the body states, such as an external calendar, stays admissible in a comment and is never owed. These verdicts apply absent a project rule that mandates a comment.
+Runners print the test identifier on failure. Put the summary there so it reaches the person diagnosing the failure. Registration titles include `it`, `test`, `describe` and Go `t.Run`. Function names include Go `TestXxx`, Rust `#[test]`, `unittest` methods and pytest functions. Choose by identifier regardless of runner. A collection that only registers children draws its summary from its own title and theirs. A class and its test methods work the same way. Table titles need distinguishing row values. An end-to-end section label works together with step titles, so this rule leaves the label alone.
+
+The runner reports assertions and awaited or returned promise rejections as test failures. An awaited `readFile` rejection owes no tag. An incidental synchronous `JSON.parse` failure falls under the general throws rule. Hooks, fixtures, helpers, nested fakes and observers keep their separate contracts. A fact stated by neither the test identifier nor the body, such as an external calendar constraint, remains admissible and optional. Project mandates still govern.
 
 | Case                                                                                                                         | Summary comment               | Throws tag                       |
 | ---------------------------------------------------------------------------------------------------------------------------- | ----------------------------- | -------------------------------- |
@@ -168,7 +170,7 @@ A test already carries an identifier the runner prints when it fails, so a comme
 
 ## Explanatory Comments
 
-An explanatory comment that clears the admissibility test above still has to be written in the right shape: the language's own line-comment form, and short enough that a reader can hold it at a glance while still seeing the code it sits beside. That limit is a budget on the comment's prose, not on the lines carrying it — the same paragraph pushed onto fewer, longer lines is exactly as long to read, so a limit stated in lines can be satisfied without shortening anything.
+Use line comments to keep explanations next to the step they qualify. Readers must be able to see both at a glance. Counting characters prevents rewrapping a long paragraph to evade that limit.
 
 **Guidelines:**
 
@@ -179,11 +181,11 @@ An explanatory comment that clears the admissibility test above still has to be 
 
 ## TODO Comments
 
-A `TODO` is a promise that something not-yet-good-enough gets finished later, and a promise nobody can find again is not a plan. Marking it with the issue it is tracked under is what keeps it findable — and pointing at the project's own issue tracker anywhere else in a comment does not earn that same concession, because nothing there anchors it to being acted on. A `TODO` is an explanatory comment, so the form and length rules above govern it too; what the issue it names cannot hold belongs in that issue rather than in a longer comment.
+A tracked `TODO` makes follow-up work findable. A loose tracker link gives no such promise. Use explanatory comment form and length, moving excess detail to the issue.
 
-What makes a site a `TODO` is the code sitting beside it, not the state of the issue the comment references: a `TODO` marks code that is itself unfinished, and that is the test, never whether the referenced issue happens to be open or closed. An issue can stay open long after every decision it records has already landed — a multi-step umbrella whose early steps shipped and whose last is still moving — and citing that issue does not make an already-finished site unfinished. Converting such a site to a `TODO` for the sake of keeping a reference tracked tells the next reader that finished code still needs work, which is a worse defect than the bare reference it replaces.
+Judge whether the code at the site is unfinished regardless of whether the issue is open or closed. An umbrella issue can stay open long after one step ships. Turning its reference into a `TODO` would falsely tell the next reader that finished code needs work.
 
-Four other comment forms carry an identifier or a URL for a different reason: each names something the code cannot state at all, and a documented standard already prescribes exactly this shape for it.
+Four conventions allow identifiers or URLs because they name something the code cannot express in a prescribed form.
 
 **Guidelines:**
 
@@ -200,11 +202,11 @@ Four other comment forms carry an identifier or a URL for a different reason: ea
 
 ## Outside the Code
 
-A comment kept out by the rules above still has to go somewhere, or the discipline just deletes information instead of relocating it. Three destinations cover most of what gets evicted: a specification or glossary entry for a specification fact or a domain term, a decision record for rationale that constrains future work, and the commit message for the reasoning behind one diff. They do not cover file-local implementation rationale — a "why" that explains why the code beside it is shaped as it is. That rationale is not a specification fact or a domain-vocabulary definition; it is not a decision constraining future work whose rationale the code cannot recover; and it is not the reason for one diff, because the reader needs it while reading the code, not while reading history. A "why" of that kind that also will not come within the budget above without dropping a step the reader needs stays where it is and over the budget, whether or not the project ships a living-documentation capability. The rule against deleting such a comment outranks the length budget, because that budget exists to relocate material rather than to destroy it.
+Relocate useful information before removing a comment. Specifications and glossaries carry product facts and domain vocabulary. Decision records preserve rationale that constrains future work. A commit explains a single diff. None serves a reader who needs the reason for a local implementation choice while reading that file. Keep such a reason intact even over budget if shortening it would lose a necessary step, with or without living documentation. The length limit exists to move information safely.
 
 **Guidelines:**
 
 - MUST move a specification fact or a domain-vocabulary definition evicted from a comment into a specification or glossary entry, and a piece of rationale evicted from a comment into a decision record, where the project ships a living-documentation capability — consult that capability for when a record is owed and how it is written, rather than any summary of that gating here.
-- MUST route the reasoning behind a specific change to the commit message that made it, per the project's Conventional Commits practices, rather than leaving it in a comment beside the diff.
+- MUST explain a specific change in its commit message, following project policy where present. Keep that reasoning out of comments beside the diff.
 - MUST check a comment that exceeds the budget above or fails the Comment Subject test against the three destinations above before leaving it beside the code: a comment any one of them accepts belongs there, not in place.
 - MUST leave a comment in place and over the budget when none of the three destinations accepts it because it is file-local implementation rationale, and shortening it into the budget would drop a step the reader needs.

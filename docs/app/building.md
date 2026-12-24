@@ -60,6 +60,16 @@ the window; with nothing unsaved, the reopened window offers to read the label
 again. An action that cannot be taken now stays reachable with Tab and shows its
 reason.
 
+The window also shows that pool's token, the repository's or the organisation's:
+whether it is set and, while the field is empty, what came of the last save. A
+masked field and **Save token** take a new one. An empty field cannot be saved,
+and the agent is not asked to store a field of only spaces. The field is emptied
+when the token is sent, so a refused one is entered again, when the system
+reports the main window hidden, when that window closes or a question takes it
+over, and when the pool, the token's owner or whether it can be saved changes.
+Undo and redo bring no cleared token back, copy and cut leave the clipboard
+alone, and neither the accessibility tree nor the app's log holds a token.
+
 The app's log records these, in every build:
 
 - `Marshal finished launching.` once the tray exists and any window that the
@@ -96,6 +106,79 @@ the app.
 The merge checks fail if the component layer, GPUI Fast or a `gpui-pre` engine
 crate enters the build. `gpui-pre-macros` is allowed: Kit 1.1.0 takes its own
 derive and test macros from it at compile time, whichever engine it runs on.
+
+### The Outcome of the GPUI Trial
+
+The [trial](https://github.com/axross/crewshed/issues/265) was delivered in
+three parts: the engine and window handling
+([#381](https://github.com/axross/crewshed/pull/381)), the pool and its routing
+label ([#283](https://github.com/axross/crewshed/pull/283)) and the token entry.
+The table states each criterion of the issue in short. Its tests are under
+[`gpui_shell/`](../../app/crates/app/src/gpui_shell) and
+[`tests/process/`](../../app/crates/app/tests/process), and its jobs are those of
+[the merge checks](../../.github/workflows/merge-checks.yaml). Whether GPUI
+carries the app is the maintainer's decision, which this record does not take.
+
+| Part | Criterion                                                                                                                                   | Met | Evidence                                                                                                                       |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------- | --- | ------------------------------------------------------------------------------------------------------------------------------ |
+| 1    | The engine and its reasons are recorded, and the licence check passes for Windows and macOS                                                 | Yes | [The GPUI Engine](#the-gpui-engine); `deny:app` in the `Check` job                                                             |
+| 1    | No document says the app uses the old Kit or engine, and the dependency record names the new versions and licence exceptions                | Yes | [The App's Dependencies](../security/dependency-pins.md#the-apps-dependencies); a search of the documents for the old versions |
+| 1    | CI lints the build on Windows and macOS, builds it in release mode and launches it without development files                                | Yes | `Test GPUI App`, `Build GPUI Release` and `Launch GPUI Release`, which checks nothing out                                      |
+| 1    | On Windows the release build opens a window again after the last one closed and the display was released                                    | Yes | `Launch GPUI Release On windows-latest`                                                                                        |
+| 1    | Only the Base layer and one engine are used, and CI fails when that changes                                                                 | Yes | `Test GPUI App`, step `Check The GPUI Engine And Layer`                                                                        |
+| 1    | Sign-in starts in the tray, a second launch shows the window, and closing and reopening it leaves one app                                   | Yes | `window_test.rs`, the launch, show and reopen tests; `activation.rs`; `tests/process/channel.rs`; `Launch GPUI Release`        |
+| 1    | Requests, questions, failures and a quit during an opening are handled, and the Windows display is not released meanwhile                   | Yes | `window_test.rs`, the tests of a window that is opening or cannot open                                                         |
+| 1    | The Tauri app's build, tests and licence notices are unaffected                                                                             | Yes | `Build App` and `Check` jobs of [#381](https://github.com/axross/crewshed/pull/381)                                            |
+| 2    | The window shows the pool, saves a label by keyboard and pointer after its review, and keeps the draft of a refused save with the reason    | Yes | `screen_test.rs`                                                                                                               |
+| 2    | An unsaved draft survives closing and reopening                                                                                             | Yes | `an_unsaved_draft_survives_closing_and_reopening_the_window`                                                                   |
+| 2    | Rust tests on hosted Windows and macOS runners can check layout, contrast and focus                                                         | Yes | `screen_test/sample.rs` in `Test GPUI App`                                                                                     |
+| 2    | The review's actions stay inside a narrow window                                                                                            | Yes | `the_reviews_actions_stay_inside_a_narrow_window`                                                                              |
+| 2    | Tab reaches each control, and a focused button or unavailable action paints the ring                                                        | Yes | `tab_reaches_each_control_in_order_and_paints_the_ring`                                                                        |
+| 2    | Text has 4.5:1 and the ring 3:1 contrast in both palettes                                                                                   | Yes | the two `text_and_ring_keep_their_contrast_…` tests                                                                            |
+| 2    | A keyboard user reads why an action is unavailable and cannot activate it                                                                   | Yes | `an_unavailable_action_says_why_and_no_key_or_click_activates_it`                                                              |
+| 2    | [#283](https://github.com/axross/crewshed/pull/283) adds no document text naming the old engine or asking for measurements or native checks | Yes | the added lines of its documents                                                                                               |
+| 3    | A token saved by keyboard and by pointer reaches the agent, and the window says when it is refused                                          | Yes | `screen_test/token.rs`, from the window to the session; `tests/process/token.rs`, from the session to the real agent           |
+| 3    | A token does not survive sending, refusal or hiding, through undo, redo, copy, cut and logs                                                 | Yes | `screen_test/token.rs`; `tests/process/token.rs` for both logs                                                                 |
+| 3    | The accessibility tree never holds the token, even while it is typed                                                                        | Yes | `the_accessibility_tree_never_holds_the_token`                                                                                 |
+| 3    | A keyboard user reads why the token cannot be saved and cannot save an empty one                                                            | Yes | `an_empty_field_cannot_be_saved_and_the_window_says_why`, `an_action_the_agent_does_not_offer_says_why`                        |
+| 3    | This guide lists what the tests could not show as untried                                                                                   | Yes | the list below                                                                                                                 |
+| 3    | This guide states for every criterion whether it is met                                                                                     | Yes | this table                                                                                                                     |
+
+A met criterion rests on the tests, merge checks or documents that its row names,
+and nobody has looked at the window on a screen. These stay untried:
+
+- Japanese input.
+- Use over a remote desktop.
+- Screen readers.
+- Real font widths, wrapping and display scaling.
+- The colour of drawn text, and following the system's light or dark appearance.
+- The system clipboard.
+- The look and clicks of the tray icon.
+- A real sign-in launch on macOS.
+- Closing and reopening a real window on macOS.
+- Whether a real desktop reports a minimised window as hidden, and macOS a
+  covered one, which is what empties the token field.
+- Saving a token from this window into a real credential store.
+
+Five limits are known:
+
+- `gpui` 0.3.0 sets no live region, so a screen reader is not told when a message
+  changes. This is read from the sources, not tried.
+- `gpui` 0.3.0 has no secure text entry: an input method stays on in the masked
+  field and may see what is typed there, and macOS secure keyboard entry is not
+  requested. This is read from the sources, not tried.
+- The window does not wipe a token from memory once it is sent or cleared; it only
+  lets go of it.
+- On Windows, a window that others cover entirely, or one on a sleeping display,
+  still counts as shown, so a token typed there stays in the field. This is read
+  from the sources, not tried.
+- In a window about 240 pixels high, a long message can push the focused action
+  out of view until the user scrolls or presses Tab. The reason under a focused
+  unavailable action, such as **Save token** with an empty field, can lie below
+  the window until the user scrolls or moves the focus on.
+
+[The App Surface](../security/app-trust.md#the-app-surface) records those that
+concern a token.
 
 ### The Build Script and the Test Manifest
 

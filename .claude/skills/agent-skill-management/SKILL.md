@@ -6,72 +6,75 @@ user-invocable: false
 
 # Agent Skill Management
 
-To check which skill this session discovered and loaded, start with [Discovery and Active Loading](#discovery-and-active-loading). The host's reported origin matters even when an installed copy matches its source.
+When you place, change or troubleshoot guidance, trace it from the editable source to the actor who needs it. Derive routine steps from ownership and evidence because fixed walkthroughs age as models improve.
 
-To trace a change, identify [which tier owns the editable source](#choosing-a-tier). For a distributable skill, check for [installed-copy drift](#lockfile-changes-and-installed-copy-drift) before a refresh can overwrite unexpected edits. Follow [Install and Refresh](#distributable-skills-install-and-refresh), then inspect the lockfile and verify the installed bytes. A [repository-local skill](#repository-local-skills) is edited in its committed skill root. Both paths end with the project's [verification](#verification).
+For a change, identify the [tier](#choosing-a-tier). Edit [local skills](#repository-local-skills) in place. For distributables, [check drift](#lockfile-changes-and-installed-copy-drift) before [refreshing](#distributable-skills-install-and-refresh) to protect unexpected edits, then inspect the lockfile and verify installed bytes. [Verify](#verification) either change.
 
-The examples use `skills/` for distributable source and `.claude/skills/` or `.agents/skills/` for the host's skill root. Use the project's actual paths and resolve symlinks where hosts share an installation. Each skill advertises when it applies through its `description`.
+For session checks start with [active loading](#discovery-and-active-loading). A matching copy can be masked, and a load can omit text an actor needs. Use actual project paths and resolve symlinks where hosts share an installation. Examples use `skills/` for source and `.claude/skills/` or `.agents/skills/` for the host skill root.
+
+Keep the advertised routes accurate and make unfinished maintenance visible.
 
 **Guidelines:**
 
-- MUST, where the host project maintains a written skill index, keep it in sync whenever a skill in either tier is added, renamed, moved, or removed, per your project's skill-authoring conventions; where it maintains none, each skill's `description` frontmatter is the whole of discovery and no index is owed.
-- MUST, at completion of a task that touched skills or their loading, report whether skill maintenance was **performed** (a skill source, installed copy or lockfile changed), **skipped** (no change was needed, with the reason) or **blocked** (a needed change could not be made, with what blocked it).
+- MUST sync any written skill index per project authoring conventions on addition, rename, move or removal in either tier. Without one, each `description` alone advertises applicability and no index is owed.
+- MUST finish tasks touching skills or loading by reporting maintenance as **performed** (source, installed copy or lockfile changed), **skipped** (unneeded, say why) or **blocked** (needed, state obstacle).
 
-The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD", "SHOULD NOT", "RECOMMENDED", "MAY", and "OPTIONAL" in this document are to be interpreted as described in [RFC 2119](https://www.rfc-editor.org/rfc/rfc2119.html).
+The RFC 2119 keywords in this document are to be interpreted as described in [RFC 2119](https://www.rfc-editor.org/rfc/rfc2119.html).
 
 ## Is the Material a Skill?
 
-Before asking which tier a skill belongs in, ask whether the material should be a skill at all. A skill's one functional advantage over a document is discovery — it fires unasked while a matching surface is being edited, without anyone remembering to consult it — and that advantage is also its whole recurring cost: every skill's `description` competes for room in every session's listing, on every task, whether or not that task needs it. Material that never has to fire unasked pays that cost for nothing, because an always-loaded instruction file can route to it on demand instead.
+**Does the material need to surface unasked during matching work?** Discovery is the one advantage of a skill over a document. Every description competes for space on every task, even when the guidance never applies.
 
-One incident can expose several kinds of guidance. A project's choice of who an agent must assign, a portable procedure for verifying assignment, and a host's configured permissions have different owners. Split those statements before choosing a destination; a whole paragraph need not move together.
+Split a mixed incident before assigning ownership. Who a project requires an agent to assign, how to verify assignment across projects and which permissions a host grants can have three different owners.
 
 | The material is…                                                                      | Route it to                                                                                        |
 | ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
 | What the product is, means, does, and is constrained by                               | The project's own living documentation of the product                                              |
-| A project-specific obligation for agents alone                                        | The project's agent instructions, such as `AGENTS.md`                                              |
+| A project-specific obligation for agents alone                                        | The project's agent instructions, such as `AGENTS.md`, or a document they route to                 |
 | How human contributors and agents lay out, write, build, operate, and run the project | The project's contributor documentation                                                            |
 | An actual personal, host, or environment preference or configured value               | That owner's supported configuration surface and workflow                                          |
 | A capability that needs discovery while a matching task or surface is being worked on | Its existing skill owner, or [Choosing a Tier](#choosing-a-tier) below if a new skill is justified |
 
-The configuration row concerns the setting itself, not the reusable procedure that uses it. A host-specific runbook may explain that workflow, but copying a portable rule into every personal setting would give it several owners without making it environment-specific. A project's explicit placement policy and the active host's instruction hierarchy still apply.
+Configuration owns the setting itself. A host runbook can explain its workflow, but copying a portable rule into personal settings creates competing versions. Respect explicit project placement policy and the active host's instruction hierarchy.
 
-The portability question below cannot make this call. A repository-layout _document_ is exactly as unportable as a repository-layout _skill_, so portability returns "no" for both — asking it first leaves a reader concluding the material must be a repository-local skill, having never asked whether it should be a skill in the first place.
+Portability cannot decide whether you need a skill. A repository layout guide and a layout skill are equally project-specific.
 
 **Guidelines:**
 
-- MUST answer this question before [Choosing a Tier](#choosing-a-tier), for new material and for material a change is about to add to an existing skill.
+- MUST decide this before [Choosing a Tier](#choosing-a-tier), even for additions to an existing skill.
 - MUST split mixed guidance by project scope, intended actor, and actual environment dependence before assigning each statement its owner.
-- MUST keep a reusable procedure with its applicable capability owner rather than copying it into project instructions or personal settings; follow the supported configuration workflow for actual settings.
-- MUST NOT write a skill for material an always-loaded instruction file can already route to on demand; that routing costs one line there and nothing in every other session's listing.
-- MUST retire an existing skill when this question reclassifies it — move its content to the owning instructions, documentation, or supported configuration under the applicable change gates, and remove the skill rather than leaving both in place.
+- MUST keep reusable procedures with their capability owner, out of project instructions and personal settings. Use the supported configuration workflow for actual settings.
+- MUST NOT create a skill when always-loaded instructions can already route to the material on demand. One line there costs the project's sessions little and other projects' skill listings nothing.
+- MUST place an agent-only obligation that only some tasks need as [Agent Entry Files](#agent-entry-files) says, since every session loads the entry file.
+- MUST retire a reclassified skill under applicable change gates. Move its content to the owning instructions, documentation or supported configuration and remove the skill so readers get one answer.
 
 ## Choosing a Tier
 
-Every skill lives in exactly one tier, decided by one question: **would the skill work, unchanged, installed into another project?**
+**Would this work unchanged in another project?** The answer determines whether consumers can share a source.
 
-- A skill that is self-contained and portable — it names no repository-specific file, workflow, or layout — is **distributable**: author it under the source directory (`skills/<name>/`) and install it with the CLI.
-- A skill that encodes one project's own process as a capability — the skill-authoring rules a project tailors to itself, a project's own change loop, a review policy written against its own diffs — is **repository-local**: commit it directly under the skill root (`.claude/skills/<name>/`, or `.agents/skills/<name>/` on a host that reads that path).
+- **Distributable.** A self-contained skill names no repository-specific file, workflow or layout. Author under `skills/<name>/` and install with the CLI.
+- **Repository-local.** A project's tailored authoring rules, change loop or diff review policy can encode its process as a capability. Commit it under the host skill root, such as `.claude/skills/<name>/` or `.agents/skills/<name>/`.
 
 **Guidelines:**
 
-- MUST place every new skill in exactly one tier using the portability question above, once [Is the Material a Skill?](#is-the-material-a-skill) has settled that it is one, and before writing its `SKILL.md`.
+- MUST choose exactly one tier by portability after [establishing the need for a skill](#is-the-material-a-skill) and before writing `SKILL.md`.
 - MUST NOT store a repository-local skill under the source directory or manage it with `npx skills`; it never appears in `skills-lock.json`.
-- MUST move a skill between tiers deliberately when its scope changes — a repository-local skill later generalized for sharing moves its source to `skills/<name>/` and is reinstalled with the CLI — never by keeping a copy in both.
-- MAY use a `skills-lock.json` entry to locate a distributable skill's recorded source. If the entry is missing, check for a separate source or confirm the project maintains the skill directly in its committed skill root before choosing an edit path. An incomplete installation can also lack an entry.
+- MUST move deliberately when scope changes. For example, move a generalized local skill to `skills/<name>/` and reinstall with the CLI. Never keep a copy in both tiers.
+- MAY locate a distributable's recorded source in `skills-lock.json`. If the entry is missing, check for a separate source or confirm direct project maintenance in the committed skill root before choosing an edit path. An incomplete installation can also lack an entry.
 
 ## Repository-Local Skills
 
-A repository-local skill's committed copy under the skill root **is** its source of truth. The prohibition on hand-editing installed copies does not apply here — editing these files in place is the correct workflow.
+The committed skill root is the only source here. Edit it in place because there is no installer to overwrite your work. Discovery still depends on the same metadata and routes.
 
 **Guidelines:**
 
-- MUST edit a repository-local skill directly under the skill root (`.claude/skills/<name>/`, or the equivalent path the host reads) — its `SKILL.md`, `references/`, and any `scripts/` — and commit those files; there is no separate source directory and no install step.
-- MUST author it to the same standard as any other skill — frontmatter, naming, discovery metadata, progressive disclosure — per your project's skill-authoring conventions.
-- MUST rename a repository-local skill with a `git mv` of its directory plus a matching frontmatter `name` update, and update every reference to the old name in the same change.
+- MUST edit and commit `SKILL.md`, `references/` and any `scripts/` under the host's skill root, such as `.claude/skills/<name>/`. No separate source or install applies.
+- MUST follow the same authoring standard as other skills under project conventions, including frontmatter, naming, discovery metadata and progressive disclosure.
+- MUST rename with `git mv` on the directory and update frontmatter `name` and every old-name reference together so callers can still find it.
 
 ## Distributable Skills: Install and Refresh
 
-A distributable skill is authored under `skills/<name>/SKILL.md` (with its `references/` beside it) and installed with the [skills CLI](https://github.com/vercel-labs/skills) through `npx`; when the environment does not support symlinks, installs use `--copy` (the copy lands as a real directory under the skill root). For the CLI version to use with these commands, see [Lockfile Changes and Installed-Copy Drift](#lockfile-changes-and-installed-copy-drift).
+The next install replaces local edits to a generated copy. Keep `SKILL.md` and `references/` together at the source, then use the [skills CLI](https://github.com/vercel-labs/skills) through `npx` to reproduce the installation. Choose the [CLI version](#lockfile-changes-and-installed-copy-drift) before running it.
 
 **Commands:**
 
@@ -97,65 +100,78 @@ A distributable skill is authored under `skills/<name>/SKILL.md` (with its `refe
 
 **Guidelines:**
 
-- MUST author a distributable skill under the source directory (`skills/<name>/`), never directly under the skill root.
-- MUST NOT hand-edit an installed copy under the skill root when you own its source; edit the source and reinstall.
-- MUST re-run the install after editing any source skill so the committed installed copy and `skills-lock.json` match the source.
-- MUST commit every installed skill root — `.claude/skills/<name>/`, `.agents/skills/<name>/`, or both — and `skills-lock.json` alongside the `skills/` source; they are tracked artifacts, not gitignored.
-- MUST pass `--copy` when symlinks are unsupported; a symlink install leaves the skill root empty or broken there.
-- MUST use `--skill '*'` to refresh all managed skills after a broad change, or `--skill <name>` for a targeted one; `--skill` takes exactly one skill per flag, so installing several means repeating it (`--skill <name> --skill <other-name>`), not passing a list.
-- MUST read a `No matching skills found` response — the CLI answering with the source's available-skill list where an install summary belongs — as a run that installed nothing: no skill reaches the skill root and no lockfile is written. A comma-separated `--skill a,b,c` is the usual cause, since the CLI does not split the value and so matches no skill at all, and that available-skill list reads like ordinary help rather than a failure.
+- MUST author under the source directory (`skills/<name>/`), never directly in the skill root.
+- MUST NOT hand-edit an installed copy whose source you own. Edit the source and reinstall.
+- MUST reinstall after any source edit to bring committed copies and `skills-lock.json` into agreement.
+- MUST track and commit every installed root (`.claude/skills/<name>/`, `.agents/skills/<name>/` or both) and `skills-lock.json` with the source so a checkout reproduces that state.
+- MUST pass `--copy` where symlinks are unsupported to get a real directory. A link install leaves the root empty or broken there.
+- MUST refresh all managed skills with `--skill '*'` after broad changes. Target individual changes with `--skill <name>`, repeating the flag for each name. Each flag takes exactly one skill.
+- MUST treat `No matching skills found` as an empty result. The CLI lists available skills instead of an install summary. Nothing reached the skill root and no lockfile was written. The list looks like help. A common cause is `--skill a,b,c`, which the CLI treats as one name.
 - SHOULD run `npx skills add` from the repository root so `./skills` resolves and `skills-lock.json` is written there.
-- SHOULD confirm the install summary lists every expected skill as `copied` before committing — the check that catches a run which matched nothing and installed nothing.
+- SHOULD confirm every expected skill appears as `copied` in the summary before committing to catch an empty or incomplete install.
 
 ## Uninstall or Retire a Distributable Skill
 
+A shared path may serve several hosts.
+
 See [uninstall-or-retire.md](./references/uninstall-or-retire.md) for:
 
-- removing one consumer's installation or host link while preserving the source and other consumers
-- retiring an owned distributable from its source, managed installations, lockfile and catalog
+- removing one install or link while preserving source and other readers
+- retiring owned source, managed installs, lock entries and catalog listing
 
 ## Discovery and Active Loading
 
+Hosts can select a different copy.
+
 See [active-loading.md](./references/active-loading.md) for:
 
-- checking which origin and body the current session loaded, including after a refresh
-- diagnosing missing discovery, same-name masking or stale content before changing an installation
-- establishing the selected source when comparing skill revisions
+- checking session origin and body, including after refresh
+- diagnosing missing discovery, masking or stale text before install changes
+- establishing selected source for revision comparisons
 
 ## Actor-local Acquisition and Recovery
 
+A parent’s load can leave a worker without text.
+
 See [actor-local-acquisition.md](./references/actor-local-acquisition.md) for:
 
-- checking whether a specific actor acquired the complete body and applicable references for its task, or recovering missing text after truncation or context loss
-- distinguishing acquisition evidence from assessment of that actor's work
-- qualifying a safeguard that observes or refuses an actor's mutation, including its separate authorization
+- checking one actor's full applicable body and references or recovering after truncation or context loss
+- separating acquisition from output assessment
+- qualifying and separately authorizing safeguards that observe or refuse an actor's mutations
 
 ## Proposing a Change to an Installed Skill
+
+A proposal grants no exception.
 
 See [installed-rule-changes.md](./references/installed-rule-changes.md) for:
 
 - tracing a suspected wrong, missing or outdated loaded rule to the owner who can correct it
-- deciding whether a local convention, an adopted deviation or an upstream proposal applies
-- checking a deviation's scope and status, including entries in an optional or exhaustive register
+- choosing a local convention, adopted deviation or upstream proposal
+- checking deviation scope and status with optional, exhaustive or absent registers
 
 ## Agent Entry Files
 
+Route generic rules so local copies cannot go stale.
+
 See [entry-file-contract.md](./references/entry-file-contract.md) for:
 
-- writing or auditing an entry file's routing, bootstrap order, comment marker, default branch, merging human and delegation request
-- selecting the canonical wording for items 2–6 when change-loop or actor-orchestration guidance is present or absent
+- writing or auditing routing, bootstrap order, comment marker, default branch, merging human and delegation request
+- canonical items 2–6 with or without change-loop or orchestration guidance
+- adding text to an entry file or trimming one, since every session loads all of it
 
 ## Lockfile Changes and Installed-Copy Drift
 
+Locks miss later edits on disk.
+
 See [refresh-and-drift.md](./references/refresh-and-drift.md) for:
 
-- choosing the CLI version for a refresh or retrying an unresolved install command
-- interpreting lockfile changes to local source paths, content hashes or pinned sources
-- checking installed files for drift before a refresh and verifying the installed bytes afterward
+- choosing a CLI version or retrying an unresolved install command
+- interpreting local paths, content hashes or pins in lock changes
+- checking drift before refresh and verifying installed bytes afterward
 
 ## Verification
 
-Skill changes are documentation changes: they gate on format, lint, and relative-link integrity, plus a skill structure validator where the project ships one.
+A sound edit can break a route. Skill changes gate on documentation checks and a skill structure validator where the project ships one.
 
 **Guidelines:**
 

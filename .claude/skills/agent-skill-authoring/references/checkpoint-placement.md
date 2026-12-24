@@ -16,13 +16,13 @@ See [review.md](./references/review.md) for:
 - fresh independent review required before handing over a substantive deliverable or using it for a decision
 ```
 
-Recording a consumed review round happens only after the review procedure has been selected.
-The instruction to record the round belongs there. Including it in the entry makes even a reader retrieving a quotation read about counting rounds.
+Recording a consumed review round only follows selection of the review procedure,
+so its instruction belongs there. In the entry, even a quotation lookup would load it.
 
 **Guidelines:**
 
 - MUST use the narrowest existing selection point the actor is guaranteed to reach before acting. It may be a phase reference or the skill entry. If its cue already conveys the trigger and prerequisite, keep it.
-- MUST name the minimum missing prerequisite in that cue and link to the detailed owner when the actor could bypass the procedure. Consolidate overlapping wording.
+- MUST name the minimum missing prerequisite in that cue and link the detailed owner, or name it if outside the skill, when the actor could bypass the procedure. Paths out of a skill can break. Consolidate overlapping wording.
 - MUST keep obligations inside a selected procedure when the actor must already be there to take the action. Ordinary reference routes can simply describe the applicable situations.
 
 ## Check What Each Reader Receives

@@ -1,7 +1,7 @@
 # Independent Operations
 
-Apply this reference when a turn could carry more than one operation, to
-decide which of the candidates belong together and which do not.
+When several operations could share a turn, test dependencies first.
+Group the calls whose inputs and purpose are already known.
 
 ## What a Turn Is Billed For
 
@@ -12,16 +12,9 @@ requests and the observed wall time under comparable conditions.
 
 ## The Dependency Test
 
-An operation belongs in the same turn as another only when nothing about
-either one depends on what the other returns. The test is concrete: could
-this operation's target, its arguments, and the decision to run it at all
-have been written down before any of the operations in the turn ran? If yes
-for every candidate, they are independent and belong together. If any one of
-them only gets its target, its arguments, or its reason to exist once another
-operation has returned a result, it cannot be issued in the same turn as the
-operation it depends on — there is nothing yet to issue it with — and putting
-it in the same turn as some other, unrelated operation does not change that;
-it still has to wait for the turn after the one whose result it needs.
+Before any operation runs, can you specify every candidate's target, arguments and necessity?
+If so, issue them together. Otherwise defer each dependent operation until the turn after its prerequisite returns.
+Adding unrelated operations to a batch cannot supply the missing result.
 
 **Good Example:**
 
@@ -40,9 +33,8 @@ it still has to wait for the turn after the one whose result it needs.
 
 ## Why No Target Number Is Given
 
-Use the operations the task actually needs. A batch might contain one read
-or several. Adding a speculative read to meet a quota also pays for its
-result and can expose irrelevant material to later requests.
+Batch only what the task needs, even a single read.
+A quota invites speculation and adds irrelevant input to later requests.
 
 ## Beside Change Management's Incremental Steps
 

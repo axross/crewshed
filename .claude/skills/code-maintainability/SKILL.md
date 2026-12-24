@@ -1,54 +1,43 @@
 ---
 name: code-maintainability
-description: Writing, refactoring, or reviewing code for maintainability. Use when a name misleads, a comment explains an unclear export, two callers might share a helper, a module may belong elsewhere, or a function is too long. Project development, structure, component, routing, and domain conventions own their specific rules. Covers naming, cohesion, abstraction boundaries, complexity and length budgets, magic numbers and strings, dead code, comments, and SOLID, DRY, KISS, and YAGNI decisions.
+description: Writing, refactoring or reviewing code for maintainability, including scripts embedded in builds or workflows. Use when a name misleads, a helper may belong elsewhere, a pipeline hides failure or cleanup leaks files. Project development, structure, routing, component and domain conventions govern local rules. Security owns trust decisions. Workflow policy owns job conditions. Covers cohesion, complexity, comments, DRY, SOLID, KISS, YAGNI and wrapper exit status.
 user-invocable: false
 ---
 
 # Code Maintainability
 
-Apply the same standard when writing, refactoring, and reviewing code. In a review, identify the changed code that violates it.
+Write, refactor and review alike. Flag offending changes. Name and defer to owning skills. Summarize to avoid drift. Skip rules needing absent conventions. Recipes age as models improve.
 
-**Guidelines:**
+## Names
 
-- MUST defer to the owning skill by name when project development, structure, component, routing, or domain conventions govern a rule. Summarize its rule without duplicating it.
-- MUST skip a convention-dependent rule where the project has no such convention.
+See [names.md](./references/names.md) for:
 
-The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD", "SHOULD NOT", "RECOMMENDED", "MAY", and "OPTIONAL" in this document are to be interpreted as described in [RFC 2119](https://www.rfc-editor.org/rfc/rfc2119.html).
+- Identifiers, defaults, files, siblings, routes and tiers. Names aid search.
 
-## Naming and Organization
+## Boundaries
 
-See [naming-and-organization.md](./references/naming-and-organization.md) for:
+See [boundaries.md](./references/boundaries.md) for:
 
-- An identifier that breaks a casing or naming pattern, or a domain name that misleads even when it matches its neighbors, including exports and names local to one function or component
-- Choosing a default identifier when no project convention, owning capability, or platform API governs the name
-- Adding or moving a module, including a shared helper or a UI component that a declared design-system tier admits
-- Checking a new file's name and required siblings, or adding or moving a route under a project routing convention
+- Vague objects, two verbs, descriptive clauses, cohesion, cross-tier imports, server/client splits and domain pipelines. Coupling spreads edits.
 
-## Abstraction Boundaries
+## Clarity
 
-See [abstraction-boundaries.md](./references/abstraction-boundaries.md) for:
+See [clarity.md](./references/clarity.md) for:
 
-- A name with two verbs, a vague object, or a descriptive clause that suggests one unit does several jobs
-- Testing a proposed extraction for cohesion once its callers share a concern, or checking what holds an existing function, class, or module together
-- Checking an added or changed import across directory tiers, including imports in existing modules and in a declared design-system tier
-- A component crossing a project's server/client boundary, or a change to a domain pipeline with a project-defined owner
+- Flow, nesting, budgets, repeated inline types, banned escapes, literals, suppressions, dead code, comments and changed declarations (docs or throws due?). Clarity saves time.
 
-## Complexity and Readability
+## Scope
 
-See [complexity-and-readability.md](./references/complexity-and-readability.md) for:
+See [scope.md](./references/scope.md) for:
 
-- Reading a procedure whose steps obscure what it does, or deciding whether to write or keep a comment, especially a doc-comment that compensates for an unclear export
-- Checking whether a changed declaration owes a doc-comment or throws tag, or whether a comment meets project rules for admissibility and voice
-- A function approaching, meeting, or exceeding a configured complexity or length limit, or an untyped escape such as `any` where the project forbids it
-- Nested control flow or a repeated inline type in a statically typed language
-- An unexplained literal, lint suppression, unused import or export, unreachable branch, or commented-out block
+- Repetition, abstractions, unused options, single-type generics, clever code, server UI mixed fetches, writes, skeletons, diff scope and size. Excess hides bugs.
 
-## Scope Discipline
+## Caller outcomes
 
-See [scope-discipline.md](./references/scope-discipline.md) for:
+Success can mask failure. Trace caller command, interpreter, options, context and target kinds per runner/platform policy. Trace changed inputs to child arguments, then success, failure and cleanup back to caller. Keep required statuses, streams, files and state.
 
-- Deciding whether two callers repeat the same concern, whether similar blocks should evolve separately, or when a third occurrence signals duplication
-- A proposed abstraction with one caller, especially when a future caller is documented or a declared design-system tier admits a single-consumer UI component
-- A new prop, configuration option, or type parameter with no concrete use, or a new generic parameter used at only one concrete type across its callers
-- A diff that exceeds its goal or the project's size target, including how to report pre-existing problems separately
-- Simplifying a clever expression or a server-side component that fetches unrelated entities under a project's component convention
+Trace error settings. Ensure errors for `catch` terminate. Handle launch errors separately (no child code). Capture needed codes at once before logs or cleanup. Return or exit as invoked with caller failure precedence. Run and check stages separately for masked required codes if streaming permits. SHOULD fail a relevant stage with final success, check parent status, then verify successful output delivery.
+
+Track resources from acquisition to release on success, error and supported interruption. Check signal cleanup and resumption, exit or propagation. SHOULD inspect leftovers after success, post-acquisition error and relied-on interruptions.
+
+Use documented checks and linter versions. Follow project verification, else test defect and preservation cases. Use supported launcher from parent. Before acceptance verify launch errors, child args (same for fixed inputs) and parent results including codes after logs and cleanup on success and failure. List untested paths. SHOULD consult security at trust boundaries and maintainability on names or shared structure. Absent either, apply policy and record open decisions with evidence.

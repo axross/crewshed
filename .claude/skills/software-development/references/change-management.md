@@ -1,10 +1,10 @@
 # Change Management
 
-Apply these rules on every task to keep changes focused, safe, and easy to review.
+Keep every task safe to review by isolating its goal and cause.
 
 ## Stay Within Scope
 
-Unrequested changes enlarge the review surface and the blast radius of a task, making regressions harder to attribute and to revert.
+Extra changes obscure what caused a regression and make rollback harder.
 
 **Example:**
 
@@ -18,15 +18,15 @@ Unrequested changes enlarge the review surface and the blast radius of a task, m
 
 ## Choose a Causal Correction
 
-A review fix is another implementation decision, not an instruction to patch the cited line. [SRE troubleshooting](https://sre.google/sre-book/effective-troubleshooting/) starts with expected and observed behavior and tests explanations; [refactoring workflows](https://martinfowler.com/articles/workflowsOfRefactoring/fallback.html) keep preparatory, behavior-preserving changes separate from behavior changes. The aim is the smallest coherent correction that satisfies the task, not the fewest edited lines or a speculative redesign.
+Aim for the smallest coherent correction without speculative redesign. Patching a cited line can miss the cause. [SRE troubleshooting](https://sre.google/sre-book/effective-troubleshooting/) tests explanations against expected and observed behavior. [Refactoring workflows](https://martinfowler.com/articles/workflowsOfRefactoring/fallback.html) separate preparatory, behavior-preserving work from behavior changes.
 
-When interpreting feedback or resolving uncertain intent, consult the project's conduct practices for feedback judgment where present. Without conduct practices for feedback judgment, use the following steps:
+For feedback or uncertain intent, use the project's conduct practices for feedback judgment. In their absence, keep diagnosis separate from authority.
 
 1. Separate the observation, explanation, and suggestion.
 2. Check the factual premises of each.
 3. Return unresolved human tradeoffs rather than treating a proposed fix as a new requirement.
 
-Detailed design choices remain with the applicable maintainability and domain practices where present; their absence is not a reason to introduce speculative abstractions.
+Use available maintainability and domain practices for design. Their absence never justifies speculative abstractions.
 
 **Examples:**
 
@@ -46,7 +46,7 @@ Detailed design choices remain with the applicable maintainability and domain pr
 
 ## Make Incremental Changes
 
-Small, independently checkable steps localize a failure to the step that introduced it, instead of hiding it in a large unverified batch.
+Verifying one step at a time identifies which change introduced a failure.
 
 **Guidelines:**
 
@@ -55,7 +55,7 @@ Small, independently checkable steps localize a failure to the step that introdu
 
 ## Follow Existing Patterns
 
-Matching the surrounding code keeps the codebase legible as one authored voice and spares reviewers from re-learning a new style with every change.
+Following local patterns lets reviewers focus on behavior without relearning the style.
 
 **Guidelines:**
 
@@ -65,11 +65,11 @@ Matching the surrounding code keeps the codebase legible as one authored voice a
 
 ## Adding Dependencies
 
-Each dependency is a standing cost — maintenance, supply-chain surface, and bundle weight — carried for the life of the project, so the bar to add one is high.
+Dependencies add maintenance, supply-chain risk and bundle weight. Compare options for portability and evidence of continuing support.
 
-- When you are adding a new dependency,
-  - MUST explore a couple of packages as options, and
-  - MUST prefer platform-agnostic packages over platform-specific ones.
+- For a new dependency,
+  - MUST compare at least two packages.
+  - MUST prefer platform-agnostic packages over platform-specific ones. This keeps future targets open.
   - MUST prefer more popular, well-tested and maintained packages.
 
 **Guidelines:**

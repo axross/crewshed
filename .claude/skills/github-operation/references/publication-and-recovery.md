@@ -1,23 +1,19 @@
 # Publication and Recovery
 
-Apply this reference before a GitHub write, retry, or outcome report. Preparing text is local work; publishing it changes shared state. The route and the authorization both have to support that effect.
+Before writing, retrying or reporting, distinguish a local draft from a shared change. Publication requires both a qualified route and authority for the effect.
 
 ## Keep Secrets Out of What You Publish
 
-Everything composed here lands somewhere durable and, on a public repository, somewhere anyone can read. A body, a comment, a title, a review, and a commit message are all that surface, and a credential that reaches any of them is exposed from that moment — deleting it afterwards does not undo the exposure, because the edit history and every mirror already carry it.
-
-**Guidelines:**
+Published text persists and anyone can read it on a public repository. Deleting a credential after exposure cannot recall it from edit history and mirrors.
 
 - MUST keep secrets, tokens, credentials, and internal hostnames out of every body, comment, title, review, and commit message you compose. Name such a value rather than reproducing it — the variable it is read from, the store it lives in — so the text stays useful without carrying the value.
 - MUST treat finding such a value already present in material you read as a reason to report it, never as licence to republish it in what you write.
 
 ## Check Authorization for the Effect
 
-A plan approval binds implementation scope, not every external operation a workflow describes. A permitted tool can still lack authorization for the particular target or purpose. Conversely, a host-prohibited purpose is not merely waiting for the human to approve it.
+Plan approval settles implementation scope. An allowed tool can still lack authority for a target or purpose, and human authorization cannot override a host prohibition.
 
 GitHub Operation identifies the concrete write and its downstream effects; it does not own how a change loop scopes or carries authorization. When project change-loop operation-grant practices are present, consult them before using a recovered, standing or compound grant. Without them, treat the human's stated target and effects as the grant boundary and ask before any expansion. A standing grant recorded in project guidance counts only as those practices define it; without them, treat no such record as a grant and ask. Requesting automation and configuring or enabling that service are separate GitHub operations.
-
-**Guidelines:**
 
 - MUST establish authorization for the specific operation, target, and scope before writing; carry forward valid authorization without widening it.
 - MUST apply the project's change-loop operation-grant scope when deciding whether a recovered, standing or compound authorization covers a proposed GitHub effect; without that owner, ask before expanding the human-stated boundary.
@@ -28,11 +24,9 @@ GitHub Operation identifies the concrete write and its downstream effects; it do
 
 ## Verify the Written Result
 
-A successful response proves neither that every requested field changed nor that downstream work completed. For example, an issue can be created while its assignment is silently ignored. Record those as separate outcomes rather than retrying creation.
+Verify each effect separately. A success response can hide unchanged fields or unfinished downstream work. Record creation and assignment independently because retrying creation after silent assignment failure would duplicate the issue.
 
 A normalized snapshot can include the author while omitting `assignees`. An omitted field supplies no value to compare: it is different from an empty list and from verified ownership. Select a permitted read that actually exposes the required field, or retain it as unverified.
-
-**Guidelines:**
 
 - MUST identify the intended postconditions from the request and applicable project policy, including required metadata after creation, and a permitted read-back path before a write. Then verify the affected fields through a separate read of the resolved object after the write.
 - MUST retain the resulting object ID or URL and evidence sufficient to correlate the write with its read-back.
@@ -44,8 +38,6 @@ A normalized snapshot can include the author while omitting `assignees`. An omit
 ### Verify New Review Publication
 
 A stored inline comment proves neither that every intended finding reached the diff nor that a review was submitted. GitHub provides separate reads for a [review](https://docs.github.com/en/rest/pulls/reviews#get-a-review-for-a-pull-request) and its [comments](https://docs.github.com/en/rest/pulls/reviews#list-comments-for-a-pull-request-review); a pending review is not a submitted COMMENT review.
-
-**Guidelines:**
 
 - MUST verify new review/comment objects through separate permitted reads, including:
   - the intended PR
@@ -66,8 +58,6 @@ A stored inline comment proves neither that every intended finding reached the d
 A disposition reply and a resolved thread are separate postconditions. Neither proves a code fix or independent approval, and dismissing a finding is not the separate operation of dismissing a whole pull-request review.
 
 For a REST reply, GitHub's [review-comment GET](https://docs.github.com/en/rest/pulls/comments), `GET /repos/{owner}/{repo}/pulls/comments/{comment_id}`, reads the created reply by its own ID. Its `in_reply_to_id` identifies the parent, not the reply or thread. A separate query reads the actual [GraphQL review thread](https://docs.github.com/en/graphql/reference/pulls)'s `isResolved` and `resolvedBy`. Mutation responses alone do not establish either result.
-
-**Guidelines:**
 
 - MUST verify a published disposition reply through a separate read, including its parent/thread association, PR, author and exact stored body. Complete that verification before resolution when project delivery requires the reply; otherwise do not invent a reply prerequisite or expand a resolution-only grant.
 - MUST verify the intended thread's resolution state through a permitted read-back route rather than treating the reply or mutation response as sufficient evidence.
@@ -92,8 +82,6 @@ Use these distinctions when reporting and deciding the next action:
 | Some requested effects are verified, others failed or are unverified | Partial                        | Retain completed object IDs and identify each outstanding effect |
 | A write may have succeeded but cannot be established                 | Outcome-unknown                | Inspect actual stored state before considering another write     |
 | Intended postconditions are verified                                 | Complete operation             | Return evidence, not a claim that the change loop is ready       |
-
-**Guidelines:**
 
 - MUST inspect actual target state after a lost response, connection failure, or partial result before retrying a potentially non-idempotent write.
 - MUST treat any non-zero exit after an `--attach` write as a partial or unknown outcome: `gh pr create` still creates the pull request when an upload fails and exits non-zero. Recover from the printed URL and the re-read body under [body-integrity.md](./body-integrity.md#attach-images-and-videos), never by a blind retry.
@@ -121,8 +109,6 @@ Suppose the issue history confirms the driver's premature closure, the final sli
 
 If the original write is uncertain, use the lookup procedure above. Once a faithful read confirms a difference on the original object, its current state determines whether a correction is still needed.
 
-**Guidelines:**
-
 - MUST check that the grant covers the corrective operation on the original target. Preserve append-only history where required, using a follow-up on that target only when its publication is authorized.
 - MUST re-read the current field faithfully and inspect relevant follow-ups before editing or posting a correction. Reconcile intervening changes, preserve unrelated content and skip publication if an edit or follow-up has already resolved the discrepancy.
 - MUST fit any correction within the remaining host and applicable change-loop recovery limits. Do not repeat the identical write that produced the difference. Verify the correction through a [separate read](./body-integrity.md#obtain-and-compare-stored-bytes).
@@ -130,9 +116,7 @@ If the original write is uncertain, use the lookup procedure above. Once a faith
 
 ## Preserve Review and History Boundaries
 
-An in-session review lands as the operator's own review. It cannot manufacture the human's approval or become an independent bot review. GitHub also rejects APPROVE and REQUEST_CHANGES on a pull request authored by the same identity.
-
-**Guidelines:**
+You review as the operator and cannot supply human approval or independent bot review. GitHub rejects APPROVE and REQUEST_CHANGES on self-authored PRs. Topic branches isolate work and new commits preserve review evidence.
 
 - MUST post in-session pull-request reviews as **COMMENT**, never APPROVE or REQUEST_CHANGES, and treat them as advisory rather than merge-gating evidence.
 - MUST NOT push to the default branch; work on a working branch allowed by current host and project policy.
@@ -142,13 +126,11 @@ An in-session review lands as the operator's own review. It cannot manufacture t
 
 ## Prepare Pull Requests Without Owning Their Workflow
 
-Where squash merge is used, the PR title becomes the permanent commit subject. A programmatically created PR body does not automatically inherit the repository's template. Those API consequences belong here; the project's publication process and writing practices choose the content and timing.
-
-**Guidelines:**
+API-created bodies do not inherit the template automatically. Follow project practices on content and timing so readers can distinguish unfinished work from a PR ready for a human merge.
 
 - MUST NOT merge a pull request; merging is always the human's. Project policy may name the default branch and the merging human, and the change-loop delivery-defaults topic carries the same default.
 - SHOULD open work-in-progress PRs in draft when no project delivery convention is defined; otherwise follow that convention, which still decides draft versus ready, within the active host's permissions.
 - MUST, where the project uses change-loop practices that define a ready gate, perform the draft-to-ready transition itself once that gate is met, unless another skill or the project's agent instructions reserve it to a human; the gate's owner supplies the authority for that one effect, which does not extend to merging. Without such a gate, the authorization rules above govern, so ask rather than infer a grant.
-- MUST consult the project's Conventional Commits practices when authoring a PR title, if present; otherwise follow its documented title convention.
+- MUST write a PR title, and a body where the merge settings make it part of the commit message, under [commit-messages.md](./commit-messages.md).
 - MUST consult the project's pull-request-description practices and reproduce its applicable template when preparing a body. Without those practices, provide a concise, self-contained explanation, related issue where applicable, verification evidence, and risks rather than empty headings or placeholders.
 - MUST keep published descriptions current when the delivered scope or evidence changes, using the body-integrity and read-back checks above.

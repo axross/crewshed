@@ -1,18 +1,18 @@
 ---
 name: software-development
-description: Baseline for every project task, including checking an API claim against the installed version or changing an existing caller while preserving behavior its consumers rely on. Domain practices govern the affected code, conduct practices govern external evidence and work outside a project, and change-loop practices govern progression after results. Covers planning and sizing a change, implementation, refactoring, comments, dependencies, the format and lint loop, failed checks, verification of affected outputs, and pull request descriptions. For project operations such as tests, a dev server, build, lint or deploy, find the documented command or ask.
+description: Working on any project task, including read-only API questions, with a baseline for changing and verifying what consumers receive. Domain practices govern affected code, conduct governs external evidence and non-project work, change workflows govern progression and project policy sets commit and PR titles. Covers planning and sizing, caller compatibility, implementation, refactoring, comments, dependencies, format and lint loops, failed checks, installed versions, output verification and pull request descriptions. For tests, dev servers, builds, lint or deploys, find the documented command or ask.
 user-invocable: false
 ---
 
 # Software Development
 
-Use this project baseline to check an API claim against the installed version, change an existing caller, or verify the output its consumers receive. Apply the practices that govern the affected responsibility. Choose the references that apply to the task and read each in full before the judgment it governs.
+Check an API claim, change an existing caller or verify what consumers receive. Apply the practices for each affected responsibility. Read applicable references in full before judging, since an exception can change the decision. Where order is open, derive steps locally. Walkthroughs age as models improve.
 
-The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD", "SHOULD NOT", "RECOMMENDED", "MAY", and "OPTIONAL" in this document are to be interpreted as described in [RFC 2119](https://www.rfc-editor.org/rfc/rfc2119.html).
+Requirement terms such as MUST, SHOULD and MAY follow [RFC 2119](https://www.rfc-editor.org/rfc/rfc2119.html).
 
 ## Independent Operations
 
-Operations can share a turn when their inputs and necessity are already known. For prerequisites between incremental changes, follow [Make Incremental Changes](./references/change-management.md#make-incremental-changes).
+Batching saves trips. Missing inputs invalidate calls. Between incremental changes, follow [Make Incremental Changes](./references/change-management.md#make-incremental-changes).
 
 **Guidelines:**
 
@@ -26,107 +26,114 @@ See [independent-operations.md](./references/independent-operations.md) for:
 
 ## Code Quality
 
+Lint fixes can undo formatting.
+
 See [code-quality.md](./references/code-quality.md) for:
 
-- running format and lint after a change and repeating both checks after a lint fix
-- language compliance and import hygiene
+- edits, format then lint, rerunning both after lint fixes
+- language rules and imports
 
 ## Comments
 
+Duplicate explanations drift as code changes.
+
 See [comments.md](./references/comments.md) for:
 
-- deciding whether a declaration needs a doc-comment, including project and lint requirements
-- reviewing an explanatory comment in a named test, including what its title or body already explains
-- identifying commentary fields in formats without comment syntax and applying comment voice, admissibility and TODO conventions
+- deciding when declarations need doc-comments under project and lint rules
+- explanatory comments in tests with names or titles
+- source comments, voice, admissibility, TODOs and fields without comment syntax
 
 ## Change Management
 
+A symptom can appear far from the cause. Fixing it locally can break another caller.
+
 See [change-management.md](./references/change-management.md) for:
 
-- keeping a change within scope, including preserving behavior consumers rely on when editing an existing caller
-- correcting a defect, addressing a review finding or refactoring behavior
-- tracing a correction to its evidenced cause and owner instead of patching symptoms
-- selecting a coherent remedy, including shared causes and temporary mitigation
-- making incremental, independently verifiable changes
-- following existing patterns before introducing new ones
-- weighing whether to add a dependency
+- task scope, preserving existing callers' behavior and refactoring without changing routes
+- correcting defects or review findings, tracing causes to their owners
+- shared failures, competing remedies and temporary mitigation
+- independent verification of incremental changes
+- finding existing patterns and weighing new dependencies
 
 ## Project Documentation
 
+A guessed command can pass the wrong suite.
+
 See [project-docs.md](./references/project-docs.md) for:
 
-- consulting the project's own contributor documentation before running a project-specific operation
-- asking the human rather than inferring a command when that documentation is silent
-- recording the answer, with approval, so the next task finds it documented
+- consulting contributor docs before project operations
+- asking a human about missing commands
+- recording a working answer with approval
 
 ## Living Documentation
 
-A project may also keep documentation of the product **itself** — what it is,
-the language its domain speaks, how it currently behaves, and the decisions that
-constrain it — and, where it keeps them in one tree, the shape the conventions
-and operational procedures beside them take. That serves a different audience
-from the contributor docs above and has its own owner: where a project ships a
-living-documentation capability, that capability states when that documentation
-is read, what a change obliges you to correct in it, and how. This section
-routes there and deliberately does not restate those rules. Where a project
-ships none, it requires nothing.
+Readers rely on current behavior even while a project plans its replacement. Route both needs explicitly so neither audience loses its answer.
 
 **Guidelines:**
 
-- MUST consult the project's living-documentation capability, where it ships one, whenever a change touches behavior that documentation describes, and follow the obligations it states rather than any summary of them here.
-- MUST route by tense where both apply: a specification of what is about to be built belongs to the project's product-requirement practices, and the capability above covers only the description of what already exists. This one distinction is stated here rather than left to either owner, because the cost of getting it wrong is loading neither of them.
+- MUST consult the project's living documentation capability, where available, whenever a change touches behavior that documentation describes. Follow its own reading and correction rules for the product, domain vocabulary, behavior, decisions and any conventions and operations in that tree. Without it this route adds no obligation.
+- MUST distinguish future specifications from current descriptions. Use technical writing practices for both: their requirements guidance for what to build and their living documentation guidance for what exists. When both apply, use each for its own time frame. Without such practices, keep proposed behavior distinct from current facts.
 
 ## Verification
 
+A gate can pass while the user still sees the defect. Match each claim to a check that could disprove it.
+
 See [verification.md](./references/verification.md) for:
 
-- choosing verification for a defect correction or review-driven change
-- diagnosing failed checks through regression, baseline-source, generated/local-state and unavailable-route evidence, including identical base/current failures
-- mapping changed files to affected outputs before choosing checks for the requested result and behavior consumers still need
-- planning fragile obligations with independent expected results and discriminating checks before execution
-- the manual verification steps that confirm a change before it is called done, and why a passing gate is not one of them
-- routing a device check — when an agent's simulator or emulator exercise satisfies it, and when it goes to a human on a physical device
-- leaving a shared simulator, emulator or device as found — restoring a changed setting even after a failed check, and when to uninstall the run's build
-- checking the current integrated output against governing rules and valid exceptions, separately from skill acquisition
-- bounding evidence by material, scope, platform, evidence tier and observed stage, with skipped or insufficient checks left unverified
-- checking that a correction achieves the intended outcome without sacrificing required behavior
+- mapping files to affected outputs before selecting checks, even for prose
+- planning fragile obligations, independent expectations and distinguishing checks before execution
+- manual checks of consumer output before completion alongside automated gates
+- device checks on simulators and emulators or by humans on physical devices
+- shared device settings, restoration after failure and whether to uninstall a build
+- diagnosing failures, even identical base and current errors, across regressions, baseline defects, local or generated state and unavailable checks
+- integrated results, governing rules and valid exceptions separately from skill acquisition
+- evidence limits by revision, scope, platform, tier and stage, including skips and insufficient checks
+- fixes and review changes that must achieve the goal and preserve required behavior
 
 ## Current External Documentation
 
+Latest API docs can describe a different release.
+
 See [current-docs.md](./references/current-docs.md) for:
 
-- checking a claim about vendor behavior, including a read-only API question, against the installed version and matching official sources
-- consulting current official docs before changing behavior governed by a fast-moving dependency or editing configuration or discovery files whose mismatch could break tooling or agent discovery
+- vendor claims and read-only API questions by installed version and official source
+- refreshing official docs before changing behavior governed by fast-moving dependencies or editing configuration or discovery files that can break tools or agent discovery
 
 ## Commit Messages
 
-The commit-message header format — its allowed types, scope and description conventions, breaking-change markers, SemVer correlation, and runnable header validator — is owned by the project's Conventional Commits practices, which govern pull request titles under the same contract. Consult that capability whenever you author a commit message or title a pull request; this skill deliberately does not restate the format.
+Headers can drive releases. For commits and PR titles, follow the repository's rule, including how it marks a breaking change. Where it is silent, summarize the change and flag breaks explicitly. Where GitHub practices are available, use them to find the rule and the text a merge keeps.
+
+Put no closing keyword or `@`-mention in a commit you write unless the repository's rule asks for one, since copies can trigger automation and notifications again. A PR body still links its issue, even where GitHub copies the body into a commit.
 
 ## Pull Request Size
 
+Large diffs slow review and hide defects.
+
 See [pull-request-size.md](./references/pull-request-size.md) for:
 
-- planning a change expected to be large as several pull requests under one tracking issue
-- how a pull request's size is counted, which changes are left out of the count, and what the description says when one is relied on
-- a large change that is not split, which goes to the human owner rather than being decided by the author
-- merging the parts of a split change in order, and which part closes the tracking issue
-- a project's own size numbers in place of the default
+- planning, growth during implementation and writing or reviewing large changes
+- project limits or defaults, counting files and lines and documenting exceptions
+- the human owner's decision on an oversized unsplit change
+- ordered splits under one tracking issue, merge sequence and final closure
 
 ## Pull Request Descriptions
 
+Reviewers need the reasons the diff cannot show.
+
 See [pull-request-descriptions.md](./references/pull-request-descriptions.md) for:
 
-- who the description is written for — the developer about to read the diff — and the roughly 200-word ceiling that follows from it
-- what a pull request body contains, and why the "why" leads
-- reproducing the repository's pull request template in an API-authored body
-- issue linking, the body's diff-verifiable and designated out-of-tree criteria with evidence links, risk disclosure, and reviewer guidance
-- reporting a required local result when CI excludes the changed paths, including after a new push
-- keeping the description current across review rounds
+- writing or updating a body for developers in about 200 words of prose
+- motivation first, template use even through an API and issue linking
+- diff-verifiable and designated out-of-tree criteria, evidence links and risks
+- local checks excluded by CI, including after a push
+- settled choices, reviewer guidance and updates across rounds
 
 ## Topic-Specific Skills
 
+One file can serve several contracts.
+
 See [topic-specific-skills.md](./references/topic-specific-skills.md) for:
 
-- selecting applicable skills by affected responsibility before planning, explanation, implementation, verification or review
-- distinguishing bounded structural discovery from judgments that depend on full skill bodies and applicable references
-- reassessing selection before newly affected work, without treating the starting set as a ceiling
+- selecting by responsibility before planning, explanation, edits, checks or review
+- bounded discovery versus judgments needing full bodies and applicable references
+- reassessing before newly affected work or when guidance is unavailable

@@ -11,6 +11,15 @@ Resolve inputs before a workflow executes them. Review the accepted risk of
 [GitHub's own actions](#actions-stays-on-major-tags) and the policy for
 [app dependencies](#the-apps-dependencies).
 
+Some rules here differ from the installed skills, under an
+[adopted exception](../agent-work/skill-exceptions.md#deviation---procedures-that-keep-the-projects-own-way).
+They concern [how an action is named](#pinning-convention), how a dependency is
+added and which crate licences are accepted. Only a dependency that a
+`package.json` lists is added through npm. Every other one, the `npm:` tools in
+`mise.toml` included, is added in the file that lists it and pinned as this page
+states. For the crates of the CLI and the app, the accepted licences are the ones
+that the `cargo-deny` files under `cli/` and `app/` allow.
+
 ## Pinning Convention
 
 Name every action by its major tag and record its commit in

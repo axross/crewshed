@@ -2,7 +2,7 @@
 
 ## Uninstall for one consumer
 
-Identify the consumer project, host and installation scope (project or global). Locate the separately maintained source and the installed entry. Resolve any symlinks, including links in parent directories, and identify every host that reads the backing directory. Check which installations the lock entry represents, including independent copies in other host roots. The source can itself sit under a path the CLI recognizes as an installation root.
+A path can serve multiple hosts, and the CLI may count the source itself as an install. Identify the consumer project, host and scope (project or global), separate source and installed entry. Resolve symlinks through parent directories and the final entry. Identify every reader of the backing directory and all installations the lock entry covers, including independent copies in other roots.
 
 In this project-scoped example, `.claude/skills/example-skill` is a host-specific symlink to `.agents/skills/example-skill`, which Codex also reads. After checking that the final entry is a symlink and resolves to that shared directory, detach just the Claude link from the consumer project root:
 
@@ -32,7 +32,7 @@ Inspect the directory and lock entry even when the CLI reports success. If eithe
 
 ## Retire at the source
 
-Retirement withdraws a distributable from its owner's catalog and future installs. Identify the owned source (for example, `skills/example-skill/`), managed installed copies, host links, corresponding lock entries and any written catalog or routing entries. Independently installed copies in other projects belong to their consumers.
+Retirement withdraws a skill from its owner's catalog and future installs. Locate the owned source (e.g. `skills/example-skill/`), managed copies, host links, lock entries, written catalog and routes. Independent installs in other projects belong to their consumers.
 
 For an owner with the shared layout above, first unlink the verified host link. Once Codex is the last reader and its installation is the last one recorded by the entry, run the scoped uninstall above from the owner's project root and inspect the managed directory and lock entry. Remove the identified source directory and update its catalog and routes. If the CLI counted that source as an installation, retry the scoped uninstall after source removal. Apply the last-consumer cleanup above to any remaining managed copy or stale lock entry.
 

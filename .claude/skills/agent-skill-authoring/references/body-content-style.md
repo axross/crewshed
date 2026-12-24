@@ -1,10 +1,10 @@
 # Body Content Style
 
-Apply this reference when writing the Markdown body of a `SKILL.md` or any reference file under the host project's skill root. For parent `SKILL.md` sections that only route to reference files, use the routing format in [progressive-disclosure.md](./progressive-disclosure.md) instead of the description-then-guidelines pattern.
+Apply this reference when writing the Markdown body of a `SKILL.md` or any reference file under the host project's skill root.
 
 ## Section Anatomy
 
-A useful section teaches the topic before it commands behavior. Start with compact Markdown that demonstrates the point, then follow with requirement bullets. The demonstration may be prose, an ordered list, a blockquote, a table, a code snippet, a Mermaid diagram, or any other Markdown syntax that clarifies the topic.
+A useful section teaches the topic before it commands behavior. Start with compact Markdown that demonstrates the point, then follow with requirement bullets.
 
 **Example:**
 
@@ -30,17 +30,18 @@ External links from untrusted input can become clickable UI, so validation is a 
 
 - MUST make every substantive rule section demonstrate its topic before listing requirements, regardless of heading depth.
 - SHOULD write each section intro as rationale — why the rule exists — rather than a restatement of its first guideline bullet.
-- MUST put RFC-2119 guideline bullets after the description, usually under a `**Guidelines:**` label.
-- MUST distinguish substantive rule sections from reference routing: substantive sections use description-then-guidelines, while reference routes use the descriptive bullets in [progressive-disclosure.md](./progressive-disclosure.md#wiring-reference-files-from-the-index).
+- MUST give each opinionated rule its reason, so later authors can tell when it has outlived its purpose. One reason can open a section whose rules share it.
+- MUST put RFC-2119 guideline bullets after the description, under a `**Guidelines:**` label that readers and the validator look for.
+- MUST distinguish substantive rule sections from reference routing: substantive sections use description-then-guidelines, while reference routes use the forms in [progressive-disclosure.md](./progressive-disclosure.md#wiring-reference-files-from-the-index).
 - MAY use H3, H4, or deeper headings when hierarchy improves readability.
-- SHOULD use standard Markdown syntax such as prose, ordered lists, unordered lists, blockquotes, tables, code snippets, or Mermaid diagrams when that format explains the topic better than plain prose.
+- SHOULD use standard Markdown such as prose, lists, blockquotes, tables, code snippets, or Mermaid diagrams when that explains the topic better than plain prose.
 - SHOULD keep the demonstration short enough that the guideline bullets remain easy to scan.
 - MUST NOT use examples as a substitute for explicit requirements.
 - MUST review the rendered Markdown of every changed skill document — headings, tables, code fences, diagrams, and lists render as intended — since the rendered document, not the source, is what an agent consumes.
 
 ## RFC-2119 Keywords
 
-RFC-2119 keywords mark how strongly a rule applies. They let future agents distinguish absolute requirements from preferred defaults and true options.
+RFC-2119 keywords mark how strongly a rule applies, so agents can tell absolute requirements from preferred defaults and true options.
 
 | Keyword      | Synonym           | Meaning                                                                        |
 | ------------ | ----------------- | ------------------------------------------------------------------------------ |
@@ -54,14 +55,14 @@ RFC-2119 keywords mark how strongly a rule applies. They let future agents disti
 
 - MUST capitalize the keyword when it carries requirement-level meaning.
 - MUST use RFC-2119 keywords for every normative guideline bullet.
-- MUST state the RFC-2119 interpretation contract once in every `SKILL.md` that carries normative bullets, as the last intro paragraph before the first `##` heading, so an installed skill declares its own vocabulary instead of depending on the host project's instructions to define it.
+- MUST state the RFC-2119 interpretation contract once in every `SKILL.md` whose entry or references carry normative bullets, as the last intro paragraph before the first `##` heading, so an installed skill defines its own vocabulary.
 - SHOULD reserve MUST and MUST NOT for non-negotiable rules.
 - SHOULD use SHOULD and SHOULD NOT when valid exceptions exist.
 - MAY use ordinary prose without RFC-2119 keywords for definitions, examples, and explanatory paragraphs.
 
 ## Decision-Language vs Implementation-Language
 
-Different skills need different levels of procedural detail. A design-governance skill should explain choices and trade-offs; a mechanics skill should give concrete steps and command shapes.
+A design-governance skill should explain choices and trade-offs; a mechanics skill should give concrete command shapes. An order nobody needs goes stale; losing a needed one breaks the task.
 
 **Decision-language Example:**
 
@@ -74,24 +75,29 @@ Different skills need different levels of procedural detail. A design-governance
 **Guidelines:**
 
 - SHOULD write design skills in decision-language: what to choose, why, and when to choose otherwise.
-- SHOULD write mechanics skills in implementation-language: what to do, in what order, and with which files or commands.
+- SHOULD write mechanics skills in implementation-language: what to do, with which files or commands, and an order only where it matters.
+- MUST keep a required order in any skill.
 - MUST choose the dominant axis when a rule straddles both decision and implementation concerns.
 - MUST cross-reference the neighboring skill instead of duplicating rules that belong elsewhere.
 
 ## Add What the Agent Lacks
 
-Skills are most valuable when they encode facts the model would not infer reliably from general knowledge: project conventions, uncommon edge cases, local command sequences, and fragile failure modes.
+A skill adds the author's judgment to the model's own. Other reasoning a model can derive adds nothing, and detailed steps go stale as models improve.
 
 **Guidelines:**
 
-- MUST focus on project-specific conventions, non-obvious edge cases, and required local tools or APIs.
-- MUST NOT explain general concepts the model already knows unless the project uses them in a surprising way.
-- SHOULD keep a rule only when the agent is likely to get that behavior wrong without the skill.
-- SHOULD recommend deleting a skill when it no longer adds knowledge beyond ordinary model behavior.
+- MUST start from what the agent can do and the principles, beliefs and ways of thinking it needs to decide how.
+- MUST keep the author's principles, facts and reasoned opinions, even ones a model could guess.
+- MUST otherwise focus on project-specific conventions, non-obvious edge cases, and required local tools or APIs.
+- MUST keep the tool names, commands, fragile command forms, options, formats, scripts, assets and useful examples the capability needs, distributed validators included.
+- MUST replace a walkthrough the model can derive with the principle behind it. Where a reader would expect steps, say why they are omitted.
+- MUST NOT otherwise explain what the model can derive, or give general advice that carries no reason or fact.
+- SHOULD cut a line a stronger model would not need, unless it holds a principle, fact or reasoned opinion.
+- SHOULD recommend deleting a skill that holds no principle, fact or opinion beyond ordinary model behavior.
 
 ## Upstream Citation
 
-A section that pins a version or mirrors a vendor's option surface is making a claim about someone else's documentation, and that claim goes stale silently — the vendor ships a release, the skill keeps asserting the old behavior, and nothing in the repository can tell. The URL is what makes the claim checkable later. It also bounds how much needs copying: a link plus the caveat a reader would not guess carries what a reproduced reference table carries, at a fraction of the size, and stays true longer.
+A section that pins a version or mirrors a vendor's option surface makes a claim that goes stale silently when the vendor ships a release. The URL makes it checkable later. Listing only the options the skill uses saves the reader a second page and leaves less to go stale than a copied table.
 
 **Bad Example:**
 
@@ -104,14 +110,14 @@ A section that pins a version or mirrors a vendor's option surface is making a c
 **Guidelines:**
 
 - MUST cite the upstream documentation URL in any section that pins a version or mirrors a vendor's option surface, API signature, or configuration key.
-- MUST NOT reproduce a vendor reference table wholesale where a link plus the non-obvious caveat carries the same information.
+- MUST list only the vendor options the skill uses, with any non-obvious caveat. MUST NOT copy a vendor table whole.
 - MUST state the rule in the skill itself rather than delegating it to the link; a citation is evidence for a rule, never a substitute for stating one.
 - SHOULD attach the verifying URL to a `Verified against <product> <version>` line, so a reader can tell what was checked rather than inferring it.
 - SHOULD link the version-specific page when the rule depends on the version, and the stable page when it does not.
 
 ## Gotchas, Defaults, and Calibration
 
-Good skills name a default path instead of presenting a menu, then explain exceptions only when those exceptions matter. Fragile tasks need tighter instructions than judgment-heavy tasks.
+Name a default and explain exceptions only when they matter. Early warnings prevent surprises. Fragile steps need tighter guidance than judgment calls.
 
 **Guidelines:**
 
@@ -123,7 +129,7 @@ Good skills name a default path instead of presenting a menu, then explain excep
 
 ## Precise Verbs
 
-Precise verbs make requirements testable. "Validate every skill's frontmatter with the structure validator" is enforceable; "handle skill discovery" leaves too much to interpretation.
+Precise verbs make requirements testable. "Validate every skill's frontmatter with the structure validator" is enforceable; "handle skill discovery" is not.
 
 **Guidelines:**
 
@@ -134,7 +140,7 @@ Precise verbs make requirements testable. "Validate every skill's frontmatter wi
 
 ## Section and Bullet Hygiene
 
-Long sections hide requirements. When a section grows past a small, coherent list, split the section or move detail into a reference file.
+Long sections hide rules. Beyond a small coherent list, split or move detail to references. Plurals group examples. Quotes separate them.
 
 **Single Prose Example:**
 

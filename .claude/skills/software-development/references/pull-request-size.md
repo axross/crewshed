@@ -1,14 +1,14 @@
 # Pull Request Size
 
-Apply this reference when you plan a change, when implementation shows a change has grown past what was planned, when you write or review a pull request that may be large, and when one tracking issue's change is delivered as more than one pull request.
+Check size when planning, when a change grows, when writing or reviewing a potentially large pull request and whenever one issue needs multiple pull requests.
 
 ## Why Size Has a Target
 
-A reviewer reads a large diff less closely than a small one: review effectiveness drops as a diff grows, review latency grows with it, and a reviewer who cannot read every changed file in full lets a defect in the unread ones through. A default target keeps each pull request readable whole, and moves the decision about an oversized one to before it exists, rather than leaving it to be found at review. Scope discipline within one change is owned by [change-management.md](./change-management.md); this reference owns the size of the pull request that carries it.
+Large diffs slow review and leave more files unread. Estimate early so the reviewer can inspect every file and the human owner can decide on oversized work before it exists. Use [change-management.md](./change-management.md) for the scope of the work itself.
 
 ## The Target
 
-A pull request is measured by the files it changes and the lines it changes, after leaving out the files and lines that [Exceptions](#exceptions) excuses. A line counts once for an addition and once for a deletion.
+Count changed files and their lines after [Exceptions](#exceptions). Count additions and deletions separately so replacing a line counts twice.
 
 **Example:**
 
@@ -22,7 +22,7 @@ A pull request is measured by the files it changes and the lines it changes, aft
 
 ## Exceptions
 
-Some changes are large without being hard to review: a lockfile is regenerated rather than read, and a revert restores what was already reviewed. An exception is narrow, so that it cannot become the way an oversized change is delivered. Some apply to a file wherever it appears; others excuse a pull request only when the whole of it is of that kind.
+A reviewer can regenerate a lockfile or recognize an already reviewed revert. A file’s length can overstate the work of checking what depends on it when the whole file goes away. Apply each exception narrowly so one mechanical edit cannot hide unrelated changes.
 
 - By file, in any pull request: lockfiles; generated or vendored files, including installed skill copies; and deleted files.
 - By pull request, only when the whole pull request is one: a revert of merged changes, or a mechanical bulk change such as a rename or a search-and-replace.
@@ -36,9 +36,9 @@ Some changes are large without being hard to review: a lockfile is regenerated r
 
 ## Planning a Change That Would Exceed It
 
-The cheapest time to split a change is before it is built, when its parts can be chosen to stand alone. Splitting afterwards means cutting a finished diff along seams it was not written with, and a part that cannot merge on its own cannot be reviewed on its own either.
+Split before implementation when possible. Retrofitting boundaries can leave parts impossible to review or merge independently.
 
-A split change keeps one tracking issue. Its approved plan lists the parts in the order they merge, and each part is its own single-purpose pull request.
+One issue keeps the goal visible across the ordered, single-purpose pull requests in its approved plan.
 
 **Guidelines:**
 
@@ -47,7 +47,7 @@ A split change keeps one tracking issue. Its approved plan lists the parts in th
 
 ## A Change That Is Not Split
 
-Some changes cannot be cut into parts that merge on their own, and an oversized change is sometimes only found once implementation is under way. The size target does not settle these. The author does not decide alone to deliver one as a single pull request; the human owner decides, each time, and that decision is not an exception under [Exceptions](#exceptions).
+Size alone cannot tell you whether the parts can merge independently. Ask the human owner every time, including when growth appears mid-change. Their decision applies to that change alone.
 
 **Guidelines:**
 
@@ -58,7 +58,7 @@ Some changes cannot be cut into parts that merge on their own, and an oversized 
 
 ## Linking and Merging a Split Change
 
-A closing keyword closes its issue when the pull request merges. In a split change, the first part to merge would close the tracking issue while the rest of the work is still open, so only the last part carries the closing keyword.
+Closing early hides outstanding work. Independent targets let each part merge in plan order without relying on another branch.
 
 **Guidelines:**
 
@@ -68,7 +68,7 @@ A closing keyword closes its issue when the pull request merges. In a split chan
 
 ## Ownership of the Rules
 
-Several practices meet in a split change. Each rule below has the owner the table names; where this reference also states a rule that another practice owns, it states a default, and that practice's own text prevails.
+Apply the owner's rules when they differ from a default below. This keeps local approval and delivery authority intact.
 
 | Rule                                               | Owner                                           | Here                                                    |
 | -------------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------- |

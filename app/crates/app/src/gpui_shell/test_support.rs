@@ -41,12 +41,15 @@ impl Log for Lines {
 /// test delivers what a live session would send to its presenter.
 pub(super) fn idle_handle(present: Arc<dyn Present>) -> Handle {
     let dial = Library::new(Roots::for_tests(&std::env::temp_dir()), "test");
-    session(dial, present).1
+    session(dial, present, Arc::default()).1
 }
 
 /// a session that reaches its agent through `dial`. it does nothing until it is run.
-pub(super) fn session<D: Dial>(dial: D, present: Arc<dyn Present>) -> (Session<D>, Handle) {
-    let log = Arc::new(Lines::default());
+pub(super) fn session<D: Dial>(
+    dial: D,
+    present: Arc<dyn Present>,
+    log: Arc<Lines>,
+) -> (Session<D>, Handle) {
     Session::new(Seams {
         dial,
         launcher: Arc::new(OwnExecutable::at(PathBuf::new(), log.clone())),

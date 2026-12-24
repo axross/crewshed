@@ -111,6 +111,18 @@ copy still stops the core at once, so running jobs fail.
   No view state, event, log line or error text of the app holds a token, and the app's
   log masks a word shaped like a GitHub token as defence in depth. The app never
   displays a stored token.
+  The [experimental GPUI build](../app/building.md#select-the-experimental-gpui-build),
+  which no release ships, has a token field of its own. It is masked, gives nothing
+  to the clipboard or the accessibility tree, and is emptied when the token is sent,
+  when the system reports the window hidden, when the window closes or a question
+  takes it over, and when the pool, the token's owner or whether it can be saved
+  changes. The token then takes the same way through the Rust side. This field has
+  limits that nobody has accepted for a release: an input method may see what is
+  typed, macOS secure keyboard entry is not requested, a window on Windows that is
+  fully covered or on a sleeping display keeps a typed token, and the window does
+  not wipe a token from memory.
+  [The Outcome of the GPUI Trial](../app/building.md#the-outcome-of-the-gpui-trial)
+  has the evidence.
 - **No telemetry, no crash reports.** The app's only requests read the update feed
   and download an update, as the next bullet says; opening a job's page hands its
   address to the default browser. The agent's only requests go to GitHub's API.

@@ -74,10 +74,14 @@ Amp uses Code Review's [two labels](./.claude/skills/code-review/references/post
 **Important** and **Nit**. Claude CI and Codex keep their native presentation.
 Preserve each posted finding with its original priority and citations.
 
-In this repository, a hard project rule includes every MUST rule of a
-skill whose `description` matches the changed files and every applicable MUST
-rule in project conventions, such as [Security](./docs/security/index.md),
-subject to registered deviations in the
+In this repository, a hard project rule is every rule that a skill whose
+`description` matches the changed files states as required, and every applicable
+rule that the project conventions, such as [Security](./docs/security/index.md),
+state as required. The rule counts with the word MUST or without it: a plain
+instruction, such as "Flag ..." or "Do not ...", states a requirement. A rule
+worded with MUST or MUST NOT is always hard, whatever other words it holds.
+Otherwise, advice worded with SHOULD, MAY, "prefer" or "normally" is a
+recommendation and not a hard rule. Hard rules are subject to registered deviations in the
 [Agent Skills register](./docs/agent-work/skill-exceptions.md#the-register).
 Code Review's
 [Two-Label Severity](./.claude/skills/code-review/references/posted-review-policy.md#two-label-severity)
@@ -566,8 +570,11 @@ MUST report broader rule failures these checks do not establish:
 A linter passing does not show that a Dockerfile, script, or workflow is safe,
 only that it is well-formed. Code Review's
 [Do Not Report](./.claude/skills/code-review/references/posted-review-policy.md#do-not-report)
-section states how far these exclusions reach, for internal self-review and for
-checks CI runs that are not listed.
+section states how far these exclusions reach for checks CI runs that are not
+listed, and its
+[Report Structure](./.claude/skills/code-review/references/evidence-and-reporting.md#report-structure)
+section says that an internal self-review still records a finding that these
+exclusions keep out of a posted review.
 
 ## Reporting
 

@@ -199,11 +199,12 @@ fn tab_brings_each_control_into_a_short_window(cx: &mut TestAppContext) {
     cx.simulate_window_resize(shell.window, size(px(300.), px(240.)));
 
     // `key` moves to each of `ids` in turn, and what it reaches is painted whole
+    let shell = &shell;
     let reaches = |key: &str, ids: &[&'static str], cx: &mut TestAppContext| {
         for &id in ids {
             shell.press(key, cx);
-            if id == "routing-input" {
-                assert!(shell.field_focused(cx), "{key} to {id}");
+            if id.ends_with("-input") {
+                assert!(input_focused(shell, id, cx), "{key} to {id}");
             } else {
                 assert!(shell.focused(id, cx), "{key} to {id}");
             }
@@ -211,21 +212,27 @@ fn tab_brings_each_control_into_a_short_window(cx: &mut TestAppContext) {
             assert!(seen, "{id} is in view after {key}");
         }
     };
-    let round = ["review-routing", "quit", "routing-input", "review-routing"];
+    let round = [
+        "review-routing",
+        "token-input",
+        "token-save",
+        "quit",
+        "routing-input",
+        "review-routing",
+    ];
     reaches("tab", &round, cx);
-    reaches(
-        "shift-tab",
-        &["routing-input", "quit", "review-routing"],
-        cx,
-    );
+    let back = [
+        "routing-input",
+        "quit",
+        "token-save",
+        "token-input",
+        "review-routing",
+    ];
+    reaches("shift-tab", &back, cx);
     // with the reason why an action is unavailable under it
     shell.report("building", cx);
-    reaches("tab", &["quit", "routing-input", "review-routing"], cx);
-    reaches(
-        "shift-tab",
-        &["routing-input", "quit", "review-routing"],
-        cx,
-    );
+    reaches("tab", &round[1..], cx);
+    reaches("shift-tab", &back, cx);
 }
 
 #[gpui_kit::test]
@@ -241,7 +248,7 @@ fn focus_the_app_moves_is_brought_into_view(cx: &mut TestAppContext) {
         });
     };
     let tab_to = |id: &'static str, cx: &mut TestAppContext| {
-        for _ in 0..4 {
+        for _ in 0..6 {
             if !shell.focused(id, cx) {
                 shell.press("tab", cx);
             }
@@ -308,6 +315,137 @@ fn focus_the_app_moves_is_brought_into_view(cx: &mut TestAppContext) {
     assert_eq!(top(cx), left);
 }
 
+#[gpui_kit::test]
+fn save_stays_in_view_as_what_stands_above_it_changes(cx: &mut TestAppContext) {
+    let shell = Shell::launch(cx);
+    shell.report("running", cx);
+    cx.simulate_window_resize(shell.window, size(px(300.), px(240.)));
+    let in_view =
+        |id: &'static str, cx: &mut TestAppContext| shell.act(cx, |window, _| whole(window, id));
+    let to_top = |on: &'static str, cx: &mut TestAppContext| {
+        shell.act(cx, |window, cx| {
+            let far = ScrollDelta::Pixels(point(px(0.), px(10_000.)));
+            window.scroll(on, far, cx);
+        });
+    };
+    // past the label's action
+    shell.press("tab", cx);
+    shell.press("tab", cx);
+    assert!(input_focused(&shell, "token-input", cx));
+    shell.type_text("not-a-real-token", cx);
+    shell.press("tab", cx);
+    assert!(in_view("token-save", cx));
+
+    // a long refusal stands above Save once it is answered
+    let refusal = Failure::Refused("refused ".repeat(20));
+    shell.agent.state().refusals.push_back(refusal);
+    shell.press("enter", cx);
+    assert!(shell.shows("token-status", cx));
+    assert!(shell.focused("token-save", cx));
+    assert!(in_view("token-save", cx));
+
+    // a new token takes that result from above the field, which would lift it out
+    shell.press("shift-tab", cx);
+    shell.act(cx, |window, cx| {
+        let up = point(px(0.), -window.find("token-input").bounds().top());
+        window.scroll("token-input", ScrollDelta::Pixels(up), cx);
+    });
+    assert!(in_view("token-input", cx));
+    shell.type_text("x", cx);
+    assert!(!shell.shows("token-status", cx));
+    assert!(in_view("token-input", cx));
+    shell.press("backspace", cx);
+    shell.press("tab", cx);
+
+    // as do the state and the result, when either grows while the field stays
+    for grown in ["state", "result"] {
+        let mut view = current_view(&shell, cx);
+        let crewshed_view::Body::List(list) = &mut view.window.body else {
+            panic!("the running agent lists its pools");
+        };
+        let row = list.tokens.rows.first_mut().unwrap();
+        if grown == "state" {
+            row.state_text = "rejected ".repeat(40);
+        } else {
+            row.status = Some("refused ".repeat(80));
+        }
+        deliver(&shell, view, cx);
+        assert!(shell.focused("token-save", cx), "{grown}");
+        assert!(in_view("token-save", cx), "{grown}");
+    }
+
+    // where nothing above it changes, what the user scrolled to stays
+    let top =
+        |cx: &mut TestAppContext| shell.act(cx, |window, _| window.find("summary").bounds().top());
+    let revealed = top(cx);
+    to_top("token-save", cx);
+    let scrolled = top(cx);
+    assert_ne!(scrolled, revealed);
+    shell.stroke("enter", cx);
+    assert_eq!(top(cx), scrolled);
+
+    // nor does the view move for a change above Save while the keyboard is elsewhere
+    let offered = current_view(&shell, cx);
+    let changed = |change: fn(&mut crewshed_view::TokenRow)| {
+        let mut view = offered.clone();
+        let crewshed_view::Body::List(list) = &mut view.window.body else {
+            panic!("the running agent lists its pools");
+        };
+        change(list.tokens.rows.first_mut().unwrap());
+        view
+    };
+    shell.press("tab", cx);
+    assert!(shell.focused("quit", cx));
+    to_top("quit", cx);
+    let scrolled = top(cx);
+    deliver(
+        &shell,
+        changed(|row| row.state_text = "accepted".into()),
+        cx,
+    );
+    assert_eq!(top(cx), scrolled);
+
+    // the field going from above Save, with nothing else there changed, lifts Save out
+    deliver(&shell, offered.clone(), cx);
+    shell.press("shift-tab", cx);
+    assert!(shell.focused("token-save", cx));
+    to_top("token-save", cx);
+    cx.simulate_window_resize(shell.window, size(px(300.), px(60.)));
+    shell.act(cx, |window, cx| {
+        let up = point(px(0.), -window.find("token-save").bounds().top());
+        window.scroll("summary", ScrollDelta::Pixels(up), cx);
+    });
+    assert!(in_view("token-save", cx));
+    deliver(&shell, changed(|row| row.controls.clear()), cx);
+    assert!(!shell.shows("token-input", cx));
+    assert!(in_view("token-save", cx));
+    cx.simulate_window_resize(shell.window, size(px(300.), px(240.)));
+    deliver(&shell, offered.clone(), cx);
+
+    // the keyboard moves from a field that goes to Save, wherever the view was
+    shell.press("shift-tab", cx);
+    assert!(input_focused(&shell, "token-input", cx));
+    to_top("token-input", cx);
+    cx.simulate_window_resize(shell.window, size(px(300.), px(60.)));
+    assert!(!in_view("token-input", cx));
+    shell.report("quitting", cx);
+    assert!(shell.focused("token-save", cx));
+    assert!(in_view("token-save", cx));
+}
+
+/// whether the keyboard is in the field that `id` frames.
+fn input_focused(shell: &Shell, id: &'static str, cx: &mut TestAppContext) -> bool {
+    shell.act(cx, |window, cx| {
+        let screen = shell.screen.read(cx);
+        let input = if id == "routing-input" {
+            screen.routing.input()
+        } else {
+            screen.token.input()
+        };
+        input.unwrap().read(cx).focus_handle(cx).is_focused(window)
+    })
+}
+
 /// Tab moves to each of `ids` in turn and round again, and only the focused one wears
 /// the ring. a text field wears none.
 fn tab_through(shell: &Shell, ids: &[&'static str], cx: &mut TestAppContext) {
@@ -317,14 +455,13 @@ fn tab_through(shell: &Shell, ids: &[&'static str], cx: &mut TestAppContext) {
             let ring = palette(window, cx).ring;
             for &id in ids {
                 let worn = edge(window, id) == ring;
-                let expected = id == at && id != "routing-input";
+                let expected = id == at && !id.ends_with("-input");
                 assert_eq!(worn, expected, "the ring of {id} with {at} focused");
             }
-            if at == "routing-input" {
-                let input = shell.screen.read(cx).routing.input().unwrap();
-                assert!(input.read(cx).focus_handle(cx).is_focused(window));
-            }
         });
+        if at.ends_with("-input") {
+            assert!(input_focused(shell, at, cx));
+        }
     }
 }
 
@@ -341,12 +478,20 @@ fn tab_reaches_each_control_in_order_and_paints_the_ring(cx: &mut TestAppContext
     });
     tab_through(&shell, &["read-routing", "quit"], cx);
     shell.report("running", cx);
-    tab_through(&shell, &["quit", "read-routing"], cx);
+    let unread = ["token-input", "token-save", "quit", "read-routing"];
+    tab_through(&shell, &unread, cx);
 
     shell.answer([read("r1", json!({"routing_label": "initial"}))]);
     shell.click("read-routing", cx);
     // the read leaves the keyboard in the field
-    tab_through(&shell, &["review-routing", "quit", "routing-input"], cx);
+    let all = [
+        "review-routing",
+        "token-input",
+        "token-save",
+        "quit",
+        "routing-input",
+    ];
+    tab_through(&shell, &all, cx);
 
     // the review opens on Cancel and keeps the focus inside
     shell.click("routing-input", cx);
@@ -361,10 +506,13 @@ fn tab_reaches_each_control_in_order_and_paints_the_ring(cx: &mut TestAppContext
 
     shell.report("building", cx);
     shell.click("routing-input", cx);
-    tab_through(&shell, &["review-routing", "quit", "routing-input"], cx);
+    tab_through(&shell, &all, cx);
     shell.report("quitting", cx);
     unavailable_now(&shell, "quit", cx);
-    tab_through(&shell, &["quit", "routing-input", "review-routing"], cx);
+    unavailable_now(&shell, "token-save", cx);
+    // the field goes with the action it belongs to
+    let left = ["token-save", "quit", "routing-input", "review-routing"];
+    tab_through(&shell, &left, cx);
 
     // a confirmation to stop takes a shown window over, and opens on Cancel
     shell.bridge.send(Effect::WindowShown);
@@ -454,6 +602,20 @@ fn contrast_sample(cx: &mut TestAppContext) -> Hsla {
         assert!(contrast(cursor, fill(window, "routing-input")) >= 3.);
     });
 
+    // the token's lines, and Save while the field is empty and while it is not
+    readable(&shell, plain, &["token-name", "token-state"], cx);
+    readable(&shell, plain, &["token-save-reason"], cx);
+    readable(&shell, on_unavailable, &["token-save"], cx);
+    shell.click("token-input", cx);
+    shell.press("tab", cx);
+    ringed(&shell, "token-save", cx);
+    shell.click("token-input", cx);
+    shell.type_text("not-a-real-token", cx);
+    readable(&shell, on_button, &["token-save"], cx);
+    shell.press("tab", cx);
+    ringed(&shell, "token-save", cx);
+
+    shell.click("routing-input", cx);
     retype(&shell, "pool-b", cx);
     shell.answer([Err(Failure::Other("refused".into())), change("r2", 1)]);
     shell.click("review-routing", cx);

@@ -1,10 +1,10 @@
 # Topic-Specific Skills
 
-Select skills by the responsibility a task affects, then acquire their governing material before making a judgment that depends on it. This practice clarifies the existing duty to consult matching topic skills; discovery alone does not supply their rules.
+Choose skills by what the task affects. A listing identifies an owner without supplying the rules needed to judge the work.
 
 ## Select by Responsibility
 
-Repository identity is a clue, not an owner assignment. A component change inside an Expo app and an Expo startup change affect different layers. Baseline and phase duties also apply; selecting a domain owner does not replace them.
+An Expo app can need a component edit or a startup change. Each affects a different layer, and both retain baseline and phase duties.
 
 Bounded structural discovery locates the affected responsibility using the request, adopted project guidance and available skill descriptions. Inspecting file layout, imports and callers can establish which layer is involved without deciding that layer's technical contract.
 
@@ -16,9 +16,9 @@ Bounded structural discovery locates the affected responsibility using the reque
 
 ## Acquire Before Dependent Judgment
 
-A description tells you when a skill applies, not what it requires. The selected body's routing then identifies applicable references; unrelated references and citations do not become required merely because they are linked.
+A description identifies the responsibility. Only the body can tell you which references apply. Unrelated links and citations stay optional.
 
-The sequence is:
+Use this order.
 
 1. Identify affected responsibilities through the request, adopted guidance, discovery metadata and bounded structural inspection.
 2. Acquire all applicable skill bodies.
@@ -35,7 +35,7 @@ When confirming the source and content actually loaded, consult the project's sk
 
 ## Reassess Before Newly Affected Work
 
-The starting set is not a ceiling. A task that begins with component padding can later reach route wiring, introducing a framework responsibility before that work is judged or edited.
+A padding change can reach route wiring. The new framework responsibility matters before the next judgment or edit.
 
 **Guidelines:**
 
@@ -46,9 +46,9 @@ When reassessment changes a canonical plan, consult the project's change-loop ap
 
 ## Contrasting Examples
 
-These examples derive selection from current responsibility boundaries, not a fixed installed catalog. They do not replace the selected owners' technical rules or waive baseline, testing and review duties.
+Use current responsibilities even if the installed catalog changes. Domain rules and baseline, testing and review duties still apply.
 
-Compare the following tasks:
+Compare these cases.
 
 | Task                                                                     | Applicable domain responsibilities                                                                    | What does not decide selection                                                                                      |
 | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |

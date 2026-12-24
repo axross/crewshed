@@ -4,22 +4,17 @@ Apply this reference when verifying a written issue, pull request or comment, re
 
 ## Protect the Whole Body
 
-A body edit replaces the entire body. A sanitized read can lose content silently through these stages:
+Editing replaces the whole body. Even a plausible sanitized read can corrupt intact text if reused.
 
-1. Tags and HTML comments disappear, including state blocks and `<details>` wrappers. Angle-bracket placeholders can also disappear inside code spans.
-2. HTML character references decode, so `&#x27;` and a literal apostrophe become indistinguishable.
-3. Five characters are escaped again: `&`, `<`, `>`, `"`, and `'`.
+1. Tags and HTML comments vanish, including state blocks, `<details>` wrappers and even angle-bracket placeholders in code spans.
+2. Decoding makes `&#x27;` indistinguishable from a literal apostrophe.
+3. The reader escapes `&`, `<`, `>`, `"` and `'` again.
 
-Reversing the last stage improves legibility but cannot recover the first two. A repair based on that text can corrupt a body that was intact all along.
-
-**Guidelines:**
-
-- MUST obtain the full, byte-faithful current body before replacing an existing body, and preserve content outside the intended edit. A narrowed excerpt cannot reconstruct omitted text.
-- MUST NOT round-trip a sanitized read. Compose a new body's content directly, or recover the existing body's stored bytes before editing it.
-- MUST confirm stored content before reporting or repairing corruption. A rendered page can corroborate visible content, but is not proof of byte identity.
-- MAY use [decode-sanitized-read.mjs](../scripts/decode-sanitized-read.mjs) to reverse the five escapes for reading when a faithful re-fetch is unavailable.
-- MUST NOT write decoded output back as stored bytes or use it to claim a plan identity survived.
-- SHOULD append a comment instead of replacing a body when project delivery permits either; follow its required storage location when it specifies one.
+- MUST get the complete byte-faithful current body before replacement and preserve unrelated content. Neither excerpts nor sanitized reads recover lost text. Never round-trip them. Compose new bodies directly.
+- MUST confirm stored content before reporting or repairing corruption. Rendering corroborates visible content only.
+- MAY undo step 3 for reading when faithful retrieval is unavailable. From the skill directory run `node scripts/decode-sanitized-read.mjs FILE` (Node built-ins only). Use `-` or pipe stdin without a filename. [The decoder](../scripts/decode-sanitized-read.mjs) writes one decoded layer or `--help`/`-h` to stdout (0), errors for missing terminal input or unreadable files to stderr (2).
+- MUST NOT write decoded text back as stored bytes or use it to prove plan identity. Steps 1 and 2 are irreversible.
+- SHOULD append a comment to avoid replacing unrelated text when delivery permits either. Follow any required storage location.
 
 ## Obtain and Compare Stored Bytes
 
@@ -37,8 +32,6 @@ The original evidence for these candidates was unauthenticated public-repository
 
 An extractor often adds a newline and shell command substitution strips trailing newlines. Comparing either stdout with a stored field can report a false mismatch or hide one. HTML-entity decoding for plan identity, where the governing plan rules require it, happens after the stored-field comparison.
 
-**Guidelines:**
-
 - MUST establish the route's current access and fidelity before relying on it; a past success or failure does not settle this session's case.
 - MUST retain the exact submitted text. After the write, independently fetch the current body field for the resolved issue, pull request or individual comment. Identify the repository and object by ID or URL, including the comment's own ID or URL when applicable.
 - MUST compare the full structured field with the submitted text byte for byte, preserving trailing newlines, line endings, Unicode and Markdown delimiters.
@@ -46,9 +39,7 @@ An extractor often adds a newline and shell command substitution strips trailing
 
 ### Report What the Read Establishes
 
-A faithful read might show that a submitted URL of `https://example.org/guide` is stored as `` `https://example.org/guide` ``, including the backticks. In another body an attribution line may have been replaced by a footer. Even the apparent removal of U+200B (ZERO WIDTH SPACE) can depend on the reader. A connector that drops that character can display a match while hiding an extra stored character, or display a mismatch while the stored body is intact.
-
-**Guidelines:**
+A faithful read might show that `https://example.org/guide` is stored as `` `https://example.org/guide` ``, including the backticks. A footer might replace an attribution line. Even the apparent removal of U+200B (ZERO WIDTH SPACE) can depend on the reader. A connector that drops that character can display a match while hiding an extra stored character, or display a mismatch while the stored body is intact.
 
 - MUST identify the target and read route in the report. For a faithful read, record exact agreement or describe each difference between submitted and stored text, including changes alongside a recognizable pattern. Quote the affected spans where safe or name invisible code points. Attribute a change to a particular layer only with separate evidence.
 - MUST report what a transforming read displayed, whether agreement or disagreement, and identify the reader's limitation. Until a permitted faithful read settles the comparison, keep stored fidelity unknown and make no corrective write.
@@ -57,11 +48,9 @@ A faithful read might show that a submitted URL of `https://example.org/guide` i
 
 ## Attach Images and Videos
 
-An `--attach` write, once [qualified](./channel-selection.md#qualify-attachment-uploads), treats the body by subcommand. `create` takes the body composed directly. `edit` with a body file replaces the body with that file. `edit` without a body flag keeps the stored body and appends the attachments. A visual that belongs beside specific content, such as an acceptance criterion, is written there as a relative reference, which `--attach` rewrites to the uploaded `user-attachments` URL; an attachment with no reference is appended to the end of the body, so leave it to a comment instead.
-
-**Guidelines:**
+For a [qualified](./channel-selection.md#qualify-attachment-uploads) `--attach` write, the subcommand determines what survives. `create` takes the body composed directly. `edit` with a body file replaces the body with that file. `edit` without a body flag keeps the stored body and appends the attachments. `--attach` rewrites a relative reference in place to the uploaded `user-attachments` URL. Unreferenced attachments land at the end, away from the content they illustrate.
 
 - MUST build the body file for an `edit` from the byte-faithful stored body, not from a sanitized read.
-- SHOULD place a visual that belongs beside specific content as a relative reference in the body, and attach unreferenced visuals in a comment rather than appended to the body.
+- SHOULD place a visual beside the relevant content (such as an acceptance criterion) as a relative reference and put unreferenced visuals in a comment instead of appending them to the body.
 - MUST NOT attach into a body that holds a canonical plan, whose identity a change loop derives from its stored bytes: a rewrite or append changes the plan. Attach in a comment instead.
 - MUST re-read the stored body after any `--attach` write. Accept only the intended relative-reference rewrites to the uploaded `user-attachments` URLs or the intended appended attachments. Report every other difference under the comparison rules above.

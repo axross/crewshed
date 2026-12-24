@@ -371,6 +371,44 @@ fn save_stays_in_view_as_what_stands_above_it_changes(cx: &mut TestAppContext) {
     shell.stroke("enter", cx);
     assert_eq!(top(cx), scrolled);
 
+    // nor does the view move for a change above Save while the keyboard is elsewhere
+    let offered = current_view(&shell, cx);
+    let changed = |change: fn(&mut crewshed_view::TokenRow)| {
+        let mut view = offered.clone();
+        let crewshed_view::Body::List(list) = &mut view.window.body else {
+            panic!("the running agent lists its pools");
+        };
+        change(list.tokens.rows.first_mut().unwrap());
+        view
+    };
+    shell.press("tab", cx);
+    assert!(shell.focused("quit", cx));
+    to_top("quit", cx);
+    let scrolled = top(cx);
+    deliver(
+        &shell,
+        changed(|row| row.state_text = "accepted".into()),
+        cx,
+    );
+    assert_eq!(top(cx), scrolled);
+
+    // the field going from above Save, with nothing else there changed, lifts Save out
+    deliver(&shell, offered.clone(), cx);
+    shell.press("shift-tab", cx);
+    assert!(shell.focused("token-save", cx));
+    to_top("token-save", cx);
+    cx.simulate_window_resize(shell.window, size(px(300.), px(60.)));
+    shell.act(cx, |window, cx| {
+        let up = point(px(0.), -window.find("token-save").bounds().top());
+        window.scroll("summary", ScrollDelta::Pixels(up), cx);
+    });
+    assert!(in_view("token-save", cx));
+    deliver(&shell, changed(|row| row.controls.clear()), cx);
+    assert!(!shell.shows("token-input", cx));
+    assert!(in_view("token-save", cx));
+    cx.simulate_window_resize(shell.window, size(px(300.), px(240.)));
+    deliver(&shell, offered.clone(), cx);
+
     // the keyboard moves from a field that goes to Save, wherever the view was
     shell.press("shift-tab", cx);
     assert!(input_focused(&shell, "token-input", cx));

@@ -247,6 +247,14 @@ fn a_save_the_session_cannot_answer_says_so_of_that_token_alone(cx: &mut TestApp
     assert!(!shell.reads(why, cx));
     report_with(&shell, unwritten, cx);
     assert!(shell.reads(why, cx));
+
+    // once a later save is answered, there is nothing left to say of this one
+    shell.report("running", cx);
+    typed(&shell, cx);
+    shell.click("token-save", cx);
+    assert!(shell.reads(SAVED, cx));
+    report_with(&shell, unwritten, cx);
+    assert!(!shell.reads(why, cx));
 }
 
 #[gpui_kit::test]
@@ -448,11 +456,12 @@ fn a_question_that_takes_the_window_over_keeps_no_token(cx: &mut TestAppContext)
 fn a_change_of_pool_owner_or_availability_clears_the_field(cx: &mut TestAppContext) {
     let shell = with_pool(cx);
     keys_work(&shell, cx);
-    let changes: [(&str, Change); 3] = [
+    let changes: [(&str, Change); 4] = [
         ("pool", |snapshot| {
             snapshot["pools"][0]["name"] = json!("other")
         }),
         ("owner", organization_pool),
+        ("no pool", |snapshot| snapshot["pools"] = json!([])),
         ("availability", |snapshot| {
             snapshot["agent"]["state"] = json!("quitting")
         }),
@@ -473,6 +482,14 @@ fn a_change_of_pool_owner_or_availability_clears_the_field(cx: &mut TestAppConte
         shell.report("running", cx);
         gone(&shell, &input, cx);
     }
+
+    // the whole list goes, and comes back as it was
+    let offered = current_view(&shell, cx);
+    let input = typed(&shell, cx);
+    deliver(&shell, view_of_no_agent(false), cx);
+    assert_eq!(held(&input, cx), "");
+    deliver(&shell, offered, cx);
+    gone(&shell, &input, cx);
 }
 
 #[gpui_kit::test]

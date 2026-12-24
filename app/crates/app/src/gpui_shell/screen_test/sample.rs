@@ -4,10 +4,12 @@
 //! of drawn text is not available, so a contrast check takes the colour the shell's own
 //! element sets, and reads the fill and the border painted on the frame.
 
+use crewshed_session::{Act, Then};
 use gpui_kit::{
     Focusable as _, Hsla, Rgba, ScaledPixels, ScrollDelta, Styled as _, point, px, size,
 };
 
+use super::super::test_support::question;
 use super::super::{DarkWindows, button, palette, panel, unavailable};
 use super::*;
 
@@ -194,6 +196,13 @@ fn tab_reaches_each_control_in_order_and_paints_the_ring(cx: &mut TestAppContext
     shell.report("building", cx);
     shell.click("routing-input", cx);
     tab_through(&shell, &["review-routing", "quit", "routing-input"], cx);
+
+    // a confirmation to stop takes a shown window over, and opens on Cancel
+    shell.bridge.send(Effect::WindowShown);
+    shell.bridge.send(question(Then::Act(Act::StopAll)));
+    shell.settle(cx);
+    assert!(shell.focused("cancel", cx));
+    tab_through(&shell, &["confirm", "cancel"], cx);
 }
 
 /// each of `ids` has text of `colour` that is readable on what is painted behind it.

@@ -70,6 +70,12 @@ refresh of a mise tool version is: edit `mise.toml`, run
 pins in [`release.yaml`](../../.github/workflows/release.yaml) to the same version,
 since Dependabot does not bump them.
 
+The skill copy check reads `axross/skills` over HTTPS without a credential. The
+commit that `skills-lock.json` records identifies what it compares, it downloads
+no file content and it runs nothing from the library.
+[Checking for Drift](../agent-work/skill-installation.md#checking-for-drift)
+describes its cache.
+
 The documentation check verifies its OKF validator against a pinned commit and SHA-256. Its JavaScript parsers come from the installed skill’s [npm lock](../../.claude/skills/living-project-documentation/scripts/package-lock.json). The [PyYAML requirements](../../.github/scripts/okf-requirements.txt) pin the release and accepted wheel hashes. The [checkout setup](../operations/development-setup.md#documentation-checks) describes the local cache.
 
 The CLI under [`cli/`](../../cli) is pinned the same way. Its Rust toolchain is

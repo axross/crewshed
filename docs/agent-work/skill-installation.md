@@ -78,25 +78,51 @@ that correspondence is what makes drift detectable at all.
 
 ### Checking for Drift
 
-Two checks cover two different failures:
+Three checks cover different failures:
 
 - `mise run check:skills` runs in CI and locally. It fails when
   `skills-lock.json` and `.claude/skills/` list different skills. It cannot see a
   hand-edit inside an installed copy.
-- The installed `agent-skill-management` skill ships the check that can. From a
-  clone of the library, run it with the library's `skills/` directory as the
-  source root:
+- `mise run check:skill-copies` runs in CI and locally. It fails, naming the
+  skill and the file or field, unless Git tracks each copy with the files,
+  content and modes that the library holds in `skills/<name>` at the recorded
+  `commit`. It also fails for uncommitted changes, a symbolic link, a file that
+  no lock entry owns, a tracked path that holds `.claude/skills/`, in any letter
+  case, other than as that exact prefix, a commit that is not on the library's
+  main branch, and a lock entry without a full commit, with another source or
+  skill path, or whose `ref` is neither `main` nor that commit, whole or cut to
+  seven characters or more. On every review route, a copy that it proves, a file
+  that the copy's refresh removes and a skill removed together with its lock entry
+  are [not required reading](./independent-review.md#proven-skill-copies). Files
+  written here, the lockfile's changes and a pull request that changes this check
+  stay required.
+- The installed `agent-skill-management` skill ships a script that compares the
+  copies with whatever a clone of the library holds now, which shows whether the
+  library has moved on since the install. From such a clone, run it with the
+  library's `skills/` directory as the source root:
 
   ```bash
   node .claude/skills/agent-skill-management/scripts/check-installed-copies.mjs \
     <path-to-axross-skills-clone>/skills .claude/skills
   ```
 
-  Every skill named in `skills-lock.json` MUST report `OK`. The command also
-  reports `DRIFT ... no installed copy` for each library skill this project has
-  not adopted; that is expected, because the project installs a subset, and it is
-  not a fault. It needs a checkout of the library, so it is run by hand when
-  refreshing or diagnosing, not in CI.
+  Right after a refresh to the latest revision, every skill named in
+  `skills-lock.json` MUST report `OK`. At other times `DRIFT` on one of them
+  can mean only that the library has moved on. `check:skill-copies` is what
+  judges the copy. The command also reports `DRIFT ... no installed copy` for each
+  library skill this project has not adopted; that is expected, because the
+  project installs a subset, and it is not a fault. It needs a checkout of the
+  library, so it is run by hand when refreshing or diagnosing, not in CI.
+
+`check:skill-copies` reads the public library over HTTPS, without a credential,
+and downloads its commits and directory listings, not file contents. It runs
+nothing that it downloads. It keeps the download in `crewshed-skill-copies/`
+under Git's common directory, which every worktree shares and no checkout
+writes to, so a later run needs no network until the lockfile records a commit
+that the download does not hold. When the library cannot be read, it fails in
+the merge checks (`GITHUB_ACTIONS` is `true`). Elsewhere it prints
+`NOT CHECKED` and does not fail for that, though it still fails for what the
+checkout alone shows.
 
 Installing a skill does not prove a host loaded it. In Claude Code, confirm the
 selected source and new content in a **fresh** session with `/context` and a
@@ -113,10 +139,12 @@ unavailable rather than substituting a shell inventory for active loading.
 
 A refresh that brings document changes is delivered as a
 [split change](./change-delivery.md#a-change-delivered-in-several-pull-requests)
-under one tracking issue, so that the post-push review covers the documents. A
-pull request that holds the generated copies, often about a hundred files, and
-the document edits together gives the round that many files to read. The split
-keeps the documents from competing with the copies for it.
+under one tracking issue, so that the post-push review covers the documents. The
+round leaves out
+[proven copies](./independent-review.md#proven-skill-copies), but a refresh often
+changes about a hundred of them. The split keeps the document edits easy to find
+and the diff within the
+[size that GitHub shows](https://docs.github.com/en/repositories/creating-and-managing-repositories/repository-limits#diff-limits).
 
 - **The first part** carries the installed copies under `.claude/skills/`,
   `skills-lock.json`, and only the edits that keep the merge checks passing, such

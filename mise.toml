@@ -411,6 +411,14 @@ console.log(`skills-lock.json and .claude/skills/ agree (${locked.length} skills
 '
 '''
 
+[tasks."check:skill-copies"]
+description = "Fail unless Git tracks each installed skill copy as identical to axross/skills at the commit skills-lock.json records; reads that public repository over https without a credential"
+run = "node .github/scripts/check-skill-copies.mjs"
+
+[tasks."test:skill-copies"]
+description = "Run the skill copy comparison against local fixture repositories: each difference and each lock entry it refuses, a second run without the library, and a library that cannot be read"
+run = "node --test .github/scripts/tests/test-skill-copies.mjs"
+
 [tasks."test:set-release-version"]
 description = "Check the script that writes the release version into the CLI's and the app's Cargo.toml and Cargo.lock"
 run = "bash .github/scripts/tests/test-set-release-version.sh"
@@ -513,13 +521,15 @@ description = "Run release.yaml's verify-macos disk image and update archive che
 run = "bash .github/scripts/tests/test-signed-dmg-refusals.sh"
 
 [tasks.check]
-description = "Run every gate: format check, lint, link check, docs validators, skills lock, Amp plugin, Claude SessionStart and check-before-stop hook tests, release script tests, the update signing and feed tests, release shape check and its test, action reference check and its test, lockfile verify action test, Actions Relock workflow, composite action and script tests, assemble test, Claude review workflow tests, the Mac app signing, update archive entry and disk image tests, installer version, WiX fetch and CPU smoke removal tests, Rust tests, Rust dependency check, the app's toolchain and tauri-cli pin checks, lockfile check, licence notices, tests, page tests and dependency check"
+description = "Run every gate: format check, lint, link check, docs validators, skills lock, installed skill copy comparison and its test, Amp plugin, Claude SessionStart and check-before-stop hook tests, release script tests, the update signing and feed tests, release shape check and its test, action reference check and its test, lockfile verify action test, Actions Relock workflow, composite action and script tests, assemble test, Claude review workflow tests, the Mac app signing, update archive entry and disk image tests, installer version, WiX fetch and CPU smoke removal tests, Rust tests, Rust dependency check, the app's toolchain and tauri-cli pin checks, lockfile check, licence notices, tests, page tests and dependency check"
 depends = [
   "format:check",
   "lint",
   "check:links",
   "check:docs",
   "check:skills",
+  "check:skill-copies",
+  "test:skill-copies",
   "check:amp",
   "check:claude",
   "test:set-release-version",

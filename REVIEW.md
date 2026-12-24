@@ -111,9 +111,10 @@ Run the following checks on every review and raise findings within their scope:
 - **Public-repository safety** - this repository is public and is meant to hold
   nothing that identifies a person or a machine. Verify the
   [safety lenses](#public-repository-safety-lenses) below for every changed
-  file, apply the [VM runtime lenses](#vm-runtime-lenses) to a change of the
-  axmc Linux VM runtime, and apply the [language lenses](#language-lenses) for
-  each kind of file in the diff.
+  file in [required scope](#installed-skill-copies), apply the
+  [VM runtime lenses](#vm-runtime-lenses) to a change of the axmc Linux VM
+  runtime, and apply the [language lenses](#language-lenses) for each kind of
+  file in the diff.
 - **Refactoring opportunities** - examine changed code, scripts, workflow
   definitions, and documentation for concrete ways to simplify
   responsibilities, remove duplication, or reduce unnecessary complexity. Code
@@ -313,7 +314,8 @@ rebuild picks up security fixes; that is not a finding.
 
 ## Language lenses
 
-Apply the lens for each kind of file in the diff.
+Apply the lens for each kind of file in the diff, leaving aside
+[proven skill copies](#installed-skill-copies).
 
 - **Dockerfile.** A base image is pinned to a version and, for a shipped image,
   a digest. Layers are ordered and combined so a rebuild reuses the cache, and a
@@ -495,10 +497,22 @@ Apply the lens for each kind of file in the diff.
   described as planned. A document that describes a file, image, or script
   that does not exist yet says so.
 
+## Installed skill copies
+
+On every route, a copy under `.claude/skills/` that `check:skill-copies` proves
+identical to the library is not required reading. Nor is a file that its refresh
+removes, or a skill removed together with its lock entry. This covers copies as
+material under review, not the skills you apply or a copy that a hand-written
+change names as the owner of a rule.
+[Proven skill copies](./docs/agent-work/independent-review.md#proven-skill-copies)
+states what proves a copy. It does not apply to a pull request that changes that
+check, its test, or the tasks and job that run it.
+
 ## Reading beyond the diff
 
-Only Claude CI replaces the full-file requirement with the complete diff
-and [necessary context at the reviewed revision](./docs/agent-work/claude-ci-review.md#what-a-claude-ci-round-reads).
+Only Claude CI replaces the full-file requirement with the complete diff, less
+[proven skill copies](#installed-skill-copies), and
+[necessary context at the reviewed revision](./docs/agent-work/claude-ci-review.md#what-a-claude-ci-round-reads).
 Skipping unrelated unchanged lines alone leaves no required gap.
 
 [Code Review's review scoping](./.claude/skills/code-review/SKILL.md#review-scoping)
@@ -538,8 +552,9 @@ mechanical defect named below:
   reader (`mise run test:tauri-cli-version`), and the licence notices check
   (`mise run check:notices`).
 - The agreement of `skills-lock.json` with `.claude/skills/`
-  (`mise run check:skills`). Whether an installed copy matches its upstream
-  source is not checked in CI and remains reportable.
+  (`mise run check:skills`), and of each copy with the library at its recorded
+  commit (`mise run check:skill-copies`). A mistake in the library's own text is
+  not such a mechanical defect.
 
 MUST report broader rule failures these checks do not establish:
 

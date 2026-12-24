@@ -8,7 +8,11 @@ description: "Which roadmap child owns a change to a Crewshed capability?"
 
 ## Capability owners
 
-The [Marshal roadmap](https://github.com/axross/runners/issues/72) assigns these capabilities to separate children. Use the owning page when a change affects one of these contracts.
+[Epic #376](https://github.com/axross/crewshed/issues/376) now plans the
+[core service](../core/core-service.md), the [command line](../core/command-line.md)
+and a new GUI. None of the three has shipped.
+
+The [Marshal roadmap](https://github.com/axross/runners/issues/72), now closed, assigned today's app's capabilities to separate children. Use the owning page when a change affects one of these contracts.
 
 | Child | Capability                                                                                                                                                                           |
 | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -20,4 +24,4 @@ The [Marshal roadmap](https://github.com/axross/runners/issues/72) assigns these
 | X1    | [The on-demand pool's scale-set name, listener state and assigned count on its existing card](./github-status.md#on-demand-pools-in-the-window)                                      |
 | M4    | [The Settings tab on the Mac](./settings.md#the-settings-tab-on-the-mac)                                                                                                             |
 
-Document a new agent message with the [protocol version rules](../core/agent-protocol.md#version-rules).
+Document a new message of today's agent with the [protocol version rules](../core/agent-protocol.md#version-rules).

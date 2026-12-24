@@ -14,16 +14,18 @@ host configuration, with the reference for every field, is under
 and the trust rules the host is reviewed against are in
 [Security](../security/index.md).
 
-**The command line.** Since W1's installer pull request there is no command line: each
+**The `marshal` command line.** No command line is shipped today; a
+[new one](../core/command-line.md), `crewshed`, is designed, not built. Since W1's
+installer pull request, each
 release after the CLI recovery release carries Marshal and its per-user MSI, and the app's menu and window are how a
 host is run. The axpc host still runs its pools with the command line,
-`marshal`, until it moves to the app. The command line's installation procedures are
+`marshal`, until it moves to the app. That command line's installation procedures are
 in the guide at the last command-line release's tag, and the program tree that
 release identifies holds its commands, token files and `--config` path, as
 [The Last Command-Line Release](../core/release-artifacts.md#the-last-command-line-release)
 says. A host moves from it to the app with that release's uninstall procedure, then
 [Installing Marshal](#installing-marshal). The host evidence that names a command
-was made with the command line; the app shares its runtime, image check and
+was made with the `marshal` command line; the app shares its runtime, image check and
 diagnostics, and its own run on axpc is recorded on
 [#73](https://github.com/axross/runners/issues/73).
 
@@ -38,7 +40,10 @@ diagnostics, and its own run on axpc is recorded on
   It starts at sign-in only while `start_at_login` is on in `config.toml`'s
   `[lifecycle]`; otherwise, after a reboot or a sign-out the pools stay down until you
   start Crewshed again from its Start menu entry, Marshal. A job whose labels match
-  no runner waits in the queue until GitHub cancels it.
+  no runner waits in the queue until GitHub cancels it. In the
+  [core service](../core/core-service.md#what-starts-the-core-and-the-runners) design,
+  which is not built, `start_at_login` decides whether login starts the core and the
+  runners, and opening the GUI starts no runners.
 - **Docker Desktop** with the WSL 2 backend. This procedure does not use the
   Hyper-V backend or a Docker Engine inside a WSL distribution.
 - **Windows PowerShell 5.1** (shipped with Windows) or PowerShell 7, for the

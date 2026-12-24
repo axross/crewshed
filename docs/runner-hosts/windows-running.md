@@ -22,6 +22,10 @@ and stopped, and the window names the problem. Unless
 `start_at_login` is on, nothing starts Crewshed at sign-in: after a reboot or a sign-out
 the pools stay down until you start it again.
 
+This is today's app. In the
+[core service](../core/core-service.md#what-starts-the-core-and-the-runners) design,
+which is not built, opening the GUI starts no runners.
+
 From the notification-area icon's menu:
 
 | Item                  | What it does                                                                                                                                                                                                                                                    |

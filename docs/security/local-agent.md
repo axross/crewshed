@@ -8,7 +8,21 @@ description: "Trace who can reach the resident agent, which process handles cred
 
 The resident agent holds the lock, handles credentials and runs jobs. The app and same-user clients reach it over a local channel. These boundaries govern configuration changes, job clients and private diagnostics.
 
+**This page describes today's library and app, whose agent serves
+[protocol version 2](../core/agent-protocol.md#protocol-version-2).** In the
+[core service](../core/core-service.md) design, which is not built, the core takes the
+agent's place and serves [protocol version 3](../core/protocol-v3.md) to a
+[command line](../core/command-line.md) and the GUI.
+
 ## One Instance per Machine, Reached Only by Its User
+
+This section describes today's agent. In the core service design, which is not built,
+version 3
+[keeps the per-user control channel and its access checks](../core/protocol-v3.md#transport),
+and [one machine-wide lock](../core/core-service.md#what-the-core-owns) still keeps one
+core. A core also
+[refuses to run inside a sandbox of its caller](../core/core-service.md#where-a-core-runs),
+because it would keep the limits of that sandbox.
 
 The CLI's single-instance lock and control channel decide who can start, stop, or
 query the process that holds every pool's token, so who can reach them is a
@@ -68,6 +82,16 @@ built: its names, modes, and checks.
   those moves; it moves nothing itself, and a release never ships it.
 
 ## The Agent Keeps Tokens in the Operating System's Store
+
+In the core service design, which is not built,
+[only the core writes tokens](../core/core-service.md#what-the-core-owns), as only the
+agent does today, and under today's keys. [`tokens.set`](../core/protocol-v3.md#secrets) is the one request that
+carries a token, and the command line
+[reads one only from standard input or a hidden prompt](../core/command-line.md#secrets).
+Both packages, the GUI's and the command line's,
+[sign the core with one identifier and team](../core/core-service.md#where-a-core-runs),
+and [#361](https://github.com/axross/crewshed/issues/361) decides how a token that an
+older build stored is replaced and removed on macOS.
 
 The resident agent reads each token from the operating system's
 credential store, not from a file, and it receives a token from a client over its
@@ -236,6 +260,14 @@ Residual risks, accepted on a single-user host:
   write can leave the old file, and cannot leave a partial one.
 
 ## Editing the Configuration Through the Agent Moves No Trust Boundary
+
+In the core service design, which is not built, the
+[`config.*` methods](../core/protocol-v3.md#configuration) take the place of
+`config_read`, `config_edit` and `config_reload`, on the same channel. `config.apply`
+can replace or create `config.toml` from text that the request carries, `[lifecycle]`
+included, and a problem with an unknown key
+[gives its place and not the key's text](../core/protocol-v3.md#secrets). A token pasted
+into another text value is still read back, then also by `config show`.
 
 The agent's `config_read`, `config_edit` and `config_reload` methods change the
 configuration, which decides the repositories runners register to, their labels and

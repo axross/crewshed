@@ -16,6 +16,11 @@ owns the Keychain store.
 
 ### The Bundle and the Disk Image
 
+This is today's bundle. In the [core service](../core/core-service.md) design, which is
+not built, the GUI and a [command line](../core/command-line.md) are clients of a
+core that both packages carry. The core, not
+the app, [owns login start](../core/core-service.md#what-the-core-owns).
+
 | Item                 | Value                                                                                                                                                                                                                                                                                                          |
 | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Disk image           | `marshal-<version>-macos-arm64.dmg`: read-only and zlib-compressed, with the volume name `Marshal`, holding `Marshal.app` and a link named `Applications` to `/Applications`                                                                                                                                   |

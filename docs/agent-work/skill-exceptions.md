@@ -252,33 +252,54 @@ with PSScriptAnalyzer.
 ### Deviation - procedures that keep the project's own way
 
 - **Status:** Active.
-- **Rule:** four rules of the installed copies at `axross/skills` commit
-  `1d021a20a58eed1762129cac9a7909d430c1d83b`:
-  1. `software-development`, `references/change-management.md`: "MUST add
-     dependencies through npm rather than editing the manifest by hand".
-  2. `application-security`, `references/supply-chain.md`: "SHOULD select a full
-     commit SHA when publisher trust has not been established".
-  3. `agent-skill-management`, `references/refresh-and-drift.md`: "Treat exit 1
-     as a missed reinstall or hand edit."
-  4. `agent-skill-management`, `SKILL.md`: "MUST refresh all managed skills with
-     `--skill '*'` after broad changes."
-- **Counterexample:** most dependencies here are tools, images, crates and actions,
-  which npm does not manage. The drift script exits with 1 when the library has
-  moved on or holds a skill that is not adopted here. `--skill '*'` would install
-  the library's whole catalogue.
-- **Alternative behaviour:** [dependency pins](../security/dependency-pins.md)
-  states how each kind of dependency is added and that an action is named by its
-  major tag. [Skill installation](./skill-installation.md) names the skills to
-  refresh and has `check:skill-copies` judge a copy.
-- **Rationale:** each procedure serves the purpose of the rule it replaces, a
-  consistent lock and unedited copies. All of them are older than version 2.
+- **Rule:** five rules of the installed copies at `axross/skills` commit
+  `1d021a20a58eed1762129cac9a7909d430c1d83b`. The fields below use these numbers.
+  1. `software-development`,
+     [Adding Dependencies](../../.claude/skills/software-development/references/change-management.md#adding-dependencies):
+     "MUST add dependencies through npm rather than editing the manifest by hand".
+  2. `application-security`,
+     [CI Action Identity and Exposure](../../.claude/skills/application-security/references/supply-chain.md#ci-action-identity-and-exposure):
+     "SHOULD select a full commit SHA when publisher trust has not been
+     established or immutable action identity is required."
+  3. `application-security`,
+     [Build Securely](../../.claude/skills/application-security/references/supply-chain.md#build-securely):
+     "MUST confirm a permissive license (MIT / ISC / Apache-2.0)".
+  4. `agent-skill-management`,
+     [Installed-Copy Drift Check](../../.claude/skills/agent-skill-management/references/refresh-and-drift.md#installed-copy-drift-check):
+     "Treat exit 1 as a missed reinstall or hand edit."
+  5. `agent-skill-management`,
+     [Install and Refresh](../../.claude/skills/agent-skill-management/SKILL.md#distributable-skills-install-and-refresh):
+     "MUST refresh all managed skills with `--skill '*'` after broad changes."
+- **Counterexample:**
+  1. npm does not manage the tools, images, crates and actions used here.
+  2. `check:action-references` fails on an action named by a commit SHA.
+  3. The app needs crates under other licences, such as `MPL-2.0`.
+  4. The drift script also exits with 1 when the library has moved on, or has a
+     skill that is not adopted here.
+  5. `--skill '*'` would install the library's whole catalogue.
+- **Alternative behaviour:**
+  1. A dependency outside npm is added in its own manifest and pinned as
+     [Dependency pins](../security/dependency-pins.md) states.
+  2. An action is named by its major tag, and `actions.lock` records its commit.
+  3. The accepted licences are the ones that Dependency pins names.
+  4. `check:skill-copies` judges a copy, as
+     [Skill installation](./skill-installation.md) states.
+  5. The refresh command there names each skill.
+- **Rationale:**
+  1. Each manifest still moves together with its own lock.
+  2. The commit is fixed all the same, and a re-lock shows a new one as a diff.
+  3. Each further licence was reviewed, and its obligations are met.
+  4. The check compares a copy with the commit that the lockfile records.
+  5. Only the adopted skills are installed.
 - **Adoption evidence:** the maintainer's plan approval of 2026-12-24, recorded at
   [#391 comment 8025514573](https://github.com/axross/crewshed/issues/391#issuecomment-8025514573).
   The plan states that the project keeps its present gates and values wherever
-  version 2 differs. The merge of the pull request for part 4 of
+  version 2 differs. Procedures 1, 2, 3 and 5 were in force at that
+  approval. The same plan describes the check in 4, which part 2 added. The merge of the pull request for part 4 of
   [#391](https://github.com/axross/crewshed/issues/391) adopts this entry.
-- **Scope:** dependencies, actions and installed skills of this repository.
-- **Reassessment:** when one of the four rules or the project's procedure changes.
+- **Scope:** dependencies, actions and installed skills of this repository, for
+  these five rules only.
+- **Reassessment:** when one of the five rules or the project's procedure changes.
 - **Upstream status:** no request is filed. No skill defect is claimed.
 
 <a id="deviation---a-failed-claude-ci-inline-publication-gets-a-failure-notice"></a>

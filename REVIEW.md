@@ -78,9 +78,10 @@ In this repository, a hard project rule is every rule that a skill whose
 `description` matches the changed files states as required, and every applicable
 rule that the project conventions, such as [Security](./docs/security/index.md),
 state as required. The rule counts with the word MUST or without it: a plain
-instruction, such as "Flag ..." or "Do not ...", states a requirement. Advice
-worded with SHOULD, MAY, "prefer" or "normally" is a recommendation and not a
-hard rule. Hard rules are subject to registered deviations in the
+instruction, such as "Flag ..." or "Do not ...", states a requirement. A rule
+worded with MUST or MUST NOT is always hard, whatever other words it holds.
+Otherwise, advice worded with SHOULD, MAY, "prefer" or "normally" is a
+recommendation and not a hard rule. Hard rules are subject to registered deviations in the
 [Agent Skills register](./docs/agent-work/skill-exceptions.md#the-register).
 Code Review's
 [Two-Label Severity](./.claude/skills/code-review/references/posted-review-policy.md#two-label-severity)

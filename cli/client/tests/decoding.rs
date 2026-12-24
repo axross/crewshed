@@ -387,12 +387,26 @@ fn a_line_that_is_not_json_is_told_from_an_invalid_request() {
         r#"{"jsonrpc":"2.0","id":1}"#,
         r#"{"jsonrpc":"2.0","id":1,"id":2,"method":"core.ping"}"#,
         r#"[{"jsonrpc":"2.0","id":1,"method":"core.ping"}]"#,
+        r#"{"jsonrpc":"2.0","id":null,"method":"core.ping"}"#,
+        r#"{"jsonrpc":"2.0","id":1.5,"method":"core.ping"}"#,
+        r#"{"jsonrpc":"2.0","id":18446744073709551616,"method":"core.ping"}"#,
         // the members' values, in their order.
         r#" ["2.0",1,"core.ping",null]"#,
         &deep,
     ] {
         assert_eq!(Request::read(line), Err(Unreadable::NotARequest), "{line}");
     }
+    let id = |id: &str| {
+        Request::read(&format!(r#"{{"jsonrpc":"2.0",{id}"method":"core.ping"}}"#))
+            .unwrap()
+            .id
+    };
+    assert_eq!(id(""), None);
+    assert_eq!(
+        id(r#""id":18446744073709551615,"#),
+        Some(Id::Number(u64::MAX.into()))
+    );
+    assert_eq!(id(r#""id":-1,"#), Some(Id::Number((-1).into())));
 }
 
 #[test]

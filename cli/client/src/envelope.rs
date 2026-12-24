@@ -60,7 +60,7 @@ pub enum Unreadable {
 #[derive(Deserialize)]
 struct RequestMembers {
     jsonrpc: JsonRpc,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "present")]
     id: Option<Id>,
     method: String,
     #[serde(default, deserialize_with = "unique_members")]
@@ -87,6 +87,11 @@ impl Request {
             method,
             params,
         } = serde_json::from_str(line).map_err(|_| Unreadable::NotARequest)?;
+        // an integer past 64 bits is held as a float too, and would not be repeated as
+        // it was sent.
+        if matches!(&id, Some(Id::Number(number)) if number.is_f64()) {
+            return Err(Unreadable::NotARequest);
+        }
         Ok(Self {
             jsonrpc,
             id,
@@ -109,6 +114,11 @@ impl fmt::Debug for Request {
             .field("params", &"<redacted>")
             .finish()
     }
+}
+
+/// an `id` that is there, so `null` is not taken for none.
+fn present<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Id>, D::Error> {
+    Id::deserialize(deserializer).map(Some)
 }
 
 /// `params` as they are read: an object that names a member twice, at any depth, is

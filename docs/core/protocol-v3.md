@@ -6,7 +6,8 @@ description: "Which methods, errors, limits and version rules will protocol vers
 
 # Protocol version 3
 
-**This page describes a design that is not built.** These issues of
+**This page describes a design of which only the message types are built.** These
+issues of
 [Epic #376](https://github.com/axross/crewshed/issues/376) build it:
 [#361](https://github.com/axross/crewshed/issues/361) (the foundation, runners
 and tokens), [#362](https://github.com/axross/crewshed/issues/362)
@@ -48,7 +49,8 @@ The transport follows these rules:
   the client also checks, before it sends a byte, that the server runs as the
   current user.
 - Batches are refused. This departs from JSON-RPC 2.0.
-- The core never acts on a request without an `id`.
+- The core never acts on a request without an `id`, which is a string or an
+  integer that fits 64 bits.
 - Parameters are named.
 - Answers can arrive in another order than requests.
 - Integers are written without a fraction or an exponent.

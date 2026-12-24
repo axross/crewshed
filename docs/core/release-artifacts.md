@@ -179,7 +179,7 @@ administrator rights, and:
   entry named Marshal that starts the app. The notices are the app's checked-in file
   for Windows
   ([`app/notices/THIRD-PARTY-NOTICES-windows.txt`](../../app/notices/THIRD-PARTY-NOTICES-windows.txt)),
-  installed as `THIRD-PARTY-NOTICES.txt`. It adds nothing to `PATH`.
+  installed as `THIRD-PARTY-NOTICES.txt`. The package adds nothing to `PATH`.
 - has its own upgrade code, `{F53C5F78-BA20-4941-9091-988AFDFD656B}`, which never
   changes, and its own component codes. The command line's MSI has another upgrade
   code, so neither installer upgrades or removes the other, and when both are

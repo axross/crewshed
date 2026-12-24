@@ -157,8 +157,9 @@ and the running app stays as it was: the app drops the update, starts its agent 
 after any failed install and checks again an hour later.
 
 Only when the move back fails too does the plugin keep the old bundle as `Marshal
-(previous version).app` beside it, or in the home folder, or, if neither can be written,
-in the system temporary folder, which macOS empties on its own. Then nothing is at
+(previous version).app` beside it, or in the home folder, or, if neither can be written, where it
+moved it aside, usually in the system temporary folder, which macOS empties on its own
+([names](../core/file-locations.md#private-state)). Then nothing is at
 `Marshal.app`. The running app keeps its icon, since its process and its open files are
 untouched, but it cannot start an agent from a path that holds no file, so it refuses
 (`OwnExecutable::check`: `the executable <path> cannot be read`, and the connect step

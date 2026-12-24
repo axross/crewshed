@@ -6,6 +6,12 @@ description: "Which runner and job states can polling establish, and when does i
 
 # GitHub status polling
 
+**This page describes today's app, which publishes GitHub status over
+[protocol version 2](./agent-protocol.md#protocol-version-2).** Protocol version 3,
+which is designed and not built, keeps the intervals and the request budget, but
+[`github.get`](./protocol-v3.md#github-status) needs no subscription, and a
+[liveness rule](./protocol-v3.md#liveness) replaces the renewal.
+
 ## GitHub Status
 
 GitHub status is what GitHub says about this host's runners, for the window only:

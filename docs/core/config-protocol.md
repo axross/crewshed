@@ -6,6 +6,11 @@ description: "What does the agent do when a client reads, edits or reloads confi
 
 # Configuration editing protocol
 
+**This page describes today's app and
+[protocol version 2](./agent-protocol.md#protocol-version-2).**
+[Protocol version 3](./protocol-v3.md#configuration), which is designed and not
+built, replaces these three requests with its own `config.*` methods.
+
 ## Editing the Configuration
 
 `config_read`, `config_edit` and `config_reload` let a client edit `config.toml` and

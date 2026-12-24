@@ -162,6 +162,46 @@ with PSScriptAnalyzer.
 - **Upstream status:** the [trial register](https://github.com/axross/skills/blob/42795d63d857ea17367a5b28495066107f1db9eb/docs/operations/agent-skills.md#deviation--claude-app-token-and-the-actions-token-trial)
   records the library's decision. No skill defect is claimed.
 
+### Deviation - proven skill copies are not read in review
+
+- **Status:** Active.
+- **Rule:** `code-review`'s Reading Surrounding Context section, in
+  [`references/scoping.md`](../../.claude/skills/code-review/references/scoping.md#reading-surrounding-context):
+  "MUST read the full file containing each changed hunk, not only the hunk."
+  This is the installed copy at `axross/skills` commit
+  `661af6a305457302c44f40e363387d99d9c2b228`.
+- **Counterexample:** the move to version 2 of the library changes 187
+  generated files, and a posted review does not read a refresh of that size in
+  full. The reviews of the refreshes in
+  [#246](https://github.com/axross/crewshed/pull/246) and
+  [#262](https://github.com/axross/crewshed/pull/262) reported the copies as not
+  read. Unread required material keeps a pull request from becoming ready.
+- **Alternative behaviour:** no reviewer on any route has to read a
+  [proven skill copy](./independent-review.md#proven-skill-copies), a file that
+  its refresh removes, or a skill removed together with its lock entry. The
+  merge checks compare each copy with the library at the recorded commit.
+- **Rationale:** the comparison shows what reading a copy could show about this
+  repository, that it is the library's text at that commit. The library reviews
+  that text itself. The alternative offered, keeping the copies required, needed
+  an install split into about ten small pull requests.
+- **Adoption evidence:** the maintainer's decision of 2026-12-24 in the session's
+  question tool, recorded at
+  [#391 comment 8024715857](https://github.com/axross/crewshed/issues/391#issuecomment-8024715857),
+  accepting that a mistake in the library's own text is not caught here; the
+  plan approval of the same day, recorded at
+  [#391 comment 8025514573](https://github.com/axross/crewshed/issues/391#issuecomment-8025514573);
+  and adopted by the maintainer's merge of the pull request for part 2 of
+  [#391](https://github.com/axross/crewshed/issues/391).
+- **Scope:** the installed copies under `.claude/skills/` as material under
+  review, under the conditions in
+  [Proven skill copies](./independent-review.md#proven-skill-copies). Skills
+  that a reviewer applies, a copy that a hand-written change names as the owner
+  of a rule, and every hand-written file stay required.
+- **Reassessment:** when the rule changes, when the comparison check or what it
+  compares changes, or when a mistake in library text reaches this repository
+  that reading the copies would have caught.
+- **Upstream status:** no request is filed. No skill defect is claimed.
+
 <a id="deviation---a-failed-claude-ci-inline-publication-gets-a-failure-notice"></a>
 
 ### Claude CI plugin review
@@ -179,7 +219,8 @@ The [first measured round](https://github.com/axross/runners/issues/258#issuecom
 left files unread despite a dedicated retrieval tool. Claude CI checks
 [the full diff and necessary context](./claude-ci-review.md#what-a-claude-ci-round-reads)
 to focus on what can affect the change. It may omit unrelated unchanged
-lines. Missing required material still blocks completion.
+lines, and [proven skill copies](#deviation---proven-skill-copies-are-not-read-in-review).
+Missing required material still blocks completion.
 
 **PR data and triggers.** [Running a Reviewer Safely in CI](../../.claude/skills/code-review/references/posted-review-policy.md#running-a-reviewer-safely-in-ci)
 forbids a head checkout and requires trusted author association. A diff

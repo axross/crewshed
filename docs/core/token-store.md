@@ -6,6 +6,12 @@ description: "Which credentials can the agent read, replace or remove on Windows
 
 # Host token store
 
+**The requests that this page names, such as `token_set`, are those of today's app
+and [protocol version 2](./agent-protocol.md#protocol-version-2).** In the
+[core service](./core-service.md#what-the-core-owns) design, which is not built,
+only the core writes tokens, through
+[`tokens.set` and `tokens.remove`](./protocol-v3.md#tokens), under the same keys.
+
 ## The Token Store
 
 `token_store` is the one place the agent keeps a token. The interface names no

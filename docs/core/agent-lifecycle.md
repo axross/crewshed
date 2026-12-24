@@ -6,6 +6,14 @@ description: "Which lifecycle settings and drain conditions govern stopping, res
 
 # Agent lifecycle and update drain
 
+**This page describes today's app and
+[protocol version 2](./agent-protocol.md#protocol-version-2).** In a design that is
+not built, the [core service](./core-service.md#what-starts-the-core-and-the-runners)
+owns login start, and `start_at_login` decides whether login starts both the core and
+the runners. `start_runners_on_launch` goes away, opening the GUI starts no runners,
+and the lifecycle settings change through
+[`settings.set`](./protocol-v3.md#settings).
+
 ## The Agent's Signals
 
 The agent acts on the five `[lifecycle]` settings of
@@ -138,6 +146,12 @@ installs an update, it asks the agent to drain: to stop registering runners and 
 once the jobs already running have finished, within 6 hours. The `version` param is
 the version of the update, three numbers and an optional suffix, at most 64
 characters in all; anything else is `invalid_request`.
+
+This drain is version 2's, and closing the connection that asked for it can cancel
+it. [Protocol version 3](./protocol-v3.md), which is designed and not built, has no
+drain request. There an update
+[replaces the core](./core-service.md#replacing-the-core), and once the newer core
+has attached, the replacement goes on without its requester.
 
 A runner is busy once its container's output has carried a line that reads
 `Running job:` after the runner's timestamp, and idle once it has carried

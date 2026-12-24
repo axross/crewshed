@@ -138,6 +138,8 @@ test("only the target verification receives the job token", () => {
     ),
     0,
   );
+  // either context passed whole would carry the token too.
+  assert.doesNotMatch(source, /\btoJSON\s*\(\s*(?:github|secrets)\s*\)/i);
 });
 
 test("the target lookup takes the token on stdin and logs its rate limit", () => {
@@ -148,6 +150,14 @@ test("the target lookup takes the token on stdin and logs its rate limit", () =>
     "the step printed the token",
   );
   assert.equal(input, `Authorization: Bearer ${jobToken}\n`);
+  // curl reads whatever is neither an option nor an option's value as a URL.
+  const valued = ["--max-time", "--header", "--write-out"];
+  assert.deepEqual(
+    args.filter(
+      (arg, i) => !arg.startsWith("-") && !valued.includes(args[i - 1]),
+    ),
+    ["https://example.invalid/repos/owner/repo/pulls/1"],
+  );
   assert.equal(args[args.indexOf("--header") + 1], "@-");
   assert.ok(
     args.every((arg) => !arg.includes(jobToken)),

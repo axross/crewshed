@@ -1,6 +1,7 @@
-// shared by the specs of the relock composite actions and of the relock workflow.
-// it reads YAML with this repository's own reader and adds no dependency. a pull
-// request can edit these specs, so they flag an accidental change only.
+// shared by the specs of the relock composite actions and of the relock workflow,
+// and by the Claude review workflow test for its job token checks. it reads YAML
+// with this repository's own reader and adds no dependency. a pull request can
+// edit these specs, so they flag an accidental change only.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";

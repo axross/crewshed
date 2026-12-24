@@ -218,13 +218,12 @@ impl Screen {
             }
             Delivery::Effect(Effect::WindowShown) => self.visible = true,
             Delivery::Effect(Effect::ClearSecrets) => {
-                self.routing.hidden(cx);
                 self.visible = false;
                 self.announcements.clear();
                 self.announced.clear();
             }
             Delivery::Effect(Effect::Question { question, then }) => {
-                self.routing.hidden(cx);
+                self.routing.invalidate_review();
                 question::ask(self, question, then, cx);
             }
             Delivery::Effect(Effect::Shutdown) => {
@@ -282,6 +281,7 @@ impl Screen {
             window_state::discard(window, cx);
             return;
         }
+        self.routing.opening();
         let handle = self.handle.clone();
         let bridge = Arc::clone(&self.bridge);
         let set_visible = move |visible| {
@@ -327,6 +327,7 @@ impl Screen {
     fn window_closed(&mut self, id: WindowId, cx: &mut Context<Self>) {
         if self.main.is_window(id) {
             self.main = WindowState::Closed;
+            self.routing.closed(cx);
             #[cfg(target_os = "macos")]
             cx.set_activation_policy(gpui_kit::ActivationPolicy::Accessory);
             self.handle.window_shown(false);
@@ -524,8 +525,14 @@ impl Render for Screen {
                 .find(|item| item.action == crewshed_view::Action::Quit)
         });
         let quit_label = quit_item.map_or("Quit Marshal", |item| item.label.as_str());
+        // one handle, so that the action keeps its focus when it turns unavailable or back
+        let quit_focus = window
+            .use_keyed_state("quit-focus", cx, |_, cx| cx.focus_handle())
+            .read(cx)
+            .clone();
         let quit = if quit_item.is_some_and(|item| item.available) {
             button("quit", quit_label.into(), &colors)
+                .track_focus(&quit_focus)
                 .on_click(
                     cx.listener(|screen, _, _, _| screen.bridge.send(Effect::Menu("quit".into()))),
                 )
@@ -537,9 +544,8 @@ impl Render for Screen {
                 quit_item
                     .and_then(|item| item.reason.as_deref())
                     .unwrap_or("Waiting for the agent's state."),
+                &quit_focus,
                 &colors,
-                window,
-                cx,
             )
             .into_any_element()
         };

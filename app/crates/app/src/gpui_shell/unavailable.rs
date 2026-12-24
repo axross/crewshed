@@ -4,7 +4,7 @@
 use gpui_kit::TestSupportExt as _;
 use gpui_kit::base::{A11yDisabledExt, ColorTokens, Tooltip};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Context, Div, Role, SharedString, Stateful, Window, div};
+use gpui_kit::{Context, Div, FocusHandle, Role, SharedString, Stateful, Window, div};
 
 use super::{line, palette};
 
@@ -26,14 +26,9 @@ pub(super) fn action(
     id: &'static str,
     label: &str,
     reason: &str,
+    focus: &FocusHandle,
     colors: &ColorTokens,
-    window: &mut Window,
-    cx: &mut App,
 ) -> Div {
-    let focus = window
-        .use_keyed_state(id, cx, |_, cx| cx.focus_handle())
-        .read(cx)
-        .clone();
     let popup = reason.to_owned();
     let button = face(id, label, colors)
         .role(Role::Button)
@@ -41,7 +36,7 @@ pub(super) fn action(
         .aria_description(reason.to_owned())
         .tooltip(move |_, cx| cx.new(|_| Reason(popup.clone())).into())
         .test_support()
-        .track_focus(&focus.tab_stop(true))
+        .track_focus(&focus.clone().tab_stop(true))
         .a11y_disabled(true);
     div()
         .flex()

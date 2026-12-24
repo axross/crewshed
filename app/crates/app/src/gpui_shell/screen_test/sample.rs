@@ -1,16 +1,15 @@
 //! what a test can check of the window without a screen: that the review's actions stay
-//! inside a narrow window, that Tab reaches each control and paints the ring, that text
-//! and ring keep their contrast, and that an unavailable action stays inert. the colour
-//! of drawn text is not available, so a contrast check takes the colour the shell's own
-//! element sets, and reads the fill and the border painted on the frame.
+//! inside a narrow window, that Tab reaches the controls and paints the ring, that the
+//! text and rings named here keep their contrast, and that an unavailable review stays
+//! inert. the colour of drawn text is not available, so a contrast check takes the colour
+//! the shell's own element sets, and reads the fill and the border painted on the frame.
 
 use crewshed_session::{Act, Then};
-use gpui_kit::{
-    Focusable as _, Hsla, Rgba, ScaledPixels, ScrollDelta, Styled as _, point, px, size,
-};
+use crewshed_view::{Clock, Connection, Input as ViewInput};
+use gpui_kit::{Hsla, Rgba, ScaledPixels, ScrollDelta, Styled as _, point, px, size};
 
 use super::super::test_support::question;
-use super::super::{DarkWindows, button, palette, panel, unavailable};
+use super::super::{DarkWindows, Delivery, button, palette, panel, unavailable};
 use super::*;
 
 /// whether two rectangles are the same to the device pixel.
@@ -100,6 +99,21 @@ fn whole(window: &Window, id: &'static str) -> bool {
     inside && shown.is_some_and(|shown| near(shown, bounds))
 }
 
+/// the window as it is when no agent answers, which leaves nothing to read.
+fn disconnect(shell: &Shell, cx: &mut TestAppContext) {
+    let input = ViewInput::new(Connection::NoAgent, None, Clock::new(0, 0)).editor(true);
+    let view = Box::new(crewshed_view::build(&input));
+    shell.screen.update(cx, |screen, cx| {
+        screen.deliver(Delivery::Snapshot(view), cx);
+    });
+    shell.settle(cx);
+}
+
+fn unavailable_now(shell: &Shell, id: &'static str, cx: &mut TestAppContext) {
+    let disabled = shell.act(cx, |window, _| window.find(id).disabled());
+    assert_eq!(disabled, Some(true), "{id} is unavailable");
+}
+
 #[gpui_kit::test]
 fn the_reviews_actions_stay_inside_a_narrow_window(cx: &mut TestAppContext) {
     let shell = with_label("initial", cx);
@@ -170,17 +184,21 @@ fn tab_through(shell: &Shell, ids: &[&'static str], cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn tab_reaches_each_control_in_order_and_paints_the_ring(cx: &mut TestAppContext) {
     let shell = Shell::launch(cx);
-    shell.report("running", cx);
+    disconnect(&shell, cx);
+    unavailable_now(&shell, "read-routing", cx);
     shell.act(cx, |window, cx| {
         let ring = palette(window, cx).ring;
         assert_ne!(edge(window, "read-routing"), ring);
         assert_ne!(edge(window, "quit"), ring);
     });
     tab_through(&shell, &["read-routing", "quit"], cx);
+    shell.report("running", cx);
+    tab_through(&shell, &["quit", "read-routing"], cx);
 
     shell.answer([read("r1", json!({"routing_label": "initial"}))]);
     shell.click("read-routing", cx);
-    tab_through(&shell, &["routing-input", "review-routing", "quit"], cx);
+    // the read leaves the keyboard in the field
+    tab_through(&shell, &["review-routing", "quit", "routing-input"], cx);
 
     // the review opens on Cancel and keeps the focus inside
     shell.click("routing-input", cx);
@@ -196,6 +214,9 @@ fn tab_reaches_each_control_in_order_and_paints_the_ring(cx: &mut TestAppContext
     shell.report("building", cx);
     shell.click("routing-input", cx);
     tab_through(&shell, &["review-routing", "quit", "routing-input"], cx);
+    shell.report("quitting", cx);
+    unavailable_now(&shell, "quit", cx);
+    tab_through(&shell, &["quit", "routing-input", "review-routing"], cx);
 
     // a confirmation to stop takes a shown window over, and opens on Cancel
     shell.bridge.send(Effect::WindowShown);
@@ -215,24 +236,37 @@ fn readable(shell: &Shell, colour: Hsla, ids: &[&'static str], cx: &mut TestAppC
     });
 }
 
-/// the focused `id` wears a ring that stands out from its own fill and the window's.
+/// Tab, until `id` is focused and wears a ring that stands out from its own fill and the
+/// window's.
 fn ringed(shell: &Shell, id: &'static str, cx: &mut TestAppContext) {
+    for _ in 0..4 {
+        if !shell.focused(id, cx) {
+            shell.press("tab", cx);
+        }
+    }
     assert!(shell.focused(id, cx));
     shell.act(cx, |window, cx| {
         let ring = edge(window, id);
-        assert_eq!(ring, palette(window, cx).ring);
-        // the pool's name lies straight on the window's background
-        for behind in [fill(window, id), fill(window, "pool-name")] {
+        assert_eq!(ring, palette(window, cx).ring, "the ring of {id}");
+        // a line of text lies straight on the window's background
+        let plain = match window.try_find("summary") {
+            Some(_) => "summary",
+            None => "question-title",
+        };
+        for behind in [fill(window, id), fill(window, plain)] {
             let ratio = contrast(ring, behind);
             assert!(ratio >= 3., "the ring of {id} has {ratio}:1");
         }
     });
 }
 
-/// checks every text and ring of the window, and returns the background they were painted
-/// on, to show which palette that was.
+/// checks the text and rings it names, in each state that shows them, and returns the
+/// background they were painted on, to show which palette that was.
 fn contrast_sample(cx: &mut TestAppContext) -> Hsla {
-    let shell = with_label("initial", cx);
+    let shell = Shell::launch(cx);
+    // GPUI does not report a painted element's text colour, so these are the colours a
+    // freshly built panel, button and unavailable action set. a colour that something
+    // further down set over one of them would not be seen
     let (plain, on_button, on_unavailable) = shell.act(cx, |window, cx| {
         let colors = palette(window, cx);
         let plain = panel(window, cx).0.style().text.color.unwrap();
@@ -244,6 +278,13 @@ fn contrast_sample(cx: &mut TestAppContext) -> Hsla {
         let mut face = unavailable::face("sample", "", &colors);
         (plain, on_button, face.style().text.color.unwrap_or(plain))
     });
+
+    disconnect(&shell, cx);
+    readable(&shell, plain, &["summary", "read-routing-reason"], cx);
+    readable(&shell, on_unavailable, &["read-routing"], cx);
+    ringed(&shell, "read-routing", cx);
+    shell.report("running", cx);
+    read_label(&shell, "initial", cx);
 
     // the text cursor is all that shows a text field has the focus
     shell.click("routing-input", cx);
@@ -267,6 +308,7 @@ fn contrast_sample(cx: &mut TestAppContext) -> Hsla {
     shell.answer([Err(Failure::Other("refused".into())), change("r2", 1)]);
     shell.click("review-routing", cx);
     let text = [
+        "summary",
         "pool-name",
         "pool-line",
         "routing-label",
@@ -280,12 +322,12 @@ fn contrast_sample(cx: &mut TestAppContext) -> Hsla {
     ringed(&shell, "review-routing", cx);
 
     shell.press("enter", cx);
-    readable(
-        &shell,
-        plain,
-        &["routing-title", "routing-effect-label"],
-        cx,
-    );
+    let effects = [
+        "routing-title",
+        "routing-effect-label",
+        "routing-effect-when",
+    ];
+    readable(&shell, plain, &effects, cx);
     let actions = ["cancel-routing", "apply-routing"];
     readable(&shell, on_button, &actions, cx);
     ringed(&shell, "cancel-routing", cx);
@@ -299,7 +341,25 @@ fn contrast_sample(cx: &mut TestAppContext) -> Hsla {
     shell.click("routing-input", cx);
     shell.press("tab", cx);
     ringed(&shell, "review-routing", cx);
-    shell.act(cx, |window, _| fill(window, "pool-name"))
+
+    shell.report("quitting", cx);
+    readable(&shell, plain, &["quit-reason"], cx);
+    readable(&shell, on_unavailable, &["quit"], cx);
+    ringed(&shell, "quit", cx);
+
+    // no configuration: a note stands where the pool was
+    shell.report("stopped_no_configuration", cx);
+    readable(&shell, plain, &["summary", "pools-note"], cx);
+    let background = shell.act(cx, |window, _| fill(window, "summary"));
+
+    shell.bridge.send(Effect::WindowShown);
+    shell.bridge.send(question(Then::Act(Act::StopAll)));
+    shell.settle(cx);
+    readable(&shell, plain, &["question-title", "question-body"], cx);
+    readable(&shell, on_button, &["cancel", "confirm"], cx);
+    ringed(&shell, "cancel", cx);
+    ringed(&shell, "confirm", cx);
+    background
 }
 
 #[gpui_kit::test]

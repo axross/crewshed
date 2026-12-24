@@ -15,10 +15,11 @@ use crewshed_session::{
 use crewshed_view::View;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
-    AnyWindowHandle, App, AppContext as _, Entity, TestAppContext, VisualTestContext, Window,
+    AnyWindowHandle, App, AppContext as _, Entity, Focusable as _, TestAppContext,
+    VisualTestContext, Window,
 };
 use serde_json::{Value, json};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 
 use super::test_support::{Lines, session};
 use super::{Bridge, Desktop, Effect, Resident, Screen, Tray, attach, bridge};
@@ -29,6 +30,8 @@ type Answer = Result<ConfigAnswer, Failure>;
 struct AgentState {
     requests: Vec<ConfigRequest>,
     answers: VecDeque<Answer>,
+    /// the next request is answered only once this is released.
+    held: Option<oneshot::Receiver<()>>,
     pushes: Option<mpsc::UnboundedReceiver<Pushed>>,
 }
 
@@ -60,10 +63,17 @@ impl Dial for Agent {
 
 impl Link for Agent {
     async fn config(&self, request: ConfigRequest) -> Answer {
-        let mut state = self.state();
-        state.requests.push(request);
-        let unexpected = Err(Failure::Other("no answer queued".into()));
-        state.answers.pop_front().unwrap_or(unexpected)
+        let (held, answer) = {
+            let mut state = self.state();
+            state.requests.push(request);
+            let unexpected = Err(Failure::Other("no answer queued".into()));
+            let answer = state.answers.pop_front().unwrap_or(unexpected);
+            (state.held.take(), answer)
+        };
+        if let Some(held) = held {
+            let _ = held.await;
+        }
+        answer
     }
 
     async fn subscribe(&self) -> Result<(), Failure> {
@@ -172,6 +182,13 @@ impl Shell {
         self.agent.state().answers.extend(answers);
     }
 
+    /// keeps the next request's answer back until the returned sender is dropped.
+    fn hold(&self) -> oneshot::Sender<()> {
+        let (release, held) = oneshot::channel();
+        self.agent.state().held = Some(held);
+        release
+    }
+
     fn requests(&self) -> Vec<ConfigRequest> {
         self.agent.state().requests.clone()
     }
@@ -195,6 +212,18 @@ impl Shell {
     /// a pointer click on the middle of where `id` is painted.
     fn click(&self, id: &'static str, cx: &mut TestAppContext) {
         self.act(cx, |window, cx| window.click(id, cx));
+    }
+
+    /// whether the window paints `id` at all.
+    fn shows(&self, id: &'static str, cx: &mut TestAppContext) -> bool {
+        self.act(cx, |window, _| window.try_find(id).is_some())
+    }
+
+    fn field_focused(&self, cx: &mut TestAppContext) -> bool {
+        self.act(cx, |window, cx| {
+            let input = self.screen.read(cx).routing.input();
+            input.is_some_and(|input| input.read(cx).focus_handle(cx).is_focused(window))
+        })
     }
 
     fn type_text(&self, text: &str, cx: &mut TestAppContext) {
@@ -239,11 +268,15 @@ fn read(revision: &str, settings: Value) -> Answer {
 }
 
 fn change(revision: &str, pools: usize) -> Answer {
+    // a running agent applies a change at once
+    checked_change(revision, pools, true)
+}
+
+fn checked_change(revision: &str, pools: usize, applies: bool) -> Answer {
     let effects: Vec<_> = (0..pools)
         .map(|n| json!({"pool": format!("worker-{n}"), "change": "restarted"}))
         .collect();
-    // a running agent applies a change at once
-    let change = json!({"revision": revision, "effects": effects, "applies": true});
+    let change = json!({"revision": revision, "effects": effects, "applies": applies});
     Ok(ConfigAnswer::Change(
         serde_json::from_value::<ConfigChange>(change).unwrap(),
     ))
@@ -272,10 +305,14 @@ fn saved(revision: &str, label: &str) -> [ConfigRequest; 4] {
 fn with_label(label: &str, cx: &mut TestAppContext) -> Shell {
     let shell = Shell::launch(cx);
     shell.report("running", cx);
+    read_label(&shell, label, cx);
+    shell
+}
+
+fn read_label(shell: &Shell, label: &str, cx: &mut TestAppContext) {
     shell.answer([read("r1", json!({"routing_label": label}))]);
     shell.click("read-routing", cx);
     assert_eq!(shell.field(cx).as_deref(), Some(label));
-    shell
 }
 
 /// replaces the field's text, as a keyboard does, with the field focused.
@@ -283,6 +320,31 @@ fn retype(shell: &Shell, label: &str, cx: &mut TestAppContext) {
     shell.press("secondary-a", cx);
     shell.type_text(label, cx);
     assert_eq!(shell.field(cx).as_deref(), Some(label));
+}
+
+/// a changed draft whose review was asked for, answered by `answers`.
+fn reviewed(answers: impl IntoIterator<Item = Answer>, cx: &mut TestAppContext) -> Shell {
+    let shell = with_label("initial", cx);
+    shell.click("routing-input", cx);
+    retype(&shell, "pool-b", cx);
+    shell.answer(answers);
+    shell.click("review-routing", cx);
+    shell
+}
+
+/// closes the main window, as the user does.
+fn close(shell: &Shell, cx: &mut TestAppContext) {
+    shell.act(cx, |window, _| window.remove_window());
+    assert!(cx.update(|cx| cx.windows().is_empty()));
+}
+
+/// asks for the main window again, as a second launch does.
+fn reopen(shell: &mut Shell, cx: &mut TestAppContext) {
+    let first = shell.window;
+    shell.bridge.send(Effect::Show);
+    shell.settle(cx);
+    shell.attach_to_window(cx);
+    assert_ne!(shell.window, first);
 }
 
 #[gpui_kit::test]
@@ -321,8 +383,8 @@ fn a_label_is_edited_and_saved_by_keyboard_alone(cx: &mut TestAppContext) {
     assert!(shell.focused("read-routing", cx));
     shell.press("enter", cx);
     assert_eq!(shell.field(cx).as_deref(), Some("initial"));
+    assert!(shell.field_focused(cx));
 
-    shell.press("tab", cx);
     retype(&shell, "pool-b", cx);
     shell.press("tab", cx);
     assert!(shell.focused("review-routing", cx));
@@ -337,6 +399,7 @@ fn a_label_is_edited_and_saved_by_keyboard_alone(cx: &mut TestAppContext) {
     assert_eq!(shell.requests(), saved("r1", "pool-b"));
     assert_eq!(shell.field(cx).as_deref(), Some("pool-b"));
     assert!(shell.reads("Routing label saved.", cx));
+    assert!(shell.focused("review-routing", cx));
 
     // the window holds what was saved: the next edit starts from it
     shell.answer([change("r3", 1)]);
@@ -386,7 +449,7 @@ fn a_refused_save_keeps_the_draft_and_says_why(cx: &mut TestAppContext) {
     shell.click("apply-routing", cx);
 
     assert_eq!(shell.requests(), saved("r1", "pool-b"));
-    let why = "the configuration breaks the rules routing_label is taken";
+    let why = "the configuration breaks the rules (routing_label: is taken)";
     assert!(shell.reads(why, cx));
     assert_eq!(shell.field(cx).as_deref(), Some("pool-b"));
 
@@ -402,13 +465,8 @@ fn an_unsaved_draft_survives_closing_and_reopening_the_window(cx: &mut TestAppCo
     shell.click("routing-input", cx);
     retype(&shell, "pool-b", cx);
 
-    let first = shell.window;
-    shell.act(cx, |window, _| window.remove_window());
-    assert!(cx.update(|cx| cx.windows().is_empty()));
-    shell.bridge.send(Effect::Show);
-    shell.settle(cx);
-    shell.attach_to_window(cx);
-    assert_ne!(shell.window, first);
+    close(&shell, cx);
+    reopen(&mut shell, cx);
     assert_eq!(shell.field(cx).as_deref(), Some("pool-b"));
 
     shell.answer([change("r2", 1)]);
@@ -416,4 +474,5 @@ fn an_unsaved_draft_survives_closing_and_reopening_the_window(cx: &mut TestAppCo
     assert_eq!(shell.requests()[1..], [edit("r1", "pool-b", true)]);
 }
 
+mod guards;
 mod sample;

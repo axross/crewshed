@@ -1,16 +1,59 @@
 use crewshed_core::agent::config::ConfigChange;
-use crewshed_session::{ConfigAnswer, ConfigRequest, Failure};
+use crewshed_session::{ConfigAnswer, ConfigRequest, Failure, with_problems};
 use crewshed_view::EditorAccess;
 use gpui_kit::TestSupportExt as _;
 use gpui_kit::base::input::{Input, InputAccessibility, InputEditorStyle, InputState};
 use gpui_kit::base::{Dialog, DialogBackdrop, DialogPopup};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    App, Context, Div, Entity, FocusHandle, KeyDownEvent, Role, ScrollHandle, Text, Window, div, px,
+    App, Context, Div, Entity, FocusHandle, Focusable as _, KeyDownEvent, Role, ScrollHandle, Text,
+    Window, div, px,
 };
 use serde_json::json;
 
 use super::{Screen, button, line, palette};
+
+/// one handle for each control that takes focus, kept for as long as the app runs, so
+/// that an action holds its focus whether it can be taken or not.
+#[derive(Clone)]
+struct Focus {
+    read: FocusHandle,
+    review: FocusHandle,
+    cancel: FocusHandle,
+    apply: FocusHandle,
+}
+
+impl Focus {
+    fn new(cx: &mut App) -> Self {
+        Self {
+            read: cx.focus_handle(),
+            review: cx.focus_handle(),
+            cancel: cx.focus_handle(),
+            apply: cx.focus_handle(),
+        }
+    }
+
+    /// a control of the editor that had the focus and is no longer shown hands it on:
+    /// the read action to `after_read`, any other to `shown`. focus that is anywhere
+    /// else stays there.
+    fn hand_on(
+        &self,
+        shown: &FocusHandle,
+        after_read: &FocusHandle,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let gone = |own: &FocusHandle| own != shown && own.is_focused(window);
+        if gone(&self.read) {
+            after_read.focus(window, cx);
+        } else if [&self.review, &self.cancel, &self.apply]
+            .into_iter()
+            .any(gone)
+        {
+            shown.focus(window, cx);
+        }
+    }
+}
 
 #[derive(Default)]
 pub(super) struct Routing {
@@ -19,8 +62,9 @@ pub(super) struct Routing {
     draft: String,
     input: Option<Entity<InputState>>,
     review: Option<ConfigChange>,
-    opener: Option<FocusHandle>,
-    cancel: Option<FocusHandle>,
+    focus: Option<Focus>,
+    /// whether the open review's dialog has taken the focus.
+    dialog_shown: bool,
     effects_scroll: ScrollHandle,
     busy: bool,
     needs_read: bool,
@@ -34,10 +78,24 @@ impl Routing {
         self.input.as_ref()
     }
 
-    pub(super) fn hidden(&mut self, cx: &App) {
+    /// the main window has closed, and its field and review go with it.
+    pub(super) fn closed(&mut self, cx: &App) {
         self.keep_input(cx);
         self.invalidate_review();
-        self.opener = None;
+    }
+
+    /// a new window shows the file as it is now: a read with no unsaved draft is
+    /// forgotten, and offered again.
+    pub(super) fn opening(&mut self) {
+        if self
+            .source
+            .as_ref()
+            .is_some_and(|(_, label)| self.draft == *label)
+        {
+            self.source = None;
+            self.needs_read = false;
+            self.message.clear();
+        }
     }
 
     pub(super) fn availability(&mut self, access: Option<&EditorAccess>) {
@@ -58,10 +116,11 @@ impl Routing {
         }
     }
 
-    fn invalidate_review(&mut self) {
+    /// closes the open review, and has a check still running open none.
+    pub(super) fn invalidate_review(&mut self) {
         self.generation = self.generation.wrapping_add(1);
         self.review = None;
-        self.cancel = None;
+        self.dialog_shown = false;
     }
 
     fn request(&self, check: bool) -> Option<ConfigRequest> {
@@ -106,19 +165,20 @@ impl Routing {
     }
 
     fn failure(&mut self, failure: &Failure) {
-        self.message = failure.words();
-        if let Failure::Config { problems, .. } = failure {
+        self.message = match failure {
             // the agent's message alone names no rule, its problems do
-            for problem in problems {
-                let path = problem.path.as_deref().unwrap_or_default();
-                let why = format!(" {path} {}", problem.message);
-                self.message.push_str(&crewshed_view::plain(&why));
-            }
-        }
+            Failure::Config {
+                message, problems, ..
+            } => crewshed_view::plain(&with_problems(message, problems)),
+            _ => failure.words(),
+        };
         if matches!(failure, Failure::Lost | Failure::TimedOut)
             || matches!(failure, Failure::Config { code, .. } if code == "config_changed")
         {
             self.needs_read = true;
+            if !self.message.ends_with('.') {
+                self.message.push('.');
+            }
             self.message
                 .push_str(" Read the current configuration and review again.");
         }
@@ -175,7 +235,7 @@ fn review(screen: &mut Screen, apply: bool, cx: &mut Context<Screen>) {
     }
     let generation = editor.generation;
     let handle = screen.handle.clone();
-    editor.cancel = None;
+    editor.dialog_shown = false;
     editor.busy = true;
     editor.message = "Checking configuration changes…".into();
     cx.notify();
@@ -225,11 +285,8 @@ fn review(screen: &mut Screen, apply: bool, cx: &mut Context<Screen>) {
     .detach();
 }
 
-fn dismiss(screen: &mut Screen, window: &mut Window, cx: &mut Context<Screen>) {
+fn dismiss(screen: &mut Screen, cx: &mut Context<Screen>) {
     screen.routing.invalidate_review();
-    if let Some(focus) = &screen.routing.opener {
-        focus.focus(window, cx);
-    }
     cx.notify();
 }
 
@@ -240,12 +297,11 @@ fn confirmation(
 ) -> Option<Dialog> {
     let editor = &mut screen.routing;
     let change = editor.review.as_ref()?;
-    let cancel = editor.cancel.get_or_insert_with(|| {
+    let Focus { cancel, apply, .. } = editor.focus.get_or_insert_with(|| Focus::new(cx)).clone();
+    if !std::mem::replace(&mut editor.dialog_shown, true) {
         editor.effects_scroll = ScrollHandle::new();
-        let focus = cx.focus_handle();
-        focus.focus(window, cx);
-        focus
-    });
+        cancel.focus(window, cx);
+    }
     let colors = palette(window, cx);
     let scroll = editor.effects_scroll.clone();
     let mut details = div()
@@ -304,11 +360,6 @@ fn confirmation(
         );
         details = details.child(line(("routing-effect", index), effect));
     }
-    let cancel = cancel.clone();
-    let apply = window
-        .use_keyed_state("routing-apply-focus", cx, |_, cx| cx.focus_handle())
-        .read(cx)
-        .clone();
     let weak = cx.weak_entity();
     let actions = div()
         .flex()
@@ -318,7 +369,7 @@ fn confirmation(
         .child(
             button("cancel-routing", "Cancel".into(), &colors)
                 .track_focus(&cancel)
-                .on_click(cx.listener(|screen, _, window, cx| dismiss(screen, window, cx))),
+                .on_click(cx.listener(|screen, _, _, cx| dismiss(screen, cx))),
         )
         .child(
             button("apply-routing", "Apply".into(), &colors)
@@ -353,7 +404,7 @@ fn confirmation(
                 }
                 cancel.is_focused(window)
             })
-            .on_close(cx.listener(|screen, _, window, cx| dismiss(screen, window, cx))),
+            .on_close(cx.listener(|screen, _, _, cx| dismiss(screen, cx))),
     )
 }
 
@@ -382,67 +433,74 @@ pub(super) fn controls(screen: &mut Screen, window: &mut Window, cx: &mut Contex
                 .test_support(),
         );
     }
-    if editor.busy || editor.review.is_some() {
+    if editor.review.is_some() {
         return controls;
     }
+    let focus = editor.focus.get_or_insert_with(|| Focus::new(cx)).clone();
     if editor.source.is_none() || editor.needs_read {
+        focus.hand_on(&focus.read, &focus.read, window, cx);
         if let Some(reason) = read_reason {
             return controls.child(super::unavailable::action(
                 "read-routing",
                 "Read routing label",
                 &reason,
+                &focus.read,
                 &colors,
-                window,
-                cx,
             ));
         }
         return controls.child(
             button("read-routing", "Read routing label".into(), &colors)
+                .track_focus(&focus.read)
                 .on_click(cx.listener(|screen, _, _, cx| read_file(screen, cx))),
         );
     }
-    let input = editor.input.get_or_insert_with(|| {
-        cx.new(|cx| {
-            let mut state = InputState::new(window, cx).default_value(editor.draft.clone());
-            state.set_accessibility(
-                InputAccessibility::new(Some(Role::TextInput))
-                    .with_label(Some("Routing label".into())),
+    // while a request runs, only the action that began it stays, so the keyboard has a
+    // place to be; what it does is ignored until the answer arrives
+    if editor.busy {
+        focus.hand_on(&focus.review, &focus.review, window, cx);
+    } else {
+        let input = editor.input.get_or_insert_with(|| {
+            cx.new(|cx| {
+                let mut state = InputState::new(window, cx).default_value(editor.draft.clone());
+                state.set_accessibility(
+                    InputAccessibility::new(Some(Role::TextInput))
+                        .with_label(Some("Routing label".into())),
+                );
+                state
+            })
+        });
+        // Kit takes the cursor's colour from its own theme, which stays light, and the cursor
+        // is all that shows a text field has focus
+        let style = InputEditorStyle {
+            caret: colors.foreground,
+            ..Default::default()
+        };
+        input.update(cx, |input, _| input.set_editor_style(style));
+        focus.hand_on(&focus.review, &input.focus_handle(cx), window, cx);
+        controls = controls
+            .child(line("routing-label", "Routing label"))
+            .child(
+                div()
+                    .id("routing-input")
+                    .w_full()
+                    .border_1()
+                    .border_color(colors.border)
+                    .child(Input::new(input))
+                    .test_support(),
             );
-            state
-        })
-    });
-    // Kit takes the cursor's colour from its own theme, which stays light, and the cursor
-    // is all that shows a text field has focus
-    let style = InputEditorStyle {
-        caret: colors.foreground,
-        ..Default::default()
-    };
-    input.update(cx, |input, _| input.set_editor_style(style));
-    controls = controls
-        .child(line("routing-label", "Routing label"))
-        .child(
-            div()
-                .id("routing-input")
-                .w_full()
-                .border_1()
-                .border_color(colors.border)
-                .child(Input::new(input))
-                .test_support(),
-        );
+    }
     if let Some(reason) = reason {
         return controls.child(super::unavailable::action(
             "review-routing",
             "Review routing label",
             &reason,
+            &focus.review,
             &colors,
-            window,
-            cx,
         ));
     }
-    let opener = editor.opener.get_or_insert_with(|| cx.focus_handle());
     controls.child(
         button("review-routing", "Review routing label".into(), &colors)
-            .track_focus(opener)
+            .track_focus(&focus.review)
             .on_click(cx.listener(|screen, _, _, cx| review(screen, false, cx))),
     )
 }

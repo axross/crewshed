@@ -159,8 +159,8 @@ impl Render for Question {
                     }
                 }),
             )
-            .child(self.words.title.clone())
-            .child(self.words.body.clone())
+            .child(super::line("question-title", self.words.title.clone()))
+            .child(super::line("question-body", self.words.body.clone()))
             .child(
                 super::button("cancel", self.words.cancel.clone(), &colors)
                     .track_focus(&self.cancel)

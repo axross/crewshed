@@ -51,6 +51,7 @@ The transport follows these rules:
 - The core never acts on a request without an `id`.
 - Parameters are named.
 - Answers can arrive in another order than requests.
+- Integers are written without a fraction or an exponent.
 - Field names use snake case, and times are RFC 3339 strings in UTC, also in the
   fields that this page takes over from version 2, where they are numbers.
 

@@ -43,6 +43,10 @@ fn pool_ref(slot: u32) -> RunnerRef {
 
 #[test]
 fn a_request() {
+    let exactly = |request: &Request, line: &str| {
+        assert_eq!(serde_json::to_string(request).unwrap(), line);
+        assert_eq!(&Request::read(line).unwrap(), request);
+    };
     exactly(
         &Request {
             jsonrpc: JsonRpc::V2,
@@ -74,9 +78,6 @@ fn a_request() {
         },
         r#"{"jsonrpc":"2.0","id":"a","method":"core.ping"}"#,
     );
-    assert!(serde_json::from_str::<Request>(r#"{"jsonrpc":"1.0","method":"core.ping"}"#).is_err());
-    assert!(serde_json::from_str::<Request>(r#"[{"jsonrpc":"2.0","method":"a"}]"#).is_err());
-    assert!(serde_json::from_str::<Request>(r#"["2.0",1,"core.ping",null]"#).is_err());
 }
 
 #[test]

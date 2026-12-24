@@ -8,7 +8,7 @@
 )]
 
 use crewshed_client::catalogue::describe;
-use crewshed_client::envelope::{Id, JsonRpc, Outcome, Request, Response};
+use crewshed_client::envelope::{Id, JsonRpc, Outcome, Request, Response, Unreadable};
 use crewshed_client::error::{Category, RpcError};
 use crewshed_client::loss::{Accept, Loss, RunnerRef};
 use crewshed_client::params::{
@@ -343,28 +343,56 @@ fn a_name_repeated_in_params_makes_the_request_invalid() {
         r#"{"accept":{"loss":{"runners":[{"pool":"a","slot":1},{"Planted":1,"Planted":2}]}}}"#,
         r#"[[{"mode":"now","mode":"now"}]]"#,
     ] {
-        let error = serde_json::from_str::<Request>(&line(params)).unwrap_err();
-        // not a fault of the JSON: an invalid request.
-        assert!(error.is_data(), "{params}: {error}");
-        for form in [error.to_string(), format!("{error:?}")] {
-            assert!(form.contains("names a member twice"), "{form}");
-            for name in ["Planted", "accept", "build", "mode"] {
-                assert!(!form.contains(name), "{form}");
-            }
-        }
+        assert_eq!(
+            Request::read(&line(params)),
+            Err(Unreadable::NotARequest),
+            "{params}"
+        );
     }
     // the same name in two objects is no repeat, and every value is kept.
     let params = concat!(
         r#"{"a":[{"b":1},{"b":-1}],"b":{"b":1.5,"c":null,"d":true,"#,
         r#""e":"x","f":18446744073709551615}}"#
     );
-    let request: Request = serde_json::from_str(&line(params)).unwrap();
+    let request = Request::read(&line(params)).unwrap();
     assert_eq!(
         request.params,
         Some(serde_json::from_str::<Value>(params).unwrap())
     );
-    let request: Request = serde_json::from_str(&line("null")).unwrap();
+    let request = Request::read(&line("null")).unwrap();
     assert_eq!(request.params, None);
+}
+
+#[test]
+fn a_line_that_is_not_json_is_told_from_an_invalid_request() {
+    for line in [
+        "",
+        "[oops",
+        "[",
+        "12abc",
+        r#"{"jsonrpc":"1.0" oops"#,
+        r#"{"jsonrpc":"2.0","id":1,"method":"core.ping"} {}"#,
+    ] {
+        assert_eq!(Request::read(line), Err(Unreadable::NotJson), "{line}");
+    }
+    let deep = format!(
+        r#"{{"jsonrpc":"2.0","id":1,"method":"core.ping","params":{}{}}}"#,
+        "[".repeat(200),
+        "]".repeat(200)
+    );
+    for line in [
+        "12",
+        "null",
+        r#"{"jsonrpc":"1.0","id":1,"method":"core.ping"}"#,
+        r#"{"jsonrpc":"2.0","id":1}"#,
+        r#"{"jsonrpc":"2.0","id":1,"id":2,"method":"core.ping"}"#,
+        r#"[{"jsonrpc":"2.0","id":1,"method":"core.ping"}]"#,
+        // the members' values, in their order.
+        r#" ["2.0",1,"core.ping",null]"#,
+        &deep,
+    ] {
+        assert_eq!(Request::read(line), Err(Unreadable::NotARequest), "{line}");
+    }
 }
 
 #[test]

@@ -2,9 +2,8 @@
 
 use std::fmt;
 
-use serde::de::value::MapAccessDeserializer;
-use serde::de::{Error as _, MapAccess, SeqAccess, Visitor};
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde::de::{Error as _, IgnoredAny, MapAccess, SeqAccess, Visitor};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Number, Value};
 
 use crate::catalogue::METHODS;
@@ -37,51 +36,63 @@ impl fmt::Debug for Id {
 
 /// what a client sends. `Debug` leaves out the params, since they may hold a token,
 /// and a method that is not one of this version.
-///
-/// it is read from the line's text, and an error of that reading is a line that is not
-/// JSON or a message that is not a valid request, as `serde_json::Error::classify`
-/// tells. the error can quote the line, so it is not to be shown.
-#[derive(Clone, PartialEq, Serialize, Deserialize)]
-#[serde(remote = "Self")]
+#[derive(Clone, PartialEq, Serialize)]
 pub struct Request {
     pub jsonrpc: JsonRpc,
     /// the core never acts on a request without one.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<Id>,
     pub method: String,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "unique_members"
-    )]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub params: Option<Value>,
 }
 
-impl Serialize for Request {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        Self::serialize(self, serializer)
-    }
+/// why a line is not read as a request. it holds no text of the line, which serde's
+/// own errors quote.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unreadable {
+    /// [`crate::error::code::PARSE_ERROR`].
+    NotJson,
+    /// [`crate::error::code::INVALID_REQUEST`].
+    NotARequest,
 }
 
-/// a request is an object. the derived reading alone would also take an array of the
-/// members' values, in their order.
-impl<'de> Deserialize<'de> for Request {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        deserializer.deserialize_map(RequestVisitor)
-    }
+#[derive(Deserialize)]
+struct RequestMembers {
+    jsonrpc: JsonRpc,
+    #[serde(default)]
+    id: Option<Id>,
+    method: String,
+    #[serde(default, deserialize_with = "unique_members")]
+    params: Option<Value>,
 }
 
-struct RequestVisitor;
-
-impl<'de> Visitor<'de> for RequestVisitor {
-    type Value = Request;
-
-    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("a request object")
-    }
-
-    fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<Request, A::Error> {
-        Request::deserialize(MapAccessDeserializer::new(map))
+impl Request {
+    /// reads a line, which is the one way to read a request.
+    ///
+    /// # Errors
+    ///
+    /// a line that is not JSON, or JSON that is not a valid request.
+    pub fn read(line: &str) -> Result<Self, Unreadable> {
+        // reading the members stops at the first wrong one, so it does not tell
+        // whether the whole line is JSON.
+        serde_json::from_str::<IgnoredAny>(line).map_err(|_| Unreadable::NotJson)?;
+        // serde would also take an array of the members' values, in their order.
+        if !line.trim_start().starts_with('{') {
+            return Err(Unreadable::NotARequest);
+        }
+        let RequestMembers {
+            jsonrpc,
+            id,
+            method,
+            params,
+        } = serde_json::from_str(line).map_err(|_| Unreadable::NotARequest)?;
+        Ok(Self {
+            jsonrpc,
+            id,
+            method,
+            params,
+        })
     }
 }
 
@@ -101,7 +112,7 @@ impl fmt::Debug for Request {
 }
 
 /// `params` as they are read: an object that names a member twice, at any depth, is
-/// refused here, before a map keeps only the last one. the error holds no name.
+/// refused here, before a map keeps only the last one.
 fn unique_members<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Value>, D::Error> {
     Ok(Option::<Unique>::deserialize(deserializer)?.map(|unique| unique.0))
 }

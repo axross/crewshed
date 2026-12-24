@@ -798,6 +798,9 @@ fn the_parameter_schemas_take_what_decoding_takes() {
             &[
                 (json!({}), true),
                 (json!({"mode": "after_jobs"}), true),
+                (json!({"request_key": "é".repeat(200)}), true),
+                (json!({"request_key": "a".repeat(201)}), false),
+                (json!({"accept": {"loss": {"later": 1}}}), false),
                 (json!({"mode": "after_jobs", "wait_limit_seconds": 1}), true),
                 (json!({"wait_limit_seconds": null}), true),
                 (json!({"mode": "now", "wait_limit_seconds": null}), true),
@@ -813,6 +816,13 @@ fn the_parameter_schemas_take_what_decoding_takes() {
             ],
         );
     }
+    agree::<StartParams>(
+        "runners.start",
+        &[
+            (json!({"request_key": "é".repeat(200)}), true),
+            (json!({"request_key": "a".repeat(201)}), false),
+        ],
+    );
     agree::<HelloParams>(
         "core.hello",
         &[

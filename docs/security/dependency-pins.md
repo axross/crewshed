@@ -92,7 +92,7 @@ allowlist, and one version of each crate. `serde_derive` and the crates it uses
 `thiserror-impl`, `windows-implement`, and `windows-interface`, which the async
 runtime, the HTTPS client's URL parser, the Windows pipe crate, and the Windows Job
 Object crate bring. So do `schemars_derive`, `ref-cast-impl`, and the build script of
-`ref-cast`, which the client library's `schemars` brings and which the app does not
+`ref-cast`, which the client library's `schemars` brings and which the released app does not
 link. They are locked by `Cargo.lock` checksums and covered by
 `cargo-deny` like the other crates, and a new procedural-macro crate needs the
 maintainer's review, as does a second version of a crate beyond the one that

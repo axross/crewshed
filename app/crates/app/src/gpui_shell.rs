@@ -8,6 +8,7 @@ mod desktop;
 mod native;
 mod question;
 mod routing;
+mod token;
 mod unavailable;
 mod window_state;
 
@@ -19,7 +20,8 @@ use std::time::Duration;
 
 use crewshed_session::{Act, Chosen, Confirmable, Handle, Log, NoUpdates, Present, Then, choose};
 use crewshed_view::View;
-use gpui_kit::base::{Button, ColorTokens, ScrollBounce};
+use gpui_kit::base::input::{Input, InputEditorStyle, InputState};
+use gpui_kit::base::{Button, ColorTokens, InputBase, RoleOverride, ScrollBounce};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyWindowHandle, App, Context, Div, ElementId, Entity, Global, QuitMode,
@@ -125,6 +127,7 @@ fn attach(
         handle,
         bridge,
         routing: routing::Routing::default(),
+        token: token::Token::default(),
         main: WindowState::Closed,
         question: WindowState::Closed,
         launching: true,
@@ -188,6 +191,7 @@ struct Screen {
     handle: Handle,
     bridge: Arc<Bridge>,
     routing: routing::Routing,
+    token: token::Token,
     main: WindowState<AnyWindowHandle>,
     question: WindowState<question::Pending>,
     /// until the log says that the launch is complete.
@@ -208,6 +212,7 @@ impl Screen {
                 self.tray.show(&view, cx);
                 self.routing
                     .close_outdated_review(view.window.editor.as_ref());
+                self.token.follow(&view, cx);
                 self.view = Some(view);
             }
             Delivery::Effect(Effect::Show) => self.show(cx),
@@ -220,6 +225,7 @@ impl Screen {
             Delivery::Effect(Effect::WindowShown) => self.visible = true,
             Delivery::Effect(Effect::ClearSecrets) => {
                 self.visible = false;
+                self.token.clear(cx);
                 self.announcements.clear();
                 self.announced.clear();
             }
@@ -293,6 +299,13 @@ impl Screen {
                 Effect::ClearSecrets
             });
         };
+        // emptied before the window goes, so that nothing that still holds the field has
+        // the token
+        let screen = cx.weak_entity();
+        window.on_window_should_close(cx, move |_, cx| {
+            let _ = screen.update(cx, |screen, cx| screen.token.clear(cx));
+            true
+        });
         set_visible(window.is_visible());
         window
             .observe_window_visibility(move |visibility, _, _| set_visible(visibility.is_visible()))
@@ -329,6 +342,7 @@ impl Screen {
         if self.main.is_window(id) {
             self.main = WindowState::Closed;
             self.routing.closed(cx);
+            self.token.closed();
             #[cfg(target_os = "macos")]
             cx.set_activation_policy(gpui_kit::ActivationPolicy::Accessory);
             self.handle.window_shown(false);
@@ -494,6 +508,30 @@ fn button(id: &'static str, label: String, colors: &ColorTokens) -> Button {
         .child(label)
 }
 
+/// a text field in Kit's frame, which, unlike a plain one, tells the panel where the
+/// field is when Tab reaches it.
+fn text_field(
+    id: &'static str,
+    input: &Entity<InputState>,
+    colors: &ColorTokens,
+    cx: &mut App,
+) -> InputBase {
+    // Kit takes the cursor's colour from its own theme, which stays light, and the cursor
+    // is all that shows a text field has focus
+    let style = InputEditorStyle {
+        caret: colors.foreground,
+        ..Default::default()
+    };
+    input.update(cx, |input, _| input.set_editor_style(style));
+    InputBase::new(id)
+        // the field inside is what assistive technology reads
+        .role(RoleOverride::Presentational)
+        .w_full()
+        .border_1()
+        .border_color(colors.border)
+        .child(Input::new(input))
+}
+
 impl Render for Screen {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // one handle, so that Quit keeps its focus when it turns unavailable or back, and
@@ -558,6 +596,7 @@ impl Render for Screen {
             .overflow_y_scroll()
             .track_scroll(&panel_scroll)
             .child(routing::controls(self, &panel_scroll, window, cx))
+            .child(token::controls(self, &panel_scroll, window, cx))
             .child(
                 div()
                     .id(("announcement", self.announcement_id))

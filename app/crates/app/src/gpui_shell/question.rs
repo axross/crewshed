@@ -69,6 +69,7 @@ pub(super) fn ask(screen: &mut Screen, words: Confirmation, then: Then, cx: &mut
         }) {
             Ok(back) => {
                 question.back = back;
+                screen.token.clear(cx);
                 let question = cx.new(|_| question);
                 screen.question = WindowState::Open(Pending::InMain(main, question));
                 cx.activate(true);

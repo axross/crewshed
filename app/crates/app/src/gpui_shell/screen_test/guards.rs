@@ -18,7 +18,7 @@ fn cover(shell: &Shell, covered: bool, cx: &mut TestAppContext) {
 }
 
 /// a confirmation to stop takes the shown window over.
-fn ask_to_stop(shell: &Shell, cx: &mut TestAppContext) {
+pub(super) fn ask_to_stop(shell: &Shell, cx: &mut TestAppContext) {
     shell.bridge.send(Effect::WindowShown);
     shell.bridge.send(question(Then::Act(Act::StopAll)));
     shell.settle(cx);
@@ -126,7 +126,7 @@ fn a_state_that_makes_the_editor_unavailable_closes_the_review(cx: &mut TestAppC
 
 /// a click where `id` was last drawn, with no frame drawn first: input can reach a window
 /// before it shows what the last input or the agent changed.
-fn click_drawn(window: &mut Window, id: &'static str, cx: &mut App) {
+pub(super) fn click_drawn(window: &mut Window, id: &'static str, cx: &mut App) {
     let position = window.find(id).bounds().center();
     let down = MouseDownEvent {
         position,
@@ -238,8 +238,10 @@ fn a_question_that_takes_the_window_over_closes_the_review(cx: &mut TestAppConte
     shell.press("escape", cx);
     assert!(shell.field_focused(cx));
 
-    shell.press("tab", cx);
-    shell.press("tab", cx);
+    // the label's review action, then the token's field and Save stand before Quit
+    for _ in 0..4 {
+        shell.press("tab", cx);
+    }
     assert!(shell.focused("quit", cx));
     ask_to_stop(&shell, cx);
     shell.click("cancel", cx);
@@ -513,7 +515,9 @@ fn a_running_request_holds_its_action_and_leaves_focus_where_moved(cx: &mut Test
     let checking = "Checking configuration changes…";
     inert_while_running(&shell, "review-routing", checking, cx);
 
-    shell.press("tab", cx);
+    for _ in 0..3 {
+        shell.press("tab", cx);
+    }
     assert!(shell.focused("quit", cx));
     drop(release);
     shell.settle(cx);

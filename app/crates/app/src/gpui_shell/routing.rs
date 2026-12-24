@@ -2,8 +2,8 @@ use crewshed_core::agent::config::ConfigChange;
 use crewshed_session::{ConfigAnswer, ConfigRequest, Failure, with_problems};
 use crewshed_view::EditorAccess;
 use gpui_kit::TestSupportExt as _;
-use gpui_kit::base::input::{Input, InputAccessibility, InputEditorStyle, InputState};
-use gpui_kit::base::{Dialog, DialogBackdrop, DialogPopup, InputBase, RoleOverride};
+use gpui_kit::base::input::{InputAccessibility, InputState};
+use gpui_kit::base::{Dialog, DialogBackdrop, DialogPopup};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     App, Bounds, Context, Div, Entity, FocusHandle, Focusable as _, KeyDownEvent, Pixels, Role,
@@ -11,7 +11,7 @@ use gpui_kit::{
 };
 use serde_json::json;
 
-use super::{Screen, button, line, palette, unavailable};
+use super::{Screen, button, line, palette, text_field, unavailable};
 
 // said of the label as it stands, so they go when the field comes to say something else
 const SAVED: &str = "Routing label saved.";
@@ -559,29 +559,13 @@ pub(super) fn controls(
                 state
             })
         });
-        // Kit takes the cursor's colour from its own theme, which stays light, and the cursor
-        // is all that shows a text field has focus
-        let style = InputEditorStyle {
-            caret: colors.foreground,
-            ..Default::default()
-        };
-        input.update(cx, |input, _| input.set_editor_style(style));
         let now = focus.hand_on(&focus.review, &input.focus_handle(cx), window, cx);
         field = input.focus_handle(cx).is_focused(window);
         let handed = std::mem::take(&mut editor.handed);
         moved = now || (handed && focus.review.is_focused(window));
-        // Kit's frame, unlike a plain one, tells the panel where the field is when Tab reaches it
         controls = controls
             .child(line("routing-label", "Routing label"))
-            .child(
-                InputBase::new("routing-input")
-                    // the field inside is what assistive technology reads
-                    .role(RoleOverride::Presentational)
-                    .w_full()
-                    .border_1()
-                    .border_color(colors.border)
-                    .child(Input::new(input)),
-            );
+            .child(text_field("routing-input", input, &colors, cx));
     }
     let running = editor.busy.then_some(editor.message.as_str());
     let controls = controls.child(unavailable::action(
@@ -598,7 +582,7 @@ pub(super) fn controls(
 
 /// where the app has just `moved` the focus, brings what got it into view: the field,
 /// which stands before the action, or the action, which stands last.
-fn revealing(controls: Div, moved: bool, field: bool, panel: &ScrollHandle) -> Div {
+pub(super) fn revealing(controls: Div, moved: bool, field: bool, panel: &ScrollHandle) -> Div {
     if !moved {
         return controls;
     }

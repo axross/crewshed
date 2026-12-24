@@ -353,7 +353,6 @@ fn reveal(panel: &ScrollHandle, target: Bounds<Pixels>, window: &mut Window, cx:
     }
 }
 
-/// what the editor has to say, announced as it changes.
 fn status(message: &str) -> impl IntoElement {
     div()
         .id("routing-status")

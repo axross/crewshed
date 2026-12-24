@@ -501,6 +501,8 @@ fn cmd_w_and_the_menus_close_empty_the_field(cx: &mut TestAppContext) {
     choose_item(&shell, "Edit", "Select All", cx);
     choose_item(&shell, "Edit", "Copy", cx);
     assert_eq!(clipboard(cx), "pool-c");
+    choose_item(&shell, "Edit", "Cut", cx);
+    assert_eq!(shell.field(cx).as_deref(), Some(""));
 
     for by_menu in [false, true] {
         shell.act(cx, |window, _| window.activate_window());

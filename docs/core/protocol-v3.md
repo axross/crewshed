@@ -70,15 +70,15 @@ operation. This is what the client says of itself, not proof.
 
 ### Shared parameters and results
 
-| Parameter            | Value                                           | Taken by                                              |
-| -------------------- | ----------------------------------------------- | ----------------------------------------------------- |
-| `request_key`        | A string of the caller's own                    | Each method that returns an operation                 |
-| `mode`               | `now` (default), `after_jobs`, `if_idle`        | `runners.stop`, `runners.restart`, `core.stop`        |
-| `wait_limit_seconds` | A positive integer                              | The same three with `after_jobs`, and `core.replace`  |
-| `preview`            | A boolean, false by default                     | [Each destructive method](#preview-and-accepted-loss) |
-| `accept`             | [The accepted loss](#preview-and-accepted-loss) | Each destructive method                               |
+| Parameter            | Value                                                | Taken by                                              |
+| -------------------- | ---------------------------------------------------- | ----------------------------------------------------- |
+| `request_key`        | A string of the caller's own, at most 200 characters | Each method that starts an operation                  |
+| `mode`               | `now` (default), `after_jobs`, `if_idle`             | `runners.stop`, `runners.restart`, `core.stop`        |
+| `wait_limit_seconds` | A positive integer                                   | The same three with `after_jobs`, and `core.replace`  |
+| `preview`            | A boolean, false by default                          | [Each destructive method](#preview-and-accepted-loss) |
+| `accept`             | [The accepted loss](#preview-and-accepted-loss)      | Each destructive method                               |
 
-A method that returns an operation answers `{operation}`, an
+A method that starts an operation answers `{operation}`, an
 [Operation](#operations), and `config.edit`, `config.apply` and `config.reload`
 answer it beside other fields. With `preview`, a destructive method answers
 `{preview}`, a [loss](#preview-and-accepted-loss), and changes nothing. In the
@@ -118,10 +118,11 @@ two methods are for.
   `lost` is the loss. The older core begins to wait only after it passed.
 
 These two methods carry words of a newer version to an older core, so for them
-the older core does not refuse a word that it does not know. An image of an
-unknown `kind` counts as one that has to be built, which is a loss to accept. An
-unknown `reason` is passed on as it is, and an unknown field of `lost` as well.
-So the older core still does nothing that the request did not accept.
+the older core does not refuse three things that it does not know. An image of
+an unknown `kind` counts as one that has to be built, which is a loss to accept.
+An unknown `reason` is passed on as it is, and an unknown field of `lost` as
+well. It refuses every other word that it does not know. So the older core still
+does nothing that the request did not accept.
 
 ### Runners
 
@@ -235,10 +236,10 @@ of its page. The core builds it from the configured repository.
 
 ### Settings
 
-| Method         | Parameters                                                               | Result                       |
-| -------------- | ------------------------------------------------------------------------ | ---------------------------- |
-| `settings.get` | none                                                                     | `settings`, `login_entry`    |
-| `settings.set` | `key`, `value` (true, false, null to unset); shared: `preview`, `accept` | `settings`, `state_revision` |
+| Method         | Parameters                                                               | Result                                      |
+| -------------- | ------------------------------------------------------------------------ | ------------------------------------------- |
+| `settings.get` | none                                                                     | `settings`, `login_entry`                   |
+| `settings.set` | `key`, `value` (true, false, null to unset); shared: `preview`, `accept` | `settings`, `login_entry`, `state_revision` |
 
 `settings` holds `start_at_login`, `keep_awake`, `stop_on_network_change` and
 `resume_after_stop`, each with `on` and `defaulted`. Their defaults, and the
@@ -253,21 +254,21 @@ the core last read or wrote it.
 
 ### Logs, diagnostics and host checks
 
-| Method                | Parameters                                                               | Result                                                               |
-| --------------------- | ------------------------------------------------------------------------ | -------------------------------------------------------------------- |
-| `logs.list`           | none                                                                     | Fields left to [#364](https://github.com/axross/crewshed/issues/364) |
-| `logs.read`           | `log?`, one that `logs.list` names; #364 decides which it is without one | Fields left to #364                                                  |
-| `diagnostics.list`    | none                                                                     | Fields left to #364                                                  |
-| `diagnostics.collect` | shared: `preview`, `accept`, `request_key`                               | `{operation}`; its progress and result are left to #364              |
-| `host.check`          | none                                                                     | `passed`, `checks`: `check`, `outcome`, `message`, `next_step?`      |
+| Method                | Parameters                                                               | Result                                                                   |
+| --------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
+| `logs.list`           | none                                                                     | Fields left to [#364](https://github.com/axross/crewshed/issues/364)     |
+| `logs.read`           | `log?`, one that `logs.list` names; #364 decides which it is without one | Fields left to #364                                                      |
+| `diagnostics.list`    | none                                                                     | Fields left to #364                                                      |
+| `diagnostics.collect` | shared: `preview`, `accept`, `request_key`                               | `{operation}`; its progress and result are left to #364                  |
+| `host.check`          | none                                                                     | `passed`, `checks`: `check`, `name?`, `outcome`, `message`, `next_step?` |
 
 `diagnostics.collect` finalises the evidence that is still held, by
 [today's rules](./diagnostics.md#diagnostics): it exports, and then removes the
 container or virtual machine whatever the export did. Its preview names what is
 held and whether the export folder has room.
 
-A `check` is `docker`, `tart`, `softnet`, `permissions` or `image`, and an
-`outcome` is `passed`, `warning` or `failed`.
+A `check` is `docker`, `tart`, `softnet`, `permissions` or `image`, whose `name`
+is that of the image, and an `outcome` is `passed`, `warning` or `failed`.
 
 ## Operations
 
@@ -281,6 +282,8 @@ operation. It goes on when the requester disconnects.
 | `method`, `origin`           | What was asked, and by whom: `kind`, `name`, `version`                                                          |
 | `started_at`, `finished_at?` | Times                                                                                                           |
 | `state`                      | `running`, `succeeded`, `failed` or `cancelled`                                                                 |
+| `mode?`                      | The `mode` of a stop or a restart                                                                               |
+| `deadline?`                  | The time when a limit ends the wait of a stop, a restart or a replacement                                       |
 | `progress?`                  | `message`, plain text that says how far it is; a method can add fields                                          |
 | `result?`                    | What the operation did, also on a failed or cancelled one that did something, such as `failed_jobs` or `images` |
 | `error?`                     | [Error data](#errors), on a failed one                                                                          |
@@ -290,9 +293,9 @@ operation. It goes on when the requester disconnects.
 | Method              | Parameters                               | Result                              |
 | ------------------- | ---------------------------------------- | ----------------------------------- |
 | `operations.list`   | none                                     | `operations`                        |
-| `operations.get`    | `operation`, an id                       | The operation                       |
-| `operations.wait`   | `operation`                              | The operation, once it has finished |
-| `operations.cancel` | `operation`; shared: `preview`, `accept` | The operation, once it has finished |
+| `operations.get`    | `operation`, an id                       | `{operation}`                       |
+| `operations.wait`   | `operation`                              | `{operation}`, once it has finished |
+| `operations.cancel` | `operation`; shared: `preview`, `accept` | `{operation}`, once it has finished |
 
 - Operations live as long as this run of the core, which keeps the last 100
   finished ones. An id names its run, so an id of an earlier run is reported as
@@ -301,7 +304,7 @@ operation. It goes on when the requester disconnects.
   parameters returns the first operation. With other parameters it is a
   `conflict`. The core keeps a key for the whole run, also after it has
   forgotten the operation, and a repeat is then `not_found`. A key ends with the
-  run.
+  run. The number of keys has no limit.
 - Every answer to a changing method names the state revision that includes its
   effect, as `state_revision`. For an operation, the finished operation names
   it.
@@ -381,8 +384,8 @@ replaced".
   `applied` false, and the collection finishes first, within the 24 seconds of
   [today's rules](./diagnostics.md#diagnostics), after which a container or
   virtual machine that was not removed stays held. Every other change,
-  `settings.set` included, is `busy`, except of a token and the two noted forms
-  of a start.
+  `settings.set` included, is `busy`, except a change of a token and the two
+  noted forms of a start.
 - Apart from that, `settings.set` is answered in every state. The token methods
   are always answered, and so are reading, `config.check`, `host.check` and
   `operations.cancel`.
@@ -626,7 +629,7 @@ replacement adds `cause`, the reason code of what stands in the way, such as
 | `refused`               | `no`           | `not_older`, `not_cancellable`                                                                                                                                          |
 | `busy`                  | `later`        | `busy`                                                                                                                                                                  |
 | `conflict`              | `after_change` | `config_changed`, `file_exists`, `request_key_reused`                                                                                                                   |
-| `not_found`             | `no`           | `unknown_operation`, `earlier_run`, `unknown_pool`, `unknown_log`                                                                                                       |
+| `not_found`             | `no`           | `unknown_operation`, `earlier_run`, `unknown_pool`, `unknown_volume`, `unknown_log`                                                                                     |
 | `unavailable`           | `later`        | `docker_unreachable`, `tart_unreachable`, `github_unreachable`, `newer_core_missing`                                                                                    |
 | `credential`            | `after_change` | `token_missing`, `token_rejected`, `token_unreadable`, `store_failed`                                                                                                   |
 | `failed`                | `after_change` | `operation_failed`, `no_pool_started`, `config_unwritable`, and the stop reason of an event, such as `slept`                                                            |
@@ -688,12 +691,14 @@ The promise below starts with the first release of the command line. Until then
 version 3 can change.
 
 - Within version 3, methods, topics, parameters, fields, reason codes and words
-  of open sets are only added.
+  are only added. The values of `category`, of `retry` and of an operation's
+  `state`, and the forms of `accept`, are closed sets, to which nothing is
+  added.
 - A client ignores what it does not know in an answer.
 - The core does the opposite: it refuses a parameter or a word it does not know
   as `unsupported`, so that an older core never does more than a newer client
-  meant. [Replacing a core](#core) has its own rule for what the newer core
-  names. An older core that ignored a choice of pools would stop every runner.
+  meant. An older core that ignored a choice of pools would stop every runner.
+  [Replacing a core](#core) has its own rule for what the newer core names.
 
 These keep their form across versions:
 

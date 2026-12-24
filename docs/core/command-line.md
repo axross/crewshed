@@ -40,60 +40,64 @@ does the work itself. In the synopses, these stand for groups of options:
 
 Every command also takes `--json`.
 
-| Subject          | Command and arguments                            | Behind it                                    |
-| ---------------- | ------------------------------------------------ | -------------------------------------------- |
-| Core             | `core start [--after-jobs] LOSS WAIT`            | Client; `core.replace` for an older core     |
-|                  | `core stop MODE LOSS WAIT`                       | `core.stop`                                  |
-|                  | `core status`                                    | `core.status`                                |
-|                  | `core version`                                   | Client; the core's version from `core.hello` |
-| Runners          | `runners start WAIT`                             | `runners.start`                              |
-|                  | `runners stop MODE LOSS WAIT`                    | `runners.stop`                               |
-|                  | `runners restart MODE LOSS WAIT`                 | `runners.restart`                            |
-|                  | `runners status [--follow]`                      | `state.get`; the `state` topic               |
-| Operations       | `operations list`                                | `operations.list`                            |
-|                  | `operations show <id>`                           | `operations.get`                             |
-|                  | `operations follow <id>`                         | `operations.wait`; the `state` topic         |
-|                  | `operations cancel <id> LOSS`                    | `operations.cancel`                          |
-| Configuration    | `config show`                                    | `config.read`                                |
-|                  | `config create <file>`                           | `config.apply` with `create`                 |
-|                  | `config check [<file>]`                          | `config.check`                               |
-|                  | `config set <key> <value>... [--pool <name>]`    | `config.edit`                                |
-|                  | `config unset <key> [--pool <name>]`             | `config.edit`                                |
-|                  | `config add-pool <name> <key>=<value>...`        | `config.edit`                                |
-|                  | `config remove-pool <name>`                      | `config.edit`                                |
-|                  | `config add-volume <pool> <suffix> <mount-path>` | `config.edit`                                |
-|                  | `config remove-volume <pool> <suffix>`           | `config.edit`                                |
-|                  | `config apply <file> --revision <revision>`      | `config.apply`                               |
-|                  | `config reload`                                  | `config.reload`                              |
-| Tokens           | `tokens list`                                    | `tokens.list`                                |
-|                  | `tokens set TARGET`                              | `tokens.set`                                 |
-|                  | `tokens remove TARGET LOSS`                      | `tokens.remove`                              |
-|                  | `tokens verify [TARGET]`                         | `tokens.verify`                              |
-| Images           | `images list`                                    | `images.list`                                |
-|                  | `images build LOSS WAIT`                         | `images.build`                               |
-|                  | `images cancel LOSS`                             | `operations.cancel` on the build under way   |
-| GitHub status    | `github status [--follow]`                       | `github.get`; the `github` topic             |
-| Settings         | `settings list`                                  | `settings.get`                               |
-|                  | `settings set <name> <on\|off> LOSS`             | `settings.set`                               |
-|                  | `settings unset <name> LOSS`                     | `settings.set`                               |
-| Logs             | `logs path`                                      | Client                                       |
-|                  | `logs list`                                      | `logs.list`                                  |
-|                  | `logs show [<log>] [--follow]`                   | `logs.read`; the `logs` topic                |
-| Diagnostics      | `diagnostics path`                               | Client                                       |
-|                  | `diagnostics list`                               | `diagnostics.list`                           |
-|                  | `diagnostics collect LOSS WAIT`                  | `diagnostics.collect`                        |
-| Host             | `host check`                                     | `host.check`                                 |
-| Updates          | `update check`                                   | Client                                       |
-|                  | `update install [--after-jobs] LOSS WAIT`        | Client; only the replacement is the core's   |
-| The command line | `licenses`                                       | Client                                       |
-|                  | `describe`                                       | Client                                       |
+| Subject          | Command and arguments                                            | Behind it                                    |
+| ---------------- | ---------------------------------------------------------------- | -------------------------------------------- |
+| Core             | `core start [--after-jobs] LOSS WAIT`                            | Client; `core.replace` for an older core     |
+|                  | `core stop MODE LOSS WAIT`                                       | `core.stop`                                  |
+|                  | `core status`                                                    | `core.status`                                |
+|                  | `core version`                                                   | Client; the core's version from `core.hello` |
+| Runners          | `runners start WAIT`                                             | `runners.start`                              |
+|                  | `runners stop MODE LOSS WAIT`                                    | `runners.stop`                               |
+|                  | `runners restart MODE LOSS WAIT`                                 | `runners.restart`                            |
+|                  | `runners status [--follow]`                                      | `state.get`; the `state` topic               |
+| Operations       | `operations list`                                                | `operations.list`                            |
+|                  | `operations show <id>`                                           | `operations.get`                             |
+|                  | `operations follow <id>`                                         | `operations.wait`; the `state` topic         |
+|                  | `operations cancel <id> LOSS`                                    | `operations.cancel`                          |
+| Configuration    | `config show`                                                    | `config.read`                                |
+|                  | `config create <file>`                                           | `config.apply` with `create`                 |
+|                  | `config check [<file>]`                                          | `config.check`                               |
+|                  | `config set <key>=<value>... [--unset <key>]... [--pool <name>]` | `config.edit`                                |
+|                  | `config unset <key>... [--pool <name>]`                          | `config.edit`                                |
+|                  | `config add-pool <name> <key>=<value>...`                        | `config.edit`                                |
+|                  | `config remove-pool <name>`                                      | `config.edit`                                |
+|                  | `config add-volume <pool> <suffix> <mount-path>`                 | `config.edit`                                |
+|                  | `config remove-volume <pool> <suffix>`                           | `config.edit`                                |
+|                  | `config apply <file> --revision <revision>`                      | `config.apply`                               |
+|                  | `config reload`                                                  | `config.reload`                              |
+| Tokens           | `tokens list`                                                    | `tokens.list`                                |
+|                  | `tokens set TARGET`                                              | `tokens.set`                                 |
+|                  | `tokens remove TARGET LOSS`                                      | `tokens.remove`                              |
+|                  | `tokens verify [TARGET]`                                         | `tokens.verify`                              |
+| Images           | `images list`                                                    | `images.list`                                |
+|                  | `images build LOSS WAIT`                                         | `images.build`                               |
+|                  | `images cancel LOSS`                                             | `operations.cancel` on the build under way   |
+| GitHub status    | `github status [--follow]`                                       | `github.get`; the `github` topic             |
+| Settings         | `settings list`                                                  | `settings.get`                               |
+|                  | `settings set <name> <on\|off> LOSS`                             | `settings.set`                               |
+|                  | `settings unset <name> LOSS`                                     | `settings.set`                               |
+| Logs             | `logs path`                                                      | Client                                       |
+|                  | `logs list`                                                      | `logs.list`                                  |
+|                  | `logs show [<log>] [--follow]`                                   | `logs.read`; the `logs` topic                |
+| Diagnostics      | `diagnostics path`                                               | Client                                       |
+|                  | `diagnostics list`                                               | `diagnostics.list`                           |
+|                  | `diagnostics collect LOSS WAIT`                                  | `diagnostics.collect`                        |
+| Host             | `host check`                                                     | `host.check`                                 |
+| Updates          | `update check`                                                   | Client                                       |
+|                  | `update install [--after-jobs] LOSS WAIT`                        | Client; only the replacement is the core's   |
+| The command line | `licenses`                                                       | Client                                       |
+|                  | `describe`                                                       | Client                                       |
 
 - Each command from `config create` to `config reload`, except `config check`,
   writes the configuration. Each of those also takes `LOSS` and `WAIT`, and each
   but `config create` takes `--revision <revision>`.
 - A `<file>` is a complete configuration, and `-` reads it from standard input.
   A `<key>` is a [configuration key](./protocol-v3.md#configuration), and
-  `labels` takes several values, in `config add-pool` separated by commas.
+  `labels` takes several values, separated by commas.
+- `config set` and `config unset` send all their keys as one change, since some
+  keys are valid only together, such as `diagnostics` and
+  `diagnostic_directory`. `--unset` removes a key in the same change, so a pool
+  can go from `repository` to `organization`.
 - A settings `<name>` is `start_at_login`, `keep_awake`,
   `stop_on_network_change` or `resume_after_stop`.
 - A `<duration>` is a number with `s`, `m` or `h`, such as `30m`.
@@ -129,9 +133,15 @@ how a stop is kept without a core.
 | An older core                                         | Works with it, within the limits below, and says that a newer one is available; `core start` replaces it |
 | A newer core                                          | Works with it, within the limits below                                                                   |
 
-`config show`, `config check` and the `logs` commands do not need the core. When
-the table gives an exit code for the core that they find, they work as
-[without a core](#without-a-running-core) and say so on standard error.
+Every command that has a method behind it needs the core, and so do `core start`
+and `update install`. `update install` refuses before it installs when the table
+gives an exit code. There are two exceptions:
+
+- `config show`, `config check` and the `logs` commands work as
+  [without a core](#without-a-running-core) when the table gives an exit code or
+  there is no common version, and say so on standard error.
+- `core version` always prints the command line's own version. It adds the
+  core's, or why that is not known.
 
 While Marshal runs, the core answers, and a command that would start runners or
 build an image is [refused](./core-service.md#finding-the-core).
@@ -144,9 +154,8 @@ common version. Of the commands that call the core, only these then work: status
 (`core start`, `update install`), and following or cancelling an operation
 (`operations show`, `operations follow`, `operations cancel`, `images cancel`).
 They then wait without showing progress. A command that needs another method
-ends with exit code 15. What the client does itself always works, also in the
-other cases of the table, and so does `core version` with any core that answers.
-The [version rules](./protocol-v3.md#version-rules) say why.
+ends with exit code 15. The commands that do not need the core always work. The
+[version rules](./protocol-v3.md#version-rules) say why.
 
 A newer copy replaces an older core
 [at a start action only](./core-service.md#replacing-the-core). A sandbox can
@@ -165,7 +174,7 @@ command line then says to start it outside.
   print it and succeed, also when its work was done before the cancel took
   effect. An operation that had already finished when asked refuses the cancel.
 - Interrupting the wait leaves the operation running and prints its id.
-- A command that waits, and `operations follow`, ends with the
+- Every other command that waits, and `operations follow`, ends with the
   [exit code](#exit-codes) of the operation's error, with 14 when the operation
   was cancelled, and with 0 when it succeeded. `operations show` ends with 0
   whatever the operation's state is.
@@ -189,7 +198,8 @@ command line then says to start it outside.
   `message`. When an operation failed or was cancelled, standard output still
   has the operation.
 - `host check` prints its result also when a check failed, and then ends with
-  exit code 13 and the reason `check_failed`.
+  exit code 13 and the reason `check_failed`. `config check` does the same for a
+  configuration that is not valid, with exit code 9 and `config_invalid`.
 - A result that no method returns, such as that of a stop without a core, has a
   type of its own.
 - Nothing prompts unless both standard input and standard error are a terminal.

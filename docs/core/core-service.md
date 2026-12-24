@@ -145,8 +145,8 @@ login starts runners, and the last three end the wait.
 - An error stop makes them not wanted, and so does any start that cannot run,
   such as one without an image. The state keeps the reason.
 - A start that waits for Docker, as today, still counts as starting. So "wanted"
-  always means running, starting, due to return after a crash or a failure, or
-  waiting to resume.
+  always means running, starting, noted to start, due to return after a crash or
+  a failure, or waiting to resume.
 
 The value lasts until the user signs out of the computer or the host restarts.
 The end of a terminal, an SSH session or a tool does not end it. After a

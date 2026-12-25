@@ -1,3 +1,5 @@
+use crewshed_client::state::{Leftover, Removed};
+
 use super::super::testing::{TWO_POOLS, state_of};
 use super::*;
 
@@ -28,4 +30,25 @@ fn lists_give_the_changed_entries_and_the_removed_keys_and_other_fields_whole() 
     assert_eq!(changed.runners, None);
     assert_eq!(changed.run_id, None);
     assert_eq!(changed.leftovers, None);
+}
+
+#[test]
+fn what_a_start_removed_is_given_whole_also_when_a_later_start_removed_nothing() {
+    let none = state_of(Some(TWO_POOLS));
+    let mut first = none.clone();
+    first.removed = Some(Removed {
+        at: "2026-12-24T00:00:00.000Z".to_string(),
+        items: vec![Leftover {
+            kind: "container".to_string(),
+            name: "left".to_string(),
+        }],
+    });
+    let mut second = first.clone();
+    second.removed = Some(Removed {
+        at: "2026-12-24T01:00:00.000Z".to_string(),
+        items: Vec::new(),
+    });
+    assert_eq!(between(&none, &first).0.removed, first.removed);
+    assert_eq!(between(&first, &second).0.removed, second.removed);
+    assert_eq!(between(&second, &second).0.removed, None);
 }

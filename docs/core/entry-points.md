@@ -45,8 +45,8 @@ Run without arguments, it does the following and then serves
 4. It opens the [control channel](./foreground-instance.md#control-channel).
 
 It writes its log where the agent writes its own. It works on a thread with a
-stack of 8 MiB, since the 1 MiB of a Windows main thread is too little for it.
-It exits with these codes:
+stack of 8 MiB of its own, so it does not depend on the small one of a Windows
+main thread. It exits with these codes:
 
 | Exit | Meaning                                                                      |
 | ---- | ---------------------------------------------------------------------------- |

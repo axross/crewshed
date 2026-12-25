@@ -24,7 +24,7 @@ use crewshed_client::places::Places;
 use crewshed_core::agent::connect_raw;
 use crewshed_core::instance::roots::Roots;
 use serde_json::{Value, json};
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 /// how long a core may take to do what a test waits for.
 const WITHIN: Duration = Duration::from_secs(60);
@@ -188,7 +188,7 @@ async fn a_client_that_connects_while_the_core_stops_is_told_that_it_is_stopping
     let mut core = Core::start(&root.0, &[]);
     let connection = core.connected(&root.0).await;
     let stream = connect_raw(&Roots::for_tests(&root.0)).await.unwrap();
-    let (unread, mut write) = tokio::io::split(stream);
+    let (mut unread, mut write) = tokio::io::split(stream);
     let asking = tokio::spawn(async move {
         let hello = json!({"jsonrpc": "2.0", "id": 0, "method": "core.hello",
             "params": {"versions": [3], "client": client()}});
@@ -201,7 +201,11 @@ async fn a_client_that_connects_while_the_core_stops_is_told_that_it_is_stopping
         let _ = write.write_all(lines.as_bytes()).await;
         std::future::pending::<()>().await;
     });
-    tokio::time::sleep(Duration::from_millis(500)).await;
+    // once the core has begun to answer it, it has the connection that it waits for
+    tokio::time::timeout(WITHIN, unread.read_u8())
+        .await
+        .unwrap()
+        .unwrap();
     stop(&connection).await;
 
     let late = connect(&Places::for_tests(&root.0), client()).await;

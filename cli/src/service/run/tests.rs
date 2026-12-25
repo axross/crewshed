@@ -1,8 +1,11 @@
 use super::*;
 
-/// a frame of the stack that a Windows main thread does not have.
+/// `frames + 1` frames of the stack, each with an array of 64 KiB that lives across
+/// the next.
 fn deep(frames: usize) -> usize {
-    let frame = std::hint::black_box([1_u8; 64 * 1024]);
+    let frame = [1_u8; 64 * 1024];
+    // by reference, so that the array is not copied
+    std::hint::black_box(&frame);
     if frames == 0 {
         return usize::from(frame[0]);
     }
@@ -11,9 +14,10 @@ fn deep(frames: usize) -> usize {
 
 #[test]
 fn the_core_works_on_a_stack_of_a_size_of_its_own() {
-    // 4 MiB of frames, twice what a test thread and four times what a Windows main
-    // thread has
-    assert_eq!(on_core_stack(|| deep(63)).unwrap().unwrap(), 64);
+    // 36 frames. they are 2.25 MiB where a frame holds its array once, more than the
+    // 2 MiB of a test thread and the 1 MiB of a Windows main thread. a debug build
+    // can hold it twice, and the core's 8 MiB takes even the 6.75 MiB of three times
+    assert_eq!(on_core_stack(|| deep(35)).unwrap().unwrap(), 36);
     assert_eq!(STACK_BYTES, 8 * 1024 * 1024);
     let name = on_core_stack(|| std::thread::current().name().map(str::to_string));
     assert_eq!(name.unwrap().unwrap().as_deref(), Some("core"));

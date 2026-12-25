@@ -33,7 +33,8 @@ use unix as platform;
 #[cfg(windows)]
 use windows as platform;
 
-/// how long a connection attempt may take before there is no core to reach.
+/// how long a connection attempt waits for a channel that is there to take it. where
+/// there is no channel, the attempt fails at once.
 const CONNECT_WITHIN: Duration = Duration::from_secs(2);
 
 /// how long a core may take to answer the handshake.
@@ -60,7 +61,8 @@ pub enum ConnectError {
     /// the server of the pipe does not run as the current user, or its user could
     /// not be read. nothing was sent to it.
     ServerNotThisUser,
-    /// the core did not answer the handshake in time.
+    /// the channel is there, and the core did not take the connection or answer the
+    /// handshake in time.
     NotAnswering,
     /// the core refused the handshake.
     Refused(Box<RpcError>),
@@ -274,7 +276,7 @@ pub async fn connect(
 ) -> Result<(Connection, mpsc::UnboundedReceiver<Notification>), ConnectError> {
     let stream = timeout(CONNECT_WITHIN, platform::connect(places))
         .await
-        .map_err(|_| ConnectError::NoCore)??;
+        .map_err(|_| ConnectError::NotAnswering)??;
     handshake(stream, client).await
 }
 

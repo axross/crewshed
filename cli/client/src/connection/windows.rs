@@ -4,35 +4,29 @@
 
 use std::ffi::OsStr;
 use std::io;
-use std::time::Duration;
 
+use interprocess::ConnectWaitMode;
 use interprocess::os::windows::named_pipe::pipe_mode;
 use interprocess::os::windows::named_pipe::tokio::DuplexPipeStream;
 use winsafe::{self as w, co};
 
-use super::ConnectError;
+use super::{CONNECT_WITHIN, ConnectError};
 use crate::places::Places;
 
 type Stream = DuplexPipeStream<pipe_mode::Bytes>;
 
-/// `ERROR_PIPE_BUSY`: every instance of the pipe serves a client, and one is about to
-/// be free.
-const ERROR_PIPE_BUSY: i32 = 231;
-
 pub(super) async fn connect(places: &Places) -> Result<Stream, ConnectError> {
     let sid = current_user_sid().map_err(|error| ConnectError::Failed(error.to_string()))?;
     let name = places.control_pipe_name(&sid);
-    loop {
-        match Stream::connect_by_path(OsStr::new(&name)).await {
-            Ok(stream) => return verified(stream, &sid),
-            Err(error) if error.raw_os_error() == Some(ERROR_PIPE_BUSY) => {
-                tokio::time::sleep(Duration::from_millis(10)).await;
-            }
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                return Err(ConnectError::NoCore);
-            }
-            Err(error) => return Err(ConnectError::Failed(error.to_string())),
-        }
+    // the crate's plain connect waits for a free instance with no end, in a thread
+    // that outlives a given-up attempt and holds up the drop of the runtime
+    let wait = ConnectWaitMode::Timeout(CONNECT_WITHIN);
+    match Stream::connect_by_path_with_wait_mode(OsStr::new(&name), wait).await {
+        Ok(stream) => verified(stream, &sid),
+        // the pipe is there, and each instance of it stayed taken
+        Err(error) if error.kind() == io::ErrorKind::TimedOut => Err(ConnectError::NotAnswering),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Err(ConnectError::NoCore),
+        Err(error) => Err(ConnectError::Failed(error.to_string())),
     }
 }
 
@@ -112,6 +106,32 @@ mod tests {
         let mut sent = Vec::new();
         let _ = served.unwrap().read_to_end(&mut sent).await;
         assert_eq!(sent, Vec::<u8>::new());
+    }
+
+    // the folder a test gives the places is a debug build's
+    #[cfg(debug_assertions)]
+    #[tokio::test]
+    async fn a_pipe_with_no_free_instance_is_a_core_that_does_not_answer() {
+        let root = format!("crewshed-client-busy-{}", std::process::id());
+        let places = Places::for_tests(std::path::Path::new(&root));
+        let name = places.control_pipe_name(&current_user_sid().unwrap());
+        let _listener = PipeListenerOptions::new()
+            .path(OsStr::new(&name))
+            .create_tokio_duplex::<pipe_mode::Bytes>()
+            .unwrap();
+        // takes the one instance, and the listener is never asked to make the next
+        let _taking = Stream::connect_by_path(OsStr::new(&name)).await.unwrap();
+
+        let client = crate::params::ClientInfo {
+            kind: "command_line".to_string(),
+            name: "test".to_string(),
+            version: "0".to_string(),
+        };
+        let refused = crate::connection::connect(&places, client).await.err();
+        assert!(
+            matches!(refused, Some(ConnectError::NotAnswering)),
+            "{refused:?}"
+        );
     }
 
     #[test]

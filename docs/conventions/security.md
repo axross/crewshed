@@ -144,6 +144,8 @@ Use the [security boundaries index](../security/index.md) to choose a control by
 
 [Credentials and identifying information](../security/disclosure.md#nothing-identifying-or-secret-is-committed).
 
-## The Review Gate Admits One Bot Identity by Login, Not Association
+<a id="the-review-gate-admits-one-bot-identity-by-login-not-association"></a>
 
-[Permissions for workflows and automated review](../security/workflow-permissions.md#the-review-gate-admits-one-bot-identity-by-login-not-association).
+## The review gate admits requesters by association
+
+[Permissions for workflows and automated review](../security/workflow-permissions.md#the-review-gate-admits-requesters-by-association).

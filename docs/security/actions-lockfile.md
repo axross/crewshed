@@ -74,6 +74,15 @@ composite actions under [`.github/actions/`](../../.github/actions) is not
 confirmed, so check the references inside them by hand when the actions beside
 them are bumped.
 
+`claude-review.yaml` is an
+[exact copy of a shared workflow](./workflow-permissions.md#review-workflow-properties),
+so a new major version of an action that it names, `actions/checkout` or
+`anthropics/claude-code-action`, goes into axross/dotfiles first. The whole bump
+of that action waits until the new copy can go into the same pull request,
+because every workflow names the same major. Other updates that Dependabot groups
+into the same proposal go into a pull request of their own. A re-lock that
+changes only the lockfile can merge at any time.
+
 A tag keeps its name when its commit moves. Re-lock to follow it:
 
 ```sh

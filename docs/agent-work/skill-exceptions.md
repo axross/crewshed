@@ -112,15 +112,19 @@ with PSScriptAnalyzer.
   repository contents. This is the installed copy at `axross/skills` commit
   `1d021a20a58eed1762129cac9a7909d430c1d83b`, where the guideline asks for the
   same.
-- **Counterexample:** the review job does not bound the token its `gh` uses. The
-  action takes the installed Claude GitHub App's grant through an OpenID Connect
-  exchange, so the job's `permissions:` block does not limit it, and that grant
-  can include writing contents. Bounding it needs the job token passed through the
-  action's `github_token` input, which changes the posting identity and needs
-  pull request write scope.
-- **Alternative behaviour:** restrict [review tools](../security/workflow-permissions.md#review-tools-and-token-access)
-  and instruct the reviewer to write only review output on the requested pull
-  request. These instructions cannot reduce the token's permissions.
+- **Counterexample:** the review job cannot show that the token its `gh` uses is
+  bounded. The action takes the installed Claude GitHub App's grant through an
+  OpenID Connect exchange, so the job's `permissions:` block does not limit it,
+  and that grant can include writing contents. The workflow requests the token
+  with `contents: read`, but nobody has observed whether it is narrowed. Bounding
+  it with the job token needs that token passed through the action's
+  `github_token` input, which changes the posting identity and needs pull request
+  write scope.
+- **Alternative behaviour:** request `contents: read` for the App token, restrict
+  [review tools](../security/workflow-permissions.md#review-tools-and-token-access)
+  and instruct the reviewer and its subagents to write only review output on the
+  requested pull request. The instructions cannot reduce the token's
+  permissions.
 - **Rationale:** keep the distinct `claude[bot]` identity seen on
   [PR #262](https://github.com/axross/runners/pull/262#issuecomment-7494098080).
   The [upstream job-token trial](https://github.com/axross/skills/issues/1033#issuecomment-7538133109)
@@ -147,17 +151,24 @@ with PSScriptAnalyzer.
   [#261 comment 7536777482](https://github.com/axross/runners/issues/261#issuecomment-7536777482),
   and adopted by the maintainer's merge of the pull request for #261.
   [#339](https://github.com/axross/runners/issues/339) retains the App token
-  with the marketplace plugin on the maintainer's merge.
-- **Scope:** the Claude CI review job.
-- **Reassessment:** when the token, the allowlist, any additional tool
-  approvals, or the rule changes, or when the library's entry "Deviation —
-  Claude App token and the Actions token trial" in its
+  with the marketplace plugin on the maintainer's merge. For the revision for the
+  shared workflow, the plan of
+  [#415](https://github.com/axross/crewshed/issues/415), which states the token
+  request and its exposure, adopted by the maintainer's merge of the pull request
+  for #415.
+- **Scope:** the Claude CI review job, its main session and its subagents.
+- **Reassessment:** when the token, the job's permissions or runner, the
+  allowlist, any additional tool approvals, or the rule changes, or when the
+  library's entry "Deviation — Claude App token and the Actions token trial" in
+  its
   `docs/operations/agent-skills.md` changes status: resolved, a blocker or an
   App-token fallback recorded, in the entry or where the entry says to record
   it, or removed or renamed. At each skills refresh, read that entry at the
   refresh's target commit and check where the entry records blockers.
-  Recheck the workflow and its tests before changing the token. Reconcile
-  the review identity across policy, trigger controls and the delivery grant.
+  Recheck the
+  [workflow properties](../security/workflow-permissions.md#review-workflow-properties)
+  before changing the token. Reconcile the review identity across policy, trigger
+  controls and the delivery grant.
 - **Upstream status:** the library ended its trial of the job token and kept the
   App token as [its own exception](https://github.com/axross/skills/blob/1d021a20a58eed1762129cac9a7909d430c1d83b/docs/operations/agent-skills.md#deviation--claude-app-token-and-the-actions-token-trial),
   read on 2026-12-24. The library's decision supports this entry and changes nothing here. No skill
@@ -308,6 +319,86 @@ with PSScriptAnalyzer.
 - **Reassessment:** when one of the five rules or the project's procedure changes.
 - **Upstream status:** no request is filed. No skill defect is claimed.
 
+### Deviation - Claude CI reads diffs that the job prepared
+
+- **Status:** Active.
+- **Rule:** `code-review`'s
+  [Running a Reviewer Safely in CI](../../.claude/skills/code-review/references/posted-review-policy.md#running-a-reviewer-safely-in-ci)
+  section: "Run the reviewer against the diff read through the platform API". This
+  is the installed copy at `axross/skills` commit
+  `1d021a20a58eed1762129cac9a7909d430c1d83b`.
+- **Counterexample:** GitHub refuses to return a diff of more than 300 files. The
+  platform's diff also shows three lines of context, so a check that needs the
+  rest of a changed file at the head cannot be made from it.
+- **Alternative behaviour:** the job writes
+  [two diff files](./claude-ci-review.md#what-a-claude-ci-round-reads) with Git
+  from the merge base and the head, one of them with every line of each changed
+  text file, and the reviewer reads those.
+- **Rationale:** the rule's aim holds. The base is checked out, the head is not,
+  and both files lie outside the workspace and every instruction path.
+- **Adoption evidence:** the maintainer's decision in
+  [axross/dotfiles#151](https://github.com/axross/dotfiles/issues/151) that seven
+  repositories hold exact copies of one review workflow; the plan of
+  [#415](https://github.com/axross/crewshed/issues/415), which states that the job prepares the diffs;
+  and adopted by the maintainer's merge of the pull request for #415.
+- **Scope:** the Claude CI review job.
+- **Reassessment:** when the rule or the preparation changes, or when a round
+  shows a prepared diff that differs from the pull request's change.
+- **Upstream status:** no request is filed. No skill defect is claimed.
+
+### Deviation - Claude CI takes unlisted files from the checkout
+
+- **Status:** Active.
+- **Rule:** `code-review`'s
+  [Reading Surrounding Context](../../.claude/skills/code-review/references/scoping.md#reading-surrounding-context)
+  section: where only another revision is checked out, read the reviewed revision
+  by read-only retrieval or from a separate checkout, "not from the local tree".
+  This is the installed copy at `axross/skills` commit
+  `1d021a20a58eed1762129cac9a7909d430c1d83b`.
+- **Counterexample:** a check needs a file that the pull request does not change.
+  The checkout holds the tip of the default branch, and no head file is on disk.
+- **Alternative behaviour:** the checkout copy counts as the reviewed content of
+  a path that `head.diff` does not list, or lists with a mode change alone. A
+  path through a symbolic link is judged by the file it resolves to at the head.
+  The exception does not cover a path that the default branch renamed or deleted
+  and the pull request changes. There the reviewer reports a gap if a check
+  depends on the copy under a new name.
+- **Rationale:** a merge keeps the content of a file that the pull request does
+  not change, and the reviewer can read it with its file tools.
+- **Adoption evidence:** the maintainer's decision in
+  [axross/dotfiles#151](https://github.com/axross/dotfiles/issues/151) that seven
+  repositories hold exact copies of one review workflow; the plan of
+  [#415](https://github.com/axross/crewshed/issues/415), which states this use of the checkout;
+  and adopted by the maintainer's merge of the pull request for #415.
+- **Scope:** the Claude CI review job.
+- **Reassessment:** when the rule changes, when `head.diff` stops listing every
+  changed path, or when a round relies on a copy that differs from the merged
+  content.
+- **Upstream status:** no request is filed. No skill defect is claimed.
+
+### Deviation - Claude CI divides a review among subagents
+
+- **Status:** Active.
+- **Rule:** `code-review`'s
+  [The Reviewer Reports, It Does Not Act](../../.claude/skills/code-review/references/escalation.md#the-reviewer-reports-it-does-not-act)
+  section: "Do not delegate the review elsewhere". This is the installed copy at
+  `axross/skills` commit `1d021a20a58eed1762129cac9a7909d430c1d83b`.
+- **Counterexample:** the review plugin hands its steps, such as the search for
+  bugs, to subagents. The rule can be read as forbidding that.
+- **Alternative behaviour:** the main session can use subagents of the same round.
+  They are told to return their results to it, and it alone is told to post.
+- **Rationale:** the review does not leave the round, and the shared workflow runs
+  the plugin as published.
+- **Adoption evidence:** the maintainer's decision in
+  [axross/dotfiles#151](https://github.com/axross/dotfiles/issues/151) that seven
+  repositories hold exact copies of one review workflow; the plan of
+  [#415](https://github.com/axross/crewshed/issues/415), which states that the reviewer can use subagents;
+  and adopted by the maintainer's merge of the pull request for #415.
+- **Scope:** the Claude CI review job.
+- **Reassessment:** when the rule, the plugin's steps or the subagents' tools
+  change.
+- **Upstream status:** no request is filed. No skill defect is claimed.
+
 <a id="deviation---a-failed-claude-ci-inline-publication-gets-a-failure-notice"></a>
 
 ### Claude CI plugin review
@@ -327,15 +418,6 @@ left files unread despite a dedicated retrieval tool. Claude CI checks
 to focus on what can affect the change. It may omit unrelated unchanged
 lines, and [proven skill copies](#deviation---proven-skill-copies-are-not-read-in-review).
 Missing required material still blocks completion.
-
-**PR data and triggers.** [Running a Reviewer Safely in CI](../../.claude/skills/code-review/references/posted-review-policy.md#running-a-reviewer-safely-in-ci)
-forbids a head checkout and requires trusted author association. A diff
-can omit necessary context. A [separate checkout](../security/workflow-permissions.md#trusted-review-instructions)
-may supply that context only as data outside the workspace and instruction paths.
-The reviewer cannot create one. The [guarded App login](../security/workflow-permissions.md#the-review-gate-admits-one-bot-identity-by-login-not-association)
-can request review even without a trusted association so Claude Code can
-request its mapped review. The same login posts results, so the reviewer
-must omit trigger phrases.
 
 **Posting.** [Project-adopted arrangements](../../.claude/skills/code-review/references/posted-review-policy.md#project-adopted-review-arrangements)
 allow [native posts](../../REVIEW.md#adopted-review-arrangements).

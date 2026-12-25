@@ -9,6 +9,12 @@ use std::path::PathBuf;
 
 use super::marshal::MarshalLock;
 
+/// the machine's lock on a Mac, which every user's Crewshed takes, and Marshal's.
+#[cfg(target_os = "macos")]
+const LOCK_FILE: &str = "/Users/Shared/.crewshed-instance.lock";
+#[cfg(target_os = "macos")]
+const MARSHAL_LOCK_FILE: &str = "/Users/Shared/.marshal-instance.lock";
+
 /// why a host has no roots.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RootsError {
@@ -59,8 +65,8 @@ impl Roots {
     fn host() -> Result<Self, RootsError> {
         let home = std::env::home_dir().ok_or(RootsError::NoHomeDirectory)?;
         Ok(Self {
-            lock_file: PathBuf::from("/Users/Shared/.crewshed-instance.lock"),
-            marshal_lock_file: PathBuf::from("/Users/Shared/.marshal-instance.lock"),
+            lock_file: PathBuf::from(LOCK_FILE),
+            marshal_lock_file: PathBuf::from(MARSHAL_LOCK_FILE),
             config_directory: home.join("Library/Application Support/crewshed"),
             channel_directory: home.join("Library/Application Support/crewshed"),
             log_directory: home.join("Library/Logs/crewshed"),
@@ -93,9 +99,9 @@ impl Roots {
     pub fn in_folders(folder: &std::path::Path, log_directory: &std::path::Path) -> Self {
         Self {
             #[cfg(unix)]
-            lock_file: PathBuf::from("/Users/Shared/.crewshed-instance.lock"),
+            lock_file: PathBuf::from(LOCK_FILE),
             #[cfg(unix)]
-            marshal_lock_file: PathBuf::from("/Users/Shared/.marshal-instance.lock"),
+            marshal_lock_file: PathBuf::from(MARSHAL_LOCK_FILE),
             #[cfg(unix)]
             channel_directory: folder.to_path_buf(),
             #[cfg(windows)]

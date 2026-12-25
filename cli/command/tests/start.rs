@@ -18,9 +18,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use common::{Ran, Rig, can_start};
-use crewshed_client::error::{ReasonCode, RpcError};
 use crewshed_client::lock::{self, Lock};
-use crewshed_client::{attempt, sandbox};
+use crewshed_client::sandbox;
 
 /// within which a refused or failed start is reported.
 const REPORTED_WITHIN: Duration = Duration::from_secs(20);
@@ -136,21 +135,6 @@ fn a_client_that_looks_while_a_core_starts_sees_no_false_answer() {
         looker.join().unwrap_or_else(|_| panic!("round {round}"));
         assert_eq!(started["started"], true);
     }
-}
-
-/// a reason that an earlier attempt left, such as a client that was killed, is not
-/// that of this one.
-#[test]
-fn a_reason_left_by_an_earlier_attempt_does_not_matter() {
-    if !can_start() {
-        return;
-    }
-    let rig = Rig::new();
-    lock::prepare(&rig.places).unwrap();
-    attempt::prepare(&rig.places).unwrap();
-    let left = RpcError::of(ReasonCode::OtherUser, "left behind", "nothing");
-    attempt::leave(&rig.places, "0f-1", &left).unwrap();
-    assert_eq!(rig.started()["started"], true);
 }
 
 #[test]

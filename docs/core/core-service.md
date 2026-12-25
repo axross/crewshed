@@ -95,7 +95,11 @@ runs while one is there.
    with no core there, says that another command is still starting the core.
 4. It starts the `crewshed-core` that lies beside it, by the system's route below,
    with an identifier of this attempt. It waits for an answer, for 19 seconds from
-   the first look, so that a failure is reported within 20.
+   the first look, so that a failure is reported within 20. It starts a core only
+   while 10 of those seconds are left, so that it does not give up a core that it
+   has just started. A command that waited longer, for the start lock or for a core
+   that was ending, starts none and ends with `core_stopping`, where a core answered
+   that it was stopping, or else with `busy`. The operator runs it again.
 5. The core checks for a sandbox itself, and on Windows for administrator
    rights, for the case that something else started it. It takes the lock that
    says "a core of this user", and then the machine's lock. It tries each again for a second, because a client that looks at a lock
@@ -109,12 +113,16 @@ runs while one is there.
    starts a core again if it goes away.
 7. When no core answers in time, the locks tell what is there. The lock of the
    user's core is held: a core does not answer, and the message names its process
-   where the system tells it. Where Windows does not, the message says that
+   where the system tells it, and says that it may be starting or ending, so the
+   operator tries again before ending it. Where Windows does not, the message says that
    another program can hold the lock instead, since any account can take a pipe's
    name. Only the machine's lock is held: the client connects
    once more, to recognise a current GUI that was still starting, and otherwise
    says that another user or another Crewshed program holds the computer. Neither
-   is held: the core ended while it started, and the message names its log folder.
+   is held: the core ended while it started or is slow to come up, and the message
+   names its log folder. Where the route itself had not finished in time, as a
+   first step on Windows that still runs, the command ends with `busy` and says
+   that a core may still come up.
 
 On macOS the connection to the channel tells which process serves it. On Windows
 a connection does so only while the channel's pipe has a free instance, and a

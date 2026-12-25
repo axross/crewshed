@@ -2,7 +2,7 @@
 name = "crewshed-client"
 version.workspace = true
 edition = "2024"
-description = "The client library of the Crewshed core service: the messages of protocol version 3, their schemas, and a connection to a core"
+description = "The client library of the Crewshed core service: the messages of protocol version 3, their schemas, and finding, starting and reaching a core"
 publish = false
 
 [lib]
@@ -14,12 +14,19 @@ path = "src/lib.rs"
 # derive and `ref-cast`'s run procedural macros at build time.
 [dependencies]
 schemars = { version = "1.2.3", default-features = false, features = ["derive", "std"] }
+semver = { version = "1.0.28", default-features = false, features = ["std"] }
 serde.workspace = true
 serde_json.workspace = true
 tokio = { version = "1.54.1", default-features = false, features = ["rt", "time", "sync", "io-util", "net", "macros"] }
 
-# the control channel is a named pipe on Windows: interprocess owns the pipe calls,
-# and winsafe reads the SIDs that the server check compares.
+# the Unix locks are opened with O_NOFOLLOW and O_NONBLOCK, which std does not name.
+# tokio already depends on libc, so this adds no crate.
+[target.'cfg(unix)'.dependencies]
+libc = { version = "0.2.191", default-features = false }
+
+# the control channel and the locks are named pipes on Windows: interprocess owns the
+# pipe calls, and winsafe reads the process token, the saved environment and starts the
+# core outside the caller's job.
 [target.'cfg(windows)'.dependencies]
 interprocess = { version = "2.4.7", default-features = false, features = ["tokio"] }
 winsafe = { version = "0.0.29", default-features = false, features = ["advapi"] }

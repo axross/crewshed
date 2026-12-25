@@ -11,6 +11,12 @@ use tokio::net::UnixStream;
 use super::ConnectError;
 use crate::places::Places;
 
+/// the process at the other end, where the system tells it.
+pub(super) fn server_pid(stream: &UnixStream) -> Option<u32> {
+    let pid = stream.peer_cred().ok()?.pid()?;
+    u32::try_from(pid).ok()
+}
+
 pub(super) async fn connect(places: &Places) -> Result<UnixStream, ConnectError> {
     let uid = current_uid().map_err(|error| ConnectError::Failed(error.to_string()))?;
     match fs::symlink_metadata(places.channel_directory()) {
@@ -35,7 +41,7 @@ pub(super) async fn connect(places: &Places) -> Result<UnixStream, ConnectError>
 /// the current user's ID, read as the owner of a file that this creates in the
 /// temporary directory, as `std` has no call for it and `unsafe` is forbidden. the
 /// name has a random part and is only ever created new.
-fn current_uid() -> io::Result<u32> {
+pub(crate) fn current_uid() -> io::Result<u32> {
     let mut last = io::Error::other("no name was tried");
     for attempt in 0..8_u32 {
         let path = std::env::temp_dir().join(format!(

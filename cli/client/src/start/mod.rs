@@ -1,0 +1,145 @@
+//! the system's route to start a core, so that it lives outside the terminal, SSH
+//! session or tool of the caller: a job of launchd on macOS, and on Windows a process
+//! that leaves the caller's job and then starts the core with the saved environment.
+//! [`crate::find`] decides when to start; nothing here looks for a core.
+
+#[cfg(any(target_os = "macos", test))]
+mod job;
+#[cfg(target_os = "macos")]
+mod launchd;
+#[cfg(any(windows, test))]
+mod saved;
+#[cfg(windows)]
+mod windows;
+
+use std::ffi::OsString;
+use std::path::PathBuf;
+use std::time::Instant;
+
+use crate::error::{ReasonCode, RpcError};
+use crate::find::Answers;
+use crate::places::Places;
+
+/// the word with which the core's executable starts the second step of a start on
+/// Windows.
+#[cfg(windows)]
+pub const DETACH_MODE: &str = "detach";
+
+/// the variable `PATH` of a core that launchd starts: the system's folders and
+/// Homebrew's, as the app sets it for its agent.
+#[cfg(target_os = "macos")]
+pub(crate) const PATH_OF_A_CORE: &str = "/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin";
+
+/// the argument that gives a core the identifier of the attempt that started it.
+pub const ATTEMPT_ARG: &str = "--attempt";
+
+/// one start.
+pub(crate) struct Start {
+    #[cfg_attr(
+        windows,
+        expect(dead_code, reason = "the first step is given no folder")
+    )]
+    pub places: Places,
+    /// the core's executable.
+    pub program: PathBuf,
+    /// the identifier under which a core that refuses leaves its reason.
+    pub attempt: String,
+    pub answers: Answers,
+    /// when the whole start has to be over.
+    #[cfg_attr(
+        not(windows),
+        expect(dead_code, reason = "Windows's first step alone is waited for")
+    )]
+    pub until: Instant,
+}
+
+impl Start {
+    /// what the core's executable is given.
+    pub(crate) fn core_args(&self) -> Vec<OsString> {
+        let mut args = vec![OsString::from(ATTEMPT_ARG), OsString::from(&self.attempt)];
+        args.extend(self.answers.core_args().iter().cloned());
+        args
+    }
+}
+
+/// a failure of the route itself, after which no core was started.
+pub(crate) fn failed(why: impl std::fmt::Display) -> Box<RpcError> {
+    Box::new(RpcError::of(
+        ReasonCode::OperationFailed,
+        format!("the core cannot be started: {why}"),
+        "Try `crewshed core start` again.",
+    ))
+}
+
+/// starts a core by the system's route. it returns when the route has taken the start,
+/// not when the core answers.
+///
+/// # Errors
+///
+/// a route that is closed, or that fails.
+pub(crate) fn start(start: &Start) -> Result<(), Box<RpcError>> {
+    if !start.program.is_file() {
+        return Err(failed(format_args!(
+            "{} is not there",
+            start.program.display()
+        )));
+    }
+    platform::start(start)
+}
+
+#[cfg(target_os = "macos")]
+use launchd as platform;
+#[cfg(windows)]
+use windows as platform;
+
+/// linux is no supported host. a debug build starts the core as a process of its own,
+/// so that the tests of finding and starting run there too.
+#[cfg(all(unix, not(target_os = "macos")))]
+mod platform {
+    use super::{RpcError, Start, failed};
+
+    #[cfg(debug_assertions)]
+    pub(super) fn start(start: &Start) -> Result<(), Box<RpcError>> {
+        use std::os::unix::process::CommandExt;
+        use std::process::{Command, Stdio};
+
+        Command::new(&start.program)
+            .args(start.core_args())
+            .current_dir(start.places.folder())
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .process_group(0)
+            .spawn()
+            .map(drop)
+            .map_err(failed)
+    }
+
+    #[cfg(not(debug_assertions))]
+    pub(super) fn start(_start: &Start) -> Result<(), Box<RpcError>> {
+        Err(failed("this system is not a supported host"))
+    }
+}
+
+/// removes every job of launchd of a test's places, whatever it does; a debug build
+/// only, and never the host's.
+#[cfg(all(target_os = "macos", debug_assertions))]
+pub fn remove_test_jobs(places: &Places) {
+    launchd::remove_test_jobs(places);
+}
+
+/// the second step of a start on Windows: it starts `program` with `args`, the saved
+/// environment and `folder` as its working folder, or the one that the saved
+/// environment gives for this user.
+///
+/// # Errors
+///
+/// the saved environment cannot be read, or the process cannot be started.
+#[cfg(windows)]
+pub fn detach(
+    program: &std::path::Path,
+    args: &[OsString],
+    folder: Option<&std::path::Path>,
+) -> std::io::Result<()> {
+    windows::detach(program, args, folder)
+}

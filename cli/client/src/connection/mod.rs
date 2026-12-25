@@ -1,12 +1,12 @@
 //! a connection to a core that runs: it reaches the channel, on Windows checks
 //! before it sends a byte that the server runs as the current user, does the
-//! handshake, sends requests, pings, and reads the notifications. it does not find or
-//! start a core.
+//! handshake, sends requests, pings, and reads the notifications. finding and starting
+//! a core are [`crate::find`]'s.
 
 #[cfg(unix)]
-mod unix;
+pub(crate) mod unix;
 #[cfg(windows)]
-mod windows;
+pub(crate) mod windows;
 
 use std::collections::HashMap;
 use std::fmt;
@@ -63,8 +63,12 @@ pub enum ConnectError {
     /// not be read. nothing was sent to it.
     ServerNotThisUser,
     /// the channel is there, and the core did not take the connection or answer the
-    /// handshake in time.
-    NotAnswering,
+    /// handshake in time. the process that serves the channel is named where the
+    /// system tells it.
+    NotAnswering { pid: Option<u32> },
+    /// the agent of the current GUI serves the channel: a build of the Crewshed app
+    /// runs.
+    CurrentGui,
     /// the core refused the handshake.
     Refused(Box<RpcError>),
     /// what answered does not speak this protocol.
@@ -80,7 +84,8 @@ impl fmt::Display for ConnectError {
             Self::ServerNotThisUser => {
                 f.write_str("the server of the channel does not run as the current user")
             }
-            Self::NotAnswering => f.write_str("the core does not answer"),
+            Self::NotAnswering { .. } => f.write_str("the core does not answer"),
+            Self::CurrentGui => f.write_str("the agent of the Crewshed app serves the channel"),
             Self::Refused(error) => write!(f, "the core refused: {}", error.message),
             Self::NotProtocol => f.write_str("what answers on the channel is not a core"),
             Self::Failed(why) => write!(f, "the channel cannot be reached: {why}"),
@@ -130,6 +135,8 @@ struct Waiting {
     closed: bool,
     /// an error that answered no request, which says why the core closes.
     unasked: Option<Box<RpcError>>,
+    /// the line that answered was one of the current GUI's agent.
+    agent: bool,
 }
 
 #[derive(Default)]
@@ -279,15 +286,32 @@ pub async fn connect(
     places: &Places,
     client: ClientInfo,
 ) -> Result<(Connection, mpsc::UnboundedReceiver<Notification>), ConnectError> {
-    let stream = timeout(CONNECT_WITHIN, platform::connect(places))
+    connect_within(places, client, HELLO_WITHIN).await
+}
+
+/// [`connect`] by a caller that has less time than a core may take to answer.
+pub(crate) async fn connect_within(
+    places: &Places,
+    client: ClientInfo,
+    within: Duration,
+) -> Result<(Connection, mpsc::UnboundedReceiver<Notification>), ConnectError> {
+    let stream = timeout(CONNECT_WITHIN.min(within), platform::connect(places))
         .await
-        .map_err(|_| ConnectError::NotAnswering)??;
-    handshake(stream, client).await
+        .map_err(|_| ConnectError::NotAnswering { pid: None })??;
+    let pid = platform::server_pid(&stream);
+    let within = within.min(HELLO_WITHIN);
+    handshake(stream, client, within)
+        .await
+        .map_err(|error| match error {
+            ConnectError::NotAnswering { .. } => ConnectError::NotAnswering { pid },
+            other => other,
+        })
 }
 
 async fn handshake<S>(
     stream: S,
     client: ClientInfo,
+    within: Duration,
 ) -> Result<(Connection, mpsc::UnboundedReceiver<Notification>), ConnectError>
 where
     S: AsyncRead + AsyncWrite + Send + 'static,
@@ -315,10 +339,14 @@ where
     };
     let params = serde_json::to_value(&params).unwrap_or_default();
     let asked = Instant::now();
-    let answered = timeout(HELLO_WITHIN, sender.call("core.hello", params)).await;
-    let unasked = shared.waiting().unasked.take();
+    let answered = timeout(within, sender.call("core.hello", params)).await;
+    let (unasked, agent) = {
+        let mut waiting = shared.waiting();
+        (waiting.unasked.take(), waiting.agent)
+    };
     let hello = match answered {
-        Err(_) => Err(ConnectError::NotAnswering),
+        _ if agent => Err(ConnectError::CurrentGui),
+        Err(_) => Err(ConnectError::NotAnswering { pid: None }),
         Ok(Err(CallError::Core(error))) => Err(ConnectError::Refused(error)),
         Ok(Err(_)) => Err(unasked.map_or(ConnectError::NotProtocol, ConnectError::Refused)),
         Ok(Ok(result)) => {
@@ -396,6 +424,11 @@ async fn write_lines<W: AsyncWrite + Unpin>(
 /// what a line from the core is.
 fn read_line(line: &[u8]) -> Option<Message> {
     let value: Value = serde_json::from_slice(line).ok()?;
+    // every message of the agent's protocol, version 2, is an object with a `type`,
+    // which no message of this one has at its top
+    if value.get("jsonrpc").is_none() && value.get("type").is_some_and(Value::is_string) {
+        return Some(Message::Agent);
+    }
     if value.get("method").is_some() {
         serde_json::from_value(value)
             .ok()
@@ -408,6 +441,8 @@ fn read_line(line: &[u8]) -> Option<Message> {
 enum Message {
     Response(Response),
     Notification(Notification),
+    /// a line of the current GUI's agent.
+    Agent,
 }
 
 /// reads until the connection ends, or the message after which the core closes it.
@@ -428,6 +463,10 @@ async fn read_messages<R: AsyncRead + Unpin>(
             _ => break,
         }
         match read_line(&line) {
+            Some(Message::Agent) if !greeted => {
+                shared.waiting().agent = true;
+                break;
+            }
             Some(Message::Response(Response {
                 id: Some(Id::Number(id)),
                 outcome,

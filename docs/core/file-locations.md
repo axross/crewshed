@@ -80,6 +80,7 @@ one.
 | -------------------------------- | ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Lock of the user's core          | The named pipe `\\.\pipe\crewshed-core-<user SID>`    | `core.lock` in the configuration folder                                                                                                               |
 | Start lock of the user's clients | The named pipe `\\.\pipe\crewshed-start-<user SID>`   | `start.lock` in the configuration folder                                                                                                              |
+| Record of the core's process     | `core.process` in the configuration folder            | None                                                                                                                                                  |
 | Reasons of starts that failed    | `attempts\<attempt>.json` in the configuration folder | `attempts/<attempt>.json` in the configuration folder                                                                                                 |
 | The launchd job of a core        | None                                                  | The label `app.axross.crewshed-core.run.<attempt>` in `gui/<uid>`; its property list, `attempts/<attempt>.plist`, is removed once launchd has read it |
 

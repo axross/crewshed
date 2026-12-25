@@ -108,6 +108,14 @@ runs while one is there.
    says that another user or another Crewshed program holds the computer. Neither
    is held: the core ended while it started, and the message names its log folder.
 
+On macOS the connection to the channel tells which process serves it. On Windows
+a connection does so only while the channel's pipe has a free instance, and a
+core that does not answer can have none left. So a Windows core that has taken its
+user's lock writes its process id, and the time the process started, to a file in
+the configuration folder, and removes the file before it releases the lock. A
+client names that process only while it runs and started at that time, so a record
+that an ended core left names no process.
+
 A core that ends can close a connection with no message, and on macOS a full queue
 of connections reads as no core. So the client looks at the locks before it says
 that there is none.

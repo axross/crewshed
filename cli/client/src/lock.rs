@@ -51,6 +51,14 @@ pub fn machine_is_held(places: &Places) -> io::Result<bool> {
     platform::machine_is_held(places)
 }
 
+/// the process that holds the lock of this user's core, for a message that names it,
+/// or `None` where that is not known for certain. on unix a connection to the channel
+/// tells it, so this says nothing there.
+#[must_use]
+pub fn core_process(places: &Places) -> Option<u32> {
+    platform::core_process(places)
+}
+
 /// makes the folder of `places`, for this user alone, where it is not there.
 ///
 /// # Errors
@@ -58,6 +66,27 @@ pub fn machine_is_held(places: &Places) -> io::Result<bool> {
 /// it cannot be made, or it is there and is not this user's alone.
 pub fn prepare(places: &Places) -> io::Result<()> {
     platform::prepare(places)
+}
+
+/// what a core on Windows writes of its own process. the pipe of its lock cannot be
+/// asked who holds it, since a question would take its one instance for good. a
+/// process id alone can be another program's by the time it is read, so the time the
+/// process started is written with it.
+#[cfg(any(windows, all(test, debug_assertions)))]
+mod record {
+    pub fn written(pid: u32, started: u64) -> String {
+        format!("{pid} {started}\n")
+    }
+
+    /// the process of `record`, when `running_since` says that the process with that
+    /// id runs and started at that time.
+    pub fn named(record: &str, running_since: impl FnOnce(u32) -> Option<u64>) -> Option<u32> {
+        // a record that ends early was read while it was written
+        let (pid, started) = record.strip_suffix('\n')?.split_once(' ')?;
+        let pid = pid.parse().ok()?;
+        let started: u64 = started.parse().ok()?;
+        (running_since(pid) == Some(started)).then_some(pid)
+    }
 }
 
 #[cfg(unix)]
@@ -147,6 +176,10 @@ mod unix {
         file_is_held(places.lock_file())
     }
 
+    pub fn core_process(_places: &Places) -> Option<u32> {
+        None
+    }
+
     pub fn prepare(places: &Places) -> io::Result<()> {
         private_directory(places.folder())
     }
@@ -180,6 +213,7 @@ mod windows {
     use std::fs;
     use std::io;
     use std::num::NonZeroU8;
+    use std::path::PathBuf;
 
     use interprocess::os::windows::ToWtf16;
     use interprocess::os::windows::named_pipe::{
@@ -188,7 +222,7 @@ mod windows {
     use interprocess::os::windows::security_descriptor::SecurityDescriptor;
     use winsafe::{self as w, co};
 
-    use super::Lock;
+    use super::{Lock, record};
     use crate::connection::windows::current_user_sid;
     use crate::places::Places;
 
@@ -198,9 +232,55 @@ mod windows {
     /// `ERROR_PIPE_BUSY`, which creating an instance beyond the limit gives.
     const ERROR_PIPE_BUSY: i32 = 231;
 
+    /// `STILL_ACTIVE`, the exit code of a process that has not ended.
+    const STILL_ACTIVE: u32 = 259;
+
     #[derive(Debug)]
     pub struct Holder {
+        /// the record of the core's process, for the core's lock only
+        record: Option<PathBuf>,
         _pipe: PipeListener<pipe_mode::Bytes, pipe_mode::Bytes>,
+    }
+
+    impl Drop for Holder {
+        /// runs before the pipe is closed, so a core that released its lock has left
+        /// no record behind.
+        fn drop(&mut self) {
+            if let Some(record) = &self.record {
+                // one that stays is not believed once its process has ended
+                let _ = fs::remove_file(record);
+            }
+        }
+    }
+
+    /// writes the record of this process, which has just taken the core's lock. one
+    /// that cannot be written leaves the process unnamed, and stops no core.
+    fn record_this_process(places: &Places) -> PathBuf {
+        let path = places.core_process_file();
+        if let Ok((started, ..)) = w::HPROCESS::GetCurrentProcess().GetProcessTimes() {
+            let _ = fs::write(
+                &path,
+                record::written(std::process::id(), u64::from(started)),
+            );
+        }
+        path
+    }
+
+    /// when the process `pid` started, while it runs.
+    fn running_since(pid: u32) -> Option<u64> {
+        let process =
+            w::HPROCESS::OpenProcess(co::PROCESS::QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        // an ended process can still be opened while another holds a handle to it
+        if process.GetExitCodeProcess().ok()? != STILL_ACTIVE {
+            return None;
+        }
+        let (started, ..) = process.GetProcessTimes().ok()?;
+        Some(u64::from(started))
+    }
+
+    pub fn core_process(places: &Places) -> Option<u32> {
+        let written = fs::read_to_string(places.core_process_file()).ok()?;
+        record::named(&written, running_since)
     }
 
     fn name(places: &Places, lock: Lock) -> io::Result<(String, String)> {
@@ -225,7 +305,10 @@ mod windows {
             .security_descriptor(Some(descriptor))
             .create_duplex::<pipe_mode::Bytes>();
         match created {
-            Ok(pipe) => Ok(Some(Holder { _pipe: pipe })),
+            Ok(pipe) => Ok(Some(Holder {
+                record: (lock == Lock::Core).then(|| record_this_process(places)),
+                _pipe: pipe,
+            })),
             Err(error)
                 if matches!(
                     error.raw_os_error(),
@@ -296,6 +379,68 @@ mod tests {
             assert!(try_take(&places, lock).unwrap().is_some());
         }
         assert!(!machine_is_held(&places).unwrap());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_record_names_its_process_only_with_the_time_it_started() {
+        let written = record::written(41, 7);
+        let runs = |pid: u32| (pid == 41).then_some(7);
+        assert_eq!(record::named(&written, runs), Some(41));
+        // the id is another process's now, or nobody's
+        assert_eq!(record::named(&written, |_| Some(8)), None);
+        assert_eq!(record::named(&written, |_| None), None);
+        for part in ["", "41", "41 ", "41 7", "4 1 7\n", "41 x\n"] {
+            assert_eq!(record::named(part, |_| Some(7)), None, "{part:?}");
+        }
+    }
+
+    /// the pipe of the core's lock cannot be asked who holds it, so the holder's
+    /// record says it, and only while the process that wrote it runs.
+    #[cfg(windows)]
+    #[test]
+    fn the_holder_of_the_cores_lock_is_named_only_while_it_runs() {
+        use std::process::{Command, Stdio};
+
+        use winsafe::{self as w, co};
+
+        let (places, root) = places("named");
+        prepare(&places).unwrap();
+        assert_eq!(core_process(&places), None);
+        let start = try_take(&places, Lock::Start).unwrap().unwrap();
+        assert_eq!(core_process(&places), None);
+        drop(start);
+        let held = try_take(&places, Lock::Core).unwrap().unwrap();
+        assert_eq!(core_process(&places), Some(std::process::id()));
+        drop(held);
+        assert_eq!(core_process(&places), None);
+        assert!(!places.core_process_file().exists());
+
+        // the command reads its input, so it runs until it is ended here, and
+        // `child` keeps a handle to it, so that it can still be opened after that
+        let mut child = Command::new("cmd")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap();
+        let id = child.id();
+        let process =
+            w::HPROCESS::OpenProcess(co::PROCESS::QUERY_LIMITED_INFORMATION, false, id).unwrap();
+        let (started, ..) = process.GetProcessTimes().unwrap();
+        let started = u64::from(started);
+        // what is named when a core has left this record behind
+        let left = |started| {
+            let written = record::written(id, started);
+            std::fs::write(places.core_process_file(), written).unwrap();
+            core_process(&places)
+        };
+        let (runs, reused) = (left(started), left(started + 1));
+        child.kill().unwrap();
+        child.wait().unwrap();
+        let ended = left(started);
+        assert_eq!(runs, Some(id));
+        assert_eq!(reused, None);
+        assert_eq!(ended, None);
         std::fs::remove_dir_all(root).unwrap();
     }
 

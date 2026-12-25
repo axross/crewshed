@@ -169,6 +169,13 @@ impl Places {
         format!(r"\\.\pipe\crewshed-control-{user_sid}{}", self.pipe_suffix)
     }
 
+    /// where the holder of the core's lock says which process it is.
+    #[cfg(windows)]
+    #[must_use]
+    pub fn core_process_file(&self) -> PathBuf {
+        self.folder.join("core.process")
+    }
+
     /// the pipe that says that a core of the user whose SID is `user_sid` is there.
     #[cfg(windows)]
     #[must_use]

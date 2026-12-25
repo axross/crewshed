@@ -194,6 +194,17 @@ fn a_core_that_ends_while_it_starts_is_reported_with_its_log() {
     assert!(ran.took < REPORTED_WITHIN, "{ran:?}");
 }
 
+/// the process that the message of an error names.
+#[track_caller]
+fn named_process(error: &serde_json::Value) -> u32 {
+    let message = error["message"].as_str().unwrap();
+    message
+        .split_once("(process ")
+        .and_then(|(_, rest)| rest.split_once(')'))
+        .and_then(|(number, _)| number.parse().ok())
+        .unwrap_or_else(|| panic!("no process is named: {message}"))
+}
+
 /// a core that holds its lock and answers nothing is named, and no second one is
 /// started.
 #[test]
@@ -204,18 +215,18 @@ fn a_core_of_this_user_that_does_not_answer_is_said_and_none_is_started() {
     let rig = Rig::new();
     let silent = "--test-core-arg=--test-silent";
     let first = rig.run(&[silent, "core", "start"]);
-    first.refused(11, "core_silent");
+    let process = named_process(&first.refused(11, "core_silent"));
     assert!(first.took < REPORTED_WITHIN, "{first:?}");
 
-    let again = rig.run(&["core", "start"]);
-    let error = again.refused(11, "core_silent");
-    assert!(again.took < REPORTED_WITHIN, "{again:?}");
-    // the system tells which process serves the channel
-    let message = error["message"].as_str().unwrap();
-    assert!(message.contains("(process "), "{message}");
-    for command in [&["core", "status"][..], &["core", "stop"]] {
+    // each later command names the same process. on Windows the first one takes the
+    // channel's only instance, so the later ones learn it from the core's lock
+    for command in [
+        &["core", "start"][..],
+        &["core", "status"],
+        &["core", "stop"],
+    ] {
         let ran = rig.run(command);
-        ran.refused(11, "core_silent");
+        assert_eq!(named_process(&ran.refused(11, "core_silent")), process);
         assert!(ran.took < REPORTED_WITHIN, "{ran:?}");
     }
     // one core, of the first start

@@ -179,7 +179,10 @@ fn other_user() -> Box<RpcError> {
     )
 }
 
-fn core_silent(pid: Option<u32>) -> Box<RpcError> {
+/// names the process that serves the channel, as the system told it, or else the one
+/// that is known to hold the core's lock.
+fn core_silent(places: &Places, pid: Option<u32>) -> Box<RpcError> {
+    let pid = pid.or_else(|| lock::core_process(places));
     let named = pid.map_or_else(String::new, |pid| format!(" (process {pid})"));
     fault(
         ReasonCode::CoreSilent,
@@ -288,7 +291,7 @@ impl Finder {
                 Seen::Running(reached) => return Ok(Some(reached)),
                 Seen::Gui => return Err(current_gui()),
                 Seen::Refused(error) => return Err(error),
-                Seen::Silent(pid) => return Err(core_silent(pid)),
+                Seen::Silent(pid) => return Err(core_silent(&self.places, pid)),
                 Seen::Blocked(why) => {
                     self.outside_a_sandbox().await?;
                     return Err(self.access_denied(&why));
@@ -312,7 +315,7 @@ impl Finder {
                 }
                 Seen::Busy => {
                     if Instant::now() >= until {
-                        return Err(core_silent(None));
+                        return Err(core_silent(&self.places, None));
                     }
                     sleep(LOOK_AGAIN).await;
                 }
@@ -440,7 +443,7 @@ impl Finder {
     async fn without_a_core(&self, silent: Option<u32>) -> Result<Reached, Box<RpcError>> {
         match self.locks() {
             Err(error) => Err(self.access_denied(&error.to_string())),
-            Ok((true, _)) => Err(core_silent(silent)),
+            Ok((true, _)) => Err(core_silent(&self.places, silent)),
             Ok((false, true)) => match self.look(GUI_AGAIN).await {
                 Seen::Running(reached) => Ok(reached),
                 Seen::Gui => Err(current_gui()),

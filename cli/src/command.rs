@@ -103,6 +103,7 @@ fn command() -> Command {
 
 /// whether [`run`] would answer the arguments with a usage error, whose words repeat
 /// what they refuse.
+#[cfg(feature = "service")]
 pub(crate) fn refuses(args: &[OsString]) -> bool {
     command()
         .try_get_matches_from(args)

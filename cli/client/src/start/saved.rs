@@ -14,9 +14,13 @@ pub(super) struct Saved {
 impl Saved {
     /// takes the variables of one source, a later one replacing an earlier one.
     /// `PATH` is the exception: the user's is added after the computer's, as Windows
-    /// does. `expandable` values may name variables that earlier sources gave.
+    /// does. `expandable` values may name variables that earlier sources gave, and
+    /// plain ones of the same source, which Windows therefore sets first.
     pub(super) fn add(&mut self, variables: impl IntoIterator<Item = (String, String, bool)>) {
-        for (name, value, expandable) in variables {
+        let (expandable, plain): (Vec<_>, Vec<_>) = variables
+            .into_iter()
+            .partition(|(.., expandable)| *expandable);
+        for (name, value, expandable) in plain.into_iter().chain(expandable) {
             let value = if expandable {
                 self.expand(&value)
             } else {
@@ -149,6 +153,17 @@ mod tests {
         );
         assert_eq!(saved.get("TEMP"), Some(r"C:\Users\a\Temp"));
         assert_eq!(saved.get("PLAIN"), Some("%USERPROFILE%"));
+    }
+
+    /// the registry lists a key's values in no order of their kinds.
+    #[test]
+    fn a_sources_plain_values_are_set_before_its_expandable_ones() {
+        let mut saved = Saved::default();
+        saved.add(variables(&[
+            ("Path", r"%TOOLS%\bin", true),
+            ("TOOLS", r"C:\tools", false),
+        ]));
+        assert_eq!(saved.get("PATH"), Some(r"C:\tools\bin"));
     }
 
     #[test]

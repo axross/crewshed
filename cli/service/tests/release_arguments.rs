@@ -39,6 +39,9 @@ fn a_wrong_argument_is_refused_and_not_repeated() {
         &[flag.as_str()],
         &["--test-root", PLANTED, "--test-never-taken"],
         &["--test-root", PLANTED, "--test-store", PLANTED],
+        &["export", PLANTED],
+        &["shim", PLANTED],
+        &["vm-shim", PLANTED],
     ] {
         let output = ran(args);
         assert_eq!(output.status.code(), Some(2), "{output:?}");

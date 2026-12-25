@@ -97,6 +97,13 @@ fn options(matches: &clap::ArgMatches) -> run::Options {
     }
 }
 
+/// answers a command line that cannot be used.
+fn refused(err: &mut dyn Write) -> ExitCode {
+    // there is nowhere left to report a failure to write this
+    let _ = writeln!(err, "{USAGE_ERROR}");
+    ExitCode::from(EXIT_USAGE)
+}
+
 /// runs the executable with `args`, the first being the program name: a hidden mode,
 /// or else the core until it is told to stop.
 pub fn main(
@@ -106,6 +113,9 @@ pub fn main(
 ) -> ExitCode {
     let args: Vec<OsString> = args.into_iter().collect();
     if args.get(1).is_some_and(|word| is_hidden_mode(word)) {
+        if crate::command::refuses(&args) {
+            return refused(err);
+        }
         return crate::command::run(args, out, err);
     }
     let matches = match command().try_get_matches_from(args) {
@@ -119,11 +129,7 @@ pub fn main(
                 run::EXIT_FAILED
             });
         }
-        Err(_) => {
-            // there is nowhere left to report a failure to write this
-            let _ = writeln!(err, "{USAGE_ERROR}");
-            return ExitCode::from(EXIT_USAGE);
-        }
+        Err(_) => return refused(err),
     };
     match run::run(options(&matches)) {
         Ok(()) => ExitCode::from(run::EXIT_OK),

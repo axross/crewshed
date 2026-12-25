@@ -44,6 +44,12 @@ fn a_wrong_argument_is_a_usage_error_that_does_not_repeat_it() {
         &[flag.as_str()],
         &[value.as_str()],
         &["--test-root", "folder", "--test-store", PLANTED],
+        // the hidden modes parse for themselves; the shims are Unix's
+        &["export", PLANTED],
+        &["export", "--deadline-ms", PLANTED],
+        &["shim", PLANTED],
+        &["shim", flag.as_str()],
+        &["vm-shim", PLANTED],
     ] {
         let (code, out, err) = ran(args);
         assert_eq!(code, ExitCode::from(2), "{args:?}");
@@ -54,9 +60,14 @@ fn a_wrong_argument_is_a_usage_error_that_does_not_repeat_it() {
 
 #[test]
 fn the_help_goes_to_standard_output() {
-    let (code, out, err) = ran(&["--help"]);
-    assert_eq!(code, ExitCode::from(0));
-    assert!(out.contains("Usage:") && err.is_empty(), "{out}{err}");
+    for (args, listed) in [
+        (&["--help"][..], "--help"),
+        (&["export", "--help"], "--deadline-ms"),
+    ] {
+        let (code, out, err) = ran(args);
+        assert_eq!(code, ExitCode::from(0), "{args:?}");
+        assert!(out.contains(listed) && err.is_empty(), "{out}{err}");
+    }
 }
 
 #[cfg(debug_assertions)]

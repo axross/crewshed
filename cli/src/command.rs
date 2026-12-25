@@ -101,6 +101,14 @@ fn command() -> Command {
     command
 }
 
+/// whether [`run`] would answer the arguments with a usage error, whose words repeat
+/// what they refuse.
+pub(crate) fn refuses(args: &[OsString]) -> bool {
+    command()
+        .try_get_matches_from(args)
+        .is_err_and(|error| error.use_stderr())
+}
+
 /// runs the hidden mode the arguments name, the first being the program name.
 pub fn run(
     args: impl IntoIterator<Item = OsString>,

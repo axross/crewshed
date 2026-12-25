@@ -293,13 +293,14 @@ async fn a_planted_token_is_in_no_answer_state_or_log() {
 /// and take no lock.
 #[test]
 fn a_hidden_mode_is_not_the_core() {
+    // the help of a mode's own parser, which the core's does not list
     let output = Command::new(env!("CARGO_BIN_EXE_crewshed-core"))
-        .arg("export")
+        .args(["export", "--help"])
         .stdin(Stdio::null())
         .output()
         .unwrap();
-    assert_eq!(output.status.code(), Some(2), "{output:?}");
-    let said = String::from_utf8(output.stderr).unwrap();
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    let said = String::from_utf8(output.stdout).unwrap();
     assert!(said.contains("--pool"), "{said}");
 }
 

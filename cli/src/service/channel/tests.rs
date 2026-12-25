@@ -2,14 +2,17 @@
 //! clients of the client library.
 
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use crewshed_client::connection::{ConnectError, Connection, connect};
 use crewshed_client::params::{ClientInfo, NoParams};
 use crewshed_client::places::Places;
 use crewshed_client::result::{CoreStatus, Empty};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
 use super::*;
+use crate::agent::connect_raw;
 use crate::service::connection::Limits;
 use crate::service::testing::{Core, Folder};
 
@@ -135,13 +138,65 @@ async fn the_core_serves_32_connections_and_tells_the_next_one() {
     }
 }
 
-/// a client that reads nothing does not keep the core from closing its channel.
+/// the answers asked for are far more than a socket or a pipe holds, so the core's
+/// write to this client is still under way when the channel closes.
 #[tokio::test]
-async fn the_channel_closes_although_a_client_reads_nothing() {
+async fn the_channel_closes_while_an_answer_waits_for_a_client_that_does_not_read() {
+    const ASKED: usize = 5000;
     let opened = opened(Limits::default());
-    let _held = connected(&opened.places).await.unwrap();
+    let stream = connect_raw(&Roots::for_tests(opened._folder.path()))
+        .await
+        .unwrap();
+    let (read, mut write) = tokio::io::split(stream);
+    let asking = tokio::spawn(async move {
+        let mut lines = format!(
+            "{}\n",
+            serde_json::json!({"jsonrpc": "2.0", "id": 0, "method": "core.hello", "params": {"versions": [3], "client": client()}})
+        );
+        for id in 1..=ASKED {
+            lines.push_str(&format!(
+                "{{\"jsonrpc\":\"2.0\",\"id\":{id},\"method\":\"state.get\"}}\n"
+            ));
+        }
+        // the core stops reading once its write waits, so this can wait too. the
+        // write half stays open for as long as the task lives.
+        let _ = write.write_all(lines.as_bytes()).await;
+        std::future::pending::<()>().await;
+    });
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(opened.channel.counts.open.load(Ordering::SeqCst), 1);
+
     let started = Instant::now();
     opened.channel.close(Duration::from_millis(200)).await;
     assert!(started.elapsed() < Duration::from_secs(5));
-    assert!(connected(&opened.places).await.is_err());
+
+    // the close did not wait for the rest of the answers
+    let mut lines = BufReader::new(read).lines();
+    let mut answered = 0;
+    while let Ok(Some(_)) = lines.next_line().await {
+        answered += 1;
+    }
+    assert!(answered > 0 && answered <= ASKED, "{answered}");
+    asking.abort();
+}
+
+#[test]
+fn past_32_served_and_32_being_refused_a_connection_gets_no_place() {
+    let counts = Arc::new(Counts::default());
+    let most = Limits::default().connections;
+    let take = || Place::take(&counts, most);
+    let mut served: Vec<Place> = (0..32).map_while(|_| take()).collect();
+    assert!(served.len() == 32 && served.iter().all(Place::served));
+    let mut refused: Vec<Place> = (0..32).map_while(|_| take()).collect();
+    assert!(refused.len() == 32 && !refused.iter().any(Place::served));
+    assert!(take().is_none());
+
+    // a place that is given back is taken again, in its own count
+    refused.pop();
+    refused.extend(take());
+    assert!(refused.len() == 32 && !refused.iter().any(Place::served));
+    served.pop();
+    served.extend(take());
+    assert!(served.len() == 32 && served.iter().all(Place::served));
+    assert!(take().is_none());
 }

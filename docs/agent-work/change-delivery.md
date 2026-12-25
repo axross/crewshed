@@ -344,7 +344,7 @@ waive any other approval, verification, evidence, or readiness requirement.
 If a missing or refused Claude Code `reviewer` subagent leaves no qualifying
 reader at a checkpoint, this exception covers pre-push review only. Unmet
 plan review takes the [non-complete handoff](./review-gates.md#plan-review). The post-push
-review is [the Claude CI review](./claude-ci-review.md#claude-ci-review-from-claude-code), which no subagent serves, so the `reviewer`'s
+review is [the Claude CI review](./claude-ci-review.md#claude-ci-review-from-claude-code), which no subagent of the run serves, so the `reviewer`'s
 absence does not affect that gate. Under this exception, the run discloses
 the unavailable pre-push review in the draft pull request's risks. The pull
 request stays draft; only the maintainer can mark it ready.

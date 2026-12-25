@@ -288,6 +288,10 @@ change of the file against them.
   coverage or unconfirmed delivery.
 - **Prompt of the subagents.** Post and write nothing and return the result, under
   the same rules on instructions, head content, coverage, trust and execution.
+- **Head content in both prompts.** The checkout copy counts only for a path that
+  `head.diff` does not list, or lists with a mode change alone. The prompts also
+  settle renamed and deleted paths, symbolic links and the copies that the Action
+  keeps in `.claude-pr`.
 - **Quoting.** Neither prompt has a backtick or a backslash, and their only `$` is
   in `${{ runner.temp }}`, because the Action shell-splits the input.
 - **Arguments.** `--model`, `--append-system-prompt`,
@@ -308,7 +312,9 @@ change of the file against them.
   project setting MUST NOT widen the reviewer's permissions.
 - **Usage records.** The last step alone holds
   `secrets.CLAUDE_OTEL_EXPORTER_OTLP_TOKEN` and runs after Claude has ended. It
-  calls `jq` and `curl` by absolute path, with an empty environment, and passes
-  the credential on standard input. It sends only the fields that it lists, with
+  runs under `bash -p`, calls `jq` and `curl` by absolute path with an empty
+  environment, gives `curl` the option `-q`, so that it reads no configuration
+  file, and passes the credential on standard input. It discards standard error,
+  so that no error quotes the execution file or the credential. It sends only the fields that it lists, with
   no text of the round and no credential, over `https`, or plain `http` to
   `127.0.0.1`. It logs one line and never fails the job.

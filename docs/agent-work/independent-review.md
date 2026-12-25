@@ -76,8 +76,8 @@ Claude Code uses the Claude CI review, an in-repository workflow. Codex uses the
 external Codex App. Amp uses a fresh review child thread, [described in the Amp review procedure](./amp-review.md#amp-review-child-thread-from-amp), and
 requests no comment-triggered review. Manual changes have no agent host, so they
 use Codex rather than claiming a Claude Code route. A comment-triggered route
-starts no review child: the driver posts the request and reads the service's
-posted result.
+starts no review child: the request is one comment, and the driver reads the
+service's posted result.
 
 Before the first request, an agent run MUST record its authoring host and the
 selected provider in recoverable run state, through

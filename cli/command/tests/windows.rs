@@ -1,5 +1,9 @@
 //! a start on Windows from a job that ends its members when it closes, as a terminal
 //! or a tool has one, with and without permission to leave the job.
+//!
+//! cargo runs a test in such a job of its own, which lets nothing leave. the test
+//! that a core outlives its job is therefore ignored under cargo, and CI runs it by
+//! starting this file's executable itself (`merge-checks.yaml`).
 #![cfg(all(windows, debug_assertions))]
 #![allow(
     clippy::unwrap_used,
@@ -18,9 +22,9 @@ use std::time::Duration;
 use common::{Ran, Rig};
 use win32job::{ExtendedLimitInfo, Job};
 
-/// runs `core start` in `job`: the command waits for a byte, so that it is in the job
-/// before it starts anything.
-fn started_in(rig: &Rig, job: &Job) -> Ran {
+/// runs `core start` in `jobs`, each inside the one before it: the command waits for a
+/// byte, so that it is in the jobs before it starts anything.
+fn started_in(rig: &Rig, jobs: &[&Job]) -> Ran {
     let mut child = rig
         .command(&["--test-gate", "core", "start"])
         .stdin(Stdio::piped())
@@ -28,18 +32,42 @@ fn started_in(rig: &Rig, job: &Job) -> Ran {
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    job.assign_process(child.as_raw_handle() as isize).unwrap();
+    for job in jobs {
+        job.assign_process(child.as_raw_handle() as isize).unwrap();
+    }
     child.stdin.take().unwrap().write_all(b"\n").unwrap();
     Ran::of(&child.wait_with_output().unwrap(), Duration::ZERO)
 }
 
-#[test]
-fn a_core_leaves_a_job_that_lets_it_and_outlives_the_job() {
-    let rig = Rig::new();
+/// a job that ends its members when it closes, and lets them leave if `leave`.
+fn job(leave: bool) -> Job {
     let mut limits = ExtendedLimitInfo::new();
-    limits.limit_kill_on_job_close().limit_breakaway_ok();
-    let job = Job::create_with_limit_info(&limits).unwrap();
-    let ran = started_in(&rig, &job);
+    limits.limit_kill_on_job_close();
+    if leave {
+        limits.limit_breakaway_ok();
+    }
+    Job::create_with_limit_info(&limits).unwrap()
+}
+
+/// a rig whose starts leave jobs as they do outside the tests.
+fn leaving() -> Rig {
+    let mut rig = Rig::new();
+    rig.leaves_jobs = true;
+    rig
+}
+
+#[test]
+#[ignore = "cargo's job lets nothing leave: run this file's executable itself"]
+fn a_core_leaves_a_job_that_lets_it_and_outlives_the_job() {
+    let rig = leaving();
+    let job = job(true);
+    let ran = started_in(&rig, &[&job]);
+    assert!(
+        !ran.err.contains("job_forbids_breakaway"),
+        "a job around this test lets nothing leave, so it cannot show that a core \
+         leaves its job. run this executable itself, outside cargo and every such \
+         job: {ran:?}"
+    );
     assert_eq!(ran.code, 0, "{ran:?}");
     let run_id = ran.document()["run_id"].clone();
     // closing the job ends every process that is still in it
@@ -52,11 +80,19 @@ fn a_core_leaves_a_job_that_lets_it_and_outlives_the_job() {
 
 #[test]
 fn a_job_that_lets_nothing_leave_is_said_and_no_core_is_started() {
-    let rig = Rig::new();
-    let mut limits = ExtendedLimitInfo::new();
-    limits.limit_kill_on_job_close();
-    let job = Job::create_with_limit_info(&limits).unwrap();
-    let ran = started_in(&rig, &job);
+    let rig = leaving();
+    let ran = started_in(&rig, &[&job(false)]);
+    ran.refused(6, "job_forbids_breakaway");
+    rig.started_nothing();
+}
+
+/// the first step leaves the inner job and stays in the outer one, with no error
+/// from Windows.
+#[test]
+fn a_job_around_one_that_lets_leave_is_said_and_no_core_is_started() {
+    let rig = leaving();
+    let (outer, inner) = (job(false), job(true));
+    let ran = started_in(&rig, &[&outer, &inner]);
     ran.refused(6, "job_forbids_breakaway");
     rig.started_nothing();
 }

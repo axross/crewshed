@@ -81,6 +81,15 @@ fn client() -> ClientInfo {
     }
 }
 
+/// that the core has no administrator rights, unless `more` answers that itself.
+fn elevated(more: &[&str]) -> &'static [&'static str] {
+    if more.contains(&"--test-elevated") {
+        &[]
+    } else {
+        &["--test-elevated", "no"]
+    }
+}
+
 /// a core that a test started; it is killed when dropped, if it still runs.
 struct Core(Child);
 
@@ -89,6 +98,8 @@ impl Core {
         let child = Command::new(env!("CARGO_BIN_EXE_crewshed-core"))
             .arg("--test-root")
             .arg(root)
+            // the runners of CI on Windows are elevated
+            .args(elevated(more))
             .args(more)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -276,6 +287,15 @@ fn a_core_does_not_start_while_another_holds_the_computers_lock() {
     assert_eq!(status.code(), Some(6), "{err}");
     assert!(err.contains("the computer's lock is taken"), "{err}");
     assert!(!places.log_directory().exists());
+}
+
+#[test]
+fn a_core_with_administrator_rights_does_not_start() {
+    let root = Folder::new();
+    let (status, _, err) = Core::start(&root.0, &["--test-elevated", "yes"]).ended();
+    assert_eq!(status.code(), Some(6), "{err}");
+    assert!(err.contains("administrator rights"), "{err}");
+    assert!(!Places::for_tests(&root.0).log_directory().exists());
 }
 
 #[test]

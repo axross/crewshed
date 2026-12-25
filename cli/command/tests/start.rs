@@ -155,6 +155,7 @@ fn a_core_that_refuses_leaves_the_reason_which_the_client_shows() {
     for (core_args, code, reason) in [
         (&["--test-store=unusable"][..], 12, "store_failed"),
         (&["--test-sandbox=inside"], 4, "sandboxed"),
+        (&["--test-elevated=yes"], 6, "cannot_drop_rights"),
         (&["--test-sandbox=failed"], 4, "sandboxed"),
     ] {
         let rig = Rig::new();

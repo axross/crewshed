@@ -39,6 +39,7 @@ fn the_test_arguments_are_taken_by_a_debug_build_only() {
         &["--test-root", "folder", "--test-elevated", "no"],
         &["--test-root", "folder", "--test-core-arg=--test-crash"],
         &["--test-root", "folder", "--test-gate"],
+        &["--test-root", "folder", "--test-stay-in-job"],
     ] {
         // `describe` is a command of a later version: taken arguments end with 15,
         // and refused ones with 2

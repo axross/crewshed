@@ -60,7 +60,12 @@ fn the_test_arguments_are_taken_by_a_debug_build_only() {
     let output = ran(&["--help"]);
     assert_eq!(output.status.code(), Some(0), "{output:?}");
     let help = String::from_utf8(output.stdout).unwrap();
-    for argument in ["--test-root", "--test-store"] {
+    for argument in [
+        "--test-root",
+        "--test-store",
+        "--test-elevated",
+        "--test-stay-in-job",
+    ] {
         assert_eq!(help.contains(argument), cfg!(debug_assertions), "{help}");
     }
 }

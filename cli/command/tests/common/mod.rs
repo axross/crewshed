@@ -25,6 +25,10 @@ const LIFETIME_SECONDS: u32 = 120;
 pub struct Rig {
     pub root: PathBuf,
     pub places: Places,
+    /// whether a start on Windows leaves the job that it is in, as outside the
+    /// tests. cargo runs the tests in a job that lets nothing leave, so only the
+    /// tests of jobs set it.
+    pub leaves_jobs: bool,
 }
 
 /// what one run of the command line gave.
@@ -88,7 +92,11 @@ impl Rig {
             root.canonicalize().unwrap()
         };
         let places = Places::for_tests(&root);
-        Self { root, places }
+        Self {
+            root,
+            places,
+            leaves_jobs: false,
+        }
     }
 
     /// the command line at this root, with `--json` and then `args`.
@@ -96,9 +104,19 @@ impl Rig {
         assert_core_is_there();
         let mut command = Command::new(env!("CARGO_BIN_EXE_crewshed"));
         command.arg("--test-root").arg(&self.root);
-        // the runners of CI on Windows are elevated
+        // the runners of CI on Windows are elevated, for the command line and for the
+        // core
         if !args.contains(&"--test-elevated") {
             command.args(["--test-elevated", "no"]);
+        }
+        if !args
+            .iter()
+            .any(|arg| arg.starts_with("--test-core-arg=--test-elevated"))
+        {
+            command.arg("--test-core-arg=--test-elevated=no");
+        }
+        if !self.leaves_jobs {
+            command.arg("--test-stay-in-job");
         }
         command
             .arg(format!(

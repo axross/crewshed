@@ -68,7 +68,7 @@ pub(super) struct Call {
 
 /// what reaches the hub.
 pub(super) enum ToHub {
-    Call(Call),
+    Call(Box<Call>),
     /// a connection has ended, so what it left here to wait has nobody to answer.
     Left,
 }
@@ -149,7 +149,7 @@ impl Hub {
 
     fn take(&mut self, told: ToHub) -> Flow {
         match told {
-            ToHub::Call(call) => self.handle(call),
+            ToHub::Call(call) => self.handle(*call),
             ToHub::Left => {
                 self.waiting.retain(|(_, reply)| !reply.to.is_closed());
                 Flow::Continue

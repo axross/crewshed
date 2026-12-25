@@ -553,14 +553,14 @@ impl Session {
             Err(error) => self.result::<Value>(id, Err(error)).await,
             Ok(ask) => {
                 // a core that has ended takes no request, and its notice follows
-                let _ = self.shared.calls.send(ToHub::Call(Call {
+                let _ = self.shared.calls.send(ToHub::Call(Box::new(Call {
                     origin: client.origin.clone(),
                     ask,
                     reply: Reply {
                         id,
                         to: self.replies.clone(),
                     },
-                }));
+                })));
                 true
             }
         }

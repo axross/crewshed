@@ -271,7 +271,7 @@ impl Driven {
     /// the next request that reaches the hub.
     pub(super) async fn call(&mut self) -> Call {
         match self.calls.recv().await {
-            Some(ToHub::Call(call)) => call,
+            Some(ToHub::Call(call)) => *call,
             _ => panic!("no request reached the hub"),
         }
     }

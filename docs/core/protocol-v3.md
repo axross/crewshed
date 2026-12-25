@@ -649,22 +649,22 @@ nobody is subscribed.
 
 Each limit below has a value and a consequence:
 
-| Limit                                                           | Value                                       | When it is passed                                                             |
-| --------------------------------------------------------------- | ------------------------------------------- | ----------------------------------------------------------------------------- |
-| Connections                                                     | 32                                          | The next one gets an error and is closed                                      |
-| Subscriptions                                                   | 16 for each connection                      | The next one is refused                                                       |
-| Requests that wait, `state.wait` and `operations.wait` together | 100 for each connection                     | The next one is refused                                                       |
-| From connecting to `core.hello`                                 | 5 seconds                                   | The connection gets an error and is closed                                    |
-| Writing one message                                             | 10 seconds                                  | The connection is closed, with an error where it still takes one              |
-| Silence from a client                                           | 90 seconds                                  | The connection is closed, and its subscriptions end                           |
-| A message to the core                                           | 4 MiB                                       | The connection gets an error and is closed                                    |
-| A message from the core: answer                                 | 16 MiB                                      | The answer is an error that says it does not fit                              |
-| A message from the core: event                                  | 16 MiB                                      | The subscription ends with a notice that says so                              |
-| An `id` that is a string                                        | 200 characters (Unicode scalar values)      | The message is refused as an invalid request, with `id` null and `place` `id` |
-| A `request_key`                                                 | 1 to 200 characters (Unicode scalar values) | The request is refused as `invalid_parameter`                                 |
-| Request keys kept                                               | 10,000                                      | The oldest is forgotten, and a request with it counts as a new one            |
-| Finished operations kept                                        | 100                                         | The oldest is forgotten, and its id is `not_found`                            |
-| Problems of a configuration in one list                         | 100                                         | `problems_omitted` counts the rest                                            |
+| Limit                                                           | Value                                | When it is passed                                                             |
+| --------------------------------------------------------------- | ------------------------------------ | ----------------------------------------------------------------------------- |
+| Connections                                                     | 32                                   | The next one gets an error and is closed                                      |
+| Subscriptions                                                   | 16 for each connection               | The next one is refused                                                       |
+| Requests that wait, `state.wait` and `operations.wait` together | 100 for each connection              | The next one is refused                                                       |
+| From connecting to `core.hello`                                 | 5 seconds                            | The connection gets an error and is closed                                    |
+| Writing one message                                             | 10 seconds                           | The connection is closed, with an error where it still takes one              |
+| Silence from a client                                           | 90 seconds                           | The connection is closed, and its subscriptions end                           |
+| A message to the core                                           | 4 MiB                                | The connection gets an error and is closed                                    |
+| A message from the core: answer                                 | 16 MiB                               | The answer is an error that says it does not fit                              |
+| A message from the core: event                                  | 16 MiB                               | The subscription ends with a notice that says so                              |
+| An `id` that is a string                                        | As under [Text fields](#text-fields) | The message is refused as an invalid request, with `id` null and `place` `id` |
+| A `request_key`                                                 | As under [Text fields](#text-fields) | The request is refused as `invalid_parameter`                                 |
+| Request keys kept                                               | 10,000                               | The oldest is forgotten, and a request with it counts as a new one            |
+| Finished operations kept                                        | 100                                  | The oldest is forgotten, and its id is `not_found`                            |
+| Problems of a configuration in one list                         | 100                                  | `problems_omitted` counts the rest                                            |
 
 An error that answers no request has `id` null.
 
@@ -687,7 +687,8 @@ of the methods that the client library has message types for, as
 [listed above](#protocol-version-3). The core answers a method that it does not
 serve yet as `unknown_method` before it reads a parameter, so for those the
 limits hold where the client library reads the parameters. A character is a
-Unicode scalar value, and both ends of a range are accepted.
+Unicode scalar value, and both ends of a range are accepted. Each field below has
+a length and the characters that it takes:
 
 | Field            | Sent in                                                                   | Length                                                               | Characters                                                                                              |
 | ---------------- | ------------------------------------------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
@@ -878,9 +879,10 @@ version 3 can change.
   meant. An older core that ignored a choice of pools would stop every runner.
   [Replacing a core](#core) has its own rule for what the newer core names.
 - A limit of a [text field](#text-fields) can be raised within version 3, and is
-  never lowered. The limits of the parameters of the methods that keep their
-  form, listed below, keep their values in every version. That covers every row
-  of the table except `subscription` and `token`. It includes `organization` and
+  never lowered, except that the limit of `id` and the limits of the parameters
+  of the methods that keep their form, listed below, keep their values in every
+  version. So only the limits of `subscription` and `token` can be raised. The
+  limits that keep their values include those of `organization` and
   `repository`, which `accept.loss` holds, so these keep one limit in every
   method.
 

@@ -11,14 +11,15 @@ use std::collections::BTreeMap;
 use std::num::NonZeroU64;
 
 use crewshed_client::catalogue::{Description, describe};
-use crewshed_client::error::{ErrorData, Problem, ReasonCode, StoreFault};
+use crewshed_client::envelope::MAX_ID_CHARS;
+use crewshed_client::error::{Category, ErrorData, Problem, ReasonCode, StoreFault};
 use crewshed_client::event::{Changes, Content, Removals, Update};
 use crewshed_client::loss::{Accept, Evidence, Loss, RunnerRef};
 use crewshed_client::operation::{CancelledBy, Operation, OperationState, Progress, Report};
 use crewshed_client::params::{
-    CancelParams, ClientInfo, HelloParams, NoParams, OperationParams, Params, RemoveTokenParams,
-    SetTokenParams, StartForm, StartParams, StateWaitParams, StopMode, StopParams, SubscribeParams,
-    Topic, UnsubscribeParams, decode,
+    CancelParams, ClientInfo, HelloParams, NoParams, OperationParams, ParamError, Params,
+    RemoveTokenParams, SetTokenParams, StartForm, StartParams, StateWaitParams, StopMode,
+    StopParams, SubscribeParams, Topic, UnsubscribeParams, decode,
 };
 use crewshed_client::result::{
     CoreStatus, Empty, Hello, OneOperation, Operations, OrPreview, Subscribed, TokenChanged, Tokens,
@@ -28,6 +29,7 @@ use crewshed_client::state::{
     Migration, OnDemand, PendingRegistration, Pool, Removed, Runner, Runners, State, StopReason,
 };
 use crewshed_client::token::{Owner, Token, TokenEntry, TokenError};
+use regex::Regex;
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -164,10 +166,22 @@ fn check(
                     return fail("above the maximum");
                 }
             }
+            "minLength" => {
+                let least = usize::try_from(rule.as_u64().unwrap()).unwrap();
+                if value.as_str().is_some_and(|s| s.chars().count() < least) {
+                    return fail("too short");
+                }
+            }
             "maxLength" => {
                 let most = usize::try_from(rule.as_u64().unwrap()).unwrap();
                 if value.as_str().is_some_and(|s| s.chars().count() > most) {
                     return fail("too long");
+                }
+            }
+            "pattern" => {
+                let pattern = Regex::new(rule.as_str().unwrap()).unwrap();
+                if value.as_str().is_some_and(|s| !pattern.is_match(s)) {
+                    return fail("not of the pattern");
                 }
             }
             other => panic!("the validator does not know {other}"),
@@ -593,11 +607,19 @@ fn samples() -> BTreeMap<&'static str, (Vec<Value>, Vec<Value>)> {
             "operations.cancel",
             (
                 params(&[
-                    CancelParams::default(),
+                    CancelParams {
+                        operation: "r-1".to_string(),
+                        ..CancelParams::default()
+                    },
                     CancelParams {
                         operation: "r-1".to_string(),
                         preview: true,
                         accept: Accept::Any,
+                    },
+                    CancelParams {
+                        operation: "r-1".to_string(),
+                        preview: false,
+                        accept: Accept::Loss(loss()),
                     },
                 ]),
                 destructive(),
@@ -633,10 +655,16 @@ fn samples() -> BTreeMap<&'static str, (Vec<Value>, Vec<Value>)> {
         (
             "tokens.set",
             (
-                params(&[SetTokenParams {
-                    owner: Owner::Repository("o/r".to_string()),
-                    token: Token::new("t".to_string()),
-                }]),
+                params(&[
+                    SetTokenParams {
+                        owner: Owner::Repository("o/r".to_string()),
+                        token: Token::new("t".to_string()),
+                    },
+                    SetTokenParams {
+                        owner: Owner::Organization("o".to_string()),
+                        token: Token::new("t".to_string()),
+                    },
+                ]),
                 vec![written(&changed)],
             ),
         ),
@@ -1041,4 +1069,598 @@ fn only_the_token_of_tokens_set_is_write_only() {
             "{params}"
         );
     }
+}
+
+/// decodes a method's parameters as the core does, and gives them as they were taken.
+fn read(method: &str, params: &Value) -> Result<Value, ParamError> {
+    fn to<P: Params>(params: &Value) -> Result<Value, ParamError> {
+        decode::<P>(Some(params)).map(|read| written(&read))
+    }
+    match method {
+        "core.hello" => to::<HelloParams>(params),
+        "core.ping" | "core.status" | "core.describe" | "state.get" | "operations.list"
+        | "tokens.list" => to::<NoParams>(params),
+        "core.stop" | "runners.stop" | "runners.restart" => to::<StopParams>(params),
+        "state.wait" => to::<StateWaitParams>(params),
+        "events.subscribe" => to::<SubscribeParams>(params),
+        "events.unsubscribe" => to::<UnsubscribeParams>(params),
+        "operations.get" | "operations.wait" => to::<OperationParams>(params),
+        "operations.cancel" => to::<CancelParams>(params),
+        "runners.start" => to::<StartParams>(params),
+        "tokens.set" => to::<SetTokenParams>(params),
+        "tokens.remove" => to::<RemoveTokenParams>(params),
+        other => panic!("no parameter type is known for {other}"),
+    }
+}
+
+/// text that must appear in nothing a refusal holds.
+const PLANTED: &str = "Planted";
+
+/// the values that one field takes and refuses, in parameters of one method that
+/// hold the field.
+struct Field {
+    method: &'static str,
+    params: Value,
+    place: &'static str,
+    accepted: Vec<String>,
+    refused: Vec<String>,
+}
+
+fn owned(values: &[&str]) -> Vec<String> {
+    values.iter().map(ToString::to_string).collect()
+}
+
+/// each field of the page's table but the token, at both ends of its length, past
+/// them, and against each rule of its characters.
+fn fields() -> Vec<Field> {
+    let a = |times: usize| "a".repeat(times);
+    let e = |times: usize| "é".repeat(times);
+    let field = |method, params, place, accepted: Vec<String>, mut refused: Vec<String>| {
+        // past every greatest length, and with text that no refusal may repeat.
+        refused.push(PLANTED.repeat(30));
+        Field {
+            method,
+            params,
+            place,
+            accepted,
+            refused,
+        }
+    };
+    let hello = json!({
+        "versions": [3],
+        "client": {"kind": "gui", "name": "g", "version": "1"}
+    });
+    let repository = format!("{}/{}", a(100), "b".repeat(100));
+    let mut all = vec![
+        field(
+            "core.hello",
+            hello.clone(),
+            "params.client.kind",
+            vec!["a".into(), a(32), "command_line".into(), "a0_".into()],
+            {
+                let mut refused = owned(&[
+                    "", "Planted", "aPlanted", "1a", "_a", "a-b", "a b", "a\n", "é",
+                ]);
+                refused.push(a(33));
+                refused
+            },
+        ),
+        field(
+            "core.hello",
+            hello.clone(),
+            "params.client.name",
+            vec![" ".into(), " ~!\"\\".into(), a(64)],
+            vec![
+                String::new(),
+                a(65),
+                "Planted\t".into(),
+                "Planted\n".into(),
+                "Planted\u{7f}".into(),
+                "Planté".into(),
+            ],
+        ),
+        field(
+            "core.hello",
+            hello,
+            "params.client.version",
+            vec!["!".into(), format!("1.2.3+{}", a(40)), "~".repeat(64)],
+            vec![
+                String::new(),
+                a(65),
+                "Planted 1".into(),
+                "Planted\n".into(),
+                "Planted\u{7f}".into(),
+                "Planté".into(),
+            ],
+        ),
+        field(
+            "runners.start",
+            json!({"request_key": "k"}),
+            "params.request_key",
+            vec!["k".into(), "\n".into(), e(200)],
+            vec![String::new(), e(201)],
+        ),
+        field(
+            "core.stop",
+            json!({"request_key": "k"}),
+            "params.request_key",
+            vec!["k".into(), e(200)],
+            vec![String::new(), e(201)],
+        ),
+        field(
+            "events.unsubscribe",
+            json!({"subscription": "s"}),
+            "params.subscription",
+            vec!["s".into(), e(64)],
+            vec![String::new(), e(65)],
+        ),
+        field(
+            "tokens.set",
+            json!({"organization": "o", "token": "t"}),
+            "params.organization",
+            vec!["o".into(), "0".into(), "A-b-".into(), a(100)],
+            {
+                let mut refused = owned(&["", "-a", "a_b", "a.b", "a/b", "a\n", "é"]);
+                refused.push(a(101));
+                refused
+            },
+        ),
+        field(
+            "tokens.remove",
+            json!({"repository": "o/r"}),
+            "params.repository",
+            {
+                let mut accepted = owned(&[
+                    "o/r", "0-/_", "o/.a", "o/..a", "o/...", "o/a..", "o/-", "o/.-",
+                ]);
+                accepted.push(repository.clone());
+                accepted.push(format!("o/.{}", a(99)));
+                accepted.push(format!("o/..{}", a(98)));
+                accepted
+            },
+            {
+                let mut refused = owned(&[
+                    "", "ab", "abc", "o/", "/rr", "-o/r", "o_/r", "o./r", "o/.", "o/..", "o/r/s",
+                    "o/r\n", "o/é", "o/a b",
+                ]);
+                // each part past its own length, within that of the whole.
+                refused.push(format!("{}/r", a(101)));
+                refused.push(format!("o/{}", a(101)));
+                refused.push(format!("o/.{}", a(100)));
+                refused.push(format!("o/..{}", a(99)));
+                refused.push(format!("{repository}b"));
+                refused
+            },
+        ),
+    ];
+    for method in ["operations.get", "operations.wait", "operations.cancel"] {
+        all.push(field(
+            method,
+            json!({"operation": "r"}),
+            "params.operation",
+            vec!["r".into(), e(64)],
+            vec![String::new(), e(65)],
+        ));
+    }
+    // the names within an accepted loss.
+    let runner = || json!([{"pool": "p", "slot": 1}]);
+    let evidence = json!({"accept": {"loss": {"evidence": [{"pool": "p", "name": "n"}]}}});
+    for (params, place, most) in [
+        (
+            json!({"accept": {"loss": {"runners": runner()}}}),
+            "params.accept.loss.runners[0].pool",
+            64,
+        ),
+        (
+            json!({"accept": {"loss": {"running_jobs": runner()}}}),
+            "params.accept.loss.running_jobs[0].pool",
+            64,
+        ),
+        (
+            json!({"accept": {"loss": {"unknown_jobs": runner()}}}),
+            "params.accept.loss.unknown_jobs[0].pool",
+            64,
+        ),
+        (evidence.clone(), "params.accept.loss.evidence[0].pool", 64),
+        (evidence, "params.accept.loss.evidence[0].name", 200),
+    ] {
+        all.push(field(
+            "core.stop",
+            params,
+            place,
+            vec!["p".into(), "\n".into(), e(most)],
+            vec![String::new(), e(most + 1)],
+        ));
+    }
+    all.push(field(
+        "operations.cancel",
+        json!({"operation": "r", "accept": {"loss": {"tokens": [{"organization": "o"}]}}}),
+        "params.accept.loss.tokens[0].organization",
+        vec![a(100)],
+        vec![String::new(), a(101), "-a".into()],
+    ));
+    all.push(field(
+        "runners.stop",
+        json!({"accept": {"loss": {"tokens": [{"repository": "o/r"}]}}}),
+        "params.accept.loss.tokens[0].repository",
+        vec![repository],
+        vec!["o/..".into(), format!("o/{}", a(101))],
+    ));
+    all
+}
+
+/// the JSON pointer of a place, such as `params.accept.loss.runners[0].pool`.
+fn pointer(place: &str) -> String {
+    place
+        .trim_start_matches("params")
+        .replace('[', ".")
+        .replace(']', "")
+        .replace('.', "/")
+}
+
+#[test]
+fn each_text_field_takes_what_its_limit_says_in_the_schema_and_the_check() {
+    let description = describe();
+    for Field {
+        method,
+        params,
+        place,
+        accepted,
+        refused,
+    } in fields()
+    {
+        let schema = &description
+            .methods
+            .iter()
+            .find(|listed| listed.name == method)
+            .unwrap()
+            .params;
+        let with = |text: &str| {
+            let mut params = params.clone();
+            *params.pointer_mut(&pointer(place)).unwrap() = json!(text);
+            params
+        };
+        for text in &accepted {
+            let params = with(text);
+            if let Err(why) = wrong(schema, schema, &params) {
+                panic!("{method} {place} {text:?}: {why}");
+            }
+            // taken as it was sent.
+            let taken = read(method, &params).unwrap_or_else(|error| panic!("{text:?}: {error}"));
+            assert_eq!(taken.pointer(&pointer(place)), Some(&json!(text)));
+        }
+        for text in &refused {
+            let params = with(text);
+            assert!(
+                wrong(schema, schema, &params).is_err(),
+                "{method} {place} {text:?}"
+            );
+            let error = read(method, &params).expect_err(text);
+            assert_eq!(error.place(), place, "{method} {text:?}");
+            assert_eq!(error.reason(), ReasonCode::InvalidParameter, "{text:?}");
+            assert_eq!(error.category(), Category::InvalidInput);
+            for form in [format!("{error}"), format!("{error:#?}")] {
+                assert!(!form.contains(PLANTED), "{form}");
+            }
+        }
+    }
+    // a field that can be left out can be `null`.
+    for (method, params) in [
+        ("runners.start", json!({"request_key": null})),
+        ("core.stop", json!({"request_key": null})),
+        (
+            "tokens.remove",
+            json!({"repository": "o/r", "organization": null}),
+        ),
+    ] {
+        let schema = &description
+            .methods
+            .iter()
+            .find(|listed| listed.name == method)
+            .unwrap()
+            .params;
+        wrong(schema, schema, &params).unwrap();
+        read(method, &params).unwrap();
+    }
+}
+
+/// a row of the page's table of text fields.
+struct Row {
+    sent_in: String,
+    min: u64,
+    max: u64,
+}
+
+/// the page's table of text fields, by the name of the field.
+fn page_rows() -> BTreeMap<String, Row> {
+    let page = include_str!("../../../docs/core/protocol-v3.md");
+    let cells = |line: &str| -> Vec<String> {
+        line.split('|')
+            .map(|cell| cell.trim().to_string())
+            .collect()
+    };
+    let number = |text: &str| -> u64 {
+        let digits: String = text
+            .chars()
+            .take_while(|c| c.is_ascii_digit() || *c == ',')
+            .filter(char::is_ascii_digit)
+            .collect();
+        digits.parse().unwrap()
+    };
+    page.lines()
+        .skip_while(|line| cells(line) != ["", "Field", "Sent in", "Length", "Characters", ""])
+        .skip(2)
+        .take_while(|line| line.starts_with('|'))
+        .map(|line| {
+            let cells = cells(line);
+            let (min, max) = cells[3].split_once(" to ").unwrap();
+            let field = cells[1].split('`').nth(1).unwrap().to_string();
+            let row = Row {
+                sent_in: cells[2].clone(),
+                min: number(min),
+                max: number(max),
+            };
+            (field, row)
+        })
+        .collect()
+}
+
+/// every place within `schema` that can hold a text and has no fixed set of words,
+/// with what the schema says of it there. it fails on a keyword that it does not
+/// know, which could admit a text that it would not find.
+fn text_places(root: &Value, schema: &Value, place: &str, found: &mut Vec<(String, Value)>) {
+    let Some(rules) = schema.as_object() else {
+        if schema == &Value::Bool(true) {
+            found.push((place.to_string(), json!({})));
+        }
+        return;
+    };
+    for keyword in rules.keys() {
+        assert!(
+            [
+                "$schema",
+                "$defs",
+                "$ref",
+                "title",
+                "description",
+                "format",
+                "default",
+                "writeOnly",
+                "if",
+                "then",
+                "type",
+                "properties",
+                "required",
+                "additionalProperties",
+                "items",
+                "enum",
+                "const",
+                "oneOf",
+                "anyOf",
+                "minimum",
+                "maximum",
+                "minLength",
+                "maxLength",
+                "pattern",
+            ]
+            .contains(&keyword.as_str()),
+            "{place}: the walk does not know {keyword}"
+        );
+    }
+    if let Some(name) = rules.get("$ref") {
+        let name = name.as_str().unwrap().strip_prefix("#/$defs/").unwrap();
+        // what stands beside a reference, such as a limit, holds with it.
+        let mut merged = root["$defs"][name].clone();
+        for (keyword, rule) in rules {
+            if keyword != "$ref" {
+                merged[keyword] = rule.clone();
+            }
+        }
+        text_places(root, &merged, place, found);
+        return;
+    }
+    if rules.contains_key("const") || rules.contains_key("enum") {
+        return;
+    }
+    let types: Option<Vec<&str>> = rules.get("type").map(|names| match names {
+        Value::Array(names) => names.iter().filter_map(Value::as_str).collect(),
+        name => vec![name.as_str().unwrap()],
+    });
+    let branches: Vec<&Value> = ["oneOf", "anyOf"]
+        .iter()
+        .filter_map(|keyword| rules.get(*keyword)?.as_array())
+        .flatten()
+        .collect();
+    // without a type of its own, each branch is a form that the value can have.
+    if types.is_none() && !branches.is_empty() {
+        for branch in branches {
+            text_places(root, branch, place, found);
+        }
+        return;
+    }
+    let may_be = |name: &str| types.as_ref().is_none_or(|types| types.contains(&name));
+    if may_be("string") {
+        found.push((place.to_string(), schema.clone()));
+    }
+    if may_be("object") {
+        let own = rules.get("properties").and_then(Value::as_object);
+        // beside a type, a branch narrows what `properties` declares, and can declare
+        // a name of its own.
+        let in_branches = branches
+            .iter()
+            .filter_map(|branch| branch.get("properties")?.as_object())
+            .flatten()
+            .filter(|(name, _)| own.is_none_or(|own| !own.contains_key(*name)));
+        for (name, rule) in own.into_iter().flatten().chain(in_branches) {
+            text_places(root, rule, &format!("{place}.{name}"), found);
+        }
+        // a name that the schema does not list could hold anything.
+        if rules.get("additionalProperties") != Some(&Value::Bool(false)) {
+            found.push((format!("{place}.*"), json!({})));
+        }
+    }
+    if may_be("array") {
+        let items = rules.get("items").unwrap_or(&Value::Bool(true));
+        text_places(root, items, &format!("{place}[]"), found);
+    }
+}
+
+/// the first text that `value` holds at `place`, where `[]` stands for any position
+/// of a list, with the place that names it.
+fn text_at(value: &Value, place: &str) -> Option<(String, String)> {
+    let Some((list, rest)) = place.split_once("[]") else {
+        let text = value.pointer(&pointer(place))?.as_str()?;
+        return Some((place.to_string(), text.to_string()));
+    };
+    let items = value.pointer(&pointer(list))?.as_array()?.len();
+    (0..items).find_map(|item| text_at(value, &format!("{list}[{item}]{rest}")))
+}
+
+/// the fields whose limit JSON Schema cannot express, each with a test of its own.
+const EXCEPTIONS: [(&str, &str); 1] = [("tokens.set", "params.token")];
+
+/// the rule for a parameter that is added later: a text of it has a greatest length
+/// or a fixed set of words, the check refuses a longer one, and the page's table has
+/// its row.
+#[test]
+fn every_text_of_a_parameter_has_a_limit_that_the_check_and_the_page_share() {
+    let samples = samples();
+    let rows = page_rows();
+    let mut excepted = Vec::new();
+    for method in describe().methods {
+        let name = method.name.as_str();
+        let mut places = Vec::new();
+        text_places(&method.params, &method.params, "params", &mut places);
+        for (place, schema) in places {
+            if EXCEPTIONS.contains(&(name, place.as_str())) {
+                excepted.push((name.to_string(), place));
+                continue;
+            }
+            let most = schema["maxLength"].as_u64().unwrap_or_else(|| {
+                panic!("{name}: {place} has neither a greatest length nor fixed words")
+            });
+
+            // the check, with an accepted value made one character too long.
+            let (mut params, at, mut text) = samples[name]
+                .0
+                .iter()
+                .find_map(|sample| {
+                    let (at, text) = text_at(sample, &place)?;
+                    Some((sample.clone(), at, text))
+                })
+                .unwrap_or_else(|| panic!("{name}: no accepted value to try for {place}"));
+            let last = text.chars().last().unwrap_or('a');
+            while text.chars().count() as u64 <= most {
+                text.push(last);
+            }
+            *params.pointer_mut(&pointer(&at)).unwrap() = json!(text);
+            let refused = read(name, &params).map_err(|error| error.place().to_string());
+            assert_eq!(refused.err(), Some(at), "{name}: the check of {place}");
+
+            // the row of the page: the field's name, and where it says it is sent.
+            let (field, list) = match place.strip_prefix("params.accept.loss.") {
+                Some(inner) => (inner.rsplit('.').next().unwrap(), inner.split('[').next()),
+                None => (place.strip_prefix("params.").unwrap(), None),
+            };
+            let row = rows
+                .get(field)
+                .unwrap_or_else(|| panic!("{name}: the page has no row for {place}"));
+            let sent_in = if row.sent_in == "As `organization`" {
+                &rows["organization"].sent_in
+            } else {
+                &row.sent_in
+            };
+            let named = match list {
+                Some(list) => {
+                    sent_in.contains("`accept.loss`") && sent_in.contains(&format!("`{list}`"))
+                }
+                None => {
+                    sent_in.contains(&format!("`{name}`"))
+                        || sent_in == "Each method that starts an operation"
+                }
+            };
+            assert!(named, "{name}: the row of {field} does not cover {place}");
+            let least = schema["minLength"].as_u64().unwrap_or(0);
+            assert_eq!((row.min, row.max), (least, most), "{name}: {place}");
+        }
+    }
+    let exceptions: Vec<(String, String)> = EXCEPTIONS
+        .map(|(method, place)| (method.to_string(), place.to_string()))
+        .to_vec();
+    assert_eq!(excepted, exceptions);
+    // the `id` is not a parameter, so no schema holds its limit.
+    assert_eq!((rows["id"].min, rows["id"].max), (0, MAX_ID_CHARS as u64));
+}
+
+/// the exception: JSON Schema counts neither UTF-16 code units nor a trimmed text.
+#[test]
+fn the_token_gives_its_limit_in_words_and_in_the_check() {
+    let description = describe();
+    let set = &description
+        .methods
+        .iter()
+        .find(|method| method.name == "tokens.set")
+        .unwrap()
+        .params;
+    let words = set["$defs"]["Token"]["description"].as_str().unwrap();
+    assert!(
+        words
+            .replace('\n', " ")
+            .contains("1 to 1,280 UTF-16 code units"),
+        "{words}"
+    );
+    let row = &page_rows()["token"];
+    assert_eq!((row.min, row.max), (1, 1280));
+    let set = |token: &str| read("tokens.set", &json!({"organization": "o", "token": token}));
+    for token in [
+        "t".to_string(),
+        "a".repeat(1280),
+        "é".repeat(1280),
+        // two code units each.
+        "😀".repeat(640),
+        // white space around it does not count, and is left for the store to remove.
+        format!(" \t{}\u{3000}\r\n", "a".repeat(1280)),
+    ] {
+        let taken = set(&token).unwrap_or_else(|error| panic!("{error}"));
+        assert_eq!(taken["token"], token);
+    }
+    for token in [
+        String::new(),
+        " \t\r\n\u{3000}".to_string(),
+        "a".repeat(1281),
+        "😀".repeat(641),
+        PLANTED.repeat(200),
+    ] {
+        let error = set(&token).unwrap_err();
+        assert_eq!(error.reason(), ReasonCode::TokenInvalid);
+        assert_eq!(error.category(), Category::InvalidInput);
+        assert_eq!(error.place(), "params.token");
+        for form in [format!("{error}"), format!("{error:#?}")] {
+            assert!(!form.contains(PLANTED), "{form}");
+        }
+    }
+}
+
+/// a client that checks what it reads by these schemas still takes it from a core
+/// whose limits were raised.
+#[test]
+fn no_schema_of_a_result_a_topic_or_an_error_states_a_text_limit() {
+    fn limits(schema: &Value) -> bool {
+        match schema {
+            Value::Object(rules) => rules.iter().any(|(keyword, rule)| {
+                ["minLength", "maxLength", "pattern", "x-limit"].contains(&keyword.as_str())
+                    || limits(rule)
+            }),
+            Value::Array(items) => items.iter().any(limits),
+            _ => false,
+        }
+    }
+    let description = describe();
+    for method in &description.methods {
+        assert!(!limits(&method.result), "{}", method.name);
+    }
+    for topic in &description.topics {
+        assert!(!limits(&topic.update), "{}", topic.name);
+    }
+    assert!(!limits(&description.errors.data));
 }

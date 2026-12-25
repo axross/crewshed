@@ -1,0 +1,478 @@
+//! the `core` commands: they find the core, start it, stop it and show it, through the
+//! client library.
+
+use std::cell::RefCell;
+use std::path::PathBuf;
+
+use crewshed_client::VERSION;
+use crewshed_client::connection::CallError;
+use crewshed_client::error::{ErrorData, ReasonCode, RpcError};
+use crewshed_client::find::{Finder, Reached};
+use crewshed_client::loss::Loss;
+use crewshed_client::operation::{Operation, OperationState};
+use crewshed_client::params::{ClientInfo, NoParams, OperationParams, StopParams};
+use crewshed_client::places::Places;
+use crewshed_client::result::{
+    CoreStarted, CoreStatus, CoreVersions, NoCoreRuns, OneOperation, OrPreview,
+};
+use crewshed_client::stop;
+use crewshed_client::version::{Relation, relation};
+
+use crate::args::{Invocation, Stop, Verb};
+use crate::output::Output;
+
+/// this command line's version.
+const OWN: &str = env!("CARGO_PKG_VERSION");
+
+/// the core's executable, which lies beside this one.
+fn core_program() -> std::io::Result<PathBuf> {
+    let own = std::env::current_exe()?;
+    // a link to this executable names it from another folder
+    #[cfg(unix)]
+    let own = own.canonicalize()?;
+    Ok(own.with_file_name(format!("crewshed-core{}", std::env::consts::EXE_SUFFIX)))
+}
+
+fn client() -> ClientInfo {
+    ClientInfo {
+        kind: "command_line".to_string(),
+        name: "crewshed".to_string(),
+        version: OWN.to_string(),
+    }
+}
+
+fn finder(invocation: &Invocation) -> Result<Finder, Box<RpcError>> {
+    let unsupported = |why: &str| {
+        Box::new(RpcError::of(
+            ReasonCode::HostUnsupported,
+            why,
+            "Run crewshed on Windows or macOS.",
+        ))
+    };
+    let core = core_program().map_err(|error| {
+        unsupported(&format!("this command's own place cannot be read: {error}"))
+    })?;
+    #[cfg(debug_assertions)]
+    let places = invocation
+        .test
+        .root
+        .as_deref()
+        .map(Places::for_tests)
+        .or_else(Places::of_this_host);
+    #[cfg(not(debug_assertions))]
+    let places = {
+        let _ = invocation;
+        Places::of_this_host()
+    };
+    let places = places.ok_or_else(|| unsupported("this system is not a supported host"))?;
+    Ok(Finder {
+        places,
+        client: client(),
+        core,
+        #[cfg(debug_assertions)]
+        answers: invocation.test.answers(),
+        #[cfg(not(debug_assertions))]
+        answers: Default::default(),
+    })
+}
+
+/// runs the command, and gives its exit code. `waited` is set to the operation that it
+/// waits for.
+pub async fn execute(
+    invocation: &Invocation,
+    output: &mut Output<'_>,
+    waited: &RefCell<Option<String>>,
+) -> u8 {
+    #[cfg(debug_assertions)]
+    invocation.test.gate();
+    let finder = match finder(invocation) {
+        Ok(finder) => finder,
+        Err(error) => return output.error(&error),
+    };
+    let ended = match &invocation.verb {
+        Verb::Start { preview: true } => preview_start(&finder, output).await,
+        Verb::Start { preview: false } => start(&finder, output).await,
+        Verb::Stop(asked) => stop_core(&finder, asked, output, waited).await,
+        Verb::Status => status(&finder, output).await,
+        Verb::Version => version(&finder, output).await,
+    };
+    match ended {
+        Ok(code) => code,
+        Err(error) => output.error(&error),
+    }
+}
+
+/// says that the core is older or newer than this command line, and what to do.
+fn compare(reached: &Reached, output: &mut Output<'_>) -> Relation {
+    let core = &reached.connection.hello().core_version;
+    let found = relation(core, OWN);
+    match found {
+        Relation::Same => {}
+        Relation::Older => output.note(&format!(
+            "the core, version {core}, is older than this command, version {OWN}; run \
+             `crewshed core stop` and then `crewshed core start` to run the newer one"
+        )),
+        Relation::Newer => output.note(&format!(
+            "the core, version {core}, is newer than this command, version {OWN}"
+        )),
+        Relation::Other => output.note(&format!(
+            "the core has another version, {core}, than this command, {OWN}"
+        )),
+    }
+    found
+}
+
+async fn start(finder: &Finder, output: &mut Output<'_>) -> Result<u8, Box<RpcError>> {
+    let reached = finder.start().await?;
+    if reached.started {
+        output.note("started a core");
+    }
+    let found = compare(&reached, output);
+    let hello = reached.connection.hello();
+    let document = CoreStarted {
+        started: reached.started,
+        core_version: hello.core_version.clone(),
+        run_id: hello.run_id.clone(),
+        relation: found,
+    };
+    let words = if reached.started {
+        format!("Core {} runs, started now.", document.core_version)
+    } else {
+        format!("Core {} runs already.", document.core_version)
+    };
+    output.result(&document, &words);
+    Ok(output.done())
+}
+
+async fn preview_start(finder: &Finder, output: &mut Output<'_>) -> Result<u8, Box<RpcError>> {
+    match finder.find().await? {
+        Some(reached) => {
+            compare(&reached, output);
+        }
+        None => output.note("no core runs, and a preview starts none"),
+    }
+    let nothing: OrPreview<OneOperation> = OrPreview::Preview {
+        preview: Loss::default(),
+    };
+    output.result(&nothing, "Nothing would be lost.");
+    Ok(output.done())
+}
+
+/// what an answer that did not come, or that cannot be read, means.
+fn unanswered(error: CallError) -> Box<RpcError> {
+    match error {
+        CallError::Core(error) => error,
+        CallError::Closed | CallError::Silent => Box::new(RpcError::of(
+            ReasonCode::CoreSilent,
+            "the core of this user stopped answering",
+            "Try again, and if it goes on, end the core's process.",
+        )),
+        other => Box::new(RpcError::of(
+            ReasonCode::CoreFault,
+            other.to_string(),
+            "Report this as a defect.",
+        )),
+    }
+}
+
+async fn status(finder: &Finder, output: &mut Output<'_>) -> Result<u8, Box<RpcError>> {
+    let Some(reached) = finder.find().await? else {
+        return Err(Box::new(no_core()));
+    };
+    compare(&reached, output);
+    let status: CoreStatus = reached
+        .connection
+        .call("core.status", &NoParams {})
+        .await
+        .map_err(unanswered)?;
+    let words = format!(
+        "Core {} runs. Activity: {}. Runners up: {} of {}.",
+        status.core_version, status.activity.word, status.runners.up, status.runners.slots
+    );
+    output.result(&status, &words);
+    Ok(output.done())
+}
+
+fn no_core() -> RpcError {
+    RpcError::of(
+        ReasonCode::NoCore,
+        "no core runs",
+        "Run `crewshed core start`.",
+    )
+}
+
+async fn version(finder: &Finder, output: &mut Output<'_>) -> Result<u8, Box<RpcError>> {
+    let mut document = CoreVersions {
+        command_line: OWN.to_string(),
+        core: None,
+        relation: None,
+        unknown: None,
+    };
+    let core = match finder.find().await {
+        Ok(Some(reached)) => {
+            let core = reached.connection.hello().core_version.clone();
+            document.relation = Some(compare(&reached, output));
+            document.core = Some(core.clone());
+            core
+        }
+        Ok(None) => {
+            let why = no_core();
+            document.unknown = Some(Box::new(why.data));
+            format!("not known: {}", why.message)
+        }
+        Err(error) => {
+            let why: ErrorData = error.data;
+            document.unknown = Some(Box::new(why));
+            format!("not known: {}", error.message)
+        }
+    };
+    let words = format!("crewshed {OWN}, protocol {VERSION}\ncore {core}");
+    output.result(&document, &words);
+    Ok(output.done())
+}
+
+/// what a person reads of an operation.
+fn described(operation: &Operation) -> String {
+    let state = match operation.state {
+        OperationState::Running => "runs",
+        OperationState::Succeeded => "succeeded",
+        OperationState::Failed => "failed",
+        OperationState::Cancelled => "was cancelled",
+    };
+    format!("Operation {}, {}, {state}.", operation.id, operation.method)
+}
+
+/// the success of a stop whose answer did not arrive: the core said that it ends, and
+/// its lock is free.
+async fn ended_without_an_answer(
+    finder: &Finder,
+    reached: &mut Reached,
+    output: &mut Output<'_>,
+) -> Result<u8, Box<RpcError>> {
+    if !stop::gone(
+        &finder.places,
+        &mut reached.notifications,
+        stop::GONE_WITHIN,
+    )
+    .await?
+    {
+        return Err(Box::new(RpcError::of(
+            ReasonCode::AnswerLost,
+            "the connection ended before the core answered the stop",
+            "Run `crewshed core status` before another request.",
+        )));
+    }
+    output.note("the core ended, and its answer was lost, so the details are missing");
+    output.result(
+        &NoCoreRuns {
+            core_running: false,
+        },
+        "The core has stopped.",
+    );
+    Ok(output.done())
+}
+
+async fn stop_core(
+    finder: &Finder,
+    asked: &Stop,
+    output: &mut Output<'_>,
+    waited: &RefCell<Option<String>>,
+) -> Result<u8, Box<RpcError>> {
+    let Some(mut reached) = finder.find().await? else {
+        output.note("no core runs, so there is nothing to stop");
+        output.result(
+            &NoCoreRuns {
+                core_running: false,
+            },
+            "No core runs.",
+        );
+        return Ok(output.done());
+    };
+    compare(&reached, output);
+    let params = StopParams {
+        mode: asked.mode,
+        wait_limit_seconds: asked.wait_limit_seconds,
+        preview: asked.preview,
+        accept: asked.accept.clone(),
+        request_key: asked.request_key.clone(),
+    };
+    let answered: Result<OrPreview<OneOperation>, CallError> =
+        reached.connection.call("core.stop", &params).await;
+    let mut operation = match answered {
+        Ok(OrPreview::Done(done)) => done.operation,
+        Ok(preview @ OrPreview::Preview { .. }) => {
+            let words = match &preview {
+                OrPreview::Preview { preview } if *preview == Loss::default() => {
+                    "Nothing would be lost.".to_string()
+                }
+                preview => serde_json::to_string(preview).unwrap_or_default(),
+            };
+            output.result(&preview, &words);
+            return Ok(output.done());
+        }
+        Err(CallError::Closed | CallError::Silent) => {
+            return ended_without_an_answer(finder, &mut reached, output).await;
+        }
+        Err(error) => return Err(unanswered(error)),
+    };
+    if asked.no_wait {
+        let words = described(&operation);
+        output.result(&OneOperation { operation }, &words);
+        return Ok(output.done());
+    }
+    *waited.borrow_mut() = Some(operation.id.clone());
+    if operation.state == OperationState::Running {
+        output.note(&format!("waiting for operation {}", operation.id));
+        let wait = OperationParams {
+            operation: operation.id.clone(),
+        };
+        let finished: Result<OneOperation, CallError> =
+            reached.connection.call("operations.wait", &wait).await;
+        operation = match finished {
+            Ok(done) => done.operation,
+            Err(CallError::Closed | CallError::Silent) => {
+                return ended_without_an_answer(finder, &mut reached, output).await;
+            }
+            Err(error) => return Err(unanswered(error)),
+        };
+    }
+    finished(finder, reached, operation, output).await
+}
+
+/// prints the finished stop, and waits for a core that stopped to be gone.
+async fn finished(
+    finder: &Finder,
+    mut reached: Reached,
+    operation: Operation,
+    output: &mut Output<'_>,
+) -> Result<u8, Box<RpcError>> {
+    if operation.state == OperationState::Succeeded {
+        stop::gone(
+            &finder.places,
+            &mut reached.notifications,
+            stop::GONE_WITHIN,
+        )
+        .await?;
+    }
+    let words = described(&operation);
+    let (state, failure) = (operation.state, operation.error.clone());
+    output.result(&OneOperation { operation }, &words);
+    match state {
+        OperationState::Succeeded => Ok(output.done()),
+        OperationState::Cancelled => Err(Box::new(RpcError::of(
+            ReasonCode::Cancelled,
+            "the stop was cancelled",
+            "Run `crewshed core status` to see what runs.",
+        ))),
+        OperationState::Failed => Err(Box::new(RpcError {
+            code: crewshed_client::error::code::SERVER_ERROR,
+            message: "the stop failed".to_string(),
+            data: failure.map_or_else(|| ErrorData::new(ReasonCode::OperationFailed), |data| *data),
+        })),
+        OperationState::Running => Err(Box::new(RpcError::of(
+            ReasonCode::CoreFault,
+            "the core ended its wait for an operation that still runs",
+            "Report this as a defect.",
+        ))),
+    }
+}
+
+#[cfg(debug_assertions)]
+pub use testing::{Test, args as test_args};
+
+/// what a test gives the command line in place of the system's answers; only a debug
+/// build has any of it.
+#[cfg(debug_assertions)]
+mod testing {
+    use std::ffi::OsString;
+    use std::io::Read;
+    use std::path::PathBuf;
+
+    use clap::{Arg, ArgAction, ArgMatches, value_parser};
+    use crewshed_client::find::Answers;
+    use crewshed_client::sandbox::Sandbox;
+
+    #[derive(Debug, Default)]
+    pub struct Test {
+        pub root: Option<PathBuf>,
+        sandbox: Option<Sandbox>,
+        signed_in: Option<bool>,
+        elevated: Option<bool>,
+        core_args: Vec<OsString>,
+        gate: bool,
+    }
+
+    pub fn args() -> [Arg; 6] {
+        let value = |name: &'static str| {
+            Arg::new(name)
+                .long(name)
+                .global(true)
+                .hide(true)
+                .requires("test-root")
+        };
+        [
+            Arg::new("test-root")
+                .long("test-root")
+                .global(true)
+                .hide(true)
+                .value_parser(value_parser!(PathBuf)),
+            value("test-sandbox").value_parser(["outside", "inside", "failed"]),
+            value("test-signed-in").value_parser(["yes", "no"]),
+            value("test-elevated").value_parser(["yes", "no"]),
+            value("test-core-arg")
+                .action(ArgAction::Append)
+                .allow_hyphen_values(true)
+                .value_parser(value_parser!(OsString)),
+            value("test-gate").action(ArgAction::SetTrue),
+        ]
+    }
+
+    impl Test {
+        pub fn read(matches: &ArgMatches) -> Self {
+            // a global option is found in the matches of the last subcommand too
+            let mut deepest = matches;
+            while let Some((_, sub)) = deepest.subcommand() {
+                deepest = sub;
+            }
+            let Some(root) = deepest.get_one::<PathBuf>("test-root").cloned() else {
+                return Self::default();
+            };
+            let yes = |name: &str| deepest.get_one::<String>(name).map(|word| word == "yes");
+            let mut core_args = vec![OsString::from("--test-root"), root.clone().into()];
+            if let Some(more) = deepest.get_many::<OsString>("test-core-arg") {
+                core_args.extend(more.cloned());
+            }
+            Self {
+                root: Some(root),
+                sandbox: deepest.get_one::<String>("test-sandbox").map(|word| {
+                    match word.as_str() {
+                        "inside" => Sandbox::Inside,
+                        "failed" => Sandbox::Unknown("the test says that it fails".to_string()),
+                        _ => Sandbox::Outside,
+                    }
+                }),
+                signed_in: yes("test-signed-in"),
+                elevated: yes("test-elevated"),
+                core_args,
+                gate: deepest.get_flag("test-gate"),
+            }
+        }
+
+        pub fn answers(&self) -> Answers {
+            Answers {
+                sandbox: self.sandbox.clone(),
+                signed_in: self.signed_in,
+                elevated: self.elevated,
+                core_args: self.core_args.clone(),
+            }
+        }
+
+        /// waits for a byte on standard input, so that a test can put this process in
+        /// a job before it does anything.
+        pub fn gate(&self) {
+            if self.gate {
+                let _ = std::io::stdin().read(&mut [0]);
+            }
+        }
+    }
+}

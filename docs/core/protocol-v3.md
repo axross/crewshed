@@ -61,8 +61,8 @@ The transport follows these rules:
   the client also checks, before it sends a byte, that the server runs as the
   current user.
 - Batches are refused. This departs from JSON-RPC 2.0.
-- The core never acts on a request without an `id`, which is a string or an
-  integer that fits 64 bits.
+- The core never acts on a request without an `id`, which is a string of at most
+  200 characters (Unicode scalar values) or an integer that fits 64 bits.
 - Parameters are named.
 - Answers can arrive in another order than requests.
 - Integers are written without a fraction or an exponent.
@@ -638,6 +638,7 @@ Each limit below has a value and a consequence:
 | A message to the core                   | 4 MiB                                  | The connection gets an error and is closed                         |
 | A message from the core: answer         | 16 MiB                                 | The answer is an error that says it does not fit                   |
 | A message from the core: event          | 16 MiB                                 | The subscription ends with a notice that says so                   |
+| An `id` that is a string                | 200 characters (Unicode scalar values) | The message is refused as an invalid request, with `id` null       |
 | A `request_key`                         | 200 characters (Unicode scalar values) | The request is refused as `invalid_parameter`                      |
 | Request keys kept                       | 10,000                                 | The oldest is forgotten, and a request with it counts as a new one |
 | Finished operations kept                | 100                                    | The oldest is forgotten, and its id is `not_found`                 |

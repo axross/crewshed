@@ -501,6 +501,20 @@ async fn the_answers_that_a_core_gave_reach_the_client_before_the_notice() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn an_id_that_is_too_long_is_refused_and_not_repeated() {
+    let core = core();
+    let mut peer = core.peer().await;
+    let long = "x".repeat(201);
+    let request = json!({"jsonrpc": "2.0", "id": long, "method": "core.ping"});
+    peer.send_line(&request.to_string()).await;
+    let answer = peer.read().await;
+    assert_eq!(answer["id"], Value::Null, "{answer}");
+    assert_eq!(answer["error"]["code"], -32600);
+    assert!(!answer.to_string().contains(&long));
+    peer.ask("core.ping", json!({})).await;
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_closed_connection_is_served_no_longer() {
     let core = core();
     let mut peer = core.peer().await;

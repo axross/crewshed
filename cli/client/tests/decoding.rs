@@ -410,6 +410,27 @@ fn a_line_that_is_not_json_is_told_from_an_invalid_request() {
 }
 
 #[test]
+fn an_id_holds_at_most_200_characters_of_text_or_an_integer_of_64_bits() {
+    let read = |id: &str| {
+        Request::read(&format!(
+            r#"{{"jsonrpc":"2.0","id":{id},"method":"core.ping"}}"#
+        ))
+    };
+    // each character is two bytes, so bytes are not what is counted
+    let longest = "\u{e9}".repeat(200);
+    let taken = read(&format!(r#""{longest}""#)).unwrap();
+    assert_eq!(taken.id, Some(Id::Text(longest.clone())));
+    assert_eq!(
+        read(&format!("\"{longest}\u{e9}\"")),
+        Err(Unreadable::NotARequest)
+    );
+    // a number of any more digits than 64 bits hold, however many
+    for digits in [21, 400, 100_000] {
+        assert_eq!(read(&"9".repeat(digits)), Err(Unreadable::NotARequest));
+    }
+}
+
+#[test]
 fn the_debug_form_of_a_request_shows_no_text_of_the_request_but_a_known_method() {
     let request = |id: Id, method: &str| Request {
         jsonrpc: JsonRpc::V2,

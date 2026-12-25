@@ -17,6 +17,9 @@ pub enum JsonRpc {
     V2,
 }
 
+/// the most characters, as Unicode scalar values, of a text `id`.
+pub const MAX_ID_CHARS: usize = 200;
+
 /// a request's `id`, which its answer repeats. `Debug` leaves out a text one.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -90,6 +93,11 @@ impl Request {
         // an integer past 64 bits is held as a float too, and would not be repeated as
         // it was sent.
         if matches!(&id, Some(Id::Number(number)) if number.is_f64()) {
+            return Err(Unreadable::NotARequest);
+        }
+        // an answer repeats the `id` and a waiting request keeps it. a number needs no
+        // bound of its own, since it is refused above past 64 bits.
+        if matches!(&id, Some(Id::Text(text)) if text.chars().count() > MAX_ID_CHARS) {
             return Err(Unreadable::NotARequest);
         }
         Ok(Self {

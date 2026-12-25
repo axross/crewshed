@@ -8,7 +8,7 @@ description:
 
 # The core service
 
-**This page describes a design of which only an idle core is built.** These
+**This page describes a design of which only a part is built.** These
 issues of
 [Epic #376](https://github.com/axross/crewshed/issues/376) build it:
 [#361](https://github.com/axross/crewshed/issues/361) (the core and the client
@@ -27,13 +27,15 @@ version until [#272](https://github.com/axross/crewshed/issues/272).
 Two clients, the [command line](./command-line.md) and the GUI, talk to the core
 over [protocol version 3](./protocol-v3.md).
 
-The built part is the [`crewshed-core` executable](./entry-points.md#the-core-executable),
-which no release holds. It takes the machine's lock, checks the token store,
-opens the channel, reads the configuration, answers the
-[served methods](./protocol-v3.md) and stops. It runs no runners and no builds,
-writes no token and no setting, leaves the current GUI's login start alone, and
-does not watch for sleep or network changes. The client library connects to a
-core that runs, and finds or starts none.
+The built part is an idle core and the ways to reach it. The client library
+[finds and starts a core](#starting-a-core), the
+[`crewshed-core` executable](./entry-points.md#the-core-executable) answers the
+[served methods](./protocol-v3.md), and
+[`crewshed`](./command-line.md) starts, stops and shows the core. The core runs no
+runners and no builds, writes no token and no setting, leaves the current GUI's
+login start alone, and does not watch for sleep or network changes. Nothing
+replaces an older core, and nothing is kept by a stop without a core. No release
+holds either executable.
 
 ## What the core owns
 
@@ -73,6 +75,69 @@ A running [Marshal](./foreground-instance.md#the-check-for-marshal) does not
 stop the core from answering. It stops the core from starting runners and
 building images, as today.
 
+## Starting a core
+
+A command that needs a core and finds none starts one in these steps. Their order
+keeps two clients from starting two cores, and a client from saying that no core
+runs while one is there.
+
+1. The client connects, and uses a core that answers. It starts none when access
+   is blocked, when a core does not answer, or when the current GUI's agent is
+   there.
+2. Before it says that no core runs, or that another user's does, it checks for a
+   sandbox. If it finds one, or the check fails, it starts nothing and reports
+   blocked access.
+3. It takes a start lock of its user and connects once more. Only the holder of
+   this lock starts a core and removes old launchd jobs. Others wait for it, and
+   then find the core.
+4. It starts the `crewshed-core` that lies beside it, by the system's route below,
+   with an identifier of this attempt. It waits for an answer, for 19 seconds from
+   the first look, so that a failure is reported within 20.
+5. The core checks for a sandbox itself, for the case that something else started
+   it. It takes the lock that says "a core of this user", and then the machine's
+   lock. It tries each again for a second, because a client that looks at a lock
+   holds it for a moment. Then it checks the token store and opens the channel.
+6. A core that refuses leaves the reason under the identifier of the attempt, in a
+   file that only the user can read. The client shows the reason of its own
+   attempt and no other, and removes it. A later start removes a reason that
+   nobody read.
+7. When no core answers in time, the locks tell what is there. The lock of the
+   user's core is held: a core does not answer, and the message names its process
+   where the system tells it. Only the machine's lock is held: the client connects
+   once more, to recognise a current GUI that was still starting, and otherwise
+   says that another user or another Crewshed program holds the computer. Neither
+   is held: the core ended while it started, and the message names its log folder.
+
+A core that ends can close a connection with no message, and on macOS a full queue
+of connections reads as no core. So the client looks at the locks before it says
+that there is none.
+
+The two systems take these routes:
+
+|                     | macOS                                                                                                                                                                                                                                                                                                                                                              | Windows                                                                                                                                                                                       |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Route               | A job of launchd in the user's login session, `gui/<uid>`. Its property list lies in the folder of the attempts only while launchd reads it, never in `~/Library/LaunchAgents`. The job is interactive, has 30 seconds to end (`ExitTimeOut`), and nothing keeps it after sign-out. Its label, `app.axross.crewshed-core.run.<attempt>`, differs from core to core | Two steps. A `crewshed-core` that leaves the caller's job, has no console and inherits no handle starts the core with the saved environment                                                   |
+| Environment         | The system's own, with the `PATH` `/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin`, as the app sets it for its agent                                                                                                                                                                                                                                              | What Windows saves for a new terminal, read from the registry: the variables of the computer, the session and the user, the system's folders, and the user's name. None comes from the caller |
+| Working folder      | The user's Crewshed folder                                                                                                                                                                                                                                                                                                                                         | The same                                                                                                                                                                                      |
+| Rights              | The user's                                                                                                                                                                                                                                                                                                                                                         | The user's ordinary rights. A start from a process with administrator rights is refused, since there is no way yet to drop them                                                               |
+| Sandbox check       | `/usr/bin/sandbox-exec` applies a profile that allows everything to `/usr/bin/true`. Anything but success is a sandbox                                                                                                                                                                                                                                             | A restricted token or an app container                                                                                                                                                        |
+| The route is closed | Nobody is signed in at the screen                                                                                                                                                                                                                                                                                                                                  | The caller's job lets nothing leave, or the caller has administrator rights                                                                                                                   |
+
+launchd keeps the job of a core that has ended. The holder of the start lock
+removes the jobs of Crewshed for which launchd reports no process, and no others.
+
+On a Mac, a core that launchd ends, as at a sign-out or a shutdown, stops cleanly,
+and so does one that receives `SIGINT` or `SIGHUP`. Windows tells only a program
+with a window that the session ends, and the core has none, so there it ends as in
+a crash.
+
+These cases are known and not covered:
+
+- A sandbox whose profile denies nothing lets another one be applied, so the
+  check does not see it. launchd then refuses the job, and the start fails.
+- A terminal can put its programs in a job inside another job that lets nothing
+  leave. The start then succeeds, and the core still ends with the outer job.
+
 ## Where a core runs
 
 A core that a client starts lives outside the client's terminal, SSH session or
@@ -88,15 +153,15 @@ tool, so it does not end with them.
   limits of that sandbox. It refuses to start there, and the client says to
   start it outside.
 
-[#361](https://github.com/axross/crewshed/issues/361) finds the mechanism: how
-each system starts a process that outlives its parent, and how a core detects a
-sandbox. The
+[Starting a core](#starting-a-core) says how each system starts such a process,
+and how a sandbox is found. The
 [platform experiments](https://github.com/axross/crewshed/issues/361#issuecomment-8017315891)
 found that the way today's app starts its agent on Windows does not outlive
 every terminal.
 
-Both packages sign the core with the same identifier and team, for good, because
-macOS ties token access to them. The same experiments found that on macOS a
+Both packages sign the core with the same identifier,
+[`app.axross.crewshed-core`](./signing.md#the-cores-identifier), and the same team,
+for good, because macOS ties token access to them. The same experiments found that on macOS a
 newer build can read and update a token that an older build stored, but cannot
 delete it.
 [Another Build's Item on macOS](./token-store.md#another-builds-item-on-macos)

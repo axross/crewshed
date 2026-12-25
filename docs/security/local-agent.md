@@ -26,6 +26,18 @@ core. A core also
 [refuses to run inside a sandbox of its caller](../core/core-service.md#where-a-core-runs),
 because it would keep the limits of that sandbox.
 
+A client [starts a core](../core/core-service.md#starting-a-core) that keeps
+neither the caller's limits nor its settings:
+
+- The client and the core each check for a sandbox, and a check that fails counts
+  as one.
+- The core takes the system's environment and not the caller's. On Windows a
+  start from a process with administrator rights is refused.
+- A client starts only the `crewshed-core` that lies beside it, and no request
+  names a program.
+- The reason that a refused core leaves is in a file that only the user can read,
+  and a client reads only the one of its own attempt.
+
 The CLI's single-instance lock and control channel decide who can start, stop, or
 query the process that holds every pool's token, so who can reach them is a
 security rule. [CLI](../core/foreground-instance.md#the-instance-layer) owns how each is

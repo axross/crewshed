@@ -18,31 +18,38 @@ version 1.
 This is today's app, in which one executable is both the app and the agent. In the
 [core service](./core-service.md) design, the core is no part of a client: a
 [command line](./command-line.md) and the GUI both connect to it, and it outlives
-them. Only [an idle core](#the-core-executable) of that design is built.
+them. Of that design, [an idle core](#the-core-executable) and the
+[`core` commands](#the-command-line-executable) are built.
 
 ## The Core Executable
 
 The package `crewshed-service` in `cli/service/` builds
 `crewshed-core`, the [core service](./core-service.md). No release holds it, and
-nothing starts it by itself. All of it is the library's `service` module,
-`cli/src/service/`, behind the cargo feature `service`,
-which is off by default and which only this package turns on, so the app links
-none of it. The package cannot be named `crewshed-core`, which is the library's
-name.
+nothing but [a client](./core-service.md#starting-a-core) starts it. All of it is
+the library's `service` module, `cli/src/service/`, behind the cargo feature
+`service`, which is off by default and which only this package turns on, so the app
+links none of it. The package cannot be named `crewshed-core`, which is the
+library's name.
 
 Run without arguments, it does the following and then serves
-[protocol version 3](./protocol-v3.md) until a client sends `core.stop`:
+[protocol version 3](./protocol-v3.md) until a client sends `core.stop`, or, on
+macOS and Linux, until it receives `SIGTERM`, `SIGINT` or `SIGHUP`:
 
-1. It takes the [machine's lock](./foreground-instance.md#single-instance-lock),
-   the one the resident agent takes, so the two never run together.
-2. It checks that the [token store](./token-store.md) can be used, by storing,
+1. It checks that it does not run inside a
+   [sandbox](./core-service.md#starting-a-core).
+2. It takes the lock that says "a core of this user"
+   ([Lock and control channel](./file-locations.md#lock-and-control-channel)).
+3. It takes the [machine's lock](./foreground-instance.md#single-instance-lock),
+   the one the resident agent takes, so the two never run together. It tries each
+   lock again for a second.
+4. It checks that the [token store](./token-store.md) can be used, by storing,
    reading back and removing an entry that holds no secret, under a new name at
    each start.
-3. It opens the [control channel](./foreground-instance.md#control-channel),
+5. It opens the [control channel](./foreground-instance.md#control-channel),
    which on macOS checks the folder that also holds the configuration, so a core
    that refuses the folder writes no configuration there. From here on a client
    finds the core, and is answered once the configuration has been read.
-4. It reads the [host configuration](./toml-configuration.md), converting a
+6. It reads the [host configuration](./toml-configuration.md), converting a
    `config.json` as the app does, and looks up the token of each repository and
    organization that it names. A missing or invalid configuration, and a token
    that cannot be read, do not stop it: its state says so.
@@ -56,15 +63,42 @@ main thread. It exits with these codes:
 | 0    | It was stopped as asked                                                      |
 | 1    | It cannot run, or ran into a fault. The reason is on standard error          |
 | 2    | A usage error                                                                |
-| 6    | The machine's lock or the channel's name is taken                            |
+| 4    | It runs inside a sandbox, or the check for one failed                        |
+| 6    | A lock or the channel's name is taken                                        |
 | 12   | The token store cannot be used. The reason and the fix are on standard error |
 
-It also serves the hidden modes in which the runtime starts its own executable
-again. A debug build alone takes `--test-root <folder>`, which moves the lock,
-the channel, the log and the configuration under that folder and stands a token
-store in memory in for the system's, and with it `--test-store unusable`, whose
-store always fails. A release build refuses both as unknown arguments. A debug
+A client that starts it passes `--attempt <id>`, under which a core that refuses
+[leaves the reason](./core-service.md#starting-a-core). On Windows it also has the
+mode `detach`, the second step of a start: it starts itself again with the saved
+environment and ends. It also serves the hidden modes in which the runtime starts
+its own executable again.
+
+A debug build alone takes arguments for the tests, each of which needs
+`--test-root <folder>`. That one moves the locks, the channel, the log and the
+configuration under the folder and stands a token store in memory in for the
+system's. The others make that store fail (`--test-store unusable`), answer the
+sandbox check (`--test-sandbox`), set the version that the core gives
+(`--test-version`), end the core while it starts (`--test-crash`) or after a time
+(`--test-lifetime`), leave its channel unanswered (`--test-silent`), hold its locks
+for a while after a stop (`--test-linger`), and log what Docker and Tart say their
+versions are and the names of the `CREWSHED_` variables that the core has
+(`--test-report`). A release build refuses them all as unknown arguments. A debug
 build that is run without `--test-root` is the real core of this computer.
+
+## The Command Line Executable
+
+The package `crewshed` in `cli/command/` builds `crewshed`, the
+[command line](./command-line.md). No release holds it. It depends on the client
+library and not on `crewshed-core`, and starts the `crewshed-core` executable that
+lies beside it, so a build of the whole workspace puts the two in one folder.
+
+A debug build takes `--test-root <folder>`, which it also passes to a core that it
+starts, and with it arguments that stand in for the system's answers: whether it
+runs inside a sandbox (`--test-sandbox`), whether a user is signed in at a Mac's
+screen (`--test-signed-in`), and whether it has administrator rights on Windows
+(`--test-elevated`). `--test-core-arg` passes an argument on to the core, and
+`--test-gate` waits for a byte on standard input before the command does anything.
+A release build refuses them all.
 
 ## The Test Helper
 

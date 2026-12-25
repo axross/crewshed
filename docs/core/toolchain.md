@@ -12,11 +12,12 @@ The toolchain is one exact stable release in
 [`cli/rust-toolchain.toml`](../../cli/rust-toolchain.toml), the minimal profile with
 `rustfmt` and `clippy`, and [`cli/Cargo.lock`](../../cli/Cargo.lock) is committed
 and used with `--locked`. [Agent Sessions](../agent-work/session-setup.md) describes
-provisioning it. The workspace has three packages: `crewshed-core` at its root, the
+provisioning it. The workspace has four packages: `crewshed-core` at its root, the
 client library `crewshed-client` in [`cli/client/`](../../cli/client), which holds
-message types of [protocol version 3](./protocol-v3.md) and a connection to a core,
-and `crewshed-service` in `cli/service/`, the
-[core executable](./entry-points.md#the-core-executable). `crewshed-core` depends on
+message types of [protocol version 3](./protocol-v3.md) and what finds, starts and
+reaches a core, `crewshed-service` in `cli/service/`, the
+[core executable](./entry-points.md#the-core-executable), and `crewshed` in
+`cli/command/`, the [command line](./entry-points.md#the-command-line-executable). `crewshed-core` depends on
 the client library only with its `service` feature, which `crewshed-service` turns
 on; the client library depends on neither. All forbid `unsafe` and deny `unwrap`,
 `expect`, `panic`, indexing, and the debug macros outside tests, because input paths
@@ -56,7 +57,12 @@ exporter child from a real `docker cp` stream, and runs the commands of the reco
 for a diagnostic container that Marshal left; and the `real_docker_build` test with
 `--ignored`,
 which removes the image it builds. On Linux the release-profile tests also include
-`release_arguments` of `crewshed-service`. The Windows and macOS hosted runners have no
+`release_arguments` of `crewshed-service` and of `crewshed`. The tests of
+`crewshed` start real cores, which run the `crewshed-core` that a test of the whole
+workspace builds beside `crewshed`, so `cargo test --package crewshed` alone needs
+that build first. On macOS they start the cores through launchd and remove their
+jobs; where launchd has no login session they fail, unless
+`CREWSHED_TEST_NO_LOGIN_SESSION=skip` skips them. The Windows and macOS hosted runners have no
 Linux Docker daemon, and each test fails rather than skips when one is missing.
 One more step runs on Linux and macOS, `tests/ci/other-user-lock.sh`, and one on
 Windows, `tests/ci/control-pipe-security.ps1` under PowerShell 7; [What the Instance Tests Cover](./foreground-instance.md#what-the-instance-tests-cover) describes the two checks, which run against the core executable too. The `fake-docker`, `fake-tart`, `fake-softnet`,

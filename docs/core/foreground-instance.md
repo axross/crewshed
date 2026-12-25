@@ -169,6 +169,12 @@ The three refusals read differently: the lock is held by another process; the lo
 cannot be opened, with the reason; or the lock file was replaced or removed after
 it was locked.
 
+A client of the [core service](./core-service.md#starting-a-core) looks at the
+lock to tell what holds the computer: on Unix with a shared lock that it drops at
+once, and on Windows by looking the pipe up by its name. The core tries the lock
+again for a second. The resident agent tries once, so on a Mac a look in the same
+instant can make its start report a held lock.
+
 ### The Check for Marshal
 
 Marshal, the product this one was renamed from, holds a lock of its own, so the

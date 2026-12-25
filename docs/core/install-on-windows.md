@@ -13,7 +13,7 @@ description: "How does an operator install, repair or remove an app release?"
 Marshal is installed from a release, never built on the host. You open the
 release's MSI, and it places the app, its licence notices and a Start menu entry,
 and handles updates and removal. It adds nothing to `PATH`: Marshal ships no command
-line today; a [new one](./command-line.md) is designed, not built. The MSI is not code-signed ([Releases](./release-artifacts.md#releases)), so Windows warns about it,
+line today; a [new one](./command-line.md) is being built and no release holds it. The MSI is not code-signed ([Releases](./release-artifacts.md#releases)), so Windows warns about it,
 and the steps below say which prompts to expect and how to pass them. The Mac's
 signed disk image shipped with 0.3.0, the first release after M2's pull request 3, and
 [Installing the Mac app](../app/mac-installation.md) describes it; macOS has no

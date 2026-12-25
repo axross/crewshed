@@ -277,14 +277,17 @@ fn a_wrong_or_missing_value_is_invalid_input() {
 
 #[test]
 fn what_is_unknown_is_refused_before_any_limit_counts() {
+    // names are read in sorted order, so one that sorts before a field would be
+    // refused before the field is read at all.
+    const SORTS_LAST: &str = "zz_ghp_PlantedSecret0123456789";
     assert_eq!(
-        refusal::<StartParams>(&json!({"request_key": "", PLANTED: 1})),
+        refusal::<StartParams>(&json!({"request_key": "", SORTS_LAST: 1})),
         is("unknown_parameter", "params")
     );
     assert_eq!(
         refusal::<HelloParams>(&json!({
             "versions": [3],
-            "client": {"kind": "", "name": "", "version": "", PLANTED: 1}
+            "client": {"kind": "", "name": "", "version": "", SORTS_LAST: 1}
         })),
         is("unknown_parameter", "params.client")
     );

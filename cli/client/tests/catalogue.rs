@@ -1516,6 +1516,24 @@ fn text_at(value: &Value, place: &str) -> Option<(String, String)> {
     (0..items).find_map(|item| text_at(value, &format!("{list}[{item}]{rest}")))
 }
 
+/// copies the item of each list on the way to `at` to the end of its list, and gives
+/// the place of the text within the copies: a check that reads only the first item of
+/// a list does not see them.
+fn in_a_further_item(params: &mut Value, at: &str) -> String {
+    let mut further = String::new();
+    let mut rest = at;
+    while let Some((list, after)) = rest.split_once('[') {
+        let (item, after) = after.split_once(']').unwrap();
+        further.push_str(list);
+        let items = params.pointer_mut(&pointer(&further)).unwrap();
+        let items = items.as_array_mut().unwrap();
+        items.push(items[item.parse::<usize>().unwrap()].clone());
+        further = format!("{further}[{}]", items.len() - 1);
+        rest = after;
+    }
+    further + rest
+}
+
 /// the fields whose limit JSON Schema cannot express, each with a test of its own.
 const EXCEPTIONS: [(&str, &str); 1] = [("tokens.set", "params.token")];
 
@@ -1540,7 +1558,8 @@ fn every_text_of_a_parameter_has_a_limit_that_the_check_and_the_page_share() {
                 panic!("{name}: {place} has neither a greatest length nor fixed words")
             });
 
-            // the check, with an accepted value made one character too long.
+            // the check, with an accepted value made one character too long, and in a
+            // list with that in a further item.
             let (mut params, at, mut text) = samples[name]
                 .0
                 .iter()
@@ -1553,6 +1572,7 @@ fn every_text_of_a_parameter_has_a_limit_that_the_check_and_the_page_share() {
             while text.chars().count() as u64 <= most {
                 text.push(last);
             }
+            let at = in_a_further_item(&mut params, &at);
             *params.pointer_mut(&pointer(&at)).unwrap() = json!(text);
             let refused = read(name, &params).map_err(|error| error.place().to_string());
             assert_eq!(refused.err(), Some(at), "{name}: the check of {place}");

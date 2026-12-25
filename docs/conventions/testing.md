@@ -87,10 +87,9 @@ release-profile step also runs the `release_arguments` tests of
 the test arguments. On Windows, cargo runs tests in a job that lets nothing
 leave, so the tests of `crewshed` keep their starts in that job and the test
 that a core leaves its job is ignored. `Test That A Core Leaves Its Job` runs it
-with [`core-leaves-its-job.ps1`](../../cli/tests/ci/core-leaves-its-job.ps1). The
-hosted runner runs its steps in such a job too, so the script has the WMI service
-start the built `windows` test executable, and fails unless the test runs and
-passes.
+with `cli/tests/ci/core-leaves-its-job.ps1`. The hosted runner runs its steps in
+such a job too, so the script has the WMI service start the built `windows` test
+executable, and fails unless the test runs and passes.
 
 The Mac app's signing steps, the `sign-macos` and `verify-macos` jobs of
 `release.yaml`, add these checks to `mise run check`:

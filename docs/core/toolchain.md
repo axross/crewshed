@@ -66,7 +66,10 @@ which [further runs](../conventions/testing.md#check-commands) the merge checks
 have for the command line. The Windows and macOS hosted runners have no Linux Docker
 daemon, and each test fails rather than skips when one is missing.
 One more step runs on Linux and macOS, `tests/ci/other-user-lock.sh`, and one on
-Windows, `tests/ci/control-pipe-security.ps1` under PowerShell 7; [What the Instance Tests Cover](./foreground-instance.md#what-the-instance-tests-cover) describes the two checks, which run against the core executable too. The `fake-docker`, `fake-tart`, `fake-softnet`,
+Windows, `tests/ci/control-pipe-security.ps1` under PowerShell 7; [What the Instance Tests Cover](./foreground-instance.md#what-the-instance-tests-cover) describes the two checks, which run against the core executable too.
+Another step on Windows runs `tests/ci/core-leaves-its-job.ps1`
+([Check Commands](../conventions/testing.md#check-commands)).
+The `fake-docker`, `fake-tart`, `fake-softnet`,
 `fake-macos`, `instance-helper` and `commands-helper` helpers are `crewshed-core`'s only
 binaries (`cli/helpers/`, `test = false`), which only the tests and those steps run;
 the package builds no `marshal` binary. `instance-helper` does nothing in a release

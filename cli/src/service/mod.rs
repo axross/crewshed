@@ -84,7 +84,7 @@ fn options(matches: &clap::ArgMatches) -> run::Options {
     }
 }
 
-/// the second step of a start on Windows: this executable, in a process that left the
+/// the first step of a start on Windows: this executable, in a process that left the
 /// job of the client, starts itself again with the saved environment and the same
 /// arguments.
 #[cfg(windows)]

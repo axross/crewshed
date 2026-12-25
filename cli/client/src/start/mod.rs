@@ -21,12 +21,12 @@ use crate::error::{ReasonCode, RpcError};
 use crate::find::Answers;
 use crate::places::Places;
 
-/// the word with which the core's executable starts the second step of a start on
+/// the word with which the core's executable runs as the first step of a start on
 /// Windows.
 #[cfg(windows)]
 pub const DETACH_MODE: &str = "detach";
 
-/// the exit code of the second step of a start on Windows where the job that holds it
+/// the exit code of the first step of a start on Windows where the job that holds it
 /// lets nothing leave.
 #[cfg(windows)]
 pub const JOB_FORBIDS_EXIT: u8 = 66;
@@ -187,7 +187,7 @@ pub fn remove_test_jobs(places: &Places) {
     launchd::remove_test_jobs(places);
 }
 
-/// what the second step of a start on Windows did.
+/// what the first step of a start on Windows did.
 #[cfg(windows)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Detached {
@@ -196,7 +196,7 @@ pub enum Detached {
     JobForbidsBreakaway,
 }
 
-/// the second step of a start on Windows: it starts `program` with `args`, the saved
+/// the first step of a start on Windows: it starts `program` with `args`, the saved
 /// environment and `folder` as its working folder, or else the user's Crewshed
 /// folder. the core leaves the job that holds this step, if one does, unless a test
 /// says to stay.

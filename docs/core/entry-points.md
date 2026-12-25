@@ -39,7 +39,7 @@ macOS and Linux, until it receives `SIGTERM`, `SIGINT` or `SIGHUP`:
    [sandbox](./core-service.md#starting-a-core), and on Windows that it has no
    administrator rights.
 2. It takes the lock that says "a core of this user"
-   ([Lock and control channel](./file-locations.md#lock-and-control-channel)).
+   ([The core service](./file-locations.md#the-core-service)).
 3. It takes the [machine's lock](./foreground-instance.md#single-instance-lock),
    the one the resident agent takes, so the two never run together. It tries each
    lock again for a second.
@@ -70,7 +70,7 @@ main thread. It exits with these codes:
 
 A client that starts it passes `--attempt <id>`, under which a core that refuses
 [leaves the reason](./core-service.md#starting-a-core). On Windows it also has the
-mode `detach`, the second step of a start: it starts itself again with the saved
+mode `detach`, the first step of a start: it starts itself again with the saved
 environment, outside any job that still holds it, and ends. It exits with 66 where
 that job lets nothing leave, which the client reports. It also serves the hidden modes in which the runtime starts
 its own executable again.
@@ -80,7 +80,7 @@ A debug build alone takes arguments for the tests, each of which needs
 configuration under the folder and stands a token store in memory in for the
 system's. The others make that store fail (`--test-store unusable`), answer the
 sandbox check (`--test-sandbox`) and the question of administrator rights
-(`--test-elevated`), keep the second step of a start on Windows in its job
+(`--test-elevated`), keep a core that Windows starts in the job of the first step
 (`--test-stay-in-job`), set the version that the core gives (`--test-version`), end the core while it starts (`--test-crash`) or after a time
 (`--test-lifetime`), leave its channel unanswered (`--test-silent`), hold its locks
 for a while after a stop (`--test-linger`), and log what Docker and Tart say their

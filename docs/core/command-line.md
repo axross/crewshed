@@ -28,7 +28,7 @@ The command line is `crewshed`, a client of the
 
 ## What is built
 
-The package `crewshed` in [`cli/command/`](../../cli/command) builds the
+The package `crewshed` in `cli/command/` builds the
 [`crewshed` executable](./entry-points.md#the-command-line-executable), which no
 release holds. It has `core start`, `core stop`, `core status` and `core version`,
 with `--json`, the [output rules](#output), and the [exit codes](#exit-codes) of

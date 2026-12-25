@@ -73,7 +73,7 @@ pub(super) fn args() -> [Arg; 15] {
         .value_parser(["yes", "no"]),
         flag(
             "test-stay-in-job",
-            "On Windows, keeps the second step of a start in its job",
+            "On Windows, has the first step of a start keep the core in its job",
         ),
         value(
             "test-version",

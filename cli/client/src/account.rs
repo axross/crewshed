@@ -15,11 +15,13 @@ pub(crate) struct Account {
 }
 
 /// the entry that `id -P` prints: name, password, user, group, class, change,
-/// expiry, full name, home directory and shell, between colons.
+/// expiry, full name, home directory and shell, between colons. a full name can hold a
+/// colon of its own, so the user is counted from the start and the home directory
+/// from the end.
 #[cfg(any(target_os = "macos", all(test, unix)))]
 fn parsed(entry: &str) -> Option<Account> {
     let fields: Vec<&str> = entry.trim_end_matches('\n').split(':').collect();
-    let &[_, _, uid, _, _, _, _, _, home, _] = fields.as_slice() else {
+    let &[_, _, uid, _, _, _, _, _, .., home, _] = fields.as_slice() else {
         return None;
     };
     let home = PathBuf::from(home);
@@ -92,6 +94,14 @@ mod tests {
     fn the_home_and_the_user_are_read_from_the_accounts_entry() {
         assert_eq!(
             parsed("a:********:501:20::0:0:A B:/Users/a:/bin/zsh\n"),
+            Some(Account {
+                uid: 501,
+                home: PathBuf::from("/Users/a"),
+            })
+        );
+        // a full name with a colon of its own
+        assert_eq!(
+            parsed("a:********:501:20::0:0:A: B:/Users/a:/bin/zsh\n"),
             Some(Account {
                 uid: 501,
                 home: PathBuf::from("/Users/a"),

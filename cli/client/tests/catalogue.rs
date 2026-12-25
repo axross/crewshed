@@ -628,13 +628,18 @@ fn samples() -> BTreeMap<&'static str, (Vec<Value>, Vec<Value>)> {
         (
             "runners.start",
             (
-                params(&[
-                    StartParams::default(),
-                    StartParams {
-                        form: StartForm::Plain,
-                        request_key: Some("k".to_string()),
-                    },
-                ]),
+                [
+                    params(&[
+                        StartParams::default(),
+                        StartParams {
+                            form: StartForm::Plain,
+                            request_key: Some("k".to_string()),
+                        },
+                    ]),
+                    // a client can also write the word that is the default.
+                    vec![json!({"form": "plain"})],
+                ]
+                .concat(),
                 one(),
             ),
         ),
@@ -681,6 +686,11 @@ fn samples() -> BTreeMap<&'static str, (Vec<Value>, Vec<Value>)> {
                         owner: Owner::Repository("o/r".to_string()),
                         preview: true,
                         accept: Accept::Loss(loss()),
+                    },
+                    RemoveTokenParams {
+                        owner: Owner::Organization("o".to_string()),
+                        preview: false,
+                        accept: Accept::Any,
                     },
                 ]),
                 vec![
@@ -1405,16 +1415,9 @@ fn page_rows() -> BTreeMap<String, Row> {
         .collect()
 }
 
-/// every place within `schema` that can hold a text and has no fixed set of words,
-/// with what the schema says of it there. it fails on a keyword that it does not
-/// know, which could admit a text that it would not find.
-fn text_places(root: &Value, schema: &Value, place: &str, found: &mut Vec<(String, Value)>) {
-    let Some(rules) = schema.as_object() else {
-        if schema == &Value::Bool(true) {
-            found.push((place.to_string(), json!({})));
-        }
-        return;
-    };
+/// fails on a keyword that the walk does not know, which could admit a text that it
+/// would not find.
+fn known(rules: &serde_json::Map<String, Value>, place: &str) {
     for keyword in rules.keys() {
         assert!(
             [
@@ -1447,19 +1450,76 @@ fn text_places(root: &Value, schema: &Value, place: &str, found: &mut Vec<(Strin
             "{place}: the walk does not know {keyword}"
         );
     }
-    if let Some(name) = rules.get("$ref") {
-        let name = name.as_str().unwrap().strip_prefix("#/$defs/").unwrap();
-        // what stands beside a reference, such as a limit, holds with it.
-        let mut merged = root["$defs"][name].clone();
-        for (keyword, rule) in rules {
-            if keyword != "$ref" {
-                merged[keyword] = rule.clone();
-            }
+}
+
+/// the schema that a reference names.
+fn referenced<'a>(root: &'a Value, name: &Value) -> &'a Value {
+    let name = name.as_str().unwrap().strip_prefix("#/$defs/").unwrap();
+    &root["$defs"][name]
+}
+
+/// `schema`, its branches and what they reference, at any depth: each can name what
+/// an object holds.
+fn parts<'a>(root: &'a Value, schema: &'a Value, all: &mut Vec<&'a Value>) {
+    all.push(schema);
+    if let Some(name) = schema.get("$ref") {
+        parts(root, referenced(root, name), all);
+    }
+    for keyword in ["oneOf", "anyOf"] {
+        for branch in schema[keyword].as_array().into_iter().flatten() {
+            parts(root, branch, all);
         }
-        text_places(root, &merged, place, found);
+    }
+}
+
+/// what a reference and the keywords beside it say together: both hold. it fails
+/// where one would hide a place of the other.
+fn joined(root: &Value, rules: &serde_json::Map<String, Value>, place: &str) -> Value {
+    let mut joined = referenced(root, &rules["$ref"]).clone();
+    let join = |own: &mut Value, rule: &Value, what: &str| {
+        assert!(
+            own.is_null() || own == rule,
+            "{place}: the walk cannot join two of {what}"
+        );
+        *own = rule.clone();
+    };
+    for (keyword, rule) in rules {
+        match keyword.as_str() {
+            "$ref" => {}
+            "properties" => {
+                for (name, rule) in rule.as_object().unwrap() {
+                    join(&mut joined[keyword][name], rule, name);
+                }
+            }
+            "type" | "items" | "additionalProperties" | "oneOf" | "anyOf" | "enum" | "const" => {
+                join(&mut joined[keyword], rule, keyword);
+            }
+            // such as a limit, which holds with what is referenced.
+            _ => joined[keyword] = rule.clone(),
+        }
+    }
+    joined
+}
+
+/// every place within `schema` that can hold a text, with what the schema says of it
+/// there.
+fn text_places(root: &Value, schema: &Value, place: &str, found: &mut Vec<(String, Value)>) {
+    let Some(rules) = schema.as_object() else {
+        if schema == &Value::Bool(true) {
+            found.push((place.to_string(), json!({})));
+        }
+        return;
+    };
+    known(rules, place);
+    if rules.contains_key("$ref") {
+        text_places(root, &joined(root, rules, place), place, found);
         return;
     }
-    if rules.contains_key("const") || rules.contains_key("enum") {
+    if let Some(words) = rules.get("const").or_else(|| rules.get("enum")) {
+        let text = |word: &Value| word.is_string();
+        if text(words) || words.as_array().is_some_and(|words| words.iter().any(text)) {
+            found.push((place.to_string(), schema.clone()));
+        }
         return;
     }
     let types: Option<Vec<&str>> = rules.get("type").map(|names| match names {
@@ -1471,8 +1531,9 @@ fn text_places(root: &Value, schema: &Value, place: &str, found: &mut Vec<(Strin
         .filter_map(|keyword| rules.get(*keyword)?.as_array())
         .flatten()
         .collect();
-    // without a type of its own, each branch is a form that the value can have.
-    if types.is_none() && !branches.is_empty() {
+    // where nothing beside them holds a value, each branch is a form that it can have.
+    let holds = ["properties", "additionalProperties", "items"];
+    if types.is_none() && !branches.is_empty() && !holds.iter().any(|k| rules.contains_key(*k)) {
         for branch in branches {
             text_places(root, branch, place, found);
         }
@@ -1485,18 +1546,33 @@ fn text_places(root: &Value, schema: &Value, place: &str, found: &mut Vec<(Strin
     if may_be("object") {
         let own = rules.get("properties").and_then(Value::as_object);
         // beside a type, a branch narrows what `properties` declares, and can declare
-        // a name of its own.
-        let in_branches = branches
+        // a name of its own, itself or through a reference or a further branch.
+        let mut all = Vec::new();
+        parts(root, schema, &mut all);
+        let within = &all[1..];
+        for part in within.iter().filter_map(|part| part.as_object()) {
+            known(part, place);
+        }
+        let in_branches = within
             .iter()
-            .filter_map(|branch| branch.get("properties")?.as_object())
+            .filter_map(|part| part.get("properties")?.as_object())
             .flatten()
             .filter(|(name, _)| own.is_none_or(|own| !own.contains_key(*name)));
         for (name, rule) in own.into_iter().flatten().chain(in_branches) {
             text_places(root, rule, &format!("{place}.{name}"), found);
         }
-        // a name that the schema does not list could hold anything.
-        if rules.get("additionalProperties") != Some(&Value::Bool(false)) {
-            found.push((format!("{place}.*"), json!({})));
+        // a name that the schema does not list is a text of its own, and what it
+        // holds is as the schema says.
+        let unlisted = rules.get("additionalProperties");
+        let others = std::iter::once(unlisted.unwrap_or(&Value::Bool(true))).chain(
+            within
+                .iter()
+                .filter_map(|part| part.get("additionalProperties")),
+        );
+        for values in others.filter(|values| *values != &Value::Bool(false)) {
+            let place = format!("{place}.*");
+            found.push((place.clone(), json!({})));
+            text_places(root, values, &place, found);
         }
     }
     if may_be("array") {
@@ -1516,10 +1592,10 @@ fn text_at(value: &Value, place: &str) -> Option<(String, String)> {
     (0..items).find_map(|item| text_at(value, &format!("{list}[{item}]{rest}")))
 }
 
-/// copies the item of each list on the way to `at` to the end of its list, and gives
-/// the place of the text within the copies: a check that reads only the first item of
-/// a list does not see them.
-fn in_a_further_item(params: &mut Value, at: &str) -> String {
+/// adds two copies of the item of each list on the way to `at` to the end of its
+/// list, and gives the place of the text within the first copies, which are neither
+/// the first item nor the last: a check that reads only one of those does not see it.
+fn in_a_middle_item(params: &mut Value, at: &str) -> String {
     let mut further = String::new();
     let mut rest = at;
     while let Some((list, after)) = rest.split_once('[') {
@@ -1527,8 +1603,10 @@ fn in_a_further_item(params: &mut Value, at: &str) -> String {
         further.push_str(list);
         let items = params.pointer_mut(&pointer(&further)).unwrap();
         let items = items.as_array_mut().unwrap();
-        items.push(items[item.parse::<usize>().unwrap()].clone());
-        further = format!("{further}[{}]", items.len() - 1);
+        let copy = items[item.parse::<usize>().unwrap()].clone();
+        items.push(copy.clone());
+        items.push(copy);
+        further = format!("{further}[{}]", items.len() - 2);
         rest = after;
     }
     further + rest
@@ -1538,8 +1616,8 @@ fn in_a_further_item(params: &mut Value, at: &str) -> String {
 const EXCEPTIONS: [(&str, &str); 1] = [("tokens.set", "params.token")];
 
 /// the rule for a parameter that is added later: a text of it has a greatest length
-/// or a fixed set of words, the check refuses a longer one, and the page's table has
-/// its row.
+/// or a fixed set of words, the check refuses a longer one or another word, and the
+/// page's table has the row of a length.
 #[test]
 fn every_text_of_a_parameter_has_a_limit_that_the_check_and_the_page_share() {
     let samples = samples();
@@ -1554,28 +1632,51 @@ fn every_text_of_a_parameter_has_a_limit_that_the_check_and_the_page_share() {
                 excepted.push((name.to_string(), place));
                 continue;
             }
+            let refusal = |params: &Value| {
+                let refused = read(name, params).err();
+                refused.map(|error| (error.reason(), error.place().to_string()))
+            };
+            // an accepted value with a text at the place, in a list in a middle item.
+            let tried = || {
+                let (mut params, at, text) = samples[name]
+                    .0
+                    .iter()
+                    .find_map(|sample| {
+                        let (at, text) = text_at(sample, &place)?;
+                        Some((sample.clone(), at, text))
+                    })
+                    .unwrap_or_else(|| panic!("{name}: no accepted value to try for {place}"));
+                let at = in_a_middle_item(&mut params, &at);
+                // accepted as it is, so a refusal is of what is then put at the place.
+                assert_eq!(
+                    refusal(&params),
+                    None,
+                    "{name}: the value to try for {place}"
+                );
+                (params, at, text)
+            };
+
+            // fixed words: the check takes no other.
+            if schema.get("const").or_else(|| schema.get("enum")).is_some() {
+                let (mut params, at, _) = tried();
+                *params.pointer_mut(&pointer(&at)).unwrap() = json!("another_word");
+                let expected = Some((ReasonCode::UnknownWord, at));
+                assert_eq!(refusal(&params), expected, "{name}: the words of {place}");
+                continue;
+            }
+
+            // the check, with the value made one character too long.
             let most = schema["maxLength"].as_u64().unwrap_or_else(|| {
                 panic!("{name}: {place} has neither a greatest length nor fixed words")
             });
-
-            // the check, with an accepted value made one character too long, and in a
-            // list with that in a further item.
-            let (mut params, at, mut text) = samples[name]
-                .0
-                .iter()
-                .find_map(|sample| {
-                    let (at, text) = text_at(sample, &place)?;
-                    Some((sample.clone(), at, text))
-                })
-                .unwrap_or_else(|| panic!("{name}: no accepted value to try for {place}"));
+            let (mut params, at, mut text) = tried();
             let last = text.chars().last().unwrap_or('a');
             while text.chars().count() as u64 <= most {
                 text.push(last);
             }
-            let at = in_a_further_item(&mut params, &at);
             *params.pointer_mut(&pointer(&at)).unwrap() = json!(text);
-            let refused = read(name, &params).map_err(|error| error.place().to_string());
-            assert_eq!(refused.err(), Some(at), "{name}: the check of {place}");
+            let expected = Some((ReasonCode::InvalidParameter, at));
+            assert_eq!(refusal(&params), expected, "{name}: the check of {place}");
 
             // the row of the page: the field's name, and where it says it is sent.
             let (field, list) = match place.strip_prefix("params.accept.loss.") {

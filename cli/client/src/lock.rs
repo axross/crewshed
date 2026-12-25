@@ -98,7 +98,7 @@ mod record {
 #[cfg(unix)]
 use unix as platform;
 #[cfg(unix)]
-pub(crate) use unix::private_directory;
+pub(crate) use unix::{private_directory, require_private};
 #[cfg(windows)]
 use windows as platform;
 
@@ -211,10 +211,12 @@ mod unix {
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
             Err(error) => return Err(error),
         }
-        private(path, current_uid()?)
+        require_private(path, current_uid()?)
     }
 
-    fn private(path: &Path, uid: u32) -> io::Result<()> {
+    /// refuses what is not a folder of the user `uid` alone, and gives the system's
+    /// error where there is nothing to look at.
+    pub fn require_private(path: &Path, uid: u32) -> io::Result<()> {
         let found = fs::symlink_metadata(path)?;
         if found.is_dir() && found.uid() == uid && found.mode() & 0o7777 == 0o700 {
             Ok(())
@@ -229,7 +231,7 @@ mod unix {
     pub fn folder_fault(places: &Places) -> Option<io::Error> {
         // where the user cannot be told, nothing can be said of the folder
         let uid = current_uid().ok()?;
-        private(places.folder(), uid)
+        require_private(places.folder(), uid)
             .err()
             .filter(|error| error.kind() != io::ErrorKind::NotFound)
     }

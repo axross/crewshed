@@ -1,12 +1,12 @@
 //! the socket of the channel. the client checks the directory before it connects, so
 //! it does not talk to a socket that another user placed.
 
-use std::fs;
 #[cfg(not(target_os = "macos"))]
-use std::fs::OpenOptions;
+use std::fs::{self, OpenOptions};
 #[cfg(not(target_os = "macos"))]
 use std::hash::{BuildHasher, RandomState};
 use std::io;
+#[cfg(not(target_os = "macos"))]
 use std::os::unix::fs::MetadataExt;
 #[cfg(not(target_os = "macos"))]
 use std::os::unix::fs::OpenOptionsExt;
@@ -14,6 +14,7 @@ use std::os::unix::fs::OpenOptionsExt;
 use tokio::net::UnixStream;
 
 use super::ConnectError;
+use crate::lock::require_private;
 use crate::places::Places;
 
 /// the process at the other end, where the system tells it.
@@ -24,17 +25,10 @@ pub(super) fn server_pid(stream: &UnixStream) -> Option<u32> {
 
 pub(super) async fn connect(places: &Places) -> Result<UnixStream, ConnectError> {
     let uid = current_uid().map_err(|error| ConnectError::Failed(error.to_string()))?;
-    match fs::symlink_metadata(places.channel_directory()) {
-        Ok(found) if found.is_dir() && found.uid() == uid && found.mode() & 0o7777 == 0o700 => {}
-        Ok(_) => {
-            return Err(ConnectError::Failed(format!(
-                "{} is not a private directory of the current user",
-                places.channel_directory().display()
-            )));
-        }
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Err(ConnectError::NoCore),
-        Err(error) => return Err(ConnectError::Failed(error.to_string())),
-    }
+    require_private(places.channel_directory(), uid).map_err(|error| match error.kind() {
+        io::ErrorKind::NotFound => ConnectError::NoCore,
+        _ => ConnectError::Failed(error.to_string()),
+    })?;
     UnixStream::connect(places.socket_path())
         .await
         .map_err(|error| super::not_connected(&error))
@@ -92,7 +86,7 @@ pub(crate) fn current_uid() -> io::Result<u32> {
 #[cfg(test)]
 #[cfg(debug_assertions)]
 mod tests {
-    use std::fs::Permissions;
+    use std::fs::{self, Permissions};
     use std::os::unix::fs::PermissionsExt;
     use std::os::unix::net::UnixListener;
 

@@ -163,10 +163,10 @@ before requesting another authorized round. Never substitute another provider.
 After the reviewer has ended, the last step sends the round's usage records as
 OTLP logs to the destination that the
 [repository settings](#repository-settings) name, the maintainer's Grafana Cloud.
-The records hold each model response's model and token counts, the cost of each
-model, and each tool call's name, class and outcome, for the main session and
-for its subagents. They also name the repository, the session and the Claude Code
-version. They hold no prompt, response, tool input, command, result, file path or
+The records hold each model response's model and input token counts, the output
+tokens and cost as totals for each model, each tool call's name, class and
+outcome, and each refused call, for the main session and for its subagents.
+They also name the repository, the session and the Claude Code version. They hold no prompt, response, tool input, command, result, file path or
 credential. The
 [log schema](https://github.com/axross/dotfiles/blob/0bf56ba3c6e0f9760df231aa5535205ad28e178a/docs/agent-usage-telemetry.md)
 describes the fields.

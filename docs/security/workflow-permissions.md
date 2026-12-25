@@ -151,9 +151,9 @@ It accepts `OWNER`, `MEMBER` and `COLLABORATOR`, and no identity by login.
 `claude[bot]` has the association `NONE`, so its comment starts no round, and
 accepting every author with that association would admit outsiders.
 
-The same bot posts the review. A comment by a trusted requester that quotes the
-trigger phrase starts a paid run, so the reviewer MUST omit the phrase from every
-post. The prompt uses the repository name and pull request number. It excludes
+A trusted requester who quotes a post that holds the trigger phrase would start a
+paid run, so the reviewer MUST omit the phrase from every post.
+The prompt uses the repository name and pull request number. It excludes
 the requester's comment body.
 
 The job also refuses a pull request from a fork, and one whose author is not an
@@ -174,8 +174,10 @@ preapproves more commands. The
 tools. [Marketplace updates](./dependency-pins.md#claude-ci-dependency-exceptions)
 can add plugin approvals beyond those denials without a workflow edit.
 
-Pull request content can steer Claude through prompt injection. Shell
-patterns depend on argument spelling and cannot confine `gh` to one pull
+Pull request content can steer Claude through prompt injection. That includes
+comments that anyone can write on this public repository, which `gh pr view`
+returns.
+Shell patterns depend on argument spelling and cannot confine `gh` to one pull
 request or repository. On a GitHub-hosted runner, the job installs `bubblewrap`
 and `socat` and enables `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` to reduce subprocess
 access to model and Actions secrets. The App token remains available to `gh`.
@@ -252,8 +254,8 @@ change of the file against them.
   and renames detected, and `head.diff`, with every line of each changed text file
   and renames shown as a deletion and an addition, under `runner.temp`, outside
   the workspace. It removes the repository and never checks out the head or writes
-  a head file under its own name. A failed lookup, fetch or diff, or an empty
-  diff, stops the job.
+  a head file under its own name. A missing token, a failed lookup, fetch or
+  diff, or an empty diff, stops the job.
 - **Read counts.** The step logs how many `Read` calls on each diff succeeded and
   failed, or `unknown`, and nothing else from the execution file.
 - **Source recheck.** After Claude, the restored default branch must equal the

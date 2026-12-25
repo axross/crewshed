@@ -27,7 +27,13 @@ use std::process::ExitCode;
 
 use clap::Command;
 
+use crate::command::EXIT_USAGE;
 use crate::diagnostics::EXPORT_COMMAND;
+
+/// what a command line that cannot be used gets. it is fixed, since clap's own words
+/// repeat the argument that it refuses, which could be a token.
+const USAGE_ERROR: &str =
+    "error: the arguments cannot be used; `crewshed-core --help` lists the ones it takes";
 
 /// whether `word` is one of the hidden modes in which the runtime starts its own
 /// executable again.
@@ -104,19 +110,19 @@ pub fn main(
     }
     let matches = match command().try_get_matches_from(args) {
         Ok(matches) => matches,
-        Err(error) => {
-            let rendered = error.render().to_string();
-            let written = if error.use_stderr() {
-                write!(err, "{rendered}")
-            } else {
-                write!(out, "{rendered}")
-            };
-            let code = u8::try_from(error.exit_code()).unwrap_or(run::EXIT_FAILED);
+        // only the help goes to standard output
+        Err(help) if !help.use_stderr() => {
+            let written = write!(out, "{}", help.render());
             return ExitCode::from(if written.is_ok() {
-                code
+                run::EXIT_OK
             } else {
                 run::EXIT_FAILED
             });
+        }
+        Err(_) => {
+            // there is nowhere left to report a failure to write this
+            let _ = writeln!(err, "{USAGE_ERROR}");
+            return ExitCode::from(EXIT_USAGE);
         }
     };
     match run::run(options(&matches)) {

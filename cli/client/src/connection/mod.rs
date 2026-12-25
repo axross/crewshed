@@ -19,7 +19,7 @@ use serde_json::Value;
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
-use tokio::time::timeout;
+use tokio::time::{Instant, sleep_until, timeout};
 
 use crate::VERSION;
 use crate::envelope::{Id, JsonRpc, Notification, Outcome, Request, Response};
@@ -39,7 +39,8 @@ const CONNECT_WITHIN: Duration = Duration::from_secs(2);
 /// how long a core may take to answer the handshake.
 pub const HELLO_WITHIN: Duration = Duration::from_secs(10);
 
-/// how often a connection pings, within the 30 seconds that the protocol allows.
+/// the time from one ping to the next, the first being counted from the handshake's
+/// request, so that a slow answer does not take it over the protocol's 30 seconds.
 pub const PING_EVERY: Duration = Duration::from_secs(25);
 
 /// how long a ping may wait for its answer before the connection is dead.
@@ -304,6 +305,7 @@ where
         client,
     };
     let params = serde_json::to_value(&params).unwrap_or_default();
+    let asked = Instant::now();
     let answered = timeout(HELLO_WITHIN, sender.call("core.hello", params)).await;
     let unasked = shared.waiting().unasked.take();
     let hello = match answered {
@@ -324,6 +326,7 @@ where
     };
     let pinging = tokio::spawn(ping(
         sender.clone(),
+        asked + PING_EVERY,
         writing.abort_handle(),
         reading.abort_handle(),
     ));
@@ -338,12 +341,14 @@ where
 /// pings at every interval, and ends the connection when an answer does not come.
 async fn ping(
     sender: Sender,
+    mut due: Instant,
     writing: tokio::task::AbortHandle,
     reading: tokio::task::AbortHandle,
 ) {
     let none = serde_json::to_value(NoParams {}).unwrap_or_default();
     loop {
-        tokio::time::sleep(PING_EVERY).await;
+        sleep_until(due).await;
+        due = Instant::now() + PING_EVERY;
         match timeout(PING_WITHIN, sender.call("core.ping", none.clone())).await {
             // an error is an answer too
             Ok(Ok(_) | Err(CallError::Core(_))) => {}

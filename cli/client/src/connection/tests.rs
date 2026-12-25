@@ -3,7 +3,7 @@
 
 use serde_json::{Value, json};
 use tokio::io::{DuplexStream, Lines, ReadHalf, WriteHalf};
-use tokio::time::Instant;
+use tokio::time::{Instant, sleep};
 
 use super::*;
 use crate::result::Empty;
@@ -168,6 +168,30 @@ async fn the_connection_pings_within_every_30_seconds_and_goes_on_when_answered(
         }
     );
     answered.unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn pings_stay_within_30_seconds_of_each_other_when_the_answers_are_slow() {
+    let slow = Duration::from_secs(9);
+    let (near, far) = tokio::io::duplex(64 * 1024);
+    let mut core = Core::new(far);
+    let mut last = Instant::now();
+    let (connected, _) = tokio::join!(handshake(near, client()), async {
+        sleep(slow).await;
+        core.welcome().await
+    });
+    let _connection = connected.unwrap();
+    for _ in 0..3 {
+        let ping = core.read().await;
+        assert!(
+            last.elapsed() <= Duration::from_secs(30),
+            "{:?}",
+            last.elapsed()
+        );
+        last = Instant::now();
+        sleep(slow).await;
+        core.answer(&ping, json!({})).await;
+    }
 }
 
 #[tokio::test(start_paused = true)]

@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::runtime::secret::Secret;
-use crate::token_store::{REREADS, StoreError, TokenKey, TokenStore};
+use crate::token_store::{REREADS, StoreError, StoreErrorKind, TokenKey, TokenStore};
 
 /// the owner of the entry that a start stores. no repository has it: an owner's name
 /// holds no dot.
@@ -49,15 +49,39 @@ pub(super) fn check(store: &dyn TokenStore, pause: Duration) -> Result<(), Store
         CHECK_OWNER,
         &format!("{:x}-{}", since.as_nanos(), std::process::id()),
     );
-    store.set(&key, &Secret::new(CHECK_VALUE.to_string()))?;
+    if let Err(error) = store.set(&key, &Secret::new(CHECK_VALUE.to_string())) {
+        // a store can keep an entry and still report a failure. the first failure is
+        // the one to give, whatever the removal does.
+        let _ = store.remove(&key);
+        return Err(failed("cannot be stored", &error));
+    }
     let read = read(store, &key, pause);
     let removed = store.remove(&key);
-    match read? {
-        Some(value) if value.expose() == CHECK_VALUE => removed,
-        _ => Err(StoreError::new(
+    match read {
+        Ok(Some(value)) if value.expose() == CHECK_VALUE => {
+            removed.map_err(|error| failed("cannot be removed", &error))
+        }
+        Ok(_) => Err(StoreError::new(
             "an entry that was just stored cannot be read back",
         )),
+        Err(error) => Err(failed("cannot be read back", &error)),
     }
+}
+
+/// the failure of one step of the check, with the kind and the code of the store's
+/// failure and not its words, which can speak of a stored token and of entering it
+/// again.
+fn failed(step: &str, error: &StoreError) -> StoreError {
+    let why = match error.kind() {
+        StoreErrorKind::NeedsUser => ", since the store waits for you",
+        StoreErrorKind::AccessRefused => ", since the store refuses this program",
+        StoreErrorKind::Other => "",
+    };
+    StoreError::with(
+        error.kind(),
+        error.code(),
+        format!("an entry without a secret {step}{why}"),
+    )
 }
 
 /// reads `key`, and reads a miss again, since a store can answer "no entry" for a

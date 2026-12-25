@@ -2,7 +2,7 @@ use std::collections::VecDeque;
 use std::sync::Mutex;
 
 use super::*;
-use crate::token_store::MemoryTokenStore;
+use crate::token_store::{MemoryTokenStore, StoreErrorKind};
 
 /// a store that records each call and answers reads as scripted.
 #[derive(Default)]
@@ -11,6 +11,9 @@ struct Watched {
     calls: Mutex<Vec<(&'static str, String)>>,
     /// what the next reads give in place of what is held.
     reads: Mutex<VecDeque<Result<Option<&'static str>, ()>>>,
+    /// how a store of an entry fails, after the entry is kept.
+    set_fails: Option<StoreError>,
+    remove_fails: Option<StoreError>,
 }
 
 impl Watched {
@@ -43,12 +46,16 @@ impl TokenStore for Watched {
     fn set(&self, key: &TokenKey, token: &Secret) -> Result<(), StoreError> {
         self.called("set", key);
         assert_eq!(token.expose(), CHECK_VALUE);
-        self.held.set(key, token)
+        self.held.set(key, token)?;
+        self.set_fails.clone().map_or(Ok(()), Err)
     }
 
     fn remove(&self, key: &TokenKey) -> Result<(), StoreError> {
         self.called("remove", key);
-        self.held.remove(key)
+        match &self.remove_fails {
+            Some(error) => Err(error.clone()),
+            None => self.held.remove(key),
+        }
     }
 }
 
@@ -95,7 +102,68 @@ fn a_store_that_fails_fails_the_check() {
     let store = MemoryTokenStore::default();
     store.fail_with(Some("locked"));
     let error = check(&store, Duration::ZERO).unwrap_err();
-    assert!(error.describe().contains("locked"));
+    assert_eq!(
+        error.describe(),
+        "an entry without a secret cannot be stored (kind other)"
+    );
+}
+
+/// what a locked keychain makes the replacing store say.
+fn locked() -> StoreError {
+    StoreError::with(
+        StoreErrorKind::NeedsUser,
+        Some(-25308),
+        "no usable token is stored now: the login keychain is locked. Run tokens set again",
+    )
+}
+
+#[test]
+fn a_failed_check_gives_the_kind_and_code_and_not_the_words_of_a_stored_token() {
+    let failing = [
+        (
+            "stored",
+            Watched {
+                set_fails: Some(locked()),
+                ..Watched::default()
+            },
+        ),
+        (
+            "removed",
+            Watched {
+                remove_fails: Some(locked()),
+                ..Watched::default()
+            },
+        ),
+    ];
+    for (step, store) in failing {
+        let error = check(&store, Duration::ZERO).unwrap_err();
+        assert_eq!(
+            error.describe(),
+            format!(
+                "an entry without a secret cannot be {step}, since the store waits for you \
+                 (kind needs_user, code -25308)"
+            )
+        );
+    }
+}
+
+#[test]
+fn a_store_that_fails_is_asked_to_remove_the_entry_and_the_first_failure_is_given() {
+    let store = Watched {
+        set_fails: Some(locked()),
+        ..Watched::default()
+    };
+    assert!(check(&store, Duration::ZERO).is_err());
+    assert_eq!(words(&store), ["set", "remove"]);
+    assert_eq!(store.held.keys(), Vec::new());
+
+    let store = Watched {
+        set_fails: Some(locked()),
+        remove_fails: Some(StoreError::with(StoreErrorKind::Other, Some(1), "no")),
+        ..Watched::default()
+    };
+    let error = check(&store, Duration::ZERO).unwrap_err();
+    assert_eq!(error.code(), Some(-25308));
 }
 
 /// the login keychain, under a service of the test's own with fake values: the core

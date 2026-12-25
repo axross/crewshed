@@ -196,7 +196,10 @@ fn a_core_whose_token_store_cannot_be_used_does_not_start() {
     let (status, _, err) = Core::start(&root.0, &["--test-store", "unusable"]).ended();
     assert_eq!(status.code(), Some(12), "{err}");
     assert!(err.contains("the token store cannot be used"), "{err}");
-    assert!(err.contains("the stand-in store is unusable"), "{err}");
+    assert!(
+        err.contains("an entry without a secret cannot be stored"),
+        "{err}"
+    );
     let log = root.contents();
     assert!(log.contains("The core does not run"), "{log}");
     assert!(!log.contains("The core is running."), "{log}");

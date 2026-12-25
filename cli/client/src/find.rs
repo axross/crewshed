@@ -222,21 +222,12 @@ fn start_lock_kept() -> Box<RpcError> {
     fault(ReasonCode::Busy, message, "Try again in a moment.")
 }
 
-fn sandboxed(found: &Sandbox) -> Box<RpcError> {
-    let message = match found {
-        Sandbox::Unknown(why) => format!(
-            "the check for a sandbox failed, so this command counts as inside one and \
-             starts no core: {why}"
-        ),
-        _ => "this command runs inside a sandbox, which a core started from here would \
-              stay in, and which can hide a core that runs"
-            .to_string(),
-    };
-    fault(
-        ReasonCode::Sandboxed,
-        message,
-        "Start the core outside the sandbox with `crewshed core start`.",
-    )
+/// what a command wanted to do where a sandbox stops it.
+#[derive(Debug, Clone, Copy)]
+enum Wanted {
+    Start,
+    /// to look for the core, as a status or a stop does.
+    Look,
 }
 
 impl Finder {
@@ -254,8 +245,35 @@ impl Finder {
         )
     }
 
+    fn sandboxed(&self, found: &Sandbox, wanted: Wanted) -> Box<RpcError> {
+        let mut message = match found {
+            Sandbox::Unknown(why) => format!(
+                "the check for a sandbox failed, so this command counts as inside one and \
+                 cannot tell whether a core runs: {why}"
+            ),
+            _ => "this command runs inside a sandbox, which can hide a core that runs, so \
+                  it cannot tell whether one does"
+                .to_string(),
+        };
+        let next_step = match wanted {
+            Wanted::Start => {
+                message.push_str(
+                    "; it starts none, since a core started from here would stay in the \
+                     sandbox",
+                );
+                "Start the core outside the sandbox with `crewshed core start`.".to_string()
+            }
+            Wanted::Look => format!(
+                "Run this command outside the sandbox, or allow it to connect to the \
+                 core's channel, {}.",
+                self.places.channel_address()
+            ),
+        };
+        fault(ReasonCode::Sandboxed, message, &next_step)
+    }
+
     /// refuses to go on inside a sandbox, or where the check for one fails.
-    async fn outside_a_sandbox(&self) -> Result<(), Box<RpcError>> {
+    async fn outside_a_sandbox(&self, wanted: Wanted) -> Result<(), Box<RpcError>> {
         let found = match self.answers.sandbox() {
             Some(answer) => answer,
             None => tokio::task::spawn_blocking(sandbox::check)
@@ -264,7 +282,7 @@ impl Finder {
         };
         match found {
             Sandbox::Outside => Ok(()),
-            found => Err(sandboxed(&found)),
+            found => Err(self.sandboxed(&found, wanted)),
         }
     }
 
@@ -329,15 +347,15 @@ impl Finder {
                 Seen::Refused(error) | Seen::Stopping(error) => return Err(error),
                 Seen::Silent(pid) => return Err(core_silent(&self.places, pid)),
                 Seen::Blocked(why) => {
-                    self.outside_a_sandbox().await?;
+                    self.outside_a_sandbox(Wanted::Look).await?;
                     return Err(self.access_denied(&why));
                 }
                 Seen::Foreign => {
-                    self.outside_a_sandbox().await?;
+                    self.outside_a_sandbox(Wanted::Look).await?;
                     return Err(other_user());
                 }
                 Seen::Held => {
-                    self.outside_a_sandbox().await?;
+                    self.outside_a_sandbox(Wanted::Look).await?;
                     if held_before {
                         return Err(other_user());
                     }
@@ -346,7 +364,7 @@ impl Finder {
                     sleep(GUI_AGAIN).await;
                 }
                 Seen::Nothing => {
-                    self.outside_a_sandbox().await?;
+                    self.outside_a_sandbox(Wanted::Look).await?;
                     return Ok(None);
                 }
                 Seen::Busy => {
@@ -373,15 +391,15 @@ impl Finder {
             Seen::Gui => return Err(current_gui()),
             Seen::Refused(error) => return Err(error),
             Seen::Blocked(why) => {
-                self.outside_a_sandbox().await?;
+                self.outside_a_sandbox(Wanted::Start).await?;
                 return Err(self.access_denied(&why));
             }
             Seen::Foreign => {
-                self.outside_a_sandbox().await?;
+                self.outside_a_sandbox(Wanted::Start).await?;
                 return Err(other_user());
             }
             Seen::Stopping(_) | Seen::Silent(_) | Seen::Busy | Seen::Held | Seen::Nothing => {
-                self.outside_a_sandbox().await?;
+                self.outside_a_sandbox(Wanted::Start).await?;
             }
         }
 

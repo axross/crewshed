@@ -420,3 +420,61 @@ fn blocked_access_is_said_with_what_to_allow() {
     }
     rig.started_nothing();
 }
+
+/// inside a sandbox that keeps a command from the channel of a core that runs, each
+/// command says that it cannot tell whether one does, and only a start says to start
+/// the core outside; the others name what to allow.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_sandbox_that_blocks_the_channel_is_named_with_what_to_do() {
+    if !can_start() {
+        return;
+    }
+    let rig = Rig::new();
+    rig.started();
+    let socket = rig.places.socket_path().display().to_string();
+    let profile = format!(
+        "(version 1)(allow default)\
+         (deny network-outbound (remote unix-socket (path-literal \"{socket}\")))"
+    );
+    let sandboxed = |args: &[&str]| {
+        let command = rig.command(args);
+        let mut sandboxed = std::process::Command::new("/usr/bin/sandbox-exec");
+        sandboxed
+            .args(["-p", &profile])
+            .arg(command.get_program())
+            .args(command.get_args())
+            .stdin(std::process::Stdio::null());
+        common::ran(&mut sandboxed)
+    };
+    let outside = |next_step: &Value| {
+        let next_step = next_step.as_str().unwrap();
+        assert!(next_step.contains("outside the sandbox"), "{next_step}");
+        next_step.to_string()
+    };
+
+    for command in [
+        &["core", "status"][..],
+        &["core", "stop"],
+        &["core", "stop", "--preview"],
+        &["core", "start", "--preview"],
+    ] {
+        let error = sandboxed(command).refused(4, "sandboxed");
+        let message = error["message"].as_str().unwrap();
+        assert!(message.contains("cannot tell whether"), "{message}");
+        let next_step = outside(&error["next_step"]);
+        assert!(next_step.contains(&socket), "{next_step}");
+        assert!(!next_step.contains("core start"), "{next_step}");
+    }
+
+    let error = sandboxed(&["core", "start"]).refused(4, "sandboxed");
+    let message = error["message"].as_str().unwrap();
+    assert!(message.contains("cannot tell whether"), "{message}");
+    assert!(outside(&error["next_step"]).contains("`crewshed core start`"));
+
+    let version = sandboxed(&["core", "version"]);
+    assert_eq!(version.code, 0, "{version:?}");
+    let unknown = &version.document()["unknown"];
+    assert_eq!(unknown["reason"], "sandboxed");
+    assert!(outside(&unknown["next_step"]).contains(&socket));
+}

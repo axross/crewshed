@@ -83,14 +83,14 @@ enum Characters {
 
 impl Characters {
     /// the rule of `takes`, as a regular expression that ECMA-262 and Rust's `regex`
-    /// read alike.
+    /// read alike. a `-` in a class is escaped, which ECMA-262's `v` flag needs.
     fn pattern(self) -> Option<String> {
         let pattern = match self {
             Self::Any => return None,
             Self::Kind => "^[a-z][a-z0-9_]*$",
             Self::PrintableAscii => "^[ -~]*$",
             Self::VisibleAscii => "^[!-~]*$",
-            Self::Login => "^[A-Za-z0-9][A-Za-z0-9-]*$",
+            Self::Login => r"^[A-Za-z0-9][A-Za-z0-9\-]*$",
             Self::Repository => {
                 let owner = MAX_LOGIN_CHARS - 1;
                 let (name, after_a_dot) =
@@ -98,10 +98,10 @@ impl Characters {
                 // `regex` has no lookahead, so the names other than `.` and `..` are
                 // listed by how many dots they start with: none, one or two.
                 return Some(format!(
-                    "^[A-Za-z0-9][A-Za-z0-9-]{{0,{owner}}}/(?:\
-                     [A-Za-z0-9_-][A-Za-z0-9_.-]{{0,{name}}}|\
-                     \\.[A-Za-z0-9_-][A-Za-z0-9_.-]{{0,{after_a_dot}}}|\
-                     \\.\\.[A-Za-z0-9_.-]{{1,{after_a_dot}}})$"
+                    "^[A-Za-z0-9][A-Za-z0-9\\-]{{0,{owner}}}/(?:\
+                     [A-Za-z0-9_\\-][A-Za-z0-9_.\\-]{{0,{name}}}|\
+                     \\.[A-Za-z0-9_\\-][A-Za-z0-9_.\\-]{{0,{after_a_dot}}}|\
+                     \\.\\.[A-Za-z0-9_.\\-]{{1,{after_a_dot}}})$"
                 ));
             }
         };

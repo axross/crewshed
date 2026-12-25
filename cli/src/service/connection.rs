@@ -9,7 +9,8 @@
 //! changes are joined carries the whole state again.
 
 use std::collections::BTreeMap;
-use std::future::{Future, pending};
+use std::future::{Future, pending, poll_fn};
+use std::io;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -70,6 +71,10 @@ const ALL_VERSIONS: [&str; 7] = [
 /// how long a line that says why a connection closes may take, after a message that
 /// could not be written.
 const LAST_WORD_WITHIN: Duration = Duration::from_secs(1);
+
+/// the most bytes of one write of a message. a write that a Windows pipe has not
+/// taken cannot be cancelled and keeps its bytes, so no more than this stays with it.
+const PIECE: usize = 64 * 1024;
 
 /// the limits of the protocol.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -156,13 +161,10 @@ fn line(message: &impl Serialize) -> Option<Vec<u8>> {
     Some(line)
 }
 
-/// writes each frame in at most `within`. a message that does not go in time ends the
-/// connection, with a line that says so where the stream still takes one. after the
-/// last message the connection stays until `peer_closed` or the end of `within`.
-///
-/// nothing is flushed: on Windows a flush waits for the peer in a thread that cannot
-/// be cancelled. a write that is still pending there when the stream is dropped is
-/// not cancelled either, and keeps the pipe's instance until the peer reads or closes.
+/// writes the frames, and then keeps the connection until a drop of its write half
+/// releases it: on Windows, until a write that is under way has been read or the peer
+/// has closed. until then this task holds no frame and takes none, which ends the
+/// session, and the connection keeps its place.
 async fn write_frames<W: AsyncWrite + Abandon + Unpin>(
     writer: W,
     mut frames: mpsc::Receiver<Frame>,
@@ -170,9 +172,33 @@ async fn write_frames<W: AsyncWrite + Abandon + Unpin>(
     peer_closed: impl Future,
 ) {
     let mut writer = Abandoned(writer);
+    send_frames(&mut writer.0, &mut frames, within, peer_closed).await;
+    drop(frames);
+    poll_fn(|cx| writer.0.poll_settled(cx)).await;
+}
+
+/// writes each frame in at most `within`, until no more come or the connection ends.
+/// a message that does not go in time ends the connection, with a line that says so
+/// where the stream still takes one. after the last message the connection stays until
+/// `peer_closed` or the end of `within`.
+///
+/// nothing is flushed: on Windows a flush waits for the peer in a thread that cannot
+/// be cancelled.
+async fn send_frames<W: AsyncWrite + Unpin>(
+    writer: &mut W,
+    frames: &mut mpsc::Receiver<Frame>,
+    within: Duration,
+    peer_closed: impl Future,
+) {
     while let Some(Frame { line: bytes, last }) = frames.recv().await {
         let until = Instant::now() + within;
-        match timeout_at(until, writer.0.write_all(&bytes)).await {
+        let written = async {
+            for piece in bytes.chunks(PIECE) {
+                writer.write_all(piece).await?;
+            }
+            Ok::<(), io::Error>(())
+        };
+        match timeout_at(until, written).await {
             Ok(Ok(())) if !last => {}
             Ok(Ok(())) => {
                 // a process that ends takes what it has not handed to the system, so
@@ -186,8 +212,8 @@ async fn write_frames<W: AsyncWrite + Abandon + Unpin>(
                 if let Some(error) = line(&no_request) {
                     let _ = timeout(LAST_WORD_WITHIN, async {
                         // ends the part of the message that went
-                        writer.0.write_all(b"\n").await?;
-                        writer.0.write_all(&error).await
+                        writer.write_all(b"\n").await?;
+                        writer.write_all(&error).await
                     })
                     .await;
                 }

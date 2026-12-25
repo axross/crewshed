@@ -4,11 +4,14 @@
 //! detected; the pipe crate's asynchronous listener runs it on the agent's runtime.
 
 use std::io;
+use std::pin::Pin;
+use std::task::{Context, Poll};
 
 use interprocess::os::windows::named_pipe::pipe_mode;
 use interprocess::os::windows::named_pipe::tokio::{
     DuplexPipeStream, PipeListener, RecvPipeStream, SendPipeStream,
 };
+use tokio::io::AsyncWrite;
 
 use crate::instance::channel::ChannelError;
 use crate::instance::roots::Roots;
@@ -44,6 +47,13 @@ impl Listener {
 impl Abandon for SendPipeStream<pipe_mode::Bytes> {
     fn abandon(&mut self) {
         self.assume_flushed();
+    }
+
+    // a write that is under way goes on when the half is dropped, and keeps the
+    // pipe's instance. the pipe takes one write at a time, so it takes an empty one
+    // only once the one before has ended: the peer has read it, or has closed
+    fn poll_settled(&mut self, cx: &mut Context<'_>) -> Poll<()> {
+        AsyncWrite::poll_write(Pin::new(self), cx, &[]).map(drop)
     }
 }
 

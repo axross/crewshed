@@ -622,11 +622,12 @@ an older one does the same and attaches again.
 `core.ending` is the last message of its connection, and so is every error with
 `id` null, except `-32700` and `-32600` after `core.hello`, which refuse one line
 and leave the connection open. A client closes its end as soon as it has read a
-last message. The core closes the connection when the client has
-done so, and at the latest 10 seconds after it began to write the message. Until
-then the connection counts toward the 32. A core that ends waits at most 2
-seconds for its connections, so a client that keeps its end open after
-`core.ending` delays the end of the core by that time.
+last message. The core closes the connection when the client has done so, and at
+the latest 10 seconds after it began to write the message. Until then the
+connection counts toward the 32, and on Windows it can count longer, as under
+[Limits](#limits). A core that ends waits at most 2 seconds for its connections,
+so a client that keeps its end open after `core.ending` delays the end of the
+core by that time.
 
 ## Liveness
 
@@ -670,6 +671,12 @@ time, and closes any further one without it.
 
 4 MiB holds a configuration file of the largest size. Nothing is left out
 silently.
+
+On Windows the core cannot take back a message that it has begun to write. A
+connection that the core closes while the client has not read such a message
+stays counted, among the 32 served or the 32 being refused, until the client has
+read it or has closed its end. Everything else of the connection, such as its
+subscriptions and its requests that wait, ends when the core closes it.
 
 ## Errors
 

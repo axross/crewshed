@@ -1,6 +1,7 @@
 //! the channel with real pipes and sockets under a folder of the test's own, and
 //! clients of the client library.
 
+use std::future::poll_fn;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -9,10 +10,11 @@ use crewshed_client::connection::{ConnectError, Connection, connect};
 use crewshed_client::params::{ClientInfo, NoParams};
 use crewshed_client::places::Places;
 use crewshed_client::result::{CoreStatus, Empty};
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 
 use super::*;
-use crate::agent::connect_raw;
+use crate::agent::server::Abandon;
+use crate::agent::{RawStream, connect_raw};
 use crate::service::connection::Limits;
 use crate::service::testing::{Core, Folder};
 
@@ -281,6 +283,165 @@ async fn a_client_that_reads_in_time_gets_everything_up_to_the_last_message() {
     .await;
     written.unwrap();
     assert_eq!(said.len(), ASKED + 3);
+}
+
+/// the empty write that says whether a write is still under way waits for no peer of
+/// its own, and waits for a write that does not fit a pipe until it is read.
+#[tokio::test]
+async fn a_write_half_is_settled_once_nothing_that_it_wrote_is_under_way() {
+    let folder = Folder::new();
+    let roots = Roots::for_tests(folder.path());
+    let _lock = InstanceLock::acquire(&roots).unwrap();
+    let mut listener = Listener::open(&roots).unwrap();
+    let (client, accepted) = within("no connection", async {
+        tokio::join!(connect_raw(&roots), listener.accept())
+    })
+    .await;
+    let mut client = client.unwrap();
+    let (_read, mut write) = split(accepted.unwrap());
+
+    within("not taken", write.write_all(b"small\n"))
+        .await
+        .unwrap();
+    // the second waits for the empty write of the first, with nothing read
+    for _ in 0..2 {
+        within("not settled", poll_fn(|cx| write.poll_settled(cx))).await;
+    }
+
+    // only a pipe takes a write that it has no room for
+    if cfg!(windows) {
+        let large = vec![b'x'; 64 * 1024];
+        within("not taken", write.write_all(&large)).await.unwrap();
+        let settled = poll_fn(|cx| write.poll_settled(cx));
+        let early = tokio::time::timeout(Duration::from_millis(500), settled).await;
+        assert!(early.is_err(), "settled with nothing read");
+
+        // a reader of a pipe can be given an empty write as a read of nothing, which
+        // is not the end here
+        let mut left = b"small\n".len() + large.len();
+        within("not read", async {
+            let mut read = vec![0; 8 * 1024];
+            while left > 0 {
+                left = left.saturating_sub(client.read(&mut read).await.unwrap());
+            }
+        })
+        .await;
+        within("not settled", poll_fn(|cx| write.poll_settled(cx))).await;
+    }
+    write.abandon();
+}
+
+/// a client that asks for more than a socket or a pipe holds, and reads none of it;
+/// none where the core has closed it before the connection could be checked.
+async fn unread_client(roots: &Roots) -> Option<RawStream> {
+    let mut asked = format!(
+        "{}\n",
+        serde_json::json!({"jsonrpc": "2.0", "id": 0, "method": "core.hello", "params": {"versions": [3], "client": client()}})
+    );
+    for id in 1..=60 {
+        asked.push_str(&format!(
+            "{{\"jsonrpc\":\"2.0\",\"id\":{id},\"method\":\"state.get\"}}\n"
+        ));
+    }
+    let mut stream = within("no channel", connect_raw(roots)).await.ok()?;
+    // a connection past both limits is closed at once, and may not take it
+    let _ = within("not written", stream.write_all(asked.as_bytes())).await;
+    Some(stream)
+}
+
+/// closes the ends of clients at once.
+fn close(clients: Vec<RawStream>) {
+    // on Windows the pipe crate otherwise keeps an end open until the core has read
+    // all that was written to it
+    #[cfg(windows)]
+    {
+        for stream in &clients {
+            stream.assume_flushed();
+        }
+    }
+    drop(clients);
+}
+
+/// clients that read nothing of more than a socket or a pipe holds never have more
+/// than the places there are. on Windows they keep them until they close, since the
+/// write that waits for them keeps the pipe; elsewhere the time limit ends them.
+#[tokio::test]
+async fn clients_that_never_read_never_pass_32_places_and_32_refusals() {
+    let most = Limits::default().connections;
+    let opened = opened(Limits {
+        write: Duration::from_secs(1),
+        ..Limits::default()
+    });
+    let roots = Roots::for_tests(opened._folder.path());
+    let counts = &opened.channel.counts;
+    let counted = || {
+        (
+            counts.open.load(Ordering::SeqCst),
+            counts.refused.load(Ordering::SeqCst),
+        )
+    };
+    let mut silent = Vec::new();
+    for _ in 0..2 * most + 8 {
+        silent.extend(unread_client(&roots).await);
+        let (open, refused) = counted();
+        assert!(open <= most && refused <= most, "{open} {refused}");
+    }
+    // past the limit and the time for a last word
+    tokio::time::sleep(Duration::from_secs(4)).await;
+    let held = if cfg!(windows) { most } else { 0 };
+    within("not the places that are held", async {
+        while counted() != (held, 0) {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await;
+    if cfg!(windows) {
+        let refused = within("no answer", connected(&opened.places)).await;
+        assert!(
+            matches!(refused, Err(ConnectError::Refused(_))),
+            "{refused:?}"
+        );
+    }
+    close(silent);
+    within("places not given back", async {
+        while counted() != (0, 0) {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await;
+    within("no new connection", connected(&opened.places))
+        .await
+        .unwrap();
+}
+
+#[test]
+fn a_stop_ends_while_a_client_that_never_reads_is_held() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let silent = runtime.block_on(async {
+        let opened = opened(Limits {
+            write: Duration::from_secs(1),
+            ..Limits::default()
+        });
+        let silent = unread_client(&Roots::for_tests(opened._folder.path()))
+            .await
+            .unwrap();
+        tokio::time::sleep(Duration::from_secs(4)).await;
+        let held = usize::from(cfg!(windows));
+        assert_eq!(opened.channel.counts.open.load(Ordering::SeqCst), held);
+        let closing = opened.channel.close(Duration::from_millis(500));
+        within("the channel did not close", closing).await;
+        silent
+    });
+    let started = std::time::Instant::now();
+    runtime.shutdown_timeout(PATIENCE);
+    assert!(
+        started.elapsed() < PATIENCE / 2,
+        "the runtime waits for a client that does not read"
+    );
+    close(vec![silent]);
 }
 
 #[test]

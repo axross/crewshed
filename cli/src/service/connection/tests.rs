@@ -2,8 +2,12 @@
 //! stream, with the runtime's clock paused: each limit is reached by moving the
 //! clock or by a message of the size in question.
 
+use std::pin::Pin;
+use std::sync::{Mutex, MutexGuard};
+use std::task::{Context, Poll, Waker};
+
 use serde_json::{Value, json};
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncWriteExt, DuplexStream, WriteHalf};
 use tokio::time::{Instant, advance, sleep};
 
 use crewshed_client::loss::Loss;
@@ -698,4 +702,259 @@ async fn a_peer_that_goes_on_sending_is_closed_10_seconds_after_the_last_message
     settle().await;
     assert!(peer.served.is_finished());
     assert_eq!(peer.next().await, None);
+}
+
+/// stands in for the write half of a Windows pipe: a write is taken at once and is
+/// under way until the peer reads it or closes, another waits for that one, and a
+/// drop does not end it.
+#[derive(Clone, Default)]
+struct Pipe(Arc<Mutex<PipeState>>);
+
+#[derive(Default)]
+struct PipeState {
+    under_way: Option<Vec<u8>>,
+    read: Vec<u8>,
+    closed: bool,
+    writer: Option<Waker>,
+    dropped: bool,
+    /// the half was dropped with a write under way, which leaves the pipe behind.
+    left_behind: bool,
+}
+
+impl Pipe {
+    fn state(&self) -> MutexGuard<'_, PipeState> {
+        self.0.lock().unwrap()
+    }
+
+    fn writer(&self) -> PipeWriter {
+        PipeWriter(self.clone())
+    }
+
+    /// the peer reads what is under way; how many bytes that was.
+    fn read(&self) -> usize {
+        let mut state = self.state();
+        let taken = state.under_way.take().unwrap_or_default();
+        state.read.extend(&taken);
+        if let Some(writer) = state.writer.take() {
+            writer.wake();
+        }
+        taken.len()
+    }
+
+    fn close(&self) {
+        let mut state = self.state();
+        state.closed = true;
+        state.under_way = None;
+        if let Some(writer) = state.writer.take() {
+            writer.wake();
+        }
+    }
+}
+
+struct PipeWriter(Pipe);
+
+impl AsyncWrite for PipeWriter {
+    fn poll_write(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        let mut state = self.0.state();
+        if state.closed {
+            return Poll::Ready(Err(io::ErrorKind::BrokenPipe.into()));
+        }
+        if state.under_way.is_some() {
+            state.writer = Some(cx.waker().clone());
+            return Poll::Pending;
+        }
+        if !buf.is_empty() {
+            state.under_way = Some(buf.to_vec());
+        }
+        Poll::Ready(Ok(buf.len()))
+    }
+
+    fn poll_flush(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Poll::Ready(Ok(()))
+    }
+
+    fn poll_shutdown(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Poll::Ready(Ok(()))
+    }
+}
+
+impl Abandon for PipeWriter {
+    fn abandon(&mut self) {}
+
+    fn poll_settled(&mut self, cx: &mut Context<'_>) -> Poll<()> {
+        Pin::new(self).poll_write(cx, &[]).map(drop)
+    }
+}
+
+impl Drop for PipeWriter {
+    fn drop(&mut self) {
+        let mut state = self.0.state();
+        state.dropped = true;
+        state.left_behind = state.under_way.is_some();
+    }
+}
+
+/// a served connection whose write half is a `Pipe`.
+struct OverPipe {
+    pipe: Pipe,
+    write: WriteHalf<DuplexStream>,
+    served: tokio::task::JoinHandle<()>,
+}
+
+impl OverPipe {
+    fn serve(shared: &Arc<Shared>) -> Self {
+        let (near, far) = tokio::io::duplex(64 * 1024);
+        let (read, _) = tokio::io::split(far);
+        let pipe = Pipe::default();
+        let served = tokio::spawn(serve(read, pipe.writer(), Arc::clone(shared)));
+        let (_, write) = tokio::io::split(near);
+        Self {
+            pipe,
+            write,
+            served,
+        }
+    }
+
+    async fn send(&mut self, line: &str) {
+        self.write.write_all(line.as_bytes()).await.unwrap();
+        self.write.write_all(b"\n").await.unwrap();
+        settle().await;
+    }
+
+    async fn request(&mut self, id: u64, method: &str, params: Value) {
+        let request = json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params});
+        self.send(&request.to_string()).await;
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_connection_with_a_write_under_way_stays_until_the_peer_reads_or_closes() {
+    for reads in [true, false] {
+        let mut driven = Driven::new(Limits::default());
+        let mut held = OverPipe::serve(&driven.shared);
+        let client = json!({"kind": "k", "name": "n", "version": "v"});
+        let hello = json!({"versions": [3], "client": client});
+        held.request(1, "core.hello", hello).await;
+        assert!(held.pipe.read() > 0);
+        let wanted = json!({"operation": "a-1"});
+        held.request(2, "operations.wait", wanted).await;
+        let wait = driven.call().await;
+        // the first answer is under way, and the second waits for it
+        held.request(3, "core.ping", json!({})).await;
+        held.request(4, "core.ping", json!({})).await;
+        assert_eq!(driven.state.receiver_count(), 2);
+
+        // the limit, and the time for a last word
+        sleep(Duration::from_secs(11)).await;
+        settle().await;
+        // the session is over, with what the hub held for it
+        assert!(matches!(driven.calls.try_recv(), Ok(ToHub::Left)));
+        assert!(wait.reply.to.is_closed());
+        assert_eq!(driven.state.receiver_count(), 1);
+
+        // what still arrives is thrown away, and the connection stays
+        held.write
+            .write_all(&vec![b'x'; 1024 * 1024])
+            .await
+            .unwrap();
+        sleep(Duration::from_secs(3600)).await;
+        settle().await;
+        assert!(!held.served.is_finished());
+        assert!(!held.pipe.state().dropped);
+
+        if reads {
+            held.pipe.read();
+        } else {
+            held.pipe.close();
+        }
+        settle().await;
+        assert!(held.served.is_finished());
+        assert!(!held.pipe.state().left_behind);
+        if reads {
+            // the hello's answer and the first ping's; the one behind them is gone
+            let read = String::from_utf8(held.pipe.state().read.clone()).unwrap();
+            assert_eq!(read.lines().count(), 2, "{read}");
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_last_message_that_is_under_way_keeps_the_connection_past_the_limit() {
+    let core = core();
+    let mut served = OverPipe::serve(&core.shared);
+    served.send("no request").await;
+
+    let (_near, far) = tokio::io::duplex(64 * 1024);
+    let (read, _) = tokio::io::split(far);
+    let refused_pipe = Pipe::default();
+    let refused = tokio::spawn(refuse(read, refused_pipe.writer(), Limits::default()));
+
+    sleep(Duration::from_secs(3600)).await;
+    settle().await;
+    for (task, pipe) in [(&served.served, &served.pipe), (&refused, &refused_pipe)] {
+        assert!(!task.is_finished());
+        pipe.read();
+        settle().await;
+        assert!(task.is_finished());
+        assert!(!pipe.state().left_behind);
+    }
+
+    // one that is read in time, by a peer that does not close, ends at the limit
+    let mut read_in_time = OverPipe::serve(&core.shared);
+    read_in_time.send("no request").await;
+    read_in_time.pipe.read();
+    sleep(Duration::from_millis(9_999)).await;
+    settle().await;
+    assert!(!read_in_time.served.is_finished());
+    sleep(Duration::from_millis(1)).await;
+    settle().await;
+    assert!(read_in_time.served.is_finished());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_message_is_written_in_pieces_under_one_time_limit() {
+    let pipe = Pipe::default();
+    let (frames, queued) = mpsc::channel(1);
+    let limit = Duration::from_secs(10);
+    let writing = tokio::spawn(write_frames(pipe.writer(), queued, limit, pending::<()>()));
+    let message: Vec<u8> = (0..200_000_u32).map(|n| (n % 251) as u8).collect();
+    let frame = |line: &[u8]| Frame {
+        line: line.to_vec(),
+        last: false,
+    };
+
+    assert!(frames.send(frame(&message)).await.is_ok());
+    let mut pieces = Vec::new();
+    loop {
+        settle().await;
+        match pipe.read() {
+            0 => break,
+            piece => pieces.push(piece),
+        }
+    }
+    assert_eq!(pieces, [PIECE, PIECE, PIECE, message.len() - 3 * PIECE]);
+    assert_eq!(pipe.state().read, message);
+
+    // a piece every 4 s does not move the limit of the whole
+    assert!(frames.send(frame(&message)).await.is_ok());
+    settle().await;
+    for _ in 0..2 {
+        sleep(Duration::from_secs(4)).await;
+        pipe.read();
+        settle().await;
+    }
+    // at 10 s the message is late, and the last word has 1 s more
+    sleep(Duration::from_millis(2_999)).await;
+    settle().await;
+    assert!(!frames.is_closed());
+    sleep(Duration::from_millis(1)).await;
+    settle().await;
+    assert!(frames.is_closed());
+    assert!(!writing.is_finished());
+    pipe.read();
+    writing.await.unwrap();
 }

@@ -415,8 +415,8 @@ fn blocked_access_is_said_with_what_to_allow() {
         let error = ran.refused(4, "access_denied");
         let message = error["message"].as_str().unwrap();
         assert!(message.contains("cannot tell whether"), "{message}");
-        let allow = error["next_step"].as_str().unwrap();
-        assert!(allow.contains("control.sock"), "{allow}");
+        let private = error["next_step"].as_str().unwrap();
+        assert!(private.contains("mode 0700"), "{private}");
     }
     rig.started_nothing();
 }

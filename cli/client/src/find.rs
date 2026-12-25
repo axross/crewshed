@@ -160,13 +160,59 @@ enum Seen {
     /// a channel that takes the connection and gives no answer, with the process that
     /// serves it where the system tells it.
     Silent(Option<u32>),
-    Blocked(String),
+    Blocked(Blocker),
     /// a core of this user holds its lock and takes no connection now: it starts, or
     /// it ends.
     Busy,
     /// only the machine's lock is taken.
     Held,
     Nothing,
+}
+
+/// what kept a command from seeing whether a core runs, and what helps with it.
+struct Blocker {
+    what: String,
+    next_step: String,
+}
+
+impl Blocker {
+    fn channel(places: &Places, why: &str) -> Self {
+        Self {
+            what: format!("reach the core's channel: {why}"),
+            next_step: format!("Allow this command to use {}.", places.channel_address()),
+        }
+    }
+
+    fn folder(places: &Places, why: &std::io::Error) -> Self {
+        let folder = places.folder().display();
+        Self {
+            what: format!("use the folder {folder}: {why}"),
+            next_step: if cfg!(windows) {
+                format!("Allow this command to use {folder}.")
+            } else {
+                format!(
+                    "Make {folder} a folder of your own, not a link, with mode 0700, then run \
+                     the command again."
+                )
+            },
+        }
+    }
+
+    fn lock(address: &str, why: &std::io::Error) -> Self {
+        Self {
+            what: format!("use the lock {address}: {why}"),
+            next_step: if cfg!(windows) {
+                format!("Allow this command to use {address}.")
+            } else {
+                format!(
+                    "Look at what {address} is and who owns it, then remove or repair it, or \
+                     have its owner or an administrator do so. A program may hold it, and \
+                     removing a held lock lets a second core start, so end every core and \
+                     Marshal on this computer first."
+                )
+            },
+        }
+    }
 }
 
 fn fault(reason: ReasonCode, message: impl Into<String>, next_step: &str) -> Box<RpcError> {
@@ -256,17 +302,14 @@ enum Wanted {
 }
 
 impl Finder {
-    fn access_denied(&self, why: &str) -> Box<RpcError> {
+    fn access_denied(blocker: &Blocker) -> Box<RpcError> {
         fault(
             ReasonCode::AccessDenied,
             format!(
-                "this command cannot reach the core's channel, so it cannot tell whether \
-                 a core runs: {why}"
+                "this command cannot tell whether a core runs, since it cannot {}",
+                blocker.what
             ),
-            &format!(
-                "Allow this command to use {}.",
-                self.places.channel_address()
-            ),
+            &blocker.next_step,
         )
     }
 
@@ -313,11 +356,12 @@ impl Finder {
 
     /// what the locks say: whether a core of this user is there, and whether the
     /// machine's lock is taken.
-    fn locks(&self) -> std::io::Result<(bool, bool)> {
-        Ok((
-            lock::is_held(&self.places, Lock::Core)?,
-            lock::machine_is_held(&self.places)?,
-        ))
+    fn locks(&self) -> Result<(bool, bool), Blocker> {
+        let core = lock::is_held(&self.places, Lock::Core)
+            .map_err(|error| Blocker::lock(&self.places.lock_address(Lock::Core), &error))?;
+        let machine = lock::machine_is_held(&self.places)
+            .map_err(|error| Blocker::lock(&self.places.machine_lock_address(), &error))?;
+        Ok((core, machine))
     }
 
     /// connects once, for no longer than `within`, and looks at the locks where no
@@ -340,14 +384,19 @@ impl Finder {
             }
             Err(ConnectError::Refused(error)) => return Seen::Refused(error),
             Err(ConnectError::ServerNotThisUser) => return Seen::Foreign,
-            Err(ConnectError::Failed(why)) => return Seen::Blocked(why),
+            Err(ConnectError::Failed(why)) => {
+                return Seen::Blocked(match lock::folder_fault(&self.places) {
+                    Some(error) => Blocker::folder(&self.places, &error),
+                    None => Blocker::channel(&self.places, &why),
+                });
+            }
             Err(ConnectError::NotAnswering { pid }) => Some(pid),
             // a core that ends can close a connection without a word, and a full
             // queue of connections reads as no core, so the locks decide
             Err(ConnectError::NoCore | ConnectError::NotProtocol) => None,
         };
         match (self.locks(), pid) {
-            (Err(error), _) => Seen::Blocked(error.to_string()),
+            (Err(blocker), _) => Seen::Blocked(blocker),
             (Ok((true, _)), Some(pid)) => Seen::Silent(pid),
             (Ok((true, _)), None) => Seen::Busy,
             (Ok((false, true)), _) => Seen::Held,
@@ -371,9 +420,9 @@ impl Finder {
                 Seen::Gui => return Err(current_gui()),
                 Seen::Refused(error) | Seen::Stopping(error) => return Err(error),
                 Seen::Silent(pid) => return Err(core_silent(&self.places, pid)),
-                Seen::Blocked(why) => {
+                Seen::Blocked(blocker) => {
                     self.outside_a_sandbox(Wanted::Look).await?;
-                    return Err(self.access_denied(&why));
+                    return Err(Self::access_denied(&blocker));
                 }
                 Seen::Foreign => {
                     self.outside_a_sandbox(Wanted::Look).await?;
@@ -419,9 +468,9 @@ impl Finder {
             Seen::Running(reached) => return Ok(reached),
             Seen::Gui => return Err(current_gui()),
             Seen::Refused(error) => return Err(error),
-            Seen::Blocked(why) => {
+            Seen::Blocked(blocker) => {
                 self.outside_a_sandbox(Wanted::Start).await?;
-                return Err(self.access_denied(&why));
+                return Err(Self::access_denied(&blocker));
             }
             Seen::Foreign => {
                 self.outside_a_sandbox(Wanted::Start).await?;
@@ -436,7 +485,8 @@ impl Finder {
             }
         }
 
-        lock::prepare(&self.places).map_err(|error| self.access_denied(&error.to_string()))?;
+        lock::prepare(&self.places)
+            .map_err(|error| Self::access_denied(&Blocker::folder(&self.places, &error)))?;
         // held until this returns, so that one client alone starts a core
         let _starting = loop {
             match lock::try_take(&self.places, Lock::Start) {
@@ -451,7 +501,10 @@ impl Finder {
                         (Ok((true, _)), None) => self.without_a_core(None).await,
                     };
                 }
-                Err(error) => return Err(self.access_denied(&error.to_string())),
+                Err(error) => {
+                    let address = self.places.lock_address(Lock::Start);
+                    return Err(Self::access_denied(&Blocker::lock(&address, &error)));
+                }
             }
         };
 
@@ -477,7 +530,9 @@ impl Finder {
                 Seen::Refused(error) => return Err(error),
                 Seen::Stopping(error) => (stopping, gone) = (Some(error), false),
                 Seen::Silent(pid) => silent = pid.or(silent),
-                Seen::Blocked(why) if own.is_none() => return Err(self.access_denied(&why)),
+                Seen::Blocked(blocker) if own.is_none() => {
+                    return Err(Self::access_denied(&blocker));
+                }
                 Seen::Foreign if own.is_none() => return Err(other_user()),
                 Seen::Held if own.is_none() => {
                     if held_before {
@@ -580,7 +635,7 @@ impl Finder {
     /// no core answered in time, and the locks tell what is there.
     async fn without_a_core(&self, silent: Option<u32>) -> Result<Reached, Box<RpcError>> {
         match self.locks() {
-            Err(error) => Err(self.access_denied(&error.to_string())),
+            Err(blocker) => Err(Self::access_denied(&blocker)),
             Ok((true, _)) => Err(core_silent(&self.places, silent)),
             Ok((false, true)) => match self.look(GUI_AGAIN).await {
                 Seen::Running(reached) => Ok(reached),
@@ -604,6 +659,9 @@ impl Finder {
 #[cfg(test)]
 #[cfg(all(unix, debug_assertions))]
 mod tests {
+    use std::fs::{self, Permissions};
+    use std::os::unix::fs::{PermissionsExt, symlink};
+
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
     use tokio::net::UnixListener;
 
@@ -640,6 +698,87 @@ mod tests {
         let took = began.elapsed();
         assert!(took <= Duration::from_secs(20), "{took:?}");
         error.data.reason
+    }
+
+    /// what a look and a start both say where something keeps them from the core:
+    /// the message and the next step.
+    async fn blocked(finder: &Finder) -> (String, String) {
+        let found = finder.find().await.unwrap_err();
+        let started = finder.start().await.unwrap_err();
+        assert_eq!(found, started);
+        assert_eq!(found.data.reason, ReasonCode::AccessDenied.into());
+        (found.message.clone(), found.data.next_step.clone().unwrap())
+    }
+
+    #[tokio::test]
+    async fn what_keeps_a_command_from_the_core_is_named_with_what_helps() {
+        let (finder, root) = finder("blocked");
+        let places = finder.places.clone();
+        let says = |said: &str, parts: &[&str]| {
+            for part in parts {
+                assert!(said.contains(part), "{part} in {said}");
+            }
+        };
+
+        // a socket that is a link to itself cannot be connected to
+        let socket = places.socket_path();
+        symlink(&socket, &socket).unwrap();
+        let (message, next_step) = blocked(&finder).await;
+        says(&message, &["cannot tell whether", "the core's channel"]);
+        says(&next_step, &["Allow", "control.sock"]);
+        fs::remove_file(&socket).unwrap();
+
+        let machine = places.lock_file().to_path_buf();
+        let shown = machine.display().to_string();
+        let on_a_held_lock = ["owns it", "remove or repair", "removing a held lock"];
+        symlink(root.join("elsewhere"), &machine).unwrap();
+        let (message, next_step) = blocked(&finder).await;
+        says(
+            &message,
+            &["cannot tell whether", &shown, "it is a symbolic link"],
+        );
+        says(&next_step, &on_a_held_lock);
+        says(&next_step, &[&shown]);
+        fs::remove_file(&machine).unwrap();
+
+        fs::write(&machine, "").unwrap();
+        fs::set_permissions(&machine, Permissions::from_mode(0o0)).unwrap();
+        // the system does not refuse every process, as it does not refuse root
+        if fs::File::open(&machine).is_err() {
+            let (message, next_step) = blocked(&finder).await;
+            says(&message, &[&shown, "Permission denied"]);
+            says(&next_step, &on_a_held_lock);
+        } else {
+            assert!(
+                std::env::var("GITHUB_ACTIONS").is_err(),
+                "nothing is refused"
+            );
+            eprintln!("skipped: this process opens a file that its mode forbids");
+        }
+        fs::remove_file(&machine).unwrap();
+
+        // a start's lock is the one that a look does not take
+        let starting = places.start_lock_file();
+        symlink(root.join("elsewhere"), &starting).unwrap();
+        let error = finder.start().await.unwrap_err();
+        says(
+            &error.message,
+            &[&starting.display().to_string(), "it is a symbolic link"],
+        );
+        says(&error.data.next_step.clone().unwrap(), &on_a_held_lock);
+        fs::remove_file(&starting).unwrap();
+
+        let folder = places.folder().display().to_string();
+        fs::set_permissions(places.folder(), Permissions::from_mode(0o755)).unwrap();
+        let (message, next_step) = blocked(&finder).await;
+        says(
+            &message,
+            &["cannot tell whether", &folder, "not a private directory"],
+        );
+        says(&next_step, &[&folder, "mode 0700"]);
+        assert!(!next_step.contains("control.sock"), "{next_step}");
+
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[tokio::test(start_paused = true)]

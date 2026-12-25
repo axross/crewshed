@@ -7,6 +7,8 @@ use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use crate::lock::Lock;
+
 /// the lock, the channel and the files of one host, or of one test root.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Places {
@@ -122,6 +124,40 @@ impl Places {
         #[cfg(windows)]
         {
             self.control_pipe_name("<your SID>")
+        }
+    }
+
+    /// where `lock` is, as a person is told of it.
+    #[must_use]
+    pub(crate) fn lock_address(&self, lock: Lock) -> String {
+        #[cfg(unix)]
+        {
+            match lock {
+                Lock::Core => self.core_lock_file(),
+                Lock::Start => self.start_lock_file(),
+            }
+            .display()
+            .to_string()
+        }
+        #[cfg(windows)]
+        {
+            match lock {
+                Lock::Core => self.core_lock_pipe_name("<your SID>"),
+                Lock::Start => self.start_lock_pipe_name("<your SID>"),
+            }
+        }
+    }
+
+    /// where the machine's lock is, as a person is told of it.
+    #[must_use]
+    pub(crate) fn machine_lock_address(&self) -> String {
+        #[cfg(unix)]
+        {
+            self.lock_file().display().to_string()
+        }
+        #[cfg(windows)]
+        {
+            self.lock_pipe_name()
         }
     }
 

@@ -68,6 +68,12 @@ pub fn prepare(places: &Places) -> io::Result<()> {
     platform::prepare(places)
 }
 
+/// why the folder of `places`, which is there, is not one that this user can use.
+/// it makes nothing.
+pub(crate) fn folder_fault(places: &Places) -> Option<io::Error> {
+    platform::folder_fault(places)
+}
+
 /// what a core on Windows writes of its own process. the pipe of its lock cannot be
 /// asked who holds it, since a question would take its one instance for good. a
 /// process id alone can be another program's by the time it is read, so the time the
@@ -132,6 +138,15 @@ mod unix {
         }
     }
 
+    /// no link is followed, and the system's words for that speak of something else.
+    fn of_a_link(path: &Path, error: io::Error) -> io::Error {
+        if fs::symlink_metadata(path).is_ok_and(|found| found.is_symlink()) {
+            io::Error::other("it is a symbolic link")
+        } else {
+            error
+        }
+    }
+
     pub fn try_take(places: &Places, lock: Lock) -> io::Result<Option<Holder>> {
         let file = OpenOptions::new()
             .read(true)
@@ -140,7 +155,8 @@ mod unix {
             .truncate(false)
             .mode(0o600)
             .custom_flags(NO_FOLLOW_NO_WAIT)
-            .open(path(places, lock))?;
+            .open(path(places, lock))
+            .map_err(|error| of_a_link(&path(places, lock), error))?;
         match file.try_lock() {
             Ok(()) => Ok(Some(Holder { file })),
             Err(TryLockError::WouldBlock) => Ok(None),
@@ -158,7 +174,7 @@ mod unix {
         {
             Ok(file) => file,
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
-            Err(error) => return Err(error),
+            Err(error) => return Err(of_a_link(path, error)),
         };
         match file.try_lock_shared() {
             // unlocked at once, for the same reason as a holder's
@@ -195,8 +211,12 @@ mod unix {
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
             Err(error) => return Err(error),
         }
+        private(path, current_uid()?)
+    }
+
+    fn private(path: &Path, uid: u32) -> io::Result<()> {
         let found = fs::symlink_metadata(path)?;
-        if found.is_dir() && found.uid() == current_uid()? && found.mode() & 0o7777 == 0o700 {
+        if found.is_dir() && found.uid() == uid && found.mode() & 0o7777 == 0o700 {
             Ok(())
         } else {
             Err(io::Error::other(format!(
@@ -204,6 +224,14 @@ mod unix {
                 path.display()
             )))
         }
+    }
+
+    pub fn folder_fault(places: &Places) -> Option<io::Error> {
+        // where the user cannot be told, nothing can be said of the folder
+        let uid = current_uid().ok()?;
+        private(places.folder(), uid)
+            .err()
+            .filter(|error| error.kind() != io::ErrorKind::NotFound)
     }
 }
 
@@ -346,6 +374,12 @@ mod windows {
 
     pub fn machine_is_held(places: &Places) -> io::Result<bool> {
         pipe_is_there(&places.lock_pipe_name())
+    }
+
+    /// the folder is not looked at here; a channel that cannot be reached is
+    /// reported as that.
+    pub fn folder_fault(_places: &Places) -> Option<io::Error> {
+        None
     }
 
     /// the folder under `%LOCALAPPDATA%` inherits the user's access.

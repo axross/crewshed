@@ -159,8 +159,8 @@ fn serve(
         store.as_ref(),
         log,
     ));
-    // the runtime is not waited for: on Windows a stalled client can keep a blocking
-    // task of the pipe crate alive for as long as it stays
+    // the runtime is not waited for, so that a blocking task, which cannot be
+    // cancelled, holds up neither the exit nor the release of the lock
     runtime.shutdown_background();
     ended
 }

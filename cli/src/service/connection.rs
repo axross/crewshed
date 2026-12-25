@@ -9,8 +9,7 @@
 //! changes are joined carries the whole state again.
 
 use std::collections::BTreeMap;
-use std::future::pending;
-use std::io;
+use std::future::{Future, pending};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -27,9 +26,9 @@ use crewshed_client::state::State;
 use serde::Serialize;
 use serde_json::Value;
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
-use tokio::sync::{mpsc, watch};
+use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
-use tokio::time::{Instant, sleep_until, timeout};
+use tokio::time::{Instant, sleep_until, timeout, timeout_at};
 
 use crate::agent::server::Abandon;
 
@@ -158,25 +157,30 @@ fn line(message: &impl Serialize) -> Option<Vec<u8>> {
 }
 
 /// writes each frame in at most `within`. a message that does not go in time ends the
-/// connection, with a line that says so where the stream still takes one.
+/// connection, with a line that says so where the stream still takes one. after the
+/// last message the connection stays until `peer_closed` or the end of `within`.
+///
+/// nothing is flushed: on Windows a flush waits for the peer in a thread that cannot
+/// be cancelled. a write that is still pending there when the stream is dropped is
+/// not cancelled either, and keeps the pipe's instance until the peer reads or closes.
 async fn write_frames<W: AsyncWrite + Abandon + Unpin>(
     writer: W,
     mut frames: mpsc::Receiver<Frame>,
     within: Duration,
+    peer_closed: impl Future,
 ) {
     let mut writer = Abandoned(writer);
     while let Some(Frame { line: bytes, last }) = frames.recv().await {
-        let written = async {
-            writer.0.write_all(&bytes).await?;
-            // on Windows a flush waits for the peer to read, which only the last
-            // message needs
-            if last {
-                writer.0.flush().await?;
-            }
-            Ok::<(), io::Error>(())
-        };
-        match timeout(within, written).await {
+        let until = Instant::now() + within;
+        match timeout_at(until, writer.0.write_all(&bytes)).await {
             Ok(Ok(())) if !last => {}
+            Ok(Ok(())) => {
+                // a process that ends takes what it has not handed to the system, so
+                // the peer is given the time to read it
+                let _ = timeout_at(until, peer_closed).await;
+                return;
+            }
+            Ok(Err(_)) => return,
             Err(_) => {
                 let no_request = response::<Value>(None, Err(errors::too_slow()));
                 if let Some(error) = line(&no_request) {
@@ -189,7 +193,6 @@ async fn write_frames<W: AsyncWrite + Abandon + Unpin>(
                 }
                 return;
             }
-            Ok(_) => return,
         }
     }
 }
@@ -212,29 +215,40 @@ impl Drop for Task {
 }
 
 /// reads lines on a task of its own, so that waiting for one never splits it, and
-/// holds the next back until the one before is taken.
+/// holds the next back until the one before is taken. once no more lines are taken,
+/// what arrives is thrown away. the receiver that it gives second resolves when the
+/// peer has closed its end.
 fn read_lines<R: AsyncRead + Unpin + Send + 'static>(
     read: R,
     most: usize,
-) -> (mpsc::Receiver<Incoming>, Task) {
+) -> (mpsc::Receiver<Incoming>, oneshot::Receiver<()>, Task) {
     let (sender, lines) = mpsc::channel(1);
+    let (open, closed) = oneshot::channel();
     let task = tokio::spawn(async move {
+        // dropped with the task, which is what resolves `closed`
+        let _open = open;
         let mut reader = BufReader::new(read);
         loop {
             let mut line = Vec::new();
             let mut limited = (&mut reader).take(most as u64);
-            let incoming = match limited.read_until(b'\n', &mut line).await {
+            let read = tokio::select! {
+                read = limited.read_until(b'\n', &mut line) => read,
+                () = sender.closed() => break,
+            };
+            let incoming = match read {
                 Ok(count) if count > 0 && line.last() == Some(&b'\n') => Incoming::Line(line),
                 Ok(count) if count >= most => Incoming::TooLong,
                 _ => Incoming::Closed,
             };
             let last = !matches!(incoming, Incoming::Line(_));
             if sender.send(incoming).await.is_err() || last {
-                return;
+                break;
             }
         }
+        // in the reader's own buffer, however much arrives
+        let _ = tokio::io::copy_buf(&mut reader, &mut tokio::io::sink()).await;
     });
-    (lines, Task(task))
+    (lines, closed, Task(task))
 }
 
 /// what the handshake settled.
@@ -261,8 +275,8 @@ where
 {
     let limits = shared.limits;
     let (frames, queued) = mpsc::channel(1);
-    let writing = tokio::spawn(write_frames(write, queued, limits.write));
-    let (lines, reading) = read_lines(read, limits.message_in);
+    let (lines, closed, reading) = read_lines(read, limits.message_in);
+    let writing = tokio::spawn(write_frames(write, queued, limits.write, closed));
     let (replies, answers) = mpsc::unbounded_channel();
     let mut state = shared.state.clone();
     state.borrow_and_update();
@@ -286,23 +300,29 @@ where
     .await;
     // the session is gone, and with it what the hub would answer to
     let _ = calls.send(ToHub::Left);
-    drop(reading);
-    // what was queued is written before the connection goes
+    // what was queued is written before the connection goes. the read half stays
+    // until then, to see the peer close its end
     let _ = writing.await;
+    drop(reading);
 }
 
 /// serves a connection beyond the limit: it is told so and closed.
-pub(super) async fn refuse<W>(write: W, limits: Limits)
+pub(super) async fn refuse<R, W>(read: R, write: W, limits: Limits)
 where
+    R: AsyncRead + Unpin + Send + 'static,
     W: AsyncWrite + Abandon + Unpin + Send + 'static,
 {
+    let (lines, closed, reading) = read_lines(read, limits.message_in);
+    // no line of this connection is taken
+    drop(lines);
     let (frames, queued) = mpsc::channel(1);
     let refusal = response::<Value>(None, Err(errors::too_many_connections()));
     if let Some(line) = line(&refusal) {
         let _ = frames.try_send(Frame { line, last: true });
     }
     drop(frames);
-    write_frames(write, queued, limits.write).await;
+    write_frames(write, queued, limits.write, closed).await;
+    drop(reading);
 }
 
 async fn at(deadline: Option<Instant>) {

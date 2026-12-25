@@ -136,10 +136,7 @@ async fn accept(mut listener: Listener, shared: Arc<Shared>, counts: Arc<Counts>
             if place.served() {
                 connection::serve(read, write, shared).await;
             } else {
-                // the read half stays until the error is written, so the pipe does
-                // not close under it
-                connection::refuse(write, shared.limits).await;
-                drop(read);
+                connection::refuse(read, write, shared.limits).await;
             }
         });
     }

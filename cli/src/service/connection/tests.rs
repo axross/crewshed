@@ -3,7 +3,7 @@
 //! clock or by a message of the size in question.
 
 use serde_json::{Value, json};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::AsyncWriteExt;
 use tokio::time::{Instant, advance, sleep};
 
 use crewshed_client::loss::Loss;
@@ -637,13 +637,65 @@ async fn a_closed_connection_is_served_no_longer() {
 #[tokio::test(start_paused = true)]
 async fn a_connection_beyond_the_limit_is_told_and_closed() {
     let (near, far) = tokio::io::duplex(64 * 1024);
-    let (_, write) = tokio::io::split(far);
-    refuse(write, Limits::default()).await;
-    let mut said = String::new();
-    let (mut read, _write) = tokio::io::split(near);
-    read.read_to_string(&mut said).await.unwrap();
-    let said: Value = serde_json::from_str(said.trim()).unwrap();
+    let (read, write) = tokio::io::split(far);
+    let refused = tokio::spawn(refuse(read, write, Limits::default()));
+    let (read, mut write) = tokio::io::split(near);
+    let mut lines = BufReader::new(read).lines();
+    let said = lines.next_line().await.unwrap().unwrap();
+    let said: Value = serde_json::from_str(&said).unwrap();
     assert_eq!(reason(&said), "too_many_connections");
     assert_eq!(said["error"]["data"]["retry"], "later");
     assert_eq!(said["id"], Value::Null);
+    // what it sends is thrown away, and its close ends the connection
+    write.write_all(&vec![b'x'; 1024 * 1024]).await.unwrap();
+    settle().await;
+    assert!(!refused.is_finished());
+    let closed = Instant::now();
+    write.shutdown().await.unwrap();
+    refused.await.unwrap();
+    assert_eq!(closed.elapsed(), Duration::ZERO);
+    assert_eq!(lines.next_line().await.unwrap(), None);
+}
+
+/// a connection that the core ends stays, so that the peer can read why, until the
+/// peer closes its end.
+#[tokio::test(start_paused = true)]
+async fn after_its_last_message_a_connection_ends_when_the_peer_closes() {
+    let core = core();
+    let mut peer = Peer::connect(&core.shared, 64 * 1024);
+    peer.send_line("no request").await;
+    assert_eq!(reason(&peer.read().await), "invalid_message");
+    settle().await;
+    assert!(!peer.served.is_finished());
+    let closed = Instant::now();
+    peer.write.shutdown().await.unwrap();
+    let Peer { served, .. } = peer;
+    served.await.unwrap();
+    assert_eq!(closed.elapsed(), Duration::ZERO);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_peer_that_goes_on_sending_is_closed_10_seconds_after_the_last_message() {
+    let core = core();
+    let mut peer = Peer::connect(&core.shared, 64 * 1024);
+    let sent = Instant::now();
+    peer.send_line("no request").await;
+    assert_eq!(reason(&peer.read().await), "invalid_message");
+    // far more than the stream holds is taken, and no line break ends it
+    peer.write
+        .write_all(&vec![b'x'; 8 * 1024 * 1024])
+        .await
+        .unwrap();
+    for _ in 0..9 {
+        sleep(Duration::from_secs(1)).await;
+        peer.send_line("more").await;
+    }
+    sleep(Duration::from_millis(999)).await;
+    settle().await;
+    assert!(!peer.served.is_finished());
+    assert_eq!(sent.elapsed(), Duration::from_millis(9_999));
+    sleep(Duration::from_millis(1)).await;
+    settle().await;
+    assert!(peer.served.is_finished());
+    assert_eq!(peer.next().await, None);
 }

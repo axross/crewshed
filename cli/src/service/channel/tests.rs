@@ -180,6 +180,109 @@ async fn the_channel_closes_while_an_answer_waits_for_a_client_that_does_not_rea
     asking.abort();
 }
 
+/// how long a wait of the tests below may take before it fails.
+const PATIENCE: Duration = Duration::from_secs(20);
+
+async fn within<F: Future>(what: &str, future: F) -> F::Output {
+    tokio::time::timeout(PATIENCE, future).await.expect(what)
+}
+
+#[test]
+fn clients_that_never_read_are_closed_at_the_limit_and_hold_no_thread() {
+    const SERVED: usize = 3;
+    // a runtime of the test's own, to see at its end what is left of it
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let silent = runtime.block_on(async {
+        let opened = opened(Limits {
+            write: Duration::from_secs(2),
+            connections: SERVED,
+            ..Limits::default()
+        });
+        let roots = Roots::for_tests(opened._folder.path());
+        let counts = &opened.channel.counts;
+        let counted = || {
+            (
+                counts.open.load(Ordering::SeqCst),
+                counts.refused.load(Ordering::SeqCst),
+            )
+        };
+        let reach = async |wanted: (usize, usize)| {
+            while counted() != wanted {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        };
+        // each is told why it is closed, the last that there are too many, and none
+        // reads that
+        let mut silent = Vec::new();
+        for _ in 0..=SERVED {
+            let mut stream = within("no channel", connect_raw(&roots)).await.unwrap();
+            within("not written", stream.write_all(b"no request\n"))
+                .await
+                .unwrap();
+            silent.push(stream);
+        }
+        within("not all are held", reach((SERVED, 1))).await;
+        within("not all are closed", reach((0, 0))).await;
+        within("no new connection", connected(&opened.places))
+            .await
+            .unwrap();
+        silent
+    });
+    // a runtime waits for its blocking threads, which it cannot cancel
+    let started = std::time::Instant::now();
+    runtime.shutdown_timeout(PATIENCE);
+    assert!(
+        started.elapsed() < PATIENCE / 2,
+        "a thread waits for a client that does not read"
+    );
+    drop(silent);
+}
+
+/// the last message comes after more answers than a socket or a pipe holds, and a
+/// client that begins to read late, but in time, gets all of it.
+#[tokio::test]
+async fn a_client_that_reads_in_time_gets_everything_up_to_the_last_message() {
+    const ASKED: usize = 200;
+    let opened = opened(Limits::default());
+    let roots = Roots::for_tests(opened._folder.path());
+    let stream = within("no channel", connect_raw(&roots)).await.unwrap();
+    let (read, mut write) = tokio::io::split(stream);
+    let mut asked = format!(
+        "{}\n",
+        serde_json::json!({"jsonrpc": "2.0", "id": 0, "method": "core.hello", "params": {"versions": [3], "client": client()}})
+    );
+    for id in 1..=ASKED {
+        asked.push_str(&format!(
+            "{{\"jsonrpc\":\"2.0\",\"id\":{id},\"method\":\"state.get\"}}\n"
+        ));
+    }
+    asked
+        .push_str("{\"jsonrpc\":\"2.0\",\"id\":\"stop\",\"method\":\"core.stop\",\"params\":{}}\n");
+    let reading = async {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let mut lines = BufReader::new(read).lines();
+        let mut said = Vec::new();
+        loop {
+            let line = lines.next_line().await.unwrap().expect("closed too early");
+            let message: serde_json::Value = serde_json::from_str(&line).unwrap();
+            let last = message["method"] == "core.ending";
+            said.push(message);
+            if last {
+                return said;
+            }
+        }
+    };
+    let (written, said) = within("not all was read", async {
+        tokio::join!(write.write_all(asked.as_bytes()), reading)
+    })
+    .await;
+    written.unwrap();
+    assert_eq!(said.len(), ASKED + 3);
+}
+
 #[test]
 fn past_32_served_and_32_being_refused_a_connection_gets_no_place() {
     let counts = Arc::new(Counts::default());

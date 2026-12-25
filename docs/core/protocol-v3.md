@@ -619,6 +619,15 @@ connection that ends without either says nothing about the core. The client conn
 only when no core answers was the core lost. A newer core that waits to replace
 an older one does the same and attaches again.
 
+`core.ending` is the last message of its connection, and so is every error with
+`id` null, except `-32700` and `-32600` after `core.hello`, which refuse one line
+and leave the connection open. A client closes its end as soon as it has read a
+last message. The core closes the connection when the client has
+done so, and at the latest 10 seconds after it began to write the message. Until
+then the connection counts toward the 32. A core that ends waits at most 2
+seconds for its connections, so a client that keeps its end open after
+`core.ending` delays the end of the core by that time.
+
 ## Liveness
 
 The following rules find a dead connection:

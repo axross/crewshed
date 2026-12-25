@@ -23,7 +23,8 @@ use tokio::time::{Instant, sleep_until, timeout};
 
 use crate::VERSION;
 use crate::envelope::{Id, JsonRpc, Notification, Outcome, Request, Response};
-use crate::error::RpcError;
+use crate::error::{RpcError, code};
+use crate::event;
 use crate::params::{ClientInfo, HelloParams, NoParams};
 use crate::places::Places;
 use crate::result::Hello;
@@ -291,11 +292,13 @@ where
     let shared = Arc::new(Shared::default());
     let (lines, queued) = mpsc::unbounded_channel();
     let (notifications, receiver) = mpsc::unbounded_channel();
-    let writing = tokio::spawn(write_lines(write, queued));
+    let (open, ended) = oneshot::channel();
+    let writing = tokio::spawn(write_lines(write, queued, ended));
     let reading = tokio::spawn(read_messages(
         BufReader::new(read),
         Arc::clone(&shared),
         notifications,
+        open,
     ));
     let sender = Sender {
         shared: Arc::clone(&shared),
@@ -365,15 +368,24 @@ async fn ping(
     }
 }
 
+/// writes the lines until the reading ends. the stream closes when both halves are
+/// gone, and after its last message the core waits for that.
 async fn write_lines<W: AsyncWrite + Unpin>(
     mut writer: W,
     mut queued: mpsc::UnboundedReceiver<Vec<u8>>,
+    reading_ended: oneshot::Receiver<()>,
 ) {
-    while let Some(line) = queued.recv().await {
-        // the reader sees the end of the connection, after what the core said last
-        if writer.write_all(&line).await.is_err() {
-            return;
+    let writing = async {
+        while let Some(line) = queued.recv().await {
+            // the reader sees the end of the connection, after what the core said last
+            if writer.write_all(&line).await.is_err() {
+                return;
+            }
         }
+    };
+    tokio::select! {
+        () = writing => {}
+        _ = reading_ended => {}
     }
 }
 
@@ -394,11 +406,16 @@ enum Message {
     Notification(Notification),
 }
 
+/// reads until the connection ends, or the message after which the core closes it.
 async fn read_messages<R: AsyncRead + Unpin>(
     mut reader: BufReader<R>,
     shared: Arc<Shared>,
     notifications: mpsc::UnboundedSender<Notification>,
+    // dropped when the reading ends, which ends the writing
+    _open: oneshot::Sender<()>,
 ) {
+    // whether a request has had its answer, the first being the handshake
+    let mut greeted = false;
     loop {
         let mut line = Vec::new();
         let mut limited = (&mut reader).take(MAX_MESSAGE_BYTES as u64);
@@ -416,17 +433,31 @@ async fn read_messages<R: AsyncRead + Unpin>(
                     .as_u64()
                     .and_then(|id| shared.waiting().answers.remove(&id));
                 if let Some(answer) = answer {
+                    greeted = true;
                     let _ = answer.send(outcome);
                 }
             }
             Some(Message::Notification(notification)) => {
+                let last = notification.method == event::CORE_ENDING;
                 let _ = notifications.send(notification);
+                if last {
+                    break;
+                }
             }
             Some(Message::Response(Response {
                 id: None,
                 outcome: Outcome::Error(error),
                 ..
-            })) => shared.waiting().unasked = Some(error),
+            })) => {
+                // after the handshake a line that the core cannot read is answered
+                // so, and the connection goes on
+                let goes_on =
+                    greeted && matches!(error.code, code::PARSE_ERROR | code::INVALID_REQUEST);
+                shared.waiting().unasked = Some(error);
+                if !goes_on {
+                    break;
+                }
+            }
             // a line that cannot be read is left out
             _ => {}
         }

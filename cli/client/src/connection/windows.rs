@@ -82,6 +82,8 @@ fn token_user_sid(token: &w::HACCESSTOKEN) -> io::Result<String> {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use interprocess::os::windows::named_pipe::PipeListenerOptions;
     use tokio::io::AsyncReadExt;
 
@@ -110,24 +112,44 @@ mod tests {
 
     // the folder a test gives the places is a debug build's
     #[cfg(debug_assertions)]
-    #[tokio::test]
-    async fn a_pipe_with_no_free_instance_is_a_core_that_does_not_answer() {
+    #[test]
+    fn a_pipe_with_no_free_instance_is_a_core_that_does_not_answer() {
+        const PATIENCE: Duration = Duration::from_secs(20);
         let root = format!("crewshed-client-busy-{}", std::process::id());
         let places = Places::for_tests(std::path::Path::new(&root));
-        let name = places.control_pipe_name(&current_user_sid().unwrap());
-        let _listener = PipeListenerOptions::new()
-            .path(OsStr::new(&name))
-            .create_tokio_duplex::<pipe_mode::Bytes>()
+        // a runtime of the test's own, to see at its end what is left of it
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
             .unwrap();
-        // takes the one instance, and the listener is never asked to make the next
-        let _taking = Stream::connect_by_path(OsStr::new(&name)).await.unwrap();
+        let refused = runtime.block_on(async {
+            let name = places.control_pipe_name(&current_user_sid().unwrap());
+            let _listener = PipeListenerOptions::new()
+                .path(OsStr::new(&name))
+                .create_tokio_duplex::<pipe_mode::Bytes>()
+                .unwrap();
+            // takes the one instance, and the listener is never asked to make the next
+            let free = Stream::connect_by_path(OsStr::new(&name));
+            let _taking = tokio::time::timeout(PATIENCE, free).await.unwrap().unwrap();
 
-        let client = crate::params::ClientInfo {
-            kind: "command_line".to_string(),
-            name: "test".to_string(),
-            version: "0".to_string(),
-        };
-        let refused = crate::connection::connect(&places, client).await.err();
+            let client = crate::params::ClientInfo {
+                kind: "command_line".to_string(),
+                name: "test".to_string(),
+                version: "0".to_string(),
+            };
+            let connecting = crate::connection::connect(&places, client);
+            tokio::time::timeout(PATIENCE, connecting)
+                .await
+                .unwrap()
+                .err()
+        });
+        // a runtime waits for its blocking threads, which it cannot cancel
+        let started = std::time::Instant::now();
+        runtime.shutdown_timeout(PATIENCE);
+        assert!(
+            started.elapsed() < PATIENCE / 2,
+            "the wait for the pipe outlived the attempt"
+        );
         assert!(
             matches!(refused, Some(ConnectError::NotAnswering)),
             "{refused:?}"

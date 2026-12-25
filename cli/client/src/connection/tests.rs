@@ -126,7 +126,7 @@ async fn answers_in_another_order_reach_their_requests_and_notifications_are_rea
         let first = core.read().await;
         let second = core.read().await;
         core.send(
-            json!({"jsonrpc": "2.0", "method": "core.ending", "params": {"reason": "stopped"}}),
+            json!({"jsonrpc": "2.0", "method": "events.ended", "params": {"subscription": "s1", "reason": "too_large"}}),
         )
         .await;
         core.answer(&second, json!({"n": second["params"]["n"]}))
@@ -142,7 +142,61 @@ async fn answers_in_another_order_reach_their_requests_and_notifications_are_rea
     );
     assert_eq!(one.unwrap()["n"], 1);
     assert_eq!(two.unwrap()["n"], 2);
-    assert_eq!(notifications.recv().await.unwrap().method, "core.ending");
+    assert_eq!(notifications.recv().await.unwrap().method, "events.ended");
+}
+
+/// the core keeps a connection that it ends until the client has closed it, so the
+/// client closes as soon as it has read the message after which the core does.
+#[tokio::test(start_paused = true)]
+async fn the_client_closes_after_the_cores_last_message() {
+    let ending =
+        json!({"jsonrpc": "2.0", "method": "core.ending", "params": {"reason": "stopped"}});
+    for last in [ending, refusal("too_slow")] {
+        let (connection, mut notifications, mut core) = connected().await;
+        core.send(last.clone()).await;
+        let closed = timeout(Duration::from_secs(1), core.lines.next_line()).await;
+        assert!(matches!(closed, Ok(Ok(None))), "{last}: {closed:?}");
+        if last["method"] == "core.ending" {
+            assert_eq!(notifications.recv().await.unwrap().method, "core.ending");
+        }
+        assert!(notifications.recv().await.is_none(), "{last}");
+        let after = connection.call::<_, Value>("core.ping", &NoParams {}).await;
+        assert!(matches!(after, Err(CallError::Closed)), "{after:?}");
+    }
+
+    // before the handshake is answered, every error is the last
+    let (near, far) = tokio::io::duplex(64 * 1024);
+    let mut core = Core::new(far);
+    let mut refused = refusal("invalid_message");
+    refused["error"]["code"] = json!(-32600);
+    let refusing = async {
+        core.read().await;
+        core.send(refused).await;
+        core.lines.next_line().await
+    };
+    let started = Instant::now();
+    let (connected, closed) = tokio::join!(handshake(near, client()), refusing);
+    assert!(matches!(connected, Err(ConnectError::Refused(_))));
+    assert!(matches!(closed, Ok(None)), "{closed:?}");
+    assert_eq!(started.elapsed(), Duration::ZERO);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_error_for_a_line_that_the_core_cannot_read_ends_nothing() {
+    let (connection, _notifications, mut core) = connected().await;
+    for code in [-32700, -32600] {
+        let mut unread = refusal("invalid_message");
+        unread["error"]["code"] = json!(code);
+        core.send(unread).await;
+    }
+    let (answered, ()) = tokio::join!(
+        connection.call::<_, Empty>("core.ping", &NoParams {}),
+        async {
+            let ping = core.read().await;
+            core.answer(&ping, json!({})).await;
+        }
+    );
+    answered.unwrap();
 }
 
 #[tokio::test(start_paused = true)]

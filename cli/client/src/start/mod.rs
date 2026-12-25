@@ -33,6 +33,10 @@ pub const JOB_FORBIDS_EXIT: u8 = 66;
 
 /// the argument of a test that keeps both steps of a start on Windows in the caller's
 /// job.
+#[cfg_attr(
+    all(unix, not(target_os = "macos"), not(debug_assertions)),
+    expect(dead_code, reason = "no supported host starts a core there")
+)]
 const STAY_IN_JOB_ARG: &str = "--test-stay-in-job";
 
 /// the variable `PATH` of a core that launchd starts: the system's folders and
@@ -49,11 +53,23 @@ pub(crate) struct Start {
         windows,
         expect(dead_code, reason = "the first step is given no folder")
     )]
+    #[cfg_attr(
+        all(unix, not(target_os = "macos"), not(debug_assertions)),
+        expect(dead_code, reason = "no supported host starts a core there")
+    )]
     pub places: Places,
     /// the core's executable.
     pub program: PathBuf,
     /// the identifier under which a core that refuses leaves its reason.
+    #[cfg_attr(
+        all(unix, not(target_os = "macos"), not(debug_assertions)),
+        expect(dead_code, reason = "no supported host starts a core there")
+    )]
     pub attempt: String,
+    #[cfg_attr(
+        all(unix, not(target_os = "macos"), not(debug_assertions)),
+        expect(dead_code, reason = "no supported host starts a core there")
+    )]
     pub answers: Answers,
     /// when the whole start has to be over.
     #[cfg_attr(
@@ -65,6 +81,10 @@ pub(crate) struct Start {
 
 impl Start {
     /// what the core's executable is given.
+    #[cfg_attr(
+        all(unix, not(target_os = "macos"), not(debug_assertions)),
+        expect(dead_code, reason = "no supported host starts a core there")
+    )]
     pub(crate) fn core_args(&self) -> Vec<OsString> {
         let mut args = vec![OsString::from(ATTEMPT_ARG), OsString::from(&self.attempt)];
         if self.answers.stays_in_job() {

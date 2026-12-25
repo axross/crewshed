@@ -139,6 +139,7 @@ dependencies = [
  "serde_json",
  "tokio",
  "win32job",
+ "winsafe",
 ]
 
 [[package]]

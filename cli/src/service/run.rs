@@ -16,6 +16,8 @@ use crewshed_client::places::Places;
 use crewshed_client::rights;
 use crewshed_client::sandbox::{self, Sandbox};
 use tokio::sync::{mpsc, watch};
+#[cfg(windows)]
+use winsafe::{self as w, co};
 
 use crate::agent::log::AgentLog;
 use crate::instance::channel::ChannelError;
@@ -305,12 +307,26 @@ fn locked(roots: &Roots, places: &Places, options: &Options) -> Result<(), Failu
     let log = AgentLog::open(roots.log_directory(), AgentLog::default_max_bytes())
         .map_err(|error| Failure::ended(error.to_string()))?;
     hide_panic_messages();
+    #[cfg(windows)]
+    normal_priority(&log);
     serve(roots, &lock, options, &log).inspect_err(|failure| {
         log.warn(&format!(
             "The core does not run: {}.",
             failure.message.trim_end_matches('.')
         ));
     })
+}
+
+/// a process that a program of low priority started would keep that priority, and its
+/// runners with it, so the core takes the normal one, whatever started it.
+#[cfg(windows)]
+fn normal_priority(log: &AgentLog) {
+    let own = w::HPROCESS::GetCurrentProcess();
+    if let Err(error) = own.SetPriorityClass(co::PRIORITY_CLASS::NORMAL) {
+        log.warn(&format!(
+            "The core keeps the priority that it was started with: {error}."
+        ));
+    }
 }
 
 /// why the token store cannot be used, and what to do about it.

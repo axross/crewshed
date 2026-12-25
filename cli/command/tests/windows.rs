@@ -16,11 +16,14 @@ mod common;
 
 use std::io::Write;
 use std::os::windows::io::AsRawHandle;
+use std::os::windows::process::CommandExt;
 use std::process::Stdio;
 use std::time::Duration;
 
 use common::{Ran, Rig};
+use crewshed_client::lock;
 use win32job::{ExtendedLimitInfo, Job};
+use winsafe::{self as w, co};
 
 /// runs `core start` in `jobs`, each inside the one before it: the command waits for a
 /// byte, so that it is in the jobs before it starts anything.
@@ -110,6 +113,23 @@ fn the_first_steps_own_reason_is_the_one_reported() {
         "{message}"
     );
     rig.started_nothing();
+}
+
+/// a core does not keep the low priority of the program that started it.
+#[test]
+fn a_core_started_by_a_program_of_low_priority_has_the_normal_one() {
+    let rig = Rig::new();
+    let mut command = rig.command(&["core", "start"]);
+    command.creation_flags(co::PRIORITY_CLASS::BELOW_NORMAL.raw());
+    let ran = common::ran(&mut command);
+    assert_eq!(ran.code, 0, "{ran:?}");
+    let core = lock::core_process(&rig.places).unwrap();
+    let process =
+        w::HPROCESS::OpenProcess(co::PROCESS::QUERY_LIMITED_INFORMATION, false, core).unwrap();
+    assert_eq!(
+        process.GetPriorityClass().unwrap(),
+        co::PRIORITY_CLASS::NORMAL
+    );
 }
 
 #[test]

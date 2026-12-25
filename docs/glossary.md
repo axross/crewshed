@@ -147,7 +147,7 @@ explains how contributors choose new terms.
 
 **Amp Review Child Thread** — A fresh Amp thread for one post-push review round. It posts directly on the pull request. Archiving depends on the plan-gate archive confirmation. [Amp review](./agent-work/amp-review.md#amp-review-child-thread-from-amp).
 
-**Claude CI Review** — The post-push review a Claude Code run requests in one top-level pull request comment. The GitHub-hosted workflow runs Anthropic’s official code-review plugin. The driver checks the result against the request and verifies that `claude[bot]` posted it. [Requesting and verifying Claude CI review](./agent-work/claude-ci-review.md#claude-ci-review-from-claude-code).
+**Claude CI Review** — The post-push review a Claude Code run requests in one top-level pull request comment, which the maintainer posts at the run’s asking when the session can comment only as `claude[bot]`. The GitHub-hosted workflow runs Anthropic’s official code-review plugin. The driver checks the result against the request and verifies that `claude[bot]` posted it. [Requesting and verifying Claude CI review](./agent-work/claude-ci-review.md#claude-ci-review-from-claude-code).
 
 **Plan-Gate Archive Confirmation** — The maintainer’s decision about archiving an Amp run’s review child threads. A sufficient request in the current conversation counts. A recorded refusal carries across sessions. [Amp archive confirmation](./agent-work/host-permissions.md#confirming-review-thread-cleanup-at-the-plan-gate-in-amp).
 

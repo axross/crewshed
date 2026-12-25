@@ -31,12 +31,15 @@ the completion evidence. The review gates [Ready](#ready-gate).
   and policy and can publish, and that the request is authorized.
 
 The Codex
-route and the Claude CI route run under a separate reviewer identity, except when a run posts a Claude CI
-request through the Claude GitHub App, whose `claude[bot]` identity the reviewer
-shares (see [the review identity policy](../security/workflow-permissions.md#the-review-gate-admits-one-bot-identity-by-login-not-association)). The Amp route does not: its
-reviewer, an Amp review child thread, may post under the same GitHub operator
-account and runs on the same infrastructure as its author. The maintainer
-accepts context independence for that route, a fresh Amp thread that carries
+route and the Claude CI route run under a separate reviewer identity. A comment
+by `claude[bot]`, the Claude CI reviewer's identity,
+[starts no round](../security/workflow-permissions.md#the-review-gate-admits-requesters-by-association),
+so a session that can comment only under that identity
+[asks the maintainer to post the request](./claude-ci-review.md#request-one-round),
+which is then the run's own request. The Amp route runs under no separate
+identity: its reviewer, an Amp review child thread, may post under the same
+GitHub operator account and runs on the same infrastructure as its author. The
+maintainer accepts context independence for that route, a fresh Amp thread that carries
 none of the author's conversation, as the
 [post-push child assignment](./delegate.md#assign-a-reviewer)
 allows. The mapped provider's review, a Claude CI review, a Codex review, or on

@@ -48,10 +48,14 @@ e-mail address of any other kind, or anywhere else, is still a finding.
 
 [`.gitignore`](../../.gitignore) excludes `settings.json`, `settings.local.json`, `.env.local`,
 token files, and private keys so that a local working file cannot be committed by
-accident; it is a backstop, not the control. The workflows read one repository
-secret, `CLAUDE_CODE_OAUTH_TOKEN`, used by `claude-review.yaml` and added by the
-maintainer, and one optional repository secret, `ACTIONS_RELOCK_GITHUB_TOKEN`, which
-the `propose` job of `actions-relock.yaml` alone reads and which does not exist until
+accident; it is a backstop, not the control. `claude-review.yaml` reads two
+repository secrets that the maintainer adds, `CLAUDE_CODE_OAUTH_TOKEN` and
+`CLAUDE_OTEL_EXPORTER_OTLP_TOKEN`, and three repository variables that are not
+secret, which the
+[review runbook](../agent-work/claude-ci-review.md#repository-settings) describes.
+The workflows also read one optional repository secret,
+`ACTIONS_RELOCK_GITHUB_TOKEN`, which the `propose` job of `actions-relock.yaml`
+alone reads and which does not exist until
 the maintainer creates it; [the lockfile document](./actions-lockfile.md#the-optional-relock-token)
 says what scope it takes and what it reaches. The same workflow reads the optional
 repository variable `ACTIONS_RELOCK_ASSIGNEE`, a login that is not secret. The `release` Environment keeps six Apple Environment secrets, five of

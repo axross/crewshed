@@ -206,16 +206,21 @@ Codex review may:
 A [Claude CI review](./claude-ci-review.md#claude-ci-review-from-claude-code) request, which is a Claude Code run's mapped provider, can:
 
 - start the GitHub-hosted [Claude review workflow](../../.github/workflows/claude-review.yaml)
-  with `contents: read` and `id-token: write`
+  with `contents: read`, `pull-requests: read` and `id-token: write`
 - run the Claude Code Action, named by its major tag and recorded in
   [`actions.lock`](../../.github/workflows/actions.lock), and install Anthropic's
   official code-review plugin from the [marketplace](../security/dependency-pins.md#claude-ci-dependency-exceptions),
   including updates that arrive at runtime
 - let the plugin inspect pull request content under the
   [trusted merge target's rules](../security/workflow-permissions.md#trusted-review-instructions)
-  with restricted shell and repository read tools
+  with restricted shell and repository read tools, in a main session and its
+  subagents
 - pass the repository secret `CLAUDE_CODE_OAUTH_TOKEN` to the Action and
   incur Anthropic usage charges
+- pass the repository secret `CLAUDE_OTEL_EXPORTER_OTLP_TOKEN` to the last step,
+  which sends the round's [usage records](./claude-ci-review.md#usage-records) to
+  the destination that the repository variables name, the maintainer's Grafana
+  Cloud
 - exchange the job's OpenID Connect token for a Claude GitHub App token
 - use the App token to publish review output and inline comments only on
   the requested pull request, despite the token's

@@ -271,7 +271,8 @@ to use Anthropic's official review plugin, and records how the Action is locked.
   because it holds the review's model credential and exchanges the job's OpenID
   Connect token, so a re-lock that moves its commit is read through its upstream
   comparison, as [REVIEW.md](../../REVIEW.md#public-repository-safety-lenses)
-  requires.
+  requires. The workflow that names it is a copy, so a new major version
+  [waits for a new copy](./actions-lockfile.md#bump-an-action).
 - **Plugin (the accepted risk).** The Action installs `code-review@claude-code-plugins` at runtime.
   Anthropic's [marketplace](https://github.com/anthropics/claude-code/blob/main/.claude-plugin/marketplace.json)
   points to the [plugin on `main`](https://github.com/anthropics/claude-plugins-official/tree/main/plugins/code-review).

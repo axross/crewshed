@@ -182,7 +182,7 @@ fn token_entries(configured: &Configured, entries: &[Entry]) -> (Vec<TokenEntry>
             TokenEntry {
                 owner,
                 has_token: fact != TokenFact::Missing,
-                token_error: (fact == TokenFact::Unreadable).then(|| TokenError {
+                token_error: matches!(fact, TokenFact::Unreadable { .. }).then(|| TokenError {
                     reason: ReasonCode::TokenUnreadable.into(),
                     next_step: "Store the token again with tokens set.".to_string(),
                 }),
@@ -203,6 +203,10 @@ fn pool(entry: &Entry, configured: &Configured, since: &str) -> Pool {
         }
     };
     let fact = fact(configured, &key);
+    let (store_error_kind, store_error_code) = match fact {
+        TokenFact::Unreadable { kind, code } => (Some(kind.word().to_string()), code),
+        TokenFact::Stored | TokenFact::Missing => (None, None),
+    };
     Pool {
         name: entry.name.clone(),
         repository,
@@ -236,7 +240,7 @@ fn pool(entry: &Entry, configured: &Configured, since: &str) -> Pool {
         }),
         on_demand: entry.scale_set.as_ref().map(|name| OnDemand {
             name: name.clone(),
-            state: if fact == TokenFact::Unreadable {
+            state: if store_error_kind.is_some() {
                 "store_error"
             } else {
                 "stopped"
@@ -245,8 +249,8 @@ fn pool(entry: &Entry, configured: &Configured, since: &str) -> Pool {
             status: None,
             refused_host: None,
             reason: None,
-            store_error_kind: None,
-            store_error_code: None,
+            store_error_kind,
+            store_error_code,
             cleanup_incomplete: false,
             registrations: Vec::new(),
         }),

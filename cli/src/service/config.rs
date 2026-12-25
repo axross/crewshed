@@ -16,7 +16,7 @@ use crate::host_config::{
 use crate::profile::Profile;
 use crate::runtime::clock::{Clock, SystemClock};
 use crate::runtime::log::Log;
-use crate::token_store::{TokenKey, TokenStore};
+use crate::token_store::{StoreErrorKind, TokenKey, TokenStore};
 use crate::validate::findings::{self, Finding};
 use crate::validate::{CheckoutRule, Validation};
 
@@ -28,7 +28,10 @@ pub(super) enum TokenFact {
     Stored,
     Missing,
     /// the store holds something for it, or cannot say, and gives no token.
-    Unreadable,
+    Unreadable {
+        kind: StoreErrorKind,
+        code: Option<i64>,
+    },
 }
 
 /// the configuration as the core holds it.
@@ -133,7 +136,10 @@ pub(super) fn read(
                         "The token of {key} cannot be read: {}. Store it again with tokens set.",
                         error.describe()
                     ));
-                    TokenFact::Unreadable
+                    TokenFact::Unreadable {
+                        kind: error.kind(),
+                        code: error.code(),
+                    }
                 }
             };
             (key, fact)

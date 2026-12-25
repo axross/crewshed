@@ -4,7 +4,7 @@ use super::super::config::Configured;
 use super::super::testing::{Folder, Lines, TWO_POOLS, configured, configured_with, run};
 use super::*;
 use crate::runtime::secret::Secret;
-use crate::token_store::{MemoryTokenStore, StoreError, TokenStore};
+use crate::token_store::{MemoryTokenStore, StoreError, StoreErrorKind, TokenStore};
 
 /// a planted token that no answer, state or log may hold.
 const PLANTED: &str = "ghp_plantedplantedplantedplantedplanted";
@@ -96,6 +96,27 @@ fn one_unreadable_token_is_said_in_the_state_with_its_fix() {
         log.text()
     );
     assert!(log.text().contains("tokens set"), "{}", log.text());
+}
+
+#[test]
+fn an_on_demand_pool_gives_the_kind_and_code_of_its_token_s_failure() {
+    let folder = Folder::new();
+    folder.write(
+        "config.toml",
+        &TWO_POOLS.replace("runners = 2", "runners = 2\nscale_set = \"axpc-linux\""),
+    );
+    let tokens = MemoryTokenStore::default();
+    tokens.fail_with_error(Some(StoreError::with(
+        StoreErrorKind::NeedsUser,
+        Some(-25308),
+        "locked",
+    )));
+    let state = built(&configured_with(&folder, &tokens, &Lines::default()));
+    assert_eq!(state["configuration"]["status"], "valid", "{state}");
+    let listener = &state["pools"][0]["on_demand"];
+    assert_eq!(listener["state"], "store_error", "{listener}");
+    assert_eq!(listener["store_error_kind"], "needs_user");
+    assert_eq!(listener["store_error_code"], -25308);
 }
 
 #[test]

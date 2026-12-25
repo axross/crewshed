@@ -47,6 +47,23 @@ pub(crate) const PATH_OF_A_CORE: &str = "/opt/homebrew/bin:/usr/bin:/bin:/usr/sb
 /// the argument that gives a core the identifier of the attempt that started it.
 pub const ATTEMPT_ARG: &str = "--attempt";
 
+/// what a route did with a start.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Routed {
+    /// it has taken the start.
+    #[cfg_attr(
+        all(unix, not(target_os = "macos"), not(debug_assertions)),
+        expect(dead_code, reason = "no supported host starts a core there")
+    )]
+    Taken,
+    /// it had not finished in the time that it was given, and may still start a core.
+    #[cfg_attr(
+        all(unix, not(target_os = "macos")),
+        allow(dead_code, reason = "no supported host starts a core there")
+    )]
+    UnderWay,
+}
+
 /// one start.
 pub(crate) struct Start {
     #[cfg_attr(
@@ -104,13 +121,22 @@ pub(crate) fn failed(why: impl std::fmt::Display) -> Box<RpcError> {
     ))
 }
 
+/// the failure of a start whose route has not finished in time.
+pub(crate) fn under_way() -> Box<RpcError> {
+    Box::new(RpcError::of(
+        ReasonCode::Busy,
+        "the start of the core has not finished in time, and a core may still come up",
+        "Run `crewshed core status` in a moment.",
+    ))
+}
+
 /// starts a core by the system's route. it returns when the route has taken the start,
-/// not when the core answers.
+/// or has not finished in its time, and not when the core answers.
 ///
 /// # Errors
 ///
 /// a route that is closed, or that fails.
-pub(crate) fn start(start: &Start) -> Result<(), Box<RpcError>> {
+pub(crate) fn start(start: &Start) -> Result<Routed, Box<RpcError>> {
     if !start.program.is_file() {
         return Err(failed(format_args!(
             "{} is not there",
@@ -129,10 +155,10 @@ use windows as platform;
 /// so that the tests of finding and starting run there too.
 #[cfg(all(unix, not(target_os = "macos")))]
 mod platform {
-    use super::{RpcError, Start, failed};
+    use super::{Routed, RpcError, Start, failed};
 
     #[cfg(debug_assertions)]
-    pub(super) fn start(start: &Start) -> Result<(), Box<RpcError>> {
+    pub(super) fn start(start: &Start) -> Result<Routed, Box<RpcError>> {
         use std::os::unix::process::CommandExt;
         use std::process::{Command, Stdio};
 
@@ -144,12 +170,12 @@ mod platform {
             .stderr(Stdio::null())
             .process_group(0)
             .spawn()
-            .map(drop)
+            .map(|_| Routed::Taken)
             .map_err(failed)
     }
 
     #[cfg(not(debug_assertions))]
-    pub(super) fn start(_start: &Start) -> Result<(), Box<RpcError>> {
+    pub(super) fn start(_start: &Start) -> Result<Routed, Box<RpcError>> {
         Err(failed("this system is not a supported host"))
     }
 }

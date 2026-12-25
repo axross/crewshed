@@ -112,6 +112,11 @@ fn detach(args: &[OsString], err: &mut dyn Write) -> ExitCode {
     let fails = matches.get_flag("test-first-step-fails");
     #[cfg(not(debug_assertions))]
     let fails = false;
+    #[cfg(debug_assertions)]
+    if matches.get_flag("test-first-step-hangs") {
+        std::thread::sleep(std::time::Duration::from_secs(25));
+        return ExitCode::from(run::EXIT_OK);
+    }
     let started = if fails {
         Err(std::io::Error::other(
             "the test says that the first step fails",

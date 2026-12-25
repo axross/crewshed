@@ -36,7 +36,7 @@ pub(super) struct Test {
 }
 
 /// the arguments that a test gives.
-pub(super) fn args() -> [Arg; 14] {
+pub(super) fn args() -> [Arg; 15] {
     let flag = |name: &'static str, help: &'static str| {
         Arg::new(name)
             .long(name)
@@ -101,6 +101,10 @@ pub(super) fn args() -> [Arg; 14] {
         flag(
             "test-first-step-fails",
             "On Windows, fails the first step of a start",
+        ),
+        flag(
+            "test-first-step-hangs",
+            "On Windows, keeps the first step of a start past its client's time, with no core",
         ),
         value(
             "test-gate-locks",

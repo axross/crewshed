@@ -115,6 +115,17 @@ fn the_first_steps_own_reason_is_the_one_reported() {
     rig.started_nothing();
 }
 
+/// a first step that goes on after the client's time may still start a core, so the
+/// client says neither that it failed nor that a core ended.
+#[test]
+fn a_first_step_that_does_not_end_in_time_is_said_to_be_under_way() {
+    let rig = Rig::new();
+    let ran = rig.run(&["--test-core-arg=--test-first-step-hangs", "core", "start"]);
+    let error = ran.refused(7, "busy");
+    let message = error["message"].as_str().unwrap();
+    assert!(message.contains("may still come up"), "{message}");
+}
+
 /// a core does not keep the low priority of the program that started it.
 #[test]
 fn a_core_started_by_a_program_of_low_priority_has_the_normal_one() {

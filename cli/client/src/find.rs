@@ -8,6 +8,8 @@
 //! - only the holder of the start lock starts a core.
 //! - a start waits out a core that stops, and one that another start's core lost the
 //!   lock of this user's core to.
+//! - a core is started only while a start's time still has room for it, so that one
+//!   that was just started is not given up as silent.
 //! - when a start gives no core, the locks tell what is there.
 
 use std::ffi::OsString;
@@ -25,11 +27,15 @@ use crate::lock::{self, Lock};
 use crate::params::ClientInfo;
 use crate::places::Places;
 use crate::sandbox::{self, Sandbox};
-use crate::start::{self, Start};
+use crate::start::{self, Routed, Start};
 
 /// the most that a start waits, from the first look to the core's answer. a second is
 /// left of 20, so that a start that fails is reported within them.
 pub const START_WITHIN: Duration = Duration::from_secs(19);
+
+/// a core is started only while this much of a start's time is left, which is well
+/// over what a start takes. a command that waited longer starts none.
+const NORMAL_START: Duration = Duration::from_secs(10);
 
 /// how long a client waits before it looks again.
 const LOOK_AGAIN: Duration = Duration::from_millis(100);
@@ -186,24 +192,33 @@ fn other_user() -> Box<RpcError> {
 /// names the process that serves the channel, as the system told it, or else the one
 /// that is known to hold the core's lock.
 fn core_silent(places: &Places, pid: Option<u32>) -> Box<RpcError> {
-    const TRY_AGAIN: &str = "Try again, and if it goes on, end the core's process.";
+    // a core that is slow to start or to end is silent too, so no process is to be
+    // ended before another try
+    const TRY_AGAIN: &str = "Try again in a moment, and if it still does not answer then, end \
+                             the core's process.";
     let pid = pid.or_else(|| lock::core_process(places));
     let (message, next_step) = match pid {
         Some(pid) => (
-            format!("a core of this user is there (process {pid}) and does not answer"),
+            format!(
+                "a core of this user is there (process {pid}) and does not answer: it may \
+                 be starting or ending"
+            ),
             TRY_AGAIN,
         ),
         // any account can take a pipe's name on Windows, and no core says that it
         // holds this one
         None if cfg!(windows) => (
             "the lock of this user's core is taken and no core answers: a core of this \
-             user holds it and does not answer, or another program took its name"
+             user holds it, which may be starting or ending, or another program took \
+             its name"
                 .to_string(),
-            "Try again, and if it goes on, end the core's process, or restart the \
-             computer to end a program that took the name.",
+            "Try again in a moment, and if it still does not answer then, end the core's \
+             process, or restart the computer to end a program that took the name.",
         ),
         None => (
-            "a core of this user is there and does not answer".to_string(),
+            "a core of this user is there and does not answer: it may be starting or \
+             ending"
+                .to_string(),
             TRY_AGAIN,
         ),
     };
@@ -220,6 +235,16 @@ fn start_lock_kept() -> Box<RpcError> {
         "another command is still starting the core"
     };
     fault(ReasonCode::Busy, message, "Try again in a moment.")
+}
+
+/// nothing was started, since too little time was left after what was waited for.
+fn too_late() -> Box<RpcError> {
+    fault(
+        ReasonCode::Busy,
+        "no core was started: too little time was left after waiting for another command \
+         or for a core that was ending",
+        "Run `crewshed core start` again.",
+    )
 }
 
 /// what a command wanted to do where a sandbox stops it.
@@ -386,6 +411,10 @@ impl Finder {
         let until = Instant::now() + START_WITHIN;
         let left = |until: Instant| until.saturating_duration_since(Instant::now());
 
+        // the last answer of a core that stops, and whether that core has gone since
+        let mut stopping = None;
+        let mut gone = false;
+
         match self.look(left(until).min(HELLO_WITHIN)).await {
             Seen::Running(reached) => return Ok(reached),
             Seen::Gui => return Err(current_gui()),
@@ -398,7 +427,11 @@ impl Finder {
                 self.outside_a_sandbox(Wanted::Start).await?;
                 return Err(other_user());
             }
-            Seen::Stopping(_) | Seen::Silent(_) | Seen::Busy | Seen::Held | Seen::Nothing => {
+            Seen::Stopping(error) => {
+                self.outside_a_sandbox(Wanted::Start).await?;
+                stopping = Some(error);
+            }
+            Seen::Silent(_) | Seen::Busy | Seen::Held | Seen::Nothing => {
                 self.outside_a_sandbox(Wanted::Start).await?;
             }
         }
@@ -410,40 +443,43 @@ impl Finder {
                 Ok(Some(held)) => break held,
                 Ok(None) if Instant::now() < until => sleep(LOOK_AGAIN).await,
                 Ok(None) => {
-                    return match self.locks() {
-                        Ok((false, false)) => Err(start_lock_kept()),
-                        _ => self.without_a_core(None).await,
+                    return match (self.locks(), stopping) {
+                        // only the machine's lock is taken, or the locks cannot be read
+                        (Ok((false, true)) | Err(_), _) => self.without_a_core(None).await,
+                        (_, Some(stopping)) => Err(stopping),
+                        (Ok((false, false)), None) => Err(start_lock_kept()),
+                        (Ok((true, _)), None) => self.without_a_core(None).await,
                     };
                 }
                 Err(error) => return Err(self.access_denied(&error.to_string())),
             }
         };
 
-        // the attempt whose core is waited for; none while this has started no core,
-        // and another client can have started one while this waited for the lock
-        let mut attempt: Option<String> = None;
+        // the attempt whose core is waited for, and what its route did; none while this
+        // has started no core, and another client can have started one while this
+        // waited for the lock
+        let mut own: Option<(String, Routed)> = None;
         let mut silent = None;
-        let mut stopping = None;
         let mut held_before = false;
         loop {
             let seen = self.look(left(until)).await;
             // the core that stops has ended once its lock is free. until then it closes
             // its channel, and can be too late for a look with little time left
             if matches!(seen, Seen::Nothing | Seen::Held) {
-                stopping = None;
+                gone = true;
             }
             match seen {
                 Seen::Running(mut reached) => {
-                    reached.started = attempt.is_some();
+                    reached.started = own.is_some();
                     return Ok(reached);
                 }
                 Seen::Gui => return Err(current_gui()),
                 Seen::Refused(error) => return Err(error),
-                Seen::Stopping(error) => stopping = Some(error),
+                Seen::Stopping(error) => (stopping, gone) = (Some(error), false),
                 Seen::Silent(pid) => silent = pid.or(silent),
-                Seen::Blocked(why) if attempt.is_none() => return Err(self.access_denied(&why)),
-                Seen::Foreign if attempt.is_none() => return Err(other_user()),
-                Seen::Held if attempt.is_none() => {
+                Seen::Blocked(why) if own.is_none() => return Err(self.access_denied(&why)),
+                Seen::Foreign if own.is_none() => return Err(other_user()),
+                Seen::Held if own.is_none() => {
                     if held_before {
                         return Err(other_user());
                     }
@@ -451,38 +487,58 @@ impl Finder {
                     sleep(GUI_AGAIN).await;
                     continue;
                 }
-                Seen::Nothing if attempt.is_none() && Instant::now() < until => {
-                    attempt = Some(self.launch(until).await?);
+                Seen::Nothing if own.is_none() => {
+                    // too late to start one, and nothing is there to wait for
+                    if left(until) < NORMAL_START {
+                        return Err(stopping.unwrap_or_else(too_late));
+                    }
+                    own = Some(self.launch(until).await?);
                     continue;
                 }
                 _ => {}
             }
-            let left_by_it = attempt
-                .as_deref()
-                .and_then(|id| attempt::take(&self.places, id));
+            let left_by_it = own
+                .as_ref()
+                .and_then(|(attempt, _)| attempt::take(&self.places, attempt));
             if let Some(reason) = left_by_it {
                 if reason.data.reason != Reason::Known(ReasonCode::CoreSilent) {
                     return self.refused(reason).await;
                 }
                 // it lost the lock of this user's core to one that still starts or
                 // ends, which is waited for, and replaced if it goes away
-                attempt = None;
+                own = None;
             }
             if Instant::now() >= until {
-                if let Some(stopping) = stopping {
-                    return Err(stopping);
-                }
-                if attempt.is_none() && matches!(self.locks(), Ok((false, false))) {
-                    return Err(start::failed("no time was left to start one"));
-                }
-                return self.without_a_core(silent).await;
+                let routed = own.map(|(_, routed)| routed);
+                let stopping = stopping.map(|error| (error, gone));
+                return self.gave_up(routed, stopping, silent).await;
             }
             sleep(LOOK_AGAIN).await;
         }
     }
 
-    /// starts a core by the system's route, and gives the identifier of the attempt.
-    async fn launch(&self, until: Instant) -> Result<String, Box<RpcError>> {
+    /// what a start whose time is over reports. `routed` is of the core that it started
+    /// and still waits for, and `stopping` is the last answer of a core that was
+    /// stopping, with whether that core has gone since.
+    async fn gave_up(
+        &self,
+        routed: Option<Routed>,
+        stopping: Option<(Box<RpcError>, bool)>,
+        silent: Option<u32>,
+    ) -> Result<Reached, Box<RpcError>> {
+        let free = matches!(self.locks(), Ok((false, false)));
+        match (routed, stopping) {
+            // nothing was started, so what was waited for is what there is to say
+            (None, stopping) if free => Err(stopping.map_or_else(too_late, |(error, _)| error)),
+            (Some(Routed::UnderWay), _) if free => Err(start::under_way()),
+            (_, Some((error, false))) => Err(error),
+            _ => self.without_a_core(silent).await,
+        }
+    }
+
+    /// starts a core by the system's route, and gives the identifier of the attempt
+    /// and what the route did.
+    async fn launch(&self, until: Instant) -> Result<(String, Routed), Box<RpcError>> {
         let attempt = attempt::new_id();
         attempt::prepare(&self.places).map_err(start::failed)?;
         let request = Start {
@@ -496,7 +552,7 @@ impl Finder {
             .await
             .map_err(start::failed)?;
         match routed {
-            Ok(()) => Ok(attempt),
+            Ok(routed) => Ok((attempt, routed)),
             Err(failure) => Err(self.route_failed(&attempt, failure)),
         }
     }
@@ -534,10 +590,12 @@ impl Finder {
             Ok((false, false)) => Err(fault(
                 ReasonCode::CoreEnded,
                 format!(
-                    "the core ended while it started; its log is in {}",
+                    "no core came to answer: it ended while it started, or is slow to come \
+                     up; its log is in {}",
                     self.places.log_directory().display()
                 ),
-                "Read the core's log, then run `crewshed core start` again.",
+                "Run `crewshed core status` in a moment. If no core runs, read the core's \
+                 log, then run `crewshed core start` again.",
             )),
         }
     }
@@ -625,6 +683,106 @@ mod tests {
         });
         assert_eq!(reported(&finder).await, ReasonCode::CoreStopping.into());
         serving.abort();
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// holds `lock` for `seconds` of the paused clock.
+    fn held_for(finder: &Finder, lock: Lock, seconds: u64) {
+        let held = lock::try_take(&finder.places, lock).unwrap().unwrap();
+        tokio::spawn(async move {
+            sleep(Duration::from_secs(seconds)).await;
+            drop(held);
+        });
+    }
+
+    /// a core that answers that it is stopping, and ends after `seconds`, or never.
+    fn stopping_core(finder: &Finder, seconds: Option<u64>) {
+        let held = lock::try_take(&finder.places, Lock::Core).unwrap().unwrap();
+        let socket = finder.places.socket_path();
+        let listener = UnixListener::bind(&socket).unwrap();
+        tokio::spawn(async move {
+            let refusal = RpcError::of(ReasonCode::CoreStopping, "the core is stopping", "Wait.");
+            let answer = serde_json::json!({"jsonrpc": "2.0", "id": null, "error": refusal});
+            let serving = async {
+                loop {
+                    let (stream, _) = listener.accept().await.unwrap();
+                    let mut stream = BufReader::new(stream);
+                    let mut hello = String::new();
+                    let _ = stream.read_line(&mut hello).await;
+                    let _ = stream
+                        .get_mut()
+                        .write_all(format!("{answer}\n").as_bytes())
+                        .await;
+                }
+            };
+            match seconds {
+                Some(seconds) => {
+                    let _ = tokio::time::timeout(Duration::from_secs(seconds), serving).await;
+                    std::fs::remove_file(&socket).unwrap();
+                    drop(held);
+                }
+                None => serving.await,
+            }
+        });
+    }
+
+    /// no core is there to find, and none of these finders has a core's executable: a
+    /// start that tries to launch one fails as that, so any other reason shows that
+    /// it launched none.
+    #[tokio::test(start_paused = true)]
+    async fn a_start_that_waited_too_long_starts_none_and_says_what_it_waited_for() {
+        // another command's start, a core that ends without a word, a stopping core
+        type Waited = (&'static str, fn(&Finder), ReasonCode);
+        let cases: [Waited; 4] = [
+            (
+                "turn",
+                |finder| held_for(finder, Lock::Start, 15),
+                ReasonCode::Busy,
+            ),
+            (
+                "ending",
+                |finder| held_for(finder, Lock::Core, 15),
+                ReasonCode::Busy,
+            ),
+            (
+                "stopped",
+                |finder| stopping_core(finder, Some(15)),
+                ReasonCode::CoreStopping,
+            ),
+            (
+                "no-turn",
+                |finder| {
+                    stopping_core(finder, Some(5));
+                    held_for(finder, Lock::Start, 60);
+                },
+                ReasonCode::CoreStopping,
+            ),
+        ];
+        for (name, waited_for, reason) in cases {
+            let (finder, root) = finder(name);
+            waited_for(&finder);
+            assert_eq!(reported(&finder).await, reason.into(), "{name}");
+            std::fs::remove_dir_all(root).unwrap();
+        }
+
+        // while there is still time for a start, one is made
+        let (finder, root) = finder("in-time");
+        held_for(&finder, Lock::Start, 5);
+        assert_eq!(reported(&finder).await, ReasonCode::OperationFailed.into());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_core_that_did_not_come_up_is_reported_by_what_the_route_did() {
+        let (finder, root) = finder("late");
+        for (routed, reason) in [
+            (Some(Routed::UnderWay), ReasonCode::Busy),
+            (Some(Routed::Taken), ReasonCode::CoreEnded),
+            (None, ReasonCode::Busy),
+        ] {
+            let error = finder.gave_up(routed, None, None).await.unwrap_err();
+            assert_eq!(error.data.reason, reason.into(), "{routed:?}");
+        }
         std::fs::remove_dir_all(root).unwrap();
     }
 

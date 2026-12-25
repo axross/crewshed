@@ -238,14 +238,48 @@ fn a_held_lock_of_this_users_core_starts_none() {
     rig.started_nothing();
 }
 
-/// a core that another one beat to the lock of the user's core leaves that as its
-/// reason, and the start waits for the other one.
+/// a command that waited for an ending core until little of its time was left starts
+/// none: it would give the new core up as silent long before a start is over.
 #[test]
-fn a_start_whose_core_loses_the_lock_waits_for_the_core_that_has_it() {
+fn a_start_that_waited_long_for_an_ending_core_starts_none() {
     if !can_start() {
         return;
     }
     let rig = Rig::new();
+    let first = rig.run(&["--test-core-arg=--test-linger=14000", "core", "start"]);
+    assert_eq!(first.code, 0, "{first:?}");
+    let stopped = rig.run(&["core", "stop", "--no-wait"]);
+    assert_eq!(stopped.code, 0, "{stopped:?}");
+    let logs = || {
+        std::fs::read_dir(rig.places.log_directory())
+            .unwrap()
+            .count()
+    };
+    let before = logs();
+
+    let ran = rig.run(&["core", "start"]);
+    // which of the two it says depends on whether the core still answered at the first
+    // look
+    let reason = ran.error()["reason"].clone();
+    assert!(
+        (reason == "busy" && ran.code == 7) || (reason == "core_stopping" && ran.code == 6),
+        "{ran:?}"
+    );
+    assert!(ran.took < ENDS_WITHIN, "{ran:?}");
+    assert_eq!(logs(), before, "a core was started");
+
+    assert_eq!(rig.started()["started"], true);
+}
+
+/// a start whose own core lost the lock of the user's core to another, of no start of
+/// its, which holds that lock and serves no channel until `channel` is there.
+struct LostLock {
+    start: Child,
+    other: Killed,
+    channel: PathBuf,
+}
+
+fn a_start_that_lost_the_lock(rig: &Rig) -> LostLock {
     let (locks, channel) = (rig.root.join("gate-locks"), rig.root.join("gate-channel"));
     let waiting = |gate: &Path| {
         let mut file = gate.as_os_str().to_owned();
@@ -262,8 +296,8 @@ fn a_start_whose_core_loses_the_lock_waits_for_the_core_that_has_it() {
     common::until(Duration::from_secs(30), "the started core's wait", || {
         waiting(&locks)
     });
-    // another core, of no start of this command's, takes the locks first
-    let _other = Killed(
+    // the other core takes the locks first
+    let other = Killed(
         Command::new(common::core_program())
             .arg("--test-root")
             .arg(&rig.root)
@@ -283,10 +317,46 @@ fn a_start_whose_core_loses_the_lock_waits_for_the_core_that_has_it() {
     // longer than a core tries for a lock before it leaves its reason
     std::thread::sleep(Duration::from_secs(4));
     assert!(start.try_wait().unwrap().is_none(), "the start gave up");
-    std::fs::write(&channel, "").unwrap();
-    let ran = Ran::of(&start.wait_with_output().unwrap(), Duration::ZERO);
+    LostLock {
+        start,
+        other,
+        channel,
+    }
+}
+
+/// a core that another one beat to the lock of the user's core leaves that as its
+/// reason, and the start waits for the other one.
+#[test]
+fn a_start_whose_core_loses_the_lock_waits_for_the_core_that_has_it() {
+    if !can_start() {
+        return;
+    }
+    let rig = Rig::new();
+    let lost = a_start_that_lost_the_lock(&rig);
+    std::fs::write(&lost.channel, "").unwrap();
+    let ran = Ran::of(&lost.start.wait_with_output().unwrap(), Duration::ZERO);
     assert_eq!(ran.code, 0, "{ran:?}");
     assert_eq!(ran.document()["started"], false);
+    drop(lost.other);
+}
+
+/// where the other one goes away with little of the start's time left, no second core
+/// is started in its place.
+#[test]
+fn a_second_core_is_not_started_late() {
+    if !can_start() {
+        return;
+    }
+    let rig = Rig::new();
+    let mut lost = a_start_that_lost_the_lock(&rig);
+    std::thread::sleep(Duration::from_secs(8));
+    assert!(
+        lost.start.try_wait().unwrap().is_none(),
+        "the start gave up"
+    );
+    drop(lost.other);
+    let ran = Ran::of(&lost.start.wait_with_output().unwrap(), Duration::ZERO);
+    ran.refused(7, "busy");
 }
 
 /// a process that a test started itself, which is ended with the test.

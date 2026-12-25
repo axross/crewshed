@@ -19,7 +19,7 @@ use std::{fs, io};
 use winsafe::{self as w, co};
 
 use super::saved::{Saved, command_line};
-use super::{DETACH_MODE, Detached, JOB_FORBIDS_EXIT, Start, failed};
+use super::{DETACH_MODE, Detached, JOB_FORBIDS_EXIT, Routed, Start, failed};
 use crate::connection::windows::current_user_sid;
 use crate::error::{ReasonCode, RpcError};
 use crate::places::Places;
@@ -28,7 +28,7 @@ use crate::rights;
 /// the argument of the first step that only ends, to see whether it can be started.
 const PROBE_ARG: &str = "--probe";
 
-pub(super) fn start(start: &Start) -> Result<(), Box<RpcError>> {
+pub(super) fn start(start: &Start) -> Result<Routed, Box<RpcError>> {
     // a way to drop the rights belongs here
     rights::refuse_administrator(start.answers.elevated())?;
     let program = text(start.program.as_os_str())?;
@@ -101,18 +101,18 @@ fn create(
 }
 
 /// waits for the first step to have started the core.
-fn wait(first: &w::HPROCESS, until: Instant) -> Result<(), Box<RpcError>> {
+fn wait(first: &w::HPROCESS, until: Instant) -> Result<Routed, Box<RpcError>> {
     let left = until.saturating_duration_since(Instant::now());
     let milliseconds = u32::try_from(left.as_millis()).unwrap_or(u32::MAX);
     let ended = first
         .WaitForSingleObject(Some(milliseconds))
         .map_err(|error| failed(format_args!("the start cannot be waited for: {error}")))?;
     if ended != co::WAIT::OBJECT_0 {
-        // it goes on, and the wait for the core tells what became of it
-        return Ok(());
+        // it goes on, and may start the core after this client has given up
+        return Ok(Routed::UnderWay);
     }
     match first.GetExitCodeProcess() {
-        Ok(0) => Ok(()),
+        Ok(0) => Ok(Routed::Taken),
         Ok(code) if code == u32::from(JOB_FORBIDS_EXIT) => Err(job_forbids_breakaway()),
         Ok(code) => Err(failed(format_args!(
             "the first step of the start ended with code {code}"

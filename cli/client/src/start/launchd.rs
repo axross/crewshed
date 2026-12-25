@@ -3,11 +3,11 @@
 //! a core that has ended until it is removed, or the user signs out.
 
 use std::fs;
-use std::io::Write;
+use std::io::{self, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::time::{Duration, Instant};
 
-use super::{PATH_OF_A_CORE, Start, failed, job};
+use super::{PATH_OF_A_CORE, Routed, Start, failed, job};
 use crate::connection::unix::current_uid;
 use crate::error::{ReasonCode, RpcError};
 use crate::places::Places;
@@ -40,7 +40,7 @@ fn not_signed_in() -> Box<RpcError> {
     ))
 }
 
-pub(super) fn start(start: &Start) -> Result<(), Box<RpcError>> {
+pub(super) fn start(start: &Start) -> Result<Routed, Box<RpcError>> {
     let domain = domain()?;
     let printed = launchctl(&["print", &domain], start.until)?;
     match start.answers.signed_in() {
@@ -70,7 +70,7 @@ fn remove_idle_jobs(places: &Places, domain: &str, printed: &str, until: Instant
     }
 }
 
-fn bootstrap(start: &Start, domain: &str) -> Result<(), Box<RpcError>> {
+fn bootstrap(start: &Start, domain: &str) -> Result<Routed, Box<RpcError>> {
     let label = format!("{}{}", start.places.job_prefix(), start.attempt);
     let args = start.core_args();
     let text = |value: &std::ffi::OsStr| {
@@ -106,18 +106,31 @@ fn bootstrap(start: &Start, domain: &str) -> Result<(), Box<RpcError>> {
         .and_then(|mut opened| opened.write_all(list.as_bytes()))
         .map_err(|error| failed(format_args!("the job's property list: {error}")))?;
     let path = text(file.as_os_str())?;
-    let bootstrapped = launchctl(&["bootstrap", domain, &path], start.until);
+    // with no time left nothing is asked, and no job can come of it
+    let asked = Instant::now() < start.until;
+    let bootstrapped = tool::run_until(
+        LAUNCHCTL,
+        &["bootstrap", domain, &path],
+        WITHIN,
+        start.until,
+    );
     let _ = fs::remove_file(&file);
-    let bootstrapped = bootstrapped?;
-    if bootstrapped.code == Some(0) {
-        Ok(())
-    } else {
+    taken(asked, bootstrapped)
+}
+
+/// what `launchctl bootstrap` came to; `asked` is whether there was time to ask at all.
+fn taken(asked: bool, bootstrapped: io::Result<Ran>) -> Result<Routed, Box<RpcError>> {
+    match bootstrapped {
+        Ok(ran) if ran.code == Some(0) => Ok(Routed::Taken),
         // error 5 is what both a sandbox and a loaded label give, and the sandbox
         // was looked for before, and each label is new
-        Err(failed(format_args!(
+        Ok(ran) => Err(failed(format_args!(
             "launchctl bootstrap ended with {}",
-            bootstrapped.failure()
-        )))
+            ran.failure()
+        ))),
+        // launchd was asked and did not say in time, so it may still run the job
+        Err(error) if asked && error.kind() == io::ErrorKind::TimedOut => Ok(Routed::UnderWay),
+        Err(error) => Err(failed(format_args!("launchctl cannot be run: {error}"))),
     }
 }
 
@@ -149,6 +162,18 @@ pub(super) fn remove_test_jobs(places: &Places) {
 mod tests {
     use super::*;
     use crate::find::Answers;
+
+    /// launchd can still run a job that it was asked for and did not answer for in
+    /// time.
+    #[test]
+    fn a_bootstrap_that_is_not_answered_in_time_is_under_way() {
+        let late = || tool::run("/bin/sleep", &["30"], Duration::from_millis(100));
+        assert_eq!(taken(true, late()), Ok(Routed::UnderWay));
+        assert!(taken(false, late()).is_err());
+        let ran = |program| tool::run(program, &[""; 0], WITHIN);
+        assert_eq!(taken(true, ran("/usr/bin/true")), Ok(Routed::Taken));
+        assert!(taken(true, ran("/usr/bin/false")).is_err());
+    }
 
     /// the route runs nothing once the start's time is over, so no job comes of it.
     #[test]

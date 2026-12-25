@@ -87,6 +87,7 @@ fn a_test_root_brings_a_stand_in_for_the_token_store() {
         &["--test-crash"],
         &["--test-silent"],
         &["--test-first-step-fails"],
+        &["--test-first-step-hangs"],
         &["--test-gate-locks", "file"],
         &["--test-gate-channel", "file"],
         &["--test-linger", "1"],

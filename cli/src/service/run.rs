@@ -11,6 +11,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use crewshed_client::attempt;
 use crewshed_client::error::{ErrorData, ReasonCode, RpcError, StoreFault, code};
+use crewshed_client::find;
 use crewshed_client::lock::{self, Held, Lock};
 use crewshed_client::places::Places;
 use crewshed_client::rights;
@@ -272,8 +273,7 @@ fn machine_lock(roots: &Roots) -> Result<InstanceLock, Failure> {
             EXIT_REFUSED,
             ReasonCode::OtherUser,
             "the computer's lock is taken by another process, so the core does not start",
-            "End the program that holds it first: another user's core, or another \
-             Crewshed program.",
+            find::END_THE_LOCKS_HOLDER,
         )
     })
 }
@@ -290,7 +290,7 @@ fn locked(roots: &Roots, places: &Places, options: &Options) -> Result<(), Failu
             EXIT_SANDBOXED,
             ReasonCode::Sandboxed,
             format!("the core does not start: {why}"),
-            "Start the core outside the sandbox with `crewshed core start`.",
+            find::START_OUTSIDE_THE_SANDBOX,
         ));
     }
     // the client's start refuses these rights too; this is for a core that something

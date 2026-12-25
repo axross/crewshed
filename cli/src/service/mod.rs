@@ -30,10 +30,7 @@ use std::process::ExitCode;
 use clap::Command;
 use crewshed_client::attempt;
 #[cfg(windows)]
-use crewshed_client::error::{ReasonCode, RpcError};
-#[cfg(windows)]
 use crewshed_client::places::Places;
-#[cfg(windows)]
 use crewshed_client::start;
 
 use crate::command::EXIT_USAGE;
@@ -58,8 +55,8 @@ fn command() -> Command {
     let command = Command::new("crewshed-core")
         .about("The core service of Crewshed")
         .arg(
-            clap::Arg::new("attempt")
-                .long("attempt")
+            clap::Arg::new(start::ATTEMPT_OPTION)
+                .long(start::ATTEMPT_OPTION)
                 .value_name("ID")
                 // a client's own, which `crewshed core start` gives
                 .hide(true)
@@ -78,7 +75,7 @@ fn command() -> Command {
 /// the options the arguments give.
 fn options(matches: &clap::ArgMatches) -> run::Options {
     run::Options {
-        attempt: matches.get_one::<String>("attempt").cloned(),
+        attempt: matches.get_one::<String>(start::ATTEMPT_OPTION).cloned(),
         #[cfg(debug_assertions)]
         test: testing_options::read(matches),
     }
@@ -94,7 +91,7 @@ fn detach(args: &[OsString], err: &mut dyn Write) -> ExitCode {
     };
     let rest = rest.get(1..).unwrap_or_default();
     // only ends, so that a client sees whether it can be started
-    if rest.first().is_some_and(|word| word == "--probe") {
+    if rest.first().is_some_and(|word| word == start::PROBE_ARG) {
         return ExitCode::from(run::EXIT_OK);
     }
     let Ok(matches) = command().try_get_matches_from(std::iter::once(name).chain(rest)) else {
@@ -105,7 +102,7 @@ fn detach(args: &[OsString], err: &mut dyn Write) -> ExitCode {
     #[cfg(not(debug_assertions))]
     let folder: Option<std::path::PathBuf> = None;
     #[cfg(debug_assertions)]
-    let stays = matches.get_flag("test-stay-in-job");
+    let stays = matches.get_flag(start::STAY_IN_JOB_OPTION);
     #[cfg(not(debug_assertions))]
     let stays = false;
     #[cfg(debug_assertions)]
@@ -131,7 +128,7 @@ fn detach(args: &[OsString], err: &mut dyn Write) -> ExitCode {
         Ok(start::Detached::JobForbidsBreakaway) => ExitCode::from(start::JOB_FORBIDS_EXIT),
         Err(error) => {
             // this process has no console, so the reason reaches the client by file
-            let message = format!("the core cannot be started: {error}");
+            let reason = start::failed(&error);
             // where the client looks for it: in the test's folder, for a test's start
             #[cfg(debug_assertions)]
             let places = match &folder {
@@ -140,15 +137,11 @@ fn detach(args: &[OsString], err: &mut dyn Write) -> ExitCode {
             };
             #[cfg(not(debug_assertions))]
             let places = Places::of_this_host();
-            if let (Some(attempt), Ok(places)) = (matches.get_one::<String>("attempt"), places) {
-                let reason = RpcError::of(
-                    ReasonCode::OperationFailed,
-                    message.clone(),
-                    "Try `crewshed core start` again.",
-                );
+            let attempt = matches.get_one::<String>(start::ATTEMPT_OPTION);
+            if let (Some(attempt), Ok(places)) = (attempt, places) {
                 let _ = attempt::leave(&places, attempt, &reason);
             }
-            let _ = writeln!(err, "error: {message}");
+            let _ = writeln!(err, "error: {}", reason.message);
             ExitCode::from(run::EXIT_FAILED)
         }
     }

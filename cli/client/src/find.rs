@@ -219,6 +219,16 @@ fn fault(reason: ReasonCode, message: impl Into<String>, next_step: &str) -> Box
     Box::new(RpcError::of(reason, message, next_step))
 }
 
+/// the next step where another process holds the computer's lock, which a client and a
+/// core both say.
+pub const END_THE_LOCKS_HOLDER: &str =
+    "End the program that holds it first: another user's core, or another Crewshed program.";
+
+/// the next step where a sandbox keeps a core from starting, which a client and a core
+/// both say.
+pub const START_OUTSIDE_THE_SANDBOX: &str =
+    "Start the core outside the sandbox with `crewshed core start`.";
+
 fn current_gui() -> Box<RpcError> {
     fault(
         ReasonCode::CurrentGui,
@@ -231,7 +241,7 @@ fn other_user() -> Box<RpcError> {
     fault(
         ReasonCode::OtherUser,
         "the computer's lock is taken, and not by a core of this user",
-        "End the program that holds it first: another user's core, or another Crewshed program.",
+        END_THE_LOCKS_HOLDER,
     )
 }
 
@@ -329,7 +339,7 @@ impl Finder {
                     "; it starts none, since a core started from here would stay in the \
                      sandbox",
                 );
-                "Start the core outside the sandbox with `crewshed core start`.".to_string()
+                START_OUTSIDE_THE_SANDBOX.to_string()
             }
             Wanted::Look => format!(
                 "Run this command outside the sandbox, or allow it to connect to the \

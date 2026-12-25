@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use clap::{Arg, ArgAction, ArgMatches, value_parser};
 use crewshed_client::sandbox::Sandbox;
+use crewshed_client::start;
 
 use crate::agent::log::AgentLog;
 use crate::runtime::log::Log;
@@ -72,7 +73,7 @@ pub(super) fn args() -> [Arg; 15] {
         )
         .value_parser(["yes", "no"]),
         flag(
-            "test-stay-in-job",
+            start::STAY_IN_JOB_OPTION,
             "On Windows, has the first step of a start keep the core in its job",
         ),
         value(

@@ -31,21 +31,22 @@ pub const DETACH_MODE: &str = "detach";
 #[cfg(windows)]
 pub const JOB_FORBIDS_EXIT: u8 = 66;
 
-/// the argument of a test that keeps both steps of a start on Windows in the caller's
-/// job.
-#[cfg_attr(
-    all(unix, not(target_os = "macos"), not(debug_assertions)),
-    expect(dead_code, reason = "no supported host starts a core there")
-)]
-const STAY_IN_JOB_ARG: &str = "--test-stay-in-job";
+/// the core's option of a test that keeps both steps of a start on Windows in the
+/// caller's job.
+pub const STAY_IN_JOB_OPTION: &str = "test-stay-in-job";
 
 /// the variable `PATH` of a core that launchd starts: the system's folders and
 /// Homebrew's, as the app sets it for its agent.
 #[cfg(target_os = "macos")]
 pub(crate) const PATH_OF_A_CORE: &str = "/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin";
 
-/// the argument that gives a core the identifier of the attempt that started it.
-pub const ATTEMPT_ARG: &str = "--attempt";
+/// the core's option that gives it the identifier of the attempt that started it.
+pub const ATTEMPT_OPTION: &str = "attempt";
+
+/// the argument of the first step of a start on Windows that only ends, to see whether
+/// it can be started.
+#[cfg(windows)]
+pub const PROBE_ARG: &str = "--probe";
 
 /// what a route did with a start.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -103,9 +104,10 @@ impl Start {
         expect(dead_code, reason = "no supported host starts a core there")
     )]
     pub(crate) fn core_args(&self) -> Vec<OsString> {
-        let mut args = vec![OsString::from(ATTEMPT_ARG), OsString::from(&self.attempt)];
+        let option = |name: &str| OsString::from(format!("--{name}"));
+        let mut args = vec![option(ATTEMPT_OPTION), OsString::from(&self.attempt)];
         if self.answers.stays_in_job() {
-            args.push(OsString::from(STAY_IN_JOB_ARG));
+            args.push(option(STAY_IN_JOB_OPTION));
         }
         args.extend(self.answers.core_args().iter().cloned());
         args
@@ -113,7 +115,8 @@ impl Start {
 }
 
 /// a failure of the route itself, after which no core was started.
-pub(crate) fn failed(why: impl std::fmt::Display) -> Box<RpcError> {
+#[must_use]
+pub fn failed(why: impl std::fmt::Display) -> Box<RpcError> {
     Box::new(RpcError::of(
         ReasonCode::OperationFailed,
         format!("the core cannot be started: {why}"),

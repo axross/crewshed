@@ -19,14 +19,11 @@ use std::{fs, io};
 use winsafe::{self as w, co};
 
 use super::saved::{Saved, command_line};
-use super::{DETACH_MODE, Detached, JOB_FORBIDS_EXIT, Routed, Start, failed};
+use super::{DETACH_MODE, Detached, JOB_FORBIDS_EXIT, PROBE_ARG, Routed, Start, failed};
 use crate::connection::windows::current_user_sid;
 use crate::error::{ReasonCode, RpcError};
 use crate::places::Places;
 use crate::rights;
-
-/// the argument of the first step that only ends, to see whether it can be started.
-const PROBE_ARG: &str = "--probe";
 
 pub(super) fn start(start: &Start) -> Result<Routed, Box<RpcError>> {
     // a way to drop the rights belongs here

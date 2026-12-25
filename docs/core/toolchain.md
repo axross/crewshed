@@ -62,7 +62,11 @@ which removes the image it builds. On Linux the release-profile tests also inclu
 workspace builds beside `crewshed`, so `cargo test --package crewshed` alone needs
 that build first. On macOS they start the cores through launchd and remove their
 jobs; where launchd has no login session they fail, unless
-`CREWSHED_TEST_NO_LOGIN_SESSION=skip` skips them. The Windows and macOS hosted runners have no
+`CREWSHED_TEST_NO_LOGIN_SESSION=skip` skips them. On Windows cargo runs the tests
+in a job that lets nothing leave, so they keep their starts in that job, and the
+test that a core leaves its job is ignored. A further step on Windows runs it by
+starting the built test executable, and fails if it does not run. The Windows and
+macOS hosted runners have no
 Linux Docker daemon, and each test fails rather than skips when one is missing.
 One more step runs on Linux and macOS, `tests/ci/other-user-lock.sh`, and one on
 Windows, `tests/ci/control-pipe-security.ps1` under PowerShell 7; [What the Instance Tests Cover](./foreground-instance.md#what-the-instance-tests-cover) describes the two checks, which run against the core executable too. The `fake-docker`, `fake-tart`, `fake-softnet`,

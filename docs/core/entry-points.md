@@ -36,7 +36,8 @@ Run without arguments, it does the following and then serves
 macOS and Linux, until it receives `SIGTERM`, `SIGINT` or `SIGHUP`:
 
 1. It checks that it does not run inside a
-   [sandbox](./core-service.md#starting-a-core).
+   [sandbox](./core-service.md#starting-a-core), and on Windows that it has no
+   administrator rights.
 2. It takes the lock that says "a core of this user"
    ([Lock and control channel](./file-locations.md#lock-and-control-channel)).
 3. It takes the [machine's lock](./foreground-instance.md#single-instance-lock),
@@ -64,21 +65,23 @@ main thread. It exits with these codes:
 | 1    | It cannot run, or ran into a fault. The reason is on standard error          |
 | 2    | A usage error                                                                |
 | 4    | It runs inside a sandbox, or the check for one failed                        |
-| 6    | A lock or the channel's name is taken                                        |
+| 6    | It has administrator rights on Windows, or a lock or the channel is taken    |
 | 12   | The token store cannot be used. The reason and the fix are on standard error |
 
 A client that starts it passes `--attempt <id>`, under which a core that refuses
 [leaves the reason](./core-service.md#starting-a-core). On Windows it also has the
 mode `detach`, the second step of a start: it starts itself again with the saved
-environment and ends. It also serves the hidden modes in which the runtime starts
+environment, outside any job that still holds it, and ends. It exits with 66 where
+that job lets nothing leave, which the client reports. It also serves the hidden modes in which the runtime starts
 its own executable again.
 
 A debug build alone takes arguments for the tests, each of which needs
 `--test-root <folder>`. That one moves the locks, the channel, the log and the
 configuration under the folder and stands a token store in memory in for the
 system's. The others make that store fail (`--test-store unusable`), answer the
-sandbox check (`--test-sandbox`), set the version that the core gives
-(`--test-version`), end the core while it starts (`--test-crash`) or after a time
+sandbox check (`--test-sandbox`) and the question of administrator rights
+(`--test-elevated`), keep the second step of a start on Windows in its job
+(`--test-stay-in-job`), set the version that the core gives (`--test-version`), end the core while it starts (`--test-crash`) or after a time
 (`--test-lifetime`), leave its channel unanswered (`--test-silent`), hold its locks
 for a while after a stop (`--test-linger`), and log what Docker and Tart say their
 versions are and the names of the `CREWSHED_` variables that the core has
@@ -96,7 +99,9 @@ A debug build takes `--test-root <folder>`, which it also passes to a core that 
 starts, and with it arguments that stand in for the system's answers: whether it
 runs inside a sandbox (`--test-sandbox`), whether a user is signed in at a Mac's
 screen (`--test-signed-in`), and whether it has administrator rights on Windows
-(`--test-elevated`). `--test-core-arg` passes an argument on to the core, and
+(`--test-elevated`). `--test-stay-in-job` keeps both steps of a start on Windows
+in the caller's job, for tests that cargo runs in a job that lets nothing leave.
+`--test-core-arg` passes an argument on to the core, and
 `--test-gate` waits for a byte on standard input before the command does anything.
 A release build refuses them all.
 

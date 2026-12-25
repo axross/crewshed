@@ -32,7 +32,8 @@ neither the caller's limits nor its settings:
 - The client and the core each check for a sandbox, and a check that fails counts
   as one.
 - The core takes the system's environment and not the caller's. On Windows a
-  start from a process with administrator rights is refused.
+  start from a process with administrator rights is refused, and so is a core that
+  has them.
 - A client starts only the `crewshed-core` that lies beside it, and no request
   names a program.
 - The reason that a refused core leaves is in a file that only the user can read,

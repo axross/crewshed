@@ -759,7 +759,7 @@ as the reason of a start that it refuses, for the client that started it.
 | The agent of the current GUI                                                | `refused`               | `after_change` | `current_gui`           |
 | A start while nobody is signed in at the Mac's screen                       | `refused`               | `after_change` | `not_signed_in`         |
 | A start on Windows from a job that lets nothing leave                       | `refused`               | `after_change` | `job_forbids_breakaway` |
-| A start on Windows with administrator rights, which cannot be dropped       | `refused`               | `after_change` | `cannot_drop_rights`    |
+| A start or a core on Windows with administrator rights                      | `refused`               | `after_change` | `cannot_drop_rights`    |
 | A core that ended while it started                                          | `failed`                | `after_change` | `core_ended`            |
 | A command that the older core lacks                                         | `unsupported`           | `after_change` | `core_too_old`          |
 | A confirmation that is missing or was declined                              | `confirmation_required` | `after_change` | `not_confirmed`         |

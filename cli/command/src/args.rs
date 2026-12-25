@@ -135,15 +135,20 @@ fn duration(text: &str) -> Result<NonZeroU64, &'static str> {
         .ok_or(WRONG)
 }
 
+/// the help of an option of `core start` that is for the replacing of an older core,
+/// which this version does not do.
+const NO_EFFECT_YET: &str = "No effect yet: this version replaces no older core";
+
 fn core_command() -> Command {
-    let start = Command::new("start")
+    let mut start = Command::new("start")
         .about("Starts the core, or says that one runs")
-        .arg(flag(
-            "after-jobs",
-            "Waits for running jobs before an older core is replaced",
-        ))
+        .arg(flag("after-jobs", NO_EFFECT_YET))
         .args(loss())
         .args(waiting());
+    // the contract has `core start` take these already
+    for name in ["yes", "max-failed-jobs", "no-wait", "request-key"] {
+        start = start.mut_arg(name, |arg| arg.help(NO_EFFECT_YET));
+    }
     let stop = Command::new("stop")
         .about("Stops the core")
         .arg(flag(
@@ -452,6 +457,36 @@ mod tests {
                 "This version of crewshed does not have this command yet.",
                 "{args}"
             );
+        }
+    }
+
+    #[test]
+    fn the_help_of_core_start_alone_says_which_options_have_no_effect_yet() {
+        let help = |args| match parsed(args) {
+            Parsed::Help(help) => help,
+            _ => panic!("{args} gives no help"),
+        };
+        let start = help("core start --help");
+        for option in [
+            "--after-jobs",
+            "--yes",
+            "--max-failed-jobs",
+            "--no-wait",
+            "--request-key",
+        ] {
+            let line = start.lines().find(|line| line.contains(option));
+            assert!(
+                line.is_some_and(|line| line.contains("No effect yet")),
+                "{option}: {start}"
+            );
+        }
+        assert_eq!(start.matches("No effect yet").count(), 5, "{start}");
+        assert!(start.contains("changes nothing"), "{start}");
+
+        let stop = help("core stop --help");
+        assert!(!stop.contains("No effect"), "{stop}");
+        for meaning in ["waits for those that run", "Accepts any loss"] {
+            assert!(stop.contains(meaning), "{meaning}: {stop}");
         }
     }
 

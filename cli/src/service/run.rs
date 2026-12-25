@@ -1,5 +1,5 @@
 //! the core's process: it takes the machine's lock, checks that the token store can
-//! be used, reads the configuration, opens the channel, and serves until it is told
+//! be used, opens the channel, reads the configuration, and serves until it is told
 //! to stop.
 
 use std::hash::{BuildHasher, RandomState};
@@ -173,6 +173,15 @@ async fn service(
     tokens: &dyn TokenStore,
     log: &AgentLog,
 ) -> Result<(), Failure> {
+    // the open checks the channel's folder, which on macOS is the configuration's, so
+    // it comes before the read, which can write there
+    let channel = Channel::open(lock, roots).map_err(|error| {
+        let code = match error {
+            ChannelError::NameTaken(_) => EXIT_REFUSED,
+            _ => EXIT_FAILED,
+        };
+        Failure::new(code, format!("the channel cannot be opened: {error}"))
+    })?;
     let configured = config::read(folder, profile, tokens, REREAD_PAUSE, log);
     let run = Run {
         run_id: run_id(),
@@ -191,13 +200,7 @@ async fn service(
         run_id,
         core_version,
     });
-    let channel = Channel::open(lock, roots, shared).map_err(|error| {
-        let code = match error {
-            ChannelError::NameTaken(_) => EXIT_REFUSED,
-            _ => EXIT_FAILED,
-        };
-        Failure::new(code, format!("the channel cannot be opened: {error}"))
-    })?;
+    let channel = channel.serve(shared);
     log.info(&format!(
         "The core is running. Its channel is {}.",
         channel.address()

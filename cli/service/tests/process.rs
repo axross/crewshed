@@ -218,6 +218,33 @@ async fn a_client_that_connects_while_the_core_stops_is_told_that_it_is_stopping
     drop(unread);
 }
 
+/// the channel's folder is the configuration's on macOS, so a core that refuses it
+/// has not read the configuration, which can remove a leftover and write one.
+#[cfg(unix)]
+#[test]
+fn a_core_that_refuses_the_folder_of_its_channel_writes_no_configuration() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let root = Folder::new();
+    let channel = root.0.join("channel");
+    std::fs::create_dir(&channel).unwrap();
+    std::fs::set_permissions(&channel, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let json = r#"{"imageName":"actions-runner:local","repositories":[{"owner":"o","repository":"r","name":"r","slots":1,"tokenPath":"/no-such.token","volumes":[]}]}"#;
+    std::fs::write(root.0.join("config.json"), json).unwrap();
+    let leftover = root.0.join(format!("config.toml.{}.tmp", "0".repeat(32)));
+    std::fs::write(&leftover, "").unwrap();
+
+    let (status, _, err) = Core::start(&root.0, &[]).ended();
+    assert_eq!(status.code(), Some(1), "{err}");
+    assert!(err.contains("the channel cannot be opened"), "{err}");
+    assert!(!root.0.join("config.toml").exists());
+    assert!(leftover.exists());
+    let kept = std::fs::read_to_string(root.0.join("config.json")).unwrap();
+    assert_eq!(kept, json);
+    let log = root.contents();
+    assert!(!log.contains("The core is running."), "{log}");
+}
+
 #[tokio::test]
 async fn a_core_does_not_start_while_the_lock_is_held() {
     let root = Folder::new();

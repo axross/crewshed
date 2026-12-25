@@ -2,6 +2,7 @@
 //! clients of the client library.
 
 use std::future::poll_fn;
+use std::pin::pin;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -73,7 +74,9 @@ fn opened(limits: Limits) -> Opened {
     let roots = Roots::for_tests(folder.path());
     let lock = InstanceLock::acquire(&roots).unwrap();
     let core = Core::start(limits);
-    let channel = Channel::open(&lock, &roots, Arc::clone(&core.shared)).unwrap();
+    let channel = Channel::open(&lock, &roots)
+        .unwrap()
+        .serve(Arc::clone(&core.shared));
     Opened {
         core,
         channel,
@@ -87,6 +90,41 @@ async fn connected(places: &Places) -> Result<Connection, ConnectError> {
     connect(places, client())
         .await
         .map(|(connection, _)| connection)
+}
+
+/// as while the core reads its configuration: a client is not told that there is no
+/// core, and is served once the core accepts.
+#[tokio::test]
+async fn a_client_that_connects_before_the_core_serves_waits_and_is_served() {
+    let folder = Folder::new();
+    let roots = Roots::for_tests(folder.path());
+    let lock = InstanceLock::acquire(&roots).unwrap();
+    let unserved = Channel::open(&lock, &roots).unwrap();
+    let core = Core::start(Limits::default());
+    let places = Places::for_tests(folder.path());
+    // on Windows the pipe has one instance until the core accepts, so the second
+    // client waits for another
+    let mut both = pin!(async { tokio::join!(connected(&places), connected(&places)) });
+    let early = tokio::time::timeout(Duration::from_millis(100), &mut both).await;
+    assert!(early.is_err(), "answered before the core served");
+
+    let _channel = unserved.serve(Arc::clone(&core.shared));
+    let (first, second) = within("not served", both).await;
+    first.unwrap();
+    second.unwrap();
+}
+
+#[tokio::test]
+async fn a_channel_that_is_dropped_before_it_is_served_is_closed() {
+    let folder = Folder::new();
+    let roots = Roots::for_tests(folder.path());
+    let lock = InstanceLock::acquire(&roots).unwrap();
+    drop(Channel::open(&lock, &roots).unwrap());
+    let places = Places::for_tests(folder.path());
+    assert!(matches!(
+        within("no answer", connected(&places)).await,
+        Err(ConnectError::NoCore)
+    ));
 }
 
 #[tokio::test]

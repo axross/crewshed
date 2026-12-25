@@ -28,8 +28,8 @@ Two clients, the [command line](./command-line.md) and the GUI, talk to the core
 over [protocol version 3](./protocol-v3.md).
 
 The built part is the [`crewshed-core` executable](./entry-points.md#the-core-executable),
-which no release holds. It takes the machine's lock and the channel, checks the
-token store, reads the configuration, answers the
+which no release holds. It takes the machine's lock, checks the token store,
+opens the channel, reads the configuration, answers the
 [served methods](./protocol-v3.md) and stops. It runs no runners and no builds,
 writes no token and no setting, leaves the current GUI's login start alone, and
 does not watch for sleep or network changes. The client library connects to a

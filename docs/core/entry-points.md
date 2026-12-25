@@ -38,11 +38,14 @@ Run without arguments, it does the following and then serves
 2. It checks that the [token store](./token-store.md) can be used, by storing,
    reading back and removing an entry that holds no secret, under a new name at
    each start.
-3. It reads the [host configuration](./toml-configuration.md), converting a
+3. It opens the [control channel](./foreground-instance.md#control-channel),
+   which on macOS checks the folder that also holds the configuration, so a core
+   that refuses the folder writes no configuration there. From here on a client
+   finds the core, and is answered once the configuration has been read.
+4. It reads the [host configuration](./toml-configuration.md), converting a
    `config.json` as the app does, and looks up the token of each repository and
    organization that it names. A missing or invalid configuration, and a token
    that cannot be read, do not stop it: its state says so.
-4. It opens the [control channel](./foreground-instance.md#control-channel).
 
 It writes its log where the agent writes its own. It works on a thread with a
 stack of 8 MiB of its own, so it does not depend on the small one of a Windows

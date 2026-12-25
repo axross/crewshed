@@ -61,7 +61,26 @@ impl Drop for Place {
     }
 }
 
-/// the open channel; dropping it closes it at once.
+/// the channel before the core serves it: its pipe or socket is there, made with its
+/// checks, and nothing is accepted yet. a client that connects waits, and a drop
+/// closes the channel.
+pub(super) struct Unserved(Listener);
+
+impl Unserved {
+    /// serves every connection on the current runtime.
+    pub(super) fn serve(self, shared: Arc<Shared>) -> Channel {
+        let address = self.0.address();
+        let counts = Arc::new(Counts::default());
+        let accepting = tokio::spawn(accept(self.0, shared, Arc::clone(&counts)));
+        Channel {
+            accepting,
+            counts,
+            address,
+        }
+    }
+}
+
+/// the channel that is served; dropping it closes it at once.
 pub(super) struct Channel {
     accepting: JoinHandle<()>,
     counts: Arc<Counts>,
@@ -75,22 +94,9 @@ impl Drop for Channel {
 }
 
 impl Channel {
-    /// opens the channel, holding the lock, and serves every connection on the
-    /// current runtime.
-    pub(super) fn open(
-        _lock: &InstanceLock,
-        roots: &Roots,
-        shared: Arc<Shared>,
-    ) -> Result<Self, ChannelError> {
-        let listener = Listener::open(roots)?;
-        let address = listener.address();
-        let counts = Arc::new(Counts::default());
-        let accepting = tokio::spawn(accept(listener, shared, Arc::clone(&counts)));
-        Ok(Self {
-            accepting,
-            counts,
-            address,
-        })
+    /// opens the channel on the current runtime, holding the lock.
+    pub(super) fn open(_lock: &InstanceLock, roots: &Roots) -> Result<Unserved, ChannelError> {
+        Listener::open(roots).map(Unserved)
     }
 
     /// where clients reach the channel.

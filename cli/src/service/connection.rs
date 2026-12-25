@@ -35,7 +35,7 @@ use crate::agent::server::Abandon;
 
 use super::changes;
 use super::errors;
-use super::hub::{Ask, Call, Reply, ToHub, response};
+use super::hub::{Ask, Call, Reply, ToHub, WaitPlace, Waits, response};
 
 /// the methods the core serves, which the handshake lists.
 pub(super) const METHODS: [&str; 12] = [
@@ -87,6 +87,8 @@ pub(super) struct Limits {
     pub connections: usize,
     /// subscriptions of one connection.
     pub subscriptions: usize,
+    /// requests of one connection that wait.
+    pub waits: usize,
     /// the most bytes of a message to the core, its line break included.
     pub message_in: usize,
     /// the most bytes of an answer or an event, its line break included.
@@ -102,6 +104,7 @@ impl Default for Limits {
             coalesce: Duration::from_millis(250),
             connections: 32,
             subscriptions: 16,
+            waits: 100,
             message_in: 4 * 1024 * 1024,
             message_out: 16 * 1024 * 1024,
         }
@@ -275,6 +278,7 @@ where
         subscriptions: BTreeMap::new(),
         subscribed: 0,
         waits: Vec::new(),
+        places: Waits::new(limits.waits),
         connected: Instant::now(),
         received: Instant::now(),
     }
@@ -333,7 +337,9 @@ struct Session {
     /// how many subscriptions the connection has had, which names the next.
     subscribed: u64,
     /// the `state.wait` requests that wait, each for its revision.
-    waits: Vec<(Id, u64)>,
+    waits: Vec<(Id, u64, WaitPlace)>,
+    /// the places for requests that wait, here or in the hub.
+    places: Arc<Waits>,
     connected: Instant,
     /// when the latest message arrived.
     received: Instant,
@@ -511,9 +517,11 @@ impl Session {
                     let current = self.current();
                     if current.state_revision >= wanted.state_revision {
                         self.result(id, Ok(&*current)).await
-                    } else {
-                        self.waits.push((id, wanted.state_revision));
+                    } else if let Some(place) = self.places.place() {
+                        self.waits.push((id, wanted.state_revision, place));
                         true
+                    } else {
+                        self.result::<Value>(id, Err(errors::wait_limit())).await
                     }
                 }
             },
@@ -540,9 +548,8 @@ impl Session {
             "operations.get" => {
                 read::<OperationParams>(params).map(|wanted| Ask::Get(wanted.operation))
             }
-            "operations.wait" => {
-                read::<OperationParams>(params).map(|wanted| Ask::Wait(wanted.operation))
-            }
+            "operations.wait" => read::<OperationParams>(params)
+                .map(|wanted| Ask::Wait(wanted.operation, Arc::clone(&self.places))),
             "operations.cancel" => read::<CancelParams>(params).map(Ask::Cancel),
             _ => Err(errors::unknown_method()),
         };
@@ -639,9 +646,9 @@ impl Session {
         }
         let (reached, waits) = std::mem::take(&mut self.waits)
             .into_iter()
-            .partition::<Vec<_>, _>(|(_, revision)| *revision <= state.state_revision);
+            .partition::<Vec<_>, _>(|(_, revision, _)| *revision <= state.state_revision);
         self.waits = waits;
-        for (id, _) in reached {
+        for (id, _, _) in reached {
             if !self.result(id, Ok(&*state)).await {
                 return false;
             }

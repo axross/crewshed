@@ -208,11 +208,17 @@ pub(super) struct Core {
 
 impl Core {
     pub(super) fn start(limits: Limits) -> Self {
+        Self::start_with(limits, |_| {})
+    }
+
+    /// a core whose hub `prepare` changes before it takes requests.
+    pub(super) fn start_with(limits: Limits, prepare: impl FnOnce(&mut Hub)) -> Self {
         let folder = Folder::new();
         folder.write("config.toml", TWO_POOLS);
         let (calls, requests) = mpsc::unbounded_channel::<ToHub>();
         let (ending, ends) = watch::channel(None);
-        let hub = Hub::new(run(), configured(&folder));
+        let mut hub = Hub::new(run(), configured(&folder));
+        prepare(&mut hub);
         let shared = Arc::new(Shared {
             calls,
             state: hub.state(),

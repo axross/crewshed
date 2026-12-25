@@ -108,6 +108,7 @@ reason_codes! {
     ImageUnusable: Refused, AfterChange;
     HostUnsupported: Refused, AfterChange;
     SubscriptionLimit: Refused, AfterChange;
+    WaitLimit: Refused, Later;
     NotCancellable: Refused, No;
     Busy: Busy, Later;
     RequestKeyReused: Conflict, AfterChange;

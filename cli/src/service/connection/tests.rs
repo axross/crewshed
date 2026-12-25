@@ -32,6 +32,7 @@ fn the_limits_are_those_of_the_protocol() {
     assert_eq!(limits.coalesce, Duration::from_millis(250));
     assert_eq!(limits.connections, 32);
     assert_eq!(limits.subscriptions, 16);
+    assert_eq!(limits.waits, 100);
     assert_eq!(limits.message_in, 4 * 1024 * 1024);
     assert_eq!(limits.message_out, 16 * 1024 * 1024);
 }
@@ -337,6 +338,82 @@ async fn a_connection_holds_16_subscriptions() {
         .ask("events.subscribe", json!({"topic": "state"}))
         .await;
     assert_eq!(answer["result"]["subscription"], "s17");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_connection_holds_100_requests_that_wait_of_both_methods_together() {
+    let driven = Driven::new(Limits::default());
+    let mut peer = Peer::connect(&driven.shared, 64 * 1024);
+    peer.hello().await;
+    for _ in 0..99 {
+        peer.send("state.wait", json!({"state_revision": 2})).await;
+    }
+    peer.send("state.wait", json!({"state_revision": 3})).await;
+    let refused = peer.ask("state.wait", json!({"state_revision": 2})).await;
+    assert_eq!(reason(&refused), "wait_limit");
+    assert_eq!(refused["error"]["code"], -32000);
+    // a request that does not wait is answered still, a reached revision included
+    peer.ask("state.wait", json!({"state_revision": 1})).await;
+
+    // the 99 are answered, and their places are free again
+    driven.change(|_| {});
+    for _ in 0..99 {
+        assert_eq!(peer.read().await["result"]["state_revision"], 2);
+    }
+    for _ in 0..99 {
+        peer.send("state.wait", json!({"state_revision": 3})).await;
+    }
+    let refused = peer.ask("state.wait", json!({"state_revision": 3})).await;
+    assert_eq!(reason(&refused), "wait_limit");
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_waits_that_the_hub_holds_count_with_the_others() {
+    let mut operation = String::new();
+    let core = Core::start_with(Limits::default(), |hub| {
+        let origin = ClientInfo {
+            kind: "command_line".to_string(),
+            name: "test".to_string(),
+            version: "1".to_string(),
+        };
+        operation =
+            hub.operations
+                .start("runners.stop", origin, None, std::time::SystemTime::now());
+    });
+    let mut peer = core.peer().await;
+    for _ in 0..50 {
+        peer.send("operations.wait", json!({"operation": operation}))
+            .await;
+        peer.send("state.wait", json!({"state_revision": u64::MAX}))
+            .await;
+    }
+    settle().await;
+    for (method, params) in [
+        ("operations.wait", json!({"operation": operation})),
+        ("state.wait", json!({"state_revision": u64::MAX})),
+    ] {
+        let refused = peer.ask(method, params).await;
+        assert_eq!(reason(&refused), "wait_limit", "{method}");
+    }
+    // another connection has places of its own
+    let mut other = core.peer().await;
+    other
+        .send("operations.wait", json!({"operation": operation}))
+        .await;
+    other.ask("core.ping", json!({})).await;
+
+    // the held ones go on: the end of the core answers those of the operation
+    let stop = peer.send("core.stop", json!({"mode": "now"})).await;
+    let mut cancelled = 0;
+    loop {
+        let answer = peer.read().await;
+        if answer["id"] == stop {
+            break;
+        }
+        assert_eq!(answer["result"]["operation"]["state"], "cancelled");
+        cancelled += 1;
+    }
+    assert_eq!(cancelled, 50);
 }
 
 #[tokio::test(start_paused = true)]

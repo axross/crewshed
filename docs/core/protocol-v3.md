@@ -628,21 +628,22 @@ nobody is subscribed.
 
 Each limit below has a value and a consequence:
 
-| Limit                                   | Value                                  | When it is passed                                                  |
-| --------------------------------------- | -------------------------------------- | ------------------------------------------------------------------ |
-| Connections                             | 32                                     | The next one gets an error and is closed                           |
-| Subscriptions                           | 16 for each connection                 | The next one is refused                                            |
-| From connecting to `core.hello`         | 5 seconds                              | The connection gets an error and is closed                         |
-| Writing one message                     | 10 seconds                             | The connection is closed, with an error where it still takes one   |
-| Silence from a client                   | 90 seconds                             | The connection is closed, and its subscriptions end                |
-| A message to the core                   | 4 MiB                                  | The connection gets an error and is closed                         |
-| A message from the core: answer         | 16 MiB                                 | The answer is an error that says it does not fit                   |
-| A message from the core: event          | 16 MiB                                 | The subscription ends with a notice that says so                   |
-| An `id` that is a string                | 200 characters (Unicode scalar values) | The message is refused as an invalid request, with `id` null       |
-| A `request_key`                         | 200 characters (Unicode scalar values) | The request is refused as `invalid_parameter`                      |
-| Request keys kept                       | 10,000                                 | The oldest is forgotten, and a request with it counts as a new one |
-| Finished operations kept                | 100                                    | The oldest is forgotten, and its id is `not_found`                 |
-| Problems of a configuration in one list | 100                                    | `problems_omitted` counts the rest                                 |
+| Limit                                                           | Value                                  | When it is passed                                                  |
+| --------------------------------------------------------------- | -------------------------------------- | ------------------------------------------------------------------ |
+| Connections                                                     | 32                                     | The next one gets an error and is closed                           |
+| Subscriptions                                                   | 16 for each connection                 | The next one is refused                                            |
+| Requests that wait, `state.wait` and `operations.wait` together | 100 for each connection                | The next one is refused                                            |
+| From connecting to `core.hello`                                 | 5 seconds                              | The connection gets an error and is closed                         |
+| Writing one message                                             | 10 seconds                             | The connection is closed, with an error where it still takes one   |
+| Silence from a client                                           | 90 seconds                             | The connection is closed, and its subscriptions end                |
+| A message to the core                                           | 4 MiB                                  | The connection gets an error and is closed                         |
+| A message from the core: answer                                 | 16 MiB                                 | The answer is an error that says it does not fit                   |
+| A message from the core: event                                  | 16 MiB                                 | The subscription ends with a notice that says so                   |
+| An `id` that is a string                                        | 200 characters (Unicode scalar values) | The message is refused as an invalid request, with `id` null       |
+| A `request_key`                                                 | 200 characters (Unicode scalar values) | The request is refused as `invalid_parameter`                      |
+| Request keys kept                                               | 10,000                                 | The oldest is forgotten, and a request with it counts as a new one |
+| Finished operations kept                                        | 100                                    | The oldest is forgotten, and its id is `not_found`                 |
+| Problems of a configuration in one list                         | 100                                    | `problems_omitted` counts the rest                                 |
 
 An error that answers no request has `id` null.
 
@@ -695,7 +696,7 @@ replacement adds `cause`, the reason code of what stands in the way, such as
 | `unsupported`           | `after_change` | `unknown_method`, `unknown_parameter`, `unknown_word`, `no_common_version`                                                                                              |
 | `invalid_input`         | `after_change` | `invalid_parameter`, `config_invalid`, `config_unusable`, `no_configuration`, `token_invalid`, `message_too_long`                                                       |
 | `confirmation_required` | `after_change` | `loss_not_accepted`, `runners_would_stay_stopped`                                                                                                                       |
-| `refused`               | `later`        | `jobs_running`, `build_running`, `stop_waiting`, `core_stopping`, `being_replaced`, `too_many_connections`, `too_slow`                                                  |
+| `refused`               | `later`        | `jobs_running`, `build_running`, `stop_waiting`, `core_stopping`, `being_replaced`, `too_many_connections`, `too_slow`, `wait_limit`                                    |
 | `refused`               | `after_change` | `handshake_required`, `runners_running`, `marshal_running`, `use_settings`, `fixed_key`, `config_file_form`, `image_unusable`, `host_unsupported`, `subscription_limit` |
 | `refused`               | `no`           | `not_older`, `not_cancellable`                                                                                                                                          |
 | `busy`                  | `later`        | `busy`                                                                                                                                                                  |

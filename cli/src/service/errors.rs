@@ -112,6 +112,14 @@ pub(super) fn subscription_limit() -> Box<RpcError> {
     )
 }
 
+pub(super) fn wait_limit() -> Box<RpcError> {
+    refusal(
+        ReasonCode::WaitLimit,
+        "the connection has the most waiting requests it may hold",
+        "Read the answer of one that waits first.",
+    )
+}
+
 pub(super) fn not_cancellable() -> Box<RpcError> {
     refusal(
         ReasonCode::NotCancellable,

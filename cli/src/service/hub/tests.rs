@@ -7,6 +7,7 @@ use super::*;
 
 struct Rig {
     hub: Hub,
+    waits: Arc<Waits>,
     to: mpsc::UnboundedSender<Response>,
     answers: mpsc::UnboundedReceiver<Response>,
     asked: i64,
@@ -37,6 +38,7 @@ impl Rig {
         let (to, answers) = mpsc::unbounded_channel();
         Self {
             hub: Hub::new(run(), configured(&folder)),
+            waits: Waits::new(2),
             to,
             answers,
             asked: 0,
@@ -67,6 +69,10 @@ impl Rig {
         let answer = self.answered().expect("no answer");
         assert_eq!(answer["id"], id);
         answer
+    }
+
+    fn wait(&self, operation: &str) -> Ask {
+        Ask::Wait(operation.to_string(), Arc::clone(&self.waits))
     }
 
     /// an operation that runs, as a later slice's waiting stop would be.
@@ -110,7 +116,7 @@ fn a_stop_is_an_operation_that_has_already_succeeded() {
     assert_eq!(operation["state"], "succeeded");
     let got = rig.ask(Ask::Get(format!("{RUN_ID}-1")));
     assert_eq!(got["result"]["operation"], operation);
-    let waited = rig.ask(Ask::Wait(format!("{RUN_ID}-1")));
+    let waited = rig.ask(rig.wait(&format!("{RUN_ID}-1")));
     assert_eq!(waited["result"]["operation"], operation);
 }
 
@@ -158,7 +164,7 @@ fn a_request_key_is_compared_without_preview_and_accept() {
 fn a_wait_is_answered_when_its_operation_has_finished() {
     let mut rig = Rig::new();
     let id = rig.running();
-    rig.send(Ask::Wait(id.clone()));
+    rig.send(rig.wait(&id));
     assert_eq!(rig.answered(), None);
     let running = rig.ask(Ask::Get(id));
     assert_eq!(running["result"]["operation"]["state"], "running");
@@ -168,8 +174,8 @@ fn a_wait_is_answered_when_its_operation_has_finished() {
 fn every_wait_is_answered_before_the_stop_that_ends_the_core() {
     let mut rig = Rig::new();
     let id = rig.running();
-    let (first, _) = rig.send(Ask::Wait(id.clone()));
-    let (second, _) = rig.send(Ask::Wait(id.clone()));
+    let (first, _) = rig.send(rig.wait(&id));
+    let (second, _) = rig.send(rig.wait(&id));
     let (stopped, flow) = rig.send(stop("now", false, None));
     assert_eq!(flow, Flow::End);
     for waiting in [first, second] {
@@ -192,17 +198,48 @@ fn the_waits_of_a_connection_that_has_ended_are_dropped() {
     let (other, answers) = mpsc::unbounded_channel();
     rig.hub.handle(Call {
         origin: client("test"),
-        ask: Ask::Wait(id.clone()),
+        ask: rig.wait(&id),
         reply: Reply {
             id: Id::Number(0.into()),
             to: other,
         },
     });
-    rig.send(Ask::Wait(id));
+    rig.send(rig.wait(&id));
     drop(answers);
     assert_eq!(rig.hub.waiting.len(), 2);
     assert_eq!(rig.hub.take(ToHub::Left), Flow::Continue);
     assert_eq!(rig.hub.waiting.len(), 1);
+    // the dropped wait gave its place back
+    assert!(rig.waits.place().is_some());
+}
+
+#[test]
+fn a_wait_past_the_places_of_its_connection_is_refused_until_one_is_free() {
+    let mut rig = Rig::new();
+    let first = rig.running();
+    let second = rig.running();
+    rig.send(rig.wait(&first));
+    rig.send(rig.wait(&second));
+    let refused = rig.ask(rig.wait(&second));
+    assert_eq!(reason(&refused), "wait_limit");
+    // a finished operation is answered without a place
+    let finished = rig.hub.operations.finish(
+        &first,
+        Outcome {
+            state: OperationState::Succeeded,
+            result: None,
+            cancelled_by: None,
+            state_revision: 1,
+        },
+        SystemTime::now(),
+    );
+    rig.hub.settle(finished.as_ref());
+    assert!(rig.answered().is_some());
+    let waited = rig.ask(rig.wait(&first));
+    assert_eq!(waited["result"]["operation"]["state"], "succeeded");
+    rig.send(rig.wait(&second));
+    assert_eq!(rig.answered(), None);
+    assert_eq!(rig.hub.waiting.len(), 2);
 }
 
 #[test]

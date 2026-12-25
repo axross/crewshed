@@ -4,6 +4,7 @@
 //! a token, goes on beside [`Hub::run`]'s requests.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::SystemTime;
 
 use crewshed_client::envelope::{Id, JsonRpc, Outcome as Answer, Response};
@@ -27,8 +28,43 @@ pub(super) enum Ask {
     Stop(StopParams),
     List,
     Get(String),
-    Wait(String),
+    /// for an operation, holding one of the connection's places while it waits.
+    Wait(String, Arc<Waits>),
     Cancel(CancelParams),
+}
+
+/// the requests of one connection that wait, of which there are at most so many.
+/// the connection holds the places of `state.wait`, and the hub those of
+/// `operations.wait`.
+pub(super) struct Waits {
+    held: AtomicUsize,
+    most: usize,
+}
+
+/// one of a connection's places, which is free again when it is dropped.
+pub(super) struct WaitPlace(Arc<Waits>);
+
+impl Waits {
+    pub(super) fn new(most: usize) -> Arc<Self> {
+        Arc::new(Self {
+            held: AtomicUsize::new(0),
+            most,
+        })
+    }
+
+    /// a place for a request that is about to wait, when one is free.
+    pub(super) fn place(self: &Arc<Self>) -> Option<WaitPlace> {
+        let taken = self.held.fetch_add(1, Ordering::SeqCst);
+        let place = WaitPlace(Arc::clone(self));
+        // dropping the place gives back what was counted over the most
+        (taken < self.most).then_some(place)
+    }
+}
+
+impl Drop for WaitPlace {
+    fn drop(&mut self) {
+        self.0.held.fetch_sub(1, Ordering::SeqCst);
+    }
 }
 
 /// where a request's answer goes.
@@ -89,7 +125,7 @@ pub(super) struct Hub {
     pub(super) operations: Operations,
     published: watch::Sender<Arc<State>>,
     /// the `operations.wait` requests that wait, each for its operation.
-    waiting: Vec<(String, Reply)>,
+    waiting: Vec<(String, Reply, WaitPlace)>,
 }
 
 impl Hub {
@@ -151,7 +187,7 @@ impl Hub {
         match told {
             ToHub::Call(call) => self.handle(*call),
             ToHub::Left => {
-                self.waiting.retain(|(_, reply)| !reply.to.is_closed());
+                self.waiting.retain(|(_, reply, _)| !reply.to.is_closed());
                 Flow::Continue
             }
         }
@@ -167,9 +203,12 @@ impl Hub {
                 operations: self.operations.listed(),
             })),
             Ask::Get(id) => reply.send(self.found(&id)),
-            Ask::Wait(id) => match self.operations.find(&id) {
+            Ask::Wait(id, waits) => match self.operations.find(&id) {
                 Ok(operation) if operation.state == OperationState::Running => {
-                    self.waiting.push((id, reply));
+                    match waits.place() {
+                        Some(place) => self.waiting.push((id, reply, place)),
+                        None => reply.send(Err::<OneOperation, _>(errors::wait_limit())),
+                    }
                 }
                 _ => reply.send(self.found(&id)),
             },
@@ -281,9 +320,9 @@ impl Hub {
         };
         let (answered, waiting) = std::mem::take(&mut self.waiting)
             .into_iter()
-            .partition::<Vec<_>, _>(|(id, _)| *id == operation.id);
+            .partition::<Vec<_>, _>(|(id, _, _)| *id == operation.id);
         self.waiting = waiting;
-        for (_, reply) in answered {
+        for (_, reply, _) in answered {
             reply.send(Ok(OneOperation {
                 operation: operation.clone(),
             }));

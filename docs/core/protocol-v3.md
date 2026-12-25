@@ -36,9 +36,16 @@ Two parts of the design exist. The client library,
 
 It also holds the types of `events.ended` and `core.ending`, which have no
 schema, and a connection to a core that runs. The types hold the words and fields
-that these need today, so the state lacks `images`, `build`,
-`leftovers_possible`, `settings`, `login_entry`, `keep_awake`, a configuration's
-`revision` and `last_apply`, and the `resume` and `return_due` of `runners`.
+that these need today, so of what this page gives them they lack:
+
+- in the state, and so in its updates: `images`, `build`, `leftovers_possible`,
+  `settings`, `login_entry`, `keep_awake`, a configuration's `revision` and
+  `last_apply`, and the `resume` and `return_due` of `runners`;
+- in the core status: `leftovers_possible`;
+- in the result of an operation: `leftovers_possible`, `images` and
+  `handed_over`;
+- in a loss: `return`, `images_to_build` and `export_room`; and
+- in the data of an error: `cause`.
 
 The [core service](./core-service.md) is built as far as an idle one:
 `cli/src/service/`, which the

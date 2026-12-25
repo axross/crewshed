@@ -1,8 +1,11 @@
 //! the connection against a core that the test plays on the other end of a stream,
 //! with the runtime's clock paused.
 
+use std::pin::Pin;
+use std::task::{Context, Poll};
+
 use serde_json::{Value, json};
-use tokio::io::{DuplexStream, Lines, ReadHalf, WriteHalf};
+use tokio::io::{DuplexStream, Lines, ReadBuf, ReadHalf, WriteHalf};
 use tokio::time::{Instant, sleep};
 
 use super::*;
@@ -364,4 +367,57 @@ async fn a_core_of_another_version_is_connected_to_and_says_its_version() {
     };
     let (connected, _core) = tokio::join!(handshake(near, client(), HELLO_WITHIN), newer);
     assert_eq!(connected.unwrap().0.hello().version, 4);
+}
+
+/// what a peer that goes away shows as, from system to system.
+const GONE: [io::ErrorKind; 3] = [
+    io::ErrorKind::ConnectionReset,
+    io::ErrorKind::ConnectionAborted,
+    io::ErrorKind::BrokenPipe,
+];
+
+#[test]
+fn a_connect_whose_peer_goes_away_is_no_core_and_a_refusal_of_access_stays_one() {
+    let nothing = [io::ErrorKind::NotFound, io::ErrorKind::ConnectionRefused];
+    for kind in GONE.into_iter().chain(nothing) {
+        let found = not_connected(&kind.into());
+        assert!(matches!(found, ConnectError::NoCore), "{kind:?}: {found:?}");
+    }
+    let refused = not_connected(&io::ErrorKind::PermissionDenied.into());
+    assert!(matches!(refused, ConnectError::Failed(_)), "{refused:?}");
+}
+
+/// a stream whose every read and write finds the peer gone.
+struct Gone(io::ErrorKind);
+
+impl AsyncRead for Gone {
+    fn poll_read(
+        self: Pin<&mut Self>,
+        _: &mut Context<'_>,
+        _: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        Poll::Ready(Err(self.0.into()))
+    }
+}
+
+impl AsyncWrite for Gone {
+    fn poll_write(self: Pin<&mut Self>, _: &mut Context<'_>, _: &[u8]) -> Poll<io::Result<usize>> {
+        Poll::Ready(Err(self.0.into()))
+    }
+
+    fn poll_flush(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Poll::Ready(Err(self.0.into()))
+    }
+
+    fn poll_shutdown(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Poll::Ready(Err(self.0.into()))
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_read_and_a_write_that_find_the_peer_gone_end_the_connection() {
+    for kind in GONE {
+        let ended = handshake(Gone(kind), client(), HELLO_WITHIN).await;
+        assert!(matches!(ended, Err(ConnectError::NotProtocol)), "{kind:?}");
+    }
 }

@@ -32,8 +32,7 @@ pub(super) async fn connect(places: &Places) -> Result<Stream, ConnectError> {
         Err(error) if error.kind() == io::ErrorKind::TimedOut => {
             Err(ConnectError::NotAnswering { pid: None })
         }
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Err(ConnectError::NoCore),
-        Err(error) => Err(ConnectError::Failed(error.to_string())),
+        Err(error) => Err(super::not_connected(&error)),
     }
 }
 

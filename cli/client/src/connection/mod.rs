@@ -10,6 +10,7 @@ pub(crate) mod windows;
 
 use std::collections::HashMap;
 use std::fmt;
+use std::io;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -94,6 +95,23 @@ impl fmt::Display for ConnectError {
 }
 
 impl std::error::Error for ConnectError {}
+
+/// what a connect that the system did not make means. a peer that goes away at that
+/// moment shows as one of several errors, from system to system: linux resets a
+/// connection that still waits when its listener closes. that is no core to reach,
+/// and no refusal of access. a read and a write take any error as the connection's
+/// end.
+fn not_connected(error: &io::Error) -> ConnectError {
+    use io::ErrorKind as Kind;
+    match error.kind() {
+        Kind::NotFound
+        | Kind::ConnectionRefused
+        | Kind::ConnectionReset
+        | Kind::ConnectionAborted
+        | Kind::BrokenPipe => ConnectError::NoCore,
+        _ => ConnectError::Failed(error.to_string()),
+    }
+}
 
 /// why a request has no result.
 #[derive(Debug)]

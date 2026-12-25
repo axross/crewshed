@@ -37,10 +37,7 @@ pub(super) async fn connect(places: &Places) -> Result<UnixStream, ConnectError>
     }
     UnixStream::connect(places.socket_path())
         .await
-        .map_err(|error| match error.kind() {
-            io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused => ConnectError::NoCore,
-            _ => ConnectError::Failed(error.to_string()),
-        })
+        .map_err(|error| super::not_connected(&error))
 }
 
 /// the current user's ID, from the account's entry.

@@ -11,7 +11,8 @@
 
 mod common;
 
-use std::process::Stdio;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -23,6 +24,11 @@ use crewshed_client::{attempt, sandbox};
 
 /// within which a refused or failed start is reported.
 const REPORTED_WITHIN: Duration = Duration::from_secs(20);
+/// within which a command ends that waits until the time of a start is over. that
+/// time leaves a second of the 20, which a loaded computer spends on starting the
+/// processes, so this only shows that the command ends; the client library's tests
+/// show on a paused clock that a start reports within the 20.
+const ENDS_WITHIN: Duration = Duration::from_secs(45);
 /// within which a command answers that finds a running core and only reads.
 const READS_WITHIN: Duration = Duration::from_secs(2);
 
@@ -191,7 +197,7 @@ fn a_core_that_ends_while_it_starts_is_reported_with_its_log() {
         error["message"].as_str().unwrap().contains(&logs),
         "{error}"
     );
-    assert!(ran.took < REPORTED_WITHIN, "{ran:?}");
+    assert!(ran.took < ENDS_WITHIN, "{ran:?}");
 }
 
 /// the process that the message of an error names.
@@ -216,7 +222,7 @@ fn a_core_of_this_user_that_does_not_answer_is_said_and_none_is_started() {
     let silent = "--test-core-arg=--test-silent";
     let first = rig.run(&[silent, "core", "start"]);
     let process = named_process(&first.refused(11, "core_silent"));
-    assert!(first.took < REPORTED_WITHIN, "{first:?}");
+    assert!(first.took < ENDS_WITHIN, "{first:?}");
 
     // each later command names the same process. on Windows the first one takes the
     // channel's only instance, so the later ones learn it from the core's lock
@@ -227,7 +233,7 @@ fn a_core_of_this_user_that_does_not_answer_is_said_and_none_is_started() {
     ] {
         let ran = rig.run(command);
         assert_eq!(named_process(&ran.refused(11, "core_silent")), process);
-        assert!(ran.took < REPORTED_WITHIN, "{ran:?}");
+        assert!(ran.took < ENDS_WITHIN, "{ran:?}");
     }
     // one core, of the first start
     assert_eq!(rig.logs().matches("Logging to").count(), 1);
@@ -243,9 +249,71 @@ fn a_held_lock_of_this_users_core_starts_none() {
     for command in [&["core", "start"][..], &["core", "status"]] {
         let ran = rig.run(command);
         ran.refused(11, "core_silent");
-        assert!(ran.took < REPORTED_WITHIN, "{ran:?}");
+        assert!(ran.took < ENDS_WITHIN, "{ran:?}");
     }
     rig.started_nothing();
+}
+
+/// a core that another one beat to the lock of the user's core leaves that as its
+/// reason, and the start waits for the other one.
+#[test]
+fn a_start_whose_core_loses_the_lock_waits_for_the_core_that_has_it() {
+    if !can_start() {
+        return;
+    }
+    let rig = Rig::new();
+    let (locks, channel) = (rig.root.join("gate-locks"), rig.root.join("gate-channel"));
+    let waiting = |gate: &Path| {
+        let mut file = gate.as_os_str().to_owned();
+        file.push(".waiting");
+        PathBuf::from(file).exists()
+    };
+    let gated = format!("--test-core-arg=--test-gate-locks={}", locks.display());
+    let mut start = rig
+        .command(&[&gated, "core", "start"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    common::until(Duration::from_secs(30), "the started core's wait", || {
+        waiting(&locks)
+    });
+    // another core, of no start of this command's, takes the locks first
+    let _other = Killed(
+        Command::new(common::core_program())
+            .arg("--test-root")
+            .arg(&rig.root)
+            .args(["--test-elevated", "no", "--test-lifetime", "120"])
+            .arg("--test-gate-channel")
+            .arg(&channel)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    common::until(Duration::from_secs(30), "the other core's locks", || {
+        waiting(&channel)
+    });
+    std::fs::write(&locks, "").unwrap();
+    // longer than a core tries for a lock before it leaves its reason
+    std::thread::sleep(Duration::from_secs(4));
+    assert!(start.try_wait().unwrap().is_none(), "the start gave up");
+    std::fs::write(&channel, "").unwrap();
+    let ran = Ran::of(&start.wait_with_output().unwrap(), Duration::ZERO);
+    assert_eq!(ran.code, 0, "{ran:?}");
+    assert_eq!(ran.document()["started"], false);
+}
+
+/// a process that a test started itself, which is ended with the test.
+struct Killed(Child);
+
+impl Drop for Killed {
+    fn drop(&mut self) {
+        // one that has ended is not an error here
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
 }
 
 #[cfg(unix)]

@@ -1,7 +1,7 @@
 //! what a test gives the core in place of the system's own, and the answers of the
 //! system that a test cannot cause. only a debug build has any of it.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::time::Duration;
@@ -31,10 +31,12 @@ pub(super) struct Test {
     silent: bool,
     linger: Option<Duration>,
     report: bool,
+    gate_locks: Option<PathBuf>,
+    gate_channel: Option<PathBuf>,
 }
 
 /// the arguments that a test gives.
-pub(super) fn args() -> [Arg; 11] {
+pub(super) fn args() -> [Arg; 14] {
     let flag = |name: &'static str, help: &'static str| {
         Arg::new(name)
             .long(name)
@@ -96,6 +98,22 @@ pub(super) fn args() -> [Arg; 11] {
             "Logs what Docker and Tart say their versions are, and the names of the \
              CREWSHED_ variables",
         ),
+        flag(
+            "test-first-step-fails",
+            "On Windows, fails the first step of a start",
+        ),
+        value(
+            "test-gate-locks",
+            "FILE",
+            "Writes FILE.waiting and waits for FILE before it takes the locks",
+        )
+        .value_parser(value_parser!(PathBuf)),
+        value(
+            "test-gate-channel",
+            "FILE",
+            "Writes FILE.waiting and waits for FILE before it opens the channel",
+        )
+        .value_parser(value_parser!(PathBuf)),
     ]
 }
 
@@ -139,6 +157,8 @@ pub(super) fn read(matches: &ArgMatches) -> Test {
             .copied()
             .map(Duration::from_millis),
         report: matches.get_flag("test-report"),
+        gate_locks: matches.get_one::<PathBuf>("test-gate-locks").cloned(),
+        gate_channel: matches.get_one::<PathBuf>("test-gate-channel").cloned(),
     }
 }
 
@@ -151,6 +171,14 @@ impl Test {
 
     pub(super) fn silent(&self) -> bool {
         self.silent
+    }
+
+    pub(super) fn gate_locks(&self) {
+        gate(self.gate_locks.as_deref());
+    }
+
+    pub(super) fn gate_channel(&self) {
+        gate(self.gate_channel.as_deref());
     }
 
     pub(super) fn linger(&self) {
@@ -182,6 +210,21 @@ impl Test {
             .collect();
         names.sort();
         log.info(&format!("Test report: variables {names:?}."));
+    }
+}
+
+/// says that the core waits at `file`, and waits for it, so that a test decides what
+/// happens in between.
+fn gate(file: Option<&Path>) {
+    let Some(file) = file else {
+        return;
+    };
+    let mut waiting = file.as_os_str().to_owned();
+    waiting.push(".waiting");
+    // a test that cannot see it fails by itself
+    let _ = std::fs::write(waiting, "");
+    while !file.exists() {
+        std::thread::sleep(Duration::from_millis(20));
     }
 }
 

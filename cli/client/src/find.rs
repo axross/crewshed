@@ -6,6 +6,8 @@
 //!   where the current GUI's agent is.
 //! - a sandbox is looked for before "no core" or "another user's core" is said.
 //! - only the holder of the start lock starts a core.
+//! - a start waits out a core that stops, and one that another start's core lost the
+//!   lock of this user's core to.
 //! - when a start gives no core, the locks tell what is there.
 
 use std::ffi::OsString;
@@ -145,6 +147,8 @@ enum Seen {
     Running(Reached),
     Gui,
     Refused(Box<RpcError>),
+    /// a core that takes no more requests, since it is stopping.
+    Stopping(Box<RpcError>),
     /// the pipe of the channel is another user's process.
     Foreign,
     /// a channel that takes the connection and gives no answer, with the process that
@@ -182,13 +186,40 @@ fn other_user() -> Box<RpcError> {
 /// names the process that serves the channel, as the system told it, or else the one
 /// that is known to hold the core's lock.
 fn core_silent(places: &Places, pid: Option<u32>) -> Box<RpcError> {
+    const TRY_AGAIN: &str = "Try again, and if it goes on, end the core's process.";
     let pid = pid.or_else(|| lock::core_process(places));
-    let named = pid.map_or_else(String::new, |pid| format!(" (process {pid})"));
-    fault(
-        ReasonCode::CoreSilent,
-        format!("a core of this user is there{named} and does not answer"),
-        "Try again, and if it goes on, end the core's process.",
-    )
+    let (message, next_step) = match pid {
+        Some(pid) => (
+            format!("a core of this user is there (process {pid}) and does not answer"),
+            TRY_AGAIN,
+        ),
+        // any account can take a pipe's name on Windows, and no core says that it
+        // holds this one
+        None if cfg!(windows) => (
+            "the lock of this user's core is taken and no core answers: a core of this \
+             user holds it and does not answer, or another program took its name"
+                .to_string(),
+            "Try again, and if it goes on, end the core's process, or restart the \
+             computer to end a program that took the name.",
+        ),
+        None => (
+            "a core of this user is there and does not answer".to_string(),
+            TRY_AGAIN,
+        ),
+    };
+    fault(ReasonCode::CoreSilent, message, next_step)
+}
+
+/// no start got its turn: the lock that one command at a time holds to start a core
+/// stayed taken, and no core is there yet.
+fn start_lock_kept() -> Box<RpcError> {
+    let message = if cfg!(windows) {
+        "the lock that one command at a time holds to start a core stays taken: another \
+         command is still starting it, or another program took the lock's name"
+    } else {
+        "another command is still starting the core"
+    };
+    fault(ReasonCode::Busy, message, "Try again in a moment.")
 }
 
 fn sandboxed(found: &Sandbox) -> Box<RpcError> {
@@ -259,6 +290,11 @@ impl Finder {
                 });
             }
             Err(ConnectError::CurrentGui) => return Seen::Gui,
+            Err(ConnectError::Refused(error))
+                if error.data.reason == Reason::Known(ReasonCode::CoreStopping) =>
+            {
+                return Seen::Stopping(error);
+            }
             Err(ConnectError::Refused(error)) => return Seen::Refused(error),
             Err(ConnectError::ServerNotThisUser) => return Seen::Foreign,
             Err(ConnectError::Failed(why)) => return Seen::Blocked(why),
@@ -290,7 +326,7 @@ impl Finder {
             match self.look(left).await {
                 Seen::Running(reached) => return Ok(Some(reached)),
                 Seen::Gui => return Err(current_gui()),
-                Seen::Refused(error) => return Err(error),
+                Seen::Refused(error) | Seen::Stopping(error) => return Err(error),
                 Seen::Silent(pid) => return Err(core_silent(&self.places, pid)),
                 Seen::Blocked(why) => {
                     self.outside_a_sandbox().await?;
@@ -344,7 +380,7 @@ impl Finder {
                 self.outside_a_sandbox().await?;
                 return Err(other_user());
             }
-            Seen::Silent(_) | Seen::Busy | Seen::Held | Seen::Nothing => {
+            Seen::Stopping(_) | Seen::Silent(_) | Seen::Busy | Seen::Held | Seen::Nothing => {
                 self.outside_a_sandbox().await?;
             }
         }
@@ -355,23 +391,41 @@ impl Finder {
             match lock::try_take(&self.places, Lock::Start) {
                 Ok(Some(held)) => break held,
                 Ok(None) if Instant::now() < until => sleep(LOOK_AGAIN).await,
-                Ok(None) => return self.without_a_core(None).await,
+                Ok(None) => {
+                    return match self.locks() {
+                        Ok((false, false)) => Err(start_lock_kept()),
+                        _ => self.without_a_core(None).await,
+                    };
+                }
                 Err(error) => return Err(self.access_denied(&error.to_string())),
             }
         };
 
-        // another client can have started one while this waited for the lock
+        // the attempt whose core is waited for; none while this has started no core,
+        // and another client can have started one while this waited for the lock
+        let mut attempt: Option<String> = None;
         let mut silent = None;
+        let mut stopping = None;
         let mut held_before = false;
         loop {
-            match self.look(left(until)).await {
-                Seen::Running(reached) => return Ok(reached),
+            let seen = self.look(left(until)).await;
+            // the core that stops has ended once its lock is free. until then it closes
+            // its channel, and can be too late for a look with little time left
+            if matches!(seen, Seen::Nothing | Seen::Held) {
+                stopping = None;
+            }
+            match seen {
+                Seen::Running(mut reached) => {
+                    reached.started = attempt.is_some();
+                    return Ok(reached);
+                }
                 Seen::Gui => return Err(current_gui()),
                 Seen::Refused(error) => return Err(error),
-                Seen::Blocked(why) => return Err(self.access_denied(&why)),
-                Seen::Foreign => return Err(other_user()),
-                Seen::Nothing => break,
-                Seen::Held => {
+                Seen::Stopping(error) => stopping = Some(error),
+                Seen::Silent(pid) => silent = pid.or(silent),
+                Seen::Blocked(why) if attempt.is_none() => return Err(self.access_denied(&why)),
+                Seen::Foreign if attempt.is_none() => return Err(other_user()),
+                Seen::Held if attempt.is_none() => {
                     if held_before {
                         return Err(other_user());
                     }
@@ -379,18 +433,38 @@ impl Finder {
                     sleep(GUI_AGAIN).await;
                     continue;
                 }
-                Seen::Silent(pid) => silent = pid.or(silent),
-                Seen::Busy => {}
+                Seen::Nothing if attempt.is_none() && Instant::now() < until => {
+                    attempt = Some(self.launch(until).await?);
+                    continue;
+                }
+                _ => {}
+            }
+            let left_by_it = attempt
+                .as_deref()
+                .and_then(|id| attempt::take(&self.places, id));
+            if let Some(reason) = left_by_it {
+                if reason.data.reason != Reason::Known(ReasonCode::CoreSilent) {
+                    return self.refused(reason).await;
+                }
+                // it lost the lock of this user's core to one that still starts or
+                // ends, which is waited for, and replaced if it goes away
+                attempt = None;
             }
             if Instant::now() >= until {
+                if let Some(stopping) = stopping {
+                    return Err(stopping);
+                }
+                if attempt.is_none() && matches!(self.locks(), Ok((false, false))) {
+                    return Err(start::failed("no time was left to start one"));
+                }
                 return self.without_a_core(silent).await;
             }
             sleep(LOOK_AGAIN).await;
         }
-        if Instant::now() >= until {
-            return self.without_a_core(silent).await;
-        }
+    }
 
+    /// starts a core by the system's route, and gives the identifier of the attempt.
+    async fn launch(&self, until: Instant) -> Result<String, Box<RpcError>> {
         let attempt = attempt::new_id();
         attempt::prepare(&self.places).map_err(start::failed)?;
         let request = Start {
@@ -400,29 +474,19 @@ impl Finder {
             answers: self.answers.clone(),
             until: until.into_std(),
         };
-        tokio::task::spawn_blocking(move || start::start(&request))
+        let routed = tokio::task::spawn_blocking(move || start::start(&request))
             .await
-            .map_err(start::failed)??;
-
-        loop {
-            match self.look(left(until)).await {
-                Seen::Running(mut reached) => {
-                    reached.started = true;
-                    return Ok(reached);
-                }
-                Seen::Gui => return Err(current_gui()),
-                Seen::Refused(error) => return Err(error),
-                Seen::Silent(pid) => silent = pid.or(silent),
-                _ => {}
-            }
-            if let Some(reason) = attempt::take(&self.places, &attempt) {
-                return self.refused(reason).await;
-            }
-            if Instant::now() >= until {
-                return self.without_a_core(silent).await;
-            }
-            sleep(LOOK_AGAIN).await;
+            .map_err(start::failed)?;
+        match routed {
+            Ok(()) => Ok(attempt),
+            Err(failure) => Err(self.route_failed(&attempt, failure)),
         }
+    }
+
+    /// what a route that failed is reported as: a step of it that could not go on
+    /// leaves why under the attempt, which says more than how that step ended.
+    fn route_failed(&self, attempt: &str, failure: Box<RpcError>) -> Box<RpcError> {
+        attempt::take(&self.places, attempt).map_or(failure, Box::new)
     }
 
     /// what the reason that this attempt's core left means to the caller.
@@ -458,5 +522,104 @@ impl Finder {
                 "Read the core's log, then run `crewshed core start` again.",
             )),
         }
+    }
+}
+
+#[cfg(test)]
+#[cfg(all(unix, debug_assertions))]
+mod tests {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    use tokio::net::UnixListener;
+
+    use super::*;
+
+    /// a finder at a test root of its own, told that it is outside a sandbox.
+    fn finder(name: &str) -> (Finder, PathBuf) {
+        let root = std::env::temp_dir().join(format!("cs-find-{}-{name}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let places = Places::for_tests(&root);
+        lock::prepare(&places).unwrap();
+        let finder = Finder {
+            places,
+            client: ClientInfo {
+                kind: "command_line".to_string(),
+                name: "test".to_string(),
+                version: "0".to_string(),
+            },
+            core: root.join("no-core"),
+            answers: Answers {
+                sandbox: Some(Sandbox::Outside),
+                ..Answers::default()
+            },
+        };
+        (finder, root)
+    }
+
+    /// starts where no core can come to answer, and gives the reason. the clock is
+    /// tokio's paused one, so the time is that of the waits alone, however slow the
+    /// computer is.
+    async fn reported(finder: &Finder) -> Reason {
+        let began = Instant::now();
+        let error = finder.start().await.unwrap_err();
+        let took = began.elapsed();
+        assert!(took <= Duration::from_secs(20), "{took:?}");
+        error.data.reason
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_start_that_fails_is_reported_within_20_seconds() {
+        // a core that hangs, with its channel and without, and another command that
+        // does not end its start
+        let (silent, root) = finder("silent");
+        let core = lock::try_take(&silent.places, Lock::Core).unwrap().unwrap();
+        let listener = std::os::unix::net::UnixListener::bind(silent.places.socket_path()).unwrap();
+        assert_eq!(reported(&silent).await, ReasonCode::CoreSilent.into());
+        drop(listener);
+        std::fs::remove_file(silent.places.socket_path()).unwrap();
+        assert_eq!(reported(&silent).await, ReasonCode::CoreSilent.into());
+        drop(core);
+        let starting = lock::try_take(&silent.places, Lock::Start)
+            .unwrap()
+            .unwrap();
+        assert_eq!(reported(&silent).await, ReasonCode::Busy.into());
+        drop(starting);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_core_that_is_still_stopping_at_the_end_is_said_to_be_stopping() {
+        let (finder, root) = finder("stopping");
+        let _core = lock::try_take(&finder.places, Lock::Core).unwrap().unwrap();
+        let listener = UnixListener::bind(finder.places.socket_path()).unwrap();
+        let serving = tokio::spawn(async move {
+            let refusal = RpcError::of(ReasonCode::CoreStopping, "the core is stopping", "Wait.");
+            let answer = serde_json::json!({"jsonrpc": "2.0", "id": null, "error": refusal});
+            loop {
+                let (stream, _) = listener.accept().await.unwrap();
+                let mut stream = BufReader::new(stream);
+                let mut hello = String::new();
+                let _ = stream.read_line(&mut hello).await;
+                let _ = stream
+                    .get_mut()
+                    .write_all(format!("{answer}\n").as_bytes())
+                    .await;
+            }
+        });
+        assert_eq!(reported(&finder).await, ReasonCode::CoreStopping.into());
+        serving.abort();
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn the_reason_that_a_step_of_the_route_left_is_the_one_reported() {
+        let (finder, root) = finder("route");
+        attempt::prepare(&finder.places).unwrap();
+        let ran = start::failed("the first step ended with code 1");
+        let id = attempt::new_id();
+        assert_eq!(finder.route_failed(&id, ran.clone()), ran);
+        let left = RpcError::of(ReasonCode::OperationFailed, "why", "Try again.");
+        attempt::leave(&finder.places, &id, &left).unwrap();
+        assert_eq!(*finder.route_failed(&id, ran), left);
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

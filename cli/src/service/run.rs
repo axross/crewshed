@@ -294,6 +294,8 @@ fn locked(roots: &Roots, places: &Places, options: &Options) -> Result<(), Failu
     // the client's start refuses these rights too; this is for a core that something
     // else started
     rights::refuse_administrator(options.elevated()).map_err(Failure::rights)?;
+    #[cfg(debug_assertions)]
+    options.test.gate_locks();
     // declared first, so that it is released last: while it is held, a client knows
     // that a core of this user is there
     let _core = user_lock(places)?;
@@ -348,6 +350,8 @@ fn serve(
     store::check(store.as_ref(), REREAD_PAUSE).map_err(|error| unusable(&error))?;
     #[cfg(debug_assertions)]
     options.test.report(log);
+    #[cfg(debug_assertions)]
+    options.test.gate_channel();
     let runtime = single_threaded_runtime()
         .map_err(|error| Failure::ended(format!("the async runtime cannot start: {error}")))?;
     // a host that is neither runs the core only in the tests

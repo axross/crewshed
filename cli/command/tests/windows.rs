@@ -97,6 +97,21 @@ fn a_job_around_one_that_lets_leave_is_said_and_no_core_is_started() {
     rig.started_nothing();
 }
 
+/// the first step has no console, so why it could not go on reaches the client by
+/// file, in the test's folder.
+#[test]
+fn the_first_steps_own_reason_is_the_one_reported() {
+    let rig = Rig::new();
+    let ran = rig.run(&["--test-core-arg=--test-first-step-fails", "core", "start"]);
+    let error = ran.refused(13, "operation_failed");
+    let message = error["message"].as_str().unwrap();
+    assert!(
+        message.contains("the test says that the first step fails"),
+        "{message}"
+    );
+    rig.started_nothing();
+}
+
 #[test]
 fn a_terminal_with_administrator_rights_starts_no_core() {
     let rig = Rig::new();

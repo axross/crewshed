@@ -108,8 +108,18 @@ fn detach(args: &[OsString], err: &mut dyn Write) -> ExitCode {
     let stays = matches.get_flag("test-stay-in-job");
     #[cfg(not(debug_assertions))]
     let stays = false;
-    let started = std::env::current_exe()
-        .and_then(|program| start::detach(&program, rest, folder.as_deref(), stays));
+    #[cfg(debug_assertions)]
+    let fails = matches.get_flag("test-first-step-fails");
+    #[cfg(not(debug_assertions))]
+    let fails = false;
+    let started = if fails {
+        Err(std::io::Error::other(
+            "the test says that the first step fails",
+        ))
+    } else {
+        std::env::current_exe()
+            .and_then(|program| start::detach(&program, rest, folder.as_deref(), stays))
+    };
     match started {
         Ok(start::Detached::Started) => ExitCode::from(run::EXIT_OK),
         // the client, which waits for this process, says what the code means

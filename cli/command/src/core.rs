@@ -317,7 +317,8 @@ async fn stop_core(
             output.result(&preview, &words);
             return Ok(output.done());
         }
-        Err(CallError::Closed | CallError::Silent) => {
+        // only a stop that was asked for can be what ended the core
+        Err(CallError::Closed | CallError::Silent) if !asked.preview => {
             return ended_without_an_answer(finder, &mut reached, output).await;
         }
         Err(error) => return Err(unanswered(error)),

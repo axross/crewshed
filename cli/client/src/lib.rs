@@ -35,7 +35,8 @@ pub mod state;
 pub mod stop;
 mod strict;
 pub mod token;
-// launchd's and the sandbox check's on macOS; the tests run it on other unix too
+// launchd's, the sandbox check's and the account's on macOS; the tests run it on other
+// unix too
 #[cfg(any(target_os = "macos", all(test, unix)))]
 #[cfg_attr(
     not(target_os = "macos"),

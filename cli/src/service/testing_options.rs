@@ -239,7 +239,10 @@ fn version(program: &str, args: &[&str]) -> String {
     command.args(args).stdin(Stdio::null());
     // a console program of a core without a console would open a window
     #[cfg(windows)]
-    std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000);
+    std::os::windows::process::CommandExt::creation_flags(
+        &mut command,
+        crate::runtime::docker::CREATE_NO_WINDOW,
+    );
     match command.output() {
         Ok(output) if output.status.success() => {
             format!("{:?}", String::from_utf8_lossy(&output.stdout).trim())

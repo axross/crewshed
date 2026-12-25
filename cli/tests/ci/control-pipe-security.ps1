@@ -11,8 +11,8 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-# connects to the pipe $Name, fails unless it is this user's and grants this user
-# alone, and returns the open client.
+# connects to the pipe $Name and fails unless it is this user's and grants this
+# user alone.
 function Test-PipeAccess {
     param([string] $Name)
 
@@ -21,38 +21,42 @@ function Test-PipeAccess {
     if (-not $Name.StartsWith("${prefix}crewshed-control-$($user.Value)")) {
         throw "The control pipe $Name is not named for the current user $($user.Value)."
     }
-    Write-Host "Control pipe: $Name"
+    Write-Output "Control pipe: $Name"
 
     $client = [System.IO.Pipes.NamedPipeClientStream]::new(
         '.', $Name.Substring($prefix.Length), [System.IO.Pipes.PipeDirection]::InOut)
-    $client.Connect(5000)
-    $security = [System.IO.Pipes.PipesAclExtensions]::GetAccessControl($client)
-    Write-Host "Access control list: $($security.GetSecurityDescriptorSddlForm('Access'))"
+    try {
+        $client.Connect(5000)
+        $security = [System.IO.Pipes.PipesAclExtensions]::GetAccessControl($client)
+        Write-Output "Access control list: $($security.GetSecurityDescriptorSddlForm('Access'))"
 
-    if (-not $security.AreAccessRulesProtected) {
-        throw 'The access control list inherits entries, so others may be granted access.'
+        if (-not $security.AreAccessRulesProtected) {
+            throw 'The access control list inherits entries, so others may be granted access.'
+        }
+        $rules = @($security.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier]))
+        if ($rules.Count -ne 1) {
+            throw "The access control list has $($rules.Count) entries, not one for the current user."
+        }
+        $rule = $rules[0]
+        if ($rule.AccessControlType -ne [System.Security.AccessControl.AccessControlType]::Allow) {
+            throw 'The only entry does not allow access.'
+        }
+        if ($rule.IdentityReference.Value -ne $user.Value) {
+            throw "The only entry is for $($rule.IdentityReference.Value), not the current user $($user.Value)."
+        }
+        # creating the pipe maps the generic GA right to the pipe's full access, so
+        # the entry holds either
+        $rights = [int64] $rule.PipeAccessRights
+        $full = [int64] [System.IO.Pipes.PipeAccessRights]::FullControl
+        $genericAll = [int64] 0x10000000
+        if ((($rights -band $full) -ne $full) -and ($rights -ne $genericAll)) {
+            throw ('The current user is granted 0x{0:X}, not full access.' -f $rights)
+        }
+        Write-Output 'The control pipe grants the current user alone.'
     }
-    $rules = @($security.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier]))
-    if ($rules.Count -ne 1) {
-        throw "The access control list has $($rules.Count) entries, not one for the current user."
+    finally {
+        $client.Dispose()
     }
-    $rule = $rules[0]
-    if ($rule.AccessControlType -ne [System.Security.AccessControl.AccessControlType]::Allow) {
-        throw 'The only entry does not allow access.'
-    }
-    if ($rule.IdentityReference.Value -ne $user.Value) {
-        throw "The only entry is for $($rule.IdentityReference.Value), not the current user $($user.Value)."
-    }
-    # creating the pipe maps the generic GA right to the pipe's full access, so
-    # the entry holds either
-    $rights = [int64] $rule.PipeAccessRights
-    $full = [int64] [System.IO.Pipes.PipeAccessRights]::FullControl
-    $genericAll = [int64] 0x10000000
-    if ((($rights -band $full) -ne $full) -and ($rights -ne $genericAll)) {
-        throw ('The current user is granted 0x{0:X}, not full access.' -f $rights)
-    }
-    Write-Host 'The control pipe grants the current user alone.'
-    return $client
 }
 
 function Test-ControlPipe {
@@ -69,19 +73,15 @@ function Test-ControlPipe {
     $start.RedirectStandardInput = $true
     $start.RedirectStandardOutput = $true
     $process = [System.Diagnostics.Process]::Start($start)
-    $client = $null
     try {
         $name = $process.StandardOutput.ReadLine()
         $prefix = '\\.\pipe\'
         if (-not $name -or -not $name.StartsWith($prefix)) {
             throw "The helper did not open the control pipe; it printed: $name"
         }
-        $client = Test-PipeAccess -Name $name
+        Test-PipeAccess -Name $name
     }
     finally {
-        if ($client) {
-            $client.Dispose()
-        }
         $process.StandardInput.Close()
         $ended = $process.WaitForExit(10000)
         if (-not $ended) {
@@ -119,7 +119,6 @@ function Test-CorePipe {
     $start.ArgumentList.Add($root)
     $start.UseShellExecute = $false
     $process = [System.Diagnostics.Process]::Start($start)
-    $client = $null
     try {
         $name = $null
         for ($attempt = 0; -not $name -and $attempt -lt 100; $attempt++) {
@@ -139,12 +138,9 @@ function Test-CorePipe {
         if (-not $name) {
             throw 'The core did not say where its channel is.'
         }
-        $client = Test-PipeAccess -Name $name
+        Test-PipeAccess -Name $name
     }
     finally {
-        if ($client) {
-            $client.Dispose()
-        }
         if (-not $process.HasExited) {
             $process.Kill()
         }

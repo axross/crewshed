@@ -44,6 +44,7 @@ presentation and reporting-scope defaults in this file and Code Review:
   why they lack one. Report any unchecked required scope and the reason in a
   pull request comment, even with no findings. Apply the
   [publication failure rule](#claude-ci-publication-failures) to each inline.
+  Its reviewer also follows [Claude CI reviewers](#claude-ci-reviewers).
 - **Amp** — submit one COMMENT-type review, never APPROVE or REQUEST_CHANGES.
   Post all diff-anchored findings inline with one summary in that review.
   Keep Code Review's all-findings and summary rules,
@@ -65,8 +66,37 @@ If any inline submission fails or remains unconfirmed at its intended
 anchor, publish a top-level comment identifying each affected finding and
 location. Explain the uncertainty and link any disputed post. The round
 remains incomplete even if other posts succeed or a pending comment appears
-later. Follow the [reviewer procedure](./docs/agent-work/claude-ci-review.md#reviewer-procedure)
-to avoid duplicate posts.
+later. [Claude CI reviewers](#claude-ci-reviewers) says how to avoid duplicate
+posts.
+
+## Claude CI reviewers
+
+These rules apply to a Claude CI round, its subagents included, beside what the
+workflow's prompt states.
+
+The job writes `pr.diff`, the pull request diff with three lines of context, and
+`head.diff`, the same change with every line of each changed text file. The
+prompt gives their paths. Head content of a changed file is in `head.diff`. The
+checkout holds the default branch, so its copy counts only for a file that
+`head.diff` does not list, or lists with a mode change alone.
+
+**Guidelines:**
+
+- MUST read this policy, the Code Review skill and `pr.diff`, less
+  [proven skill copies](#installed-skill-copies), to their last lines before
+  judging the change. A read by a subagent of the round counts.
+- MUST read, before posting, each required file that would otherwise be named as
+  unread. MUST name a required file that was skimmed or read in part, and say
+  why.
+- MUST treat tests and documentation as required material, whatever their length.
+  MUST NOT list unrelated unchanged lines as unread.
+- MUST read a file that `pr.diff` shows as moved into a skill directory from
+  elsewhere. MUST NOT wait for the merge check that proves the copies, because
+  the requesting run confirms it.
+- MUST check delivery before retrying a post, and MUST NOT duplicate a published
+  or pending comment.
+- MUST start no line of a posted comment after the first with `#`, because Claude
+  Code refuses such a command.
 
 ## Severity labels for posted reviews
 
@@ -203,13 +233,12 @@ Each lens is a hard project rule.
   Flag any other unpinned download.
 
 - **Least-privilege workflow permissions.** Every workflow declares a
-  top-level `permissions:` block that starts from `contents: read`. A broader
-  scope is granted on the job that needs it, is justified in a comment or in
+  top-level `permissions:` block that starts from `contents: read`, or that
+  grants nothing (`permissions: {}`). A broader scope is granted on the job that
+  needs it, is justified in a comment or in
   [Workflow permissions](./docs/security/workflow-permissions.md#workflow-permissions-start-from-read-only), and never on a job that runs
   pull-request-controlled code. `pull_request_target` and `workflow_run` need a
   stated reason. Keep `issue_comment` workflows on the default branch.
-  Claude CI may inspect a separate PR checkout only as data under the
-  [trusted review rules](./docs/security/workflow-permissions.md#trusted-review-instructions).
 - **Cache and volume boundaries.** A runner image, host script, or workflow
   that shares a cache or volume between jobs is judged against the threat model
   in [Shared runner storage](./docs/security/pool-isolation.md#shared-runner-storage-is-a-cache-poisoning-surface): what a job can write for a
@@ -600,6 +629,8 @@ keeps contributor readiness separate.
   phrase, documented in
   [the post-push review](./docs/agent-work/independent-review.md#the-post-push-review),
   anywhere in a post, including failure notices. Refer to it by name.
-  The Claude workflow [admits requests by the reviewer’s own login](./docs/security/workflow-permissions.md#the-review-gate-admits-one-bot-identity-by-login-not-association),
-  so quoting the phrase can start another review. Fixed App status and
-  help text are outside the model's control.
+  The Claude workflow matches the phrase anywhere in a comment by a
+  [trusted requester](./docs/security/workflow-permissions.md#the-review-gate-admits-requesters-by-association),
+  which a session posting under the maintainer's account is, so quoting the
+  phrase can start another review. Fixed App status and help text are outside the
+  model's control.

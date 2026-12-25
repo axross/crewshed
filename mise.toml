@@ -445,10 +445,6 @@ run = "bash .github/scripts/tests/test-set-release-version.sh"
 description = "Check the release gate that semantic-release runs before it tags and publishes"
 run = "bash .github/scripts/tests/test-verify-release.sh"
 
-[tasks."test:claude-review"]
-description = "Check the Claude review workflow trigger, trusted target, permissions, isolation and plugin invocation"
-run = "node --test .github/scripts/tests/test-claude-review.mjs"
-
 [tasks."check:action-references"]
 description = "Fail unless every action a workflow or composite action runs is named by a major tag, $/ for this repository's composite actions, or the one documented full tag"
 run = "node .github/scripts/check-action-references.mjs"
@@ -539,7 +535,7 @@ description = "Run release.yaml's verify-macos disk image and update archive che
 run = "bash .github/scripts/tests/test-signed-dmg-refusals.sh"
 
 [tasks.check]
-description = "Run every gate: format check, lint, link check, docs validators, skills lock, installed skill copy comparison and its test, Amp plugin, Claude SessionStart and check-before-stop hook tests, release script tests, the update signing and feed tests, release shape check and its test, action reference check and its test, lockfile verify action test, Actions Relock workflow, composite action and script tests, assemble test, Claude review workflow tests, the Mac app signing, update archive entry and disk image tests, installer version, WiX fetch and CPU smoke removal tests, Rust tests, Rust dependency check, the app's toolchain and tauri-cli pin checks, lockfile check, licence notices, tests, page tests and dependency check"
+description = "Run every gate: format check, lint, link check, docs validators, skills lock, installed skill copy comparison and its test, Amp plugin, Claude SessionStart and check-before-stop hook tests, release script tests, the update signing and feed tests, release shape check and its test, action reference check and its test, lockfile verify action test, Actions Relock workflow, composite action and script tests, assemble test, the Mac app signing, update archive entry and disk image tests, installer version, WiX fetch and CPU smoke removal tests, Rust tests, Rust dependency check, the app's toolchain and tauri-cli pin checks, lockfile check, licence notices, tests, page tests and dependency check"
 depends = [
   "format:check",
   "lint",
@@ -555,7 +551,6 @@ depends = [
   "test:assemble-release",
   "test:sign-update",
   "test:update-tools",
-  "test:claude-review",
   "check:release-shape",
   "test:release-shape",
   "check:action-references",

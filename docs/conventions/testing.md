@@ -89,14 +89,6 @@ leave, so the tests of `crewshed` keep their starts in that job and the test
 that a core leaves its job is ignored. `Test That A Core Leaves Its Job` runs it
 by starting the built `windows` test executable, and fails if it does not run.
 
-## Starting a Core in a Test
-
-On macOS, `mise run test:rust`, and so `mise run check`, starts real cores
-through launchd, as jobs with test labels that the tests remove. It needs a
-launchd login session of the user: without one, the tests that start a core
-fail, unless `CREWSHED_TEST_NO_LOGIN_SESSION=skip` is set, which skips them. It
-fails inside a sandbox, so run it outside one.
-
 The Mac app's signing steps, the `sign-macos` and `verify-macos` jobs of
 `release.yaml`, add these checks to `mise run check`:
 
@@ -213,6 +205,14 @@ run them with the other app tests. To run them separately on either platform, ru
 The installed copies under `.claude/skills/` are generated and are excluded from
 formatting and linting. [Agent Skills](../agent-work/skill-installation.md) owns
 refreshing them and their comparison with the library.
+
+## Starting a Core in a Test
+
+On macOS, `mise run test:rust`, and so `mise run check`, starts real cores
+through launchd, as jobs with test labels that the tests remove. It needs a
+launchd login session of the user: without one, the tests that start a core
+fail, unless `CREWSHED_TEST_NO_LOGIN_SESSION=skip` is set, which skips them. It
+fails inside a sandbox, so run it outside one.
 
 ## Tests That Rely on a Refused Write
 

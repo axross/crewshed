@@ -15,6 +15,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use crewshed_client::VERSION;
+use crewshed_client::connection::{MAX_MESSAGE_BYTES, MAX_REQUEST_BYTES};
 use crewshed_client::envelope::{Id, JsonRpc, Notification, Request, Response, Unreadable};
 use crewshed_client::error::RpcError;
 use crewshed_client::event::{self, Content, CoreEnding, Ended, Update};
@@ -109,8 +110,8 @@ impl Default for Limits {
             connections: 32,
             subscriptions: 16,
             waits: 100,
-            message_in: 4 * 1024 * 1024,
-            message_out: 16 * 1024 * 1024,
+            message_in: MAX_REQUEST_BYTES,
+            message_out: MAX_MESSAGE_BYTES,
         }
     }
 }

@@ -133,6 +133,7 @@ jobs:
         run: |
           cargo test --locked --release --test base_address --test instance_roots --test build_definition --test release_overrides --test agent_overrides --test scaleset_client
           cargo test --locked --release --package crewshed-service --test release_arguments
+          cargo test --locked --release --package crewshed --test release_arguments
       # a release build looks for a running Marshal at its real lock, whatever test
       # root it is given; this names the lock without opening it. the release
       # workflow's Windows job runs the same tests.

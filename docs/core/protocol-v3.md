@@ -683,12 +683,13 @@ subscriptions and its requests that wait, ends when the core closes it.
 ### Text fields
 
 Each text that a client sends has a limit of its own. The table holds the fields
-of the methods that the client library has message types for, as
-[listed above](#protocol-version-3). The core answers a method that it does not
-serve yet as `unknown_method` before it reads a parameter, so for those the
-limits hold where the client library reads the parameters. A character is a
-Unicode scalar value, and both ends of a range are accepted. Each field below has
-a length and the characters that it takes:
+that the client library's message types hold, for the methods
+[listed above](#protocol-version-3). A method's row on this page can name more
+than its type holds yet, such as `log?` of `events.subscribe`. The core answers
+a method that it does not serve yet as `unknown_method` before it reads a
+parameter, so for those the limits hold where the client library reads the
+parameters. A character is a Unicode scalar value, and both ends of a range are
+accepted. Each field below has a length and the characters that it takes:
 
 | Field            | Sent in                                                                   | Length                                                               | Characters                                                                                              |
 | ---------------- | ------------------------------------------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
@@ -719,8 +720,8 @@ These rules hold for all of them:
   null. Such a message closes a connection that has not said `core.hello`, and
   leaves a later one open.
 - No refusal repeats any part of the value.
-- An unknown parameter or word is refused as `unsupported` before any limit
-  counts.
+- An unknown parameter or word is refused as `unsupported` before a parameter's
+  limit counts.
 - A refused parameter leaves the connection open. A client whose `core.hello`
   was refused can send it again within the 5 seconds that the handshake has.
 - A text whose words are a fixed set, such as `method`, `mode` or `topic`, needs
@@ -747,12 +748,12 @@ These rules hold for a text parameter that is added later:
   own.
 - Some texts stay in the core after its answer for no other purpose than to
   describe the request or to recognise its repeat. A text that describes, such
-  as an origin, has at most 256 characters. The parameters that the core compares
-  for a request key have at most 256 characters together, the key itself not
-  counted, and of longer ones, such as a whole configuration file, the core keeps
-  a digest. What a method has to return or act on later, such as the accepted
-  loss of a replacement, is not kept for this purpose, and the rule does not
-  cover it.
+  as an origin, has at most 256 characters. Of the parameters that the core
+  compares for a request key, it keeps at most 256 characters together, the key
+  itself not counted; where they are longer, such as a whole configuration file,
+  it keeps a digest of them. What a method has to return or act on later, such
+  as the accepted loss of a replacement, is not kept for this purpose, and the
+  rule does not cover it.
 
 [Version rules](#version-rules) say which limits can change.
 
@@ -878,13 +879,12 @@ version 3 can change.
   as `unsupported`, so that an older core never does more than a newer client
   meant. An older core that ignored a choice of pools would stop every runner.
   [Replacing a core](#core) has its own rule for what the newer core names.
-- A limit of a [text field](#text-fields) can be raised within version 3, and is
-  never lowered, except that the limit of `id` and the limits of the parameters
-  of the methods that keep their form, listed below, keep their values in every
-  version. So only the limits of `subscription` and `token` can be raised. The
-  limits that keep their values include those of `organization` and
+- A limit of a [text field](#text-fields) is never lowered. The limit of `id`
+  and the limits of the parameters of the methods that keep their form, listed
+  below, keep their values in every version. These include `organization` and
   `repository`, which `accept.loss` holds, so these keep one limit in every
-  method.
+  method. Any other limit can be raised within version 3: of the table, those
+  today are `subscription` and `token`.
 
 These keep their form across versions:
 

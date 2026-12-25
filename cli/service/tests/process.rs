@@ -252,7 +252,7 @@ async fn a_core_does_not_start_while_the_lock_is_held() {
     let connection = first.connected(&root.0).await;
     let (status, _, err) = Core::start(&root.0, &[]).ended();
     assert_eq!(status.code(), Some(6), "{err}");
-    assert!(err.contains("lock is taken"), "{err}");
+    assert!(err.contains("another core of this user"), "{err}");
     // the first one is not disturbed
     call(&connection, "core.ping", json!({})).await.unwrap();
     stop(&connection).await;
@@ -262,6 +262,20 @@ async fn a_core_does_not_start_while_the_lock_is_held() {
     let connection = next.connected(&root.0).await;
     stop(&connection).await;
     assert_eq!(next.ended().0.code(), Some(0));
+}
+
+/// the lock that the whole computer has, held by another than a core of this user.
+#[cfg(unix)]
+#[test]
+fn a_core_does_not_start_while_another_holds_the_computers_lock() {
+    let root = Folder::new();
+    let places = Places::for_tests(&root.0);
+    let file = std::fs::File::create(places.lock_file()).unwrap();
+    file.lock().unwrap();
+    let (status, _, err) = Core::start(&root.0, &[]).ended();
+    assert_eq!(status.code(), Some(6), "{err}");
+    assert!(err.contains("the computer's lock is taken"), "{err}");
+    assert!(!places.log_directory().exists());
 }
 
 #[test]

@@ -1,0 +1,187 @@
+//! what a test gives the core in place of the system's own, and the answers of the
+//! system that a test cannot cause. only a debug build has any of it.
+
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+use std::sync::Arc;
+use std::time::Duration;
+
+use clap::{Arg, ArgAction, ArgMatches, value_parser};
+use crewshed_client::sandbox::Sandbox;
+
+use crate::agent::log::AgentLog;
+use crate::runtime::log::Log;
+use crate::token_store::{MemoryTokenStore, TokenStore};
+
+/// how a core ends whose test asked it to end while it starts.
+const EXIT_CRASHED: i32 = 70;
+/// how a core ends whose test gave it no longer to live.
+const EXIT_OUTLIVED: i32 = 75;
+
+/// what the test arguments gave.
+#[derive(Default)]
+pub(super) struct Test {
+    pub root: Option<PathBuf>,
+    pub store: Option<Arc<dyn TokenStore>>,
+    pub sandbox: Option<Sandbox>,
+    pub version: Option<String>,
+    crash: bool,
+    silent: bool,
+    linger: Option<Duration>,
+    report: bool,
+}
+
+/// the arguments that a test gives.
+pub(super) fn args() -> [Arg; 9] {
+    let flag = |name: &'static str, help: &'static str| {
+        Arg::new(name)
+            .long(name)
+            .action(ArgAction::SetTrue)
+            .requires("test-root")
+            .help(help)
+    };
+    let value = |name: &'static str, what: &'static str, help: &'static str| {
+        Arg::new(name)
+            .long(name)
+            .value_name(what)
+            .requires("test-root")
+            .help(help)
+    };
+    [
+        Arg::new("test-root")
+            .long("test-root")
+            .value_name("FOLDER")
+            .value_parser(value_parser!(PathBuf))
+            .help("Moves the lock, channel, log and configuration under FOLDER"),
+        value(
+            "test-store",
+            "STORE",
+            "Stands in for the token store; `memory` with --test-root alone",
+        )
+        .value_parser(["memory", "unusable"]),
+        value("test-sandbox", "ANSWER", "Answers the sandbox check")
+            .value_parser(["outside", "inside", "failed"]),
+        value(
+            "test-version",
+            "VERSION",
+            "The version the core says it has",
+        ),
+        flag(
+            "test-crash",
+            "Ends the core while it starts, without a reason",
+        ),
+        flag("test-silent", "Opens the channel and answers no connection"),
+        value(
+            "test-linger",
+            "MILLISECONDS",
+            "Keeps the locks this long after a stop",
+        )
+        .value_parser(value_parser!(u64)),
+        value("test-lifetime", "SECONDS", "Ends the core after this long")
+            .value_parser(value_parser!(u64)),
+        flag(
+            "test-report",
+            "Logs what Docker and Tart say their versions are, and the names of the \
+             CREWSHED_ variables",
+        ),
+    ]
+}
+
+/// what the arguments gave; without a test root, nothing.
+pub(super) fn read(matches: &ArgMatches) -> Test {
+    let Some(root) = matches.get_one::<PathBuf>("test-root").cloned() else {
+        return Test::default();
+    };
+    // a test never reaches the host's store
+    let store = MemoryTokenStore::default();
+    if matches
+        .get_one::<String>("test-store")
+        .is_some_and(|word| word == "unusable")
+    {
+        store.fail_with(Some("the stand-in store is unusable"));
+    }
+    if let Some(seconds) = matches.get_one::<u64>("test-lifetime").copied() {
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_secs(seconds));
+            std::process::exit(EXIT_OUTLIVED);
+        });
+    }
+    Test {
+        root: Some(root),
+        store: Some(Arc::new(store)),
+        sandbox: matches
+            .get_one::<String>("test-sandbox")
+            .map(|word| match word.as_str() {
+                "inside" => Sandbox::Inside,
+                "failed" => Sandbox::Unknown("the test says that it fails".to_string()),
+                _ => Sandbox::Outside,
+            }),
+        version: matches.get_one::<String>("test-version").cloned(),
+        crash: matches.get_flag("test-crash"),
+        silent: matches.get_flag("test-silent"),
+        linger: matches
+            .get_one::<u64>("test-linger")
+            .copied()
+            .map(Duration::from_millis),
+        report: matches.get_flag("test-report"),
+    }
+}
+
+impl Test {
+    pub(super) fn crash(&self) {
+        if self.crash {
+            std::process::exit(EXIT_CRASHED);
+        }
+    }
+
+    pub(super) fn silent(&self) -> bool {
+        self.silent
+    }
+
+    pub(super) fn linger(&self) {
+        if let Some(linger) = self.linger {
+            std::thread::sleep(linger);
+        }
+    }
+
+    /// shows what a core that was started this way reaches and was given.
+    pub(super) fn report(&self, log: &AgentLog) {
+        if !self.report {
+            return;
+        }
+        for (program, args) in [
+            (
+                "docker",
+                &["version", "--format", "{{.Server.Version}}"][..],
+            ),
+            ("tart", &["--version"][..]),
+        ] {
+            log.info(&format!(
+                "Test report: {program} says {}.",
+                version(program, args)
+            ));
+        }
+        let mut names: Vec<String> = std::env::vars_os()
+            .filter_map(|(name, _)| name.into_string().ok())
+            .filter(|name| name.to_uppercase().starts_with("CREWSHED_"))
+            .collect();
+        names.sort();
+        log.info(&format!("Test report: variables {names:?}."));
+    }
+}
+
+/// what `program` says on standard output, or why it says nothing.
+fn version(program: &str, args: &[&str]) -> String {
+    let mut command = Command::new(program);
+    command.args(args).stdin(Stdio::null());
+    // a console program of a core without a console would open a window
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000);
+    match command.output() {
+        Ok(output) if output.status.success() => {
+            format!("{:?}", String::from_utf8_lossy(&output.stdout).trim())
+        }
+        Ok(output) => format!("nothing, and ends with {}", output.status),
+        Err(error) => format!("nothing, since it cannot be run: {error}"),
+    }
+}

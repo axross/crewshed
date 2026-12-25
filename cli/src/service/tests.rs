@@ -74,10 +74,29 @@ fn the_help_goes_to_standard_output() {
 #[test]
 fn a_test_root_brings_a_stand_in_for_the_token_store() {
     let none = options(&parsed(&[]).unwrap());
-    assert!(none.test_root.is_none() && none.store.is_none());
+    assert!(none.test.root.is_none() && none.test.store.is_none() && none.attempt.is_none());
     let rooted = options(&parsed(&["--test-root", "folder"]).unwrap());
-    assert_eq!(rooted.test_root.as_deref(), Some("folder".as_ref()));
-    assert!(rooted.store.is_some());
+    assert_eq!(rooted.test.root.as_deref(), Some("folder".as_ref()));
+    assert!(rooted.test.store.is_some());
     assert!(parsed(&["--test-store", "memory"]).is_err());
     assert!(parsed(&["--test-root", "folder", "--test-store", "other"]).is_err());
+    // every other stand-in and answer needs the test root too
+    for alone in [
+        &["--test-sandbox", "inside"][..],
+        &["--test-version", "1.0.0"],
+        &["--test-crash"],
+        &["--test-silent"],
+        &["--test-linger", "1"],
+        &["--test-lifetime", "1"],
+        &["--test-report"],
+    ] {
+        assert!(parsed(alone).is_err(), "{alone:?}");
+    }
+}
+
+#[test]
+fn an_attempt_is_taken_only_as_an_identifier() {
+    let given = options(&parsed(&["--attempt", "1f-a0"]).unwrap());
+    assert_eq!(given.attempt.as_deref(), Some("1f-a0"));
+    assert!(parsed(&["--attempt", "../elsewhere"]).is_err());
 }

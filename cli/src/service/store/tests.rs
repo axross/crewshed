@@ -76,6 +76,26 @@ fn the_check_stores_reads_back_and_removes_an_entry_of_its_own() {
     assert_ne!(store.calls()[3].1, first);
 }
 
+/// a core that was killed in its check left its entry, which no later start reads,
+/// writes or waits for.
+#[test]
+fn an_entry_left_by_an_earlier_start_does_not_matter() {
+    let store = Watched::default();
+    let left = TokenKey::of(CHECK_OWNER, "1f-4711");
+    store
+        .held
+        .set(&left, &Secret::new("left behind".to_string()))
+        .unwrap();
+    check(&store, Duration::ZERO).unwrap();
+    assert!(
+        store
+            .calls()
+            .iter()
+            .all(|(_, key)| *key != left.to_string())
+    );
+    assert_eq!(store.held.keys(), [left]);
+}
+
 #[test]
 fn a_read_that_misses_is_read_again() {
     let store = Watched::scripted(&[Ok(None), Ok(None)]);

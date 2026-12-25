@@ -18,6 +18,8 @@ mod run;
 mod store;
 #[cfg(test)]
 mod testing;
+#[cfg(debug_assertions)]
+mod testing_options;
 mod time;
 mod view;
 
@@ -26,6 +28,13 @@ use std::io::Write;
 use std::process::ExitCode;
 
 use clap::Command;
+use crewshed_client::attempt;
+#[cfg(windows)]
+use crewshed_client::error::{ReasonCode, RpcError};
+#[cfg(windows)]
+use crewshed_client::places::Places;
+#[cfg(windows)]
+use crewshed_client::start;
 
 use crate::command::EXIT_USAGE;
 use crate::diagnostics::EXPORT_COMMAND;
@@ -46,54 +55,75 @@ fn is_hidden_mode(word: &OsStr) -> bool {
 }
 
 fn command() -> Command {
-    let command = Command::new("crewshed-core").about("The core service of Crewshed");
+    let command = Command::new("crewshed-core")
+        .about("The core service of Crewshed")
+        .arg(
+            clap::Arg::new("attempt")
+                .long("attempt")
+                .value_name("ID")
+                // a client's own, which `crewshed core start` gives
+                .hide(true)
+                .value_parser(|id: &str| {
+                    attempt::is_id(id)
+                        .then(|| id.to_string())
+                        .ok_or("not an identifier of an attempt")
+                }),
+        );
     // the folders and stand-ins of the tests, which a release build does not take
     #[cfg(debug_assertions)]
-    let command = command
-        .arg(
-            clap::Arg::new("test-root")
-                .long("test-root")
-                .value_name("FOLDER")
-                .value_parser(clap::value_parser!(std::path::PathBuf))
-                .help("Moves the lock, channel, log and configuration under FOLDER"),
-        )
-        .arg(
-            clap::Arg::new("test-store")
-                .long("test-store")
-                .value_name("STORE")
-                .value_parser(["memory", "unusable"])
-                .requires("test-root")
-                .help("Stands in for the token store; `memory` with --test-root alone"),
-        );
+    let command = command.args(testing_options::args());
     command
 }
 
-/// the options the arguments give; none in a release build.
+/// the options the arguments give.
 fn options(matches: &clap::ArgMatches) -> run::Options {
-    #[cfg(debug_assertions)]
-    {
-        use std::sync::Arc;
-
-        use crate::token_store::{MemoryTokenStore, TokenStore};
-
-        let test_root = matches.get_one::<std::path::PathBuf>("test-root").cloned();
-        // a test never reaches the host's store
-        let store = test_root.is_some().then(|| {
-            let store = MemoryTokenStore::default();
-            let unusable = matches
-                .get_one::<String>("test-store")
-                .is_some_and(|word| word == "unusable");
-            if unusable {
-                store.fail_with(Some("the stand-in store is unusable"));
-            }
-            Arc::new(store) as Arc<dyn TokenStore>
-        });
-        run::Options { test_root, store }
+    run::Options {
+        attempt: matches.get_one::<String>("attempt").cloned(),
+        #[cfg(debug_assertions)]
+        test: testing_options::read(matches),
     }
+}
+
+/// the second step of a start on Windows: this executable, in a process that left the
+/// job of the client, starts itself again with the saved environment and the same
+/// arguments.
+#[cfg(windows)]
+fn detach(args: &[OsString], err: &mut dyn Write) -> ExitCode {
+    let Some((name, rest)) = args.split_first() else {
+        return refused(err);
+    };
+    let rest = rest.get(1..).unwrap_or_default();
+    // only ends, so that a client sees whether it can be started
+    if rest.first().is_some_and(|word| word == "--probe") {
+        return ExitCode::from(run::EXIT_OK);
+    }
+    let Ok(matches) = command().try_get_matches_from(std::iter::once(name).chain(rest)) else {
+        return refused(err);
+    };
+    #[cfg(debug_assertions)]
+    let folder = matches.get_one::<std::path::PathBuf>("test-root").cloned();
     #[cfg(not(debug_assertions))]
-    {
-        let _ = matches;
-        run::Options::default()
+    let folder: Option<std::path::PathBuf> = None;
+    let started = std::env::current_exe()
+        .and_then(|program| start::detach(&program, rest, folder.as_deref()));
+    match started {
+        Ok(()) => ExitCode::from(run::EXIT_OK),
+        Err(error) => {
+            // this process has no console, so the reason reaches the client by file
+            let message = format!("the core cannot be started: {error}");
+            if let (Some(attempt), Some(places)) =
+                (matches.get_one::<String>("attempt"), Places::of_this_host())
+            {
+                let reason = RpcError::of(
+                    ReasonCode::OperationFailed,
+                    message.clone(),
+                    "Try `crewshed core start` again.",
+                );
+                let _ = attempt::leave(&places, attempt, &reason);
+            }
+            let _ = writeln!(err, "error: {message}");
+            ExitCode::from(run::EXIT_FAILED)
+        }
     }
 }
 
@@ -112,6 +142,10 @@ pub fn main(
     err: &mut dyn Write,
 ) -> ExitCode {
     let args: Vec<OsString> = args.into_iter().collect();
+    #[cfg(windows)]
+    if args.get(1).is_some_and(|word| word == start::DETACH_MODE) {
+        return detach(&args, err);
+    }
     if args.get(1).is_some_and(|word| is_hidden_mode(word)) {
         if crate::command::refuses(&args) {
             return refused(err);
@@ -134,7 +168,7 @@ pub fn main(
     match run::run(options(&matches)) {
         Ok(()) => ExitCode::from(run::EXIT_OK),
         Err(failure) => {
-            let _ = writeln!(err, "error: {}", failure.message);
+            let _ = writeln!(err, "error: {}\n{}", failure.message, failure.next_step);
             ExitCode::from(failure.code)
         }
     }

@@ -47,8 +47,8 @@ fn an_unusable_token_store_gives_the_reason_the_fix_and_exit_12() {
         failure.message
     );
     assert!(
-        failure.message.contains("start the core again") || failure.message.contains("Run the"),
+        failure.next_step.contains("start the core again") || failure.next_step.contains("Run the"),
         "{}",
-        failure.message
+        failure.next_step
     );
 }

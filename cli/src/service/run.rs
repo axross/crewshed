@@ -1,12 +1,19 @@
-//! the core's process: it takes the machine's lock, checks that the token store can
-//! be used, opens the channel, reads the configuration, and serves until it is told
-//! to stop.
+//! the core's process: it looks for a sandbox, takes the lock of its user's core and
+//! then the machine's lock, checks that the token store can be used, opens the
+//! channel, reads the configuration, and serves until it is told to stop, by a client
+//! or by the system. where it refuses to start, it leaves the reason for the client
+//! that started it.
 
 use std::hash::{BuildHasher, RandomState};
 use std::path::Path;
 use std::sync::Arc;
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
+use crewshed_client::attempt;
+use crewshed_client::error::{ErrorData, ReasonCode, RpcError, StoreFault, code};
+use crewshed_client::lock::{self, Held, Lock};
+use crewshed_client::places::Places;
+use crewshed_client::sandbox::{self, Sandbox};
 use tokio::sync::{mpsc, watch};
 
 use crate::agent::log::AgentLog;
@@ -29,10 +36,18 @@ use super::view::Run;
 pub(super) const EXIT_OK: u8 = 0;
 /// the core could not run, or ran into a fault.
 pub(super) const EXIT_FAILED: u8 = 1;
-/// the machine's lock or the channel's name is another program's.
+/// the core runs inside a sandbox, or cannot tell that it does not.
+pub(super) const EXIT_SANDBOXED: u8 = 4;
+/// a core of this user is there, or the machine's lock or the channel's name is
+/// another program's.
 pub(super) const EXIT_REFUSED: u8 = 6;
 /// the token store cannot be used.
 pub(super) const EXIT_STORE: u8 = 12;
+
+/// how long a lock is tried again, since a client that looks at one holds it for a
+/// moment, and how often.
+const LOCK_WITHIN: Duration = Duration::from_secs(1);
+const LOCK_AGAIN: Duration = Duration::from_millis(10);
 
 /// the stack of the thread that runs the core, so that the small one of a Windows
 /// main thread does not bound what it does.
@@ -41,30 +56,102 @@ const STACK_BYTES: usize = 8 * 1024 * 1024;
 /// how long the core gives what it said last to reach its clients.
 const LAST_WORDS_WITHIN: Duration = Duration::from_secs(2);
 
-/// why the core does not run, and the exit code that says which kind it is.
+/// why the core does not run, the exit code that says which kind it is, and what a
+/// client that started it is told.
 #[derive(Debug)]
 pub(super) struct Failure {
     pub code: u8,
     pub message: String,
+    reason: ReasonCode,
+    pub next_step: String,
+    store: Option<StoreFault>,
 }
 
 impl Failure {
-    fn new(code: u8, message: impl Into<String>) -> Self {
+    fn new(code: u8, reason: ReasonCode, message: impl Into<String>, next_step: &str) -> Self {
         Self {
             code,
             message: message.into(),
+            reason,
+            next_step: next_step.to_string(),
+            store: None,
+        }
+    }
+
+    /// a fault that no other reason names.
+    fn ended(message: impl Into<String>) -> Self {
+        Self::new(
+            EXIT_FAILED,
+            ReasonCode::CoreEnded,
+            message,
+            "Read the core's log, then run `crewshed core start` again.",
+        )
+    }
+
+    fn reason(&self) -> RpcError {
+        RpcError {
+            code: code::SERVER_ERROR,
+            message: self.message.clone(),
+            data: ErrorData {
+                next_step: Some(self.next_step.clone()),
+                store: self.store.clone(),
+                ..ErrorData::new(self.reason)
+            },
         }
     }
 }
 
-/// what a test gives the core in place of the host's own; a release build is given
-/// nothing.
+/// what the arguments give the core.
 #[derive(Default)]
 pub(super) struct Options {
-    /// moves the lock, the channel, the log and the configuration under a folder.
-    pub test_root: Option<std::path::PathBuf>,
-    /// stands in for the platform's token store.
-    pub store: Option<Arc<dyn TokenStore>>,
+    /// the identifier of the attempt that started it, under which it leaves the reason
+    /// when it refuses.
+    pub attempt: Option<String>,
+    /// what a test gives it in place of the host's own; a release build is given
+    /// nothing.
+    #[cfg(debug_assertions)]
+    pub test: super::testing_options::Test,
+}
+
+impl Options {
+    fn test_root(&self) -> Option<&Path> {
+        #[cfg(debug_assertions)]
+        {
+            self.test.root.as_deref()
+        }
+        #[cfg(not(debug_assertions))]
+        {
+            None
+        }
+    }
+
+    /// the stand-in for the platform's token store.
+    fn store(&self) -> Option<Arc<dyn TokenStore>> {
+        #[cfg(debug_assertions)]
+        {
+            self.test.store.clone()
+        }
+        #[cfg(not(debug_assertions))]
+        {
+            None
+        }
+    }
+
+    fn sandbox(&self) -> Sandbox {
+        #[cfg(debug_assertions)]
+        if let Some(answer) = &self.test.sandbox {
+            return answer.clone();
+        }
+        sandbox::check()
+    }
+
+    fn version(&self) -> String {
+        #[cfg(debug_assertions)]
+        if let Some(version) = &self.test.version {
+            return version.clone();
+        }
+        crate::agent::PACKAGE_VERSION.to_string()
+    }
 }
 
 /// runs `work` on a thread of the core's own stack size.
@@ -82,30 +169,112 @@ pub(super) fn on_core_stack<T: Send>(
 
 /// runs the core until it is told to stop.
 pub(super) fn run(options: Options) -> Result<(), Failure> {
-    match on_core_stack(|| resident(options)) {
+    match on_core_stack(|| resident(&options)) {
         Ok(Ok(ended)) => ended,
-        Ok(Err(_)) => Err(Failure::new(EXIT_FAILED, "the core ran into a fault")),
-        Err(error) => Err(Failure::new(
-            EXIT_FAILED,
-            format!("the core's thread cannot start: {error}"),
-        )),
+        Ok(Err(_)) => Err(Failure::ended("the core ran into a fault")),
+        Err(error) => Err(Failure::ended(format!(
+            "the core's thread cannot start: {error}"
+        ))),
     }
 }
 
-fn resident(options: Options) -> Result<(), Failure> {
-    let failed = |error: &dyn std::fmt::Display| Failure::new(EXIT_FAILED, error.to_string());
-    let roots = Roots::resolve(options.test_root.as_deref()).map_err(|error| failed(&error))?;
-    let lock = InstanceLock::acquire(&roots).map_err(|error| match error {
-        LockError::Held => Failure::new(
+/// the places that clients look for this core at, which the roots must agree with.
+fn places(options: &Options) -> Option<Places> {
+    #[cfg(debug_assertions)]
+    if let Some(root) = options.test_root() {
+        return Some(Places::for_tests(root));
+    }
+    #[cfg(not(debug_assertions))]
+    let _ = options;
+    Places::of_this_host()
+}
+
+/// runs the core, and leaves the reason where a client waits for one.
+fn resident(options: &Options) -> Result<(), Failure> {
+    let roots =
+        Roots::resolve(options.test_root()).map_err(|error| Failure::ended(error.to_string()))?;
+    let places =
+        places(options).ok_or_else(|| Failure::ended("this system has no places for a core"))?;
+    let ended = locked(&roots, &places, options);
+    if let (Err(failure), Some(attempt)) = (&ended, &options.attempt) {
+        // without the reason, the client says that the core ended and where its log is
+        let _ = attempt::leave(&places, attempt, &failure.reason());
+    }
+    ended
+}
+
+/// takes `take` until it gives something or [`LOCK_WITHIN`] is over.
+fn tried_again<T, E>(mut take: impl FnMut() -> Result<Option<T>, E>) -> Result<Option<T>, E> {
+    let until = Instant::now() + LOCK_WITHIN;
+    loop {
+        let taken = take()?;
+        if taken.is_some() || Instant::now() >= until {
+            return Ok(taken);
+        }
+        std::thread::sleep(LOCK_AGAIN);
+    }
+}
+
+/// the lock that says "a core of this user".
+fn user_lock(places: &Places) -> Result<Held, Failure> {
+    // the lock is in the folder of the channel, which must be this user's alone
+    lock::prepare(places)
+        .map_err(|error| Failure::ended(format!("the channel cannot be opened: {error}")))?;
+    tried_again(|| lock::try_take(places, Lock::Core))
+        .map_err(|error| Failure::ended(format!("the core's lock cannot be taken: {error}")))?
+        .ok_or_else(|| {
+            Failure::new(
+                EXIT_REFUSED,
+                ReasonCode::CoreSilent,
+                "another core of this user is there, so this one does not start",
+                "Try again, and if it goes on, end the core's process.",
+            )
+        })
+}
+
+fn machine_lock(roots: &Roots) -> Result<InstanceLock, Failure> {
+    tried_again(|| match InstanceLock::acquire(roots) {
+        Ok(held) => Ok(Some(held)),
+        Err(LockError::Held) => Ok(None),
+        Err(other) => Err(other),
+    })
+    .map_err(|error| Failure::ended(error.to_string()))?
+    .ok_or_else(|| {
+        Failure::new(
             EXIT_REFUSED,
+            ReasonCode::OtherUser,
             "the computer's lock is taken by another process, so the core does not start",
-        ),
-        other => failed(&other),
-    })?;
+            "End the program that holds it first: another user's core, or another \
+             Crewshed program.",
+        )
+    })
+}
+
+/// the checks of a start that the locks are part of, and then the service.
+fn locked(roots: &Roots, places: &Places, options: &Options) -> Result<(), Failure> {
+    let found = options.sandbox();
+    if found != Sandbox::Outside {
+        let why = match found {
+            Sandbox::Unknown(why) => format!("the check for a sandbox failed: {why}"),
+            _ => "it runs inside a sandbox, whose limits it would keep".to_string(),
+        };
+        return Err(Failure::new(
+            EXIT_SANDBOXED,
+            ReasonCode::Sandboxed,
+            format!("the core does not start: {why}"),
+            "Start the core outside the sandbox with `crewshed core start`.",
+        ));
+    }
+    // declared first, so that it is released last: while it is held, a client knows
+    // that a core of this user is there
+    let _core = user_lock(places)?;
+    let lock = machine_lock(roots)?;
+    #[cfg(debug_assertions)]
+    options.test.crash();
     let log = AgentLog::open(roots.log_directory(), AgentLog::default_max_bytes())
-        .map_err(|error| failed(&error))?;
+        .map_err(|error| Failure::ended(error.to_string()))?;
     hide_panic_messages();
-    serve(&roots, &lock, options.store, &log).inspect_err(|failure| {
+    serve(roots, &lock, options, &log).inspect_err(|failure| {
         log.warn(&format!(
             "The core does not run: {}.",
             failure.message.trim_end_matches('.')
@@ -122,33 +291,36 @@ fn unusable(error: &StoreError) -> Failure {
     } else {
         "Run the core on Windows or macOS."
     };
-    Failure::new(
-        EXIT_STORE,
-        format!(
-            "the token store cannot be used: {}. {fix}",
-            error.describe()
-        ),
-    )
+    Failure {
+        store: Some(StoreFault {
+            kind: error.kind().word().to_string(),
+            code: error.code(),
+        }),
+        ..Failure::new(
+            EXIT_STORE,
+            ReasonCode::StoreFailed,
+            format!("the token store cannot be used: {}", error.describe()),
+            fix,
+        )
+    }
 }
 
-/// the checks of a start and then the service, holding the lock.
+/// the checks of a start and then the service, holding the locks.
 fn serve(
     roots: &Roots,
     lock: &InstanceLock,
-    given: Option<Arc<dyn TokenStore>>,
+    options: &Options,
     log: &AgentLog,
 ) -> Result<(), Failure> {
-    let store = match given {
+    let store = match options.store() {
         Some(store) => store,
         None => store::platform_store().map_err(|error| unusable(&error))?,
     };
     store::check(store.as_ref(), REREAD_PAUSE).map_err(|error| unusable(&error))?;
-    let runtime = single_threaded_runtime().map_err(|error| {
-        Failure::new(
-            EXIT_FAILED,
-            format!("the async runtime cannot start: {error}"),
-        )
-    })?;
+    #[cfg(debug_assertions)]
+    options.test.report(log);
+    let runtime = single_threaded_runtime()
+        .map_err(|error| Failure::ended(format!("the async runtime cannot start: {error}")))?;
     // a host that is neither runs the core only in the tests
     let profile = Profile::of_this_machine().unwrap_or(Profile::Axpc);
     let ended = runtime.block_on(service(
@@ -157,11 +329,14 @@ fn serve(
         roots.config_directory(),
         profile,
         store.as_ref(),
+        options,
         log,
     ));
     // the runtime is not waited for, so that a blocking task, which cannot be
     // cancelled, holds up neither the exit nor the release of the lock
     runtime.shutdown_background();
+    #[cfg(debug_assertions)]
+    options.test.linger();
     ended
 }
 
@@ -171,21 +346,40 @@ async fn service(
     folder: &Path,
     profile: Profile,
     tokens: &dyn TokenStore,
+    options: &Options,
     log: &AgentLog,
 ) -> Result<(), Failure> {
+    // taken before the channel is there, so that a signal of the system that comes
+    // once a client can reach the core stops it cleanly
+    let system = system_ends().map_err(|error| {
+        Failure::ended(format!("the system's signals cannot be taken: {error}"))
+    })?;
     // the open checks the channel's folder, which on macOS is the configuration's, so
     // it comes before the read, which can write there
     let channel = Channel::open(lock, roots).map_err(|error| {
-        let code = match error {
-            ChannelError::NameTaken(_) => EXIT_REFUSED,
-            _ => EXIT_FAILED,
-        };
-        Failure::new(code, format!("the channel cannot be opened: {error}"))
+        let message = format!("the channel cannot be opened: {error}");
+        match error {
+            // another Crewshed program serves the channel
+            ChannelError::NameTaken(_) => Failure::new(
+                EXIT_REFUSED,
+                ReasonCode::OtherUser,
+                message,
+                "End the other Crewshed program first.",
+            ),
+            _ => Failure::ended(message),
+        }
     })?;
+    // a core that hangs: its channel is there, and nothing takes a connection
+    #[cfg(debug_assertions)]
+    if options.test.silent() {
+        let _channel = channel;
+        system.asked().await;
+        return Ok(());
+    }
     let configured = config::read(folder, profile, tokens, REREAD_PAUSE, log);
     let run = Run {
         run_id: run_id(),
-        core_version: crate::agent::PACKAGE_VERSION.to_string(),
+        core_version: options.version(),
         since: SystemTime::now(),
     };
     let (calls, requests) = mpsc::unbounded_channel();
@@ -205,11 +399,61 @@ async fn service(
         "The core is running. Its channel is {}.",
         channel.address()
     ));
-    hub.run(requests).await;
+    tokio::select! {
+        () = hub.run(requests) => {}
+        () = system.asked() => log.info("The system asks the core to end."),
+    }
     ending.send_replace(Some(STOPPED));
     channel.close(LAST_WORDS_WITHIN).await;
     log.info("The core has stopped.");
     Ok(())
+}
+
+/// the system's ways to end a core: the signal of `launchctl bootout`, of a sign-out
+/// and of a shutdown on a Mac, and those of a terminal for a core run by hand.
+#[cfg(unix)]
+struct SystemEnds {
+    terminate: tokio::signal::unix::Signal,
+    interrupt: tokio::signal::unix::Signal,
+    hangup: tokio::signal::unix::Signal,
+}
+
+#[cfg(unix)]
+fn system_ends() -> std::io::Result<SystemEnds> {
+    use tokio::signal::unix::{SignalKind, signal};
+    Ok(SystemEnds {
+        terminate: signal(SignalKind::terminate())?,
+        interrupt: signal(SignalKind::interrupt())?,
+        hangup: signal(SignalKind::hangup())?,
+    })
+}
+
+#[cfg(unix)]
+impl SystemEnds {
+    async fn asked(mut self) {
+        tokio::select! {
+            _ = self.terminate.recv() => {}
+            _ = self.interrupt.recv() => {}
+            _ = self.hangup.recv() => {}
+        }
+    }
+}
+
+/// windows tells only a program with a window that the session ends, and the core has
+/// none, so there it ends as in a crash.
+#[cfg(windows)]
+struct SystemEnds;
+
+#[cfg(windows)]
+fn system_ends() -> std::io::Result<SystemEnds> {
+    Ok(SystemEnds)
+}
+
+#[cfg(windows)]
+impl SystemEnds {
+    async fn asked(self) {
+        std::future::pending::<()>().await;
+    }
 }
 
 /// sixteen hexadecimal digits that no earlier run of the core had.

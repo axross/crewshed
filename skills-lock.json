@@ -64,24 +64,6 @@
       "computedHash": "181f58942e97b988c20c7b002b138e4f96d4aa765abca1faf6c4ebf9d1f09e3f",
       "installMode": "copy"
     },
-    "loop-engineering": {
-      "source": "axross/skills",
-      "ref": "974e22a53659bfb468677d25ab4144055dc86bb1",
-      "commit": "974e22a53659bfb468677d25ab4144055dc86bb1",
-      "sourceType": "github",
-      "skillPath": "skills/loop-engineering/SKILL.md",
-      "computedHash": "ebfdcc62c27f2a5cafb2bcbf364b482d7fa8c3bb654f3d86afb2ef9ddaecac5e",
-      "installMode": "copy"
-    },
-    "multiagent-orchestration": {
-      "source": "axross/skills",
-      "ref": "974e22a53659bfb468677d25ab4144055dc86bb1",
-      "commit": "974e22a53659bfb468677d25ab4144055dc86bb1",
-      "sourceType": "github",
-      "skillPath": "skills/multiagent-orchestration/SKILL.md",
-      "computedHash": "6f8328237faa479d29cd568b602c9ad5bec06aa6855ea45b3208f5e75dfa09f7",
-      "installMode": "copy"
-    },
     "quality-assurance": {
       "source": "axross/skills",
       "ref": "1d021a20a58eed1762129cac9a7909d430c1d83b",

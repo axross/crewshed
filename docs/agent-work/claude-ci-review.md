@@ -132,6 +132,9 @@ Use `gh pr view` to check the merge target and head. Read the acceptance
 criteria from the pull request body. Follow the verified target's `AGENTS.md`,
 `CLAUDE.md`, `REVIEW.md` and applicable Agent Skills. If you cannot establish
 the revision or those rules, report the gap and leave the round incomplete.
+The absence of `goal-driven-development` and `multiagent-orchestration`, which
+belong to the maintainer's [personal set](./skill-installation.md#the-personal-set),
+is not a coverage gap.
 
 ### Read the change before writing findings
 

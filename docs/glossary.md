@@ -159,4 +159,6 @@ explains how contributors choose new terms.
 
 **Agent Marker** — The `<!-- ai-agent -->` comment marking an issue or comment written by an agent. The retired marker `<!-- agent -->` identifies historical material only. [Agent working agreement](../AGENTS.md).
 
-**Installed Skill** — A directory copied from `axross/skills` into `.claude/skills/`. The `skills-lock.json` lockfile records each installed skill’s source commit and content hash. The refresh command pins `skills` CLI version 1.9.1 and takes the latest upstream when run. Updates are manual, and installed copies are never hand-edited. [Skill installation](./agent-work/skill-installation.md#install-and-refresh).
+**Installed Skill** — A directory copied from `axross/skills` into `.claude/skills/`. The `skills-lock.json` lockfile records each installed skill’s source commit and content hash. The refresh command pins `skills` CLI version 1.9.1 and names the library commit to install. Updates are manual, and installed copies are never hand-edited. [Skill installation](./agent-work/skill-installation.md#install-and-refresh).
+
+**Personal Set** — The skills from `axross/skills` that the maintainer keeps on their own machines, outside this repository. It includes `goal-driven-development` and `multiagent-orchestration`, which this repository does not install, and some skills that it does. [Skill installation](./agent-work/skill-installation.md#the-personal-set).

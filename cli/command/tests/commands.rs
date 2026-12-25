@@ -478,3 +478,35 @@ fn a_sandbox_that_blocks_the_channel_is_named_with_what_to_do() {
     assert_eq!(unknown["reason"], "sandboxed");
     assert!(outside(&unknown["next_step"]).contains(&socket));
 }
+
+/// where the account cannot be read, no command knows where the core is, and
+/// `core version` still says its own version.
+#[test]
+fn a_version_is_said_where_the_account_cannot_be_read() {
+    let rig = Rig::new();
+    let ran = rig.run(&["--test-account-unread", "core", "status"]);
+    let error = ran.refused(4, "access_denied");
+    let message = error["message"].as_str().unwrap();
+    assert!(message.contains("cannot tell whether"), "{message}");
+    let next_step = error["next_step"].as_str().unwrap();
+    assert!(next_step.contains("outside the sandbox"), "{next_step}");
+
+    let ran = rig.run(&["--test-account-unread", "core", "version"]);
+    assert_eq!(ran.code, 0, "{ran:?}");
+    let document = ran.document();
+    assert_eq!(document["command_line"], "0.0.0-dev");
+    assert_eq!(document["core"], Value::Null);
+    assert_eq!(document["unknown"]["reason"], "access_denied");
+
+    let mut words = std::process::Command::new(env!("CARGO_BIN_EXE_crewshed"));
+    words
+        .arg("--test-root")
+        .arg(&rig.root)
+        .args(["--test-account-unread", "core", "version"])
+        .stdin(std::process::Stdio::null());
+    let ran = common::ran(&mut words);
+    assert_eq!(ran.code, 0, "{ran:?}");
+    assert!(ran.out.starts_with("crewshed 0.0.0-dev"), "{ran:?}");
+    assert!(ran.out.contains("core not known"), "{ran:?}");
+    rig.started_nothing();
+}

@@ -41,6 +41,15 @@ fn client() -> ClientInfo {
     }
 }
 
+/// what to allow where the account cannot be read, which is what says where a user's
+/// core is.
+const UNREAD_NEXT_STEP: &str = if cfg!(target_os = "macos") {
+    "Run this command outside the sandbox, or allow it to run `/usr/bin/id -P`, which \
+     reads the user's account."
+} else {
+    "Run this command outside the sandbox, or allow it to read the user's account."
+};
+
 fn finder(invocation: &Invocation) -> Result<Finder, Box<RpcError>> {
     let unsupported = |why: &str| {
         Box::new(RpcError::of(
@@ -54,14 +63,22 @@ fn finder(invocation: &Invocation) -> Result<Finder, Box<RpcError>> {
             NoPlaces::Unsupported => unsupported(&error.to_string()),
             NoPlaces::Unread(why) => Box::new(RpcError::of(
                 ReasonCode::AccessDenied,
-                format!("this command cannot tell where the core is: {why}"),
-                "Run it where it can read the user's account, outside any sandbox.",
+                format!(
+                    "this command cannot tell where the core is, so it cannot tell whether \
+                     a core runs: {why}"
+                ),
+                UNREAD_NEXT_STEP,
             )),
         })
     };
     let core = core_program().map_err(|error| {
         unsupported(&format!("this command's own place cannot be read: {error}"))
     })?;
+    #[cfg(debug_assertions)]
+    if invocation.test.account_unread {
+        let why = std::io::Error::other("the test says that it cannot be read");
+        placed(Err(NoPlaces::Unread(why)))?;
+    }
     #[cfg(debug_assertions)]
     let places = match invocation.test.root.as_deref() {
         Some(root) => Places::for_tests(root),
@@ -92,7 +109,12 @@ pub async fn execute(
 ) -> u8 {
     #[cfg(debug_assertions)]
     invocation.test.gate();
-    let finder = match finder(invocation) {
+    let finder = finder(invocation);
+    // the command line's own version is said whatever keeps it from looking
+    if matches!(invocation.verb, Verb::Version) {
+        return version(finder, output).await;
+    }
+    let finder = match finder {
         Ok(finder) => finder,
         Err(error) => return output.error(&error),
     };
@@ -100,8 +122,7 @@ pub async fn execute(
         Verb::Start { preview: true } => preview_start(&finder, output).await,
         Verb::Start { preview: false } => start(&finder, output).await,
         Verb::Stop(asked) => stop_core(&finder, asked, output, waited).await,
-        Verb::Status => status(&finder, output).await,
-        Verb::Version => version(&finder, output).await,
+        Verb::Status | Verb::Version => status(&finder, output).await,
     };
     match ended {
         Ok(code) => code,
@@ -208,14 +229,18 @@ fn no_core() -> RpcError {
     )
 }
 
-async fn version(finder: &Finder, output: &mut Output<'_>) -> Result<u8, Box<RpcError>> {
+async fn version(finder: Result<Finder, Box<RpcError>>, output: &mut Output<'_>) -> u8 {
     let mut document = CoreVersions {
         command_line: OWN.to_string(),
         core: None,
         relation: None,
         unknown: None,
     };
-    let core = match finder.find().await {
+    let found = match finder {
+        Ok(finder) => finder.find().await,
+        Err(error) => Err(error),
+    };
+    let core = match found {
         Ok(Some(reached)) => {
             let core = reached.connection.hello().core_version.clone();
             document.relation = Some(compare(&reached, output));
@@ -235,7 +260,7 @@ async fn version(finder: &Finder, output: &mut Output<'_>) -> Result<u8, Box<Rpc
     };
     let words = format!("crewshed {OWN}, protocol {VERSION}\ncore {core}");
     output.result(&document, &words);
-    Ok(output.done())
+    output.done()
 }
 
 /// what a person reads of an operation.
@@ -409,9 +434,10 @@ mod testing {
         stay_in_job: bool,
         core_args: Vec<OsString>,
         gate: bool,
+        pub account_unread: bool,
     }
 
-    pub fn args() -> [Arg; 7] {
+    pub fn args() -> [Arg; 8] {
         let value = |name: &'static str| {
             Arg::new(name)
                 .long(name)
@@ -434,6 +460,7 @@ mod testing {
                 .allow_hyphen_values(true)
                 .value_parser(value_parser!(OsString)),
             value("test-gate").action(ArgAction::SetTrue),
+            value("test-account-unread").action(ArgAction::SetTrue),
         ]
     }
 
@@ -466,6 +493,7 @@ mod testing {
                 stay_in_job: deepest.get_flag("test-stay-in-job"),
                 core_args,
                 gate: deepest.get_flag("test-gate"),
+                account_unread: deepest.get_flag("test-account-unread"),
             }
         }
 

@@ -645,6 +645,9 @@ Each limit below has a value and a consequence:
 
 An error that answers no request has `id` null.
 
+The core writes the error of too many connections to at most 32 connections at a
+time, and closes any further one without it.
+
 4 MiB holds a configuration file of the largest size. Nothing is left out
 silently.
 

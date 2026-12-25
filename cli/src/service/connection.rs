@@ -415,8 +415,14 @@ impl Session {
         }
     }
 
-    /// writes the answers that the core gave before it ended, and then the notice.
+    /// writes the answers that the core gave before it ended, and then the notice. a
+    /// client that has not said `core.hello`, such as one that connects while the core
+    /// ends, gets an error in its place, which says why the connection closes.
     async fn end(&mut self, reason: &str) {
+        if self.client.is_none() {
+            self.close_with(errors::core_stopping()).await;
+            return;
+        }
         while let Ok(answer) = self.answers.try_recv() {
             if !self.answer(answer).await {
                 return;

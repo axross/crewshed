@@ -18,9 +18,13 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use crewshed_client::connection::{CallError, ConnectError, Connection, connect};
+use crewshed_client::error::ReasonCode;
 use crewshed_client::params::ClientInfo;
 use crewshed_client::places::Places;
+use crewshed_core::agent::connect_raw;
+use crewshed_core::instance::roots::Roots;
 use serde_json::{Value, json};
+use tokio::io::AsyncWriteExt;
 
 /// how long a core may take to do what a test waits for.
 const WITHIN: Duration = Duration::from_secs(60);
@@ -69,6 +73,14 @@ impl Drop for Folder {
     }
 }
 
+fn client() -> ClientInfo {
+    ClientInfo {
+        kind: "command_line".to_string(),
+        name: "test".to_string(),
+        version: "1".to_string(),
+    }
+}
+
 /// a core that a test started; it is killed when dropped, if it still runs.
 struct Core(Child);
 
@@ -107,11 +119,7 @@ impl Core {
     /// a connection to the core, once it has opened its channel.
     async fn connected(&mut self, root: &Path) -> Connection {
         let places = Places::for_tests(root);
-        let client = ClientInfo {
-            kind: "command_line".to_string(),
-            name: "test".to_string(),
-            version: "1".to_string(),
-        };
+        let client = client();
         let deadline = Instant::now() + WITHIN;
         loop {
             match connect(&places, client.clone()).await {
@@ -169,6 +177,41 @@ async fn the_core_starts_answers_and_stops() {
     let log = root.contents();
     assert!(log.contains("The core is running."), "{log}");
     assert!(log.contains("The core has stopped."), "{log}");
+}
+
+/// a connection that reads nothing, and has asked for far more than a socket or a
+/// pipe holds, keeps the stop open for the time that the core gives its last
+/// messages. a client that connects then is told so.
+#[tokio::test]
+async fn a_client_that_connects_while_the_core_stops_is_told_that_it_is_stopping() {
+    let root = Folder::new();
+    let mut core = Core::start(&root.0, &[]);
+    let connection = core.connected(&root.0).await;
+    let stream = connect_raw(&Roots::for_tests(&root.0)).await.unwrap();
+    let (unread, mut write) = tokio::io::split(stream);
+    let asking = tokio::spawn(async move {
+        let hello = json!({"jsonrpc": "2.0", "id": 0, "method": "core.hello",
+            "params": {"versions": [3], "client": client()}});
+        let mut lines = format!("{hello}\n");
+        for id in 1..=5000 {
+            let request = json!({"jsonrpc": "2.0", "id": id, "method": "state.get"});
+            lines.push_str(&format!("{request}\n"));
+        }
+        // the core stops reading once its write waits, so this can wait too
+        let _ = write.write_all(lines.as_bytes()).await;
+        std::future::pending::<()>().await;
+    });
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    stop(&connection).await;
+
+    let late = connect(&Places::for_tests(&root.0), client()).await;
+    let Err(ConnectError::Refused(error)) = late else {
+        panic!("expected a refusal: {late:?}");
+    };
+    assert_eq!(error.data.reason, ReasonCode::CoreStopping.into());
+    assert_eq!(core.ended().0.code(), Some(0));
+    asking.abort();
+    drop(unread);
 }
 
 #[tokio::test]

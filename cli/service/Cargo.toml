@@ -21,7 +21,7 @@ crewshed-core = { path = "..", features = ["service"] }
 [dev-dependencies]
 crewshed-client = { path = "../client" }
 serde_json.workspace = true
-tokio = { version = "1.54.1", default-features = false, features = ["rt", "time", "macros"] }
+tokio = { version = "1.54.1", default-features = false, features = ["rt", "time", "macros", "io-util"] }
 
 [lints]
 workspace = true

@@ -72,6 +72,14 @@ pub(super) fn no_common_version() -> Box<RpcError> {
     )
 }
 
+pub(super) fn core_stopping() -> Box<RpcError> {
+    refusal(
+        ReasonCode::CoreStopping,
+        "the core is stopping",
+        "Try again once it has stopped.",
+    )
+}
+
 pub(super) fn too_many_connections() -> Box<RpcError> {
     refusal(
         ReasonCode::TooManyConnections,

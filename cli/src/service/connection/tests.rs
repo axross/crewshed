@@ -609,6 +609,23 @@ async fn a_connection_that_ends_tells_the_hub_after_its_answers_have_nowhere_to_
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_connection_that_has_not_said_hello_is_told_that_the_core_is_stopping() {
+    let driven = Driven::new(Limits::default());
+    // one from before the core ends, and one from after
+    let early = Peer::connect(&driven.shared, 64 * 1024);
+    settle().await;
+    driven.ending.send_replace(Some("stopped"));
+    let late = Peer::connect(&driven.shared, 64 * 1024);
+    for mut peer in [early, late] {
+        let told = peer.read().await;
+        assert_eq!(told["id"], Value::Null, "{told}");
+        assert_eq!(reason(&told), "core_stopping");
+        assert_eq!(told["error"]["code"], -32000);
+        assert_eq!(peer.next().await, None);
+    }
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_closed_connection_is_served_no_longer() {
     let core = core();
     let mut peer = core.peer().await;

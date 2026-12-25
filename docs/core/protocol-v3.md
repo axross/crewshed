@@ -605,8 +605,10 @@ The core sends these as JSON-RPC notifications.
   `logs` subscription carries is left to
   [#364](https://github.com/axross/crewshed/issues/364); its lines are masked.
 
-Before the core ends, every connection gets `core.ending`. A connection that
-ends without one says nothing about the core. The client connects again, and
+Before the core ends, every connection that has said `core.hello` gets
+`core.ending`. One that has not, such as one that connects while the core ends,
+gets the error `core_stopping` with `id` null instead, and is closed. A
+connection that ends without either says nothing about the core. The client connects again, and
 only when no core answers was the core lost. A newer core that waits to replace
 an older one does the same and attaches again.
 

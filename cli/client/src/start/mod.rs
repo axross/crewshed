@@ -57,8 +57,8 @@ pub(crate) struct Start {
     pub answers: Answers,
     /// when the whole start has to be over.
     #[cfg_attr(
-        not(windows),
-        expect(dead_code, reason = "Windows's first step alone is waited for")
+        all(unix, not(target_os = "macos")),
+        expect(dead_code, reason = "no supported host starts a core there")
     )]
     pub until: Instant,
 }

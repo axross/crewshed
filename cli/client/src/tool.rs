@@ -48,7 +48,7 @@ pub(crate) fn run<S: AsRef<OsStr>>(program: &str, args: &[S], within: Duration) 
             child.wait()?;
             return Err(io::Error::new(
                 io::ErrorKind::TimedOut,
-                format!("{program} did not end in {} s", within.as_secs()),
+                format!("{program} did not end in {:.1} s", within.as_secs_f32()),
             ));
         }
         thread::sleep(LOOK_EVERY);
@@ -58,6 +58,25 @@ pub(crate) fn run<S: AsRef<OsStr>>(program: &str, args: &[S], within: Duration) 
         stdout: stdout.join().unwrap_or_default(),
         stderr: stderr.join().unwrap_or_default(),
     })
+}
+
+/// [`run`] for what is left until `until` and for no longer than `most`; with no time
+/// left, the program is not run.
+#[cfg(any(target_os = "macos", test))]
+pub(crate) fn run_until<S: AsRef<OsStr>>(
+    program: &str,
+    args: &[S],
+    most: Duration,
+    until: Instant,
+) -> io::Result<Ran> {
+    let left = until.saturating_duration_since(Instant::now());
+    if left.is_zero() {
+        return Err(io::Error::new(
+            io::ErrorKind::TimedOut,
+            format!("no time was left to run {program}"),
+        ));
+    }
+    run(program, args, most.min(left))
 }
 
 fn reader(pipe: Option<impl Read + Send + 'static>) -> thread::JoinHandle<String> {
@@ -85,6 +104,28 @@ mod tests {
             Some(io::ErrorKind::TimedOut)
         );
         assert!(started.elapsed() < Duration::from_secs(10));
+    }
+
+    #[test]
+    fn a_tool_is_given_no_more_than_the_time_that_is_left() {
+        let started = Instant::now();
+        let most = Duration::from_secs(30);
+        let ran = run_until(
+            "/bin/sleep",
+            &["30"],
+            most,
+            started + Duration::from_millis(200),
+        );
+        assert_eq!(
+            ran.err().map(|error| error.kind()),
+            Some(io::ErrorKind::TimedOut)
+        );
+        assert!(started.elapsed() < Duration::from_secs(10));
+        let late = run_until("/bin/echo", &["a"], most, started);
+        assert_eq!(
+            late.err().map(|error| error.kind()),
+            Some(io::ErrorKind::TimedOut)
+        );
     }
 
     #[test]

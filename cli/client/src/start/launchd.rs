@@ -5,7 +5,7 @@
 use std::fs;
 use std::io::Write;
 use std::os::unix::fs::OpenOptionsExt;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use super::{PATH_OF_A_CORE, Start, failed, job};
 use crate::connection::unix::current_uid;
@@ -15,14 +15,15 @@ use crate::tool::{self, Ran};
 
 const LAUNCHCTL: &str = "/bin/launchctl";
 
+/// the most that one call is given; a start gives it no more than it has left.
 const WITHIN: Duration = Duration::from_secs(5);
 
 /// what `launchctl print` ends with for a domain that is not there: the `gui` domain
 /// of a user is there while that user is signed in at the screen.
 const NO_SUCH_DOMAIN: i32 = 112;
 
-fn launchctl(args: &[&str]) -> Result<Ran, Box<RpcError>> {
-    tool::run(LAUNCHCTL, args, WITHIN)
+fn launchctl(args: &[&str], until: Instant) -> Result<Ran, Box<RpcError>> {
+    tool::run_until(LAUNCHCTL, args, WITHIN, until)
         .map_err(|error| failed(format_args!("launchctl cannot be run: {error}")))
 }
 
@@ -41,7 +42,7 @@ fn not_signed_in() -> Box<RpcError> {
 
 pub(super) fn start(start: &Start) -> Result<(), Box<RpcError>> {
     let domain = domain()?;
-    let printed = launchctl(&["print", &domain])?;
+    let printed = launchctl(&["print", &domain], start.until)?;
     match start.answers.signed_in() {
         Some(true) => {}
         Some(false) => return Err(not_signed_in()),
@@ -56,16 +57,16 @@ pub(super) fn start(start: &Start) -> Result<(), Box<RpcError>> {
             }
         },
     }
-    remove_idle_jobs(&start.places, &domain, &printed.stdout);
+    remove_idle_jobs(&start.places, &domain, &printed.stdout, start.until);
     bootstrap(start, &domain)
 }
 
 /// removes the jobs of these places for which launchd reports no process, and no
 /// others.
-fn remove_idle_jobs(places: &Places, domain: &str, printed: &str) {
+fn remove_idle_jobs(places: &Places, domain: &str, printed: &str, until: Instant) {
     for label in job::idle_jobs(printed, places.job_prefix()) {
         // a job that stays does not keep a new one, of another label, from starting
-        let _ = launchctl(&["bootout", &format!("{domain}/{label}")]);
+        let _ = launchctl(&["bootout", &format!("{domain}/{label}")], until);
     }
 }
 
@@ -105,7 +106,7 @@ fn bootstrap(start: &Start, domain: &str) -> Result<(), Box<RpcError>> {
         .and_then(|mut opened| opened.write_all(list.as_bytes()))
         .map_err(|error| failed(format_args!("the job's property list: {error}")))?;
     let path = text(file.as_os_str())?;
-    let bootstrapped = launchctl(&["bootstrap", domain, &path]);
+    let bootstrapped = launchctl(&["bootstrap", domain, &path], start.until);
     let _ = fs::remove_file(&file);
     let bootstrapped = bootstrapped?;
     if bootstrapped.code == Some(0) {
@@ -129,13 +130,52 @@ pub(super) fn remove_test_jobs(places: &Places) {
     let Ok(domain) = domain() else {
         return;
     };
-    let Ok(printed) = launchctl(&["print", &domain]) else {
+    let Ok(printed) = launchctl(&["print", &domain], Instant::now() + WITHIN) else {
         return;
     };
     let labels: Vec<String> = job::jobs(&printed.stdout, prefix)
         .map(|(_, label)| label.to_string())
         .collect();
     for label in labels {
-        let _ = launchctl(&["bootout", &format!("{domain}/{label}")]);
+        let _ = launchctl(
+            &["bootout", &format!("{domain}/{label}")],
+            Instant::now() + WITHIN,
+        );
+    }
+}
+
+#[cfg(test)]
+#[cfg(debug_assertions)]
+mod tests {
+    use super::*;
+    use crate::find::Answers;
+
+    /// the route runs nothing once the start's time is over, so no job comes of it.
+    #[test]
+    fn a_start_whose_time_is_over_runs_no_job() {
+        let root = std::env::temp_dir().join(format!("cs-late-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let places = Places::for_tests(&root);
+        crate::lock::prepare(&places).unwrap();
+        crate::attempt::prepare(&places).unwrap();
+        let late = Start {
+            places: places.clone(),
+            program: "/usr/bin/true".into(),
+            attempt: crate::attempt::new_id(),
+            answers: Answers {
+                signed_in: Some(true),
+                ..Answers::default()
+            },
+            until: Instant::now(),
+        };
+        let ran = start(&late);
+        remove_test_jobs(&places);
+        std::fs::remove_dir_all(root).unwrap();
+        let error = ran.unwrap_err();
+        assert!(
+            error.message.contains("no time was left"),
+            "{}",
+            error.message
+        );
     }
 }

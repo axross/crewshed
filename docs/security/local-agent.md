@@ -92,9 +92,14 @@ carries a token, and the command line
 [reads one only from standard input or a hidden prompt](../core/command-line.md#secrets).
 Both packages, the GUI's and the command line's,
 [sign the core with one identifier and team](../core/core-service.md#where-a-core-runs).
-[Another Build's Item on macOS](../core/token-store.md#another-builds-item-on-macos)
-says how the core is to replace and remove a token that an older build stored. The store
-can do it, and no program turns it on yet.
+[Another Build's Item on
+macOS](../core/token-store.md#another-builds-item-on-macos) says how the core is
+to replace and remove a token that an older build stored. The core turns that
+store on, and the app does not. The idle core serves no request that changes a
+token: at each start it [checks the store with an entry of its
+own](../core/token-store.md#the-cores-check-entry), and reads the token of each
+repository or organization that its configuration names, to say in its state
+whether one is stored.
 
 The resident agent reads each token from the operating system's
 credential store, not from a file, and it receives a token from a client over its
@@ -113,9 +118,10 @@ named and used.
 - On macOS a token is a generic password in the user's login keychain, with the
   service `app.axross.crewshed` and the account `github.com/<owner>/<name>` for a
   repository or `github.com/<org>` for an organization; its label, which Keychain
-  Access shows, is `Crewshed: <owner>/<name>` or `Crewshed: <org> (organisation)`. The
-  agent is its only writer and reader. It adds each item with no access object of its
-  own, so macOS trusts the adding program by its designated requirement and its
+  Access shows, is `Crewshed: <owner>/<name>` or
+  `Crewshed: <org> (organisation)`. The agent is the only writer of these
+  items; the agent and the core read them. It adds each item with no access object of its own, so
+  macOS trusts the adding program by its designated requirement and its
   team's partition, `teamid:<team>`. The requirement names the identifier
   `app.axross.marshal`, the Developer ID markers and the team, not a path or a
   certificate, so a later release signed by the same team reads the item; changing
@@ -130,22 +136,23 @@ named and used.
     holds for reading an item, not for deleting it: on macOS 27.2,
     `/usr/bin/security` deleted, without asking, items that another ad-hoc build and a
     test program signed with a Developer ID had added.
-  - The library uses this in one way, which is off by default and which no program
-    turns on yet: [a store that replaces another build's
+  - The library uses this in one way, which is off by default, and which the
+    core turns on and the app does not: [a store that replaces another build's
     item](../core/token-store.md#another-builds-item-on-macos) has
-    `/usr/bin/security` delete an item whose delete the Keychain refused. It names
-    the tool by its full path, starts no shell, and gives it the item's service and
-    account and never a token; those names, which hold the repository or
-    organization, are in the tool's arguments, where other processes on the Mac can
-    list them. The tool's output is discarded. Because the app and the core of
-    [#361](https://github.com/axross/crewshed/issues/361) use the same names, a
-    program that turns this on can remove a token that a development build of the
-    app stored.
-  - The agent turns the Keychain's user interaction off for its whole life, so it
-    never shows a dialog. A read or write that would need the user, such as on a
-    locked keychain, fails at once with the kind `needs_user`, and the pool is
-    skipped with that reason rather than waiting on a dialog that an unattended Mac
-    would leave unseen.
+    `/usr/bin/security` delete an item whose delete the Keychain refused. It
+    names the tool by its full path, starts no shell, and gives it the item's
+    service and account and never a token; those names, which hold the
+    repository or organization, are in the tool's arguments, where other
+    processes on the Mac can list them. The tool's output is discarded. Because
+    the app and the core use the same names, the core can remove a token that a
+    development build of the app stored once it serves a request that replaces
+    or removes a token; the idle core serves none, and removes only its own
+    check entry.
+  - The agent turns the Keychain's user interaction off for its whole life, so
+    it never shows a dialog. A read or write that would need the user, such as
+    on a locked keychain, fails at once with the kind `needs_user`, and the pool
+    is skipped with that reason rather than waiting on a dialog that an
+    unattended Mac would leave unseen. The core turns it off too.
   - macOS refuses Keychain access to code changed on disk after it started; the
     agent's changed-executable rule already ends such an agent.
 - On Linux the agent has no store, so it skips every pool with "no token store"

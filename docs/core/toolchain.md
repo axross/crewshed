@@ -15,7 +15,7 @@ and used with `--locked`. [Agent Sessions](../agent-work/session-setup.md) descr
 provisioning it. The workspace has three packages: `crewshed-core` at its root, the
 client library `crewshed-client` in [`cli/client/`](../../cli/client), which holds
 message types of [protocol version 3](./protocol-v3.md) and a connection to a core,
-and `crewshed-service` in [`cli/service/`](../../cli/service), the
+and `crewshed-service` in `cli/service/`, the
 [core executable](./entry-points.md#the-core-executable). `crewshed-core` depends on
 the client library only with its `service` feature, which `crewshed-service` turns
 on; the client library depends on neither. All forbid `unsafe` and deny `unwrap`,

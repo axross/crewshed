@@ -108,6 +108,24 @@ It refreshes only on a configuration read, a `token_set` or a `token_remove`. Th
 presence check makes that read at each configuration load and committed edit, and Start
 all loads the configuration again.
 
+### The Core's Check Entry
+
+At each start the [core service](./core-service.md) checks that the store can be
+used: it stores an entry that holds no token, reads it back, as
+[Re-reading a Miss](#re-reading-a-miss) describes, and removes it. A core that
+cannot do so does not start, and says the kind and the code of the store's
+failure.
+
+The entry is that of the repository key `crewshed.store-check/<time>-<process>`,
+which no repository has, since an owner's name holds no dot, and its value is
+`no token`. On macOS it is the account
+`github.com/crewshed.store-check/<time>-<process>` under the service
+`app.axross.crewshed`, and on Windows the generic credential
+`app.axross.crewshed:github.com/crewshed.store-check/<time>-<process>`. The
+removal is also tried when storing failed. A start that is killed between the
+two, or whose removal the store refuses, leaves the entry. No later start uses
+its name, and it can be deleted by hand.
+
 ### Another Build's Item on macOS
 
 The Keychain refuses a program's own delete of an item that another build added,

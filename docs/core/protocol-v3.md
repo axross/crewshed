@@ -41,7 +41,7 @@ that these need today, so the state lacks `images`, `build`,
 `revision` and `last_apply`, and the `resume` and `return_due` of `runners`.
 
 The [core service](./core-service.md) is built as far as an idle one:
-[`cli/src/service/`](../../cli/src/service), which the
+`cli/src/service/`, which the
 [`crewshed-core` executable](./entry-points.md#the-core-executable) runs. It
 serves `core.hello`, `core.ping`, `core.status`, `core.stop`, `state.get`,
 `state.wait`, `events.subscribe` and `events.unsubscribe` for the `state` topic,

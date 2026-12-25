@@ -22,10 +22,10 @@ them. Only [an idle core](#the-core-executable) of that design is built.
 
 ## The Core Executable
 
-The package `crewshed-service` in [`cli/service/`](../../cli/service) builds
+The package `crewshed-service` in `cli/service/` builds
 `crewshed-core`, the [core service](./core-service.md). No release holds it, and
 nothing starts it by itself. All of it is the library's `service` module,
-[`cli/src/service/`](../../cli/src/service), behind the cargo feature `service`,
+`cli/src/service/`, behind the cargo feature `service`,
 which is off by default and which only this package turns on, so the app links
 none of it. The package cannot be named `crewshed-core`, which is the library's
 name.

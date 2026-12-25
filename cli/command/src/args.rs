@@ -173,8 +173,14 @@ fn core_command() -> Command {
         .subcommand(Command::new("version").about("Shows the versions of both"))
 }
 
-/// a command of a later version: it takes anything, and says nothing of it.
+/// a command of a later version: it takes anything, and says nothing of it. its help
+/// describes nothing either, since there is nothing to use yet.
 fn later(name: &'static str, verbs: &'static [&'static str]) -> Command {
+    let not_built = |name: &'static str| {
+        Command::new(name)
+            .about("This version of crewshed does not have this command yet.")
+            .help_template("{about-with-newline}")
+    };
     let anything = || {
         Arg::new("rest")
             .num_args(0..)
@@ -183,13 +189,13 @@ fn later(name: &'static str, verbs: &'static [&'static str]) -> Command {
             .trailing_var_arg(true)
             .allow_hyphen_values(true)
     };
-    let command = Command::new(name).hide(true);
+    let command = not_built(name).hide(true);
     if verbs.is_empty() {
         return command.arg(anything());
     }
     command
         .subcommand_required(true)
-        .subcommands(verbs.iter().map(|verb| Command::new(*verb).arg(anything())))
+        .subcommands(verbs.iter().map(|verb| not_built(verb).arg(anything())))
 }
 
 fn command() -> Command {
@@ -426,6 +432,26 @@ mod tests {
             };
             let said = serde_json::to_string(&error).unwrap();
             assert!(!said.contains(PLANTED), "{args}: {said}");
+        }
+    }
+
+    #[test]
+    fn the_help_of_a_later_command_says_that_it_is_not_built() {
+        for args in [
+            "runners --help",
+            "runners start --help",
+            "help runners start",
+            "tokens set -h",
+            "licenses --help",
+        ] {
+            let Parsed::Help(help) = parsed(args) else {
+                panic!("{args} gives no help");
+            };
+            assert_eq!(
+                help.trim(),
+                "This version of crewshed does not have this command yet.",
+                "{args}"
+            );
         }
     }
 

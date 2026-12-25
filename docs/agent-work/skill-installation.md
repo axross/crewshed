@@ -1,7 +1,7 @@
 ---
 type: Procedure
 title: Install and refresh project skills
-description: Reinstall the locked skill set, deliver a refresh that brings document changes in two parts, handle a rename and verify source agreement and host selection.
+description: Reinstall the locked skill set, deliver a refresh that brings document changes in two parts, handle a rename or a removal and verify source agreement and host selection.
 ---
 
 # Install and refresh project skills
@@ -12,7 +12,7 @@ library and are copied in with the
 [vercel-labs/skills](https://github.com/vercel-labs/skills) CLI.
 [`skills-lock.json`](../../skills-lock.json) records the installed set, each copy's
 content hash, and the upstream commit used for that installation. The manual
-refresh below takes the latest upstream revision. Nothing updates installed
+refresh below installs the library commit that you name. Nothing updates installed
 skills automatically. This project owns no skill of its
 own; its conventions and operating procedures are the documents under
 [`docs/`](../index.md). Two costs come with that choice. Refreshing needs Node and
@@ -35,40 +35,53 @@ The installed set is exactly the keys of `skills-lock.json`; that file, not this
 document, is the inventory. The runtime is Claude Code (`--agent claude-code`); Amp reads the same
 `.claude/skills/` directory.
 
+The set leaves out `goal-driven-development` and `multiagent-orchestration`, which
+belong to the [personal set](#the-personal-set).
+
+## The Personal Set
+
+The maintainer keeps a **personal set** of skills from the same library on their
+own machines, outside every repository. Two of its skills serve this project's
+changes and are not installed here:
+
+- `goal-driven-development` covers the change loop.
+- `multiagent-orchestration` covers delegation.
+
+[The change loop](./change-delivery.md#the-change-loop) says how they relate to the
+documents here. A cloud session, a CI review and another contributor normally
+have neither. The documents under `docs/agent-work/` are enough without them.
+
+MUST NOT install either of the two here, and MUST NOT make a document depend on a
+file of theirs. Name the skill and the topic instead of a path.
+
+Other skills are in both the personal set and this repository. For those, the
+documents and entry files link to the copy here.
+
 ## Install and Refresh
 
+Choose a commit on the library's `main` branch and name it in full. This installs
+that commit's version of every skill in the lockfile:
+
 ```bash
-# refresh the skills this project manages, less the held ones below
-held='loop-engineering multiagent-orchestration'
-names=$(node -p "Object.keys(require('./skills-lock.json').skills).filter(s => process.argv[1].split(' ').indexOf(s) < 0).map(s => '--skill ' + s).join(' ')" "$held") &&
-  npx --yes skills@1.9.1 add axross/skills --agent claude-code --yes --copy $(echo "$names")
+commit=<full-commit-sha>
+names=$(node -p "Object.keys(require('./skills-lock.json').skills).map(s => '--skill ' + s).join(' ')") &&
+  npx --yes skills@1.9.1 add "axross/skills#$commit" --agent claude-code --yes --copy $(echo "$names")
 echo "$names"
 ```
+
+`git ls-remote https://github.com/axross/skills main` prints the latest commit.
 
 The CLI skips a name that the library does not have, refreshes the others and
 exits with 0. It fails only when no name resolves. After every refresh, MUST
 compare the skills that the CLI lists as installed with the names that the last
 line prints. A missing one was
-[renamed or removed upstream](#when-upstream-renames-a-skill).
+[renamed](#when-upstream-renames-a-skill) or [removed](#remove-a-skill) upstream.
 
 **Do not use `--skill '*'` here.** Against an external source it installs the
 library's _entire_ catalogue, not the subset in `skills-lock.json`. The command
 above derives the list from the lockfile instead, so it stays correct as the set
 changes. Naming each skill departs from Agent Skill Management under an
 [adopted exception](./skill-exceptions.md#deviation---procedures-that-keep-the-projects-own-way).
-
-### Held skills
-
-`loop-engineering` and `multiagent-orchestration` are **held** at the commits
-that `skills-lock.json` records. Version 2 of the library no longer has
-`loop-engineering`, and the CLI would skip that name. The library still has
-`multiagent-orchestration`, rewritten, and a refresh that names it would install
-that version here. The maintainer will keep that skill only in a personal set.
-The last part of [#391](https://github.com/axross/crewshed/issues/391) will
-remove both from this project.
-
-MUST leave them out of a refresh until then. That part also drops this
-section and `held` from the command above.
 
 ### The CLI version
 
@@ -77,8 +90,7 @@ bump it together in every command, the inline mention above, this paragraph's ow
 "currently 1.9.1" and
 [the glossary's Installed Skill entry](../glossary.md), never to
 `latest`. The pin
-fixes the CLI, not the library: the refresh still takes the latest library
-revision of each selected skill.
+fixes the CLI, not the library: the commit that a refresh names fixes that.
 
 ### Adopting and changing a skill
 
@@ -123,8 +135,8 @@ Three checks cover different failures:
   written here, the lockfile's changes and a pull request that changes this check
   stay required.
 - The installed `agent-skill-management` skill ships a script that compares the
-  copies with whatever a clone of the library holds now, which shows whether the
-  library has moved on since the install. From such a clone, run it with the
+  copies with whatever a clone of the library has checked out, which shows whether
+  the library has moved on since the install. From such a clone, run it with the
   library's `skills/` directory as the source root:
 
   ```bash
@@ -132,10 +144,9 @@ Three checks cover different failures:
     <path-to-axross-skills-clone>/skills .claude/skills
   ```
 
-  Right after a refresh to the latest revision, every skill named in
-  `skills-lock.json` MUST report `OK`, except the [held ones](#held-skills), which
-  report `DRIFT`. At other times `DRIFT` on any other locked skill can mean only
-  that the library has moved on. `check:skill-copies` is what judges the copy, so
+  Right after a refresh, with the clone at the commit that the refresh named, every
+  skill named in `skills-lock.json` MUST report `OK`. At other times `DRIFT` on a
+  locked skill can mean only that the library has moved on. `check:skill-copies` is what judges the copy, so
   exit status 1 from this script alone is no reason to reinstall a skill. That
   difference from Agent Skill Management is an
   [adopted exception](./skill-exceptions.md#deviation---procedures-that-keep-the-projects-own-way). The command also reports `DRIFT ... no installed copy` for each
@@ -176,8 +187,10 @@ and the diff within the
 [size that GitHub shows](https://docs.github.com/en/repositories/creating-and-managing-repositories/repository-limits#diff-limits).
 
 - **The first part** carries the installed copies under `.claude/skills/`,
-  `skills-lock.json`, and only the edits that keep the merge checks passing, such
-  as a link or a `mise.toml` task path to a renamed skill file. Its description
+  `skills-lock.json`, the edits that keep the merge checks passing, such as a link
+  or a `mise.toml` task path to a renamed skill file, and the
+  [move of each rule that only a removed skill states](#remove-a-skill). It carries
+  no other document edit. Its description
   names the following part and its scope, because that part is opened after this
   one merges and does not exist yet.
 - **The following part** carries the other document changes, such as prose and
@@ -198,24 +211,15 @@ The refresh command above does not absorb a rename, and does not report it: the
 lockfile still holds the old name, so the `--skill` list it derives asks the
 library for a name that no longer resolves, and the CLI skips it. When the
 [comparison after a refresh](#install-and-refresh) shows that, run the install once
-by hand, naming every surviving skill that is not [held](#held-skills) plus the new name
+by hand, naming the same commit and every surviving skill plus the new name
 explicitly:
 
 ```bash
-npx --yes skills@1.9.1 add axross/skills --agent claude-code --yes --copy \
+npx --yes skills@1.9.1 add "axross/skills#$commit" --agent claude-code --yes --copy \
   --skill <surviving-skill> --skill <surviving-skill> --skill <new-name>
 ```
 
-Remove the stale skill with
-`npx --yes skills@1.9.1 remove <old-name> --agent claude-code --yes` rather than
-deleting its directory by hand; the CLI is what rewrites `skills-lock.json`.
-After the removal, check that `.claude/skills/<old-name>` and its entry in
-`skills-lock.json` are gone, even when the CLI reports success. If either
-persists, resolve the path and the owner of whatever still reads it first, as
-Agent Skill Management's
-[Uninstall for one consumer](../../.claude/skills/agent-skill-management/references/uninstall-or-retire.md#uninstall-for-one-consumer)
-says, and report the cleanup incomplete only if residue remains after following
-that guidance. Never edit the lockfile by hand. The rename is not finished at the
+Then [remove the stale skill](#remove-a-skill). The rename is not finished at the
 lockfile: every repository-side reference to the old name is carried in the same
 change, which is the split change when the refresh is
 [delivered in parts](#delivering-a-skill-refresh). A reference that a merge check
@@ -223,6 +227,30 @@ resolves, such as a link to a skill file or a task in `mise.toml` that runs a
 skill's own scripts by path, goes in the first part, which would otherwise fail
 `check:links` or the task. The prose that names the old skill goes in the
 following part.
+
+### Remove a Skill
+
+Before removing a skill, search every tracked file for its name and for paths under
+it. Each project rule that only the skill states moves into a project document
+first, unless a successor installed here states it. That edit goes in the pull
+request that removes the skill or in an earlier one, also when a refresh is
+[delivered in parts](#delivering-a-skill-refresh). A removal that is not part of a
+refresh carries its other document edits in the same pull request.
+
+Remove a skill with the CLI rather than deleting its directory by hand, because the
+CLI is what rewrites `skills-lock.json`:
+
+```bash
+npx --yes skills@1.9.1 remove <name> --agent claude-code --yes
+```
+
+After the removal, check that `.claude/skills/<name>` and its entry in
+`skills-lock.json` are gone, even when the CLI reports success. If either
+persists, resolve the path and the owner of whatever still reads it first, as
+Agent Skill Management's
+[Uninstall for one consumer](../../.claude/skills/agent-skill-management/references/uninstall-or-retire.md#uninstall-for-one-consumer)
+says, and report the cleanup incomplete only if residue remains after following
+that guidance. Never edit the lockfile by hand.
 
 ## Discovery Metadata
 

@@ -101,7 +101,8 @@ impl Rig {
 
     /// the command line at this root, with `--json` and then `args`.
     pub fn command(&self, args: &[&str]) -> Command {
-        assert_core_is_there();
+        // the command line would start it: say here that it is missing
+        core_program();
         let mut command = Command::new(env!("CARGO_BIN_EXE_crewshed"));
         command.arg("--test-root").arg(&self.root);
         // the runners of CI on Windows are elevated, for the command line and for the
@@ -183,20 +184,20 @@ pub fn ran(command: &mut Command) -> Ran {
     Ran::of(&output, began.elapsed())
 }
 
-/// the core's executable, which the command line starts from beside its own. only a
-/// build of the whole workspace brings it there.
+/// the core's executable, which the command line starts from beside its own. it is
+/// another package's, so cargo builds it for a test of the whole workspace and not
+/// for one of this package alone, which would run whichever was built last.
+#[track_caller]
 pub fn core_program() -> PathBuf {
-    Path::new(env!("CARGO_BIN_EXE_crewshed"))
-        .with_file_name(format!("crewshed-core{}", std::env::consts::EXE_SUFFIX))
-}
-
-fn assert_core_is_there() {
-    let core = core_program();
+    let core = Path::new(env!("CARGO_BIN_EXE_crewshed"))
+        .with_file_name(format!("crewshed-core{}", std::env::consts::EXE_SUFFIX));
     assert!(
         core.is_file(),
-        "{} is not built; run the tests of the whole workspace",
+        "{} is not built, so there is no core to start. build it with `cargo build \
+         --package crewshed-service`, or run the tests of the whole workspace",
         core.display()
     );
+    core
 }
 
 /// waits for `done`, for no longer than `within`.

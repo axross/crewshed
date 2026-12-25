@@ -260,38 +260,71 @@ fn a_hidden_mode_is_not_the_core() {
     assert!(said.contains("--pool"), "{said}");
 }
 
-/// the current GUI's sign-in entry is left as it is.
+/// the current GUI's sign-in entry is left as it is, although the configuration asks
+/// for a start at login, which the app answers by writing the entry. a debug build's
+/// entry is `CrewshedTest`: the test puts a value of its own there, so that both a
+/// write and a removal would show, and puts back what was there. `Crewshed`, which a
+/// developer's own app uses, is only read.
 #[cfg(windows)]
 #[tokio::test]
 async fn the_core_does_not_touch_the_sign_in_entry() {
+    const RUN: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+    const APPROVED: &str =
+        r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+    const NAME: &str = "CrewshedTest";
+
+    fn reg(args: &[&str]) -> std::process::Output {
+        Command::new("reg").args(args).output().unwrap()
+    }
     fn entries() -> Vec<(Option<i32>, Vec<u8>)> {
-        ["Crewshed", "CrewshedTest"]
+        ["Crewshed", NAME]
             .iter()
             .flat_map(|name| {
-                [
-                    r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run",
-                    r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run",
-                ]
-                .map(|key| {
-                    let output = Command::new("reg")
-                        .args(["query", key, "/v", name])
-                        .output()
-                        .unwrap();
+                [RUN, APPROVED].map(|key| {
+                    let output = reg(&["query", key, "/v", name]);
                     (output.status.code(), output.stdout)
                 })
             })
             .collect()
     }
+    /// the type and data of the test's entry, when there is one.
+    fn held() -> Option<(String, String)> {
+        let said = String::from_utf8_lossy(&reg(&["query", RUN, "/v", NAME]).stdout).into_owned();
+        said.lines().find_map(|line| {
+            let rest = line.trim_start().strip_prefix(NAME)?.trim_start();
+            let (kind, data) = rest.split_once("    ")?;
+            Some((kind.to_string(), data.to_string()))
+        })
+    }
+    fn hold(kind: &str, data: &str) {
+        let added = reg(&["add", RUN, "/v", NAME, "/t", kind, "/d", data, "/f"]);
+        assert!(added.status.success(), "{added:?}");
+    }
+    struct PutBack(Option<(String, String)>);
+    impl Drop for PutBack {
+        fn drop(&mut self) {
+            match &self.0 {
+                Some((kind, data)) => hold(kind, data),
+                None => {
+                    reg(&["delete", RUN, "/v", NAME, "/f"]);
+                }
+            }
+        }
+    }
+
     let root = Folder::new();
-    // a configuration that the core converts, whose settings the app would apply
-    let json = r#"{"imageName":"actions-runner:local","repositories":[
-        {"owner":"o","repository":"r","name":"r","slots":1,"tokenPath":"C:\\no-such.token","volumes":[]}]}"#;
-    std::fs::write(root.0.join("config.json"), json).unwrap();
+    let config = "schema_version = 1\nrouting_label = \"axpc\"\nimage_name = \"i\"\n\n\
+                  [lifecycle]\nstart_at_login = true\n\n\
+                  [[pool]]\nname = \"r\"\nrepository = \"o/r\"\nrunners = 1\n";
+    std::fs::write(root.0.join("config.toml"), config).unwrap();
+    let _back = PutBack(held());
+    // a command that names no program, should a login meet it
+    hold("REG_SZ", "crewshed-test-no-such-program");
     let before = entries();
     let mut core = Core::start(&root.0, &[]);
     let connection = core.connected(&root.0).await;
     let state = call(&connection, "state.get", json!({})).await.unwrap();
-    assert_eq!(state["configuration"]["migration"]["state"], "migrated");
+    assert_eq!(state["configuration"]["status"], "valid", "{state}");
     stop(&connection).await;
     assert_eq!(core.ended().0.code(), Some(0));
     assert_eq!(entries(), before);

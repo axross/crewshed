@@ -296,6 +296,34 @@ async fn a_request_longer_than_the_core_reads_is_not_sent() {
     assert_eq!(answered.unwrap(), 1);
 }
 
+/// parameters that refuse to be written, in words that repeat what they hold.
+struct Unwritable;
+
+impl Serialize for Unwritable {
+    fn serialize<S: serde::Serializer>(&self, _: S) -> Result<S::Ok, S::Error> {
+        Err(serde::ser::Error::custom("ghp_planted cannot be written"))
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn parameters_that_cannot_be_written_are_not_sent_and_not_repeated() {
+    let (connection, _notifications, mut core) = connected().await;
+    let refused = connection.call::<_, Value>("a", &Unwritable).await;
+    let Err(error) = refused else {
+        panic!("expected an error: {refused:?}");
+    };
+    assert!(matches!(error, CallError::Unwritable), "{error:?}");
+    let said = format!("{error} {error:?}");
+    assert!(!said.contains("ghp_planted"), "{said}");
+    let (answered, sent) = tokio::join!(connection.call::<_, Value>("b", &NoParams {}), async {
+        let request = core.read().await;
+        core.answer(&request, json!(1)).await;
+        request
+    });
+    assert_eq!(sent["method"], "b");
+    assert_eq!(answered.unwrap(), 1);
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_dropped_call_leaves_no_entry_behind() {
     let (connection, _notifications, _core) = connected().await;

@@ -101,6 +101,8 @@ pub enum CallError {
     Silent,
     /// the request is longer than the core reads; nothing was sent.
     TooLong,
+    /// the parameters cannot be written as JSON; nothing was sent.
+    Unwritable,
     /// the answer is not what the method answers.
     BadAnswer,
 }
@@ -112,6 +114,7 @@ impl fmt::Display for CallError {
             Self::Closed => f.write_str("the connection to the core ended"),
             Self::Silent => f.write_str("the core does not answer"),
             Self::TooLong => f.write_str("the request is longer than the core reads"),
+            Self::Unwritable => f.write_str("the request's parameters cannot be written as JSON"),
             Self::BadAnswer => f.write_str("the core's answer cannot be read"),
         }
     }
@@ -175,7 +178,7 @@ impl Sender {
             method: method.to_string(),
             params: Some(params),
         };
-        let mut line = serde_json::to_vec(&request).map_err(|_| CallError::TooLong)?;
+        let mut line = serde_json::to_vec(&request).map_err(|_| CallError::Unwritable)?;
         line.push(b'\n');
         if line.len() > MAX_REQUEST_BYTES {
             return Err(CallError::TooLong);
@@ -259,7 +262,8 @@ impl Connection {
         method: &str,
         params: &P,
     ) -> Result<R, CallError> {
-        let params = serde_json::to_value(params).map_err(|_| CallError::TooLong)?;
+        // the serializer's own words can repeat the parameters, so they are dropped
+        let params = serde_json::to_value(params).map_err(|_| CallError::Unwritable)?;
         let result = self.sender.call(method, params).await?;
         serde_json::from_value(result).map_err(|_| CallError::BadAnswer)
     }

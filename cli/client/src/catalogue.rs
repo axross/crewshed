@@ -154,8 +154,11 @@ fn written<T: JsonSchema>() -> Value {
         .into()
 }
 
+/// closes an object, unless its schema says what other names hold, as a map's does.
 fn close(schema: &mut Schema) {
-    if schema.get("type").and_then(Value::as_str) == Some("object") {
+    if schema.get("type").and_then(Value::as_str) == Some("object")
+        && schema.get("additionalProperties").is_none()
+    {
         schema.insert("additionalProperties".to_string(), Value::Bool(false));
     }
 }

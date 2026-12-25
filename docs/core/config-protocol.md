@@ -8,8 +8,8 @@ description: "What does the agent do when a client reads, edits or reloads confi
 
 **This page describes today's app and
 [protocol version 2](./agent-protocol.md#protocol-version-2).**
-[Protocol version 3](./protocol-v3.md#configuration), which is designed and not
-built, replaces these three requests with its own `config.*` methods.
+[Protocol version 3](./protocol-v3.md#configuration), of which only an idle core
+is built, replaces these three requests with its own `config.*` methods.
 
 ## Editing the Configuration
 

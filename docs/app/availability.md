@@ -17,9 +17,9 @@ pools with the `marshal` command line, whose last release is identified in
 so this document describes an app that CI builds and tests and the release ships,
 not one a host has run. The same pull request removed that command line: no `marshal`
 binary is built on any operating system, and the app is the only way to run a host today.
-A [new command line](../core/command-line.md) and a
-[core service](../core/core-service.md) that it and a GUI would share are designed, not
-built, so they have no row below.
+A [new command line](../core/command-line.md) is designed, not built, and of the
+[core service](../core/core-service.md) that it and a GUI would share only an
+idle core is built, which no release holds, so neither has a row below.
 
 | Part                                                                                | State                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -8,7 +8,8 @@ description:
 
 # The core service
 
-**This page describes a design that is not built.** These issues of
+**This page describes a design of which only an idle core is built.** These
+issues of
 [Epic #376](https://github.com/axross/crewshed/issues/376) build it:
 [#361](https://github.com/axross/crewshed/issues/361) (the core and the client
 library), [#365](https://github.com/axross/crewshed/issues/365) (login start,
@@ -25,6 +26,14 @@ version until [#272](https://github.com/axross/crewshed/issues/272).
 
 Two clients, the [command line](./command-line.md) and the GUI, talk to the core
 over [protocol version 3](./protocol-v3.md).
+
+The built part is the [`crewshed-core` executable](./entry-points.md#the-core-executable),
+which no release holds. It takes the machine's lock, checks the token store,
+opens the channel, reads the configuration, answers the
+[served methods](./protocol-v3.md) and stops. It runs no runners and no builds,
+writes no token and no setting, leaves the current GUI's login start alone, and
+does not watch for sleep or network changes. The client library connects to a
+core that runs, and finds or starts none.
 
 ## What the core owns
 
@@ -91,8 +100,8 @@ macOS ties token access to them. The same experiments found that on macOS a
 newer build can read and update a token that an older build stored, but cannot
 delete it.
 [Another Build's Item on macOS](./token-store.md#another-builds-item-on-macos)
-says how the core is to replace and remove such a token. The store can do it, and
-no program turns it on yet.
+says how the core replaces and removes such a token. The core turns that on; the
+app does not.
 [#361](https://github.com/axross/crewshed/issues/361) decides how
 [protocol version 2](./agent-protocol.md#protocol-version-2) lives beside
 version 3 until [#272](https://github.com/axross/crewshed/issues/272).

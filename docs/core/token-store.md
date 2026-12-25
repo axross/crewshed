@@ -8,8 +8,8 @@ description: "Which credentials can the agent read, replace or remove on Windows
 
 **The requests that this page names, such as `token_set`, are those of today's app
 and [protocol version 2](./agent-protocol.md#protocol-version-2).** In the
-[core service](./core-service.md#what-the-core-owns) design, which is not built,
-only the core writes tokens, through
+[core service](./core-service.md#what-the-core-owns) design, of which only an idle
+core is built, only the core writes tokens, through
 [`tokens.set` and `tokens.remove`](./protocol-v3.md#tokens), under the same keys.
 
 ## The Token Store
@@ -61,8 +61,8 @@ units, which keeps it inside the Credential Manager's 2560 bytes.
   refuses the store's delete of an item that another build added. Only a store
   told to [replace such an item](#another-builds-item-on-macos) then has `security`
   delete it. The store turns
-  the Keychain's user interaction off for as long as it lives, which is the agent's
-  life, so a call that would need the user fails at once instead of showing a dialog.
+  the Keychain's user interaction off for as long as it lives, which is the life of
+  the agent or the core that uses it, so a call that would need the user fails at once instead of showing a dialog.
   `tests/keychain_store.rs` sets, reads, replaces and removes a real item of each
   kind under a test-only service, checks each label with `security`, and checks that
   removing an organization's token keeps a repository's token of the same owner.
@@ -108,6 +108,24 @@ It refreshes only on a configuration read, a `token_set` or a `token_remove`. Th
 presence check makes that read at each configuration load and committed edit, and Start
 all loads the configuration again.
 
+### The Core's Check Entry
+
+At each start the [core service](./core-service.md) checks that the store can be
+used: it stores an entry that holds no token, reads it back, as
+[Re-reading a Miss](#re-reading-a-miss) describes, and removes it. A core that
+cannot do so does not start, and says the kind and the code of the store's
+failure.
+
+The entry is that of the repository key `crewshed.store-check/<time>-<process>`,
+which no repository has, since an owner's name holds no dot, and its value is
+`no token`. On macOS it is the account
+`github.com/crewshed.store-check/<time>-<process>` under the service
+`app.axross.crewshed`, and on Windows the generic credential
+`app.axross.crewshed:github.com/crewshed.store-check/<time>-<process>`. The
+removal is also tried when storing failed. A start that is killed between the
+two, or whose removal the store refuses, leaves the entry. No later start uses
+its name, and it can be deleted by hand.
+
 ### Another Build's Item on macOS
 
 The Keychain refuses a program's own delete of an item that another build added,
@@ -124,10 +142,10 @@ its signature:
   left to [#366](https://github.com/axross/crewshed/issues/366).
 
 `KeychainTokenStore::replacing_other_builds` gives a store that can replace and
-remove such an item. It is off by default and **no program turns it on yet**: the
-resident agent uses the store without it, and behaves as the rest of this page
-says. The core of [#361](https://github.com/axross/crewshed/issues/361) is to turn
-it on.
+remove such an item. It is off by default, and only the
+[core service](./core-service.md) turns it on: the resident agent uses the store
+without it, and behaves as the rest of this page says. No release holds the core
+yet.
 
 With it on:
 

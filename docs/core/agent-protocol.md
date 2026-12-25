@@ -8,7 +8,7 @@ description: "Which messages and snapshot fields can a client rely on, including
 
 **This page describes today's app, which speaks protocol version 2 and keeps it
 until [#272](https://github.com/axross/crewshed/issues/272).**
-[Protocol version 3](./protocol-v3.md), which is designed and not built, replaces
+[Protocol version 3](./protocol-v3.md), of which only an idle core is built, replaces
 these messages, the configuration and token requests included. In it, a
 [liveness rule](./protocol-v3.md#liveness) for every connection takes the place of
 the GitHub status renewal, and an [operation](./protocol-v3.md#operations) goes on
@@ -170,7 +170,7 @@ version 2, and a later client works against today's agent by calling only what
 [The Window's Page](../app/window.md#the-windows-page) and
 [The Agent and the App's Session](../app/session.md#the-agent-and-the-apps-session). A
 change that removes or reinterprets anything above is a version 3, not an addition.
-[Protocol version 3](./protocol-v3.md), which is designed and not built, keeps the
+[Protocol version 3](./protocol-v3.md), of which only an idle core is built, keeps the
 channel and one message per line, and [uses JSON-RPC 2.0](./protocol-v3.md#transport).
 
 ## The Snapshot

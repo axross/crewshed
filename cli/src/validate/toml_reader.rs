@@ -129,7 +129,7 @@ impl Reader for TomlReader<'_> {
 }
 
 impl TomlReader<'_> {
-    fn message(&self, kind: &Kind) -> String {
+    pub(super) fn message(&self, kind: &Kind) -> String {
         let entry_path = |index| self.entry_path(index);
         let wording = Wording {
             host: self.host(),

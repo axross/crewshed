@@ -20,6 +20,9 @@ private = { ignore = true }
 [bans]
 multiple-versions = "deny"
 wildcards = "deny"
+# the workspace's packages are path dependencies of each other. a `version` on one
+# would not match the version that a release writes into the workspace.
+allow-wildcard-paths = true
 # each skip lets one older version be built beside the current one, on Windows only.
 skip = [
   { crate = "syn:^2", reason = "thiserror-impl 1, windows-implement and windows-interface, under win32job, use syn 2, while every other derive uses syn 3" },

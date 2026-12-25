@@ -257,6 +257,13 @@ pub trait Abandon {
     /// On Windows the pipe crate otherwise sends a stream whose peer has not read to
     /// a blocking thread that waits for it, for as long as the peer stays.
     fn abandon(&mut self);
+
+    /// ready once a drop of the half releases the connection, with nothing that was
+    /// written still under way in this process. a drop always releases it, except on
+    /// Windows.
+    fn poll_settled(&mut self, _cx: &mut Context<'_>) -> Poll<()> {
+        Poll::Ready(())
+    }
 }
 
 impl<S> Abandon for tokio::io::WriteHalf<S> {

@@ -1,0 +1,27 @@
+[package]
+name = "crewshed-service"
+version.workspace = true
+edition = "2024"
+description = "The `crewshed-core` executable, Crewshed's core service, which serves protocol version 3"
+publish = false
+
+# the package cannot be named `crewshed-core`, which is the library's name. all of the
+# service is in the library's `service` module, behind the feature that this package
+# turns on; no release holds this executable yet (docs/core/entry-points.md).
+[[bin]]
+name = "crewshed-core"
+path = "src/main.rs"
+# its documentation would take the library's place, whose crate name is the same
+doc = false
+
+[dependencies]
+crewshed-core = { path = "..", features = ["service"] }
+
+# the tests of the real process connect to it as a client does.
+[dev-dependencies]
+crewshed-client = { path = "../client" }
+serde_json.workspace = true
+tokio = { version = "1.54.1", default-features = false, features = ["rt", "time", "macros", "io-util"] }
+
+[lints]
+workspace = true

@@ -25,6 +25,8 @@ pub mod private;
 pub mod profile;
 pub mod runtime;
 pub mod scaleset;
+#[cfg(feature = "service")]
+pub mod service;
 #[cfg(unix)]
 pub mod shim;
 pub mod start;

@@ -12,24 +12,29 @@ The toolchain is one exact stable release in
 [`cli/rust-toolchain.toml`](../../cli/rust-toolchain.toml), the minimal profile with
 `rustfmt` and `clippy`, and [`cli/Cargo.lock`](../../cli/Cargo.lock) is committed
 and used with `--locked`. [Agent Sessions](../agent-work/session-setup.md) describes
-provisioning it. The workspace has two packages: `crewshed-core` at its root, and the
+provisioning it. The workspace has three packages: `crewshed-core` at its root, the
 client library `crewshed-client` in [`cli/client/`](../../cli/client), which holds
-message types of [protocol version 3](./protocol-v3.md) that nothing serves or uses
-yet. Neither depends on the other. Both forbid `unsafe` and deny `unwrap`, `expect`,
-`panic`, indexing, and the debug macros outside tests, because input paths must
-collect errors, not abort.
+message types of [protocol version 3](./protocol-v3.md) and a connection to a core,
+and `crewshed-service` in `cli/service/`, the
+[core executable](./entry-points.md#the-core-executable). `crewshed-core` depends on
+the client library only with its `service` feature, which `crewshed-service` turns
+on; the client library depends on neither. All forbid `unsafe` and deny `unwrap`,
+`expect`, `panic`, indexing, and the debug macros outside tests, because input paths
+must collect errors, not abort.
 
-| Task                     | Runs                                                                                                       |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------- |
-| `format`, `format:check` | `cargo fmt`, and `cargo fmt --check`                                                                       |
-| `lint:rust`              | `cargo clippy --locked --all-targets -- -D warnings`, for `crewshed-core` and then for every other package |
-| `test:rust`              | `cargo test --locked`, for `crewshed-core` and then for every other package                                |
-| `deny:rust`              | `cargo deny --locked --workspace check bans licenses sources`                                              |
+| Task                     | Runs                                                                                                                                     |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `format`, `format:check` | `cargo fmt`, and `cargo fmt --check`                                                                                                     |
+| `lint:rust`              | `cargo clippy --locked --all-targets -- -D warnings`, for `crewshed-core`, then every other package, then `crewshed-core` with `service` |
+| `test:rust`              | `cargo test --locked`, for `crewshed-core`, then every other package, then the library tests of `crewshed-core` with `service`           |
+| `deny:rust`              | `cargo deny --locked --workspace check bans licenses sources`                                                                            |
 
 `lint:rust` and `test:rust`, and the CI steps for them, run `crewshed-core` on its own,
-with `--package crewshed-core`. One run over the whole workspace would build the crates
-the two packages share with the features of both. A second run takes
-`--workspace --exclude crewshed-core`.
+with `--package crewshed-core`, as the app builds it. One run over the whole workspace
+would build the crates the packages share with the features of all of them, and the
+library with `service`. A second run takes `--workspace --exclude crewshed-core`, and
+a third `--package crewshed-core --features service`, which tests the library's own
+tests alone, since its other tests are the same without the feature.
 
 Each Rust task first checks for `cargo`, `rustfmt`, and `clippy` and fails at once
 with one line naming `.agents/install-rust`. A task never skips when the toolchain is
@@ -50,10 +55,11 @@ the `real_docker` test with `--ignored`, pointed at that tag by
 exporter child from a real `docker cp` stream, and runs the commands of the recovery
 for a diagnostic container that Marshal left; and the `real_docker_build` test with
 `--ignored`,
-which removes the image it builds. The Windows and macOS hosted runners have no
+which removes the image it builds. On Linux the release-profile tests also include
+`release_arguments` of `crewshed-service`. The Windows and macOS hosted runners have no
 Linux Docker daemon, and each test fails rather than skips when one is missing.
 One more step runs on Linux and macOS, `tests/ci/other-user-lock.sh`, and one on
-Windows, `tests/ci/control-pipe-security.ps1` under PowerShell 7; [What the Instance Tests Cover](./foreground-instance.md#what-the-instance-tests-cover) describes the two checks. The `fake-docker`, `fake-tart`, `fake-softnet`,
+Windows, `tests/ci/control-pipe-security.ps1` under PowerShell 7; [What the Instance Tests Cover](./foreground-instance.md#what-the-instance-tests-cover) describes the two checks, which run against the core executable too. The `fake-docker`, `fake-tart`, `fake-softnet`,
 `fake-macos`, `instance-helper` and `commands-helper` helpers are `crewshed-core`'s only
 binaries (`cli/helpers/`, `test = false`), which only the tests and those steps run;
 the package builds no `marshal` binary. `instance-helper` does nothing in a release
@@ -79,7 +85,7 @@ notification-area app, which is also the executable that runs the resident agent
 the gates that cover it, so a change to the library knows what the app relies on.
 
 This section describes today's app. In the [core service](./core-service.md) design,
-which is not built, the core is no part of a client: a
+of which only an idle core is built, the core is no part of a client: a
 [command line](./command-line.md) and the GUI both connect to it, and it outlives
 them.
 

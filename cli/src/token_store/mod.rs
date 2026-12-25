@@ -1,7 +1,8 @@
-//! where the agent keeps each repository's and organization's token: an interface
+//! where the agent and the core keep each repository's and organization's token: an interface
 //! that names no operating system, an in-memory store for tests, an adapter over a
 //! `keyring-core` store, which the Windows Credential Manager provides, and the Mac's
-//! Keychain store; the agent is the only caller, one call at a time;
+//! Keychain store; the resident agent and the core service are the only callers, each
+//! with one call at a time, and the machine's lock lets only one of them run;
 //! `docs/core/token-store.md` describes the keys, the Windows entries and the Keychain
 //! items.
 

@@ -16,8 +16,8 @@ owns the Keychain store.
 
 ### The Bundle and the Disk Image
 
-This is today's bundle. In the [core service](../core/core-service.md) design, which is
-not built, the GUI and a [command line](../core/command-line.md) are clients of a
+This is today's bundle. In the [core service](../core/core-service.md) design, of which
+only an idle core is built, the GUI and a [command line](../core/command-line.md) are clients of a
 core that both packages carry. The core, not
 the app, [owns login start](../core/core-service.md#what-the-core-owns).
 
@@ -82,8 +82,8 @@ differs from what the code draws.
 
 ### Tokens and a Locked Keychain
 
-A token is entered in the Tokens tab and kept in the login keychain; only the agent
-reads it, and it never shows a macOS prompt. While the login keychain is locked, a
+A token is entered in the Tokens tab and kept in the login keychain; of the app's
+processes only the agent reads it, and it never shows a macOS prompt. While the login keychain is locked, a
 pool whose token the agent cannot read is skipped, and a registration that cannot read
 it backs off, each naming a locked keychain or an item another build of Crewshed
 stored, since macOS may give a read of either the same code. A save is refused, and

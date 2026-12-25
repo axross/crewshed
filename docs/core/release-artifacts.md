@@ -155,10 +155,12 @@ the MSVC tools the build links with. It fails unless `dumpbin` listed the app's
 dependencies, `KERNEL32.dll` among them, so a run that read nothing cannot pass.
 
 A release never ships a helper: `fake-docker`, `fake-tart`, `fake-softnet`,
-`fake-macos`, `instance-helper` or `commands-helper`. The release-profile tests build them into
-`cli/target/release`, and the leg copies only `app/target/release/marshal-app.exe`
-out, the leg's artifact holds that file and its MSI, and the assemble job, the attest
-job and the release gate refuse a set of files that holds anything else.
+`fake-macos`, `instance-helper` or `commands-helper`, and it does not yet ship the
+[core executable](./entry-points.md#the-core-executable) either. The release-profile
+tests build them into `cli/target/release`, and the leg copies only
+`app/target/release/marshal-app.exe` out, the leg's artifact holds that file and its
+MSI, and the assemble job, the attest job and the release gate refuse a set of files
+that holds anything else.
 
 ### Installers
 

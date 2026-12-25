@@ -86,17 +86,21 @@ jobs:
       - name: Check Formatting
         run: cargo fmt --check
       # crewshed-core is checked on its own, so it is built with the features it asks
-      # for itself, and then every other package of the workspace.
+      # for itself, as the app uses it, then every other package of the workspace, and
+      # then its `service` feature, which only the core executable turns on.
       - name: Lint With Clippy
         run: |
           cargo clippy --locked --package crewshed-core --all-targets -- -D warnings
           cargo clippy --locked --workspace --exclude crewshed-core --all-targets -- -D warnings
-      # a failure in one of the two does not keep the other from running.
+          cargo clippy --locked --package crewshed-core --features service --all-targets -- -D warnings
+      # a failure in one of them does not keep the others from running. only the
+      # library's own tests run with `service`: its other tests are the same without.
       - name: Run Tests
         run: |
           status=0
           cargo test --locked --package crewshed-core --no-fail-fast || status=1
           cargo test --locked --workspace --exclude crewshed-core --no-fail-fast || status=1
+          cargo test --locked --package crewshed-core --features service --lib --no-fail-fast || status=1
           exit "$status"
       # another OS user must be refused the instance lock while it is held. the
       # script runs the debug helper as `nobody` through sudo, which the Linux and
@@ -106,7 +110,8 @@ jobs:
         if: runner.os != 'Windows'
         run: |
           cargo build --locked --bin instance-helper
-          bash tests/ci/other-user-lock.sh target/debug/instance-helper
+          cargo build --locked --package crewshed-service
+          bash tests/ci/other-user-lock.sh target/debug/instance-helper target/debug/crewshed-core
       # the CLI cannot read a live pipe's security descriptor without unsafe code,
       # so PowerShell reads it and fails unless it grants the current user alone.
       - name: Read Back The Control Pipe Security Descriptor
@@ -115,7 +120,9 @@ jobs:
         run: |
           cargo build --locked --bin instance-helper
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          ./tests/ci/control-pipe-security.ps1 -Helper target/debug/instance-helper.exe
+          cargo build --locked --package crewshed-service
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./tests/ci/control-pipe-security.ps1 -Helper target/debug/instance-helper.exe -Core target/debug/crewshed-core.exe
       # the debug-only overrides move only in a debug build; this builds the same
       # tests in the release profile. CREWSHED_EXPECT_RELEASE makes each test fail
       # if built in the wrong profile, so a mistake here cannot pass quietly.
@@ -123,7 +130,9 @@ jobs:
         if: runner.os == 'Linux'
         env:
           CREWSHED_EXPECT_RELEASE: "1"
-        run: cargo test --locked --release --test base_address --test instance_roots --test build_definition --test release_overrides --test agent_overrides --test scaleset_client
+        run: |
+          cargo test --locked --release --test base_address --test instance_roots --test build_definition --test release_overrides --test agent_overrides --test scaleset_client
+          cargo test --locked --release --package crewshed-service --test release_arguments
       # a release build looks for a running Marshal at its real lock, whatever test
       # root it is given; this names the lock without opening it. the release
       # workflow's Windows job runs the same tests.

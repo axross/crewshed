@@ -6,7 +6,7 @@ description: "Which methods, errors, limits and version rules will protocol vers
 
 # Protocol version 3
 
-**This page describes a design of which only the message types are built.** These
+**This page describes a design of which only the foundation is built.** These
 issues of
 [Epic #376](https://github.com/axross/crewshed/issues/376) build it:
 [#361](https://github.com/axross/crewshed/issues/361) (the foundation, runners
@@ -24,7 +24,7 @@ app keeps version 2 until [#272](https://github.com/axross/crewshed/issues/272).
 The [core service](./core-service.md) serves version 3 to the
 [command line](./command-line.md) and the GUI.
 
-One part of the design exists. The client library,
+Two parts of the design exist. The client library,
 [`cli/client/`](../../cli/client), holds message types with their JSON Schema for:
 
 - the methods `core.hello`, `core.ping`, `core.status`, `core.describe`,
@@ -35,8 +35,27 @@ One part of the design exists. The client library,
 - the `state` topic and its `events.update`.
 
 It also holds the types of `events.ended` and `core.ending`, which have no
-schema. The types hold the words and fields that these need today. Nothing serves
-or uses them yet.
+schema, and a connection to a core that runs. The types hold the words and fields
+that these need today, so of what this page gives them they lack:
+
+- in the state, and so in its updates: `images`, `build`, `leftovers_possible`,
+  `settings`, `login_entry`, `keep_awake`, a configuration's `revision` and
+  `last_apply`, and the `resume` and `return_due` of `runners`;
+- in the core status: `leftovers_possible`;
+- in the result of an operation: `leftovers_possible`, `images` and
+  `handed_over`;
+- in a loss: `return`, `images_to_build` and `export_room`; and
+- in the data of an error: `cause`.
+
+The [core service](./core-service.md) is built as far as an idle one:
+`cli/src/service/`, which the
+[`crewshed-core` executable](./entry-points.md#the-core-executable) runs. It
+serves `core.hello`, `core.ping`, `core.status`, `core.stop`, `state.get`,
+`state.wait`, `events.subscribe` and `events.unsubscribe` for the `state` topic,
+and the four `operations` methods. Its handshake lists those, and every other
+method is `unsupported`. It runs no runners yet, so a stop succeeds at once in
+each mode and no operation can be cancelled. Nothing that is released starts or
+connects to it.
 
 ## Transport
 
@@ -49,8 +68,8 @@ The transport follows these rules:
   the client also checks, before it sends a byte, that the server runs as the
   current user.
 - Batches are refused. This departs from JSON-RPC 2.0.
-- The core never acts on a request without an `id`, which is a string or an
-  integer that fits 64 bits.
+- The core never acts on a request without an `id`, which is a string of at most
+  200 characters (Unicode scalar values) or an integer that fits 64 bits.
 - Parameters are named.
 - Answers can arrive in another order than requests.
 - Integers are written without a fraction or an exponent.
@@ -593,10 +612,22 @@ The core sends these as JSON-RPC notifications.
   `logs` subscription carries is left to
   [#364](https://github.com/axross/crewshed/issues/364); its lines are masked.
 
-Before the core ends, every connection gets `core.ending`. A connection that
-ends without one says nothing about the core. The client connects again, and
+Before the core ends, every connection that has said `core.hello` gets
+`core.ending`. One that has not, such as one that connects while the core ends,
+gets the error `core_stopping` with `id` null instead, and is closed. A
+connection that ends without either says nothing about the core. The client connects again, and
 only when no core answers was the core lost. A newer core that waits to replace
 an older one does the same and attaches again.
+
+`core.ending` is the last message of its connection, and so is every error with
+`id` null, except `-32700` and `-32600` after `core.hello`, which refuse one line
+and leave the connection open. A client closes its end as soon as it has read a
+last message. The core closes the connection when the client has done so, and at
+the latest 10 seconds after it began to write the message. Until then the
+connection counts toward the 32, and on Windows it can count longer, as under
+[Limits](#limits). A core that ends waits at most 2 seconds for its connections,
+so a client that keeps its end open after `core.ending` delays the end of the
+core by that time.
 
 ## Liveness
 
@@ -616,25 +647,36 @@ nobody is subscribed.
 
 Each limit below has a value and a consequence:
 
-| Limit                                   | Value                                  | When it is passed                                                  |
-| --------------------------------------- | -------------------------------------- | ------------------------------------------------------------------ |
-| Connections                             | 32                                     | The next one gets an error and is closed                           |
-| Subscriptions                           | 16 for each connection                 | The next one is refused                                            |
-| From connecting to `core.hello`         | 5 seconds                              | The connection gets an error and is closed                         |
-| Writing one message                     | 10 seconds                             | The connection is closed, with an error where it still takes one   |
-| Silence from a client                   | 90 seconds                             | The connection is closed, and its subscriptions end                |
-| A message to the core                   | 4 MiB                                  | The connection gets an error and is closed                         |
-| A message from the core: answer         | 16 MiB                                 | The answer is an error that says it does not fit                   |
-| A message from the core: event          | 16 MiB                                 | The subscription ends with a notice that says so                   |
-| A `request_key`                         | 200 characters (Unicode scalar values) | The request is refused as `invalid_parameter`                      |
-| Request keys kept                       | 10,000                                 | The oldest is forgotten, and a request with it counts as a new one |
-| Finished operations kept                | 100                                    | The oldest is forgotten, and its id is `not_found`                 |
-| Problems of a configuration in one list | 100                                    | `problems_omitted` counts the rest                                 |
+| Limit                                                           | Value                                  | When it is passed                                                  |
+| --------------------------------------------------------------- | -------------------------------------- | ------------------------------------------------------------------ |
+| Connections                                                     | 32                                     | The next one gets an error and is closed                           |
+| Subscriptions                                                   | 16 for each connection                 | The next one is refused                                            |
+| Requests that wait, `state.wait` and `operations.wait` together | 100 for each connection                | The next one is refused                                            |
+| From connecting to `core.hello`                                 | 5 seconds                              | The connection gets an error and is closed                         |
+| Writing one message                                             | 10 seconds                             | The connection is closed, with an error where it still takes one   |
+| Silence from a client                                           | 90 seconds                             | The connection is closed, and its subscriptions end                |
+| A message to the core                                           | 4 MiB                                  | The connection gets an error and is closed                         |
+| A message from the core: answer                                 | 16 MiB                                 | The answer is an error that says it does not fit                   |
+| A message from the core: event                                  | 16 MiB                                 | The subscription ends with a notice that says so                   |
+| An `id` that is a string                                        | 200 characters (Unicode scalar values) | The message is refused as an invalid request, with `id` null       |
+| A `request_key`                                                 | 200 characters (Unicode scalar values) | The request is refused as `invalid_parameter`                      |
+| Request keys kept                                               | 10,000                                 | The oldest is forgotten, and a request with it counts as a new one |
+| Finished operations kept                                        | 100                                    | The oldest is forgotten, and its id is `not_found`                 |
+| Problems of a configuration in one list                         | 100                                    | `problems_omitted` counts the rest                                 |
 
 An error that answers no request has `id` null.
 
+The core writes the error of too many connections to at most 32 connections at a
+time, and closes any further one without it.
+
 4 MiB holds a configuration file of the largest size. Nothing is left out
 silently.
+
+On Windows the core cannot take back a message that it has begun to write. A
+connection that the core closes while the client has not read such a message
+stays counted, among the 32 served or the 32 being refused, until the client has
+read it or has closed its end. Everything else of the connection, such as its
+subscriptions and its requests that wait, ends when the core closes it.
 
 ## Errors
 
@@ -679,7 +721,7 @@ replacement adds `cause`, the reason code of what stands in the way, such as
 | `unsupported`           | `after_change` | `unknown_method`, `unknown_parameter`, `unknown_word`, `no_common_version`                                                                                              |
 | `invalid_input`         | `after_change` | `invalid_parameter`, `config_invalid`, `config_unusable`, `no_configuration`, `token_invalid`, `message_too_long`                                                       |
 | `confirmation_required` | `after_change` | `loss_not_accepted`, `runners_would_stay_stopped`                                                                                                                       |
-| `refused`               | `later`        | `jobs_running`, `build_running`, `stop_waiting`, `core_stopping`, `being_replaced`, `too_many_connections`, `too_slow`                                                  |
+| `refused`               | `later`        | `jobs_running`, `build_running`, `stop_waiting`, `core_stopping`, `being_replaced`, `too_many_connections`, `too_slow`, `wait_limit`                                    |
 | `refused`               | `after_change` | `handshake_required`, `runners_running`, `marshal_running`, `use_settings`, `fixed_key`, `config_file_form`, `image_unusable`, `host_unsupported`, `subscription_limit` |
 | `refused`               | `no`           | `not_older`, `not_cancellable`                                                                                                                                          |
 | `busy`                  | `later`        | `busy`                                                                                                                                                                  |
@@ -730,6 +772,7 @@ The following rules keep secrets out of what the core sends:
 - Diagnostic contents never travel. Their locations do.
 - Log lines are the already masked ones.
 - A problem with an unknown key gives its place and not its text.
+- The core's log leaves out the values that a problem names.
 
 One case remains: a token pasted into another text value of the configuration is
 read back with it, and a problem that compares that value names it, as

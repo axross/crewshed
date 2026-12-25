@@ -71,6 +71,7 @@ dir = "cli"
 run = [
   "cargo clippy --locked --package crewshed-core --all-targets -- -D warnings",
   "cargo clippy --locked --workspace --exclude crewshed-core --all-targets -- -D warnings",
+  "cargo clippy --locked --package crewshed-core --features service --all-targets -- -D warnings",
 ]
 
 [tasks."test:rust"]
@@ -80,6 +81,7 @@ dir = "cli"
 run = [
   "cargo test --locked --package crewshed-core",
   "cargo test --locked --workspace --exclude crewshed-core",
+  "cargo test --locked --package crewshed-core --features service --lib",
 ]
 
 [tasks."deny:rust"]

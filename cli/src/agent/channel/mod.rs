@@ -6,9 +6,9 @@
 
 mod client;
 #[cfg(unix)]
-mod unix;
+pub(crate) mod unix;
 #[cfg(windows)]
-mod windows;
+pub(crate) mod windows;
 
 use std::sync::Arc;
 use std::time::Duration;

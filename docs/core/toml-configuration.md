@@ -111,7 +111,7 @@ changes:
   the values. The agent applies them on axpc and on axmc, with the same defaults on
   both; [The Agent's Signals](./agent-lifecycle.md#the-agents-signals) gives what each
   setting does and its default.
-  The [core service](./core-service.md), which is designed and not built,
+  The [core service](./core-service.md), of which only an idle core is built,
   [ignores `start_runners_on_launch`](./protocol-v3.md#configuration). The key stays
   valid in the file until [#272](https://github.com/axross/crewshed/issues/272), for
   the current GUI.

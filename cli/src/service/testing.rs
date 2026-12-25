@@ -18,7 +18,7 @@ use crate::token_store::{MemoryTokenStore, TokenStore};
 
 use super::config::{self, Configured};
 use super::connection::{self, Limits, Shared};
-use super::hub::{Call, Hub};
+use super::hub::{Call, Hub, ToHub};
 use super::view::Run;
 
 /// a configuration of two pools of two repositories.
@@ -210,7 +210,7 @@ impl Core {
     pub(super) fn start(limits: Limits) -> Self {
         let folder = Folder::new();
         folder.write("config.toml", TWO_POOLS);
-        let (calls, requests) = mpsc::unbounded_channel::<Call>();
+        let (calls, requests) = mpsc::unbounded_channel::<ToHub>();
         let (ending, ends) = watch::channel(None);
         let hub = Hub::new(run(), configured(&folder));
         let shared = Arc::new(Shared {
@@ -245,7 +245,7 @@ pub(super) struct Driven {
     pub(super) shared: Arc<Shared>,
     pub(super) state: watch::Sender<Arc<State>>,
     pub(super) ending: watch::Sender<Option<&'static str>>,
-    pub(super) calls: mpsc::UnboundedReceiver<Call>,
+    pub(super) calls: mpsc::UnboundedReceiver<ToHub>,
 }
 
 impl Driven {
@@ -265,6 +265,14 @@ impl Driven {
             state,
             ending,
             calls: requests,
+        }
+    }
+
+    /// the next request that reaches the hub.
+    pub(super) async fn call(&mut self) -> Call {
+        match self.calls.recv().await {
+            Some(ToHub::Call(call)) => call,
+            _ => panic!("no request reached the hub"),
         }
     }
 

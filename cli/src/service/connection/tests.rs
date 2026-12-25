@@ -8,6 +8,7 @@ use tokio::time::{Instant, advance, sleep};
 
 use crewshed_client::loss::Loss;
 
+use super::super::hub::ToHub;
 use super::super::testing::{Core, Driven, Peer, RUN_ID, reason};
 use super::*;
 
@@ -488,8 +489,8 @@ async fn the_answers_that_a_core_gave_reach_the_client_before_the_notice() {
     peer.send("operations.wait", json!({"operation": "a-1"}))
         .await;
     peer.send("core.status", json!({})).await;
-    let first = driven.calls.recv().await.unwrap();
-    let second = driven.calls.recv().await.unwrap();
+    let first = driven.call().await;
+    let second = driven.call().await;
     // the answers and the end are all there before the connection takes any of them
     second.reply.send(Ok(json!("second")));
     first.reply.send(Ok(json!("first")));
@@ -512,6 +513,22 @@ async fn an_id_that_is_too_long_is_refused_and_not_repeated() {
     assert_eq!(answer["error"]["code"], -32600);
     assert!(!answer.to_string().contains(&long));
     peer.ask("core.ping", json!({})).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_connection_that_ends_tells_the_hub_after_its_answers_have_nowhere_to_go() {
+    let mut driven = Driven::new(Limits::default());
+    let mut peer = Peer::connect(&driven.shared, 64 * 1024);
+    peer.hello().await;
+    peer.send("operations.wait", json!({"operation": "a-1"}))
+        .await;
+    let held = driven.call().await;
+    assert!(!held.reply.to.is_closed());
+    peer.write.shutdown().await.unwrap();
+    let Peer { served, .. } = peer;
+    served.await.unwrap();
+    assert!(matches!(driven.calls.try_recv(), Ok(ToHub::Left)));
+    assert!(held.reply.to.is_closed());
 }
 
 #[tokio::test(start_paused = true)]

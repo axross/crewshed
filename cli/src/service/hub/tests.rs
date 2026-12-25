@@ -186,6 +186,26 @@ fn every_wait_is_answered_before_the_stop_that_ends_the_core() {
 }
 
 #[test]
+fn the_waits_of_a_connection_that_has_ended_are_dropped() {
+    let mut rig = Rig::new();
+    let id = rig.running();
+    let (other, answers) = mpsc::unbounded_channel();
+    rig.hub.handle(Call {
+        origin: client("test"),
+        ask: Ask::Wait(id.clone()),
+        reply: Reply {
+            id: Id::Number(0.into()),
+            to: other,
+        },
+    });
+    rig.send(Ask::Wait(id));
+    drop(answers);
+    assert_eq!(rig.hub.waiting.len(), 2);
+    assert_eq!(rig.hub.take(ToHub::Left), Flow::Continue);
+    assert_eq!(rig.hub.waiting.len(), 1);
+}
+
+#[test]
 fn a_cancel_of_an_operation_that_waits_for_nothing_is_refused() {
     let mut rig = Rig::new();
     let id = rig.running();

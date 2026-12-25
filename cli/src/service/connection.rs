@@ -35,7 +35,7 @@ use crate::agent::server::Abandon;
 
 use super::changes;
 use super::errors;
-use super::hub::{Ask, Call, Reply, response};
+use super::hub::{Ask, Call, Reply, ToHub, response};
 
 /// the methods the core serves, which the handshake lists.
 pub(super) const METHODS: [&str; 12] = [
@@ -110,7 +110,7 @@ impl Default for Limits {
 
 /// what every connection shares with the core.
 pub(super) struct Shared {
-    pub calls: mpsc::UnboundedSender<Call>,
+    pub calls: mpsc::UnboundedSender<ToHub>,
     pub state: watch::Receiver<Arc<State>>,
     /// set when the core ends, to why.
     pub ending: watch::Receiver<Option<&'static str>>,
@@ -263,6 +263,7 @@ where
     let (replies, answers) = mpsc::unbounded_channel();
     let mut state = shared.state.clone();
     state.borrow_and_update();
+    let calls = shared.calls.clone();
     Session {
         shared,
         frames,
@@ -279,6 +280,8 @@ where
     }
     .run()
     .await;
+    // the session is gone, and with it what the hub would answer to
+    let _ = calls.send(ToHub::Left);
     drop(reading);
     // what was queued is written before the connection goes
     let _ = writing.await;
@@ -550,14 +553,14 @@ impl Session {
             Err(error) => self.result::<Value>(id, Err(error)).await,
             Ok(ask) => {
                 // a core that has ended takes no request, and its notice follows
-                let _ = self.shared.calls.send(Call {
+                let _ = self.shared.calls.send(ToHub::Call(Call {
                     origin: client.origin.clone(),
                     ask,
                     reply: Reply {
                         id,
                         to: self.replies.clone(),
                     },
-                });
+                }));
                 true
             }
         }

@@ -66,6 +66,13 @@ pub(super) struct Call {
     pub reply: Reply,
 }
 
+/// what reaches the hub.
+pub(super) enum ToHub {
+    Call(Call),
+    /// a connection has ended, so what it left here to wait has nobody to answer.
+    Left,
+}
+
 /// whether the core goes on after a request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Flow {
@@ -126,16 +133,26 @@ impl Hub {
 
     /// answers requests until one ends the core, and then answers those that already
     /// arrived, since the connections are told of the end next.
-    pub(super) async fn run(mut self, mut calls: mpsc::UnboundedReceiver<Call>) {
-        while let Some(call) = calls.recv().await {
-            let flow = self.handle(call);
+    pub(super) async fn run(mut self, mut calls: mpsc::UnboundedReceiver<ToHub>) {
+        while let Some(told) = calls.recv().await {
+            let flow = self.take(told);
             // whatever the request changed
             self.publish();
             if flow == Flow::End {
-                while let Ok(call) = calls.try_recv() {
-                    self.handle(call);
+                while let Ok(told) = calls.try_recv() {
+                    self.take(told);
                 }
                 break;
+            }
+        }
+    }
+
+    fn take(&mut self, told: ToHub) -> Flow {
+        match told {
+            ToHub::Call(call) => self.handle(call),
+            ToHub::Left => {
+                self.waiting.retain(|(_, reply)| !reply.to.is_closed());
+                Flow::Continue
             }
         }
     }

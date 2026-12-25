@@ -120,8 +120,10 @@ named and used.
   repository or `github.com/<org>` for an organization; its label, which Keychain
   Access shows, is `Crewshed: <owner>/<name>` or
   `Crewshed: <org> (organisation)`. The agent is the only writer of these
-  items; the agent and the core read them. It adds each item with no access object of its own, so
-  macOS trusts the adding program by its designated requirement and its
+  items. The core looks them up under the same names, but it is another program, so
+  it is not expected to be able to read an item that the agent added; its state then
+  says that the token cannot be read. The agent adds each item with no access object
+  of its own, so macOS trusts the adding program by its designated requirement and its
   team's partition, `teamid:<team>`. The requirement names the identifier
   `app.axross.marshal`, the Developer ID markers and the team, not a path or a
   certificate, so a later release signed by the same team reads the item; changing

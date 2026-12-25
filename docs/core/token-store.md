@@ -61,8 +61,8 @@ units, which keeps it inside the Credential Manager's 2560 bytes.
   refuses the store's delete of an item that another build added. Only a store
   told to [replace such an item](#another-builds-item-on-macos) then has `security`
   delete it. The store turns
-  the Keychain's user interaction off for as long as it lives, which is the agent's
-  life, so a call that would need the user fails at once instead of showing a dialog.
+  the Keychain's user interaction off for as long as it lives, which is the life of
+  the agent or the core that uses it, so a call that would need the user fails at once instead of showing a dialog.
   `tests/keychain_store.rs` sets, reads, replaces and removes a real item of each
   kind under a test-only service, checks each label with `security`, and checks that
   removing an organization's token keeps a repository's token of the same owner.

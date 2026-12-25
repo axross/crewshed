@@ -1,8 +1,8 @@
 //! the Mac's Keychain store: one generic password per repository or organization in
 //! the user's login keychain, with the service `app.axross.crewshed`, the account
 //! `github.com/<owner>/<name>` or `github.com/<org>`, and the label
-//! `Crewshed: <owner>/<name>` or `Crewshed: <org> (organisation)`. The agent adds
-//! each item itself, so macOS gives it the default access of an item a signed program
+//! `Crewshed: <owner>/<name>` or `Crewshed: <org> (organisation)`. The agent
+//! and the core each add their items themselves, so macOS gives it the default access of an item a signed program
 //! adds, and the store turns the Keychain's user interaction off for as long as it
 //! lives, so a call that would prompt fails instead; `docs/core/token-store.md` and
 //! `docs/security/local-agent.md` describe the item and its trust. a store can also be

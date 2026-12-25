@@ -191,7 +191,8 @@ which can include writing repository contents. The maintainer accepts that
 [risk to retain the distinct reviewer identity](../agent-work/skill-exceptions.md#deviation---the-claude-ci-review-token-is-not-bounded-to-read-access).
 
 The job token can read contents and pull requests. Four steps of the job name it,
-and the checkout uses it by default. The [usage token](../agent-work/claude-ci-review.md#repository-settings)
+and the checkout and the Action take it by default, so the review step holds it
+too. The [usage token](../agent-work/claude-ci-review.md#repository-settings)
 reaches only a step that runs after the reviewer has ended. A process left over
 from the review could still reach it, so its scope is limited to writing logs.
 GitHub prints the usage endpoint and instance ID in the public log, and neither
@@ -215,8 +216,9 @@ change of the file against them.
   that variable is unset, which it stays here. The job has a 30-minute limit.
 - **Job token.** Only the source guard, the target check, the diff preparation
   and the source recheck name `github.token`. No step names
-  `secrets.GITHUB_TOKEN`, passes the `github` or `secrets` context whole or puts
-  a token in a command argument.
+  `secrets.GITHUB_TOKEN`, passes the `github` or `secrets` context whole, puts a
+  token in a command argument or prints one. The diff preparation masks the
+  encoded header that it builds from the token.
 - **Order and conditions.** The source guard; the isolation step;
   `actions/checkout@v7`; the target check; the diff preparation;
   `anthropics/claude-code-action@v1`; the read counts; the source recheck; the

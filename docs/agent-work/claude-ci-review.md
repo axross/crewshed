@@ -146,8 +146,8 @@ before requesting another authorized round. Never substitute another provider.
 5. **Prepare the pull request diffs.** The merge base or the fetch failed, or a
    diff is empty.
 6. **Claude Review.** Check the Claude GitHub App, the model credential and the
-   turn limit. The Action can post inline comments only when the session ends,
-   so check the pull request itself for them.
+   turn limit. The Action can still post inline comments after the session
+   ends, even a failed one, so check the pull request itself for posts.
 7. **Count reads of the diffs.** Apply the rule on the counts under
    [Verify the posted result](#verify-the-posted-result).
 8. **Verify the review source stayed unchanged.** The default branch moved between

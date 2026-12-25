@@ -31,7 +31,8 @@ the completion evidence. The review gates [Ready](#ready-gate).
   and policy and can publish, and that the request is authorized.
 
 The Codex
-route and the Claude CI route run under a separate reviewer identity. A comment
+route and the Claude CI route run under a separate reviewer identity, except for
+a session that itself posts as `claude[bot]`. A comment
 by `claude[bot]`, the Claude CI reviewer's identity,
 [starts no round](../security/workflow-permissions.md#the-review-gate-admits-requesters-by-association),
 so a session that can comment only under that identity

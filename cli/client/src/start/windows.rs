@@ -175,46 +175,70 @@ fn detached(program: &Path, flags: co::CREATE) -> Command {
     command
 }
 
+/// `key` of `root`, or `None` where it is not there.
+fn open(root: &w::HKEY, key: &str) -> io::Result<Option<w::guard::RegCloseKeyGuard>> {
+    match root.RegOpenKeyEx(Some(key), co::REG_OPTION::NoValue, co::KEY::READ) {
+        Ok(opened) => Ok(Some(opened)),
+        Err(co::ERROR::FILE_NOT_FOUND) => Ok(None),
+        Err(error) => Err(io::Error::other(format!(
+            "the registry key {key} cannot be read: {error}"
+        ))),
+    }
+}
+
+/// the value `name` of `opened` with whether it may name others, or `None` where it
+/// is not there or is not text. `key` names `opened` in an error.
+fn text_value(opened: &w::HKEY, key: &str, name: &str) -> io::Result<Option<(String, bool)>> {
+    match opened.RegQueryValueEx(Some(name)) {
+        Ok(w::RegistryValue::Sz(value)) => Ok(Some((value, false))),
+        Ok(w::RegistryValue::ExpandSz(value)) => Ok(Some((value, true))),
+        Ok(_) | Err(co::ERROR::FILE_NOT_FOUND) => Ok(None),
+        Err(error) => Err(io::Error::other(format!(
+            "the registry value {name} of {key} cannot be read: {error}"
+        ))),
+    }
+}
+
 /// the variables of one key, with whether each may name others; `None` where the key
 /// is not there.
 fn values(root: &w::HKEY, key: &str) -> io::Result<Option<Vec<(String, String, bool)>>> {
     let failed = |error: co::ERROR| {
         io::Error::other(format!("the registry key {key} cannot be read: {error}"))
     };
-    let opened = match root.RegOpenKeyEx(Some(key), co::REG_OPTION::NoValue, co::KEY::READ) {
-        Ok(opened) => opened,
-        Err(co::ERROR::FILE_NOT_FOUND) => return Ok(None),
-        Err(error) => return Err(failed(error)),
+    let Some(opened) = open(root, key)? else {
+        return Ok(None);
     };
-    let names = opened
+    let listed = opened
         .RegEnumValue()
         .map_err(failed)?
-        .map(|value| value.map(|(name, _)| name))
         .collect::<Result<Vec<_>, _>>()
         .map_err(failed)?;
     let mut values = Vec::new();
-    for name in names {
-        match opened.RegQueryValueEx(Some(&name)).map_err(failed)? {
-            w::RegistryValue::Sz(value) => values.push((name, value, false)),
-            w::RegistryValue::ExpandSz(value) => values.push((name, value, true)),
-            _ => {}
+    for (name, kind) in listed {
+        // no other type is a variable, and winsafe cannot read every type
+        if !matches!(kind, co::REG::SZ | co::REG::EXPAND_SZ) {
+            continue;
+        }
+        if let Some((value, expandable)) = text_value(&opened, key, &name)? {
+            values.push((name, value, expandable));
         }
     }
     Ok(Some(values))
 }
 
-/// the values of `key` that `wanted` names, each under the variable's name.
+/// the values of `key` that `wanted` names, each under the variable's name. no other
+/// value of the key is read.
 fn named(key: &str, wanted: &[(&str, &str)]) -> io::Result<Vec<(String, String, bool)>> {
-    let found = values(&w::HKEY::LOCAL_MACHINE, key)?.unwrap_or_default();
-    Ok(wanted
-        .iter()
-        .filter_map(|(value, variable)| {
-            found
-                .iter()
-                .find(|(name, ..)| name.eq_ignore_ascii_case(value))
-                .map(|(_, value, expandable)| ((*variable).to_string(), value.clone(), *expandable))
-        })
-        .collect())
+    let mut found = Vec::new();
+    let Some(opened) = open(&w::HKEY::LOCAL_MACHINE, key)? else {
+        return Ok(found);
+    };
+    for (name, variable) in wanted {
+        if let Some((value, expandable)) = text_value(&opened, key, name)? {
+            found.push(((*variable).to_string(), value, expandable));
+        }
+    }
+    Ok(found)
 }
 
 /// what a new terminal of this user gets: the folders that the system knows of

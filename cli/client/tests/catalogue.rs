@@ -1615,9 +1615,7 @@ fn in_a_middle_item(params: &mut Value, at: &str) -> String {
 /// the fields whose limit JSON Schema cannot express, each with a test of its own.
 const EXCEPTIONS: [(&str, &str); 1] = [("tokens.set", "params.token")];
 
-/// the rule for a parameter that is added later: a text of it has a greatest length
-/// or a fixed set of words, the check refuses a longer one or another word, and the
-/// page's table has the row of a length.
+/// guards the parameters that are added later.
 #[test]
 fn every_text_of_a_parameter_has_a_limit_that_the_check_and_the_page_share() {
     let samples = samples();
@@ -1656,7 +1654,6 @@ fn every_text_of_a_parameter_has_a_limit_that_the_check_and_the_page_share() {
                 (params, at, text)
             };
 
-            // fixed words: the check takes no other.
             if schema.get("const").or_else(|| schema.get("enum")).is_some() {
                 let (mut params, at, _) = tried();
                 *params.pointer_mut(&pointer(&at)).unwrap() = json!("another_word");
@@ -1665,20 +1662,41 @@ fn every_text_of_a_parameter_has_a_limit_that_the_check_and_the_page_share() {
                 continue;
             }
 
-            // the check, with the value made one character too long.
             let most = schema["maxLength"].as_u64().unwrap_or_else(|| {
                 panic!("{name}: {place} has neither a greatest length nor fixed words")
             });
-            let (mut params, at, mut text) = tried();
-            let last = text.chars().last().unwrap_or('a');
-            while text.chars().count() as u64 <= most {
-                text.push(last);
+            let least = schema["minLength"].as_u64().unwrap_or(0);
+            let (params, at, text) = tried();
+            // without a pattern, two bytes each, so that a check that counts bytes fails.
+            let (start, filler) = match schema.get("pattern") {
+                Some(_) => (text.as_str(), text.chars().last().unwrap_or('a')),
+                None => ("", 'é'),
+            };
+            let refusal_of_length = |length: u64| {
+                let length = usize::try_from(length).unwrap();
+                let filled: String = start
+                    .chars()
+                    .chain(std::iter::repeat(filler))
+                    .take(length)
+                    .collect();
+                let mut params = params.clone();
+                *params.pointer_mut(&pointer(&at)).unwrap() = json!(filled);
+                refusal(&params)
+            };
+            let refused = Some((ReasonCode::InvalidParameter, at.clone()));
+            let longer = refusal_of_length(most + 1);
+            assert_eq!(longer, refused, "{name}: {place} past its greatest length");
+            if let Some(short) = least.checked_sub(1) {
+                let shorter = refusal_of_length(short);
+                assert_eq!(shorter, refused, "{name}: {place} under its least length");
             }
-            *params.pointer_mut(&pointer(&at)).unwrap() = json!(text);
-            let expected = Some((ReasonCode::InvalidParameter, at));
-            assert_eq!(refusal(&params), expected, "{name}: the check of {place}");
+            // a repository is an owner and a name of at most 100 characters each, which
+            // repeating one character cannot fill. the per-field test sends a full one.
+            if !place.ends_with(".repository") {
+                let longest = refusal_of_length(most);
+                assert_eq!(longest, None, "{name}: {place} at its greatest length");
+            }
 
-            // the row of the page: the field's name, and where it says it is sent.
             let (field, list) = match place.strip_prefix("params.accept.loss.") {
                 Some(inner) => (inner.rsplit('.').next().unwrap(), inner.split('[').next()),
                 None => (place.strip_prefix("params.").unwrap(), None),
@@ -1701,7 +1719,6 @@ fn every_text_of_a_parameter_has_a_limit_that_the_check_and_the_page_share() {
                 }
             };
             assert!(named, "{name}: the row of {field} does not cover {place}");
-            let least = schema["minLength"].as_u64().unwrap_or(0);
             assert_eq!((row.min, row.max), (least, most), "{name}: {place}");
         }
     }

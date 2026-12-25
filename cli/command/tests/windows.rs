@@ -2,8 +2,9 @@
 //! or a tool has one, with and without permission to leave the job.
 //!
 //! cargo runs a test in such a job of its own, which lets nothing leave. the test
-//! that a core outlives its job is therefore ignored under cargo, and CI runs it by
-//! starting this file's executable itself (`merge-checks.yaml`).
+//! that a core outlives its job is therefore ignored under cargo, and CI has
+//! `tests/ci/core-leaves-its-job.ps1` start this file's executable outside every
+//! such job, the runner's own too.
 #![cfg(all(windows, debug_assertions))]
 #![allow(
     clippy::unwrap_used,

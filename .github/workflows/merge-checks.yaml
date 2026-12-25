@@ -123,9 +123,10 @@ jobs:
           cargo build --locked --package crewshed-service
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./tests/ci/control-pipe-security.ps1 -Helper target/debug/instance-helper.exe -Core target/debug/crewshed-core.exe
-      # cargo runs tests in a job that lets nothing leave, so the test that a core
-      # leaves its job is ignored under cargo and runs here as the built executable.
-      # the step fails if the test does not run.
+      # cargo runs tests in a job that lets nothing leave, and the runner runs its
+      # steps in one, so the test that a core leaves its job is ignored under cargo
+      # and runs here: the script has WMI start the built test executable outside
+      # both, and fails if the test does not run and pass.
       - name: Test That A Core Leaves Its Job
         if: runner.os == 'Windows'
         shell: pwsh
@@ -137,11 +138,7 @@ jobs:
           $test = $built | ForEach-Object { $_ | ConvertFrom-Json } |
             Where-Object { $_.reason -eq 'compiler-artifact' -and $_.target.name -eq 'windows' -and $_.executable } |
             ForEach-Object { $_.executable }
-          $said = & $test --ignored --exact a_core_leaves_a_job_that_lets_it_and_outlives_the_job
-          $status = $LASTEXITCODE
-          $said
-          if ($status -ne 0) { exit $status }
-          if (-not ($said -match 'test result: ok\. 1 passed')) { throw 'the test did not run' }
+          ./tests/ci/core-leaves-its-job.ps1 -Test $test
       # the debug-only overrides move only in a debug build; this builds the same
       # tests in the release profile. CREWSHED_EXPECT_RELEASE makes each test fail
       # if built in the wrong profile, so a mistake here cannot pass quietly.

@@ -749,8 +749,9 @@ each of its codes applies.
 
 The client library adds the errors that only it can know: the last four rows,
 and these in the categories above. A core also leaves `sandboxed`,
-`other_user`, `core_silent`, `store_failed`, `operation_failed` and `core_ended`
-as the reason of a start that it refuses, for the client that started it.
+`other_user`, `core_silent`, `cannot_drop_rights`, `store_failed`,
+`operation_failed` and `core_ended` as the reason of a start that it refuses, for
+the client that started it.
 
 | Case                                                                        | `category`              | `retry`        | Reason code             |
 | --------------------------------------------------------------------------- | ----------------------- | -------------- | ----------------------- |
@@ -760,6 +761,7 @@ as the reason of a start that it refuses, for the client that started it.
 | A start while nobody is signed in at the Mac's screen                       | `refused`               | `after_change` | `not_signed_in`         |
 | A start on Windows from a job that lets nothing leave                       | `refused`               | `after_change` | `job_forbids_breakaway` |
 | A start or a core on Windows with administrator rights                      | `refused`               | `after_change` | `cannot_drop_rights`    |
+| A start that another command does not end in time                           | `busy`                  | `later`        | `busy`                  |
 | A core that ended while it started                                          | `failed`                | `after_change` | `core_ended`            |
 | A command that the older core lacks                                         | `unsupported`           | `after_change` | `core_too_old`          |
 | A confirmation that is missing or was declined                              | `confirmation_required` | `after_change` | `not_confirmed`         |

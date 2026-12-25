@@ -84,6 +84,11 @@ one.
 | Reasons of starts that failed    | `attempts\<attempt>.json` in the configuration folder | `attempts/<attempt>.json` in the configuration folder                                                                                                 |
 | The launchd job of a core        | None                                                  | The label `app.axross.crewshed-core.run.<attempt>` in `gui/<uid>`; its property list, `attempts/<attempt>.plist`, is removed once launchd has read it |
 
+The core and its clients take the user's folders from the account, so a changed
+`HOME` or `LOCALAPPDATA` moves none of them; the app's agent follows those
+variables. For a user whose environment is as the system set it, both name the
+same folders.
+
 The core's log files are [the agent's](#logs). On macOS the two lock files and the
 folder of the attempts are only the user's, as is the folder that holds them.
 [Starting a core](./core-service.md#starting-a-core) says what each is for.

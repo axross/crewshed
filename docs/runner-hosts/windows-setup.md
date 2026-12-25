@@ -14,9 +14,9 @@ host configuration, with the reference for every field, is under
 and the trust rules the host is reviewed against are in
 [Security](../security/index.md).
 
-**The `marshal` command line.** No command line is shipped today; a
-[new one](../core/command-line.md), `crewshed`, is designed, not built. Since W1's
-installer pull request, each
+**The `marshal` command line.** No command line is shipped today. Of a
+[new one](../core/command-line.md), `crewshed`, only the `core` commands are
+built, and no release holds them. Since W1's installer pull request, each
 release after the CLI recovery release carries Marshal and its per-user MSI, and the app's menu and window are how a
 host is run. The axpc host still runs its pools with the command line,
 `marshal`, until it moves to the app. That command line's installation procedures are

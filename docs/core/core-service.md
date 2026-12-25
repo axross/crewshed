@@ -83,13 +83,16 @@ runs while one is there.
 
 1. The client connects, and uses a core that answers. It starts none when access
    is blocked, when a core does not answer, or when the current GUI's agent is
-   there.
+   there. A core that is stopping takes no requests: a start waits until it has
+   ended and then starts one, and says that it is stopping if it has not ended in
+   time.
 2. Before it says that no core runs, or that another user's does, it checks for a
    sandbox. If it finds one, or the check fails, it starts nothing and reports
    blocked access.
 3. It takes a start lock of its user and connects once more. Only the holder of
    this lock starts a core and removes old launchd jobs. Others wait for it, and
-   then find the core.
+   then find the core. A command whose wait for the lock takes all of its time,
+   with no core there, says that another command is still starting the core.
 4. It starts the `crewshed-core` that lies beside it, by the system's route below,
    with an identifier of this attempt. It waits for an answer, for 19 seconds from
    the first look, so that a failure is reported within 20.
@@ -98,12 +101,17 @@ runs while one is there.
    says "a core of this user", and then the machine's lock. It tries each again for a second, because a client that looks at a lock
    holds it for a moment. Then it checks the token store and opens the channel.
 6. A core that refuses leaves the reason under the identifier of the attempt, in a
-   file that only the user can read. The client shows the reason of its own
-   attempt and no other, and removes it. A later start removes a reason that
-   nobody read.
+   file that only the user can read, and so does the first step of a start on
+   Windows that cannot go on. The client shows the reason of its own attempt and
+   no other, and removes it. A later start removes a reason that nobody read. One
+   reason is not the end of a start: where the core lost the lock of the user's
+   core to another that still starts or ends, the client waits for that one, and
+   starts a core again if it goes away.
 7. When no core answers in time, the locks tell what is there. The lock of the
    user's core is held: a core does not answer, and the message names its process
-   where the system tells it. Only the machine's lock is held: the client connects
+   where the system tells it. Where Windows does not, the message says that
+   another program can hold the lock instead, since any account can take a pipe's
+   name. Only the machine's lock is held: the client connects
    once more, to recognise a current GUI that was still starting, and otherwise
    says that another user or another Crewshed program holds the computer. Neither
    is held: the core ended while it started, and the message names its log folder.
@@ -115,6 +123,12 @@ user's lock writes its process id, and the time the process started, to a file i
 the configuration folder, and removes the file before it releases the lock. A
 client names that process only while it runs and started at that time, so a record
 that an ended core left names no process.
+
+The client and the core take the user's folders from the account, and not from
+`HOME` or `LOCALAPPDATA`, which a caller can have changed: a client would then
+start a core that it never finds. On Windows they ask for the known folder of the
+user. On macOS they read the user's entry with `/usr/bin/id -P`; where a sandbox
+keeps a command from the account, the command reports blocked access.
 
 A core that ends can close a connection with no message, and on macOS a full queue
 of connections reads as no core. So the client looks at the locks before it says
@@ -136,6 +150,9 @@ to the first job that lets nothing leave, and Windows reports no error. So the
 first step starts the core with the flag that leaves a job as well. Windows
 refuses the flag where a job still holds that step, and the start is then refused.
 The flag does nothing where no job holds it.
+
+A program of low priority passes its priority on to what it starts. So a Windows
+core takes the normal priority class, whatever started it.
 
 launchd keeps the job of a core that has ended. The holder of the start lock
 removes the jobs of Crewshed for which launchd reports no process, and no others.

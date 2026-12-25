@@ -19,11 +19,6 @@ serde.workspace = true
 serde_json.workspace = true
 tokio = { version = "1.54.1", default-features = false, features = ["rt", "time", "sync", "signal", "macros"] }
 
-# the tests of the real processes hold a lock, or play the agent of the current GUI.
-[dev-dependencies]
-serde_json.workspace = true
-tokio = { version = "1.54.1", default-features = false, features = ["rt", "time", "macros"] }
-
 # the tests put a command in a job of Windows and read the priority of a core.
 [target.'cfg(windows)'.dev-dependencies]
 win32job = { version = "2.0.3", default-features = false }

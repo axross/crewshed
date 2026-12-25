@@ -814,24 +814,8 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_core_that_is_still_stopping_at_the_end_is_said_to_be_stopping() {
         let (finder, root) = finder("stopping");
-        let _core = lock::try_take(&finder.places, Lock::Core).unwrap().unwrap();
-        let listener = UnixListener::bind(finder.places.socket_path()).unwrap();
-        let serving = tokio::spawn(async move {
-            let refusal = RpcError::of(ReasonCode::CoreStopping, "the core is stopping", "Wait.");
-            let answer = serde_json::json!({"jsonrpc": "2.0", "id": null, "error": refusal});
-            loop {
-                let (stream, _) = listener.accept().await.unwrap();
-                let mut stream = BufReader::new(stream);
-                let mut hello = String::new();
-                let _ = stream.read_line(&mut hello).await;
-                let _ = stream
-                    .get_mut()
-                    .write_all(format!("{answer}\n").as_bytes())
-                    .await;
-            }
-        });
+        stopping_core(&finder, None);
         assert_eq!(reported(&finder).await, ReasonCode::CoreStopping.into());
-        serving.abort();
         std::fs::remove_dir_all(root).unwrap();
     }
 

@@ -472,9 +472,9 @@ fn without_a_user_at_the_screen_no_core_is_started() {
     rig.started_nothing();
 }
 
-/// the job that launchd runs: what the plan asks of it, that the core is outside the
-/// caller's process group, and that the job of a core that has ended is removed by the
-/// next start, which leaves a job that runs.
+/// the job that launchd runs: its settings, that the core is outside the caller's
+/// process group, and that the next start removes the job of a core that has ended but
+/// leaves a job that runs.
 #[cfg(target_os = "macos")]
 #[test]
 fn a_core_is_a_job_of_launchd_and_an_old_job_is_removed() {

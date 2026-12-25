@@ -1,0 +1,248 @@
+//! what the tests of the two real processes share: a test root of their own, the
+//! command line run against it, and what removes it all again. every core runs with
+//! `--test-root`, a stand-in token store and a lifetime, so none is left behind.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    // each file of tests uses its own part of this module
+    dead_code
+)]
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::{Duration, Instant};
+
+use crewshed_client::places::Places;
+use serde_json::Value;
+
+/// the longest that a test core lives, should a test leave it.
+const LIFETIME_SECONDS: u32 = 120;
+
+/// a test root, which is removed when dropped with the core that runs there.
+pub struct Rig {
+    pub root: PathBuf,
+    pub places: Places,
+}
+
+/// what one run of the command line gave.
+#[derive(Debug)]
+pub struct Ran {
+    pub code: i32,
+    pub out: String,
+    pub err: String,
+    pub took: Duration,
+}
+
+impl Ran {
+    pub fn of(output: &Output, took: Duration) -> Self {
+        Self {
+            code: output.status.code().unwrap_or(-1),
+            out: String::from_utf8_lossy(&output.stdout).into_owned(),
+            err: String::from_utf8_lossy(&output.stderr).into_owned(),
+            took,
+        }
+    }
+
+    /// the one document on standard output.
+    #[track_caller]
+    pub fn document(&self) -> Value {
+        serde_json::from_str(&self.out).unwrap_or_else(|_| panic!("no document: {self:?}"))
+    }
+
+    /// the error on standard error, which is its last line.
+    #[track_caller]
+    pub fn error(&self) -> Value {
+        self.err
+            .lines()
+            .last()
+            .and_then(|line| serde_json::from_str(line).ok())
+            .unwrap_or_else(|| panic!("no error document: {self:?}"))
+    }
+
+    /// asserts the exit code and the reason of the error.
+    #[track_caller]
+    pub fn refused(&self, code: i32, reason: &str) -> Value {
+        assert_eq!(self.code, code, "{self:?}");
+        let error = self.error();
+        assert_eq!(error["reason"], reason, "{self:?}");
+        assert!(self.out.is_empty(), "{self:?}");
+        error
+    }
+}
+
+impl Rig {
+    pub fn new() -> Self {
+        static MADE: AtomicU32 = AtomicU32::new(0);
+        let number = MADE.fetch_add(1, Ordering::SeqCst);
+        // short, since a socket's path has a limit of about 100 bytes
+        let root = std::env::temp_dir().join(format!("cs-{}-{number}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        // a socket's path must be the real one, which on macOS has a link in it
+        let root = if cfg!(windows) {
+            root
+        } else {
+            root.canonicalize().unwrap()
+        };
+        let places = Places::for_tests(&root);
+        Self { root, places }
+    }
+
+    /// the command line at this root, with `--json` and then `args`.
+    pub fn command(&self, args: &[&str]) -> Command {
+        assert_core_is_there();
+        let mut command = Command::new(env!("CARGO_BIN_EXE_crewshed"));
+        command.arg("--test-root").arg(&self.root);
+        // the runners of CI on Windows are elevated
+        if !args.contains(&"--test-elevated") {
+            command.args(["--test-elevated", "no"]);
+        }
+        command
+            .arg(format!(
+                "--test-core-arg=--test-lifetime={LIFETIME_SECONDS}"
+            ))
+            .arg("--json")
+            .args(args)
+            .stdin(Stdio::null());
+        command
+    }
+
+    pub fn run(&self, args: &[&str]) -> Ran {
+        ran(&mut self.command(args))
+    }
+
+    /// starts a core and gives the document.
+    #[track_caller]
+    pub fn started(&self) -> Value {
+        let ran = self.run(&["core", "start"]);
+        assert_eq!(ran.code, 0, "{ran:?}");
+        ran.document()
+    }
+
+    /// that no core was started here: none answers, and none wrote a log.
+    #[track_caller]
+    pub fn started_nothing(&self) {
+        let logs = std::fs::read_dir(self.places.log_directory())
+            .map(Iterator::count)
+            .unwrap_or_default();
+        assert_eq!(logs, 0, "a core opened a log");
+        #[cfg(target_os = "macos")]
+        assert_eq!(jobs(&self.places), Vec::new());
+    }
+
+    /// what every core that ran here wrote.
+    pub fn logs(&self) -> String {
+        std::fs::read_dir(self.places.log_directory())
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|entry| std::fs::read_to_string(entry.path()).unwrap_or_default())
+            .collect()
+    }
+}
+
+impl Drop for Rig {
+    fn drop(&mut self) {
+        // a core that does not answer is left to launchd or to its lifetime
+        #[cfg(not(target_os = "macos"))]
+        if crewshed_client::lock::is_held(&self.places, crewshed_client::lock::Lock::Core)
+            .unwrap_or(false)
+        {
+            let _ = self.command(&["core", "stop", "--yes"]).output();
+        }
+        #[cfg(target_os = "macos")]
+        crewshed_client::start::remove_test_jobs(&self.places);
+        let _ = std::fs::remove_dir_all(&self.root);
+    }
+}
+
+pub fn ran(command: &mut Command) -> Ran {
+    let began = Instant::now();
+    let output = command.output().unwrap();
+    Ran::of(&output, began.elapsed())
+}
+
+/// the core's executable, which the command line starts from beside its own. only a
+/// build of the whole workspace brings it there.
+pub fn core_program() -> PathBuf {
+    Path::new(env!("CARGO_BIN_EXE_crewshed"))
+        .with_file_name(format!("crewshed-core{}", std::env::consts::EXE_SUFFIX))
+}
+
+fn assert_core_is_there() {
+    let core = core_program();
+    assert!(
+        core.is_file(),
+        "{} is not built; run the tests of the whole workspace",
+        core.display()
+    );
+}
+
+/// waits for `done`, for no longer than `within`.
+#[track_caller]
+pub fn until(within: Duration, what: &str, mut done: impl FnMut() -> bool) {
+    let until = Instant::now() + within;
+    while !done() {
+        assert!(Instant::now() < until, "{what} did not happen");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// the jobs of launchd of these places: each with the process that launchd reports,
+/// 0 for none, and its label.
+#[cfg(target_os = "macos")]
+pub fn jobs(places: &Places) -> Vec<(u32, String)> {
+    let printed = launchctl(&["print", &domain()]);
+    printed
+        .lines()
+        .filter_map(|line| {
+            let mut words = line.split_whitespace();
+            let pid = words.next()?.parse().ok()?;
+            let _status = words.next()?;
+            let label = words.next()?;
+            (words.next().is_none() && label.starts_with(places.job_prefix()))
+                .then(|| (pid, label.to_string()))
+        })
+        .collect()
+}
+
+/// the domain of launchd in which a test's core runs.
+#[cfg(target_os = "macos")]
+pub fn domain() -> String {
+    let output = Command::new("/usr/bin/id").arg("-u").output().unwrap();
+    format!("gui/{}", String::from_utf8_lossy(&output.stdout).trim())
+}
+
+#[cfg(target_os = "macos")]
+pub fn launchctl(args: &[&str]) -> String {
+    let output = Command::new("/bin/launchctl").args(args).output().unwrap();
+    String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
+/// whether the tests that need a start can run here. a Mac without a login session,
+/// which CI's can be, has to say so, so that the tests do not pass unrun by accident.
+pub fn can_start() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        let status = Command::new("/bin/launchctl")
+            .args(["print", &domain()])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .unwrap();
+        if !status.success() {
+            assert!(
+                std::env::var("CREWSHED_TEST_NO_LOGIN_SESSION").as_deref() == Ok("skip"),
+                "launchd has no {} domain here, so no test can start a core; set \
+                 CREWSHED_TEST_NO_LOGIN_SESSION=skip to skip them",
+                domain()
+            );
+            eprintln!("skipped: launchd has no login session here");
+            return false;
+        }
+    }
+    true
+}

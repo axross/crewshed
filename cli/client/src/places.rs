@@ -2,6 +2,7 @@
 //! at, which this library holds its own copy of, since a client must not carry the
 //! code that runs pools. a test of the core fails when the two differ.
 
+#[cfg(unix)]
 use std::path::PathBuf;
 
 /// the lock and the channel of one host, or of one test root.

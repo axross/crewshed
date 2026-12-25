@@ -81,6 +81,22 @@ in the release profile, because only a release build fixes the lock that is
 looked at for [a running Marshal](../core/foreground-instance.md#the-check-for-marshal).
 The release workflow runs the same tests on Windows.
 
+Two more runs of those steps are for the command line. On Linux, the
+release-profile step also runs the `release_arguments` tests of
+`crewshed-service` and of `crewshed`, which check that a release build refuses
+the test arguments. On Windows, cargo runs tests in a job that lets nothing
+leave, so the tests of `crewshed` keep their starts in that job and the test
+that a core leaves its job is ignored. `Test That A Core Leaves Its Job` runs it
+by starting the built `windows` test executable, and fails if it does not run.
+
+## Starting a Core in a Test
+
+On macOS, `mise run test:rust`, and so `mise run check`, starts real cores
+through launchd, as jobs with test labels that the tests remove. It needs a
+launchd login session of the user: without one, the tests that start a core
+fail, unless `CREWSHED_TEST_NO_LOGIN_SESSION=skip` is set, which skips them. It
+fails inside a sandbox, so run it outside one.
+
 The Mac app's signing steps, the `sign-macos` and `verify-macos` jobs of
 `release.yaml`, add these checks to `mise run check`:
 

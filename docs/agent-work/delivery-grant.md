@@ -139,9 +139,10 @@ helper and runs a copy of the helper as `nobody` through the hosted runner's
 passwordless `sudo`, failing unless that other user is refused the lock. On Windows a
 further step has the helper open the control pipe and reads the live pipe's security
 descriptor back with PowerShell 7, failing unless it grants the current user alone.
-Neither step needs a new action, permission, or secret. An `app-modes` job on a macOS
-hosted runner holds `contents: read` and runs clippy and the tests of the app's
-mode-dispatch crate, which covers the dispatch of the Unix shims there, then runs
+Neither step needs a new action, permission, or secret. A third step on Windows runs, outside
+cargo, the test that a core leaves the job it was started from, and needs none
+either. An `app-modes` job on a macOS hosted runner holds `contents: read` and
+runs clippy and the tests of the app's mode-dispatch crate, which covers the dispatch of the Unix shims there, then runs
 that crate's tests in the release profile, without building the web view, and an `app` job on a Windows
 hosted runner holds `contents: read` and builds the app's whole workspace: it
 installs `tauri-cli` with `cargo install --locked` at the version in

@@ -56,18 +56,14 @@ the `real_docker` test with `--ignored`, pointed at that tag by
 exporter child from a real `docker cp` stream, and runs the commands of the recovery
 for a diagnostic container that Marshal left; and the `real_docker_build` test with
 `--ignored`,
-which removes the image it builds. On Linux the release-profile tests also include
-`release_arguments` of `crewshed-service` and of `crewshed`. The tests of
-`crewshed` start real cores, which run the `crewshed-core` that a test of the
-whole workspace builds beside `crewshed`. `cargo test --package crewshed` alone
-does not build it: the tests run whichever was built last, and fail where there
-is none. Run `cargo build --package crewshed-service` first. On macOS they start
-the cores through launchd and remove their jobs; where launchd has no login
-session they fail, unless `CREWSHED_TEST_NO_LOGIN_SESSION=skip` skips them. On
-Windows cargo runs the tests in a job that lets nothing leave, so they keep
-their starts in that job, and the test that a core leaves its job is ignored. A
-further step on Windows runs it by starting the built test executable, and fails
-if it does not run. The Windows and macOS hosted runners have no Linux Docker
+which removes the image it builds. The tests of `crewshed` start real cores,
+which run the `crewshed-core` that a test of the whole workspace builds beside
+`crewshed`. `cargo test --package crewshed` alone does not build it: the tests
+run whichever was built last, and fail where there is none. Run
+`cargo build --package crewshed-service` first. Testing says
+[what those starts need](../conventions/testing.md#starting-a-core-in-a-test) and
+which [further runs](../conventions/testing.md#check-commands) the merge checks
+have for the command line. The Windows and macOS hosted runners have no Linux Docker
 daemon, and each test fails rather than skips when one is missing.
 One more step runs on Linux and macOS, `tests/ci/other-user-lock.sh`, and one on
 Windows, `tests/ci/control-pipe-security.ps1` under PowerShell 7; [What the Instance Tests Cover](./foreground-instance.md#what-the-instance-tests-cover) describes the two checks, which run against the core executable too. The `fake-docker`, `fake-tart`, `fake-softnet`,

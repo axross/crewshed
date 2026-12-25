@@ -1,6 +1,7 @@
 //! the system's route to start a core, so that it lives outside the terminal, SSH
 //! session or tool of the caller: a job of launchd on macOS, and on Windows a process
-//! that leaves the caller's job and then starts the core with the saved environment.
+//! that leaves the caller's job and then starts the core, outside any job that holds
+//! that process, with the saved environment.
 //! [`crate::find`] decides when to start; nothing here looks for a core.
 
 #[cfg(any(target_os = "macos", test))]
@@ -24,6 +25,15 @@ use crate::places::Places;
 /// Windows.
 #[cfg(windows)]
 pub const DETACH_MODE: &str = "detach";
+
+/// the exit code of the second step of a start on Windows where the job that holds it
+/// lets nothing leave.
+#[cfg(windows)]
+pub const JOB_FORBIDS_EXIT: u8 = 66;
+
+/// the argument of a test that keeps both steps of a start on Windows in the caller's
+/// job.
+const STAY_IN_JOB_ARG: &str = "--test-stay-in-job";
 
 /// the variable `PATH` of a core that launchd starts: the system's folders and
 /// Homebrew's, as the app sets it for its agent.
@@ -57,6 +67,9 @@ impl Start {
     /// what the core's executable is given.
     pub(crate) fn core_args(&self) -> Vec<OsString> {
         let mut args = vec![OsString::from(ATTEMPT_ARG), OsString::from(&self.attempt)];
+        if self.answers.stays_in_job() {
+            args.push(OsString::from(STAY_IN_JOB_ARG));
+        }
         args.extend(self.answers.core_args().iter().cloned());
         args
     }
@@ -128,9 +141,19 @@ pub fn remove_test_jobs(places: &Places) {
     launchd::remove_test_jobs(places);
 }
 
+/// what the second step of a start on Windows did.
+#[cfg(windows)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Detached {
+    Started,
+    /// the job that holds the step lets nothing leave, so it started no core.
+    JobForbidsBreakaway,
+}
+
 /// the second step of a start on Windows: it starts `program` with `args`, the saved
 /// environment and `folder` as its working folder, or the one that the saved
-/// environment gives for this user.
+/// environment gives for this user. the core leaves the job that holds this step, if
+/// one does, unless a test says to stay.
 ///
 /// # Errors
 ///
@@ -140,6 +163,7 @@ pub fn detach(
     program: &std::path::Path,
     args: &[OsString],
     folder: Option<&std::path::Path>,
-) -> std::io::Result<()> {
-    windows::detach(program, args, folder)
+    stay_in_job: bool,
+) -> std::io::Result<Detached> {
+    windows::detach(program, args, folder, stay_in_job)
 }

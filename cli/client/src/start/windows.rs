@@ -3,6 +3,11 @@
 //! process of the core's own executable that leaves the caller's job, has no console
 //! and inherits nothing. it then starts the core with the environment that Windows
 //! saves for a new terminal.
+//!
+//! jobs can lie in one another, and a process that leaves one goes up only to the
+//! first that lets nothing leave, with no error. so the core is told to leave as
+//! well: that is refused where a job still holds the first step, and does nothing
+//! where none does.
 
 use std::ffi::OsString;
 use std::os::windows::process::CommandExt;
@@ -14,15 +19,17 @@ use std::{fs, io};
 use winsafe::{self as w, co};
 
 use super::saved::{Saved, command_line};
-use super::{DETACH_MODE, Start, failed};
+use super::{DETACH_MODE, Detached, JOB_FORBIDS_EXIT, Start, failed};
 use crate::connection::windows::current_user_sid;
 use crate::error::{ReasonCode, RpcError};
+use crate::rights;
 
 /// the argument of the first step that only ends, to see whether it can be started.
 const PROBE_ARG: &str = "--probe";
 
 pub(super) fn start(start: &Start) -> Result<(), Box<RpcError>> {
-    refuse_administrator_rights(start)?;
+    // a way to drop the rights belongs here
+    rights::refuse_administrator(start.answers.elevated())?;
     let program = text(start.program.as_os_str())?;
     let args = start
         .core_args()
@@ -31,9 +38,12 @@ pub(super) fn start(start: &Start) -> Result<(), Box<RpcError>> {
         .collect::<Result<Vec<_>, _>>()?;
     let mut line = vec![program.as_str(), DETACH_MODE];
     line.extend(args.iter().map(String::as_str));
-    let leaving = co::CREATE::DETACHED_PROCESS
-        | co::CREATE::NEW_PROCESS_GROUP
-        | co::CREATE::BREAKAWAY_FROM_JOB;
+    let staying = co::CREATE::DETACHED_PROCESS | co::CREATE::NEW_PROCESS_GROUP;
+    let leaving = if start.answers.stays_in_job() {
+        staying
+    } else {
+        staying | co::CREATE::BREAKAWAY_FROM_JOB
+    };
     match create(&program, &command_line(&line), leaving) {
         Ok(first) => wait(&first.hProcess, start.until),
         // creating a process that leaves a job gives this where the job lets nothing
@@ -41,15 +51,9 @@ pub(super) fn start(start: &Start) -> Result<(), Box<RpcError>> {
         Err(co::ERROR::ACCESS_DENIED) => {
             // the same error can have another cause, which a process that stays in
             // the job tells apart
-            let staying = co::CREATE::DETACHED_PROCESS | co::CREATE::NEW_PROCESS_GROUP;
             let probe = command_line(&[&program, DETACH_MODE, PROBE_ARG]);
             match create(&program, &probe, staying) {
-                Ok(_) => Err(Box::new(RpcError::of(
-                    ReasonCode::JobForbidsBreakaway,
-                    "this terminal ends everything that it starts and lets nothing leave, \
-                     so a core started from here would end with it",
-                    "Start the core from another terminal with `crewshed core start`.",
-                ))),
+                Ok(_) => Err(job_forbids_breakaway()),
                 Err(error) => Err(failed(format_args!("CreateProcess failed: {error}"))),
             }
         }
@@ -57,31 +61,13 @@ pub(super) fn start(start: &Start) -> Result<(), Box<RpcError>> {
     }
 }
 
-/// a start from a process with administrator rights is refused, until there is a way
-/// to drop them, which belongs here.
-fn refuse_administrator_rights(start: &Start) -> Result<(), Box<RpcError>> {
-    let elevated = match start.answers.elevated() {
-        Some(answer) => answer,
-        None => is_elevated()
-            .map_err(|error| failed(format_args!("the rights cannot be read: {error}")))?,
-    };
-    if !elevated {
-        return Ok(());
-    }
-    Err(Box::new(RpcError::of(
-        ReasonCode::CannotDropRights,
-        "this terminal has administrator rights, which cannot be dropped, and a core \
-         runs with the user's ordinary rights only",
-        "Run `crewshed core start` in an ordinary terminal.",
-    )))
-}
-
-fn is_elevated() -> w::SysResult<bool> {
-    let token = w::HPROCESS::GetCurrentProcess().OpenProcessToken(co::TOKEN::QUERY)?;
-    match token.GetTokenInformation(co::TOKEN_INFORMATION_CLASS::Elevation)? {
-        w::TokenInfo::Elevation(elevation) => Ok(elevation.TokenIsElevated()),
-        _ => Err(co::ERROR::INVALID_DATA),
-    }
+fn job_forbids_breakaway() -> Box<RpcError> {
+    Box::new(RpcError::of(
+        ReasonCode::JobForbidsBreakaway,
+        "this terminal ends everything that it starts and lets nothing leave, so a core \
+         started from here would end with it",
+        "Start the core from another terminal with `crewshed core start`.",
+    ))
 }
 
 fn text(value: &std::ffi::OsStr) -> Result<String, Box<RpcError>> {
@@ -126,6 +112,7 @@ fn wait(first: &w::HPROCESS, until: Instant) -> Result<(), Box<RpcError>> {
     }
     match first.GetExitCodeProcess() {
         Ok(0) => Ok(()),
+        Ok(code) if code == u32::from(JOB_FORBIDS_EXIT) => Err(job_forbids_breakaway()),
         Ok(code) => Err(failed(format_args!(
             "the first step of the start ended with code {code}"
         ))),
@@ -135,7 +122,12 @@ fn wait(first: &w::HPROCESS, until: Instant) -> Result<(), Box<RpcError>> {
 
 /// starts `program` with `args`, the saved environment and `folder`, or else the
 /// Crewshed folder of that environment, as its working folder.
-pub(super) fn detach(program: &Path, args: &[OsString], folder: Option<&Path>) -> io::Result<()> {
+pub(super) fn detach(
+    program: &Path,
+    args: &[OsString],
+    folder: Option<&Path>,
+    stay_in_job: bool,
+) -> io::Result<Detached> {
     let saved = saved_environment()?;
     let folder = match folder {
         Some(folder) => folder.to_path_buf(),
@@ -145,18 +137,41 @@ pub(super) fn detach(program: &Path, args: &[OsString], folder: Option<&Path>) -
             .ok_or_else(|| io::Error::other("no LOCALAPPDATA is saved for this user"))?,
     };
     fs::create_dir_all(&folder)?;
-    let flags = co::CREATE::DETACHED_PROCESS | co::CREATE::NEW_PROCESS_GROUP;
-    Command::new(program)
-        .args(args)
+    let staying = co::CREATE::DETACHED_PROCESS | co::CREATE::NEW_PROCESS_GROUP;
+    let leaving = if stay_in_job {
+        staying
+    } else {
+        staying | co::CREATE::BREAKAWAY_FROM_JOB
+    };
+    let mut core = detached(program, leaving);
+    core.args(args)
         .env_clear()
         .envs(saved.into_variables())
-        .current_dir(folder)
+        .current_dir(folder);
+    match core.spawn() {
+        Ok(_) => Ok(Detached::Started),
+        // a job still holds this process and lets nothing leave, which a process that
+        // stays in it tells apart from another cause of the same error
+        Err(error) if !stay_in_job && error.kind() == io::ErrorKind::PermissionDenied => {
+            detached(program, staying)
+                .args([DETACH_MODE, PROBE_ARG])
+                .spawn()
+                .map(|_| Detached::JobForbidsBreakaway)
+                .map_err(|_| error)
+        }
+        Err(error) => Err(error),
+    }
+}
+
+/// a command for a process with no console and no standard streams.
+fn detached(program: &Path, flags: co::CREATE) -> Command {
+    let mut command = Command::new(program);
+    command
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
-        .creation_flags(flags.raw())
-        .spawn()
-        .map(drop)
+        .creation_flags(flags.raw());
+    command
 }
 
 /// the variables of one key, with whether each may name others; `None` where the key

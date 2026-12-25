@@ -21,6 +21,7 @@ pub mod operation;
 pub mod params;
 pub mod places;
 pub mod result;
+pub mod rights;
 pub mod sandbox;
 pub mod start;
 pub mod state;

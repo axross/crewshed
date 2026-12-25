@@ -25,6 +25,8 @@ pub(super) struct Test {
     pub store: Option<Arc<dyn TokenStore>>,
     pub sandbox: Option<Sandbox>,
     pub version: Option<String>,
+    /// the answer on administrator rights.
+    pub elevated: Option<bool>,
     crash: bool,
     silent: bool,
     linger: Option<Duration>,
@@ -32,7 +34,7 @@ pub(super) struct Test {
 }
 
 /// the arguments that a test gives.
-pub(super) fn args() -> [Arg; 9] {
+pub(super) fn args() -> [Arg; 11] {
     let flag = |name: &'static str, help: &'static str| {
         Arg::new(name)
             .long(name)
@@ -61,6 +63,16 @@ pub(super) fn args() -> [Arg; 9] {
         .value_parser(["memory", "unusable"]),
         value("test-sandbox", "ANSWER", "Answers the sandbox check")
             .value_parser(["outside", "inside", "failed"]),
+        value(
+            "test-elevated",
+            "ANSWER",
+            "Answers whether the core has administrator rights",
+        )
+        .value_parser(["yes", "no"]),
+        flag(
+            "test-stay-in-job",
+            "On Windows, keeps the second step of a start in its job",
+        ),
         value(
             "test-version",
             "VERSION",
@@ -117,6 +129,9 @@ pub(super) fn read(matches: &ArgMatches) -> Test {
                 _ => Sandbox::Outside,
             }),
         version: matches.get_one::<String>("test-version").cloned(),
+        elevated: matches
+            .get_one::<String>("test-elevated")
+            .map(|word| word == "yes"),
         crash: matches.get_flag("test-crash"),
         silent: matches.get_flag("test-silent"),
         linger: matches

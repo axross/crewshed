@@ -104,10 +104,16 @@ fn detach(args: &[OsString], err: &mut dyn Write) -> ExitCode {
     let folder = matches.get_one::<std::path::PathBuf>("test-root").cloned();
     #[cfg(not(debug_assertions))]
     let folder: Option<std::path::PathBuf> = None;
+    #[cfg(debug_assertions)]
+    let stays = matches.get_flag("test-stay-in-job");
+    #[cfg(not(debug_assertions))]
+    let stays = false;
     let started = std::env::current_exe()
-        .and_then(|program| start::detach(&program, rest, folder.as_deref()));
+        .and_then(|program| start::detach(&program, rest, folder.as_deref(), stays));
     match started {
-        Ok(()) => ExitCode::from(run::EXIT_OK),
+        Ok(start::Detached::Started) => ExitCode::from(run::EXIT_OK),
+        // the client, which waits for this process, says what the code means
+        Ok(start::Detached::JobForbidsBreakaway) => ExitCode::from(start::JOB_FORBIDS_EXIT),
         Err(error) => {
             // this process has no console, so the reason reaches the client by file
             let message = format!("the core cannot be started: {error}");

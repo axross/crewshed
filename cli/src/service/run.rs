@@ -1,8 +1,8 @@
-//! the core's process: it looks for a sandbox, takes the lock of its user's core and
-//! then the machine's lock, checks that the token store can be used, opens the
-//! channel, reads the configuration, and serves until it is told to stop, by a client
-//! or by the system. where it refuses to start, it leaves the reason for the client
-//! that started it.
+//! the core's process: it looks for a sandbox and for administrator rights, takes
+//! the lock of its user's core and then the machine's lock, checks that the token
+//! store can be used, opens the channel, reads the configuration, and serves until it
+//! is told to stop, by a client or by the system. where it refuses to start, it leaves
+//! the reason for the client that started it.
 
 use std::hash::{BuildHasher, RandomState};
 use std::path::Path;
@@ -13,6 +13,7 @@ use crewshed_client::attempt;
 use crewshed_client::error::{ErrorData, ReasonCode, RpcError, StoreFault, code};
 use crewshed_client::lock::{self, Held, Lock};
 use crewshed_client::places::Places;
+use crewshed_client::rights;
 use crewshed_client::sandbox::{self, Sandbox};
 use tokio::sync::{mpsc, watch};
 
@@ -38,8 +39,8 @@ pub(super) const EXIT_OK: u8 = 0;
 pub(super) const EXIT_FAILED: u8 = 1;
 /// the core runs inside a sandbox, or cannot tell that it does not.
 pub(super) const EXIT_SANDBOXED: u8 = 4;
-/// a core of this user is there, or the machine's lock or the channel's name is
-/// another program's.
+/// the core has administrator rights, a core of this user is there, or the machine's
+/// lock or the channel's name is another program's.
 pub(super) const EXIT_REFUSED: u8 = 6;
 /// the token store cannot be used.
 pub(super) const EXIT_STORE: u8 = 12;
@@ -76,6 +77,16 @@ impl Failure {
             next_step: next_step.to_string(),
             store: None,
         }
+    }
+
+    /// a process with administrator rights, or one that cannot read its rights.
+    fn rights(refusal: rights::Refusal) -> Self {
+        let code = if refusal.reason == ReasonCode::CannotDropRights {
+            EXIT_REFUSED
+        } else {
+            EXIT_FAILED
+        };
+        Self::new(code, refusal.reason, refusal.message, refusal.next_step)
     }
 
     /// a fault that no other reason names.
@@ -118,6 +129,18 @@ impl Options {
         #[cfg(debug_assertions)]
         {
             self.test.root.as_deref()
+        }
+        #[cfg(not(debug_assertions))]
+        {
+            None
+        }
+    }
+
+    /// the answer that stands in for the system's on administrator rights.
+    fn elevated(&self) -> Option<bool> {
+        #[cfg(debug_assertions)]
+        {
+            self.test.elevated
         }
         #[cfg(not(debug_assertions))]
         {
@@ -265,6 +288,9 @@ fn locked(roots: &Roots, places: &Places, options: &Options) -> Result<(), Failu
             "Start the core outside the sandbox with `crewshed core start`.",
         ));
     }
+    // the client's start refuses these rights too; this is for a core that something
+    // else started
+    rights::refuse_administrator(options.elevated()).map_err(Failure::rights)?;
     // declared first, so that it is released last: while it is held, a client knows
     // that a core of this user is there
     let _core = user_lock(places)?;

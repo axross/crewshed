@@ -49,6 +49,10 @@ pub struct Answers {
     /// whether this process has administrator rights on Windows.
     #[cfg(debug_assertions)]
     pub elevated: Option<bool>,
+    /// keeps a start on Windows in the caller's job, for a test that runs in a job
+    /// that lets nothing leave.
+    #[cfg(debug_assertions)]
+    pub stay_in_job: bool,
     /// further arguments for a core that this process starts.
     #[cfg(debug_assertions)]
     pub core_args: Vec<OsString>,
@@ -87,6 +91,17 @@ impl Answers {
         #[cfg(not(debug_assertions))]
         {
             None
+        }
+    }
+
+    pub(crate) fn stays_in_job(&self) -> bool {
+        #[cfg(debug_assertions)]
+        {
+            self.stay_in_job
+        }
+        #[cfg(not(debug_assertions))]
+        {
+            false
         }
     }
 

@@ -398,11 +398,12 @@ mod testing {
         sandbox: Option<Sandbox>,
         signed_in: Option<bool>,
         elevated: Option<bool>,
+        stay_in_job: bool,
         core_args: Vec<OsString>,
         gate: bool,
     }
 
-    pub fn args() -> [Arg; 6] {
+    pub fn args() -> [Arg; 7] {
         let value = |name: &'static str| {
             Arg::new(name)
                 .long(name)
@@ -419,6 +420,7 @@ mod testing {
             value("test-sandbox").value_parser(["outside", "inside", "failed"]),
             value("test-signed-in").value_parser(["yes", "no"]),
             value("test-elevated").value_parser(["yes", "no"]),
+            value("test-stay-in-job").action(ArgAction::SetTrue),
             value("test-core-arg")
                 .action(ArgAction::Append)
                 .allow_hyphen_values(true)
@@ -453,6 +455,7 @@ mod testing {
                 }),
                 signed_in: yes("test-signed-in"),
                 elevated: yes("test-elevated"),
+                stay_in_job: deepest.get_flag("test-stay-in-job"),
                 core_args,
                 gate: deepest.get_flag("test-gate"),
             }
@@ -463,6 +466,7 @@ mod testing {
                 sandbox: self.sandbox.clone(),
                 signed_in: self.signed_in,
                 elevated: self.elevated,
+                stay_in_job: self.stay_in_job,
                 core_args: self.core_args.clone(),
             }
         }

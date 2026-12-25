@@ -8,6 +8,13 @@
 //! repeats one. what a client reads is deserialized with serde as it is, which
 //! ignores a field it does not know.
 
+// macOS's and Windows's; the tests run the reading of macOS's entry on other unix too
+#[cfg(any(target_os = "macos", windows, all(test, unix)))]
+#[cfg_attr(
+    all(unix, not(target_os = "macos")),
+    allow(dead_code, reason = "only macOS calls it")
+)]
+mod account;
 pub mod attempt;
 pub mod catalogue;
 pub mod connection;

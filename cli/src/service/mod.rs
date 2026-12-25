@@ -117,9 +117,15 @@ fn detach(args: &[OsString], err: &mut dyn Write) -> ExitCode {
         Err(error) => {
             // this process has no console, so the reason reaches the client by file
             let message = format!("the core cannot be started: {error}");
-            if let (Some(attempt), Some(places)) =
-                (matches.get_one::<String>("attempt"), Places::of_this_host())
-            {
+            // where the client looks for it: in the test's folder, for a test's start
+            #[cfg(debug_assertions)]
+            let places = match &folder {
+                Some(root) => Ok(Places::for_tests(root)),
+                None => Places::of_this_host(),
+            };
+            #[cfg(not(debug_assertions))]
+            let places = Places::of_this_host();
+            if let (Some(attempt), Ok(places)) = (matches.get_one::<String>("attempt"), places) {
                 let reason = RpcError::of(
                     ReasonCode::OperationFailed,
                     message.clone(),

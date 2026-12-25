@@ -85,6 +85,26 @@ impl Roots {
         })
     }
 
+    /// the roots of this host with the user's folders as the caller has them: the core
+    /// service takes them from the account, where [`Roots::of_this_host`], which the
+    /// app's agent uses, follows the environment.
+    #[cfg(all(feature = "service", any(target_os = "macos", windows)))]
+    #[must_use]
+    pub fn in_folders(folder: &std::path::Path, log_directory: &std::path::Path) -> Self {
+        Self {
+            #[cfg(unix)]
+            lock_file: PathBuf::from("/Users/Shared/.crewshed-instance.lock"),
+            #[cfg(unix)]
+            marshal_lock_file: PathBuf::from("/Users/Shared/.marshal-instance.lock"),
+            #[cfg(unix)]
+            channel_directory: folder.to_path_buf(),
+            #[cfg(windows)]
+            pipe_suffix: String::new(),
+            log_directory: log_directory.to_path_buf(),
+            config_directory: folder.to_path_buf(),
+        }
+    }
+
     /// roots under `root`, for the tests; the directory must exist, and a debug build
     /// only.
     #[cfg(all(unix, debug_assertions))]

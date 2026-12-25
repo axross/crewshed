@@ -151,13 +151,14 @@ pub enum Detached {
 }
 
 /// the second step of a start on Windows: it starts `program` with `args`, the saved
-/// environment and `folder` as its working folder, or the one that the saved
-/// environment gives for this user. the core leaves the job that holds this step, if
-/// one does, unless a test says to stay.
+/// environment and `folder` as its working folder, or else the user's Crewshed
+/// folder. the core leaves the job that holds this step, if one does, unless a test
+/// says to stay.
 ///
 /// # Errors
 ///
-/// the saved environment cannot be read, or the process cannot be started.
+/// the saved environment or the account's folder cannot be read, or the process cannot
+/// be started.
 #[cfg(windows)]
 pub fn detach(
     program: &std::path::Path,

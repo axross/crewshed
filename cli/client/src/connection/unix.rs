@@ -1,10 +1,15 @@
 //! the socket of the channel. the client checks the directory before it connects, so
 //! it does not talk to a socket that another user placed.
 
-use std::fs::{self, OpenOptions};
+use std::fs;
+#[cfg(not(target_os = "macos"))]
+use std::fs::OpenOptions;
+#[cfg(not(target_os = "macos"))]
 use std::hash::{BuildHasher, RandomState};
 use std::io;
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+use std::os::unix::fs::MetadataExt;
+#[cfg(not(target_os = "macos"))]
+use std::os::unix::fs::OpenOptionsExt;
 
 use tokio::net::UnixStream;
 
@@ -38,13 +43,31 @@ pub(super) async fn connect(places: &Places) -> Result<UnixStream, ConnectError>
         })
 }
 
+/// the current user's ID, from the account's entry.
+#[cfg(target_os = "macos")]
+pub(crate) fn current_uid() -> io::Result<u32> {
+    crate::account::of_this_user().map(|account| account.uid)
+}
+
 /// the current user's ID, read as the owner of a file that this creates in the
 /// temporary directory, as `std` has no call for it and `unsafe` is forbidden. the
-/// name has a random part and is only ever created new.
+/// name has a random part and is only ever created new. linux, which is no supported
+/// host, has no other way here.
+#[cfg(not(target_os = "macos"))]
 pub(crate) fn current_uid() -> io::Result<u32> {
+    let directory = std::env::temp_dir();
+    let unusable = |error: io::Error| {
+        io::Error::new(
+            error.kind(),
+            format!(
+                "the temporary folder {} cannot be used: {error}",
+                directory.display()
+            ),
+        )
+    };
     let mut last = io::Error::other("no name was tried");
     for attempt in 0..8_u32 {
-        let path = std::env::temp_dir().join(format!(
+        let path = directory.join(format!(
             ".crewshed-uid-{}-{:016x}",
             std::process::id(),
             RandomState::new().hash_one(attempt)
@@ -62,10 +85,10 @@ pub(crate) fn current_uid() -> io::Result<u32> {
                 return uid;
             }
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => last = error,
-            Err(error) => return Err(error),
+            Err(error) => return Err(unusable(error)),
         }
     }
-    Err(last)
+    Err(unusable(last))
 }
 
 // the folder a test gives the places is a debug build's

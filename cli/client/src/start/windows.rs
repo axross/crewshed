@@ -11,7 +11,7 @@
 
 use std::ffi::OsString;
 use std::os::windows::process::CommandExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::Instant;
 use std::{fs, io};
@@ -22,6 +22,7 @@ use super::saved::{Saved, command_line};
 use super::{DETACH_MODE, Detached, JOB_FORBIDS_EXIT, Start, failed};
 use crate::connection::windows::current_user_sid;
 use crate::error::{ReasonCode, RpcError};
+use crate::places::Places;
 use crate::rights;
 
 /// the argument of the first step that only ends, to see whether it can be started.
@@ -121,7 +122,7 @@ fn wait(first: &w::HPROCESS, until: Instant) -> Result<(), Box<RpcError>> {
 }
 
 /// starts `program` with `args`, the saved environment and `folder`, or else the
-/// Crewshed folder of that environment, as its working folder.
+/// user's Crewshed folder, as its working folder.
 pub(super) fn detach(
     program: &Path,
     args: &[OsString],
@@ -131,10 +132,10 @@ pub(super) fn detach(
     let saved = saved_environment()?;
     let folder = match folder {
         Some(folder) => folder.to_path_buf(),
-        None => saved
-            .get("LOCALAPPDATA")
-            .map(|local| PathBuf::from(local).join("crewshed"))
-            .ok_or_else(|| io::Error::other("no LOCALAPPDATA is saved for this user"))?,
+        None => Places::of_this_host()
+            .map_err(io::Error::other)?
+            .folder()
+            .to_path_buf(),
     };
     fs::create_dir_all(&folder)?;
     let staying = co::CREATE::DETACHED_PROCESS | co::CREATE::NEW_PROCESS_GROUP;

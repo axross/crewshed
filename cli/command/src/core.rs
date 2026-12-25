@@ -11,7 +11,7 @@ use crewshed_client::find::{Finder, Reached};
 use crewshed_client::loss::Loss;
 use crewshed_client::operation::{Operation, OperationState};
 use crewshed_client::params::{ClientInfo, NoParams, OperationParams, StopParams};
-use crewshed_client::places::Places;
+use crewshed_client::places::{NoPlaces, Places};
 use crewshed_client::result::{
     CoreStarted, CoreStatus, CoreVersions, NoCoreRuns, OneOperation, OrPreview,
 };
@@ -49,22 +49,29 @@ fn finder(invocation: &Invocation) -> Result<Finder, Box<RpcError>> {
             "Run crewshed on Windows or macOS.",
         ))
     };
+    let placed = |places: Result<Places, NoPlaces>| {
+        places.map_err(|error| match error {
+            NoPlaces::Unsupported => unsupported(&error.to_string()),
+            NoPlaces::Unread(why) => Box::new(RpcError::of(
+                ReasonCode::AccessDenied,
+                format!("this command cannot tell where the core is: {why}"),
+                "Run it where it can read the user's account, outside any sandbox.",
+            )),
+        })
+    };
     let core = core_program().map_err(|error| {
         unsupported(&format!("this command's own place cannot be read: {error}"))
     })?;
     #[cfg(debug_assertions)]
-    let places = invocation
-        .test
-        .root
-        .as_deref()
-        .map(Places::for_tests)
-        .or_else(Places::of_this_host);
+    let places = match invocation.test.root.as_deref() {
+        Some(root) => Places::for_tests(root),
+        None => placed(Places::of_this_host())?,
+    };
     #[cfg(not(debug_assertions))]
     let places = {
         let _ = invocation;
-        Places::of_this_host()
+        placed(Places::of_this_host())?
     };
-    let places = places.ok_or_else(|| unsupported("this system is not a supported host"))?;
     Ok(Finder {
         places,
         client: client(),

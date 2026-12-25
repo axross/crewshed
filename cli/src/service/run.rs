@@ -201,23 +201,26 @@ pub(super) fn run(options: Options) -> Result<(), Failure> {
     }
 }
 
-/// the places that clients look for this core at, which the roots must agree with.
-fn places(options: &Options) -> Option<Places> {
+/// the places that clients look for this core at, and the roots of the same folders.
+fn folders(test_root: Option<&Path>) -> Result<(Places, Roots), Failure> {
     #[cfg(debug_assertions)]
-    if let Some(root) = options.test_root() {
-        return Some(Places::for_tests(root));
+    if let Some(root) = test_root {
+        return Ok((Places::for_tests(root), Roots::for_tests(root)));
     }
     #[cfg(not(debug_assertions))]
-    let _ = options;
-    Places::of_this_host()
+    let _ = test_root;
+    let places = Places::of_this_host().map_err(|error| Failure::ended(error.to_string()))?;
+    #[cfg(any(target_os = "macos", windows))]
+    let roots = Roots::in_folders(places.folder(), places.log_directory());
+    // there are no places to begin with on another system
+    #[cfg(not(any(target_os = "macos", windows)))]
+    let roots = Roots::of_this_host().map_err(|error| Failure::ended(error.to_string()))?;
+    Ok((places, roots))
 }
 
 /// runs the core, and leaves the reason where a client waits for one.
 fn resident(options: &Options) -> Result<(), Failure> {
-    let roots =
-        Roots::resolve(options.test_root()).map_err(|error| Failure::ended(error.to_string()))?;
-    let places =
-        places(options).ok_or_else(|| Failure::ended("this system has no places for a core"))?;
+    let (places, roots) = folders(options.test_root())?;
     let ended = locked(&roots, &places, options);
     if let (Err(failure), Some(attempt)) = (&ended, &options.attempt) {
         // without the reason, the client says that the core ended and where its log is

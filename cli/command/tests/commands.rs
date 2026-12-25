@@ -320,6 +320,80 @@ fn a_lost_answer_of_a_stop_is_done_only_where_the_core_said_that_it_ends() {
     assert_eq!(ran.code, 0, "{ran:?}");
     assert_eq!(ran.document(), json!({ "core_running": false }));
     assert!(ran.err.contains("details are missing"), "{ran:?}");
+
+    // a preview asked for no stop, so a core that ends meanwhile says nothing of it
+    let rig = Rig::new();
+    a_core_that_loses_its_answer(
+        &rig,
+        "{\"jsonrpc\":\"2.0\",\"method\":\"core.ending\",\"params\":{}}\n",
+    );
+    let ran = rig.run(&["core", "stop", "--preview"]);
+    ran.refused(11, "core_silent");
+}
+
+/// a start that meets a core which stops waits until it is gone, and starts one; a
+/// status says what it met.
+#[cfg(unix)]
+#[test]
+fn a_start_while_a_core_stops_waits_for_it_and_starts_one() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::os::unix::net::UnixListener;
+    use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+
+    use crewshed_client::error::{ReasonCode, RpcError};
+
+    if !can_start() {
+        return;
+    }
+    let rig = Rig::new();
+    lock::prepare(&rig.places).unwrap();
+    let stopping = lock::try_take(&rig.places, Lock::Core).unwrap().unwrap();
+    let listener = UnixListener::bind(rig.places.socket_path()).unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let (over, refused) = (AtomicBool::new(false), AtomicU32::new(0));
+    let refusal = RpcError::of(ReasonCode::CoreStopping, "the core is stopping", "Wait.");
+    let answer = json!({"jsonrpc": "2.0", "id": null, "error": refusal});
+
+    let ran = std::thread::scope(|scope| {
+        let (over, refused) = (&over, &refused);
+        let serving = scope.spawn(move || {
+            while !over.load(Ordering::SeqCst) {
+                let Ok((stream, _)) = listener.accept() else {
+                    std::thread::sleep(Duration::from_millis(10));
+                    continue;
+                };
+                stream.set_nonblocking(false).unwrap();
+                let mut stream = BufReader::new(stream);
+                let mut hello = String::new();
+                let _ = stream.read_line(&mut hello);
+                let _ = writeln!(stream.get_mut(), "{answer}");
+                refused.fetch_add(1, Ordering::SeqCst);
+            }
+        });
+        rig.run(&["core", "status"]).refused(6, "core_stopping");
+        let start = scope.spawn(|| rig.run(&["core", "start"]));
+        until(Duration::from_secs(30), "the start's looks", || {
+            refused.load(Ordering::SeqCst) >= 4 || start.is_finished()
+        });
+        over.store(true, Ordering::SeqCst);
+        serving.join().unwrap();
+        std::fs::remove_file(rig.places.socket_path()).unwrap();
+        drop(stopping);
+        start.join().unwrap()
+    });
+    assert_eq!(ran.code, 0, "{ran:?}");
+    assert_eq!(ran.document()["started"], true);
+}
+
+/// the client reads nothing of the temporary folder, so one that cannot be used
+/// blocks nothing.
+#[cfg(target_os = "macos")]
+#[test]
+fn an_unusable_temporary_folder_blocks_nothing() {
+    let rig = Rig::new();
+    let mut command = rig.command(&["core", "status"]);
+    command.env("TMPDIR", rig.root.join("no-such-folder"));
+    common::ran(&mut command).refused(3, "no_core");
 }
 
 /// a channel that this command may not use does not say whether a core runs.

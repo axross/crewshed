@@ -214,6 +214,9 @@ impl Test {
     }
 }
 
+/// how often a core that waits at a test's file looks for it again.
+const GATE_AGAIN: Duration = Duration::from_millis(20);
+
 /// says that the core waits at `file`, and waits for it, so that a test decides what
 /// happens in between.
 fn gate(file: Option<&Path>) {
@@ -225,7 +228,7 @@ fn gate(file: Option<&Path>) {
     // a test that cannot see it fails by itself
     let _ = std::fs::write(waiting, "");
     while !file.exists() {
-        std::thread::sleep(Duration::from_millis(20));
+        std::thread::sleep(GATE_AGAIN);
     }
 }
 

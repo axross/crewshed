@@ -71,21 +71,20 @@ pub(crate) fn of_this_user() -> std::io::Result<&'static Account> {
 pub(crate) fn local_app_data() -> std::io::Result<std::path::PathBuf> {
     use winsafe::{self as w, co};
 
-    let failed = |call: &str, error: &dyn std::fmt::Display| {
-        std::io::Error::other(format!("{call} failed: {error}"))
-    };
+    use crate::connection::windows::failed;
+
     // with the token, the folder is put together from the account, and not from the
     // variables of this process
     let token = w::HPROCESS::GetCurrentProcess()
         .OpenProcessToken(co::TOKEN::QUERY | co::TOKEN::IMPERSONATE | co::TOKEN::DUPLICATE)
-        .map_err(|error| failed("OpenProcessToken", &error))?;
+        .map_err(|error| failed("OpenProcessToken", error))?;
     w::SHGetKnownFolderPath(
         &co::KNOWNFOLDERID::LocalAppData,
         co::KF::DONT_VERIFY,
         Some(&token),
     )
     .map(std::path::PathBuf::from)
-    .map_err(|error| failed("SHGetKnownFolderPath", &error))
+    .map_err(|error| failed("SHGetKnownFolderPath", error))
 }
 
 #[cfg(test)]

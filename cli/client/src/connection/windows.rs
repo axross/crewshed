@@ -52,7 +52,8 @@ fn same_user(server: Option<&str>, current: &str) -> bool {
     server.is_some_and(|server| server.eq_ignore_ascii_case(current))
 }
 
-fn failed(call: &str, error: impl std::fmt::Display) -> io::Error {
+/// the error of a call of the system that failed.
+pub(crate) fn failed(call: &str, error: impl std::fmt::Display) -> io::Error {
     io::Error::other(format!("{call} failed: {error}"))
 }
 

@@ -419,12 +419,14 @@ async fn service(
     let channel = Channel::open(lock, roots).map_err(|error| {
         let message = format!("the channel cannot be opened: {error}");
         match error {
-            // another Crewshed program serves the channel
+            // another process holds the channel's name, which on Windows any account
+            // can take
             ChannelError::NameTaken(_) => Failure::new(
                 EXIT_REFUSED,
                 ReasonCode::OtherUser,
                 message,
-                "End the other Crewshed program first.",
+                "End the program that holds the channel's name, which can be another \
+                 user's, or restart the computer.",
             ),
             _ => Failure::ended(message),
         }

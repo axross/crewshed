@@ -6,7 +6,7 @@ description: "Which methods, errors, limits and version rules will protocol vers
 
 # Protocol version 3
 
-**This page describes a design of which only the foundation is built.** These
+**This page describes a design of which only a part is built.** These
 issues of
 [Epic #376](https://github.com/axross/crewshed/issues/376) build it:
 [#361](https://github.com/axross/crewshed/issues/361) (the foundation, runners
@@ -48,16 +48,15 @@ that these need today, so of what this page gives them they lack:
 - in a loss: `return`, `images_to_build` and `export_room`; and
 - in the data of an error: `cause`.
 
-The [core service](./core-service.md) is built as far as an idle one:
-`cli/src/service/`, which the
-[`crewshed-core` executable](./entry-points.md#the-core-executable) runs. It
+The [core service](./core-service.md), in `cli/src/service/`, which the
+[`crewshed-core` executable](./entry-points.md#the-core-executable) runs,
 serves `core.hello`, `core.ping`, `core.status`, `core.stop`, `state.get`,
 `state.wait`, `events.subscribe` and `events.unsubscribe` for the `state` topic,
 and the four `operations` methods. Its handshake lists those, and every other
 method is `unsupported`. It runs no runners yet, so a stop succeeds at once in
-each mode and no operation can be cancelled. The
-[`core` commands](./command-line.md#what-is-built) of `crewshed` use it. No
-release holds either executable.
+each mode and no operation can be cancelled.
+[`crewshed`](./command-line.md#what-is-built) is its client. No release holds
+either executable.
 
 ## Transport
 

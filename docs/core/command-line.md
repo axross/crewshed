@@ -8,7 +8,7 @@ description:
 
 # The command line
 
-**This page describes a design of which only the `core` commands are built.**
+**This page describes a design of which only a part is built.**
 [What is built](#what-is-built) lists where they differ from it. These issues of
 [Epic #376](https://github.com/axross/crewshed/issues/376) build it:
 [#361](https://github.com/axross/crewshed/issues/361) (runners, tokens, output

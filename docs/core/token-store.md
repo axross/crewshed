@@ -8,8 +8,8 @@ description: "Which credentials can the agent read, replace or remove on Windows
 
 **The requests that this page names, such as `token_set`, are those of today's app
 and [protocol version 2](./agent-protocol.md#protocol-version-2).** In the
-[core service](./core-service.md#what-the-core-owns) design, of which only an idle
-core is built, only the core writes tokens, through
+[core service](./core-service.md#what-the-core-owns) design, of which only a part
+is built, only the core writes tokens, through
 [`tokens.set` and `tokens.remove`](./protocol-v3.md#tokens), under the same keys.
 
 ## The Token Store

@@ -10,15 +10,14 @@ The resident agent holds the lock, handles credentials and runs jobs. The app an
 
 **This page describes today's library and app, whose agent serves
 [protocol version 2](../core/agent-protocol.md#protocol-version-2).** In the
-[core service](../core/core-service.md) design, of which only an idle core is built,
+[core service](../core/core-service.md) design, of which only a part is built,
 the core takes the
 agent's place and serves [protocol version 3](../core/protocol-v3.md) to a
 [command line](../core/command-line.md) and the GUI.
 
 ## One Instance per Machine, Reached Only by Its User
 
-This section describes today's agent. In the core service design, of which only an idle
-core is built,
+This section describes today's agent. In the core service design, of which only a part is built,
 version 3
 [keeps the per-user control channel and its access checks](../core/protocol-v3.md#transport),
 and [one machine-wide lock](../core/core-service.md#what-the-core-owns) still keeps one
@@ -98,7 +97,7 @@ built: its names, modes, and checks.
 
 ## The Agent Keeps Tokens in the Operating System's Store
 
-In the core service design, of which only an idle core is built,
+In the core service design, of which only a part is built,
 [only the core writes tokens](../core/core-service.md#what-the-core-owns), as only the
 agent does today, and under today's keys. [`tokens.set`](../core/protocol-v3.md#secrets) is the one request that
 carries a token, and the command line
@@ -108,8 +107,7 @@ Both packages, the GUI's and the command line's,
 [Another Build's Item on
 macOS](../core/token-store.md#another-builds-item-on-macos) says how the core is
 to replace and remove a token that an older build stored. The core turns that
-store on, and the app does not. The idle core serves no request that changes a
-token: at each start it [checks the store with an entry of its
+store on, and the app does not. The core serves no request that changes a token yet: at each start it [checks the store with an entry of its
 own](../core/token-store.md#the-cores-check-entry), and reads the token of each
 repository or organization that its configuration names, to say in its state
 whether one is stored.
@@ -161,7 +159,7 @@ named and used.
     processes on the Mac can list them. The tool's output is discarded. Because
     the app and the core use the same names, the core can remove a token that a
     development build of the app stored once it serves a request that replaces
-    or removes a token; the idle core serves none, and removes only its own
+    or removes a token; so far it serves none, and removes only its own
     check entry.
   - The agent turns the Keychain's user interaction off for its whole life, so
     it never shows a dialog. A read or write that would need the user, such as
@@ -300,7 +298,7 @@ Residual risks, accepted on a single-user host:
 
 ## Editing the Configuration Through the Agent Moves No Trust Boundary
 
-In the core service design, of which only an idle core is built, the
+In the core service design, of which only a part is built, the
 [`config.*` methods](../core/protocol-v3.md#configuration) take the place of
 `config_read`, `config_edit` and `config_reload`, on the same channel. `config.apply`
 can replace or create `config.toml` from text that the request carries, `[lifecycle]`

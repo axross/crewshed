@@ -95,7 +95,7 @@ notification-area app, which is also the executable that runs the resident agent
 the gates that cover it, so a change to the library knows what the app relies on.
 
 This section describes today's app. In the [core service](./core-service.md) design,
-of which only an idle core is built, the core is no part of a client: a
+of which only a part is built, the core is no part of a client: a
 [command line](./command-line.md) and the GUI both connect to it, and it outlives
 them.
 

@@ -18,8 +18,8 @@ version 1.
 This is today's app, in which one executable is both the app and the agent. In the
 [core service](./core-service.md) design, the core is no part of a client: a
 [command line](./command-line.md) and the GUI both connect to it, and it outlives
-them. Of that design, [an idle core](#the-core-executable) and the
-[`core` commands](#the-command-line-executable) are built.
+them. Only a part of that
+design [is built](./core-service.md).
 
 ## The Core Executable
 

@@ -63,11 +63,11 @@ explains how contributors choose new terms.
 
 **Protocol Version 2** — The agent’s line-based JSON protocol. The first line must be `hello` before any request is accepted. It defines request/response messages, subscribed `state` and `github` topics, heartbeats and `ending`. Version 1 requests cannot bypass the handshake. [Protocol messages](./core/agent-protocol.md#protocol-version-2).
 
-**Core Service** — The designed resident process that alone owns runners, images, the configuration in use, tokens, login start and the reaction to sleep and network changes, and that outlives its clients. Only an idle core is built, which no release holds; today the **Resident Agent** supervises runners. [The core service](./core/core-service.md).
+**Core Service** — The designed resident process that alone owns runners, images, the configuration in use, tokens, login start and the reaction to sleep and network changes, and that outlives its clients. Only a part of it is built, which no release holds; today the **Resident Agent** supervises runners. [The core service](./core/core-service.md).
 
-**Protocol Version 3** — The designed JSON-RPC 2.0 protocol between the **Core Service** and its two clients, the **Command Line** and the GUI. Only an idle core serves a part of it, which no release holds; today’s is **Protocol Version 2**. [Protocol version 3](./core/protocol-v3.md).
+**Protocol Version 3** — The designed JSON-RPC 2.0 protocol between the **Core Service** and its two clients, the **Command Line** and the GUI. The core serves only a part of it, and no release holds the core; today’s is **Protocol Version 2**. [Protocol version 3](./core/protocol-v3.md).
 
-**Command Line** — The `crewshed` command, a client of the **Core Service**. Only its `core` commands are built, and no release holds them. It is not the **CLI**, which is the library. [The command line](./core/command-line.md).
+**Command Line** — The `crewshed` command, a client of the **Core Service**. Only a part of it is built, and no release holds it. It is not the **CLI**, which is the library. [The command line](./core/command-line.md).
 
 **Snapshot** — The local state returned by `status` and the `state` topic. It includes state and reason, pools, runners, images and stop residue, without credentials. Its serialized size fits the 64 KiB message budget including its envelope. [Snapshot fields and truncation](./core/agent-protocol.md#the-snapshot).
 

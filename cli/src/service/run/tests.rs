@@ -53,9 +53,8 @@ fn an_unusable_token_store_gives_the_reason_the_fix_and_exit_12() {
     );
 }
 
-/// the core's folders are the account's, as a client's are: those that the app's agent
-/// uses for a user whose environment is as Windows or macOS set it, and the same for a
-/// core whose environment was changed.
+/// as a client's folders are, so that both look in one place whatever a caller's
+/// environment says.
 #[cfg(any(target_os = "macos", windows))]
 #[test]
 fn the_cores_folders_are_the_accounts() {

@@ -25,7 +25,6 @@ fn core_is_gone(rig: &Rig) -> bool {
     !lock::is_held(&rig.places, Lock::Core).unwrap_or(true)
 }
 
-/// of the `core` commands, `start` alone starts a core.
 #[test]
 fn without_a_core_only_a_start_starts_one() {
     let rig = Rig::new();
@@ -81,8 +80,6 @@ fn a_status_and_a_version_say_what_runs() {
     );
 }
 
-/// without `--json`, a result is words on standard output and a message is on
-/// standard error.
 #[test]
 fn without_json_a_person_reads_the_result() {
     let rig = Rig::new();
@@ -184,7 +181,6 @@ fn a_wrong_or_later_command_has_its_exit_code_and_starts_no_core() {
     rig.started_nothing();
 }
 
-/// an error that the core answers ends the command with its category's code.
 #[test]
 fn an_answer_of_the_core_that_is_an_error_has_its_exit_code() {
     if !can_start() {
@@ -219,7 +215,6 @@ fn nothing_keeps_a_token_that_was_given_by_mistake() {
     assert!(!rig.logs().contains(PLANTED));
 }
 
-/// an interrupted wait ends with 130, and what it waited for goes on.
 #[cfg(unix)]
 #[test]
 fn an_interrupted_wait_ends_with_130() {
@@ -302,8 +297,6 @@ fn a_core_that_loses_its_answer(rig: &Rig, last: &'static str) {
     });
 }
 
-/// a stop whose answer is lost is done only where the core said that it ends; else
-/// nothing says what became of it.
 #[cfg(unix)]
 #[test]
 fn a_lost_answer_of_a_stop_is_done_only_where_the_core_said_that_it_ends() {
@@ -333,8 +326,6 @@ fn a_lost_answer_of_a_stop_is_done_only_where_the_core_said_that_it_ends() {
     ran.refused(11, "core_silent");
 }
 
-/// a start that meets a core which stops waits until it is gone, and starts one; a
-/// status says what it met.
 #[cfg(unix)]
 #[test]
 fn a_start_while_a_core_stops_waits_for_it_and_starts_one() {
@@ -407,8 +398,7 @@ fn only_a_start_fails_where_the_commands_own_place_cannot_be_read() {
     rig.started_nothing();
 }
 
-/// the client reads nothing of the temporary folder, so one that cannot be used
-/// blocks nothing.
+/// the client reads nothing of that folder.
 #[cfg(target_os = "macos")]
 #[test]
 fn an_unusable_temporary_folder_blocks_nothing() {
@@ -418,7 +408,6 @@ fn an_unusable_temporary_folder_blocks_nothing() {
     common::ran(&mut command).refused(3, "no_core");
 }
 
-/// a channel that this command may not use does not say whether a core runs.
 #[cfg(unix)]
 #[test]
 fn blocked_access_is_said_with_what_to_allow() {
@@ -444,9 +433,6 @@ fn blocked_access_is_said_with_what_to_allow() {
     rig.started_nothing();
 }
 
-/// inside a sandbox that keeps a command from the channel of a core that runs, each
-/// command says that it cannot tell whether one does, and only a start says to start
-/// the core outside; the others name what to allow.
 #[cfg(target_os = "macos")]
 #[test]
 fn a_sandbox_that_blocks_the_channel_is_named_with_what_to_do() {
@@ -502,8 +488,6 @@ fn a_sandbox_that_blocks_the_channel_is_named_with_what_to_do() {
     assert!(outside(&unknown["next_step"]).contains(&socket));
 }
 
-/// where the account cannot be read, no command knows where the core is, and
-/// `core version` still says its own version.
 #[test]
 fn a_version_is_said_where_the_account_cannot_be_read() {
     let rig = Rig::new();

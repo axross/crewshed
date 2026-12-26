@@ -275,7 +275,6 @@ async fn a_core_does_not_start_while_the_lock_is_held() {
     assert_eq!(next.ended().0.code(), Some(0));
 }
 
-/// the lock that the whole computer has, held by another than a core of this user.
 #[cfg(unix)]
 #[test]
 fn a_core_does_not_start_while_another_holds_the_computers_lock() {
@@ -289,7 +288,6 @@ fn a_core_does_not_start_while_another_holds_the_computers_lock() {
     assert!(!places.log_directory().exists());
 }
 
-/// a failure sends to the log only where the log was open to take it.
 #[cfg(unix)]
 #[test]
 fn a_failure_before_the_log_is_open_sends_no_one_to_it() {

@@ -22,7 +22,7 @@ use macos as platform;
 #[cfg(windows)]
 use windows as platform;
 
-/// linux is no supported host: it runs the core only in the tests.
+/// Linux is no supported host: it runs the core only in the tests.
 #[cfg(all(unix, not(target_os = "macos")))]
 mod platform {
     pub(super) fn check() -> super::Sandbox {
@@ -37,8 +37,8 @@ mod macos {
     use super::Sandbox;
     use crate::tool;
 
-    /// a sandbox cannot be applied inside one, so applying one that allows everything
-    /// works only outside.
+    /// a sandbox that denies anything lets no other be applied inside it, so applying
+    /// one that allows everything fails there. one that denies nothing is not seen.
     const ARGS: [&str; 3] = ["-p", "(version 1)(allow default)", "/usr/bin/true"];
 
     /// what `sandbox-exec` ends with where it cannot apply a sandbox.

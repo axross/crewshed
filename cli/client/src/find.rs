@@ -401,8 +401,8 @@ impl Finder {
                 });
             }
             Err(ConnectError::NotAnswering { pid }) => Some(pid),
-            // a core that ends can close a connection without a word, and a full
-            // queue of connections reads as no core, so the locks decide
+            // a core that ends can close a connection without a word, and on macOS a
+            // full queue of connections reads as no core, so the locks decide
             Err(ConnectError::NoCore | ConnectError::NotProtocol) => None,
         };
         match (self.locks(), pid) {

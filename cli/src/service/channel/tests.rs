@@ -27,8 +27,6 @@ fn client() -> ClientInfo {
     }
 }
 
-/// a client's places are those where the core takes its lock, opens its channel,
-/// works and writes its log.
 #[test]
 fn the_client_and_the_core_name_the_lock_and_the_channel_alike() {
     let folder = Folder::new();
@@ -49,7 +47,7 @@ fn the_client_and_the_core_name_the_lock_and_the_channel_alike() {
         Roots::of_this_host().unwrap().config_directory()
     );
     for (places, roots) in pairs {
-        // on a test root of unix the folder is the channel's, where on a host the
+        // on a test root of Unix the folder is the channel's, where on a host the
         // configuration's folder is that too
         if cfg!(windows) {
             assert_eq!(places.folder(), roots.config_directory());

@@ -175,7 +175,6 @@ mod tests {
         assert!(taken(true, ran("/usr/bin/false")).is_err());
     }
 
-    /// the route runs nothing once the start's time is over, so no job comes of it.
     #[test]
     fn a_start_whose_time_is_over_runs_no_job() {
         let root = std::env::temp_dir().join(format!("cs-late-{}", std::process::id()));

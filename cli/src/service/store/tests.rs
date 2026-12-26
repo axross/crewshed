@@ -76,8 +76,7 @@ fn the_check_stores_reads_back_and_removes_an_entry_of_its_own() {
     assert_ne!(store.calls()[3].1, first);
 }
 
-/// a core that was killed in its check left its entry, which no later start reads,
-/// writes or waits for.
+/// a core that was killed in its check left such an entry.
 #[test]
 fn an_entry_left_by_an_earlier_start_does_not_matter() {
     let store = Watched::default();

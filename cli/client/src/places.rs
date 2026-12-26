@@ -28,7 +28,7 @@ pub struct Places {
 /// why a host has no places.
 #[derive(Debug)]
 pub enum NoPlaces {
-    /// linux is not a supported host; a debug build can still be given a test root.
+    /// Linux is not a supported host; a debug build can still be given a test root.
     Unsupported,
     /// the system did not tell the account's folders.
     Unread(io::Error),
@@ -287,8 +287,6 @@ mod tests {
     /// what makes a run of this test print its places rather than compare them.
     const PRINT: &str = "CREWSHED_TEST_PRINT_PLACES";
 
-    /// a caller that changed where its environment says its folders are looks where a
-    /// core puts its channel all the same.
     #[test]
     fn a_changed_environment_moves_no_place() {
         let said = format!("places: {:?}", Places::of_this_host().unwrap());

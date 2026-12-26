@@ -154,7 +154,7 @@ use launchd as platform;
 #[cfg(windows)]
 use windows as platform;
 
-/// linux is no supported host. a debug build starts the core as a process of its own,
+/// Linux is no supported host. a debug build starts the core as a process of its own,
 /// so that the tests of finding and starting run there too.
 #[cfg(all(unix, not(target_os = "macos")))]
 mod platform {

@@ -23,7 +23,7 @@ pub struct Held {
     _holder: platform::Holder,
 }
 
-/// takes `lock`; `None` when it is held. on unix the folder of `places` must be there
+/// takes `lock`; `None` when it is held. on Unix the folder of `places` must be there
 /// and private, which [`prepare`] sees to.
 ///
 /// # Errors
@@ -52,7 +52,7 @@ pub fn machine_is_held(places: &Places) -> io::Result<bool> {
 }
 
 /// the process that holds the lock of this user's core, for a message that names it,
-/// or `None` where that is not known for certain. on unix a connection to the channel
+/// or `None` where that is not known for certain. on Unix a connection to the channel
 /// tells it, so this says nothing there.
 #[must_use]
 pub fn core_process(places: &Places) -> Option<u32> {

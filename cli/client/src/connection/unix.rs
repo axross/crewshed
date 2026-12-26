@@ -42,7 +42,7 @@ pub(crate) fn current_uid() -> io::Result<u32> {
 
 /// the current user's ID, read as the owner of a file that this creates in the
 /// temporary directory, as `std` has no call for it and `unsafe` is forbidden. the
-/// name has a random part and is only ever created new. linux, which is no supported
+/// name has a random part and is only ever created new. Linux, which is no supported
 /// host, has no other way here.
 #[cfg(not(target_os = "macos"))]
 pub(crate) fn current_uid() -> io::Result<u32> {

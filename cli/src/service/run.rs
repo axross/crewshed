@@ -257,7 +257,7 @@ fn tried_again<T, E>(mut take: impl FnMut() -> Result<Option<T>, E>) -> Result<O
 
 /// the lock that says "a core of this user".
 fn user_lock(places: &Places) -> Result<Held, Failure> {
-    // the lock is in the folder of the channel, which must be this user's alone
+    // on Unix the lock is in the folder of the channel, which must be this user's alone
     lock::prepare(places)
         .map_err(|error| Failure::unlogged(format!("the channel cannot be opened: {error}")))?;
     tried_again(|| lock::try_take(places, Lock::Core))
@@ -499,7 +499,7 @@ impl SystemEnds {
     }
 }
 
-/// windows tells only a program with a window that the session ends, and the core has
+/// Windows tells only a program with a window that the session ends, and the core has
 /// none, so there it ends as in a crash.
 #[cfg(windows)]
 struct SystemEnds;

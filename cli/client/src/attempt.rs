@@ -41,7 +41,7 @@ pub fn is_id(id: &str) -> bool {
 }
 
 /// makes the folder of the attempts and removes what earlier ones left. the holder of
-/// the start lock calls it before it starts a core. on unix the Crewshed folder must
+/// the start lock calls it before it starts a core. on Unix the Crewshed folder must
 /// be there.
 ///
 /// # Errors

@@ -320,8 +320,6 @@ fn session_id() -> io::Result<u32> {
 mod tests {
     use super::*;
 
-    /// a variable that only this process has does not come with the saved ones, and
-    /// those that Windows and its user save do.
     #[test]
     fn the_saved_environment_is_not_the_callers() {
         let saved = saved_environment().unwrap();

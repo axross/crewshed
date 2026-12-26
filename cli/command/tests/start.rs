@@ -48,7 +48,7 @@ fn a_start_starts_one_core_and_the_next_finds_it() {
     assert_eq!(status.code, 0, "{status:?}");
     assert_eq!(status.document()["run_id"], first["run_id"]);
     assert!(status.took < READS_WITHIN, "{status:?}");
-    // the reason of an attempt and the job's property list are gone
+    // no reason of an attempt is left, and on macOS no property list of a job
     let left = std::fs::read_dir(rig.places.attempts_directory())
         .unwrap()
         .count();
@@ -89,9 +89,8 @@ fn two_starts_at_the_same_moment_leave_one_core() {
     }
 }
 
-/// a client that only looks, again and again, sees no core and then the core, and
-/// never a fault: not another user's core, though the look takes the machine's lock
-/// for a moment and the core holds its own before it answers.
+/// a look takes the machine's lock for a moment, and the core holds that lock before
+/// it answers: neither may read as a fault or as another user's core.
 #[test]
 fn a_client_that_looks_while_a_core_starts_sees_no_false_answer() {
     if !can_start() {
@@ -196,8 +195,6 @@ fn named_process(error: &serde_json::Value) -> u32 {
         .unwrap_or_else(|| panic!("no process is named: {message}"))
 }
 
-/// a core that holds its lock and answers nothing is named, and no second one is
-/// started.
 #[test]
 fn a_core_of_this_user_that_does_not_answer_is_said_and_none_is_started() {
     if !can_start() {
@@ -242,8 +239,8 @@ fn a_held_lock_of_this_users_core_starts_none() {
     rig.started_nothing();
 }
 
-/// a command that waited for an ending core until little of its time was left starts
-/// none: it would give the new core up as silent long before a start is over.
+/// a core that a command started so late would be given up as silent long before a
+/// start is over.
 #[test]
 fn a_start_that_waited_long_for_an_ending_core_starts_none() {
     if !can_start() {
@@ -330,8 +327,6 @@ fn a_start_that_lost_the_lock(rig: &Rig) -> LostLock {
     }
 }
 
-/// a core that another one beat to the lock of the user's core leaves that as its
-/// reason, and the start waits for the other one.
 #[test]
 fn a_start_whose_core_loses_the_lock_waits_for_the_core_that_has_it() {
     if !can_start() {
@@ -346,8 +341,6 @@ fn a_start_whose_core_loses_the_lock_waits_for_the_core_that_has_it() {
     drop(lost.other);
 }
 
-/// where the other one goes away with little of the start's time left, no second core
-/// is started in its place.
 #[test]
 fn a_second_core_is_not_started_late() {
     if !can_start() {
@@ -480,9 +473,6 @@ fn without_a_user_at_the_screen_no_core_is_started() {
     rig.started_nothing();
 }
 
-/// the job that launchd runs: its settings, that the core is outside the caller's
-/// process group, and that the next start removes the job of a core that has ended but
-/// leaves a job that runs.
 #[cfg(target_os = "macos")]
 #[test]
 fn a_core_is_a_job_of_launchd_and_an_old_job_is_removed() {
@@ -545,7 +535,6 @@ fn a_core_is_a_job_of_launchd_and_an_old_job_is_removed() {
     assert_eq!(now.len(), 2, "{now:?}");
 }
 
-/// a core that launchd ends, as at a sign-out, stops cleanly.
 #[cfg(target_os = "macos")]
 #[test]
 fn a_core_that_launchd_ends_stops_cleanly() {

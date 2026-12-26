@@ -97,7 +97,7 @@ impl fmt::Display for ConnectError {
 impl std::error::Error for ConnectError {}
 
 /// what a connect that the system did not make means. a peer that goes away at that
-/// moment shows as one of several errors, from system to system: linux resets a
+/// moment shows as one of several errors, from system to system: Linux resets a
 /// connection that still waits when its listener closes. that is no core to reach,
 /// and no refusal of access. a read and a write take any error as the connection's
 /// end.

@@ -127,7 +127,6 @@ fn a_first_step_that_does_not_end_in_time_is_said_to_be_under_way() {
     assert!(message.contains("may still come up"), "{message}");
 }
 
-/// a core does not keep the low priority of the program that started it.
 #[test]
 fn a_core_started_by_a_program_of_low_priority_has_the_normal_one() {
     let rig = Rig::new();

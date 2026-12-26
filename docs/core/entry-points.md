@@ -81,11 +81,15 @@ configuration under the folder and stands a token store in memory in for the
 system's. The others make that store fail (`--test-store unusable`), answer the
 sandbox check (`--test-sandbox`) and the question of administrator rights
 (`--test-elevated`), keep a core that Windows starts in the job of the first step
-(`--test-stay-in-job`), set the version that the core gives (`--test-version`), end the core while it starts (`--test-crash`) or after a time
-(`--test-lifetime`), leave its channel unanswered (`--test-silent`), hold its locks
-for a while after a stop (`--test-linger`), and log what Docker and Tart say their
-versions are and the names of the `CREWSHED_` variables that the core has
-(`--test-report`). A release build refuses them all as unknown arguments. A debug
+(`--test-stay-in-job`), set the version that the core gives (`--test-version`), end
+the core while it starts (`--test-crash`) or after a time (`--test-lifetime`), leave
+its channel unanswered (`--test-silent`), hold its locks for a while after a stop
+(`--test-linger`), and log what Docker and Tart say their versions are and the names
+of the `CREWSHED_` variables that the core has (`--test-report`). They also fail the
+first step of a start on Windows (`--test-first-step-fails`) or keep it past its
+client's time (`--test-first-step-hangs`), and hold the core before it takes its locks
+(`--test-gate-locks`) or opens its channel (`--test-gate-channel`) until a test lets
+it go on. A release build refuses them all as unknown arguments. A debug
 build that is run without `--test-root` is the real core of this computer.
 
 ## The Command Line Executable
@@ -101,9 +105,10 @@ runs inside a sandbox (`--test-sandbox`), whether a user is signed in at a Mac's
 screen (`--test-signed-in`), and whether it has administrator rights on Windows
 (`--test-elevated`). `--test-stay-in-job` keeps both steps of a start on Windows
 in the caller's job, for tests that cargo runs in a job that lets nothing leave.
-`--test-core-arg` passes an argument on to the core, and
-`--test-gate` waits for a byte on standard input before the command does anything.
-A release build refuses them all.
+`--test-account-unread` and `--test-place-unread` make the account, and the command's
+own place, ones that cannot be read. `--test-core-arg` passes an argument on to the
+core, and `--test-gate` waits for a byte on standard input before the command does
+anything. A release build refuses them all.
 
 ## The Test Helper
 

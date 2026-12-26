@@ -17,7 +17,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use common::{Ran, Rig, can_start};
+use common::{Over, Ran, Rig, can_start};
 use crewshed_client::lock::{self, Lock};
 use crewshed_client::sandbox;
 
@@ -130,8 +130,9 @@ fn a_client_that_looks_while_a_core_starts_sees_no_false_answer() {
                 }
             })
         };
+        let ends = Over(&over);
         let started = rig.started();
-        over.store(true, Ordering::SeqCst);
+        drop(ends);
         looker.join().unwrap_or_else(|_| panic!("round {round}"));
         assert_eq!(started["started"], true);
     }
@@ -207,6 +208,7 @@ fn a_core_of_this_user_that_does_not_answer_is_said_and_none_is_started() {
     let first = rig.run(&[silent, "core", "start"]);
     let process = named_process(&first.refused(11, "core_silent"));
     assert!(first.took < ENDS_WITHIN, "{first:?}");
+    std::fs::remove_dir_all(rig.places.attempts_directory()).unwrap();
 
     // each later command names the same process. on Windows the first one takes the
     // channel's only instance, so the later ones learn it from the core's lock
@@ -220,6 +222,7 @@ fn a_core_of_this_user_that_does_not_answer_is_said_and_none_is_started() {
         assert!(ran.took < ENDS_WITHIN, "{ran:?}");
     }
     // one core, of the first start
+    rig.launched_nothing();
     assert_eq!(rig.logs().matches("Logging to").count(), 1);
 }
 
@@ -235,6 +238,7 @@ fn a_held_lock_of_this_users_core_starts_none() {
         ran.refused(11, "core_silent");
         assert!(ran.took < ENDS_WITHIN, "{ran:?}");
     }
+    rig.launched_nothing();
     rig.started_nothing();
 }
 
@@ -256,6 +260,7 @@ fn a_start_that_waited_long_for_an_ending_core_starts_none() {
             .count()
     };
     let before = logs();
+    std::fs::remove_dir_all(rig.places.attempts_directory()).unwrap();
 
     let ran = rig.run(&["core", "start"]);
     // which of the two it says depends on whether the core still answered at the first
@@ -266,7 +271,8 @@ fn a_start_that_waited_long_for_an_ending_core_starts_none() {
         "{ran:?}"
     );
     assert!(ran.took < ENDS_WITHIN, "{ran:?}");
-    assert_eq!(logs(), before, "a core was started");
+    rig.launched_nothing();
+    assert_eq!(logs(), before, "a core opened a log");
 
     assert_eq!(rig.started()["started"], true);
 }
@@ -381,6 +387,7 @@ fn a_computers_lock_that_another_holds_is_said_and_no_core_is_started() {
         ran.refused(6, "other_user");
         assert!(ran.took < REPORTED_WITHIN, "{ran:?}");
     }
+    rig.launched_nothing();
     rig.started_nothing();
 }
 
@@ -421,6 +428,7 @@ fn the_current_guis_agent_is_named_and_no_core_is_started() {
         ran.refused(6, "current_gui");
         assert!(ran.took < REPORTED_WITHIN, "{ran:?}");
     }
+    rig.launched_nothing();
     assert!(!rig.places.log_directory().exists());
 }
 

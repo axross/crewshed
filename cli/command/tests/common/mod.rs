@@ -12,7 +12,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use crewshed_client::places::Places;
@@ -141,7 +141,16 @@ impl Rig {
         ran.document()
     }
 
-    /// that no core was started here: none answers, and none wrote a log.
+    /// that no command here went on to start a core: only that makes the folder of
+    /// the attempts. a core that ends before it opens its log leaves no other trace.
+    #[track_caller]
+    pub fn launched_nothing(&self) {
+        let attempts = self.places.attempts_directory();
+        assert!(!attempts.exists(), "a core was started");
+    }
+
+    /// that no core wrote a log here, and on macOS that launchd has no job of these
+    /// places.
     #[track_caller]
     pub fn started_nothing(&self) {
         let logs = std::fs::read_dir(self.places.log_directory())
@@ -175,6 +184,16 @@ impl Drop for Rig {
         #[cfg(target_os = "macos")]
         crewshed_client::start::remove_test_jobs(&self.places);
         let _ = std::fs::remove_dir_all(&self.root);
+    }
+}
+
+/// sets its flag when it is dropped, so that a thread which serves until then ends
+/// also where an assertion fails, and the test does not wait for it for ever.
+pub struct Over<'a>(pub &'a AtomicBool);
+
+impl Drop for Over<'_> {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::SeqCst);
     }
 }
 

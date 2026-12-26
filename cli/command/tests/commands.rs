@@ -13,6 +13,8 @@ mod common;
 
 use std::time::Duration;
 
+#[cfg(unix)]
+use common::Over;
 use common::{Rig, can_start, until};
 use crewshed_client::lock::{self, Lock};
 use serde_json::{Value, json};
@@ -370,12 +372,15 @@ fn a_start_while_a_core_stops_waits_for_it_and_starts_one() {
                 refused.fetch_add(1, Ordering::SeqCst);
             }
         });
+        let serves = Over(over);
         rig.run(&["core", "status"]).refused(6, "core_stopping");
         let start = scope.spawn(|| rig.run(&["core", "start"]));
         until(Duration::from_secs(30), "the start's looks", || {
             refused.load(Ordering::SeqCst) >= 4 || start.is_finished()
         });
-        over.store(true, Ordering::SeqCst);
+        // it waits for the stopping core, and starts none beside it
+        rig.launched_nothing();
+        drop(serves);
         serving.join().unwrap();
         std::fs::remove_file(rig.places.socket_path()).unwrap();
         drop(stopping);
@@ -435,6 +440,7 @@ fn blocked_access_is_said_with_what_to_allow() {
         let private = error["next_step"].as_str().unwrap();
         assert!(private.contains("mode 0700"), "{private}");
     }
+    rig.launched_nothing();
     rig.started_nothing();
 }
 

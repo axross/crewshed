@@ -45,10 +45,17 @@ fn the_test_arguments_are_taken_by_a_debug_build_only() {
     ] {
         // `describe` is a command of a later version: taken arguments end with 15,
         // and refused ones with 2
-        let mut args = argument.to_vec();
-        args.push("describe");
-        let expected = if cfg!(debug_assertions) { 15 } else { 2 };
-        let output = ran(&args);
-        assert_eq!(output.status.code(), Some(expected), "{args:?}: {output:?}");
+        let ends = |arguments: &[&str], expected| {
+            let mut args = arguments.to_vec();
+            args.push("describe");
+            let output = ran(&args);
+            assert_eq!(output.status.code(), Some(expected), "{args:?}: {output:?}");
+        };
+        ends(argument, if cfg!(debug_assertions) { 15 } else { 2 });
+        // without the test root too, so that a release build's refusal of the root
+        // does not stand in for the argument's own. a debug build wants the root
+        if let Some(alone) = argument.get(2..).filter(|alone| !alone.is_empty()) {
+            ends(alone, 2);
+        }
     }
 }

@@ -36,6 +36,11 @@ use crewshed_client::start;
 use crate::command::EXIT_USAGE;
 use crate::diagnostics::EXPORT_COMMAND;
 
+/// how long the first step of a test's start goes on, which is longer than a client
+/// waits for a start.
+#[cfg(all(windows, debug_assertions))]
+const PAST_THE_CLIENTS_TIME: std::time::Duration = std::time::Duration::from_secs(25);
+
 /// what a command line that cannot be used gets. it is fixed, since clap's own words
 /// repeat the argument that it refuses, which could be a token.
 const USAGE_ERROR: &str =
@@ -108,12 +113,12 @@ fn detach(args: &[OsString], err: &mut dyn Write) -> ExitCode {
     #[cfg(not(debug_assertions))]
     let stays = false;
     #[cfg(debug_assertions)]
-    let fails = matches.get_flag("test-first-step-fails");
+    let fails = matches.get_flag(testing_options::FIRST_STEP_FAILS);
     #[cfg(not(debug_assertions))]
     let fails = false;
     #[cfg(debug_assertions)]
-    if matches.get_flag("test-first-step-hangs") {
-        std::thread::sleep(std::time::Duration::from_secs(25));
+    if matches.get_flag(testing_options::FIRST_STEP_HANGS) {
+        std::thread::sleep(PAST_THE_CLIENTS_TIME);
         return ExitCode::from(run::EXIT_OK);
     }
     let started = if fails {

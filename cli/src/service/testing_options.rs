@@ -19,6 +19,10 @@ const EXIT_CRASHED: i32 = 70;
 /// how a core ends whose test gave it no longer to live.
 const EXIT_OUTLIVED: i32 = 75;
 
+/// the options that the first step of a start on Windows reads.
+pub(super) const FIRST_STEP_FAILS: &str = "test-first-step-fails";
+pub(super) const FIRST_STEP_HANGS: &str = "test-first-step-hangs";
+
 /// what the test arguments gave.
 #[derive(Default)]
 pub(super) struct Test {
@@ -100,11 +104,11 @@ pub(super) fn args() -> [Arg; 15] {
              CREWSHED_ variables",
         ),
         flag(
-            "test-first-step-fails",
+            FIRST_STEP_FAILS,
             "On Windows, fails the first step of a start",
         ),
         flag(
-            "test-first-step-hangs",
+            FIRST_STEP_HANGS,
             "On Windows, keeps the first step of a start past its client's time, with no core",
         ),
         value(

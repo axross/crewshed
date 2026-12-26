@@ -304,20 +304,44 @@ pub async fn connect(
     places: &Places,
     client: ClientInfo,
 ) -> Result<(Connection, mpsc::UnboundedReceiver<Notification>), ConnectError> {
-    connect_within(places, client, HELLO_WITHIN).await
+    connect_within(places, client, CONNECT_WITHIN + HELLO_WITHIN).await
 }
 
-/// [`connect`] by a caller that has less time than a core may take to answer.
+/// [`connect`] by a caller that may have less time than a core may take to answer:
+/// the connect and the handshake are over within `within`, taken together.
 pub(crate) async fn connect_within(
     places: &Places,
     client: ClientInfo,
     within: Duration,
 ) -> Result<(Connection, mpsc::UnboundedReceiver<Notification>), ConnectError> {
-    let stream = timeout(CONNECT_WITHIN.min(within), platform::connect(places))
+    greet(
+        platform::connect(places),
+        platform::server_pid,
+        client,
+        within,
+    )
+    .await
+}
+
+/// does the handshake on the stream that `connecting` gives, both by one deadline,
+/// `within` from now. neither takes longer than it may by itself.
+async fn greet<S>(
+    connecting: impl Future<Output = Result<S, ConnectError>>,
+    server_pid: fn(&S) -> Option<u32>,
+    client: ClientInfo,
+    within: Duration,
+) -> Result<(Connection, mpsc::UnboundedReceiver<Notification>), ConnectError>
+where
+    S: AsyncRead + AsyncWrite + Send + 'static,
+{
+    let until = Instant::now() + within;
+    let stream = timeout(CONNECT_WITHIN.min(within), connecting)
         .await
         .map_err(|_| ConnectError::NotAnswering { pid: None })??;
-    let pid = platform::server_pid(&stream);
-    let within = within.min(HELLO_WITHIN);
+    let pid = server_pid(&stream);
+    let within = until
+        .saturating_duration_since(Instant::now())
+        .min(HELLO_WITHIN);
     handshake(stream, client, within)
         .await
         .map_err(|error| match error {

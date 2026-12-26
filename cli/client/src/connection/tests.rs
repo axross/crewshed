@@ -88,6 +88,30 @@ async fn the_handshake_names_version_3_and_the_client() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn the_time_that_the_connect_takes_is_not_the_handshakes_again() {
+    const CONNECTS_AFTER: Duration = Duration::from_millis(1500);
+    for (within, over_after) in [
+        (Duration::from_secs(2), Duration::from_secs(2)),
+        // the handshake has no more than its own time, however much is left
+        (Duration::from_secs(30), CONNECTS_AFTER + HELLO_WITHIN),
+    ] {
+        // the other end stays open and says nothing
+        let (near, _far) = tokio::io::duplex(64 * 1024);
+        let connecting = async {
+            sleep(CONNECTS_AFTER).await;
+            Ok(near)
+        };
+        let began = Instant::now();
+        let ended = greet(connecting, |_| Some(7), client(), within).await;
+        assert!(
+            matches!(ended, Err(ConnectError::NotAnswering { pid: Some(7) })),
+            "{ended:?}"
+        );
+        assert_eq!(began.elapsed(), over_after, "{within:?}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
 async fn an_error_that_answers_no_request_is_the_refusal_of_the_connection() {
     let (near, far) = tokio::io::duplex(64 * 1024);
     let mut core = Core::new(far);

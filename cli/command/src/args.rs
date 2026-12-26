@@ -1,0 +1,505 @@
+//! the command line's arguments. a command or an option that a later version adds is
+//! `unsupported`, and one that none plans is a usage error. no error repeats an
+//! argument, since any of them could be a token.
+
+use std::ffi::OsString;
+use std::num::NonZeroU64;
+
+use clap::error::ErrorKind;
+use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
+use crewshed_client::error::{ReasonCode, RpcError};
+use crewshed_client::loss::Accept;
+use crewshed_client::params::StopMode;
+
+/// the commands of the contract that this version does not have, each with its verbs.
+// TODO(#376): each command leaves this list as the epic's issue for it builds it.
+const LATER: &[(&str, &[&str])] = &[
+    ("runners", &["start", "stop", "restart", "status"]),
+    ("operations", &["list", "show", "follow", "cancel"]),
+    (
+        "config",
+        &[
+            "show",
+            "create",
+            "check",
+            "set",
+            "unset",
+            "add-pool",
+            "remove-pool",
+            "add-volume",
+            "remove-volume",
+            "apply",
+            "reload",
+        ],
+    ),
+    ("tokens", &["list", "set", "remove", "verify"]),
+    ("images", &["list", "build", "cancel"]),
+    ("github", &["status"]),
+    ("settings", &["list", "set", "unset"]),
+    ("logs", &["path", "list", "show"]),
+    ("diagnostics", &["path", "list", "collect"]),
+    ("host", &["check"]),
+    ("update", &["check", "install"]),
+    ("licenses", &[]),
+    ("describe", &[]),
+];
+
+/// one command that this version runs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Verb {
+    Start { preview: bool },
+    Stop(Stop),
+    Status,
+    Version,
+}
+
+/// what `core stop` asks.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stop {
+    pub mode: StopMode,
+    pub wait_limit_seconds: Option<NonZeroU64>,
+    pub preview: bool,
+    pub accept: Accept,
+    pub no_wait: bool,
+    pub request_key: Option<String>,
+}
+
+/// a command with what every command takes.
+#[derive(Debug)]
+pub struct Invocation {
+    pub verb: Verb,
+    #[cfg(debug_assertions)]
+    pub test: crate::core::Test,
+}
+
+pub enum Parsed {
+    Command(Box<Invocation>),
+    Help(String),
+    Refused(Box<RpcError>),
+}
+
+fn flag(name: &'static str, help: &'static str) -> Arg {
+    Arg::new(name)
+        .long(name)
+        .action(ArgAction::SetTrue)
+        .help(help)
+}
+
+fn value(name: &'static str, what: &'static str, help: &'static str) -> Arg {
+    Arg::new(name).long(name).value_name(what).help(help)
+}
+
+/// the options of a command that could lose something.
+fn loss() -> [Arg; 3] {
+    [
+        flag("preview", "Shows what would be lost and changes nothing"),
+        flag("yes", "Accepts any loss"),
+        value(
+            "max-failed-jobs",
+            "NUMBER",
+            "Limits how many jobs --yes accepts to fail",
+        )
+        .value_parser(value_parser!(u32)),
+    ]
+}
+
+/// the options of a command that waits.
+fn waiting() -> [Arg; 2] {
+    [
+        flag("no-wait", "Prints the operation instead of waiting for it"),
+        value(
+            "request-key",
+            "KEY",
+            "Makes a repeat of the request run once",
+        ),
+    ]
+}
+
+/// a number of seconds, minutes or hours, such as `30m`.
+fn duration(text: &str) -> Result<NonZeroU64, &'static str> {
+    const WRONG: &str = "not a number with s, m or h";
+    let unit = match text.chars().next_back() {
+        Some('s') => 1,
+        Some('m') => 60,
+        Some('h') => 3600,
+        _ => return Err(WRONG),
+    };
+    let number = text.get(..text.len() - 1).ok_or(WRONG)?;
+    if !number.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Err(WRONG);
+    }
+    number
+        .parse::<u64>()
+        .ok()
+        .and_then(|number| number.checked_mul(unit))
+        .and_then(NonZeroU64::new)
+        .ok_or(WRONG)
+}
+
+/// the help of an option of `core start` that is for the replacing of an older core,
+/// which this version does not do.
+// TODO(#365): replace an older core, and give each of these options its own help.
+const NO_EFFECT_YET: &str = "No effect yet: this version replaces no older core";
+
+fn core_command() -> Command {
+    let mut start = Command::new("start")
+        .about("Starts the core, or says that one runs")
+        .arg(flag("after-jobs", NO_EFFECT_YET))
+        .args(loss())
+        .args(waiting());
+    // the contract has `core start` take these already
+    for name in ["yes", "max-failed-jobs", "no-wait", "request-key"] {
+        start = start.mut_arg(name, |arg| arg.help(NO_EFFECT_YET));
+    }
+    let stop = Command::new("stop")
+        .about("Stops the core")
+        .arg(flag(
+            "after-jobs",
+            "Takes no new job and waits for those that run",
+        ))
+        .arg(
+            value(
+                "wait-limit",
+                "DURATION",
+                "Fails the jobs that still run after this long, such as 30m",
+            )
+            .value_parser(duration)
+            .requires("after-jobs")
+            // clap waives a requirement that conflicts with what was given
+            .conflicts_with("if-idle"),
+        )
+        .arg(flag("if-idle", "Refuses while a job runs").conflicts_with("after-jobs"))
+        .args(loss())
+        .args(waiting());
+    Command::new("core")
+        .about("The core service")
+        .subcommand_required(true)
+        .subcommand(start)
+        .subcommand(stop)
+        .subcommand(Command::new("status").about("Shows what the core does"))
+        .subcommand(Command::new("version").about("Shows the versions of both"))
+}
+
+/// a command of a later version: it takes anything, and says nothing of it. its help
+/// describes nothing either, since there is nothing to use yet.
+fn later(name: &'static str, verbs: &'static [&'static str]) -> Command {
+    let not_built = |name: &'static str| {
+        Command::new(name)
+            .about("This version of crewshed does not have this command yet.")
+            .help_template("{about-with-newline}")
+    };
+    let anything = || {
+        Arg::new("rest")
+            .num_args(0..)
+            .action(ArgAction::Append)
+            .value_parser(value_parser!(OsString))
+            .trailing_var_arg(true)
+            .allow_hyphen_values(true)
+    };
+    let command = not_built(name).hide(true);
+    if verbs.is_empty() {
+        return command.arg(anything());
+    }
+    command
+        .subcommand_required(true)
+        .subcommands(verbs.iter().map(|verb| not_built(verb).arg(anything())))
+}
+
+fn command() -> Command {
+    let command = Command::new("crewshed")
+        .about("Runs and controls Crewshed's runners on this computer")
+        .subcommand_required(true)
+        .arg(flag("json", "Prints one JSON document, and errors as JSON").global(true))
+        .subcommand(core_command())
+        .subcommands(LATER.iter().map(|(name, verbs)| later(name, verbs)));
+    #[cfg(debug_assertions)]
+    let command = command.args(crate::core::test_args());
+    command
+}
+
+fn accepted(matches: &ArgMatches) -> Accept {
+    if !matches.get_flag("yes") {
+        return Accept::Nothing;
+    }
+    matches
+        .get_one::<u32>("max-failed-jobs")
+        .map_or(Accept::Any, |most| Accept::MaxFailedJobs(*most))
+}
+
+/// the command of `matches`; `None` for one of a later version.
+fn verb(matches: &ArgMatches) -> Option<Verb> {
+    let ("core", core) = matches.subcommand()? else {
+        return None;
+    };
+    Some(match core.subcommand()? {
+        ("start", start) => Verb::Start {
+            preview: start.get_flag("preview"),
+        },
+        ("stop", stop) => Verb::Stop(Stop {
+            mode: if stop.get_flag("after-jobs") {
+                StopMode::AfterJobs
+            } else if stop.get_flag("if-idle") {
+                StopMode::IfIdle
+            } else {
+                StopMode::Now
+            },
+            wait_limit_seconds: stop.get_one::<NonZeroU64>("wait-limit").copied(),
+            preview: stop.get_flag("preview"),
+            accept: accepted(stop),
+            no_wait: stop.get_flag("no-wait"),
+            request_key: stop.get_one::<String>("request-key").cloned(),
+        }),
+        ("status", _) => Verb::Status,
+        ("version", _) => Verb::Version,
+        _ => return None,
+    })
+}
+
+/// a usage error in words of our own, since clap's repeat what was typed.
+fn usage(kind: ErrorKind) -> Box<RpcError> {
+    let what = match kind {
+        ErrorKind::UnknownArgument => "an argument is not one that this command takes",
+        ErrorKind::InvalidSubcommand => "there is no such command",
+        ErrorKind::InvalidValue | ErrorKind::ValueValidation => "an option has a wrong value",
+        ErrorKind::ArgumentConflict => "two options cannot be given together",
+        ErrorKind::MissingRequiredArgument => "an option is missing that another needs",
+        ErrorKind::MissingSubcommand | ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand => {
+            "a command is missing"
+        }
+        _ => "the arguments cannot be used",
+    };
+    Box::new(RpcError::of(
+        ReasonCode::InvalidArguments,
+        what,
+        "Run `crewshed --help` for the commands and their options.",
+    ))
+}
+
+/// reads `args`, the first being the program's name.
+pub fn parse(args: Vec<OsString>) -> Parsed {
+    let matches = match command().try_get_matches_from(args) {
+        Ok(matches) => matches,
+        Err(help) if help.kind() == ErrorKind::DisplayHelp => {
+            return Parsed::Help(help.render().to_string());
+        }
+        Err(error) => return Parsed::Refused(usage(error.kind())),
+    };
+    let Some(verb) = verb(&matches) else {
+        return Parsed::Refused(Box::new(RpcError::of(
+            ReasonCode::UnknownMethod,
+            "this version of crewshed does not have that command yet",
+            "Run `crewshed --help` for the commands that it has.",
+        )));
+    };
+    Parsed::Command(Box::new(Invocation {
+        verb,
+        #[cfg(debug_assertions)]
+        test: crate::core::Test::read(&matches),
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parsed(args: &str) -> Parsed {
+        parse(
+            std::iter::once("crewshed")
+                .chain(args.split_whitespace())
+                .map(OsString::from)
+                .collect(),
+        )
+    }
+
+    fn verb_of(args: &str) -> Verb {
+        match parsed(args) {
+            Parsed::Command(invocation) => invocation.verb,
+            Parsed::Help(help) => panic!("{args}: {help}"),
+            Parsed::Refused(error) => panic!("{args}: {}", error.message),
+        }
+    }
+
+    fn reason_of(args: &str) -> ReasonCode {
+        match parsed(args) {
+            Parsed::Refused(error) => match error.data.reason {
+                crewshed_client::error::Reason::Known(code) => code,
+                other => panic!("{other:?}"),
+            },
+            _ => panic!("{args} is taken"),
+        }
+    }
+
+    #[test]
+    fn a_stop_takes_the_mode_the_limit_and_the_accepted_loss() {
+        let Verb::Stop(plain) = verb_of("core stop") else {
+            panic!("no stop");
+        };
+        assert_eq!(
+            (plain.mode, plain.accept, plain.preview, plain.no_wait),
+            (StopMode::Now, Accept::Nothing, false, false)
+        );
+        let Verb::Stop(all) = verb_of(
+            "core stop --after-jobs --wait-limit 30m --yes --max-failed-jobs 2 --no-wait \
+             --request-key k --preview --json",
+        ) else {
+            panic!("no stop");
+        };
+        assert_eq!(all.mode, StopMode::AfterJobs);
+        assert_eq!(all.wait_limit_seconds, NonZeroU64::new(1800));
+        assert_eq!(all.accept, Accept::MaxFailedJobs(2));
+        assert_eq!(all.request_key.as_deref(), Some("k"));
+        assert!(all.preview && all.no_wait);
+        let Verb::Stop(any) = verb_of("core stop --if-idle --yes") else {
+            panic!("no stop");
+        };
+        assert_eq!((any.mode, any.accept), (StopMode::IfIdle, Accept::Any));
+    }
+
+    #[test]
+    fn a_start_takes_the_options_of_the_contract() {
+        assert_eq!(
+            verb_of("core start --after-jobs --yes --max-failed-jobs 1 --no-wait --request-key k"),
+            Verb::Start { preview: false }
+        );
+        assert_eq!(
+            verb_of("--json core start --preview"),
+            Verb::Start { preview: true }
+        );
+        assert_eq!(verb_of("core status --json"), Verb::Status);
+        assert_eq!(verb_of("core version"), Verb::Version);
+    }
+
+    #[test]
+    fn a_duration_is_a_number_of_seconds_minutes_or_hours() {
+        for (text, seconds) in [("1s", 1), ("2m", 120), ("6h", 21_600)] {
+            assert_eq!(duration(text), Ok(NonZeroU64::new(seconds).unwrap()));
+        }
+        for wrong in ["", "s", "0s", "1", "1d", "-1s", "+1s", "1.5h", "1 s", "é"] {
+            assert!(duration(wrong).is_err(), "{wrong}");
+        }
+    }
+
+    #[test]
+    fn a_command_of_a_later_version_is_unsupported() {
+        for (name, verbs) in LATER {
+            let verbs: Vec<&str> = if verbs.is_empty() {
+                vec![""]
+            } else {
+                verbs.to_vec()
+            };
+            for verb in verbs {
+                for rest in ["", "one two", "--anything value", "--json"] {
+                    let args = format!("{name} {verb} {rest}");
+                    assert_eq!(reason_of(&args), ReasonCode::UnknownMethod, "{args}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn what_no_version_plans_is_a_usage_error() {
+        for args in [
+            "",
+            "core",
+            "nothing",
+            "core nothing",
+            "core status --nothing",
+            "core stop extra",
+            "core stop --wait-limit 1s",
+            "core stop --if-idle --wait-limit 1s",
+            "core stop --after-jobs --if-idle",
+            "core stop --wait-limit",
+            "core stop --after-jobs --wait-limit soon",
+            "core stop --max-failed-jobs many",
+            "core start --wait-limit 1s",
+            "runners",
+            "runners nothing",
+            "--version",
+        ] {
+            assert_eq!(reason_of(args), ReasonCode::InvalidArguments, "{args}");
+        }
+    }
+
+    #[test]
+    fn no_refusal_repeats_what_was_typed() {
+        const PLANTED: &str = "ghp_plantedplantedplantedplantedplanted";
+        for args in [
+            PLANTED.to_string(),
+            format!("--{PLANTED}"),
+            format!("core {PLANTED}"),
+            format!("core stop --{PLANTED}"),
+            format!("core stop --wait-limit {PLANTED} --after-jobs"),
+            format!("core stop --max-failed-jobs={PLANTED}"),
+            format!("core status --json={PLANTED}"),
+            format!("tokens set {PLANTED}"),
+            format!("tokens set --token={PLANTED}"),
+        ] {
+            let Parsed::Refused(error) = parsed(&args) else {
+                panic!("{args} is taken");
+            };
+            let said = serde_json::to_string(&error).unwrap();
+            assert!(!said.contains(PLANTED), "{args}: {said}");
+        }
+    }
+
+    #[test]
+    fn the_help_of_a_later_command_says_that_it_is_not_built() {
+        for args in [
+            "runners --help",
+            "runners start --help",
+            "help runners start",
+            "tokens set -h",
+            "licenses --help",
+        ] {
+            let Parsed::Help(help) = parsed(args) else {
+                panic!("{args} gives no help");
+            };
+            assert_eq!(
+                help.trim(),
+                "This version of crewshed does not have this command yet.",
+                "{args}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_help_of_core_start_alone_says_which_options_have_no_effect_yet() {
+        let help = |args| match parsed(args) {
+            Parsed::Help(help) => help,
+            _ => panic!("{args} gives no help"),
+        };
+        let start = help("core start --help");
+        for option in [
+            "--after-jobs",
+            "--yes",
+            "--max-failed-jobs",
+            "--no-wait",
+            "--request-key",
+        ] {
+            let line = start.lines().find(|line| line.contains(option));
+            assert!(
+                line.is_some_and(|line| line.contains("No effect yet")),
+                "{option}: {start}"
+            );
+        }
+        assert_eq!(start.matches("No effect yet").count(), 5, "{start}");
+        assert!(start.contains("changes nothing"), "{start}");
+
+        let stop = help("core stop --help");
+        assert!(!stop.contains("No effect"), "{stop}");
+        for meaning in ["waits for those that run", "Accepts any loss"] {
+            assert!(stop.contains(meaning), "{meaning}: {stop}");
+        }
+    }
+
+    #[test]
+    fn help_is_not_an_error() {
+        for args in ["--help", "core --help", "core stop --help"] {
+            let Parsed::Help(help) = parsed(args) else {
+                panic!("{args} gives no help");
+            };
+            assert!(help.contains("Usage"), "{help}");
+            assert!(!help.contains("operations"), "{help}");
+        }
+    }
+}

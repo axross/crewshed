@@ -12,11 +12,12 @@ The toolchain is one exact stable release in
 [`cli/rust-toolchain.toml`](../../cli/rust-toolchain.toml), the minimal profile with
 `rustfmt` and `clippy`, and [`cli/Cargo.lock`](../../cli/Cargo.lock) is committed
 and used with `--locked`. [Agent Sessions](../agent-work/session-setup.md) describes
-provisioning it. The workspace has three packages: `crewshed-core` at its root, the
+provisioning it. The workspace has four packages: `crewshed-core` at its root, the
 client library `crewshed-client` in [`cli/client/`](../../cli/client), which holds
-message types of [protocol version 3](./protocol-v3.md) and a connection to a core,
-and `crewshed-service` in `cli/service/`, the
-[core executable](./entry-points.md#the-core-executable). `crewshed-core` depends on
+message types of [protocol version 3](./protocol-v3.md) and what finds, starts and
+reaches a core, `crewshed-service` in `cli/service/`, the
+[core executable](./entry-points.md#the-core-executable), and `crewshed` in
+`cli/command/`, the [command line](./entry-points.md#the-command-line-executable). `crewshed-core` depends on
 the client library only with its `service` feature, which `crewshed-service` turns
 on; the client library depends on neither. All forbid `unsafe` and deny `unwrap`,
 `expect`, `panic`, indexing, and the debug macros outside tests, because input paths
@@ -55,11 +56,20 @@ the `real_docker` test with `--ignored`, pointed at that tag by
 exporter child from a real `docker cp` stream, and runs the commands of the recovery
 for a diagnostic container that Marshal left; and the `real_docker_build` test with
 `--ignored`,
-which removes the image it builds. On Linux the release-profile tests also include
-`release_arguments` of `crewshed-service`. The Windows and macOS hosted runners have no
-Linux Docker daemon, and each test fails rather than skips when one is missing.
+which removes the image it builds. The tests of `crewshed` start real cores,
+which run the `crewshed-core` that a test of the whole workspace builds beside
+`crewshed`. `cargo test --package crewshed` alone does not build it: the tests
+run whichever was built last, and fail where there is none. Run
+`cargo build --package crewshed-service` first. Testing says
+[what those starts need](../conventions/testing.md#starting-a-core-in-a-test) and
+which [further runs](../conventions/testing.md#check-commands) the merge checks
+have for the command line. The Windows and macOS hosted runners have no Linux Docker
+daemon, and each test fails rather than skips when one is missing.
 One more step runs on Linux and macOS, `tests/ci/other-user-lock.sh`, and one on
-Windows, `tests/ci/control-pipe-security.ps1` under PowerShell 7; [What the Instance Tests Cover](./foreground-instance.md#what-the-instance-tests-cover) describes the two checks, which run against the core executable too. The `fake-docker`, `fake-tart`, `fake-softnet`,
+Windows, `tests/ci/control-pipe-security.ps1` under PowerShell 7; [What the Instance Tests Cover](./foreground-instance.md#what-the-instance-tests-cover) describes the two checks, which run against the core executable too.
+Another step on Windows runs `tests/ci/core-leaves-its-job.ps1`
+([Check Commands](../conventions/testing.md#check-commands)).
+The `fake-docker`, `fake-tart`, `fake-softnet`,
 `fake-macos`, `instance-helper` and `commands-helper` helpers are `crewshed-core`'s only
 binaries (`cli/helpers/`, `test = false`), which only the tests and those steps run;
 the package builds no `marshal` binary. `instance-helper` does nothing in a release
@@ -85,7 +95,7 @@ notification-area app, which is also the executable that runs the resident agent
 the gates that cover it, so a change to the library knows what the app relies on.
 
 This section describes today's app. In the [core service](./core-service.md) design,
-of which only an idle core is built, the core is no part of a client: a
+of which only a part is built, the core is no part of a client: a
 [command line](./command-line.md) and the GUI both connect to it, and it outlives
 them.
 

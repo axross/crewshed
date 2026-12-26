@@ -15,6 +15,11 @@ use crate::places::Places;
 
 type Stream = DuplexPipeStream<pipe_mode::Bytes>;
 
+/// the process at the other end, where the system tells it.
+pub(super) fn server_pid(stream: &Stream) -> Option<u32> {
+    stream.server_process_id().ok()
+}
+
 pub(super) async fn connect(places: &Places) -> Result<Stream, ConnectError> {
     let sid = current_user_sid().map_err(|error| ConnectError::Failed(error.to_string()))?;
     let name = places.control_pipe_name(&sid);
@@ -24,9 +29,10 @@ pub(super) async fn connect(places: &Places) -> Result<Stream, ConnectError> {
     match Stream::connect_by_path_with_wait_mode(OsStr::new(&name), wait).await {
         Ok(stream) => verified(stream, &sid),
         // the pipe is there, and each instance of it stayed taken
-        Err(error) if error.kind() == io::ErrorKind::TimedOut => Err(ConnectError::NotAnswering),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Err(ConnectError::NoCore),
-        Err(error) => Err(ConnectError::Failed(error.to_string())),
+        Err(error) if error.kind() == io::ErrorKind::TimedOut => {
+            Err(ConnectError::NotAnswering { pid: None })
+        }
+        Err(error) => Err(super::not_connected(&error)),
     }
 }
 
@@ -46,11 +52,12 @@ fn same_user(server: Option<&str>, current: &str) -> bool {
     server.is_some_and(|server| server.eq_ignore_ascii_case(current))
 }
 
-fn failed(call: &str, error: impl std::fmt::Display) -> io::Error {
+/// the error of a call of the system that failed.
+pub(crate) fn failed(call: &str, error: impl std::fmt::Display) -> io::Error {
     io::Error::other(format!("{call} failed: {error}"))
 }
 
-fn current_user_sid() -> io::Result<String> {
+pub(crate) fn current_user_sid() -> io::Result<String> {
     let token = w::HPROCESS::GetCurrentProcess()
         .OpenProcessToken(co::TOKEN::QUERY)
         .map_err(|error| failed("OpenProcessToken", error))?;
@@ -151,7 +158,7 @@ mod tests {
             "the wait for the pipe outlived the attempt"
         );
         assert!(
-            matches!(refused, Some(ConnectError::NotAnswering)),
+            matches!(refused, Some(ConnectError::NotAnswering { .. })),
             "{refused:?}"
         );
     }

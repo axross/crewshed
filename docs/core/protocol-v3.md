@@ -6,7 +6,7 @@ description: "Which methods, errors, limits and version rules will protocol vers
 
 # Protocol version 3
 
-**This page describes a design of which only the foundation is built.** These
+**This page describes a design of which only a part is built.** These
 issues of
 [Epic #376](https://github.com/axross/crewshed/issues/376) build it:
 [#361](https://github.com/axross/crewshed/issues/361) (the foundation, runners
@@ -35,7 +35,8 @@ Two parts of the design exist. The client library,
 - the `state` topic and its `events.update`.
 
 It also holds the types of `events.ended` and `core.ending`, which have no
-schema, and a connection to a core that runs. The types hold the words and fields
+schema, a connection to a core, and what
+[finds and starts one](./core-service.md#starting-a-core). The types hold the words and fields
 that these need today, so of what this page gives them they lack:
 
 - in the state, and so in its updates: `images`, `build`, `leftovers_possible`,
@@ -47,15 +48,15 @@ that these need today, so of what this page gives them they lack:
 - in a loss: `return`, `images_to_build` and `export_room`; and
 - in the data of an error: `cause`.
 
-The [core service](./core-service.md) is built as far as an idle one:
-`cli/src/service/`, which the
-[`crewshed-core` executable](./entry-points.md#the-core-executable) runs. It
+The [core service](./core-service.md), in `cli/src/service/`, which the
+[`crewshed-core` executable](./entry-points.md#the-core-executable) runs,
 serves `core.hello`, `core.ping`, `core.status`, `core.stop`, `state.get`,
 `state.wait`, `events.subscribe` and `events.unsubscribe` for the `state` topic,
 and the four `operations` methods. Its handshake lists those, and every other
 method is `unsupported`. It runs no runners yet, so a stop succeeds at once in
-each mode and no operation can be cancelled. Nothing that is released starts or
-connects to it.
+each mode and no operation can be cancelled.
+[`crewshed`](./command-line.md#what-is-built) is its client. No release holds
+either executable.
 
 ## Transport
 
@@ -746,16 +747,24 @@ accept, such as a version of Tart. The issue that builds a method states when
 each of its codes applies.
 
 The client library adds the errors that only it can know: the last four rows,
-and these in the categories above.
+and these in the categories above. A core also leaves `sandboxed`,
+`other_user`, `core_silent`, `cannot_drop_rights`, `store_failed`,
+`operation_failed` and `core_ended` as the reason of a start that it refuses, for
+the client that started it.
 
-| Case                                           | `category`              | `retry`        | Reason code     |
-| ---------------------------------------------- | ----------------------- | -------------- | --------------- |
-| A core that does not answer                    | `unavailable`           | `later`        | `core_silent`   |
-| A core of another user                         | `refused`               | `after_change` | `other_user`    |
-| The agent of the current GUI                   | `refused`               | `after_change` | `current_gui`   |
-| A command that the older core lacks            | `unsupported`           | `after_change` | `core_too_old`  |
-| A confirmation that is missing or was declined | `confirmation_required` | `after_change` | `not_confirmed` |
-| A host check that failed                       | `failed`                | `after_change` | `check_failed`  |
+| Case                                                                        | `category`              | `retry`        | Reason code             |
+| --------------------------------------------------------------------------- | ----------------------- | -------------- | ----------------------- |
+| A core of this user that does not answer                                    | `unavailable`           | `later`        | `core_silent`           |
+| A core of another user, or another Crewshed program that holds the computer | `refused`               | `after_change` | `other_user`            |
+| The agent of the current GUI                                                | `refused`               | `after_change` | `current_gui`           |
+| A start while nobody is signed in at the Mac's screen                       | `refused`               | `after_change` | `not_signed_in`         |
+| A start on Windows from a job that lets nothing leave                       | `refused`               | `after_change` | `job_forbids_breakaway` |
+| A start or a core on Windows with administrator rights                      | `refused`               | `after_change` | `cannot_drop_rights`    |
+| A start with no time left to start a core, or still under way               | `busy`                  | `later`        | `busy`                  |
+| A core that ended while it started                                          | `failed`                | `after_change` | `core_ended`            |
+| A command that the older core lacks                                         | `unsupported`           | `after_change` | `core_too_old`          |
+| A confirmation that is missing or was declined                              | `confirmation_required` | `after_change` | `not_confirmed`         |
+| A host check that failed                                                    | `failed`                | `after_change` | `check_failed`          |
 
 After `outcome_unknown` the change may have happened, so a client does not
 simply send the request again. It first reads the state or the operations. A

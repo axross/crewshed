@@ -1,0 +1,169 @@
+//! what a command prints and ends with: results on standard output, messages and
+//! errors on standard error, one JSON document with `--json`.
+
+use std::io::Write;
+
+use crewshed_client::error::{Category, ReasonCode, RpcError};
+use serde::Serialize;
+
+/// an interrupted wait.
+pub const EXIT_INTERRUPTED: u8 = 130;
+
+/// the next step after a failure that only a defect gives.
+pub const REPORT_A_DEFECT: &str = "Report this as a defect.";
+
+/// the exit code of each category of error, as `docs/core/command-line.md` lists them.
+pub fn exit_code(category: Category) -> u8 {
+    match category {
+        Category::Internal => 1,
+        Category::Usage => 2,
+        Category::CoreNotRunning => 3,
+        Category::CoreBlocked => 4,
+        Category::ConfirmationRequired => 5,
+        Category::Refused => 6,
+        Category::Busy => 7,
+        Category::Conflict => 8,
+        Category::InvalidInput => 9,
+        Category::NotFound => 10,
+        Category::Unavailable => 11,
+        Category::Credential => 12,
+        Category::Failed => 13,
+        Category::Cancelled => 14,
+        Category::Unsupported => 15,
+        Category::OutcomeUnknown => 16,
+    }
+}
+
+pub struct Output<'a> {
+    json: bool,
+    out: &'a mut dyn Write,
+    err: &'a mut dyn Write,
+    /// whether a result did not reach standard output.
+    lost: bool,
+}
+
+impl<'a> Output<'a> {
+    pub fn new(json: bool, out: &'a mut dyn Write, err: &'a mut dyn Write) -> Self {
+        Self {
+            json,
+            out,
+            err,
+            lost: false,
+        }
+    }
+
+    /// the code of a command that did what was asked.
+    pub fn done(&self) -> u8 {
+        u8::from(self.lost)
+    }
+
+    pub fn help(&mut self, text: &str) -> u8 {
+        self.lost |= write!(self.out, "{text}").is_err();
+        self.done()
+    }
+
+    /// prints `document` as JSON, or `words` for a person.
+    pub fn result(&mut self, document: &impl Serialize, words: &str) {
+        let written = if self.json {
+            match serde_json::to_string(document) {
+                Ok(text) => writeln!(self.out, "{text}"),
+                Err(error) => Err(error.into()),
+            }
+        } else {
+            writeln!(self.out, "{words}")
+        };
+        self.lost |= written.is_err();
+    }
+
+    /// a message that is no result and no error.
+    pub fn note(&mut self, message: &str) {
+        // there is nowhere left to report a failure to write this
+        let _ = writeln!(self.err, "crewshed: {message}");
+    }
+
+    /// prints `error` and gives its exit code.
+    pub fn error(&mut self, error: &RpcError) -> u8 {
+        if self.json {
+            let mut document = serde_json::to_value(&error.data).unwrap_or_default();
+            if let Some(members) = document.as_object_mut() {
+                members.insert("message".to_string(), error.message.clone().into());
+            }
+            let _ = writeln!(self.err, "{document}");
+        } else {
+            self.note(&error.message);
+            if let Some(next) = &error.data.next_step {
+                let _ = writeln!(self.err, "{next}");
+            }
+        }
+        exit_code(error.data.category)
+    }
+
+    /// a fault of the command line or of what the core answered.
+    pub fn fault(&mut self, message: &str) -> u8 {
+        self.error(&RpcError::of(
+            ReasonCode::CoreFault,
+            message,
+            REPORT_A_DEFECT,
+        ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crewshed_client::error::ErrorData;
+
+    use super::*;
+
+    #[test]
+    fn each_category_ends_with_its_exit_code_of_the_command_line_page() {
+        let page = include_str!("../../../docs/core/command-line.md");
+        for &code in ReasonCode::ALL {
+            let category = code.category();
+            let word = serde_json::to_value(category).unwrap();
+            let word = format!("`{}`", word.as_str().unwrap());
+            let listed = page.lines().any(|line| {
+                let cells: Vec<&str> = line.split('|').map(str::trim).collect();
+                matches!(cells.as_slice(), [_, exit, named, _, _]
+                    if *named == word && *exit == exit_code(category).to_string())
+            });
+            assert!(listed, "{word} {}", exit_code(category));
+        }
+    }
+
+    #[test]
+    fn a_json_error_is_the_errors_data_with_its_message() {
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let error = RpcError {
+            code: -32000,
+            message: "why".to_string(),
+            data: ErrorData::new(ReasonCode::NoCore),
+        };
+        let code = Output::new(true, &mut out, &mut err).error(&error);
+        assert_eq!(code, 3);
+        assert!(out.is_empty());
+        let printed: serde_json::Value = serde_json::from_slice(&err).unwrap();
+        assert_eq!(printed["message"], "why");
+        assert_eq!(printed["reason"], "no_core");
+        assert_eq!(printed["category"], "core_not_running");
+    }
+
+    struct Broken;
+
+    impl Write for Broken {
+        fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+            Err(std::io::Error::from(std::io::ErrorKind::BrokenPipe))
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_result_that_is_not_written_is_a_failure() {
+        let (mut out, mut err) = (Broken, Vec::new());
+        let mut output = Output::new(false, &mut out, &mut err);
+        output.result(&1, "one");
+        assert_eq!(output.done(), 1);
+    }
+}

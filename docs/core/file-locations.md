@@ -12,8 +12,10 @@ This page says where today's app keeps its files, as the current source builds i
 The released Marshal keeps its configuration and logs in other folders, and some
 names here are still Marshal's;
 [Crewshed host names](./host-names.md) compares them. The
-[command line](./command-line.md), which is designed and not built, will use the same
-configuration and log folders.
+[core service and the command line](./core-service.md), which no release holds, use
+the same configuration and log folders, and add
+[what a start needs](#the-core-service). The configuration folder is what these
+pages call the Crewshed folder.
 
 `~` is the user's home folder. Tokens are not files;
 [Host token store](./token-store.md) says where each system keeps them.
@@ -71,6 +73,25 @@ The app keeps these for itself:
 [Control Channel](./foreground-instance.md#control-channel) say how each is built
 and who can reach it. The last row lets a second launch of the app find the running
 one.
+
+## The core service
+
+| Item                             | Windows                                               | macOS                                                                                                                                                 |
+| -------------------------------- | ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Lock of the user's core          | The named pipe `\\.\pipe\crewshed-core-<user SID>`    | `core.lock` in the configuration folder                                                                                                               |
+| Start lock of the user's clients | The named pipe `\\.\pipe\crewshed-start-<user SID>`   | `start.lock` in the configuration folder                                                                                                              |
+| Record of the core's process     | `core.process` in the configuration folder            | None                                                                                                                                                  |
+| Reasons of starts that failed    | `attempts\<attempt>.json` in the configuration folder | `attempts/<attempt>.json` in the configuration folder                                                                                                 |
+| The launchd job of a core        | None                                                  | The label `app.axross.crewshed-core.run.<attempt>` in `gui/<uid>`; its property list, `attempts/<attempt>.plist`, is removed once launchd has read it |
+
+The core and its clients take the user's folders from the account, so a changed
+`HOME` or `LOCALAPPDATA` moves none of them; the app's agent follows those
+variables. For a user whose environment is as the system set it, both name the
+same folders.
+
+The core's log files are [the agent's](#logs). On macOS the two lock files and the
+folder of the attempts are only the user's, as is the folder that holds them.
+[Starting a core](./core-service.md#starting-a-core) says what each is for.
 
 ## Diagnostics
 

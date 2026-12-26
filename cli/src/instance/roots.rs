@@ -9,6 +9,12 @@ use std::path::PathBuf;
 
 use super::marshal::MarshalLock;
 
+/// the machine's lock on a Mac, which every user's Crewshed takes, and Marshal's.
+#[cfg(target_os = "macos")]
+const LOCK_FILE: &str = "/Users/Shared/.crewshed-instance.lock";
+#[cfg(target_os = "macos")]
+const MARSHAL_LOCK_FILE: &str = "/Users/Shared/.marshal-instance.lock";
+
 /// why a host has no roots.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RootsError {
@@ -58,13 +64,10 @@ impl Roots {
     #[cfg(target_os = "macos")]
     fn host() -> Result<Self, RootsError> {
         let home = std::env::home_dir().ok_or(RootsError::NoHomeDirectory)?;
-        Ok(Self {
-            lock_file: PathBuf::from("/Users/Shared/.crewshed-instance.lock"),
-            marshal_lock_file: PathBuf::from("/Users/Shared/.marshal-instance.lock"),
-            config_directory: home.join("Library/Application Support/crewshed"),
-            channel_directory: home.join("Library/Application Support/crewshed"),
-            log_directory: home.join("Library/Logs/crewshed"),
-        })
+        Ok(Self::in_folders(
+            &home.join("Library/Application Support/crewshed"),
+            &home.join("Library/Logs/crewshed"),
+        ))
     }
 
     #[cfg(all(unix, not(target_os = "macos")))]
@@ -78,11 +81,26 @@ impl Roots {
             .filter(|value| !value.is_empty())
             .ok_or(RootsError::NoLocalAppData)?;
         let directory = PathBuf::from(local).join("crewshed");
-        Ok(Self {
+        Ok(Self::in_folders(&directory, &directory.join("logs")))
+    }
+
+    /// the roots of this host with the user's folders as the caller has them: the core
+    /// service takes them from the account, where [`Roots::of_this_host`], which the
+    /// app's agent uses, follows the environment.
+    #[cfg(any(target_os = "macos", windows))]
+    pub(crate) fn in_folders(folder: &std::path::Path, log_directory: &std::path::Path) -> Self {
+        Self {
+            #[cfg(unix)]
+            lock_file: PathBuf::from(LOCK_FILE),
+            #[cfg(unix)]
+            marshal_lock_file: PathBuf::from(MARSHAL_LOCK_FILE),
+            #[cfg(unix)]
+            channel_directory: folder.to_path_buf(),
+            #[cfg(windows)]
             pipe_suffix: String::new(),
-            log_directory: directory.join("logs"),
-            config_directory: directory,
-        })
+            log_directory: log_directory.to_path_buf(),
+            config_directory: folder.to_path_buf(),
+        }
     }
 
     /// roots under `root`, for the tests; the directory must exist, and a debug build

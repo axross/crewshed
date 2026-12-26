@@ -136,6 +136,16 @@ The contracts F0 owns are these:
   [Development Workflow](../releases/signing-renewal.md#renewing-the-certificates) says how
   to renew.
 
+## The Core's Identifier
+
+The [core service](./core-service.md) is signed with the identifier
+`app.axross.crewshed-core`, which the maintainer decided. Both packages that will
+carry it use this identifier and the team of the app, and it never changes: macOS
+ties access to a stored token to them, so a core signed otherwise could not read
+the tokens that an earlier one stored. No release holds the core yet, so nothing
+signs it. [#366](https://github.com/axross/crewshed/issues/366) builds the signing
+and packaging.
+
 ## Signing the Mac App
 
 M2's disk-image work landed in two pull requests, as

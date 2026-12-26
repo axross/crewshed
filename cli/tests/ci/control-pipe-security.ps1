@@ -117,6 +117,10 @@ function Test-CorePipe {
     $start = [System.Diagnostics.ProcessStartInfo]::new((Resolve-Path -LiteralPath $Program).Path)
     $start.ArgumentList.Add('--test-root')
     $start.ArgumentList.Add($root)
+    # the runner's user is an administrator, whom the core refuses; the pipes are
+    # what is tested here
+    $start.ArgumentList.Add('--test-elevated')
+    $start.ArgumentList.Add('no')
     $start.UseShellExecute = $false
     $process = [System.Diagnostics.Process]::Start($start)
     try {

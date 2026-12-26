@@ -123,6 +123,22 @@ jobs:
           cargo build --locked --package crewshed-service
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./tests/ci/control-pipe-security.ps1 -Helper target/debug/instance-helper.exe -Core target/debug/crewshed-core.exe
+      # cargo runs tests in a job that lets nothing leave, and the runner runs its
+      # steps in one, so the test that a core leaves its job is ignored under cargo
+      # and runs here: the script has WMI start the built test executable outside
+      # both, and fails if the test does not run and pass.
+      - name: Test That A Core Leaves Its Job
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          cargo build --locked --package crewshed-service
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $built = cargo test --locked --package crewshed --test windows --no-run --message-format=json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $test = $built | ForEach-Object { $_ | ConvertFrom-Json } |
+            Where-Object { $_.reason -eq 'compiler-artifact' -and $_.target.name -eq 'windows' -and $_.executable } |
+            ForEach-Object { $_.executable }
+          ./tests/ci/core-leaves-its-job.ps1 -Test $test
       # the debug-only overrides move only in a debug build; this builds the same
       # tests in the release profile. CREWSHED_EXPECT_RELEASE makes each test fail
       # if built in the wrong profile, so a mistake here cannot pass quietly.
@@ -133,6 +149,7 @@ jobs:
         run: |
           cargo test --locked --release --test base_address --test instance_roots --test build_definition --test release_overrides --test agent_overrides --test scaleset_client
           cargo test --locked --release --package crewshed-service --test release_arguments
+          cargo test --locked --release --package crewshed --test release_arguments
       # a release build looks for a running Marshal at its real lock, whatever test
       # root it is given; this names the lock without opening it. the release
       # workflow's Windows job runs the same tests.

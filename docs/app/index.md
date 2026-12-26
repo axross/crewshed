@@ -2,7 +2,7 @@
 
 The desktop app starts a resident agent and presents its pools, configuration and updates. The [library](../core/index.md) owns agent behavior. For running a host, use the [Windows host guide](../runner-hosts/index.md#windows-with-docker-desktop) or the [macOS host guide](../runner-hosts/index.md#macos-with-tart).
 
-The pages listed here describe today's app. In the [core service](../core/core-service.md) design, of which only an idle core is built, the GUI and a [command line](../core/command-line.md) are two clients of one core.
+The pages listed here describe today's app. In the [core service](../core/core-service.md) design, of which only a part is built, the GUI and a [command line](../core/command-line.md) are two clients of one core.
 
 ## Run Crewshed
 

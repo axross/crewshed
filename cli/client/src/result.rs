@@ -1,13 +1,15 @@
-//! the results of the methods, as a client reads them. it ignores a field it does not
-//! know.
+//! the results of the methods, as a client reads them, and the documents of the
+//! commands that no method answers. a client ignores a field it does not know.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::error::ErrorData;
 use crate::loss::Loss;
 use crate::operation::Operation;
 use crate::state::{Activity, Leftover, Runners};
 use crate::token::{Owner, TokenEntry};
+use crate::version::Relation;
 
 /// a result with no field: `core.ping` and `events.unsubscribe`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -67,6 +69,37 @@ pub struct Operations {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Subscribed {
     pub subscription: String,
+}
+
+/// the document of `core start`, which has no method of its own.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CoreStarted {
+    /// whether this command started the core.
+    pub started: bool,
+    pub core_version: String,
+    pub run_id: String,
+    /// how the core's version stands to the command line's.
+    pub relation: Relation,
+}
+
+/// the document of `core version`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CoreVersions {
+    pub command_line: String,
+    /// `None` when it is not known.
+    pub core: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relation: Option<Relation>,
+    /// why the core's version is not known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unknown: Option<Box<ErrorData>>,
+}
+
+/// the document of a stop that no method answers: none ran, or the one that ran ended
+/// without its answer arriving.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct NoCoreRuns {
+    pub core_running: bool,
 }
 
 /// the result of `tokens.list`.

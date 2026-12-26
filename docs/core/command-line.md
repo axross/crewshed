@@ -8,7 +8,8 @@ description:
 
 # The command line
 
-**This page describes a design that is not built.** These issues of
+**This page describes a design of which only a part is built.**
+[What is built](#what-is-built) lists where they differ from it. These issues of
 [Epic #376](https://github.com/axross/crewshed/issues/376) build it:
 [#361](https://github.com/axross/crewshed/issues/361) (runners, tokens, output
 and confirmation), [#362](https://github.com/axross/crewshed/issues/362)
@@ -17,13 +18,32 @@ and host checks), [#364](https://github.com/axross/crewshed/issues/364) (logs,
 diagnostics and GitHub status),
 [#365](https://github.com/axross/crewshed/issues/365) (login and replacement),
 [#366](https://github.com/axross/crewshed/issues/366) (the package) and
-[#367](https://github.com/axross/crewshed/issues/367) (updates). Today the app
-is the client, over
+[#367](https://github.com/axross/crewshed/issues/367) (updates). The app is a
+client of its own agent, over
 [protocol version 2](./agent-protocol.md#protocol-version-2), and the library's
 foreground commands run through [a test helper](./entry-points.md#running-it).
 
 The command line is `crewshed`, a client of the
 [core service](./core-service.md) over [protocol version 3](./protocol-v3.md).
+
+## What is built
+
+The package `crewshed` in `cli/command/` builds the
+[`crewshed` executable](./entry-points.md#the-command-line-executable), which no
+release holds. It has `core start`, `core stop`, `core status` and `core version`,
+with `--json`, the [output rules](#output), and the [exit codes](#exit-codes) of
+the errors that exist. They differ from this page as follows:
+
+- Every other command of the table below ends with exit code 15, and one that the
+  table does not list is a usage error.
+- `core start` replaces no older core. It uses the one that runs, says that it is
+  older, and names `core stop` and `core start` as the way to run the newer one.
+  So its `--after-jobs`, `--yes`, `--max-failed-jobs`, `--no-wait` and
+  `--request-key` are taken and have no effect.
+- Nothing prompts: a command that would need a confirmation ends with exit code 5.
+  An idle core has nothing to lose, so no built command ends that way.
+- A stop without a core keeps nothing, since no core keeps whether runners are
+  wanted.
 
 ## Commands
 

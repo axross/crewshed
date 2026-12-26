@@ -22,6 +22,7 @@ pub mod envelope;
 pub mod error;
 pub mod event;
 pub mod find;
+mod limits;
 pub mod lock;
 pub mod loss;
 pub mod operation;

@@ -439,6 +439,7 @@ mod testing {
     use clap::{Arg, ArgAction, ArgMatches, value_parser};
     use crewshed_client::find::Answers;
     use crewshed_client::sandbox::{self, Sandbox};
+    use crewshed_client::start::STAY_IN_JOB_OPTION;
     use crewshed_client::test_option;
 
     #[derive(Debug, Default)]
@@ -471,7 +472,7 @@ mod testing {
             value(test_option::SANDBOX).value_parser(sandbox::TEST_WORDS),
             value("test-signed-in").value_parser(["yes", "no"]),
             value(test_option::ELEVATED).value_parser(["yes", "no"]),
-            value("test-stay-in-job").action(ArgAction::SetTrue),
+            value(STAY_IN_JOB_OPTION).action(ArgAction::SetTrue),
             value("test-core-arg")
                 .action(ArgAction::Append)
                 .allow_hyphen_values(true)
@@ -505,7 +506,7 @@ mod testing {
                     .map(|word| sandbox::of_test_word(word)),
                 signed_in: yes("test-signed-in"),
                 elevated: yes(test_option::ELEVATED),
-                stay_in_job: deepest.get_flag("test-stay-in-job"),
+                stay_in_job: deepest.get_flag(STAY_IN_JOB_OPTION),
                 core_args,
                 gate: deepest.get_flag("test-gate"),
                 account_unread: deepest.get_flag("test-account-unread"),

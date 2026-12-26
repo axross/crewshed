@@ -57,6 +57,7 @@ fn without_a_core_only_a_start_starts_one() {
     assert_eq!(version["core"], Value::Null);
     assert_eq!(version["unknown"]["reason"], "no_core");
 
+    rig.launched_nothing();
     rig.started_nothing();
 }
 

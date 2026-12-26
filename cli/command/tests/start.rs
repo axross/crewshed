@@ -439,6 +439,7 @@ fn inside_a_sandbox_no_core_is_started_and_none_is_said_to_be_missing() {
             rig.run(&args).refused(4, "sandboxed");
         }
     }
+    rig.launched_nothing();
     rig.started_nothing();
 }
 
@@ -460,6 +461,7 @@ fn a_real_sandbox_of_macos_is_found() {
         .args(command.get_args())
         .stdin(Stdio::null());
     common::ran(&mut sandboxed).refused(4, "sandboxed");
+    rig.launched_nothing();
     rig.started_nothing();
 }
 

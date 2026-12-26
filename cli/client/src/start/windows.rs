@@ -35,12 +35,7 @@ pub(super) fn start(start: &Start) -> Result<Routed, Box<RpcError>> {
         .collect::<Result<Vec<_>, _>>()?;
     let mut line = vec![program.as_str(), DETACH_MODE];
     line.extend(args.iter().map(String::as_str));
-    let staying = co::CREATE::DETACHED_PROCESS | co::CREATE::NEW_PROCESS_GROUP;
-    let leaving = if start.answers.stays_in_job() {
-        staying
-    } else {
-        staying | co::CREATE::BREAKAWAY_FROM_JOB
-    };
+    let (staying, leaving) = creation_flags(start.answers.stays_in_job());
     match create(&program, &command_line(&line), leaving) {
         Ok(first) => wait(&first.hProcess, start.until),
         // creating a process that leaves a job gives this where the job lets nothing
@@ -56,6 +51,19 @@ pub(super) fn start(start: &Start) -> Result<Routed, Box<RpcError>> {
         }
         Err(error) => Err(failed(format_args!("CreateProcess failed: {error}"))),
     }
+}
+
+/// the flags of a process that either step of a start creates: one that stays in the
+/// job of the process that creates it, and one that leaves that job, unless
+/// `stay_in_job`.
+fn creation_flags(stay_in_job: bool) -> (co::CREATE, co::CREATE) {
+    let staying = co::CREATE::DETACHED_PROCESS | co::CREATE::NEW_PROCESS_GROUP;
+    let leaving = if stay_in_job {
+        staying
+    } else {
+        staying | co::CREATE::BREAKAWAY_FROM_JOB
+    };
+    (staying, leaving)
 }
 
 fn job_forbids_breakaway() -> Box<RpcError> {
@@ -134,12 +142,7 @@ pub(super) fn detach(
             .to_path_buf(),
     };
     fs::create_dir_all(&folder)?;
-    let staying = co::CREATE::DETACHED_PROCESS | co::CREATE::NEW_PROCESS_GROUP;
-    let leaving = if stay_in_job {
-        staying
-    } else {
-        staying | co::CREATE::BREAKAWAY_FROM_JOB
-    };
+    let (staying, leaving) = creation_flags(stay_in_job);
     let mut core = detached(program, leaving);
     core.args(args)
         .env_clear()

@@ -39,6 +39,9 @@ pub struct Rig {
     /// tests. cargo runs the tests in a job that lets nothing leave, so only the
     /// tests of jobs set it.
     pub leaves_jobs: bool,
+    /// whether the command line here asks the system whether it has administrator
+    /// rights, as it does outside the tests.
+    pub reads_rights: bool,
 }
 
 /// what one run of the command line gave.
@@ -114,6 +117,7 @@ impl Rig {
             root,
             places,
             leaves_jobs: false,
+            reads_rights: false,
         }
     }
 
@@ -125,7 +129,7 @@ impl Rig {
         command.arg("--test-root").arg(&self.root);
         // the runners of CI on Windows are elevated, for the command line and for the
         // core
-        if !args.contains(&"--test-elevated") {
+        if !self.reads_rights && !args.contains(&"--test-elevated") {
             command.args(["--test-elevated", "no"]);
         }
         if !args

@@ -23,7 +23,8 @@ use std::process::Stdio;
 use std::time::Duration;
 
 use common::{Ran, Rig};
-use crewshed_client::lock;
+use crewshed_client::error::ReasonCode;
+use crewshed_client::{lock, rights};
 use interprocess::os::windows::ToWtf16;
 use interprocess::os::windows::named_pipe::{PipeListenerOptions, pipe_mode};
 use interprocess::os::windows::security_descriptor::SecurityDescriptor;
@@ -176,6 +177,28 @@ fn a_terminal_with_administrator_rights_starts_no_core() {
     let rig = Rig::new();
     let ran = rig.run(&["--test-elevated", "yes", "core", "start"]);
     ran.refused_with(
+        6,
+        "cannot_drop_rights",
+        "Run `crewshed core start` in an ordinary terminal.",
+    );
+    rig.started_nothing();
+}
+
+/// nothing stands in for the system's answer here, and the core that the command
+/// would start is told that it has no such rights, so the refusal is the command
+/// line's own.
+#[test]
+#[ignore = "needs a process with administrator rights, as CI's Windows machines have"]
+fn a_command_line_that_finds_administrator_rights_starts_no_core() {
+    let own = rights::refuse_administrator(None).map_err(|refusal| refusal.reason);
+    assert_eq!(
+        own,
+        Err(ReasonCode::CannotDropRights),
+        "this test needs administrator rights"
+    );
+    let mut rig = Rig::new();
+    rig.reads_rights = true;
+    rig.run(&["core", "start"]).refused_with(
         6,
         "cannot_drop_rights",
         "Run `crewshed core start` in an ordinary terminal.",

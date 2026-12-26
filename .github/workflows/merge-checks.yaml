@@ -139,6 +139,26 @@ jobs:
             Where-Object { $_.reason -eq 'compiler-artifact' -and $_.target.name -eq 'windows' -and $_.executable } |
             ForEach-Object { $_.executable }
           ./tests/ci/core-leaves-its-job.ps1 -Test $test
+      # a hosted Windows runner runs its steps with administrator rights, which a
+      # command line and a core are refused with. the two tests of that are ignored
+      # everywhere else; each fails without the rights, and so does this step if one
+      # of them does not run.
+      - name: Test That Administrator Rights Start No Core
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          cargo build --locked --package crewshed-service
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $tests = @(
+            @('crewshed', 'windows', 'a_command_line_that_finds_administrator_rights_starts_no_core'),
+            @('crewshed-service', 'process', 'a_core_that_finds_administrator_rights_does_not_start'))
+          foreach ($test in $tests) {
+            $package, $file, $name = $test
+            $said = cargo test --locked --package $package --test $file -- --ignored --exact $name
+            $said
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            if (-not ($said -match 'test result: ok\. 1 passed')) { throw "$name did not run." }
+          }
       # the debug-only overrides move only in a debug build; this builds the same
       # tests in the release profile. CREWSHED_EXPECT_RELEASE makes each test fail
       # if built in the wrong profile, so a mistake here cannot pass quietly.

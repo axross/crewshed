@@ -21,6 +21,8 @@ use crewshed_client::connection::{CallError, ConnectError, Connection, connect};
 use crewshed_client::error::ReasonCode;
 use crewshed_client::params::ClientInfo;
 use crewshed_client::places::Places;
+#[cfg(windows)]
+use crewshed_client::rights::refuse_administrator;
 use crewshed_core::agent::connect_raw;
 use crewshed_core::instance::roots::Roots;
 #[cfg(windows)]
@@ -99,12 +101,16 @@ struct Core(Child);
 
 impl Core {
     fn start(root: &Path, more: &[&str]) -> Self {
+        // the runners of CI on Windows are elevated
+        Self::start_as_given(root, &[elevated(more), more].concat())
+    }
+
+    /// a core that is given `args` and no other answer in place of the system's.
+    fn start_as_given(root: &Path, args: &[&str]) -> Self {
         let child = Command::new(env!("CARGO_BIN_EXE_crewshed-core"))
             .arg("--test-root")
             .arg(root)
-            // the runners of CI on Windows are elevated
-            .args(elevated(more))
-            .args(more)
+            .args(args)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -352,6 +358,30 @@ fn a_core_with_administrator_rights_does_not_start() {
     let (status, _, err) = Core::start(&root.0, &["--test-elevated", "yes"]).ended();
     assert_eq!(status.code(), Some(6), "{err}");
     assert!(err.contains("administrator rights"), "{err}");
+    assert!(
+        err.contains("\nRun `crewshed core start` in an ordinary terminal.\n"),
+        "{err}"
+    );
+    assert!(!Places::for_tests(&root.0).log_directory().exists());
+}
+
+#[cfg(windows)]
+#[test]
+#[ignore = "needs a process with administrator rights, as CI's Windows machines have"]
+fn a_core_that_finds_administrator_rights_does_not_start() {
+    let own = refuse_administrator(None).map_err(|refusal| refusal.reason);
+    assert_eq!(
+        own,
+        Err(ReasonCode::CannotDropRights),
+        "this test needs administrator rights"
+    );
+    let root = Folder::new();
+    let (status, _, err) = Core::start_as_given(&root.0, &[]).ended();
+    assert_eq!(status.code(), Some(6), "{err}");
+    assert!(
+        err.contains("administrator rights, which cannot be dropped"),
+        "{err}"
+    );
     assert!(
         err.contains("\nRun `crewshed core start` in an ordinary terminal.\n"),
         "{err}"

@@ -67,7 +67,8 @@ have for the command line. The Windows and macOS hosted runners have no Linux Do
 daemon, and each test fails rather than skips when one is missing.
 One more step runs on Linux and macOS, `tests/ci/other-user-lock.sh`, and one on
 Windows, `tests/ci/control-pipe-security.ps1` under PowerShell 7; [What the Instance Tests Cover](./foreground-instance.md#what-the-instance-tests-cover) describes the two checks, which run against the core executable too.
-Another step on Windows runs `tests/ci/core-leaves-its-job.ps1`
+Two more steps on Windows run tests that cargo's usual run ignores, one through
+`tests/ci/core-leaves-its-job.ps1` and one for administrator rights
 ([Check Commands](../conventions/testing.md#check-commands)).
 The `fake-docker`, `fake-tart`, `fake-softnet`,
 `fake-macos`, `instance-helper` and `commands-helper` helpers are `crewshed-core`'s only

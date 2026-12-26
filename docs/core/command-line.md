@@ -183,7 +183,9 @@ ends with exit code 15. The commands that do not need the core always work. The
 A newer copy replaces an older core
 [at a start action only](./core-service.md#replacing-the-core). A sandbox can
 also stop a core from [starting](./core-service.md#where-a-core-runs), and the
-command line then says to start it outside.
+command line then says to start it outside. On Windows a job around the command
+line that lets nothing leave stops it too, and so do administrator rights:
+[starting a core](./core-service.md#starting-a-core) then ends with exit code 6.
 
 ## Waiting and following
 

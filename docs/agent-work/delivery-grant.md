@@ -142,7 +142,9 @@ descriptor back with PowerShell 7, failing unless it grants the current user alo
 Neither step needs a new action, permission, or secret. A third step on Windows
 has the WMI service start the built test executable for the test that a core
 leaves the job it was started from, outside the jobs of cargo and of the runner,
-and needs none either. An `app-modes` job on a macOS hosted runner holds `contents: read` and
+and needs none either. A fourth runs the two tests that administrator rights start
+no core, with the rights that the runner gives its steps, and needs none either. An `app-modes` job on a macOS hosted runner holds
+`contents: read` and
 runs clippy and the tests of the app's mode-dispatch crate, which covers the dispatch of the Unix shims there, then runs
 that crate's tests in the release profile, without building the web view, and an `app` job on a Windows
 hosted runner holds `contents: read` and builds the app's whole workspace: it

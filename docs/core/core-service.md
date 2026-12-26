@@ -176,6 +176,13 @@ These cases are known and not covered:
 - A job that lets nothing leave and does not end its members when it closes would
   not end the core. The start is still refused, because the two cannot be told
   apart.
+- A start from Windows Terminal has not been tried, so it is not known whether it
+  is refused.
+- A sandbox on Windows that runs as another user, and has neither a restricted
+  token nor an app container, is not recognised, so a core could start inside it.
+- On Windows, a user who always has administrator rights, as with User Account
+  Control turned off, cannot start a core. An administrator's SSH session usually
+  has these rights too.
 
 ## Where a core runs
 

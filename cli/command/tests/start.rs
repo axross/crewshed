@@ -446,14 +446,7 @@ fn answer_as_the_gui(stream: impl std::io::Read + std::io::Write) {
 
 #[cfg(unix)]
 fn serve_as_the_gui(rig: &Rig) {
-    use std::os::unix::fs::DirBuilderExt;
-    use std::os::unix::net::UnixListener;
-
-    std::fs::DirBuilder::new()
-        .mode(0o700)
-        .create(rig.places.channel_directory())
-        .unwrap();
-    let listener = UnixListener::bind(rig.places.socket_path()).unwrap();
+    let listener = common::channel(rig);
     std::thread::spawn(move || listener.incoming().flatten().for_each(answer_as_the_gui));
 }
 

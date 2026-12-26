@@ -168,18 +168,7 @@ fn blocked_access_is_said_with_what_to_allow() {
         "Allow this command to use {}.",
         rig.places.channel_address()
     );
-    for command in [
-        &["core", "status"][..],
-        &["core", "start"],
-        &["core", "stop"],
-    ] {
-        let ran = rig.run(command);
-        let error = ran.refused_with(4, "access_denied", &allow);
-        let message = error["message"].as_str().unwrap();
-        assert!(message.contains("cannot tell whether"), "{message}");
-    }
-    rig.launched_nothing();
-    rig.started_nothing();
+    rig.access_is_blocked(&allow);
 }
 
 #[test]

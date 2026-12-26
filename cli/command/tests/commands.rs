@@ -273,14 +273,8 @@ fn an_interrupted_wait_ends_with_130() {
 #[cfg(unix)]
 fn a_core_that_loses_its_answer(rig: &Rig, last: &'static str) {
     use std::io::{BufRead, BufReader, Write};
-    use std::os::unix::fs::DirBuilderExt;
-    use std::os::unix::net::UnixListener;
 
-    std::fs::DirBuilder::new()
-        .mode(0o700)
-        .create(rig.places.channel_directory())
-        .unwrap();
-    let listener = UnixListener::bind(rig.places.socket_path()).unwrap();
+    let listener = common::channel(rig);
     std::thread::spawn(move || {
         for stream in listener.incoming().flatten() {
             let mut stream = BufReader::new(stream);
@@ -307,11 +301,9 @@ fn a_lost_answer_of_a_stop_is_done_only_where_the_core_said_that_it_ends() {
     let error = ran.refused(16, "answer_lost");
     assert_eq!(error["category"], "outcome_unknown");
 
+    let ending = "{\"jsonrpc\":\"2.0\",\"method\":\"core.ending\",\"params\":{}}\n";
     let rig = Rig::new();
-    a_core_that_loses_its_answer(
-        &rig,
-        "{\"jsonrpc\":\"2.0\",\"method\":\"core.ending\",\"params\":{}}\n",
-    );
+    a_core_that_loses_its_answer(&rig, ending);
     let ran = rig.run(&["core", "stop"]);
     assert_eq!(ran.code, 0, "{ran:?}");
     assert_eq!(ran.document(), json!({ "core_running": false }));
@@ -319,10 +311,7 @@ fn a_lost_answer_of_a_stop_is_done_only_where_the_core_said_that_it_ends() {
 
     // a preview asked for no stop, so a core that ends meanwhile says nothing of it
     let rig = Rig::new();
-    a_core_that_loses_its_answer(
-        &rig,
-        "{\"jsonrpc\":\"2.0\",\"method\":\"core.ending\",\"params\":{}}\n",
-    );
+    a_core_that_loses_its_answer(&rig, ending);
     let ran = rig.run(&["core", "stop", "--preview"]);
     ran.refused_with(
         11,
@@ -426,18 +415,7 @@ fn blocked_access_is_said_with_what_to_allow() {
         "Make {} a folder of your own, not a link, with mode 0700, then run the command again.",
         rig.places.folder().display()
     );
-    for command in [
-        &["core", "status"][..],
-        &["core", "start"],
-        &["core", "stop"],
-    ] {
-        let ran = rig.run(command);
-        let error = ran.refused_with(4, "access_denied", &private);
-        let message = error["message"].as_str().unwrap();
-        assert!(message.contains("cannot tell whether"), "{message}");
-    }
-    rig.launched_nothing();
-    rig.started_nothing();
+    rig.access_is_blocked(&private);
 }
 
 #[cfg(target_os = "macos")]

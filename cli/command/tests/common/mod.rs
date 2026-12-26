@@ -12,6 +12,12 @@
 
 #[cfg(windows)]
 use std::ffi::OsStr;
+#[cfg(unix)]
+use std::fs::DirBuilder;
+#[cfg(unix)]
+use std::os::unix::fs::DirBuilderExt;
+#[cfg(unix)]
+use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -161,6 +167,25 @@ impl Rig {
         assert!(!attempts.exists(), "a core was started");
     }
 
+    /// that each `core` command which needs the channel says that it cannot tell
+    /// whether a core runs, with what to allow, and that none starts a core.
+    #[track_caller]
+    pub fn access_is_blocked(&self, next_step: &str) {
+        for command in [
+            &["core", "status"][..],
+            &["core", "start"],
+            &["core", "stop"],
+        ] {
+            let error = self
+                .run(command)
+                .refused_with(4, "access_denied", next_step);
+            let message = error["message"].as_str().unwrap();
+            assert!(message.contains("cannot tell whether"), "{message}");
+        }
+        self.launched_nothing();
+        self.started_nothing();
+    }
+
     /// that no core wrote a log here, and on macOS that launchd has no job of these
     /// places.
     #[track_caller]
@@ -197,6 +222,16 @@ impl Drop for Rig {
         crewshed_client::start::remove_test_jobs(&self.places);
         let _ = std::fs::remove_dir_all(&self.root);
     }
+}
+
+/// a socket where the channel of `rig` is, for a test that plays what serves it.
+#[cfg(unix)]
+pub fn channel(rig: &Rig) -> UnixListener {
+    DirBuilder::new()
+        .mode(0o700)
+        .create(rig.places.channel_directory())
+        .unwrap();
+    UnixListener::bind(rig.places.socket_path()).unwrap()
 }
 
 /// a named pipe that a test holds, as another program would.

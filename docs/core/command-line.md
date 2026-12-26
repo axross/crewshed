@@ -216,7 +216,9 @@ Commands wait and follow by these rules:
   whatever the operation's state is.
 - `--request-key` passes the caller's key. A repeat of a command that writes the
   configuration has to pass the same `--revision` too, since the parameters have
-  to be the same.
+  to be the same. A key has [1 to 200 characters](./protocol-v3.md#text-fields).
+  Any other ends as a usage error, for `core start` too, whether or not a core
+  runs.
 
 ## Output
 

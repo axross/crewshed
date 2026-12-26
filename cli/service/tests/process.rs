@@ -23,6 +23,10 @@ use crewshed_client::params::ClientInfo;
 use crewshed_client::places::Places;
 use crewshed_core::agent::connect_raw;
 use crewshed_core::instance::roots::Roots;
+#[cfg(windows)]
+use crewshed_core::instance::windows::control_pipe_options;
+#[cfg(windows)]
+use interprocess::os::windows::named_pipe::pipe_mode;
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -264,6 +268,10 @@ async fn a_core_does_not_start_while_the_lock_is_held() {
     let (status, _, err) = Core::start(&root.0, &[]).ended();
     assert_eq!(status.code(), Some(6), "{err}");
     assert!(err.contains("another core of this user"), "{err}");
+    assert!(
+        err.contains("\nTry again, and if it goes on, end the core's process.\n"),
+        "{err}"
+    );
     // the first one is not disturbed
     call(&connection, "core.ping", json!({})).await.unwrap();
     stop(&connection).await;
@@ -285,6 +293,13 @@ fn a_core_does_not_start_while_another_holds_the_computers_lock() {
     let (status, _, err) = Core::start(&root.0, &[]).ended();
     assert_eq!(status.code(), Some(6), "{err}");
     assert!(err.contains("the computer's lock is taken"), "{err}");
+    assert!(
+        err.contains(
+            "\nEnd the program that holds it first: another user's core, or another Crewshed \
+             program.\n"
+        ),
+        "{err}"
+    );
     assert!(!places.log_directory().exists());
 }
 
@@ -297,16 +312,35 @@ fn a_failure_before_the_log_is_open_sends_no_one_to_it() {
     std::fs::write(places.log_directory(), "").unwrap();
     let (status, _, err) = Core::start(&root.0, &[]).ended();
     assert_eq!(status.code(), Some(1), "{err}");
-    assert!(err.contains("Correct what the message names"), "{err}");
-    assert!(!err.contains("core's log"), "{err}");
+    let told = "\nCorrect what the message names, then run `crewshed core start` again.\n";
+    assert!(err.contains(told), "{err}");
 
     // the channel cannot be opened, which comes after the log
     std::fs::remove_file(places.log_directory()).unwrap();
     std::fs::create_dir(places.socket_path()).unwrap();
     let (status, _, err) = Core::start(&root.0, &[]).ended();
     assert_eq!(status.code(), Some(1), "{err}");
-    assert!(err.contains("Read the core's log"), "{err}");
+    let told = "\nRead the core's log, then run `crewshed core start` again.\n";
+    assert!(err.contains(told), "{err}");
     assert!(places.log_directory().is_dir());
+}
+
+/// a pipe's name can be taken by any process, also one of another account.
+#[cfg(windows)]
+#[test]
+fn a_core_whose_channels_name_is_taken_does_not_start() {
+    let root = Folder::new();
+    let (options, _) = control_pipe_options(&Roots::for_tests(&root.0)).unwrap();
+    let _taken = options.create_duplex::<pipe_mode::Bytes>().unwrap();
+    let (status, _, err) = Core::start(&root.0, &[]).ended();
+    assert_eq!(status.code(), Some(6), "{err}");
+    assert!(
+        err.contains(
+            "\nEnd the program that holds the channel's name, which can be another user's, \
+             or restart the computer.\n"
+        ),
+        "{err}"
+    );
 }
 
 #[test]
@@ -315,6 +349,10 @@ fn a_core_with_administrator_rights_does_not_start() {
     let (status, _, err) = Core::start(&root.0, &["--test-elevated", "yes"]).ended();
     assert_eq!(status.code(), Some(6), "{err}");
     assert!(err.contains("administrator rights"), "{err}");
+    assert!(
+        err.contains("\nRun `crewshed core start` in an ordinary terminal.\n"),
+        "{err}"
+    );
     assert!(!Places::for_tests(&root.0).log_directory().exists());
 }
 

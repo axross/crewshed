@@ -142,11 +142,20 @@ fn a_core_that_refuses_leaves_the_reason_which_the_client_shows() {
     if !can_start() {
         return;
     }
-    for (core_args, code, reason) in [
-        (&["--test-store=unusable"][..], 12, "store_failed"),
-        (&["--test-sandbox=inside"], 4, "sandboxed"),
-        (&["--test-elevated=yes"], 6, "cannot_drop_rights"),
-        (&["--test-sandbox=failed"], 4, "sandboxed"),
+    let store = if cfg!(target_os = "macos") {
+        "Unlock the login keychain in Keychain Access, then start the core again."
+    } else if cfg!(windows) {
+        "Make sure that the Credential Manager of this user works, then start the core again."
+    } else {
+        "Run the core on Windows or macOS."
+    };
+    let outside = "Start the core outside the sandbox with `crewshed core start`.";
+    let ordinary = "Run `crewshed core start` in an ordinary terminal.";
+    for (core_args, code, reason, next_step) in [
+        (&["--test-store=unusable"][..], 12, "store_failed", store),
+        (&["--test-sandbox=inside"], 4, "sandboxed", outside),
+        (&["--test-elevated=yes"], 6, "cannot_drop_rights", ordinary),
+        (&["--test-sandbox=failed"], 4, "sandboxed", outside),
     ] {
         let rig = Rig::new();
         let args: Vec<String> = core_args
@@ -156,8 +165,7 @@ fn a_core_that_refuses_leaves_the_reason_which_the_client_shows() {
         let mut args: Vec<&str> = args.iter().map(String::as_str).collect();
         args.extend(["core", "start"]);
         let ran = rig.run(&args);
-        let error = ran.refused(code, reason);
-        assert!(error["next_step"].is_string(), "{error}");
+        ran.refused_with(code, reason, next_step);
         assert!(ran.took < REPORTED_WITHIN, "{ran:?}");
         // the reason is removed once it has served
         let left = std::fs::read_dir(rig.places.attempts_directory())
@@ -175,7 +183,12 @@ fn a_core_that_ends_while_it_starts_is_reported_with_its_log() {
     }
     let rig = Rig::new();
     let ran = rig.run(&["--test-core-arg=--test-crash", "core", "start"]);
-    let error = ran.refused(13, "core_ended");
+    let error = ran.refused_with(
+        13,
+        "core_ended",
+        "Run `crewshed core status` in a moment. If no core runs, read the core's log, then \
+         run `crewshed core start` again.",
+    );
     let logs = rig.places.log_directory().display().to_string();
     assert!(
         error["message"].as_str().unwrap().contains(&logs),
@@ -183,6 +196,10 @@ fn a_core_that_ends_while_it_starts_is_reported_with_its_log() {
     );
     assert!(ran.took < ENDS_WITHIN, "{ran:?}");
 }
+
+/// the next step where a core of this user does not answer.
+const TRY_AGAIN: &str =
+    "Try again in a moment, and if it still does not answer then, end the core's process.";
 
 /// the process that the message of an error names.
 #[track_caller]
@@ -203,7 +220,7 @@ fn a_core_of_this_user_that_does_not_answer_is_said_and_none_is_started() {
     let rig = Rig::new();
     let silent = "--test-core-arg=--test-silent";
     let first = rig.run(&[silent, "core", "start"]);
-    let process = named_process(&first.refused(11, "core_silent"));
+    let process = named_process(&first.refused_with(11, "core_silent", TRY_AGAIN));
     assert!(first.took < ENDS_WITHIN, "{first:?}");
     std::fs::remove_dir_all(rig.places.attempts_directory()).unwrap();
 
@@ -215,7 +232,8 @@ fn a_core_of_this_user_that_does_not_answer_is_said_and_none_is_started() {
         &["core", "stop"],
     ] {
         let ran = rig.run(command);
-        assert_eq!(named_process(&ran.refused(11, "core_silent")), process);
+        let error = ran.refused_with(11, "core_silent", TRY_AGAIN);
+        assert_eq!(named_process(&error), process);
         assert!(ran.took < ENDS_WITHIN, "{ran:?}");
     }
     // one core, of the first start
@@ -232,8 +250,19 @@ fn a_held_lock_of_this_users_core_starts_none() {
     let _held = lock::try_take(&rig.places, Lock::Core).unwrap().unwrap();
     for command in [&["core", "start"][..], &["core", "status"]] {
         let ran = rig.run(command);
-        ran.refused(11, "core_silent");
+        ran.refused_with(11, "core_silent", TRY_AGAIN);
         assert!(ran.took < ENDS_WITHIN, "{ran:?}");
+    }
+    // where no process is known, on Windows, another program can hold the lock
+    #[cfg(windows)]
+    {
+        std::fs::remove_file(rig.places.core_process_file()).unwrap();
+        rig.run(&["core", "status"]).refused_with(
+            11,
+            "core_silent",
+            "Try again in a moment, and if it still does not answer then, end the core's \
+             process, or restart the computer to end a program that took the name.",
+        );
     }
     rig.launched_nothing();
     rig.started_nothing();
@@ -369,56 +398,83 @@ impl Drop for Killed {
     }
 }
 
+/// holds the computer's lock as another program does, for as long as what this gives
+/// lives.
 #[cfg(unix)]
+fn hold_the_computers_lock(rig: &Rig) -> std::fs::File {
+    let file = std::fs::File::create(rig.places.lock_file()).unwrap();
+    file.lock().unwrap();
+    file
+}
+
+#[cfg(windows)]
+fn hold_the_computers_lock(rig: &Rig) -> common::Pipe {
+    common::pipe(&rig.places.lock_pipe_name())
+}
+
 #[test]
 fn a_computers_lock_that_another_holds_is_said_and_no_core_is_started() {
     let rig = Rig::new();
-    let file = std::fs::File::create(rig.places.lock_file()).unwrap();
-    file.lock().unwrap();
+    let _held = hold_the_computers_lock(&rig);
     for command in [&["core", "start"][..], &["core", "status"]] {
         let ran = rig.run(command);
-        ran.refused(6, "other_user");
+        ran.refused_with(
+            6,
+            "other_user",
+            "End the program that holds it first: another user's core, or another Crewshed \
+             program.",
+        );
         assert!(ran.took < REPORTED_WITHIN, "{ran:?}");
     }
     rig.launched_nothing();
     rig.started_nothing();
 }
 
-/// the agent of the app as it is today answers a hello of version 3 with an error of
+/// answers a hello of version 3 as the agent of the app does today, with an error of
 /// version 2.
+fn answer_as_the_gui(stream: impl std::io::Read + std::io::Write) {
+    use std::io::{BufRead, BufReader};
+
+    let mut reader = BufReader::new(stream);
+    let mut line = String::new();
+    let _ = reader.read_line(&mut line);
+    let _ = reader.get_mut().write_all(
+        b"{\"type\":\"error\",\"error\":{\"code\":\"unsupported_protocol\",\
+          \"message\":\"no\"}}\n",
+    );
+}
+
 #[cfg(unix)]
-#[test]
-fn the_current_guis_agent_is_named_and_no_core_is_started() {
-    use std::io::{BufRead, BufReader, Write};
+fn serve_as_the_gui(rig: &Rig) {
     use std::os::unix::fs::DirBuilderExt;
     use std::os::unix::net::UnixListener;
 
-    let rig = Rig::new();
-    let file = std::fs::File::create(rig.places.lock_file()).unwrap();
-    file.lock().unwrap();
     std::fs::DirBuilder::new()
         .mode(0o700)
         .create(rig.places.channel_directory())
         .unwrap();
     let listener = UnixListener::bind(rig.places.socket_path()).unwrap();
-    std::thread::spawn(move || {
-        for stream in listener.incoming().flatten() {
-            let mut line = String::new();
-            let mut reader = BufReader::new(stream);
-            let _ = reader.read_line(&mut line);
-            let _ = reader.get_mut().write_all(
-                b"{\"type\":\"error\",\"error\":{\"code\":\"unsupported_protocol\",\
-                  \"message\":\"no\"}}\n",
-            );
-        }
-    });
+    std::thread::spawn(move || listener.incoming().flatten().for_each(answer_as_the_gui));
+}
+
+#[cfg(windows)]
+fn serve_as_the_gui(rig: &Rig) {
+    let listener = common::pipe(&rig.places.control_pipe_name(&common::user_sid()));
+    std::thread::spawn(move || listener.incoming().flatten().for_each(answer_as_the_gui));
+}
+
+#[test]
+fn the_current_guis_agent_is_named_and_no_core_is_started() {
+    let rig = Rig::new();
+    let _held = hold_the_computers_lock(&rig);
+    serve_as_the_gui(&rig);
     for command in [
         &["core", "start"][..],
         &["core", "status"],
         &["core", "stop"],
     ] {
         let ran = rig.run(command);
-        ran.refused(6, "current_gui");
+        ran.refused_with(6, "current_gui", "Quit the Crewshed app.");
         assert!(ran.took < REPORTED_WITHIN, "{ran:?}");
     }
     rig.launched_nothing();
@@ -436,7 +492,16 @@ fn inside_a_sandbox_no_core_is_started_and_none_is_said_to_be_missing() {
         ] {
             let mut args = vec!["--test-sandbox", answer];
             args.extend(command);
-            rig.run(&args).refused(4, "sandboxed");
+            let next_step = if command == ["core", "start"] {
+                "Start the core outside the sandbox with `crewshed core start`.".to_string()
+            } else {
+                format!(
+                    "Run this command outside the sandbox, or allow it to connect to the \
+                     core's channel, {}.",
+                    rig.places.channel_address()
+                )
+            };
+            rig.run(&args).refused_with(4, "sandboxed", &next_step);
         }
     }
     rig.launched_nothing();
@@ -460,7 +525,11 @@ fn a_real_sandbox_of_macos_is_found() {
         .arg(command.get_program())
         .args(command.get_args())
         .stdin(Stdio::null());
-    common::ran(&mut sandboxed).refused(4, "sandboxed");
+    common::ran(&mut sandboxed).refused_with(
+        4,
+        "sandboxed",
+        "Start the core outside the sandbox with `crewshed core start`.",
+    );
     rig.launched_nothing();
     rig.started_nothing();
 }
@@ -470,7 +539,11 @@ fn a_real_sandbox_of_macos_is_found() {
 fn without_a_user_at_the_screen_no_core_is_started() {
     let rig = Rig::new();
     let ran = rig.run(&["--test-signed-in", "no", "core", "start"]);
-    ran.refused(6, "not_signed_in");
+    ran.refused_with(
+        6,
+        "not_signed_in",
+        "Sign in at the screen, then run `crewshed core start`.",
+    );
     assert!(ran.took < REPORTED_WITHIN, "{ran:?}");
     rig.started_nothing();
 }

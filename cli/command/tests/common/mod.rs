@@ -10,12 +10,16 @@
     dead_code
 )]
 
+#[cfg(windows)]
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use crewshed_client::places::Places;
+#[cfg(windows)]
+use interprocess::os::windows::named_pipe::{PipeListener, PipeListenerOptions, pipe_mode};
 use serde_json::Value;
 
 /// the longest that a test core lives, should a test leave it.
@@ -73,6 +77,14 @@ impl Ran {
         let error = self.error();
         assert_eq!(error["reason"], reason, "{self:?}");
         assert!(self.out.is_empty(), "{self:?}");
+        error
+    }
+
+    /// [`Self::refused`], with the next step in full.
+    #[track_caller]
+    pub fn refused_with(&self, code: i32, reason: &str, next_step: &str) -> Value {
+        let error = self.refused(code, reason);
+        assert_eq!(error["next_step"], next_step, "{self:?}");
         error
     }
 }
@@ -185,6 +197,32 @@ impl Drop for Rig {
         crewshed_client::start::remove_test_jobs(&self.places);
         let _ = std::fs::remove_dir_all(&self.root);
     }
+}
+
+/// a named pipe that a test holds, as another program would.
+#[cfg(windows)]
+pub type Pipe = PipeListener<pipe_mode::Bytes, pipe_mode::Bytes>;
+
+#[cfg(windows)]
+pub fn pipe(name: &str) -> Pipe {
+    PipeListenerOptions::new()
+        .path(OsStr::new(name))
+        .create_duplex::<pipe_mode::Bytes>()
+        .unwrap()
+}
+
+/// the SID of this user, which the names of a user's pipes hold.
+#[cfg(windows)]
+pub fn user_sid() -> String {
+    let output = Command::new("whoami")
+        .args(["/user", "/fo", "csv", "/nh"])
+        .output()
+        .unwrap();
+    // one line, "name","SID"
+    let said = String::from_utf8_lossy(&output.stdout);
+    let sid = said.trim().rsplit(',').next().unwrap().trim_matches('"');
+    assert!(sid.starts_with("S-1-"), "{said}");
+    sid.to_string()
 }
 
 /// sets its flag when it is dropped, so that a thread which serves until then ends

@@ -324,7 +324,11 @@ fn a_lost_answer_of_a_stop_is_done_only_where_the_core_said_that_it_ends() {
         "{\"jsonrpc\":\"2.0\",\"method\":\"core.ending\",\"params\":{}}\n",
     );
     let ran = rig.run(&["core", "stop", "--preview"]);
-    ran.refused(11, "core_silent");
+    ran.refused_with(
+        11,
+        "core_silent",
+        "Try again, and if it goes on, end the core's process.",
+    );
 }
 
 #[cfg(unix)]
@@ -418,17 +422,19 @@ fn blocked_access_is_said_with_what_to_allow() {
     let channel = rig.places.channel_directory();
     std::fs::create_dir(channel).unwrap();
     std::fs::set_permissions(channel, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let private = format!(
+        "Make {} a folder of your own, not a link, with mode 0700, then run the command again.",
+        rig.places.folder().display()
+    );
     for command in [
         &["core", "status"][..],
         &["core", "start"],
         &["core", "stop"],
     ] {
         let ran = rig.run(command);
-        let error = ran.refused(4, "access_denied");
+        let error = ran.refused_with(4, "access_denied", &private);
         let message = error["message"].as_str().unwrap();
         assert!(message.contains("cannot tell whether"), "{message}");
-        let private = error["next_step"].as_str().unwrap();
-        assert!(private.contains("mode 0700"), "{private}");
     }
     rig.launched_nothing();
     rig.started_nothing();
@@ -457,36 +463,34 @@ fn a_sandbox_that_blocks_the_channel_is_named_with_what_to_do() {
             .stdin(std::process::Stdio::null());
         common::ran(&mut sandboxed)
     };
-    let outside = |next_step: &Value| {
-        let next_step = next_step.as_str().unwrap();
-        assert!(next_step.contains("outside the sandbox"), "{next_step}");
-        next_step.to_string()
-    };
-
+    let look = format!(
+        "Run this command outside the sandbox, or allow it to connect to the core's channel, \
+         {socket}."
+    );
     for command in [
         &["core", "status"][..],
         &["core", "stop"],
         &["core", "stop", "--preview"],
         &["core", "start", "--preview"],
     ] {
-        let error = sandboxed(command).refused(4, "sandboxed");
+        let error = sandboxed(command).refused_with(4, "sandboxed", &look);
         let message = error["message"].as_str().unwrap();
         assert!(message.contains("cannot tell whether"), "{message}");
-        let next_step = outside(&error["next_step"]);
-        assert!(next_step.contains(&socket), "{next_step}");
-        assert!(!next_step.contains("core start"), "{next_step}");
     }
 
-    let error = sandboxed(&["core", "start"]).refused(4, "sandboxed");
+    let error = sandboxed(&["core", "start"]).refused_with(
+        4,
+        "sandboxed",
+        "Start the core outside the sandbox with `crewshed core start`.",
+    );
     let message = error["message"].as_str().unwrap();
     assert!(message.contains("cannot tell whether"), "{message}");
-    assert!(outside(&error["next_step"]).contains("`crewshed core start`"));
 
     let version = sandboxed(&["core", "version"]);
     assert_eq!(version.code, 0, "{version:?}");
     let unknown = &version.document()["unknown"];
     assert_eq!(unknown["reason"], "sandboxed");
-    assert!(outside(&unknown["next_step"]).contains(&socket));
+    assert_eq!(unknown["next_step"], look.as_str());
 }
 
 #[test]

@@ -102,9 +102,11 @@ mod tests {
         sender.send(ending()).unwrap();
         let kept = gone(&places, &mut notifications, Duration::from_millis(300)).await;
         std::fs::remove_dir_all(root).unwrap();
+        let error = kept.unwrap_err();
+        assert_eq!(error.data.reason, ReasonCode::CoreSilent.into());
         assert_eq!(
-            kept.map_err(|error| error.data.reason),
-            Err(ReasonCode::CoreSilent.into())
+            error.data.next_step.as_deref(),
+            Some("Try again, and if it goes on, end the core's process.")
         );
     }
 }

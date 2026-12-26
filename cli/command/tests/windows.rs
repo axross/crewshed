@@ -15,6 +15,7 @@
 
 mod common;
 
+use std::ffi::OsStr;
 use std::io::Write;
 use std::os::windows::io::AsRawHandle;
 use std::os::windows::process::CommandExt;
@@ -23,6 +24,9 @@ use std::time::Duration;
 
 use common::{Ran, Rig};
 use crewshed_client::lock;
+use interprocess::os::windows::ToWtf16;
+use interprocess::os::windows::named_pipe::{PipeListenerOptions, pipe_mode};
+use interprocess::os::windows::security_descriptor::SecurityDescriptor;
 use win32job::{ExtendedLimitInfo, Job};
 use winsafe::{self as w, co};
 
@@ -52,6 +56,9 @@ fn job(leave: bool) -> Job {
     }
     Job::create_with_limit_info(&limits).unwrap()
 }
+
+/// the next step where a job lets nothing leave.
+const ANOTHER_TERMINAL: &str = "Start the core from another terminal with `crewshed core start`.";
 
 /// a rig whose starts leave jobs as they do outside the tests.
 fn leaving() -> Rig {
@@ -86,7 +93,7 @@ fn a_core_leaves_a_job_that_lets_it_and_outlives_the_job() {
 fn a_job_that_lets_nothing_leave_is_said_and_no_core_is_started() {
     let rig = leaving();
     let ran = started_in(&rig, &[&job(false)]);
-    ran.refused(6, "job_forbids_breakaway");
+    ran.refused_with(6, "job_forbids_breakaway", ANOTHER_TERMINAL);
     rig.started_nothing();
 }
 
@@ -97,7 +104,7 @@ fn a_job_around_one_that_lets_leave_is_said_and_no_core_is_started() {
     let rig = leaving();
     let (outer, inner) = (job(false), job(true));
     let ran = started_in(&rig, &[&outer, &inner]);
-    ran.refused(6, "job_forbids_breakaway");
+    ran.refused_with(6, "job_forbids_breakaway", ANOTHER_TERMINAL);
     rig.started_nothing();
 }
 
@@ -143,10 +150,46 @@ fn a_core_started_by_a_program_of_low_priority_has_the_normal_one() {
     );
 }
 
+/// a pipe of the channel's name that admits nobody stands for a system that keeps a
+/// command from the channel.
+#[test]
+fn blocked_access_is_said_with_what_to_allow() {
+    let rig = Rig::new();
+    // a list of who may open it, with nobody on it
+    let nobody = OsStr::new("D:P").to_wtf_16().unwrap();
+    let _closed = PipeListenerOptions::new()
+        .path(OsStr::new(
+            &rig.places.control_pipe_name(&common::user_sid()),
+        ))
+        .security_descriptor(Some(SecurityDescriptor::deserialize(&nobody).unwrap()))
+        .create_duplex::<pipe_mode::Bytes>()
+        .unwrap();
+    let allow = format!(
+        "Allow this command to use {}.",
+        rig.places.channel_address()
+    );
+    for command in [
+        &["core", "status"][..],
+        &["core", "start"],
+        &["core", "stop"],
+    ] {
+        let ran = rig.run(command);
+        let error = ran.refused_with(4, "access_denied", &allow);
+        let message = error["message"].as_str().unwrap();
+        assert!(message.contains("cannot tell whether"), "{message}");
+    }
+    rig.launched_nothing();
+    rig.started_nothing();
+}
+
 #[test]
 fn a_terminal_with_administrator_rights_starts_no_core() {
     let rig = Rig::new();
     let ran = rig.run(&["--test-elevated", "yes", "core", "start"]);
-    ran.refused(6, "cannot_drop_rights");
+    ran.refused_with(
+        6,
+        "cannot_drop_rights",
+        "Run `crewshed core start` in an ordinary terminal.",
+    );
     rig.started_nothing();
 }

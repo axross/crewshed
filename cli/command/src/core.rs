@@ -252,20 +252,18 @@ async fn version(finder: Result<Finder, Box<RpcError>>, output: &mut Output<'_>)
         unknown: None,
     };
     let found = match finder {
-        Ok(finder) => finder.find().await,
+        Ok(finder) => finder
+            .find()
+            .await
+            .and_then(|found| found.ok_or_else(|| Box::new(no_core()))),
         Err(error) => Err(error),
     };
     let core = match found {
-        Ok(Some(reached)) => {
+        Ok(reached) => {
             let core = reached.connection.hello().core_version.clone();
             document.relation = Some(compare(&reached, output));
             document.core = Some(core.clone());
             core
-        }
-        Ok(None) => {
-            let why = no_core();
-            document.unknown = Some(Box::new(why.data));
-            format!("not known: {}", why.message)
         }
         Err(error) => {
             let why: ErrorData = error.data;

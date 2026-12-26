@@ -28,7 +28,9 @@ const OWN: &str = env!("CARGO_PKG_VERSION");
 fn core_program(invocation: &Invocation) -> std::io::Result<PathBuf> {
     #[cfg(debug_assertions)]
     if invocation.test.place_unread {
-        return Err(std::io::Error::other("the test says that it cannot be read"));
+        return Err(std::io::Error::other(
+            "the test says that it cannot be read",
+        ));
     }
     #[cfg(not(debug_assertions))]
     let _ = invocation;

@@ -92,13 +92,24 @@ impl Failure {
         Self::new(code, refusal.reason, refusal.message, refusal.next_step)
     }
 
-    /// a fault that no other reason names.
+    /// a fault that no other reason names, of a core whose log is open.
     fn ended(message: impl Into<String>) -> Self {
         Self::new(
             EXIT_FAILED,
             ReasonCode::CoreEnded,
             message,
             "Read the core's log, then run `crewshed core start` again.",
+        )
+    }
+
+    /// such a fault from before the log is open, or of opening it, so that the log has
+    /// nothing of it.
+    fn unlogged(message: impl Into<String>) -> Self {
+        Self::new(
+            EXIT_FAILED,
+            ReasonCode::CoreEnded,
+            message,
+            "Correct what the message names, then run `crewshed core start` again.",
         )
     }
 
@@ -198,7 +209,7 @@ pub(super) fn run(options: Options) -> Result<(), Failure> {
     match on_core_stack(|| resident(&options)) {
         Ok(Ok(ended)) => ended,
         Ok(Err(_)) => Err(Failure::ended("the core ran into a fault")),
-        Err(error) => Err(Failure::ended(format!(
+        Err(error) => Err(Failure::unlogged(format!(
             "the core's thread cannot start: {error}"
         ))),
     }
@@ -212,12 +223,12 @@ fn folders(test_root: Option<&Path>) -> Result<(Places, Roots), Failure> {
     }
     #[cfg(not(debug_assertions))]
     let _ = test_root;
-    let places = Places::of_this_host().map_err(|error| Failure::ended(error.to_string()))?;
+    let places = Places::of_this_host().map_err(|error| Failure::unlogged(error.to_string()))?;
     #[cfg(any(target_os = "macos", windows))]
     let roots = Roots::in_folders(places.folder(), places.log_directory());
     // there are no places to begin with on another system
     #[cfg(not(any(target_os = "macos", windows)))]
-    let roots = Roots::of_this_host().map_err(|error| Failure::ended(error.to_string()))?;
+    let roots = Roots::of_this_host().map_err(|error| Failure::unlogged(error.to_string()))?;
     Ok((places, roots))
 }
 
@@ -248,9 +259,9 @@ fn tried_again<T, E>(mut take: impl FnMut() -> Result<Option<T>, E>) -> Result<O
 fn user_lock(places: &Places) -> Result<Held, Failure> {
     // the lock is in the folder of the channel, which must be this user's alone
     lock::prepare(places)
-        .map_err(|error| Failure::ended(format!("the channel cannot be opened: {error}")))?;
+        .map_err(|error| Failure::unlogged(format!("the channel cannot be opened: {error}")))?;
     tried_again(|| lock::try_take(places, Lock::Core))
-        .map_err(|error| Failure::ended(format!("the core's lock cannot be taken: {error}")))?
+        .map_err(|error| Failure::unlogged(format!("the core's lock cannot be taken: {error}")))?
         .ok_or_else(|| {
             Failure::new(
                 EXIT_REFUSED,
@@ -267,7 +278,7 @@ fn machine_lock(roots: &Roots) -> Result<InstanceLock, Failure> {
         Err(LockError::Held) => Ok(None),
         Err(other) => Err(other),
     })
-    .map_err(|error| Failure::ended(error.to_string()))?
+    .map_err(|error| Failure::unlogged(error.to_string()))?
     .ok_or_else(|| {
         Failure::new(
             EXIT_REFUSED,
@@ -305,7 +316,7 @@ fn locked(roots: &Roots, places: &Places, options: &Options) -> Result<(), Failu
     #[cfg(debug_assertions)]
     options.test.crash();
     let log = AgentLog::open(roots.log_directory(), AgentLog::default_max_bytes())
-        .map_err(|error| Failure::ended(error.to_string()))?;
+        .map_err(|error| Failure::unlogged(error.to_string()))?;
     hide_panic_messages();
     #[cfg(windows)]
     normal_priority(&log);

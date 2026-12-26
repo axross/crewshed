@@ -289,6 +289,28 @@ fn a_core_does_not_start_while_another_holds_the_computers_lock() {
     assert!(!places.log_directory().exists());
 }
 
+/// a failure sends to the log only where the log was open to take it.
+#[cfg(unix)]
+#[test]
+fn a_failure_before_the_log_is_open_sends_no_one_to_it() {
+    let root = Folder::new();
+    let places = Places::for_tests(&root.0);
+    // the log cannot be opened, since a file is where its folder would be
+    std::fs::write(places.log_directory(), "").unwrap();
+    let (status, _, err) = Core::start(&root.0, &[]).ended();
+    assert_eq!(status.code(), Some(1), "{err}");
+    assert!(err.contains("Correct what the message names"), "{err}");
+    assert!(!err.contains("core's log"), "{err}");
+
+    // the channel cannot be opened, which comes after the log
+    std::fs::remove_file(places.log_directory()).unwrap();
+    std::fs::create_dir(places.socket_path()).unwrap();
+    let (status, _, err) = Core::start(&root.0, &[]).ended();
+    assert_eq!(status.code(), Some(1), "{err}");
+    assert!(err.contains("Read the core's log"), "{err}");
+    assert!(places.log_directory().is_dir());
+}
+
 #[test]
 fn a_core_with_administrator_rights_does_not_start() {
     let root = Folder::new();

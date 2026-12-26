@@ -12,6 +12,7 @@ use crewshed_client::loss::Accept;
 use crewshed_client::params::StopMode;
 
 /// the commands of the contract that this version does not have, each with its verbs.
+// TODO(#376): each command leaves this list as the epic's issue for it builds it.
 const LATER: &[(&str, &[&str])] = &[
     ("runners", &["start", "stop", "restart", "status"]),
     ("operations", &["list", "show", "follow", "cancel"]),
@@ -137,6 +138,7 @@ fn duration(text: &str) -> Result<NonZeroU64, &'static str> {
 
 /// the help of an option of `core start` that is for the replacing of an older core,
 /// which this version does not do.
+// TODO(#365): replace an older core, and give each of these options its own help.
 const NO_EFFECT_YET: &str = "No effect yet: this version replaces no older core";
 
 fn core_command() -> Command {

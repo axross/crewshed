@@ -1,7 +1,6 @@
 //! whether this process has administrator rights on Windows, which a core does not
 //! run with. a client looks before it starts one, and a core looks before it takes a
-//! lock. a way to drop the rights belongs to the client's start, after which the core
-//! has the user's ordinary rights and passes.
+//! lock.
 
 use crate::error::{ReasonCode, RpcError};
 

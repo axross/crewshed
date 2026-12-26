@@ -26,7 +26,6 @@ use crate::places::Places;
 use crate::rights;
 
 pub(super) fn start(start: &Start) -> Result<Routed, Box<RpcError>> {
-    // a way to drop the rights belongs here
     rights::refuse_administrator(start.answers.elevated())?;
     let program = text(start.program.as_os_str())?;
     let args = start

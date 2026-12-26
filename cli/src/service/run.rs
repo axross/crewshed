@@ -266,7 +266,7 @@ fn user_lock(places: &Places) -> Result<Held, Failure> {
             Failure::new(
                 EXIT_REFUSED,
                 ReasonCode::CoreSilent,
-                "another core of this user is there, so this one does not start",
+                "the lock of this user's core is taken, so this one does not start",
                 find::TRY_AGAIN_OR_END_THE_CORE,
             )
         })

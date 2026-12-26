@@ -267,7 +267,10 @@ async fn a_core_does_not_start_while_the_lock_is_held() {
     let connection = first.connected(&root.0).await;
     let (status, _, err) = Core::start(&root.0, &[]).ended();
     assert_eq!(status.code(), Some(6), "{err}");
-    assert!(err.contains("another core of this user"), "{err}");
+    assert!(
+        err.contains("the lock of this user's core is taken"),
+        "{err}"
+    );
     assert!(
         err.contains("\nTry again, and if it goes on, end the core's process.\n"),
         "{err}"

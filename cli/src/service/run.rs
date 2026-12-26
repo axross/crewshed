@@ -1,8 +1,8 @@
 //! the core's process: it looks for a sandbox and for administrator rights, takes
 //! the lock of its user's core and then the machine's lock, checks that the token
-//! store can be used, opens the channel, reads the configuration, and serves until it
-//! is told to stop, by a client or by the system. where it refuses to start, it leaves
-//! the reason for the client that started it.
+//! store can be used, opens the channel, reads the configuration, and serves until a
+//! client tells it to stop, or on a Mac the system does. where it refuses to start, it
+//! leaves the reason for the client that started it.
 
 use std::hash::{BuildHasher, RandomState};
 use std::path::Path;

@@ -6,6 +6,10 @@
 #[cfg(any(target_os = "macos", all(test, unix)))]
 use std::path::PathBuf;
 
+/// the most that the tool which reads the account is given.
+#[cfg(target_os = "macos")]
+const WITHIN: std::time::Duration = std::time::Duration::from_secs(2);
+
 /// a Mac user's entry of the account database.
 #[cfg(any(target_os = "macos", all(test, unix)))]
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -42,14 +46,13 @@ fn parsed(entry: &str) -> Option<Account> {
 pub(crate) fn of_this_user() -> std::io::Result<&'static Account> {
     use std::io;
     use std::sync::OnceLock;
-    use std::time::Duration;
 
     static ACCOUNT: OnceLock<Account> = OnceLock::new();
     if let Some(account) = ACCOUNT.get() {
         return Ok(account);
     }
     let failed = |why: String| io::Error::other(format!("the account cannot be read: {why}"));
-    let ran = crate::tool::run("/usr/bin/id", &["-P"], Duration::from_secs(2))
+    let ran = crate::tool::run("/usr/bin/id", &["-P"], WITHIN)
         .map_err(|error| failed(format!("id cannot be run: {error}")))?;
     let read = (ran.code == Some(0))
         .then(|| parsed(&ran.stdout))

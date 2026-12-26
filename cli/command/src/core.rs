@@ -19,7 +19,7 @@ use crewshed_client::stop;
 use crewshed_client::version::{Relation, relation};
 
 use crate::args::{Invocation, Stop, Verb};
-use crate::output::Output;
+use crate::output::{Output, REPORT_A_DEFECT};
 
 /// this command line's version.
 const OWN: &str = env!("CARGO_PKG_VERSION");
@@ -213,7 +213,7 @@ fn unanswered(error: CallError) -> Box<RpcError> {
         other => Box::new(RpcError::of(
             ReasonCode::CoreFault,
             other.to_string(),
-            "Report this as a defect.",
+            REPORT_A_DEFECT,
         )),
     }
 }
@@ -418,7 +418,7 @@ async fn finished(
         OperationState::Running => Err(Box::new(RpcError::of(
             ReasonCode::CoreFault,
             "the core ended its wait for an operation that still runs",
-            "Report this as a defect.",
+            REPORT_A_DEFECT,
         ))),
     }
 }

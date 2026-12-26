@@ -34,7 +34,7 @@ pub fn refuse_administrator(answer: Option<bool>) -> Result<(), Refusal> {
         None => platform::administrator().map_err(|error| Refusal {
             reason: ReasonCode::OperationFailed,
             message: format!("the core cannot be started: the rights cannot be read: {error}"),
-            next_step: "Try `crewshed core start` again.",
+            next_step: crate::start::TRY_START_AGAIN,
         })?,
     };
     if !administrator {

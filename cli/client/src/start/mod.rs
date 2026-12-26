@@ -114,13 +114,16 @@ impl Start {
     }
 }
 
+/// the next step after a start that could not be made.
+pub(crate) const TRY_START_AGAIN: &str = "Try `crewshed core start` again.";
+
 /// a failure of the route itself, after which no core was started.
 #[must_use]
 pub fn failed(why: impl std::fmt::Display) -> Box<RpcError> {
     Box::new(RpcError::of(
         ReasonCode::OperationFailed,
         format!("the core cannot be started: {why}"),
-        "Try `crewshed core start` again.",
+        TRY_START_AGAIN,
     ))
 }
 

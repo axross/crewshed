@@ -9,6 +9,9 @@ use serde::Serialize;
 /// an interrupted wait.
 pub const EXIT_INTERRUPTED: u8 = 130;
 
+/// the next step after a failure that only a defect gives.
+pub const REPORT_A_DEFECT: &str = "Report this as a defect.";
+
 /// the exit code of each category of error, as `docs/core/command-line.md` lists them.
 pub fn exit_code(category: Category) -> u8 {
     match category {
@@ -100,7 +103,7 @@ impl<'a> Output<'a> {
         self.error(&RpcError::of(
             ReasonCode::CoreFault,
             message,
-            "Report this as a defect.",
+            REPORT_A_DEFECT,
         ))
     }
 }

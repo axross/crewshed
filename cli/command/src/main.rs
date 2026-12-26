@@ -11,8 +11,10 @@ use std::cell::RefCell;
 use std::io::Write;
 use std::process::ExitCode;
 
+use crewshed_client::error::Category;
+
 use crate::args::{Parsed, parse};
-use crate::output::{EXIT_INTERRUPTED, Output};
+use crate::output::{EXIT_INTERRUPTED, Output, exit_code};
 
 fn main() -> ExitCode {
     let args: Vec<std::ffi::OsString> = std::env::args_os().collect();
@@ -20,10 +22,9 @@ fn main() -> ExitCode {
     let code = run(args, &mut out, &mut err);
     let flushed = out.flush();
     ExitCode::from(match flushed {
-        Ok(()) => code,
         // the result did not reach its reader
-        Err(_) if code == 0 => 1,
-        Err(_) => code,
+        Err(_) if code == 0 => exit_code(Category::Internal),
+        _ => code,
     })
 }
 

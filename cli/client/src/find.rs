@@ -411,10 +411,9 @@ impl Finder {
         };
         match (self.locks(), pid) {
             (Err(blocker), _) => Seen::Blocked(blocker),
-            (Ok((true, _)), Some(pid)) => Seen::Silent(pid),
-            (Ok((true, _)), None) => Seen::Busy,
             (Ok((false, true)), _) => Seen::Held,
-            (Ok((false, false)), Some(pid)) => Seen::Silent(pid),
+            (Ok(_), Some(pid)) => Seen::Silent(pid),
+            (Ok((true, _)), None) => Seen::Busy,
             (Ok((false, false)), None) => Seen::Nothing,
         }
     }

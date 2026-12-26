@@ -42,7 +42,8 @@ macOS and Linux, until it receives `SIGTERM`, `SIGINT` or `SIGHUP`:
    ([The core service](./file-locations.md#the-core-service)).
 3. It takes the [machine's lock](./foreground-instance.md#single-instance-lock),
    the one the resident agent takes, so the two never run together. It tries each
-   lock again for a second.
+   lock again for a second, because a client that looks at a lock holds it for a
+   moment.
 4. It checks that the [token store](./token-store.md) can be used, by storing,
    reading back and removing an entry that holds no secret, under a new name at
    each start.

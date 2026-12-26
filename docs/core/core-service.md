@@ -100,10 +100,9 @@ runs while one is there.
    has just started. A command that waited longer, for the start lock or for a core
    that was ending, starts none and ends with `core_stopping`, where a core answered
    that it was stopping, or else with `busy`. The operator runs it again.
-5. The core checks for a sandbox itself, and on Windows for administrator
-   rights, for the case that something else started it. It takes the lock that
-   says "a core of this user", and then the machine's lock. It tries each again for a second, because a client that looks at a lock
-   holds it for a moment. Then it checks the token store and opens the channel.
+5. The core starts as [The core executable](./entry-points.md#the-core-executable)
+   lists. It checks for a sandbox itself, and on Windows for administrator rights,
+   for the case that something else started it.
 6. A core that refuses leaves the reason under the identifier of the attempt, in a
    file that only the user can read, and so does the first step of a start on
    Windows that cannot go on. The client shows the reason of its own attempt and

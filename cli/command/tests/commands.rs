@@ -385,6 +385,23 @@ fn a_start_while_a_core_stops_waits_for_it_and_starts_one() {
     assert_eq!(ran.document()["started"], true);
 }
 
+#[test]
+fn only_a_start_fails_where_the_commands_own_place_cannot_be_read() {
+    let rig = Rig::new();
+    let unread = |args: &[&str]| {
+        let mut all = vec!["--test-place-unread"];
+        all.extend(args);
+        rig.run(&all)
+    };
+    unread(&["core", "status"]).refused(3, "no_core");
+    let stop = unread(&["core", "stop"]);
+    assert_eq!(stop.code, 0, "{stop:?}");
+    let error = unread(&["core", "start"]).refused(13, "operation_failed");
+    let message = error["message"].as_str().unwrap();
+    assert!(message.contains("own place cannot be read"), "{message}");
+    rig.started_nothing();
+}
+
 /// the client reads nothing of the temporary folder, so one that cannot be used
 /// blocks nothing.
 #[cfg(target_os = "macos")]

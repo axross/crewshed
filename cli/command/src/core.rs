@@ -25,7 +25,13 @@ use crate::output::Output;
 const OWN: &str = env!("CARGO_PKG_VERSION");
 
 /// the core's executable, which lies beside this one.
-fn core_program() -> std::io::Result<PathBuf> {
+fn core_program(invocation: &Invocation) -> std::io::Result<PathBuf> {
+    #[cfg(debug_assertions)]
+    if invocation.test.place_unread {
+        return Err(std::io::Error::other("the test says that it cannot be read"));
+    }
+    #[cfg(not(debug_assertions))]
+    let _ = invocation;
     let own = std::env::current_exe()?;
     // a link to this executable names it from another folder
     #[cfg(unix)]
@@ -71,9 +77,6 @@ fn finder(invocation: &Invocation) -> Result<Finder, Box<RpcError>> {
             )),
         })
     };
-    let core = core_program().map_err(|error| {
-        unsupported(&format!("this command's own place cannot be read: {error}"))
-    })?;
     #[cfg(debug_assertions)]
     if invocation.test.account_unread {
         let why = std::io::Error::other("the test says that it cannot be read");
@@ -92,7 +95,8 @@ fn finder(invocation: &Invocation) -> Result<Finder, Box<RpcError>> {
     Ok(Finder {
         places,
         client: client(),
-        core,
+        // a start reads it: no other command needs it, or fails for want of it
+        core: PathBuf::new(),
         #[cfg(debug_assertions)]
         answers: invocation.test.answers(),
         #[cfg(not(debug_assertions))]
@@ -120,7 +124,7 @@ pub async fn execute(
     };
     let ended = match &invocation.verb {
         Verb::Start { preview: true } => preview_start(&finder, output).await,
-        Verb::Start { preview: false } => start(&finder, output).await,
+        Verb::Start { preview: false } => start(finder, core_program(invocation), output).await,
         Verb::Stop(asked) => stop_core(&finder, asked, output, waited).await,
         Verb::Status | Verb::Version => status(&finder, output).await,
     };
@@ -150,7 +154,16 @@ fn compare(reached: &Reached, output: &mut Output<'_>) -> Relation {
     found
 }
 
-async fn start(finder: &Finder, output: &mut Output<'_>) -> Result<u8, Box<RpcError>> {
+async fn start(
+    mut finder: Finder,
+    core: std::io::Result<PathBuf>,
+    output: &mut Output<'_>,
+) -> Result<u8, Box<RpcError>> {
+    finder.core = core.map_err(|error| {
+        crewshed_client::start::failed(format_args!(
+            "this command's own place cannot be read: {error}"
+        ))
+    })?;
     let reached = finder.start().await?;
     if reached.started {
         output.note("started a core");
@@ -435,9 +448,10 @@ mod testing {
         core_args: Vec<OsString>,
         gate: bool,
         pub account_unread: bool,
+        pub place_unread: bool,
     }
 
-    pub fn args() -> [Arg; 8] {
+    pub fn args() -> [Arg; 9] {
         let value = |name: &'static str| {
             Arg::new(name)
                 .long(name)
@@ -461,6 +475,7 @@ mod testing {
                 .value_parser(value_parser!(OsString)),
             value("test-gate").action(ArgAction::SetTrue),
             value("test-account-unread").action(ArgAction::SetTrue),
+            value("test-place-unread").action(ArgAction::SetTrue),
         ]
     }
 
@@ -494,6 +509,7 @@ mod testing {
                 core_args,
                 gate: deepest.get_flag("test-gate"),
                 account_unread: deepest.get_flag("test-account-unread"),
+                place_unread: deepest.get_flag("test-place-unread"),
             }
         }
 

@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use crewshed_client::VERSION;
 use crewshed_client::connection::CallError;
 use crewshed_client::error::{ErrorData, ReasonCode, RpcError};
-use crewshed_client::find::{Finder, Reached};
+use crewshed_client::find::{self, Finder, Reached};
 use crewshed_client::loss::Loss;
 use crewshed_client::operation::{Operation, OperationState};
 use crewshed_client::params::{ClientInfo, NoParams, OperationParams, StopParams};
@@ -208,7 +208,7 @@ fn unanswered(error: CallError) -> Box<RpcError> {
         CallError::Closed | CallError::Silent => Box::new(RpcError::of(
             ReasonCode::CoreSilent,
             "the core of this user stopped answering",
-            "Try again, and if it goes on, end the core's process.",
+            find::TRY_AGAIN_OR_END_THE_CORE,
         )),
         other => Box::new(RpcError::of(
             ReasonCode::CoreFault,

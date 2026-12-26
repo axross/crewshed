@@ -9,6 +9,7 @@ use tokio::time::{Instant, sleep, timeout};
 use crate::envelope::Notification;
 use crate::error::{ReasonCode, RpcError};
 use crate::event;
+use crate::find;
 use crate::lock::{self, Lock};
 use crate::places::Places;
 
@@ -48,7 +49,7 @@ pub async fn gone(
             return Err(Box::new(RpcError::of(
                 ReasonCode::CoreSilent,
                 "the core was told to stop and has not ended",
-                "Try again, and if it goes on, end the core's process.",
+                find::TRY_AGAIN_OR_END_THE_CORE,
             )));
         }
         sleep(LOOK_AGAIN).await;

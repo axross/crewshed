@@ -219,6 +219,10 @@ fn fault(reason: ReasonCode, message: impl Into<String>, next_step: &str) -> Box
     Box::new(RpcError::of(reason, message, next_step))
 }
 
+/// the next step where a core answers no more, or does not end, which a client and a
+/// core both say.
+pub const TRY_AGAIN_OR_END_THE_CORE: &str = "Try again, and if it goes on, end the core's process.";
+
 /// the next step where another process holds the computer's lock, which a client and a
 /// core both say.
 pub const END_THE_LOCKS_HOLDER: &str =

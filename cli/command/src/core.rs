@@ -423,6 +423,24 @@ async fn finished(
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use crewshed_client::params::{HelloParams, Params};
+
+    use super::*;
+
+    /// a core refuses a handshake with a text past its limit, and the version that is
+    /// said here is the package's, which a release writes.
+    #[test]
+    fn what_this_command_line_says_of_itself_is_within_the_limits() {
+        let hello = HelloParams {
+            versions: vec![VERSION],
+            client: client(),
+        };
+        assert!(hello.check().is_ok(), "{:?}", client());
+    }
+}
+
 #[cfg(debug_assertions)]
 pub use testing::{Test, args as test_args};
 

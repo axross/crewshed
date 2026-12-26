@@ -16,7 +16,10 @@ use std::time::Duration;
 #[cfg(unix)]
 use common::Over;
 use common::{Rig, can_start, until};
+#[cfg(unix)]
+use crewshed_client::error::{ReasonCode, RpcError};
 use crewshed_client::lock::{self, Lock};
+use crewshed_client::params::MAX_REQUEST_KEY_CHARS;
 use serde_json::{Value, json};
 
 const PLANTED: &str = "ghp_plantedplantedplantedplantedplanted";
@@ -182,17 +185,39 @@ fn a_wrong_or_later_command_has_its_exit_code_and_starts_no_core() {
     rig.started_nothing();
 }
 
+/// each `core` command that takes a request key refuses one that no core takes.
+fn request_keys_are_refused(rig: &Rig) {
+    // a letter that the answers have no run of
+    let long = "q".repeat(MAX_REQUEST_KEY_CHARS + 1);
+    for verb in ["start", "stop"] {
+        for key in ["", &long] {
+            let ran = rig.run(&["core", verb, "--request-key", key]);
+            let error = ran.refused_with(
+                2,
+                "invalid_arguments",
+                "Give --request-key a key of 1 to 200 characters.",
+            );
+            assert_eq!(
+                error["message"],
+                "the key of --request-key is empty or has more than 200 characters"
+            );
+            assert!(!ran.err.contains("qqqq"), "{ran:?}");
+        }
+    }
+}
+
 #[test]
-fn an_answer_of_the_core_that_is_an_error_has_its_exit_code() {
+fn a_request_key_that_no_core_takes_is_a_usage_error_with_and_without_a_core() {
+    let rig = Rig::new();
+    request_keys_are_refused(&rig);
+    rig.launched_nothing();
+    rig.started_nothing();
     if !can_start() {
         return;
     }
-    let rig = Rig::new();
     rig.started();
-    let long = "k".repeat(201);
-    let ran = rig.run(&["core", "stop", "--request-key", &long]);
-    ran.refused(9, "invalid_parameter");
-    assert!(!ran.err.contains(&long), "{ran:?}");
+    request_keys_are_refused(&rig);
+    assert!(!core_is_gone(&rig));
 }
 
 #[test]
@@ -268,12 +293,13 @@ fn an_interrupted_wait_ends_with_130() {
     });
 }
 
-/// plays a core that answers the handshake and, asked to stop, says `last` and ends
-/// the connection without an answer.
+/// plays a core that answers the handshake and, asked to stop, writes `last` and ends
+/// the connection.
 #[cfg(unix)]
-fn a_core_that_loses_its_answer(rig: &Rig, last: &'static str) {
+fn a_core_that_ends_a_stop_with(rig: &Rig, last: impl Into<String>) {
     use std::io::{BufRead, BufReader, Write};
 
+    let last = last.into();
     let listener = common::channel(rig);
     std::thread::spawn(move || {
         for stream in listener.incoming().flatten() {
@@ -294,16 +320,32 @@ fn a_core_that_loses_its_answer(rig: &Rig, last: &'static str) {
 
 #[cfg(unix)]
 #[test]
+fn an_answer_of_the_core_that_is_an_error_has_its_exit_code() {
+    let rig = Rig::new();
+    let refusal = RpcError::of(
+        ReasonCode::InvalidParameter,
+        "the stand-in refuses",
+        "Ask for something else.",
+    );
+    // the client numbers its requests from 1, and the handshake is the first
+    let answer = json!({"jsonrpc": "2.0", "id": 2, "error": refusal});
+    a_core_that_ends_a_stop_with(&rig, format!("{answer}\n"));
+    let ran = rig.run(&["core", "stop"]);
+    ran.refused_with(9, "invalid_parameter", "Ask for something else.");
+}
+
+#[cfg(unix)]
+#[test]
 fn a_lost_answer_of_a_stop_is_done_only_where_the_core_said_that_it_ends() {
     let rig = Rig::new();
-    a_core_that_loses_its_answer(&rig, "");
+    a_core_that_ends_a_stop_with(&rig, "");
     let ran = rig.run(&["core", "stop"]);
     let error = ran.refused(16, "answer_lost");
     assert_eq!(error["category"], "outcome_unknown");
 
     let ending = "{\"jsonrpc\":\"2.0\",\"method\":\"core.ending\",\"params\":{}}\n";
     let rig = Rig::new();
-    a_core_that_loses_its_answer(&rig, ending);
+    a_core_that_ends_a_stop_with(&rig, ending);
     let ran = rig.run(&["core", "stop"]);
     assert_eq!(ran.code, 0, "{ran:?}");
     assert_eq!(ran.document(), json!({ "core_running": false }));
@@ -311,7 +353,7 @@ fn a_lost_answer_of_a_stop_is_done_only_where_the_core_said_that_it_ends() {
 
     // a preview asked for no stop, so a core that ends meanwhile says nothing of it
     let rig = Rig::new();
-    a_core_that_loses_its_answer(&rig, ending);
+    a_core_that_ends_a_stop_with(&rig, ending);
     let ran = rig.run(&["core", "stop", "--preview"]);
     ran.refused_with(
         11,

@@ -9,7 +9,7 @@ use clap::error::ErrorKind;
 use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
 use crewshed_client::error::{ReasonCode, RpcError};
 use crewshed_client::loss::Accept;
-use crewshed_client::params::StopMode;
+use crewshed_client::params::{MAX_REQUEST_KEY_CHARS, Params, StopMode, StopParams};
 
 /// the commands of the contract that this version does not have, each with its verbs.
 // TODO(#376): each command leaves this list as the epic's issue for it builds it.
@@ -275,6 +275,33 @@ fn usage(kind: ErrorKind) -> Box<RpcError> {
     ))
 }
 
+/// the key that a command was given with `--request-key`.
+fn given_key(matches: &ArgMatches) -> Option<&String> {
+    let (_, group) = matches.subcommand()?;
+    let (_, command) = group.subcommand()?;
+    command.try_get_one::<String>("request-key").ok()?
+}
+
+/// refuses a key that no core takes, here, so that the answer is the same whether or
+/// not a core runs. the rule is the client library's, one for every method that takes
+/// a key.
+fn key_taken(key: &str) -> Result<(), Box<RpcError>> {
+    let params = StopParams {
+        request_key: Some(key.to_string()),
+        ..StopParams::default()
+    };
+    params.check().map_err(|_| {
+        Box::new(RpcError::of(
+            ReasonCode::InvalidArguments,
+            format!(
+                "the key of --request-key is empty or has more than {MAX_REQUEST_KEY_CHARS} \
+                 characters"
+            ),
+            &format!("Give --request-key a key of 1 to {MAX_REQUEST_KEY_CHARS} characters."),
+        ))
+    })
+}
+
 /// reads `args`, the first being the program's name.
 pub fn parse(args: Vec<OsString>) -> Parsed {
     let matches = match command().try_get_matches_from(args) {
@@ -291,6 +318,9 @@ pub fn parse(args: Vec<OsString>) -> Parsed {
             "Run `crewshed --help` for the commands that it has.",
         )));
     };
+    if let Some(Err(refused)) = given_key(&matches).map(|key| key_taken(key)) {
+        return Parsed::Refused(refused);
+    }
     Parsed::Command(Box::new(Invocation {
         verb,
         #[cfg(debug_assertions)]
@@ -370,6 +400,22 @@ mod tests {
     }
 
     #[test]
+    fn a_request_key_has_as_many_characters_as_a_core_takes() {
+        // two bytes each, so bytes would count twice as many
+        let longest = "é".repeat(MAX_REQUEST_KEY_CHARS);
+        for verb in ["start", "stop"] {
+            verb_of(&format!("core {verb} --request-key {longest}"));
+            for args in [
+                format!("core {verb} --request-key {longest}é"),
+                format!("core {verb} --request-key="),
+                format!("core {verb} --preview --request-key="),
+            ] {
+                assert_eq!(reason_of(&args), ReasonCode::InvalidArguments, "{args}");
+            }
+        }
+    }
+
+    #[test]
     fn a_duration_is_a_number_of_seconds_minutes_or_hours() {
         for (text, seconds) in [("1s", 1), ("2m", 120), ("6h", 21_600)] {
             assert_eq!(duration(text), Ok(NonZeroU64::new(seconds).unwrap()));
@@ -431,6 +477,7 @@ mod tests {
             format!("core stop --wait-limit {PLANTED} --after-jobs"),
             format!("core stop --max-failed-jobs={PLANTED}"),
             format!("core status --json={PLANTED}"),
+            format!("core stop --request-key={}", PLANTED.repeat(10)),
             format!("tokens set {PLANTED}"),
             format!("tokens set --token={PLANTED}"),
         ] {

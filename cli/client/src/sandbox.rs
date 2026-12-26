@@ -11,6 +11,22 @@ pub enum Sandbox {
     Unknown(String),
 }
 
+/// the words by which a test of the command line or of the core answers the check; a
+/// debug build only.
+#[cfg(debug_assertions)]
+pub const TEST_WORDS: [&str; 3] = ["outside", "inside", "failed"];
+
+/// the answer that one of [`TEST_WORDS`] stands for.
+#[cfg(debug_assertions)]
+#[must_use]
+pub fn of_test_word(word: &str) -> Sandbox {
+    match word {
+        "inside" => Sandbox::Inside,
+        "failed" => Sandbox::Unknown("the test says that it fails".to_string()),
+        _ => Sandbox::Outside,
+    }
+}
+
 /// checks this process. it can take a moment, since on macOS it runs a program.
 #[must_use]
 pub fn check() -> Sandbox {

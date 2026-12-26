@@ -7,8 +7,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use clap::{Arg, ArgAction, ArgMatches, value_parser};
-use crewshed_client::sandbox::Sandbox;
-use crewshed_client::start;
+use crewshed_client::sandbox::{self, Sandbox};
+use crewshed_client::{start, test_option};
 
 use crate::agent::log::AgentLog;
 use crate::runtime::log::Log;
@@ -42,19 +42,19 @@ pub(super) fn args() -> [Arg; 15] {
         Arg::new(name)
             .long(name)
             .action(ArgAction::SetTrue)
-            .requires("test-root")
+            .requires(test_option::ROOT)
             .help(help)
     };
     let value = |name: &'static str, what: &'static str, help: &'static str| {
         Arg::new(name)
             .long(name)
             .value_name(what)
-            .requires("test-root")
+            .requires(test_option::ROOT)
             .help(help)
     };
     [
-        Arg::new("test-root")
-            .long("test-root")
+        Arg::new(test_option::ROOT)
+            .long(test_option::ROOT)
             .value_name("FOLDER")
             .value_parser(value_parser!(PathBuf))
             .help("Moves the lock, channel, log and configuration under FOLDER"),
@@ -64,10 +64,10 @@ pub(super) fn args() -> [Arg; 15] {
             "Stands in for the token store; `memory` with --test-root alone",
         )
         .value_parser(["memory", "unusable"]),
-        value("test-sandbox", "ANSWER", "Answers the sandbox check")
-            .value_parser(["outside", "inside", "failed"]),
+        value(test_option::SANDBOX, "ANSWER", "Answers the sandbox check")
+            .value_parser(sandbox::TEST_WORDS),
         value(
-            "test-elevated",
+            test_option::ELEVATED,
             "ANSWER",
             "Answers whether the core has administrator rights",
         )
@@ -124,7 +124,7 @@ pub(super) fn args() -> [Arg; 15] {
 
 /// what the arguments gave; without a test root, nothing.
 pub(super) fn read(matches: &ArgMatches) -> Test {
-    let Some(root) = matches.get_one::<PathBuf>("test-root").cloned() else {
+    let Some(root) = matches.get_one::<PathBuf>(test_option::ROOT).cloned() else {
         return Test::default();
     };
     // a test never reaches the host's store
@@ -145,15 +145,11 @@ pub(super) fn read(matches: &ArgMatches) -> Test {
         root: Some(root),
         store: Some(Arc::new(store)),
         sandbox: matches
-            .get_one::<String>("test-sandbox")
-            .map(|word| match word.as_str() {
-                "inside" => Sandbox::Inside,
-                "failed" => Sandbox::Unknown("the test says that it fails".to_string()),
-                _ => Sandbox::Outside,
-            }),
+            .get_one::<String>(test_option::SANDBOX)
+            .map(|word| sandbox::of_test_word(word)),
         version: matches.get_one::<String>("test-version").cloned(),
         elevated: matches
-            .get_one::<String>("test-elevated")
+            .get_one::<String>(test_option::ELEVATED)
             .map(|word| word == "yes"),
         crash: matches.get_flag("test-crash"),
         silent: matches.get_flag("test-silent"),

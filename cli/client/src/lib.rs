@@ -45,5 +45,14 @@ pub mod token;
 mod tool;
 pub mod version;
 
+/// the names of the options of the tests that the command line and the core both
+/// take; a debug build only.
+#[cfg(debug_assertions)]
+pub mod test_option {
+    pub const ROOT: &str = "test-root";
+    pub const SANDBOX: &str = "test-sandbox";
+    pub const ELEVATED: &str = "test-elevated";
+}
+
 /// the protocol version these messages belong to.
 pub const VERSION: u32 = 3;

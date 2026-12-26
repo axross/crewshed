@@ -438,7 +438,8 @@ mod testing {
 
     use clap::{Arg, ArgAction, ArgMatches, value_parser};
     use crewshed_client::find::Answers;
-    use crewshed_client::sandbox::Sandbox;
+    use crewshed_client::sandbox::{self, Sandbox};
+    use crewshed_client::test_option;
 
     #[derive(Debug, Default)]
     pub struct Test {
@@ -459,17 +460,17 @@ mod testing {
                 .long(name)
                 .global(true)
                 .hide(true)
-                .requires("test-root")
+                .requires(test_option::ROOT)
         };
         [
-            Arg::new("test-root")
-                .long("test-root")
+            Arg::new(test_option::ROOT)
+                .long(test_option::ROOT)
                 .global(true)
                 .hide(true)
                 .value_parser(value_parser!(PathBuf)),
-            value("test-sandbox").value_parser(["outside", "inside", "failed"]),
+            value(test_option::SANDBOX).value_parser(sandbox::TEST_WORDS),
             value("test-signed-in").value_parser(["yes", "no"]),
-            value("test-elevated").value_parser(["yes", "no"]),
+            value(test_option::ELEVATED).value_parser(["yes", "no"]),
             value("test-stay-in-job").action(ArgAction::SetTrue),
             value("test-core-arg")
                 .action(ArgAction::Append)
@@ -488,25 +489,22 @@ mod testing {
             while let Some((_, sub)) = deepest.subcommand() {
                 deepest = sub;
             }
-            let Some(root) = deepest.get_one::<PathBuf>("test-root").cloned() else {
+            let Some(root) = deepest.get_one::<PathBuf>(test_option::ROOT).cloned() else {
                 return Self::default();
             };
             let yes = |name: &str| deepest.get_one::<String>(name).map(|word| word == "yes");
-            let mut core_args = vec![OsString::from("--test-root"), root.clone().into()];
+            let root_option = OsString::from(format!("--{}", test_option::ROOT));
+            let mut core_args = vec![root_option, root.clone().into()];
             if let Some(more) = deepest.get_many::<OsString>("test-core-arg") {
                 core_args.extend(more.cloned());
             }
             Self {
                 root: Some(root),
-                sandbox: deepest.get_one::<String>("test-sandbox").map(|word| {
-                    match word.as_str() {
-                        "inside" => Sandbox::Inside,
-                        "failed" => Sandbox::Unknown("the test says that it fails".to_string()),
-                        _ => Sandbox::Outside,
-                    }
-                }),
+                sandbox: deepest
+                    .get_one::<String>(test_option::SANDBOX)
+                    .map(|word| sandbox::of_test_word(word)),
                 signed_in: yes("test-signed-in"),
-                elevated: yes("test-elevated"),
+                elevated: yes(test_option::ELEVATED),
                 stay_in_job: deepest.get_flag("test-stay-in-job"),
                 core_args,
                 gate: deepest.get_flag("test-gate"),

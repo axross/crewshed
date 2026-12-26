@@ -98,7 +98,9 @@ fn detach(args: &[OsString], err: &mut dyn Write) -> ExitCode {
         return refused(err);
     };
     #[cfg(debug_assertions)]
-    let folder = matches.get_one::<std::path::PathBuf>("test-root").cloned();
+    let folder = matches
+        .get_one::<std::path::PathBuf>(crewshed_client::test_option::ROOT)
+        .cloned();
     #[cfg(not(debug_assertions))]
     let folder: Option<std::path::PathBuf> = None;
     #[cfg(debug_assertions)]

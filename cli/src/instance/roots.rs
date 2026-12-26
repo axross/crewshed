@@ -64,13 +64,10 @@ impl Roots {
     #[cfg(target_os = "macos")]
     fn host() -> Result<Self, RootsError> {
         let home = std::env::home_dir().ok_or(RootsError::NoHomeDirectory)?;
-        Ok(Self {
-            lock_file: PathBuf::from(LOCK_FILE),
-            marshal_lock_file: PathBuf::from(MARSHAL_LOCK_FILE),
-            config_directory: home.join("Library/Application Support/crewshed"),
-            channel_directory: home.join("Library/Application Support/crewshed"),
-            log_directory: home.join("Library/Logs/crewshed"),
-        })
+        Ok(Self::in_folders(
+            &home.join("Library/Application Support/crewshed"),
+            &home.join("Library/Logs/crewshed"),
+        ))
     }
 
     #[cfg(all(unix, not(target_os = "macos")))]
@@ -84,19 +81,14 @@ impl Roots {
             .filter(|value| !value.is_empty())
             .ok_or(RootsError::NoLocalAppData)?;
         let directory = PathBuf::from(local).join("crewshed");
-        Ok(Self {
-            pipe_suffix: String::new(),
-            log_directory: directory.join("logs"),
-            config_directory: directory,
-        })
+        Ok(Self::in_folders(&directory, &directory.join("logs")))
     }
 
     /// the roots of this host with the user's folders as the caller has them: the core
     /// service takes them from the account, where [`Roots::of_this_host`], which the
     /// app's agent uses, follows the environment.
-    #[cfg(all(feature = "service", any(target_os = "macos", windows)))]
-    #[must_use]
-    pub fn in_folders(folder: &std::path::Path, log_directory: &std::path::Path) -> Self {
+    #[cfg(any(target_os = "macos", windows))]
+    pub(crate) fn in_folders(folder: &std::path::Path, log_directory: &std::path::Path) -> Self {
         Self {
             #[cfg(unix)]
             lock_file: PathBuf::from(LOCK_FILE),

@@ -91,6 +91,15 @@ impl<'a> Output<'a> {
             let _ = writeln!(self.err, "{document}");
         } else {
             self.note(&error.message);
+            for problem in error.data.problems.iter().flatten() {
+                if let Some(line) = problem.line {
+                    let _ = write!(self.err, "line {line}: ");
+                }
+                if let Some(path) = &problem.path {
+                    let _ = write!(self.err, "{path}: ");
+                }
+                let _ = writeln!(self.err, "{}", problem.message);
+            }
             if let Some(next) = &error.data.next_step {
                 let _ = writeln!(self.err, "{next}");
             }

@@ -15,7 +15,10 @@ use crewshed_client::loss::Loss;
 use crewshed_client::operation::{CancelledBy, OperationState};
 use crewshed_client::params::{RemoveTokenParams, SetTokenParams};
 
-use crate::token_store::{MAX_TOKEN_UTF16_UNITS, accepted_token};
+use crate::runtime::secret::Secret;
+use crate::token_store::{
+    MAX_TOKEN_UTF16_UNITS, MemoryTokenStore, StoreError, TokenKey, TokenStore, accepted_token,
+};
 use crate::validate::patterns::{is_owner, is_repository};
 
 use super::super::hub::ToHub;
@@ -73,6 +76,9 @@ async fn the_handshake_lists_what_is_served_and_no_more() {
             "operations.get",
             "operations.wait",
             "operations.cancel",
+            "tokens.list",
+            "tokens.set",
+            "tokens.remove",
         ])
     );
     // each listed method is served, and every other one of the protocol is not
@@ -1110,4 +1116,290 @@ async fn a_message_is_written_in_pieces_under_one_time_limit() {
     assert!(!writing.is_finished());
     pipe.read();
     writing.await.unwrap();
+}
+
+#[tokio::test]
+async fn a_token_added_after_a_preview_is_not_removed_by_accepting_that_preview() {
+    let core = core();
+    let mut one = core.peer().await;
+    let mut two = core.peer().await;
+    let empty = one
+        .ask("tokens.remove", json!({"repository":"o/r","preview":true}))
+        .await;
+    assert_eq!(empty["result"]["preview"]["tokens"], json!([]));
+    let set = two
+        .ask(
+            "tokens.set",
+            json!({"repository":"O/R","token":"  planted-value  "}),
+        )
+        .await;
+    assert_eq!(set["result"]["state_revision"], 2);
+    let state = one.ask("state.get", json!({})).await;
+    assert_eq!(state["result"]["pools"][0]["has_token"], true);
+    assert!(!state.to_string().contains("planted-value"));
+    for accepted in [
+        empty["result"]["preview"].clone(),
+        json!({"tokens":[{"organization":"o"}]}),
+    ] {
+        let refused = one
+            .ask(
+                "tokens.remove",
+                json!({"repository":"o/r","accept":{"loss":accepted}}),
+            )
+            .await;
+        assert_eq!(reason(&refused), "loss_not_accepted");
+        assert_eq!(
+            refused["error"]["data"]["preview"]["tokens"],
+            json!([{"repository":"o/r"}])
+        );
+    }
+    let preview = one
+        .ask(
+            "tokens.remove",
+            json!({"repository":"o/r","preview":true,"accept":"any"}),
+        )
+        .await;
+    assert_eq!(
+        preview["result"]["preview"]["tokens"],
+        json!([{"repository":"o/r"}])
+    );
+    let removed = one
+        .ask(
+            "tokens.remove",
+            json!({"repository":"o/r","accept":{"loss":preview["result"]["preview"]}}),
+        )
+        .await;
+    assert_eq!(removed["result"]["state_revision"], 3);
+    let state = two.ask("state.get", json!({})).await;
+    assert_eq!(state["result"]["pools"][0]["has_token"], false);
+}
+
+#[tokio::test]
+async fn overlapping_token_removals_and_sets_cannot_lose_an_unconfirmed_token() {
+    let core = core();
+    let mut one = core.peer().await;
+    let mut two = core.peer().await;
+    for _ in 0..3 {
+        let (removed, set) = tokio::join!(
+            one.ask("tokens.remove", json!({"repository":"o/r"})),
+            two.ask(
+                "tokens.set",
+                json!({"repository":"o/r","token":"planted-value"})
+            ),
+        );
+        assert!(set["result"].is_object());
+        assert!(removed["result"].is_object() || reason(&removed) == "loss_not_accepted");
+        let listed = one.ask("tokens.list", json!({})).await;
+        assert_eq!(listed["result"]["tokens"][1]["has_token"], true);
+        assert!(!listed.to_string().contains("planted-value"));
+        let removed = one
+            .ask("tokens.remove", json!({"repository":"o/r","accept":"any"}))
+            .await;
+        assert!(removed["result"].is_object());
+    }
+}
+
+/// holds the first store call until the test releases it. requests for o/d
+/// distinguish an abandoned listing or preview from a change of o/r.
+struct Held {
+    store: MemoryTokenStore,
+    entered: Mutex<Option<oneshot::Sender<()>>>,
+    resume: Mutex<std::sync::mpsc::Receiver<()>>,
+    reads: Mutex<Vec<String>>,
+}
+
+impl Held {
+    fn wait_once(&self) {
+        let entered = self.entered.lock().unwrap().take();
+        if let Some(entered) = entered {
+            entered.send(()).unwrap();
+            self.resume
+                .lock()
+                .unwrap()
+                .recv_timeout(Duration::from_secs(10))
+                .unwrap();
+        }
+    }
+}
+
+impl TokenStore for Held {
+    fn get(&self, key: &TokenKey) -> Result<Option<Secret>, StoreError> {
+        self.wait_once();
+        self.reads.lock().unwrap().push(key.to_string());
+        self.store.get(key)
+    }
+
+    fn set(&self, key: &TokenKey, token: &Secret) -> Result<(), StoreError> {
+        self.wait_once();
+        self.store.set(key, token)
+    }
+
+    fn remove(&self, key: &TokenKey) -> Result<(), StoreError> {
+        self.store.remove(key)
+    }
+}
+
+fn held_store() -> (
+    Arc<Held>,
+    oneshot::Receiver<()>,
+    std::sync::mpsc::Sender<()>,
+) {
+    let (entered, waiting) = oneshot::channel();
+    let (release, resume) = std::sync::mpsc::channel();
+    let store = Arc::new(Held {
+        store: MemoryTokenStore::default(),
+        entered: Mutex::new(Some(entered)),
+        resume: Mutex::new(resume),
+        reads: Mutex::default(),
+    });
+    (store, waiting, release)
+}
+
+#[tokio::test]
+async fn a_stop_refuses_new_clients_and_dispatches_while_finishing_a_token_write() {
+    let (store, writing, release) = held_store();
+    let core = Core::with_store(Limits::default(), |_| {}, store);
+    let mut writer = core.peer().await;
+    let mut other = core.peer().await;
+    let early = Peer::connect(&core.shared, 64 * 1024);
+    let id = writer
+        .send("tokens.set", json!({"repository":"o/r","token":"planted"}))
+        .await;
+    writing.await.unwrap();
+    assert!(other.ask("core.status", json!({})).await["result"].is_object());
+    let stopped = other.ask("core.stop", json!({})).await;
+    assert_eq!(stopped["result"]["operation"]["state"], "succeeded");
+    let late = Peer::connect(&core.shared, 64 * 1024);
+    for mut peer in [early, late] {
+        peer.send(
+            "core.hello",
+            json!({"versions":[3], "client":{
+                "kind":"command_line", "name":"test","version":"1"
+            }}),
+        )
+        .await;
+        let refusal = peer.read().await;
+        assert_eq!(reason(&refusal), "core_stopping");
+        assert_eq!(refusal["id"], Value::Null);
+        peer.write.shutdown().await.unwrap();
+        assert_eq!(peer.next().await, None);
+    }
+    for method in ["core.status", "tokens.list"] {
+        let answer = other.ask(method, json!({})).await;
+        assert_eq!(reason(&answer), "core_stopping");
+    }
+    assert!(!core.ended.is_finished());
+    release.send(()).unwrap();
+    let written = writer.read().await;
+    assert_eq!(written["id"], id);
+    assert_eq!(written["result"]["state_revision"], 2);
+    assert_eq!(writer.read().await["method"], "core.ending");
+    assert_eq!(other.read().await["method"], "core.ending");
+    core.ended.await.unwrap();
+}
+
+#[tokio::test]
+async fn a_stop_ends_the_core_even_when_a_token_read_has_not_returned() {
+    for (method, params) in [
+        ("tokens.list", json!({})),
+        ("tokens.remove", json!({"repository":"o/r","preview":true})),
+    ] {
+        let (store, reading, release) = held_store();
+        let core = Core::with_store(Limits::default(), |_| {}, store);
+        let mut reader = core.peer().await;
+        let mut other = core.peer().await;
+        let id = reader.send(method, params).await;
+        reading.await.unwrap();
+        let stopped = other.ask("core.stop", json!({})).await;
+        assert_eq!(stopped["result"]["operation"]["state"], "succeeded");
+        timeout(Duration::from_secs(2), core.ended)
+            .await
+            .unwrap()
+            .unwrap();
+        let refused = reader.read().await;
+        assert_eq!(refused["id"], id);
+        assert_eq!(reason(&refused), "core_stopping");
+        assert_eq!(reader.read().await["method"], "core.ending");
+        assert_eq!(other.read().await["method"], "core.ending");
+        release.send(()).unwrap();
+    }
+}
+
+#[tokio::test]
+async fn a_client_that_leaves_only_cancels_queued_token_reads() {
+    let (store, writing, release) = held_store();
+    let core = Core::with_store(Limits::default(), |_| {}, store.clone());
+    let mut remaining = core.peer().await;
+    let mut leaving = core.peer().await;
+    let id = remaining
+        .send("tokens.set", json!({"repository":"o/r","token":"planted"}))
+        .await;
+    writing.await.unwrap();
+    leaving.send("tokens.list", json!({})).await;
+    leaving
+        .send("tokens.remove", json!({"repository":"o/d","preview":true}))
+        .await;
+    leaving
+        .send("tokens.remove", json!({"repository":"o/r","accept":"any"}))
+        .await;
+    // the status answer puts all three requests at the core before disconnect
+    assert!(leaving.ask("core.status", json!({})).await["result"].is_object());
+    leaving.write.shutdown().await.unwrap();
+    leaving.served.await.unwrap();
+    release.send(()).unwrap();
+    let written = remaining.read().await;
+    assert_eq!(written["id"], id);
+    assert_eq!(written["result"]["state_revision"], 2);
+    let preview = remaining
+        .ask("tokens.remove", json!({"repository":"o/r","preview":true}))
+        .await;
+    assert_eq!(preview["result"]["preview"]["tokens"], json!([]));
+    let state = remaining.ask("state.get", json!({})).await;
+    assert_eq!(state["result"]["state_revision"], 3);
+    assert_eq!(state["result"]["pools"][0]["has_token"], false);
+    assert!(store.reads.lock().unwrap().iter().all(|name| name == "o/r"));
+}
+
+#[tokio::test]
+async fn the_core_runs_one_token_request_and_queues_32_across_clients() {
+    let (store, writing, release) = held_store();
+    let core = Core::with_store(Limits::default(), |_| {}, store);
+    let mut writer = core.peer().await;
+    let write = writer
+        .send("tokens.set", json!({"repository":"o/r","token":"planted"}))
+        .await;
+    writing.await.unwrap();
+
+    let mut clients = Vec::new();
+    for _ in 0..2 {
+        let mut client = core.peer().await;
+        let mut ids = Vec::new();
+        for _ in 0..16 {
+            ids.push(client.send("tokens.list", json!({})).await);
+        }
+        // the hub has received this client's requests by the time it answers status
+        assert!(client.ask("core.status", json!({})).await["result"].is_object());
+        clients.push((client, ids));
+    }
+    let preview = json!({"repository":"o/r","preview":true});
+    let rejected = writer.ask("tokens.remove", preview.clone()).await;
+    assert_eq!(reason(&rejected), "busy");
+    assert_eq!(rejected["error"]["data"]["retry"], "later");
+
+    release.send(()).unwrap();
+    let written = writer.read().await;
+    assert_eq!(written["id"], write);
+    assert!(written["result"].is_object());
+    for (mut client, ids) in clients {
+        for id in ids {
+            let list = client.read().await;
+            assert_eq!(list["id"], id);
+            assert!(list["result"]["tokens"].is_array());
+        }
+    }
+    let retried = writer.ask("tokens.remove", preview).await;
+    assert_eq!(
+        retried["result"]["preview"]["tokens"],
+        json!([{"repository":"o/r"}])
+    );
 }

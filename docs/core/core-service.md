@@ -31,8 +31,9 @@ The built part is an idle core and the ways to reach it. The client library
 [finds and starts a core](#starting-a-core), the
 [`crewshed-core` executable](./entry-points.md#the-core-executable) answers the
 [served methods](./protocol-v3.md), and
-[`crewshed`](./command-line.md) starts, stops and shows the core. The core runs no
-runners and no builds, writes no token and no setting, leaves the current GUI's
+[`crewshed`](./command-line.md) starts, stops and shows the core and asks it
+to list, set and remove tokens. The core runs no runners and no builds,
+writes no setting, leaves the current GUI's
 login start alone, and does not watch for sleep or network changes. Nothing
 replaces an older core, and nothing is kept by a stop without a core. No release
 holds either executable.

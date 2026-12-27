@@ -213,6 +213,14 @@ impl Core {
 
     /// a core whose hub `prepare` changes before it takes requests.
     pub(super) fn start_with(limits: Limits, prepare: impl FnOnce(&mut Hub)) -> Self {
+        Self::with_store(limits, prepare, Arc::new(MemoryTokenStore::default()))
+    }
+
+    pub(super) fn with_store(
+        limits: Limits,
+        prepare: impl FnOnce(&mut Hub),
+        store: Arc<dyn TokenStore>,
+    ) -> Self {
         let folder = Folder::new();
         folder.write("config.toml", TWO_POOLS);
         let (calls, requests) = mpsc::unbounded_channel::<ToHub>();
@@ -228,7 +236,8 @@ impl Core {
             core_version: "9.9.9".to_string(),
         });
         let ended = tokio::spawn(async move {
-            hub.run(requests).await;
+            hub.run(requests, store, Profile::Axpc, std::future::pending())
+                .await;
             ending.send_replace(Some(super::hub::STOPPED));
         });
         Self {

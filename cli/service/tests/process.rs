@@ -178,6 +178,72 @@ async fn stop(connection: &Connection) {
 }
 
 #[tokio::test]
+async fn a_token_repair_changes_both_the_list_and_the_state() {
+    let root = Folder::new();
+    let (host, vm) = if cfg!(target_os = "macos") {
+        (
+            r#"routing_label = "axmc"
+[budget]
+cpus = 8
+memory_gb = 32
+disk_gb = 300"#,
+            r#"os = "linux"
+disk_gb = 40"#,
+        )
+    } else {
+        (
+            r#"routing_label = "axpc"
+image_name = "i""#,
+            "",
+        )
+    };
+    let config = format!(
+        r#"schema_version = 1
+{host}
+[[pool]]
+name = "repo"
+repository = "o/r"
+runners = 1
+{vm}
+"#
+    );
+    std::fs::write(root.0.join("config.toml"), config).unwrap();
+    let mut core = Core::start(&root.0, &["--test-store", "unreadable"]);
+    let connection = core.connected(&root.0).await;
+    for repaired in [false, true] {
+        if repaired {
+            call(
+                &connection,
+                "tokens.set",
+                json!({"repository":"o/r","token":PLANTED}),
+            )
+            .await
+            .unwrap();
+        }
+        let state = call(&connection, "state.get", json!({})).await.unwrap();
+        let list = call(&connection, "tokens.list", json!({})).await.unwrap();
+        assert!(!state.to_string().contains(PLANTED) && !list.to_string().contains(PLANTED));
+        let repo = &state["repositories"][0];
+        assert_eq!(repo, &list["tokens"][0]);
+        assert_eq!(repo["has_token"], true);
+        if repaired {
+            assert!(repo.get("token_error").is_none());
+        } else {
+            assert_eq!(repo["token_error"]["reason"], "token_unreadable");
+            assert!(
+                repo["token_error"]["next_step"]
+                    .as_str()
+                    .unwrap()
+                    .contains("tokens set")
+            );
+        }
+    }
+    stop(&connection).await;
+    assert_eq!(core.ended().0.code(), Some(0));
+    assert!(!root.contents().contains(PLANTED));
+}
+
+#[tokio::test]
 async fn the_core_starts_answers_and_stops() {
     let root = Folder::new();
     let mut core = Core::start(&root.0, &[]);
@@ -423,6 +489,15 @@ async fn a_planted_token_is_in_no_answer_state_or_log() {
         (PLANTED, json!({})),
         ("operations.get", json!({"operation": PLANTED})),
         ("events.unsubscribe", json!({"subscription": PLANTED})),
+        (
+            "tokens.set",
+            json!({"repository":"o/r", "token":PLANTED, PLANTED:true}),
+        ),
+        ("tokens.set", json!({"repository":"o/r", "token":PLANTED})),
+        ("tokens.list", json!({})),
+        ("state.get", json!({})),
+        ("tokens.remove", json!({"repository":"o/r", "preview":true})),
+        ("tokens.remove", json!({"repository":"o/r", "accept":"any"})),
         ("core.stop", json!({})),
     ] {
         said.push(match call(&connection, method, params).await {

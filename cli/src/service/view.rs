@@ -101,7 +101,7 @@ fn stop_reason(configured: &Configured) -> StopReason {
     }
 }
 
-fn configuration(configured: &Configured) -> Configuration {
+pub(super) fn configuration(configured: &Configured) -> Configuration {
     let loaded = &configured.loaded;
     let problems = configured
         .problems
@@ -162,7 +162,10 @@ fn fact(configured: &Configured, key: &TokenKey) -> TokenFact {
 
 /// the repositories and organizations that the pools name, each with what the store
 /// holds for it. a repository and an organization never share a key.
-fn token_entries(configured: &Configured, entries: &[Entry]) -> (Vec<TokenEntry>, Vec<TokenEntry>) {
+pub(super) fn token_entries(
+    configured: &Configured,
+    entries: &[Entry],
+) -> (Vec<TokenEntry>, Vec<TokenEntry>) {
     let mut by_key: BTreeMap<TokenKey, Vec<String>> = BTreeMap::new();
     for entry in entries {
         by_key

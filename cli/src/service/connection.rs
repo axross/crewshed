@@ -37,9 +37,10 @@ use crate::agent::server::Abandon;
 use super::changes;
 use super::errors;
 use super::hub::{Ask, Call, Reply, ToHub, WaitPlace, Waits, response};
+use super::tokens::Request as TokenRequest;
 
 /// the methods the core serves, which the handshake lists.
-pub(super) const METHODS: [&str; 12] = [
+pub(super) const METHODS: [&str; 15] = [
     "core.hello",
     "core.ping",
     "core.status",
@@ -52,6 +53,9 @@ pub(super) const METHODS: [&str; 12] = [
     "operations.get",
     "operations.wait",
     "operations.cancel",
+    "tokens.list",
+    "tokens.set",
+    "tokens.remove",
 ];
 
 /// the topics the core serves.
@@ -424,6 +428,9 @@ impl Session {
                     self.end(reason).await;
                     false
                 }
+                () = self.shared.calls.closed(), if self.client.is_none() => {
+                    self.close_with(errors::core_stopping()).await
+                }
                 () = writer.closed() => false,
                 () = at(handshake) => self.close_with(errors::handshake_required()).await,
                 Some(answer) = self.answers.recv() => self.answer(answer).await,
@@ -596,6 +603,9 @@ impl Session {
     /// hands a request that the hub answers to it.
     async fn ask(&mut self, id: Id, method: &str, params: Option<&Value>) -> Goes {
         let ask = match method {
+            "tokens.list" => read::<NoParams>(params).map(|_| Ask::Tokens(TokenRequest::List)),
+            "tokens.set" => read(params).map(TokenRequest::Set).map(Ask::Tokens),
+            "tokens.remove" => read(params).map(TokenRequest::Remove).map(Ask::Tokens),
             "core.status" => read::<NoParams>(params).map(|_| Ask::Status),
             "core.stop" => read::<StopParams>(params).map(Ask::Stop),
             "operations.list" => read::<NoParams>(params).map(|_| Ask::List),
@@ -613,15 +623,20 @@ impl Session {
         match ask {
             Err(error) => self.result::<Value>(id, Err(error)).await,
             Ok(ask) => {
-                // a core that has ended takes no request, and its notice follows
-                let _ = self.shared.calls.send(ToHub::Call(Box::new(Call {
+                let call = ToHub::Call(Box::new(Call {
                     origin: client.origin.clone(),
                     ask,
                     reply: Reply {
                         id,
                         to: self.replies.clone(),
                     },
-                })));
+                }));
+                if let Err(mpsc::error::SendError(ToHub::Call(call))) = self.shared.calls.send(call)
+                {
+                    return self
+                        .result::<Value>(call.reply.id, Err(errors::core_stopping()))
+                        .await;
+                }
                 true
             }
         }

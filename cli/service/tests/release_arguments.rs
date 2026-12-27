@@ -39,6 +39,12 @@ fn a_wrong_argument_is_refused_and_not_repeated() {
         &[flag.as_str()],
         &["--test-root", PLANTED, "--test-never-taken"],
         &["--test-root", PLANTED, "--test-store", PLANTED],
+        &[
+            "--test-root",
+            PLANTED,
+            "--test-keychain",
+            "app.axross.crewshed",
+        ],
         &["export", PLANTED],
         &["shim", PLANTED],
         &["vm-shim", PLANTED],

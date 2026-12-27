@@ -1,8 +1,8 @@
 //! the one owner of what the core holds: it answers the requests that reach it from
 //! every connection, keeps the operations, publishes the state with its revision,
-//! and says when the core ends. a later slice's work, such as runners or a change of
-//! a token, goes on beside [`Hub::run`]'s requests.
+//! and says when the core ends.
 
+use std::collections::VecDeque;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::SystemTime;
@@ -20,10 +20,14 @@ use tokio::sync::{mpsc, watch};
 use super::config::Configured;
 use super::errors;
 use super::operations::{Operations, Outcome};
+use super::tokens;
 use super::view::{self, Run};
+use crate::profile::Profile;
+use crate::token_store::TokenStore;
 
 /// a request that the hub answers, its parameters already read.
 pub(super) enum Ask {
+    Tokens(tokens::Request),
     Status,
     Stop(StopParams),
     List,
@@ -124,6 +128,7 @@ pub(super) struct Hub {
     configured: Configured,
     pub(super) operations: Operations,
     published: watch::Sender<Arc<State>>,
+    token_calls: VecDeque<(tokens::Request, Reply)>,
     /// the `operations.wait` requests that wait, each for its operation.
     waiting: Vec<(String, Reply, WaitPlace)>,
 }
@@ -137,6 +142,7 @@ impl Hub {
             configured,
             operations,
             published: watch::Sender::new(Arc::new(first)),
+            token_calls: VecDeque::new(),
             waiting: Vec::new(),
         }
     }
@@ -169,17 +175,88 @@ impl Hub {
 
     /// answers requests until one ends the core, and then answers those that already
     /// arrived, since the connections are told of the end next.
-    pub(super) async fn run(mut self, mut calls: mpsc::UnboundedReceiver<ToHub>) {
-        while let Some(told) = calls.recv().await {
-            let flow = self.take(told);
-            // whatever the request changed
-            self.publish();
-            if flow == Flow::End {
-                while let Ok(told) = calls.try_recv() {
-                    self.take(told);
+    pub(super) async fn run(
+        mut self,
+        mut calls: mpsc::UnboundedReceiver<ToHub>,
+        store: Arc<dyn TokenStore>,
+        profile: Profile,
+        shutdown: impl Future<Output = ()>,
+    ) {
+        tokio::pin!(shutdown);
+        let mut work = tokio::task::JoinSet::new();
+        let mut active = None;
+        loop {
+            if active.is_none()
+                && let Some((request, reply)) = self.token_calls.pop_front()
+            {
+                if request.read_only() && reply.to.is_closed() {
+                    continue;
                 }
-                break;
+                let store = Arc::clone(&store);
+                let path = self.configured.path.clone();
+                active = Some((reply, request.read_only()));
+                work.spawn_blocking(move || request.execute(store.as_ref(), &path, profile));
             }
+            tokio::select! {
+                () = &mut shutdown => break,
+                Some(done) = work.join_next(), if active.is_some() => {
+                    if let Some((reply, _)) = active.take() {
+                        self.answer_token(done, reply);
+                    }
+                }
+                told = calls.recv() => {
+                    let Some(told) = told else { break };
+                    let flow = self.take(told);
+                    self.publish();
+                    if flow == Flow::End { break }
+                }
+            }
+        }
+        // closing admission tells new connections to refuse the handshake while a
+        // replacement finishes. the ending notice waits for the writer's answer.
+        calls.close();
+        while let Ok(told) = calls.try_recv() {
+            self.take(told);
+        }
+        for (_, reply) in self.token_calls.drain(..) {
+            reply.send(Err::<(), _>(errors::core_stopping()));
+        }
+        if let Some((reply, read_only)) = active {
+            // a read can be stuck in the filesystem or the store indefinitely.
+            // only a mutation needs to finish before we release the lock.
+            if read_only {
+                reply.send(Err::<(), _>(errors::core_stopping()));
+            } else if let Some(done) = work.join_next().await {
+                self.answer_token(done, reply);
+            }
+        }
+    }
+
+    fn answer_token(&mut self, done: Result<tokens::Answer, tokio::task::JoinError>, reply: Reply) {
+        match done {
+            Ok(tokens::Answer::Changed {
+                key,
+                owner,
+                fact,
+                result,
+            }) => {
+                if let Some(entry) = self.configured.tokens.get_mut(&key) {
+                    *entry = fact;
+                }
+                self.publish();
+                reply.send(result.map(|()| crewshed_client::result::TokenChanged {
+                    owner,
+                    state_revision: self.revision(),
+                }));
+            }
+            Ok(tokens::Answer::Preview(preview)) => {
+                reply.send(Ok(
+                    OrPreview::<crewshed_client::result::TokenChanged>::Preview { preview },
+                ))
+            }
+            Ok(tokens::Answer::Listed(list)) => reply.send(list),
+            Ok(tokens::Answer::Refused(error)) => reply.send(Err::<(), _>(error)),
+            Err(_) => reply.send(Err::<(), _>(errors::fault())),
         }
     }
 
@@ -188,6 +265,8 @@ impl Hub {
             ToHub::Call(call) => self.handle(*call),
             ToHub::Left => {
                 self.waiting.retain(|(_, reply, _)| !reply.to.is_closed());
+                self.token_calls
+                    .retain(|(request, reply)| !request.read_only() || !reply.to.is_closed());
                 Flow::Continue
             }
         }
@@ -197,6 +276,18 @@ impl Hub {
     pub(super) fn handle(&mut self, call: Call) -> Flow {
         let Call { origin, ask, reply } = call;
         match ask {
+            Ask::Tokens(request) => {
+                const MAX_QUEUED: usize = 32;
+                if self.token_calls.len() >= MAX_QUEUED {
+                    reply.send(Err::<(), _>(Box::new(RpcError::of(
+                        crewshed_client::error::ReasonCode::Busy,
+                        "the queue of requests for the token store is full",
+                        "Wait for a token request to finish and try again.",
+                    ))));
+                } else {
+                    self.token_calls.push_back((request, reply));
+                }
+            }
             Ask::Status => reply.send(Ok(self.status())),
             Ask::Stop(params) => return self.stop(origin, params, reply),
             Ask::List => reply.send(Ok(crewshed_client::result::Operations {

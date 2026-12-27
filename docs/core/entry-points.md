@@ -79,7 +79,13 @@ its own executable again.
 A debug build alone takes arguments for the tests, each of which needs
 `--test-root <folder>`. That one moves the locks, the channel, the log and the
 configuration under the folder and stands a token store in memory in for the
-system's. The others make that store fail (`--test-store unusable`), answer the
+system's. With `--test-store unusable` the store fails its startup check.
+With `--test-store unreadable` it cannot read the token for `o/r` until the
+test sets or removes it. On macOS only, `--test-keychain <nonce>` instead uses
+the real Keychain under `app.axross.crewshed.test.<nonce>`. Use a fresh
+32-digit hexadecimal nonce and remove the test items before stopping the core.
+
+The other test arguments answer the
 sandbox check (`--test-sandbox`) and the question of administrator rights
 (`--test-elevated`), keep a core that Windows starts in the job of the first step
 (`--test-stay-in-job`), set the version that the core gives (`--test-version`), end

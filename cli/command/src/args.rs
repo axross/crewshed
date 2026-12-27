@@ -10,6 +10,7 @@ use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
 use crewshed_client::error::{ReasonCode, RpcError};
 use crewshed_client::loss::Accept;
 use crewshed_client::params::{MAX_REQUEST_KEY_CHARS, Params, StopMode, StopParams};
+use crewshed_client::token::Owner;
 
 /// the commands of the contract that this version does not have, each with its verbs.
 // TODO(#376): each command leaves this list as the epic's issue for it builds it.
@@ -32,7 +33,6 @@ const LATER: &[(&str, &[&str])] = &[
             "reload",
         ],
     ),
-    ("tokens", &["list", "set", "remove", "verify"]),
     ("images", &["list", "build", "cancel"]),
     ("github", &["status"]),
     ("settings", &["list", "set", "unset"]),
@@ -51,6 +51,9 @@ pub enum Verb {
     Stop(Stop),
     Status,
     Version,
+    ListTokens,
+    SetToken(Owner),
+    RemoveToken(crewshed_client::params::RemoveTokenParams),
 }
 
 /// what `core stop` asks.
@@ -205,12 +208,32 @@ fn later(name: &'static str, verbs: &'static [&'static str]) -> Command {
         .subcommands(verbs.iter().map(|verb| not_built(verb).arg(anything())))
 }
 
+fn token_commands() -> Command {
+    let target = |verb: &'static str| {
+        Command::new(verb)
+            .arg(value("repository", "OWNER/NAME", "A repository").group("target"))
+            .arg(value("organization", "LOGIN", "An organization").group("target"))
+            .group(clap::ArgGroup::new("target").required(true))
+    };
+    Command::new("tokens")
+        .about("Manages GitHub tokens in this user's credential store")
+        .subcommand_required(true)
+        .subcommand(
+            Command::new("list")
+                .about("Lists only the repositories and organizations in the configuration"),
+        )
+        .subcommand(target("set").about("Reads a token from standard input and stores it"))
+        .subcommand(target("remove").about("Removes a token").args(loss()))
+        .subcommand(later("verify", &[]))
+}
+
 fn command() -> Command {
     let command = Command::new("crewshed")
         .about("Runs and controls Crewshed's runners on this computer")
         .subcommand_required(true)
         .arg(flag("json", "Prints one JSON document, and errors as JSON").global(true))
         .subcommand(core_command())
+        .subcommand(token_commands())
         .subcommands(LATER.iter().map(|(name, verbs)| later(name, verbs)));
     #[cfg(debug_assertions)]
     let command = command.args(crate::core::test_args());
@@ -228,6 +251,28 @@ fn accepted(matches: &ArgMatches) -> Accept {
 
 /// the command of `matches`; `None` for one of a later version.
 fn verb(matches: &ArgMatches) -> Option<Verb> {
+    if let Some(("tokens", tokens)) = matches.subcommand() {
+        let (name, args) = tokens.subcommand()?;
+        if name == "list" {
+            return Some(Verb::ListTokens);
+        }
+        if name == "verify" {
+            return None;
+        }
+        let owner = match args.get_one::<String>("repository") {
+            Some(name) => Owner::Repository(name.clone()),
+            None => Owner::Organization(args.get_one::<String>("organization")?.clone()),
+        };
+        return Some(if name == "set" {
+            Verb::SetToken(owner)
+        } else {
+            Verb::RemoveToken(crewshed_client::params::RemoveTokenParams {
+                owner,
+                preview: args.get_flag("preview"),
+                accept: accepted(args),
+            })
+        });
+    }
     let ("core", core) = matches.subcommand()? else {
         return None;
     };
@@ -318,6 +363,22 @@ pub fn parse(args: Vec<OsString>) -> Parsed {
             "Run `crewshed --help` for the commands that it has.",
         )));
     };
+    if let Verb::SetToken(owner)
+    | Verb::RemoveToken(crewshed_client::params::RemoveTokenParams { owner, .. }) = &verb
+    {
+        let target = crewshed_client::params::RemoveTokenParams {
+            owner: owner.clone(),
+            preview: false,
+            accept: Accept::Nothing,
+        };
+        if target.check().is_err() {
+            return Parsed::Refused(Box::new(RpcError::of(
+                ReasonCode::InvalidArguments,
+                "invalid token target",
+                "Give --repository owner/name or --organization login.",
+            )));
+        }
+    }
     if let Some(Err(refused)) = given_key(&matches).map(|key| key_taken(key)) {
         return Parsed::Refused(refused);
     }
@@ -480,6 +541,8 @@ mod tests {
             format!("core stop --request-key={}", PLANTED.repeat(10)),
             format!("tokens set {PLANTED}"),
             format!("tokens set --token={PLANTED}"),
+            format!("tokens set --repository {PLANTED}"),
+            format!("tokens remove --organization {PLANTED}"),
         ] {
             let Parsed::Refused(error) = parsed(&args) else {
                 panic!("{args} is taken");
@@ -495,7 +558,7 @@ mod tests {
             "runners --help",
             "runners start --help",
             "help runners start",
-            "tokens set -h",
+            "tokens verify -h",
             "licenses --help",
         ] {
             let Parsed::Help(help) = parsed(args) else {

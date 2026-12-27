@@ -52,7 +52,8 @@ The [core service](./core-service.md), in `cli/src/service/`, which the
 [`crewshed-core` executable](./entry-points.md#the-core-executable) runs,
 serves `core.hello`, `core.ping`, `core.status`, `core.stop`, `state.get`,
 `state.wait`, `events.subscribe` and `events.unsubscribe` for the `state` topic,
-and the four `operations` methods. Its handshake lists those, and every other
+the four `operations` methods, `tokens.list`, `tokens.set` and `tokens.remove`.
+Its handshake lists those, and every other
 method is `unsupported`. It runs no runners yet, so a stop succeeds at once in
 each mode and no operation can be cancelled.
 [`crewshed`](./command-line.md#what-is-built) is its client. No release holds
@@ -277,6 +278,12 @@ follow [the token store](./token-store.md#the-token-store).
 | `tokens.set`    | The name, `token`                         | The name, `state_revision`                                                     |
 | `tokens.remove` | The name; shared: `preview`, `accept`     | The name, `state_revision`                                                     |
 | `tokens.verify` | The name, optional; without it, every one | Left to [#362](https://github.com/axross/crewshed/issues/362)                  |
+
+`tokens.list` reads `config.toml` afresh, without applying it. It lists only
+the names in that file and reports a missing or invalid file even if the core
+still has a configuration in use. Setting and removing a token need only its
+name as a target. The core checks what would be lost again when it removes a
+token. An empty preview gives no permission to remove a token stored since.
 
 `token_error` is there when a token is stored but the core cannot read it. It
 has the `reason` `token_unreadable` and a `next_step`, which says how to repair
@@ -658,6 +665,7 @@ Each limit below has a value and a consequence:
 | Connections                                                     | 32                                   | The next one gets an error and is closed                                      |
 | Subscriptions                                                   | 16 for each connection               | The next one is refused                                                       |
 | Requests that wait, `state.wait` and `operations.wait` together | 100 for each connection              | The next one is refused                                                       |
+| Requests waiting for the token store                            | 32 across all connections            | The next one gets `busy` with `retry` set to `later`                          |
 | From connecting to `core.hello`                                 | 5 seconds                            | The connection gets an error and is closed                                    |
 | Writing one message                                             | 10 seconds                           | The connection is closed, with an error where it still takes one              |
 | Silence from a client                                           | 90 seconds                           | The connection is closed, and its subscriptions end                           |
@@ -669,6 +677,10 @@ Each limit below has a value and a consequence:
 | Request keys kept                                               | 10,000                               | The oldest is forgotten, and a request with it counts as a new one            |
 | Finished operations kept                                        | 100                                  | The oldest is forgotten, and its id is `not_found`                            |
 | Problems of a configuration in one list                         | 100                                  | `problems_omitted` counts the rest                                            |
+
+The core runs one token request at a time. The 32 places are shared by
+`tokens.list`, `tokens.set` and `tokens.remove`, including previews. The
+request in progress takes none of those places.
 
 An error that answers no request has `id` null.
 

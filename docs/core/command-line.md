@@ -30,7 +30,8 @@ The command line is `crewshed`, a client of the
 
 The package `crewshed` in `cli/command/` builds the
 [`crewshed` executable](./entry-points.md#the-command-line-executable), which no
-release holds. It has `core start`, `core stop`, `core status` and `core version`,
+release holds. It has `core start`, `core stop`, `core status`, `core version`,
+`tokens list`, `tokens set` and `tokens remove`,
 with `--json`, the [output rules](#output), and the [exit codes](#exit-codes) of
 the errors that exist. They differ from this page as follows:
 
@@ -40,8 +41,8 @@ the errors that exist. They differ from this page as follows:
   older, and names `core stop` and `core start` as the way to run the newer one.
   So its `--after-jobs`, `--yes`, `--max-failed-jobs`, `--no-wait` and
   `--request-key` are taken and have no effect.
-- Nothing prompts: a command that would need a confirmation ends with exit code 5.
-  An idle core has nothing to lose, so no built command ends that way.
+- `tokens remove` can prompt for confirmation. No other built command needs
+  confirmation while the core runs no runners.
 - A stop without a core keeps nothing, since no core keeps whether runners are
   wanted.
 
@@ -304,6 +305,11 @@ still runs, with the reason and `core start` as the next step. The exit code is
 that of the refusal.
 
 ## Secrets
+
+`tokens list` asks a running core for the repositories and organizations
+in the [current configuration file](./protocol-v3.md#tokens). It says on
+standard error that it cannot list other stored tokens. You can set or remove
+a token by name even when the file is missing or invalid.
 
 A token reaches the command line by these rules only:
 

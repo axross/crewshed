@@ -167,6 +167,17 @@ pub fn migration_failure_text(failure: &MigrationFailure) -> String {
 }
 
 impl View<'_> {
+    #[cfg(feature = "service")]
+    pub(crate) fn pools(&self, entries: &[Entry]) -> Vec<PoolInfo> {
+        let pools = self.board.pool_rows();
+        let slots = self.board.slot_rows();
+        let (pools, slots) = (by_name(&pools), by_name(&slots));
+        entries
+            .iter()
+            .map(|entry| self.pool(entry, &pools, &slots))
+            .collect()
+    }
+
     /// the snapshot, not yet fitted to the message limit.
     #[must_use]
     pub fn snapshot(&self) -> Snapshot {

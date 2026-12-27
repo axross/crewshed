@@ -108,7 +108,7 @@ pub(super) fn for_list(folder: &Path, profile: Profile, tokens: &dyn TokenStore)
     configured
 }
 
-fn load(folder: &Path, profile: Profile, at_start: bool) -> Configured {
+pub(super) fn load(folder: &Path, profile: Profile, at_start: bool) -> Configured {
     let path = folder.join(CONFIG_FILE_NAME);
     // the configuration lives outside any checkout, so the rule is applied from each
     // diagnostic directory's own place too

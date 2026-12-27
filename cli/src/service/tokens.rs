@@ -157,27 +157,31 @@ fn list(store: &dyn TokenStore, path: &Path, profile: Profile) -> Result<Tokens,
     let folder = path.parent().ok_or_else(errors::fault)?;
     let configured = config::for_list(folder, profile, store);
     let Some(current) = &configured.loaded.in_use else {
-        let configuration = view::configuration(&configured);
-        let (reason, why) = match configured.loaded.file {
-            FileStatus::Missing => (ReasonCode::NoConfiguration, "there is no configuration"),
-            FileStatus::Unreadable => (
-                ReasonCode::ConfigUnusable,
-                "the configuration cannot be read",
-            ),
-            _ => (ReasonCode::ConfigInvalid, "the configuration is invalid"),
-        };
-        let mut error = RpcError::of(
-            reason,
-            format!("{why} at {}", configuration.path),
-            "Check config.toml and try again.",
-        );
-        if reason != ReasonCode::NoConfiguration {
-            error.data.problems = Some(configuration.problems);
-            error.data.problems_omitted = Some(configuration.problems_omitted);
-        }
-        return Err(Box::new(error));
+        return Err(configuration_error(&configured));
     };
     let (mut tokens, organizations) = view::token_entries(&configured, &current.plan.entries);
     tokens.extend(organizations);
     Ok(Tokens { tokens })
+}
+
+pub(super) fn configuration_error(configured: &config::Configured) -> Box<RpcError> {
+    let configuration = view::configuration(configured);
+    let (reason, why) = match configured.loaded.file {
+        FileStatus::Missing => (ReasonCode::NoConfiguration, "there is no configuration"),
+        FileStatus::Unreadable => (
+            ReasonCode::ConfigUnusable,
+            "the configuration cannot be read",
+        ),
+        _ => (ReasonCode::ConfigInvalid, "the configuration is invalid"),
+    };
+    let mut error = RpcError::of(
+        reason,
+        format!("{why} at {}", configuration.path),
+        "Check config.toml and try again.",
+    );
+    if reason != ReasonCode::NoConfiguration {
+        error.data.problems = Some(configuration.problems);
+        error.data.problems_omitted = Some(configuration.problems_omitted);
+    }
+    Box::new(error)
 }

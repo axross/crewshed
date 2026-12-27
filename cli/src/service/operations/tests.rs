@@ -18,6 +18,7 @@ fn start(operations: &mut Operations) -> String {
 
 fn finish(operations: &mut Operations, id: &str) -> Option<Operation> {
     let outcome = Outcome {
+        error: None,
         state: OperationState::Succeeded,
         result: None,
         cancelled_by: None,

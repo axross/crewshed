@@ -236,7 +236,7 @@ impl Core {
             core_version: "9.9.9".to_string(),
         });
         let ended = tokio::spawn(async move {
-            hub.run(requests, store, Profile::Axpc, std::future::pending())
+            hub.run(requests, store, Profile::Axpc, std::future::pending(), ())
                 .await;
             ending.send_replace(Some(super::hub::STOPPED));
         });

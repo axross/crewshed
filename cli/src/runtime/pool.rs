@@ -390,7 +390,7 @@ pub(crate) async fn prepare_one<B: Backend>(
     board: &Board,
 ) -> Outcome {
     board.set_pool(&pool.name, PoolState::Preparing);
-    let outcome = match clear_stale_containers(backend, pool, marshal, log).await {
+    let outcome = match clear_stale_containers(backend, pool, marshal, log, board).await {
         Ok(()) => backend
             .prepare_volumes(&pool.image, &pool.volumes)
             .await
@@ -480,6 +480,7 @@ async fn clear_stale_containers<B: Backend>(
     pool: &PoolSpec,
     marshal: &MarshalLock,
     log: &dyn Log,
+    board: &Board,
 ) -> Result<(), NotCleared> {
     let listing = list_leftovers(backend, pool).await;
     let look = || match marshal.state() {
@@ -498,7 +499,7 @@ async fn clear_stale_containers<B: Backend>(
         .filter(|name| slot_of_probe_name(name).is_some_and(|(of, _)| of == pool.name))
     {
         look()?;
-        remove_leftover(backend, name, log).await;
+        remove_leftover(backend, name, log, board).await;
     }
     let mut left = Vec::new();
     let mut marshals = Vec::new();
@@ -519,6 +520,8 @@ async fn clear_stale_containers<B: Backend>(
             look()?;
             if !delete_leftover_host(backend, pool, name, log).await {
                 undeleted.push(name.clone());
+            } else {
+                board.removed("vm", name);
             }
             continue;
         }
@@ -529,7 +532,7 @@ async fn clear_stale_containers<B: Backend>(
             continue;
         }
         look()?;
-        remove_leftover(backend, name, log).await;
+        remove_leftover(backend, name, log, board).await;
     }
     if !undeleted.is_empty() {
         return Err(NotCleared::Pool(format!(
@@ -544,7 +547,7 @@ async fn clear_stale_containers<B: Backend>(
     }
     let own = match &pool.diagnostic {
         Some(record) => {
-            finalize_left(backend, log, record, &left).await;
+            finalize_left(backend, log, record, &left, board).await;
             backend.retained().set_unmanaged(&pool.name, Vec::new());
             Ok(())
         }
@@ -558,7 +561,7 @@ async fn clear_stale_containers<B: Backend>(
 }
 
 /// removes a leftover container that holds no evidence; a failure is only warned.
-async fn remove_leftover<B: Backend>(backend: &B, name: &str, log: &dyn Log) {
+async fn remove_leftover<B: Backend>(backend: &B, name: &str, log: &dyn Log, board: &Board) {
     log.warn(&format!(
         "Removing stale container '{name}' left over from an earlier run."
     ));
@@ -569,6 +572,8 @@ async fn remove_leftover<B: Backend>(backend: &B, name: &str, log: &dyn Log) {
         log.warn(&format!(
             "Failed to remove stale container '{name}': {error}"
         ));
+    } else {
+        board.removed("container", name);
     }
 }
 
@@ -622,6 +627,7 @@ async fn finalize_left<B: Backend>(
     log: &dyn Log,
     record: &DiagnosticRecord,
     left: &[String],
+    board: &Board,
 ) {
     if left.is_empty() {
         return;
@@ -636,6 +642,7 @@ async fn finalize_left<B: Backend>(
         .collect();
     for acted in finalize_claimed(backend, log, claims, StopClock::at(Instant::now())).await {
         let removed = if acted.finalized.removed {
+            board.removed("container", &acted.name);
             "removed"
         } else {
             "not removed"

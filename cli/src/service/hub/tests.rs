@@ -226,6 +226,7 @@ fn a_wait_past_the_places_of_its_connection_is_refused_until_one_is_free() {
     let finished = rig.hub.operations.finish(
         &first,
         Outcome {
+            error: None,
             state: OperationState::Succeeded,
             result: None,
             cancelled_by: None,

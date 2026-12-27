@@ -1,0 +1,538 @@
+#![cfg(debug_assertions)]
+
+use super::*;
+use crate::instance::lifecycle::NoMonitor;
+use crate::instance::roots::Roots;
+use crate::macos::fake::FakeSignals;
+use crate::macos::gate::NetworkGate;
+use crate::macos::monitor::{Cadence, SignalMonitor};
+use crate::macos::network::{NetworkReading, PrimaryNetwork};
+use crate::profile::Profile;
+use crate::runtime::fake::{FakeBackend, FakeContainer, FakeRegistrar};
+use crate::runtime::secret::Secret;
+use crate::service::connection::Shared;
+use crate::service::hub::Hub;
+use crate::service::testing::{
+    Folder, Lines, Peer, RUN_ID, TWO_POOLS, configured_with, reason, run,
+};
+use crate::token_store::{MemoryTokenStore, StoreError, TokenKey, TokenStore};
+use crate::windows_host::monitor::WindowsMonitor;
+use serde_json::{Value, json};
+use std::rc::Rc;
+use std::sync::Arc;
+
+#[derive(Default)]
+struct Store(MemoryTokenStore);
+
+impl TokenStore for Store {
+    fn get(&self, key: &TokenKey) -> Result<Option<Secret>, StoreError> {
+        let token = self.0.get(key)?;
+        if key == &TokenKey::of("o", "r") && token.is_none() {
+            Err(StoreError::new("private store failure"))
+        } else {
+            Ok(token)
+        }
+    }
+    fn set(&self, key: &TokenKey, token: &Secret) -> Result<(), StoreError> {
+        self.0.set(key, token)
+    }
+    fn remove(&self, key: &TokenKey) -> Result<(), StoreError> {
+        self.0.remove(key)
+    }
+}
+
+struct Case {
+    folder: Folder,
+    backend: FakeBackend,
+    settings: Current,
+    log: Lines,
+}
+
+impl Case {
+    fn new() -> Self {
+        let folder = Folder::new();
+        folder.write("config.toml", TWO_POOLS);
+        let backend = FakeBackend::default();
+        backend.state.borrow_mut().hold_runs = true;
+        backend.state.borrow_mut().engine_log = Some(folder.path().join("engine.log"));
+        Self {
+            folder,
+            backend,
+            settings: Current::default(),
+            log: Lines::default(),
+        }
+    }
+    async fn serve(&self, monitor: &impl Monitor, test: impl AsyncFnOnce(Arc<Shared>, Peer)) {
+        let store = Arc::new(Store::default());
+        store
+            .set(&TokenKey::of("o", "d"), &Secret::new("planted".into()))
+            .unwrap();
+        let mut hub = Hub::new(run(), configured_with(&self.folder, &*store, &self.log));
+        let marshal = Roots::for_tests(self.folder.path()).marshal_lock();
+        hub.fleet.marshal = Some(marshal.clone());
+        let host = Host {
+            backend: &self.backend,
+            registrar: &FakeRegistrar::default(),
+            monitor,
+            settings: &self.settings,
+            log: &self.log,
+            marshal,
+            tokens: StoreTokens::new(Some(store.clone()), Duration::ZERO),
+            board: Board::default(),
+            listeners: watch::Sender::new(BTreeMap::new()),
+            recovery: RefCell::default(),
+            left: RefCell::default(),
+            admitted: watch::Sender::new(false),
+            test_root: Some(self.folder.path()),
+        };
+        let (calls, requests) = mpsc::unbounded_channel();
+        let (_ending, ends) = watch::channel(None);
+        let shared = Arc::new(Shared {
+            calls,
+            state: hub.state(),
+            ending: ends,
+            limits: Default::default(),
+            run_id: RUN_ID.into(),
+            core_version: "9.9.9".into(),
+        });
+        let (finish, done) = tokio::sync::oneshot::channel();
+        let client = async {
+            let mut peer = Peer::connect(&shared, 64 * 1024);
+            peer.hello().await;
+            test(shared, peer).await;
+            let _ = finish.send(());
+        };
+        let service = hub.run(
+            requests,
+            store,
+            Profile::Axpc,
+            async {
+                let _ = done.await;
+            },
+            Runtime::new(&host),
+        );
+        timeout(Duration::from_secs(240), async {
+            tokio::join!(client, service)
+        })
+        .await
+        .unwrap();
+        assert!(!self.log.text().contains("planted"));
+    }
+}
+
+async fn wait_for(peer: &mut Peer, op: &Value) -> Value {
+    let id = &op["result"]["operation"]["id"];
+    assert!(id.is_string(), "{op}");
+    peer.ask("operations.wait", json!({"operation":id})).await["result"]["operation"].clone()
+}
+
+async fn start(shared: &Shared, peer: &mut Peer) {
+    let reply = peer.ask("runners.start", json!({})).await;
+    let op = wait_for(peer, &reply).await;
+    assert_eq!(op["state"], "succeeded", "{op}");
+    shared
+        .state
+        .clone()
+        .wait_for(|s| s.runners.up == 1)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn one_unreadable_token_and_a_disconnected_starter_leave_other_pools_running() {
+    let case = Case::new();
+    let stale = "d-1-20250101000000000";
+    case.backend
+        .state
+        .borrow_mut()
+        .containers
+        .push(FakeContainer {
+            name: stale.into(),
+            diagnostic: false,
+        });
+    case.serve(&NoMonitor, async |shared, mut peer| {
+        let key = json!({"request_key":"once"});
+        let first = peer.ask("runners.start", key.clone()).await;
+        drop(peer);
+        let mut peer = Peer::connect(&shared, 64 * 1024);
+        peer.hello().await;
+        let repeated = peer.ask("runners.start", key.clone()).await;
+        assert_eq!(
+            first["result"]["operation"]["id"],
+            repeated["result"]["operation"]["id"]
+        );
+        let op = wait_for(&mut peer, &repeated).await;
+        assert_eq!(
+            op["result"]["removed"],
+            json!([{"name":stale,"kind":"container"}]),
+            "{op}"
+        );
+        let mut state = shared.state.clone();
+        state.wait_for(|s| s.runners.up == 1).await.unwrap();
+        assert_eq!(state.borrow().pools[0].state, "skipped");
+        assert_eq!(
+            state.borrow().removed.as_ref().unwrap().items[0].name,
+            stale
+        );
+        assert!(
+            !serde_json::to_string(&**state.borrow())
+                .unwrap()
+                .contains("planted")
+        );
+        assert_eq!(
+            peer.ask("operations.list", json!({})).await["result"]["operations"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+        assert!(peer.ask("runners.stop", key).await.get("error").is_some());
+        let set = peer
+            .ask("tokens.set", json!({"repository":"o/r","token":"planted"}))
+            .await;
+        assert!(set.get("result").is_some(), "{set}");
+        state.wait_for(|s| s.runners.up == 3).await.unwrap();
+    })
+    .await;
+    let log = std::fs::read_to_string(case.folder.path().join("engine.log")).unwrap();
+    assert_eq!(log.matches("started ").count(), 3);
+    assert_eq!(log.matches("stopped ").count(), 3);
+}
+
+#[tokio::test]
+async fn changed_loss_refuses_the_preview_and_if_idle_then_now_clears_the_board() {
+    let case = Case::new();
+    case.serve(&NoMonitor, async |shared, mut peer| {
+        start(&shared, &mut peer).await;
+        let name = case.backend.state.borrow().running[0].clone();
+        case.backend
+            .state
+            .borrow_mut()
+            .marks
+            .get_mut(&name)
+            .unwrap()
+            .job_started = false;
+        let before = peer.ask("runners.stop", json!({"preview":true})).await;
+        let preview = &before["result"]["preview"];
+        assert_eq!(preview["running_jobs"], json!([]));
+        case.backend
+            .state
+            .borrow_mut()
+            .marks
+            .get_mut(&name)
+            .unwrap()
+            .job_started = true;
+        let refused = peer
+            .ask("runners.stop", json!({"accept":{"loss":preview}}))
+            .await;
+        assert_eq!(reason(&refused), "loss_not_accepted");
+        let busy = json!([{"pool":"d","slot":1}]);
+        assert_eq!(refused["error"]["data"]["preview"]["running_jobs"], busy);
+        assert_eq!(
+            reason(
+                &peer
+                    .ask("core.stop", json!({"mode":"if_idle","accept":"any"}))
+                    .await
+            ),
+            "jobs_running"
+        );
+        assert!(
+            peer.ask("core.stop", json!({"mode":"after_jobs","accept":"any"}))
+                .await
+                .get("error")
+                .is_some()
+        );
+        assert_eq!(shared.state.borrow().runners.up, 1);
+        let stop = peer.ask("runners.stop", json!({"accept":"any"})).await;
+        let op = wait_for(&mut peer, &stop).await;
+        assert_eq!(op["result"]["failed_jobs"], busy, "{op}");
+        {
+            let state = shared.state.borrow();
+            assert_eq!(state.runners.up, 0);
+            assert_eq!(op["state_revision"], state.state_revision);
+            assert!(
+                state.pools.iter().all(|p| p.state == "stopped"
+                    && p.runners.iter().all(|r| r.registered_name.is_none()))
+            );
+        }
+        start(&shared, &mut peer).await;
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_stop_ends_a_start_while_another_start_is_busy() {
+    let case = Case::new();
+    case.folder.write("hold-start", "");
+    case.serve(&NoMonitor, async |shared, mut peer| {
+        let first = peer.ask("runners.start", json!({})).await;
+        assert_eq!(reason(&peer.ask("runners.start", json!({})).await), "busy");
+        let preview = peer.ask("runners.stop", json!({"preview":true})).await;
+        assert_eq!(preview["result"]["preview"]["start"], true);
+        let stop = peer.ask("runners.stop", json!({"accept":"any"})).await;
+        assert_eq!(wait_for(&mut peer, &stop).await["state"], "succeeded");
+        let cancelled = wait_for(&mut peer, &first).await;
+        assert_eq!(cancelled["state"], "cancelled");
+        assert_eq!(cancelled["cancelled_by"]["method"], "runners.stop");
+        assert!(!shared.state.borrow().runners.wanted);
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn marshal_refuses_a_start_without_disrupting_the_current_runner() {
+    let case = Case::new();
+    case.serve(&NoMonitor, async |shared, mut peer| {
+        start(&shared, &mut peer).await;
+        let lock = Roots::for_tests(case.folder.path()).marshal_lock();
+        #[cfg(unix)]
+        let _held = {
+            let file = std::fs::File::create(lock.file()).unwrap();
+            file.lock().unwrap();
+            file
+        };
+        #[cfg(windows)]
+        let _held = tokio::net::windows::named_pipe::ServerOptions::new()
+            .first_pipe_instance(true)
+            .create(lock.pipe_name())
+            .unwrap();
+        assert_eq!(
+            reason(&peer.ask("runners.start", json!({})).await),
+            "marshal_running"
+        );
+        assert_eq!(shared.state.borrow().runners.up, 1);
+    })
+    .await;
+}
+
+fn network(interface: &str) -> NetworkReading {
+    NetworkReading::Primary(PrimaryNetwork {
+        interface: interface.into(),
+        router: None,
+        hardware: None,
+    })
+}
+
+#[tokio::test(start_paused = true)]
+async fn windows_obeys_the_network_setting_and_the_mac_always_stops() {
+    for enabled in [false, true] {
+        for windows in [false, true] {
+            let case = Case::new();
+            case.folder.write(
+                "config.toml",
+                &format!("{TWO_POOLS}\n[lifecycle]\nstop_on_network_change = {enabled}\n"),
+            );
+            let signals = Rc::new(FakeSignals::new());
+            signals.set_network(network("one"));
+            let check = async |shared: Arc<Shared>, mut peer: Peer| {
+                start(&shared, &mut peer).await;
+                signals.set_network(network("two"));
+                let reason = if windows && !enabled {
+                    tokio::time::sleep(Duration::from_secs(20)).await;
+                    assert_eq!(shared.state.borrow().runners.up, 1);
+                    signals.sleep();
+                    "slept"
+                } else {
+                    "network_changed"
+                };
+                let mut state = shared.state.clone();
+                state
+                    .wait_for(|s| !s.runners.wanted && s.runners.up == 0)
+                    .await
+                    .unwrap();
+                assert_eq!(state.borrow().runners.reason.as_ref().unwrap().code, reason);
+            };
+            if windows {
+                case.serve(
+                    &WindowsMonitor::new(
+                        signals.clone(),
+                        &case.settings,
+                        &SystemClock,
+                        &case.log,
+                        Cadence::default(),
+                    ),
+                    check,
+                )
+                .await;
+            } else {
+                case.serve(
+                    &SignalMonitor::new(
+                        signals.clone(),
+                        &SystemClock,
+                        &case.log,
+                        NetworkGate::new(),
+                        Cadence::default(),
+                    )
+                    .with_settings(&case.settings),
+                    check,
+                )
+                .await;
+            }
+            assert!(!signals.is_held());
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn signals_fail_a_start_while_docker_is_unavailable() {
+    for event in ["slept", "network_changed"] {
+        let case = Case::new();
+        let signals = Rc::new(FakeSignals::new());
+        signals.set_network(network("one"));
+        case.backend.state.borrow_mut().available_gate = Some(Rc::default());
+        let monitor = SignalMonitor::new(
+            signals.clone(),
+            &SystemClock,
+            &case.log,
+            NetworkGate::new(),
+            Cadence::default(),
+        );
+        case.serve(&monitor, async |shared, mut peer| {
+            let start = peer.ask("runners.start", json!({})).await;
+            while signals.network_reads() == 0 {
+                tokio::task::yield_now().await;
+            }
+            if event == "slept" {
+                signals.sleep()
+            } else {
+                signals.set_network(network("two"))
+            }
+            let op = wait_for(&mut peer, &start).await;
+            assert_eq!(op["state"], "failed", "{op}");
+            assert_eq!(op["error"]["reason"], event, "{op}");
+            assert_eq!(
+                shared.state.borrow().runners.reason.as_ref().unwrap().code,
+                event
+            );
+        })
+        .await;
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_runtime_failure_retries_three_times_then_fails_the_start() {
+    let case = Case::new();
+    let tries = Rc::new(RefCell::new(Vec::new()));
+    let failures = tries.clone();
+    case.backend.state.borrow_mut().on_list = Some(Box::new(move |_| {
+        failures.borrow_mut().push(tokio::time::Instant::now());
+        panic!("stand-in engine failure");
+    }));
+    case.serve(&NoMonitor, async |shared, mut peer| {
+        let first = peer.ask("runners.start", json!({})).await;
+        let mut state = shared.state.clone();
+        state
+            .wait_for(|s| s.runners.restart_due.is_some())
+            .await
+            .unwrap();
+        assert!(!state.borrow().runners.running);
+        tokio::time::sleep(Duration::from_secs(50)).await;
+        peer.ask("core.ping", json!({})).await;
+        let failed = wait_for(&mut peer, &first).await;
+        assert_eq!(failed["state"], "failed", "{failed}");
+        assert_eq!(failed["error"]["reason"], "operation_failed");
+        assert_eq!(
+            state.borrow().runners.reason.as_ref().unwrap().code,
+            "restart_limit"
+        );
+        assert!(!state.borrow().runners.wanted);
+        assert!(state.borrow().runners.restart_due.is_none());
+        let starts = tries.borrow().clone();
+        assert_eq!(starts.len(), 4);
+        for (pair, seconds) in starts.windows(2).zip([10, 30, 60]) {
+            assert_eq!(pair[1] - pair[0], Duration::from_secs(seconds));
+        }
+        let again = peer.ask("runners.start", json!({})).await;
+        state
+            .wait_for(|s| s.runners.restart_due.is_some())
+            .await
+            .unwrap();
+        let stop = peer.ask("runners.stop", json!({"accept":"any"})).await;
+        assert_eq!(wait_for(&mut peer, &stop).await["state"], "succeeded");
+        assert_eq!(wait_for(&mut peer, &again).await["state"], "cancelled");
+        tokio::time::sleep(Duration::from_secs(65)).await;
+        assert_eq!(tries.borrow().len(), 5);
+        assert!(state.borrow().runners.restart_due.is_none());
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_bad_file_a_missing_token_and_a_refused_listener_start_nothing() {
+    let case = Case::new();
+    case.serve(&NoMonitor, async |shared, mut peer| {
+        for (configuration, reason) in [
+            (None, "no_configuration"),
+            (Some("unknown_planted = 1".into()), "config_invalid"),
+            (
+                Some(TWO_POOLS.replace("o/d", "o/new").replace("o/r", "o/newer")),
+                "token_missing",
+            ),
+            (
+                Some(TWO_POOLS.replace("runners = 1", "runners = 1\nscale_set = \"axpc-linux\"")),
+                "no_pool_started",
+            ),
+        ] {
+            if let Some(text) = configuration {
+                case.folder.write("config.toml", &text);
+            } else {
+                std::fs::remove_file(case.folder.path().join("config.toml")).unwrap();
+            }
+            let first = peer.ask("runners.start", json!({})).await;
+            let op = wait_for(&mut peer, &first).await;
+            assert_eq!(op["state"], "failed", "{op}");
+            assert_eq!(op["error"]["reason"], reason, "{op}");
+            assert!(!shared.state.borrow().runners.wanted);
+            assert!(case.backend.state.borrow().running.is_empty());
+        }
+        case.folder.write("config.toml", TWO_POOLS);
+        start(&shared, &mut peer).await;
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn an_image_refusal_ends_the_start_with_no_retry() {
+    let case = Case::new();
+    case.backend
+        .state
+        .borrow_mut()
+        .image_answers
+        .push_back(crate::image::check::ImageCheck::Missing);
+    case.serve(&NoMonitor, async |shared, mut peer| {
+        let first = peer.ask("runners.start", json!({})).await;
+        let op = wait_for(&mut peer, &first).await;
+        assert_eq!(op["error"]["reason"], "image_unusable", "{op}");
+        let state = shared.state.borrow();
+        assert!(!state.runners.wanted);
+        assert!(state.runners.restart_due.is_none());
+        assert_eq!(
+            state.runners.reason.as_ref().unwrap().code,
+            "image_unusable"
+        );
+    })
+    .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_core_stop_joins_a_runner_stop_and_refuses_fresh_connections() {
+    let case = Case::new();
+    case.backend.state.borrow_mut().stop_hangs = true;
+    case.serve(&NoMonitor,async |shared,mut peer|{
+        start(&shared,&mut peer).await;
+        let stopping=peer.ask("runners.stop",json!({"accept":"any"})).await;
+        assert_eq!(stopping["result"]["operation"]["state"],"running");
+        assert_eq!(reason(&peer.ask("runners.start",json!({})).await),"busy");
+        let again=peer.ask("runners.stop",json!({})).await;
+        assert_eq!(again["result"]["operation"]["state"],"succeeded");
+        let core=peer.ask("core.stop",json!({})).await;
+        let mut other=Peer::connect(&shared,64*1024);
+        other.send("core.hello",json!({"versions":[3],"client":{"kind":"command_line","name":"test","version":"1"}})).await;
+        assert_eq!(reason(&other.read().await),"core_stopping");
+        assert_eq!(reason(&peer.ask("tokens.set",json!({"repository":"o/d","token":"planted"})).await),"core_stopping");
+        let op=wait_for(&mut peer,&core).await;
+        assert_eq!(op["state"],"succeeded","{op}");
+        assert_eq!(op["result"]["leftovers"][0]["kind"],"container");
+        assert!(!shared.state.borrow().runners.wanted);
+    }).await;
+}

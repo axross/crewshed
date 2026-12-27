@@ -1197,6 +1197,15 @@ impl<C: Clock> Backend for TartBackend<C> {
         self.host(&host.pool, host.slot)?.vm()
     }
 
+    #[cfg(feature = "service")]
+    fn remaining_vms(&self) -> Vec<String> {
+        self.prepared_hosts()
+            .into_iter()
+            .filter(|host| !self.holds_evidence(host))
+            .filter_map(|host| self.host_vm(&host))
+            .collect()
+    }
+
     fn counted_leftovers(&self) -> Vec<String> {
         self.leftovers.borrow().clone()
     }

@@ -20,8 +20,8 @@ use crewshed_client::envelope::{Id, JsonRpc, Notification, Request, Response, Un
 use crewshed_client::error::RpcError;
 use crewshed_client::event::{self, Content, CoreEnding, Ended, Update};
 use crewshed_client::params::{
-    CancelParams, ClientInfo, HelloParams, NoParams, OperationParams, Params, StateWaitParams,
-    StopParams, SubscribeParams, Topic, UnsubscribeParams, decode,
+    CancelParams, ClientInfo, HelloParams, NoParams, OperationParams, Params, StartParams,
+    StateWaitParams, StopParams, SubscribeParams, Topic, UnsubscribeParams, decode,
 };
 use crewshed_client::result::{Empty, Hello, Subscribed};
 use crewshed_client::state::State;
@@ -40,7 +40,7 @@ use super::hub::{Ask, Call, Reply, ToHub, WaitPlace, Waits, response};
 use super::tokens::Request as TokenRequest;
 
 /// the methods the core serves, which the handshake lists.
-pub(super) const METHODS: [&str; 15] = [
+pub(super) const METHODS: [&str; 17] = [
     "core.hello",
     "core.ping",
     "core.status",
@@ -53,6 +53,8 @@ pub(super) const METHODS: [&str; 15] = [
     "operations.get",
     "operations.wait",
     "operations.cancel",
+    "runners.start",
+    "runners.stop",
     "tokens.list",
     "tokens.set",
     "tokens.remove",
@@ -63,11 +65,12 @@ pub(super) const TOPICS: [&str; 1] = ["state"];
 
 /// what a client of no common version may still ask: the methods that keep their form
 /// across versions.
-const ALL_VERSIONS: [&str; 7] = [
+const ALL_VERSIONS: [&str; 8] = [
     "core.hello",
     "core.ping",
     "core.status",
     "core.stop",
+    "runners.stop",
     "operations.get",
     "operations.wait",
     "operations.cancel",
@@ -607,6 +610,8 @@ impl Session {
             "tokens.set" => read(params).map(TokenRequest::Set).map(Ask::Tokens),
             "tokens.remove" => read(params).map(TokenRequest::Remove).map(Ask::Tokens),
             "core.status" => read::<NoParams>(params).map(|_| Ask::Status),
+            "runners.start" => read::<StartParams>(params).map(Ask::Start),
+            "runners.stop" => read::<StopParams>(params).map(Ask::StopRunners),
             "core.stop" => read::<StopParams>(params).map(Ask::Stop),
             "operations.list" => read::<NoParams>(params).map(|_| Ask::List),
             "operations.get" => {
@@ -643,6 +648,16 @@ impl Session {
     }
 
     async fn hello(&mut self, id: Id, params: Option<&Value>) -> Goes {
+        if self.client.is_none()
+            && self
+                .state
+                .borrow()
+                .operations
+                .iter()
+                .any(|op| op.method == "core.stop")
+        {
+            return self.close_with(errors::core_stopping()).await;
+        }
         let wanted = match read::<HelloParams>(params) {
             Ok(wanted) => wanted,
             Err(error) => return self.result::<Value>(id, Err(error)).await,

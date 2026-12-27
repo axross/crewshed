@@ -144,6 +144,8 @@ pub struct FakeState {
     /// every `run_container` waits until a stop, a kill or a removal is asked for,
     /// of any container.
     pub hold_runs: bool,
+    #[cfg(feature = "service")]
+    pub(crate) engine_log: Option<std::path::PathBuf>,
     /// with `hold_runs`, a held run ends only on a stop, kill or removal that names
     /// its container or names none, as one job that ends while others run.
     pub hold_runs_by_name: bool,
@@ -424,6 +426,18 @@ impl Backend for FakeBackend {
             if let Some(hook) = state.on_run.as_mut() {
                 hook();
             }
+            #[cfg(feature = "service")]
+            if let Some(path) = &state.engine_log {
+                record_job(path, "started", &spec.name);
+                state.running.push(spec.name.clone());
+                state.marks.insert(
+                    spec.name.clone(),
+                    JobMarks {
+                        listening: true,
+                        job_started: true,
+                    },
+                );
+            }
             state.hold_runs
         };
         if hold {
@@ -473,6 +487,12 @@ impl Backend for FakeBackend {
         let mut state = self.state.borrow_mut();
         if let Some(error) = state.stop_error.clone() {
             return Err(error);
+        }
+        #[cfg(feature = "service")]
+        if let Some(path) = &state.engine_log {
+            for name in &request.names {
+                record_job(path, "stopped", name);
+            }
         }
         state.running.retain(|name| !request.names.contains(name));
         Ok(())
@@ -697,5 +717,17 @@ impl Log for MemoryLog {
 
     fn masks(&self) -> &Masks {
         &self.masks
+    }
+}
+
+#[cfg(feature = "service")]
+fn record_job(path: &std::path::Path, event: &str, name: &str) {
+    use std::io::Write;
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+    {
+        let _ = writeln!(file, "{event} {name}");
     }
 }

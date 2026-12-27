@@ -106,6 +106,7 @@ struct ImageRecord {
 /// image they run.
 #[derive(Debug, Default)]
 pub struct Board {
+    removed: RefCell<Option<Vec<(&'static str, String)>>>,
     pools: RefCell<Vec<Row<PoolState>>>,
     slots: RefCell<Vec<Row<SlotState>>>,
     image: RefCell<Option<ImageRecord>>,
@@ -142,6 +143,22 @@ fn upsert<T: PartialEq>(entries: &RefCell<Vec<Row<T>>>, name: String, state: T) 
 }
 
 impl Board {
+    #[cfg(feature = "service")]
+    pub(crate) fn track_removals(&self) {
+        self.removed.replace(Some(Vec::new()));
+    }
+
+    #[cfg(feature = "service")]
+    pub(crate) fn take_removed(&self) -> Vec<(&'static str, String)> {
+        self.removed.take().unwrap_or_default()
+    }
+
+    pub(super) fn removed(&self, kind: &'static str, name: &str) {
+        if let Some(items) = self.removed.borrow_mut().as_mut() {
+            items.push((kind, name.to_string()));
+        }
+    }
+
     /// records a pool's state, under the name a `status` line shows.
     pub fn set_pool(&self, pool: &str, state: PoolState) {
         upsert(&self.pools, pool.to_string(), state);

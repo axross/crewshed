@@ -26,6 +26,7 @@ struct Keyed {
 /// how an operation ended.
 pub(super) struct Outcome {
     pub state: OperationState,
+    pub error: Option<Box<crewshed_client::error::ErrorData>>,
     pub result: Option<Report>,
     pub cancelled_by: Option<CancelledBy>,
     /// the state revision with its effect.
@@ -142,6 +143,7 @@ impl Operations {
         let number = self.number(id)?;
         let mut operation = self.running.remove(&number)?;
         operation.state = outcome.state;
+        operation.error = outcome.error;
         operation.finished_at = Some(rfc3339(now));
         operation.result = outcome.result;
         operation.cancelled_by = outcome.cancelled_by;

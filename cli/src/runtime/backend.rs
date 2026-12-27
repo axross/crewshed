@@ -345,6 +345,12 @@ pub trait Backend {
         None
     }
 
+    /// job VMs still held after cleanup, except those retained for diagnostics.
+    #[cfg(feature = "service")]
+    fn remaining_vms(&self) -> Vec<String> {
+        Vec::new()
+    }
+
     /// what the preparation of `host` waits for now, if anything.
     fn host_wait(&self, _host: &JobHost) -> Option<HostWait> {
         None

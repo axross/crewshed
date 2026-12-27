@@ -76,6 +76,8 @@ async fn the_handshake_lists_what_is_served_and_no_more() {
             "operations.get",
             "operations.wait",
             "operations.cancel",
+            "runners.start",
+            "runners.stop",
             "tokens.list",
             "tokens.set",
             "tokens.remove",
@@ -529,12 +531,19 @@ async fn a_client_of_no_common_version_may_only_use_what_keeps_its_form() {
     let mut peer = Peer::connect(&core.shared, 64 * 1024);
     let hello = peer.hello_with(&[4, 5]).await;
     assert_eq!(hello["result"]["version"], 3);
-    for method in ["state.get", "events.subscribe", "operations.list"] {
+    for method in [
+        "state.get",
+        "events.subscribe",
+        "operations.list",
+        "runners.start",
+    ] {
         let answer = peer.ask(method, json!({})).await;
         assert_eq!(reason(&answer), "no_common_version", "{method}");
     }
     assert!(peer.ask("core.ping", json!({})).await["result"].is_object());
     assert!(peer.ask("core.status", json!({})).await["result"].is_object());
+    let runners = peer.ask("runners.stop", json!({})).await;
+    assert_eq!(runners["result"]["operation"]["state"], "succeeded");
     let unknown = peer.ask("operations.get", json!({"operation": "x"})).await;
     assert_eq!(reason(&unknown), "unknown_operation");
     let stopped = peer.ask("core.stop", json!({})).await;
@@ -653,6 +662,7 @@ async fn the_list_holds_every_operation_with_the_longest_texts_of_its_clients() 
                 .operations
                 .start("runners.stop", origin.clone(), None, now);
             let outcome = Outcome {
+                error: None,
                 state: OperationState::Cancelled,
                 result: None,
                 cancelled_by: Some(CancelledBy {

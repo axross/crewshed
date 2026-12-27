@@ -77,6 +77,38 @@ impl StoreTokens {
         }
     }
 
+    #[cfg(feature = "service")]
+    pub(crate) fn changed_by_service(&self, key: &TokenKey, result: Result<bool, StoreError>) {
+        let stored = match result {
+            Ok(stored) => stored,
+            Err(error) => {
+                self.errors.borrow_mut().insert(key.clone(), error);
+                return;
+            }
+        };
+        self.errors.borrow_mut().remove(key);
+        self.known.borrow_mut().insert(key.clone(), stored);
+        self.learn(
+            key,
+            if stored {
+                Learned::Stored
+            } else {
+                Learned::Absent
+            },
+        );
+        if stored {
+            self.changed.send_modify(|count| *count += 1);
+        }
+    }
+
+    #[cfg(feature = "service")]
+    pub(crate) fn admitted_token(&self, key: &TokenKey) -> Option<bool> {
+        self.learned
+            .borrow()
+            .get(key)
+            .map(|what| *what == Learned::Stored)
+    }
+
     /// fires when a token was set, so a pool skipped for want of one may start.
     #[must_use]
     pub fn changes(&self) -> watch::Receiver<u64> {

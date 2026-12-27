@@ -294,28 +294,76 @@ fn an_interrupted_wait_ends_with_130() {
 }
 
 /// plays a core that answers the handshake and, asked to stop, writes `last` and ends
-/// the connection.
+/// the connection. on a second look the same core still answers, on a third a new one does.
 #[cfg(unix)]
-fn a_core_that_ends_a_stop_with(rig: &Rig, last: impl Into<String>) {
+fn a_core_that_ends_a_stop_with(
+    rig: &Rig,
+    last: impl Into<String>,
+    replace: bool,
+) -> std::sync::mpsc::Receiver<()> {
     use std::io::{BufRead, BufReader, Write};
 
     let last = last.into();
     let listener = common::channel(rig);
+    let (seen, replacement) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        for stream in listener.incoming().flatten() {
+        for (look, run) in ["0", "0", "1"].into_iter().enumerate() {
+            let (stream, _) = listener.accept().unwrap();
             let mut stream = BufReader::new(stream);
             let mut line = String::new();
             let _ = stream.read_line(&mut line);
             let hello: Value = serde_json::from_str(&line).unwrap();
+            if run == "1" {
+                let _ = seen.send(());
+            }
             let answer = json!({"jsonrpc": "2.0", "id": hello["id"], "result": {
-                "version": 3, "core_version": "0.0.0-dev", "run_id": "0",
+                "version": 3, "core_version": "0.0.0-dev", "run_id": run,
                 "methods": ["core.stop"], "topics": []}});
             let _ = writeln!(stream.get_mut(), "{answer}");
+            if look != 0 {
+                continue;
+            }
             line.clear();
             let _ = stream.read_line(&mut line);
             let _ = stream.get_mut().write_all(last.as_bytes());
+            if !replace {
+                return;
+            }
         }
     });
+    replacement
+}
+
+#[cfg(unix)]
+#[test]
+fn a_stop_recognizes_a_new_core_that_took_the_lock_between_looks() {
+    let ending = "{\"jsonrpc\":\"2.0\",\"method\":\"core.ending\",\"params\":{}}\n";
+    let done = json!({"operation": {
+        "id": "0-1", "method": "core.stop", "state": "succeeded",
+        "origin": {"kind": "command_line", "name": "crewshed", "version": "0.0.0-dev"},
+        "started_at": "2026-01-01T00:00:00Z", "finished_at": "2026-01-01T00:00:01Z",
+        "state_revision": 1
+    }});
+    let answer = json!({"jsonrpc": "2.0", "id": 2, "result": done});
+    let answered = format!("{answer}\n{ending}");
+    for last in [answered.as_str(), ending, ""] {
+        let rig = Rig::new();
+        let replacement = a_core_that_ends_a_stop_with(&rig, last, true);
+        // the lock never looks free to the client, even when the run changes
+        let _held = lock::try_take(&rig.places, Lock::Core).unwrap().unwrap();
+        let ran = rig.run(&["core", "stop"]);
+        assert!(replacement.try_recv().is_ok(), "{ran:?}");
+        if last.is_empty() {
+            ran.refused(16, "answer_lost");
+        } else if last == answered {
+            assert_eq!(ran.code, 0, "{ran:?}");
+            assert_eq!(ran.document(), done);
+        } else {
+            assert_eq!(ran.code, 0, "{ran:?}");
+            assert_eq!(ran.document(), json!({ "core_running": true }));
+            assert!(ran.err.contains("details are missing"), "{ran:?}");
+        }
+    }
 }
 
 #[cfg(unix)]
@@ -329,7 +377,7 @@ fn an_answer_of_the_core_that_is_an_error_has_its_exit_code() {
     );
     // the client numbers its requests from 1, and the handshake is the first
     let answer = json!({"jsonrpc": "2.0", "id": 2, "error": refusal});
-    a_core_that_ends_a_stop_with(&rig, format!("{answer}\n"));
+    a_core_that_ends_a_stop_with(&rig, format!("{answer}\n"), false);
     let ran = rig.run(&["core", "stop"]);
     ran.refused_with(9, "invalid_parameter", "Ask for something else.");
 }
@@ -338,14 +386,14 @@ fn an_answer_of_the_core_that_is_an_error_has_its_exit_code() {
 #[test]
 fn a_lost_answer_of_a_stop_is_done_only_where_the_core_said_that_it_ends() {
     let rig = Rig::new();
-    a_core_that_ends_a_stop_with(&rig, "");
+    a_core_that_ends_a_stop_with(&rig, "", false);
     let ran = rig.run(&["core", "stop"]);
     let error = ran.refused(16, "answer_lost");
     assert_eq!(error["category"], "outcome_unknown");
 
     let ending = "{\"jsonrpc\":\"2.0\",\"method\":\"core.ending\",\"params\":{}}\n";
     let rig = Rig::new();
-    a_core_that_ends_a_stop_with(&rig, ending);
+    a_core_that_ends_a_stop_with(&rig, ending, false);
     let ran = rig.run(&["core", "stop"]);
     assert_eq!(ran.code, 0, "{ran:?}");
     assert_eq!(ran.document(), json!({ "core_running": false }));
@@ -353,7 +401,7 @@ fn a_lost_answer_of_a_stop_is_done_only_where_the_core_said_that_it_ends() {
 
     // a preview asked for no stop, so a core that ends meanwhile says nothing of it
     let rig = Rig::new();
-    a_core_that_ends_a_stop_with(&rig, ending);
+    a_core_that_ends_a_stop_with(&rig, ending, false);
     let ran = rig.run(&["core", "stop", "--preview"]);
     ran.refused_with(
         11,

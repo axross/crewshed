@@ -98,7 +98,8 @@ pub struct CoreVersions {
 /// the document of a stop that no method answers: none ran, or the one that ran ended
 /// without its answer arriving.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct NoCoreRuns {
+pub struct StopWithoutAnswer {
+    /// true when another run answered while the client waited for the first to end.
     pub core_running: bool,
 }
 

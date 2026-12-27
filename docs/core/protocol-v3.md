@@ -377,9 +377,12 @@ operation. It goes on when the requester disconnects.
 - Before a core ends, it answers every waiting `operations.wait` with the
   operation that it named, now finished, also when that is the stop or the
   replacement itself. It then sends the [ending notice](#events-and-notices). So
-  failed jobs and leftovers reach the client. The client learns the end of a
-  core stop from the notice and the free lock, and reports success only then. If
-  the answer was lost, it still succeeds, and says that the details are missing.
+  failed jobs and leftovers reach the client. The client waits for the ending
+  notice and for that core to release its lock. A free lock proves the release.
+  So does a `core.hello` answer with a different `run_id`, since a new core takes
+  the lock before it answers. If the answer to the stop was lost, the client
+  still succeeds with the notice and proof of release, and says that the
+  details are missing.
 - A replacement has succeeded when the newer core answers, which the client sees
   from its version. If the older core ended and no newer one answers, that is
   `unavailable`, with the reason `newer_core_missing`. A replacement that fails

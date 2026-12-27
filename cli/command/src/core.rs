@@ -13,7 +13,7 @@ use crewshed_client::operation::{Operation, OperationState};
 use crewshed_client::params::{ClientInfo, NoParams, OperationParams, StopParams};
 use crewshed_client::places::{NoPlaces, Places};
 use crewshed_client::result::{
-    CoreStarted, CoreStatus, CoreVersions, NoCoreRuns, OneOperation, OrPreview,
+    CoreStarted, CoreStatus, CoreVersions, OneOperation, OrPreview, StopWithoutAnswer,
 };
 use crewshed_client::stop;
 use crewshed_client::version::{Relation, relation};
@@ -288,19 +288,21 @@ fn described(operation: &Operation) -> String {
 }
 
 /// the success of a stop whose answer did not arrive: the core said that it ends, and
-/// its lock is free.
+/// it released its lock.
 async fn ended_without_an_answer(
     finder: &Finder,
     reached: &mut Reached,
     output: &mut Output<'_>,
 ) -> Result<u8, Box<RpcError>> {
-    if !stop::gone(
+    let ended = stop::gone(
         &finder.places,
+        &finder.client,
+        &reached.connection.hello().run_id,
         &mut reached.notifications,
         stop::GONE_WITHIN,
     )
-    .await?
-    {
+    .await?;
+    if !ended.notified {
         return Err(Box::new(RpcError::of(
             ReasonCode::AnswerLost,
             "the connection ended before the core answered the stop",
@@ -309,10 +311,14 @@ async fn ended_without_an_answer(
     }
     output.note("the core ended, and its answer was lost, so the details are missing");
     output.result(
-        &NoCoreRuns {
-            core_running: false,
+        &StopWithoutAnswer {
+            core_running: ended.replacement,
         },
-        "The core has stopped.",
+        if ended.replacement {
+            "The core has stopped. Another core is running."
+        } else {
+            "The core has stopped."
+        },
     );
     Ok(output.done())
 }
@@ -326,7 +332,7 @@ async fn stop_core(
     let Some(mut reached) = finder.find().await? else {
         output.note("no core runs, so there is nothing to stop");
         output.result(
-            &NoCoreRuns {
+            &StopWithoutAnswer {
                 core_running: false,
             },
             "No core runs.",
@@ -395,6 +401,8 @@ async fn finished(
     if operation.state == OperationState::Succeeded {
         stop::gone(
             &finder.places,
+            &finder.client,
+            &reached.connection.hello().run_id,
             &mut reached.notifications,
             stop::GONE_WITHIN,
         )

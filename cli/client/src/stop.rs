@@ -4,33 +4,45 @@
 use std::time::Duration;
 
 use tokio::sync::mpsc;
-use tokio::time::{Instant, sleep, timeout};
+use tokio::time::{Instant, sleep_until, timeout};
 
+use crate::connection;
 use crate::envelope::Notification;
 use crate::error::{ReasonCode, RpcError};
 use crate::event;
 use crate::find;
 use crate::lock::{self, Lock};
+use crate::params::ClientInfo;
 use crate::places::Places;
 
 /// how long a core is given to be gone after its stop has ended.
 pub const GONE_WITHIN: Duration = Duration::from_secs(30);
 
 const LOOK_AGAIN: Duration = Duration::from_millis(50);
+const ASK_AGAIN: Duration = Duration::from_millis(500);
 
-/// waits for the core of `notifications` to end. it gives whether the core said that
-/// it ends, which an answer that was lost needs before it counts as done.
+/// what the client saw when the core it asked to stop ended.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Ended {
+    pub notified: bool,
+    pub replacement: bool,
+}
+
+/// waits for the original core to release its lock. when its answer was lost,
+/// the caller also needs its ending notice before the stop counts as done.
 ///
 /// # Errors
 ///
-/// the core still holds its lock after `within`.
+/// the client could not confirm the release within `within`.
 pub async fn gone(
     places: &Places,
+    client: &ClientInfo,
+    run_id: &str,
     notifications: &mut mpsc::UnboundedReceiver<Notification>,
     within: Duration,
-) -> Result<bool, Box<RpcError>> {
+) -> Result<Ended, Box<RpcError>> {
     let until = Instant::now() + within;
-    let said = timeout(within, async {
+    let notified = timeout(within, async {
         while let Some(notification) = notifications.recv().await {
             if notification.method == event::CORE_ENDING {
                 return true;
@@ -40,10 +52,14 @@ pub async fn gone(
     })
     .await
     .unwrap_or(false);
+    let mut ask = Instant::now() + ASK_AGAIN;
     loop {
         // a look that fails says nothing, so it is taken again
         if matches!(lock::is_held(places, Lock::Core), Ok(false)) {
-            return Ok(said);
+            return Ok(Ended {
+                notified,
+                replacement: false,
+            });
         }
         if Instant::now() >= until {
             return Err(Box::new(RpcError::of(
@@ -52,7 +68,23 @@ pub async fn gone(
                 find::TRY_AGAIN_OR_END_THE_CORE,
             )));
         }
-        sleep(LOOK_AGAIN).await;
+        // another core can take the lock between looks. it cannot answer a
+        // handshake until it has taken that lock.
+        let now = Instant::now();
+        if now >= ask {
+            let left = until.saturating_duration_since(now);
+            if let Ok((next, _)) = connection::connect_within(places, client.clone(), left).await
+                && next.hello().run_id != run_id
+            {
+                return Ok(Ended {
+                    notified,
+                    replacement: true,
+                });
+            }
+            ask = Instant::now() + ASK_AGAIN;
+        } else {
+            sleep_until(until.min(now + LOOK_AGAIN)).await;
+        }
     }
 }
 
@@ -62,6 +94,14 @@ mod tests {
     use crate::envelope::JsonRpc;
 
     use super::*;
+
+    fn client() -> ClientInfo {
+        ClientInfo {
+            kind: "command_line".into(),
+            name: "test".into(),
+            version: "0.0.0-dev".into(),
+        }
+    }
 
     fn places(name: &str) -> (Places, std::path::PathBuf) {
         let root = std::env::temp_dir().join(format!("cs-stop-{}-{name}", std::process::id()));
@@ -88,8 +128,21 @@ mod tests {
                 sender.send(ending()).unwrap();
             }
             drop(sender);
-            let found = gone(&places, &mut notifications, Duration::from_secs(5)).await;
-            assert_eq!(found, Ok(said));
+            let found = gone(
+                &places,
+                &client(),
+                "0",
+                &mut notifications,
+                Duration::from_secs(5),
+            )
+            .await;
+            assert_eq!(
+                found,
+                Ok(Ended {
+                    notified: said,
+                    replacement: false
+                })
+            );
         }
         std::fs::remove_dir_all(root).unwrap();
     }
@@ -100,7 +153,14 @@ mod tests {
         let _core = lock::try_take(&places, Lock::Core).unwrap().unwrap();
         let (sender, mut notifications) = mpsc::unbounded_channel();
         sender.send(ending()).unwrap();
-        let kept = gone(&places, &mut notifications, Duration::from_millis(300)).await;
+        let kept = gone(
+            &places,
+            &client(),
+            "0",
+            &mut notifications,
+            Duration::from_millis(800),
+        )
+        .await;
         std::fs::remove_dir_all(root).unwrap();
         let error = kept.unwrap_err();
         assert_eq!(error.data.reason, ReasonCode::CoreSilent.into());

@@ -1,5 +1,7 @@
 #![cfg(debug_assertions)]
 
+mod cleanup;
+
 use super::*;
 use crate::instance::lifecycle::NoMonitor;
 use crate::instance::roots::Roots;
@@ -121,7 +123,6 @@ impl Case {
             board: Board::default(),
             listeners: watch::Sender::new(BTreeMap::new()),
             recovery: RefCell::default(),
-            left: RefCell::default(),
             admitted: watch::Sender::new(false),
             test_root: Some(self.folder.path()),
         };

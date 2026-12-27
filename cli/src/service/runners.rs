@@ -1,5 +1,5 @@
-//! The runtime lives on the hub's thread. A stop reads the board and signals
-//! the workers before the next poll can register a runner or start a job.
+//! the hub must signal a stop in the same turn that checks the accepted loss.
+//! another poll could register a runner or start a job.
 
 use crewshed_client::error::ReasonCode;
 use crewshed_client::state::Leftover;
@@ -48,7 +48,6 @@ struct Host<'a, B, R, M> {
     board: Board,
     listeners: watch::Sender<BTreeMap<String, Listener>>,
     recovery: RefCell<SessionRecovery>,
-    left: RefCell<Vec<String>>,
     admitted: watch::Sender<bool>,
     #[cfg(debug_assertions)]
     test_root: Option<&'a std::path::Path>,
@@ -186,7 +185,6 @@ impl<B: Backend, R: Registrar, M: Monitor> Engine for Runtime<'_, B, R, M> {
             Ok(()) = self.admission.changed(), if self.starting => {
                 self.starting = false;
                 if self.host.board.pool_rows().iter().any(|row|row.state==crate::runtime::board::PoolState::Running) {
-                    self.host.left.borrow_mut().clear();
                     Event::Started
                 } else {
                     Event::Signal(ReasonCode::NoPoolStarted)
@@ -235,7 +233,7 @@ impl<B: Backend, R: Registrar, M: Monitor> Host<'_, B, R, M> {
             times,
             force: &force,
             containers_removed: &removed,
-            left: Some(&self.left),
+            left: Some(&self.board.container_leftovers),
         };
         let drain = watch::Sender::new(false);
         let applied = watch::Sender::new(None);
@@ -293,12 +291,11 @@ impl<B: Backend, R: Registrar, M: Monitor> Host<'_, B, R, M> {
                     let _ = work.await;
                 }
             };
-            tokio::join!(container_steps(&stopping, containers.clone()), remaining);
+            tokio::join!(container_steps(&stopping, containers), remaining);
         };
         if timeout(times.exit_deadline, cleanup).await.is_err() {
             self.log
                 .warn("The runtime did not finish its stop before the deadline.");
-            self.left.borrow_mut().extend(containers);
         }
         if cause.is_some() {
             self.log

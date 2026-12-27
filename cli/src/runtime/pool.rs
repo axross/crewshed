@@ -502,6 +502,7 @@ async fn clear_stale_containers<B: Backend>(
     // waits for Marshal rather than for a Start all
     look()?;
     let listing = listing.map_err(NotCleared::Listing)?;
+    board.reconcile_containers(&pool.name, pool.scale_set.as_deref(), &listing.names);
     // the per-job probe path looks for this CLI's label only, so a probe Marshal
     // left would keep holding its slot's name
     for name in listing

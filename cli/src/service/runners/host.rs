@@ -126,7 +126,6 @@ impl Service<'_> {
             ),
             board: Board::default(),
             recovery: RefCell::default(),
-            left: RefCell::default(),
             listeners: watch::Sender::new(BTreeMap::new()),
             admitted: watch::Sender::new(false),
             #[cfg(debug_assertions)]

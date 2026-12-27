@@ -4,7 +4,7 @@ use crate::agent::state::{Inner, Phase};
 use crate::agent::view::View;
 use crate::runtime::job_marks::Activity;
 use crate::token_store::TokenKey;
-use crewshed_client::loss::{Loss, RunnerRef};
+use crewshed_client::loss::{Evidence, Loss, RunnerRef};
 use crewshed_client::state::{
     DiagnosticContainer, DiagnosticFinding, Diagnostics, OnDemand, PendingRegistration, Pool,
     Runner,
@@ -79,18 +79,22 @@ impl<B: Backend, R, M> Host<'_, B, R, M> {
                 pool
             })
             .collect();
+        loss.evidence = self
+            .backend
+            .retained()
+            .views()
+            .into_iter()
+            .filter(|row| !row.running)
+            .map(|row| Evidence {
+                pool: row.pool,
+                name: row.name,
+            })
+            .collect();
+        fleet.held = u32::try_from(loss.evidence.len()).unwrap_or(u32::MAX);
         fleet.loss = loss;
-        fleet.held = u32::try_from(
-            self.backend
-                .retained()
-                .views()
-                .iter()
-                .filter(|row| !row.running)
-                .count(),
-        )
-        .unwrap_or(u32::MAX);
         fleet.left = self
-            .left
+            .board
+            .container_leftovers
             .borrow()
             .iter()
             .map(|name| Leftover {

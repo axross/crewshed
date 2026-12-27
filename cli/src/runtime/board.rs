@@ -107,6 +107,7 @@ struct ImageRecord {
 #[derive(Debug, Default)]
 pub struct Board {
     removed: RefCell<Option<Vec<(&'static str, String)>>>,
+    pub(crate) container_leftovers: RefCell<Vec<String>>,
     pools: RefCell<Vec<Row<PoolState>>>,
     slots: RefCell<Vec<Row<SlotState>>>,
     image: RefCell<Option<ImageRecord>>,
@@ -153,7 +154,21 @@ impl Board {
         self.removed.take().unwrap_or_default()
     }
 
+    pub(super) fn reconcile_containers(&self, pool: &str, alias: Option<&str>, listed: &[String]) {
+        use super::name::is_own_container_name;
+        self.container_leftovers.borrow_mut().retain(|name| {
+            let covered = is_own_container_name(pool, name)
+                || alias.is_some_and(|alias| is_own_container_name(alias, name));
+            !covered || listed.contains(name)
+        });
+    }
+
     pub(super) fn removed(&self, kind: &'static str, name: &str) {
+        if kind == "container" {
+            self.container_leftovers
+                .borrow_mut()
+                .retain(|left| left != name);
+        }
         if let Some(items) = self.removed.borrow_mut().as_mut() {
             items.push((kind, name.to_string()));
         }

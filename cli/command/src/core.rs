@@ -1,6 +1,7 @@
 //! the `core` commands: they find the core, start it, stop it and show it, through the
 //! client library.
 
+mod tokens;
 use std::cell::RefCell;
 use std::path::PathBuf;
 
@@ -129,6 +130,11 @@ pub async fn execute(
         Verb::Start { preview: false } => start(finder, core_program(invocation), output).await,
         Verb::Stop(asked) => stop_core(&finder, asked, output, waited).await,
         Verb::Status | Verb::Version => status(&finder, output).await,
+        Verb::ListTokens => tokens::list(&finder, output).await,
+        Verb::SetToken(owner) => tokens::set(finder, invocation, owner, output).await,
+        Verb::RemoveToken(params) => {
+            tokens::remove(finder, invocation, params.clone(), output).await
+        }
     };
     match ended {
         Ok(code) => code,
@@ -156,11 +162,11 @@ fn compare(reached: &Reached, output: &mut Output<'_>) -> Relation {
     found
 }
 
-async fn start(
+async fn ensure_started(
     mut finder: Finder,
     core: std::io::Result<PathBuf>,
     output: &mut Output<'_>,
-) -> Result<u8, Box<RpcError>> {
+) -> Result<Reached, Box<RpcError>> {
     finder.core = core.map_err(|error| {
         crewshed_client::start::failed(format_args!(
             "this command's own place cannot be read: {error}"
@@ -170,6 +176,15 @@ async fn start(
     if reached.started {
         output.note("started a core");
     }
+    Ok(reached)
+}
+
+async fn start(
+    finder: Finder,
+    core: std::io::Result<PathBuf>,
+    output: &mut Output<'_>,
+) -> Result<u8, Box<RpcError>> {
+    let reached = ensure_started(finder, core, output).await?;
     let found = compare(&reached, output);
     let hello = reached.connection.hello();
     let document = CoreStarted {

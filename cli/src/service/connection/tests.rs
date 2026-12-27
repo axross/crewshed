@@ -73,6 +73,9 @@ async fn the_handshake_lists_what_is_served_and_no_more() {
             "operations.get",
             "operations.wait",
             "operations.cancel",
+            "tokens.list",
+            "tokens.set",
+            "tokens.remove",
         ])
     );
     // each listed method is served, and every other one of the protocol is not
@@ -1110,4 +1113,85 @@ async fn a_message_is_written_in_pieces_under_one_time_limit() {
     assert!(!writing.is_finished());
     pipe.read();
     writing.await.unwrap();
+}
+
+#[tokio::test]
+async fn a_token_added_after_a_preview_is_not_removed_by_accepting_that_preview() {
+    let core = core();
+    let mut one = core.peer().await;
+    let mut two = core.peer().await;
+    let empty = one
+        .ask("tokens.remove", json!({"repository":"o/r","preview":true}))
+        .await;
+    assert_eq!(empty["result"]["preview"]["tokens"], json!([]));
+    let set = two
+        .ask(
+            "tokens.set",
+            json!({"repository":"O/R","token":"  planted-value  "}),
+        )
+        .await;
+    assert_eq!(set["result"]["state_revision"], 2);
+    let state = one.ask("state.get", json!({})).await;
+    assert_eq!(state["result"]["pools"][0]["has_token"], true);
+    assert!(!state.to_string().contains("planted-value"));
+    for accepted in [
+        empty["result"]["preview"].clone(),
+        json!({"tokens":[{"organization":"o"}]}),
+    ] {
+        let refused = one
+            .ask(
+                "tokens.remove",
+                json!({"repository":"o/r","accept":{"loss":accepted}}),
+            )
+            .await;
+        assert_eq!(reason(&refused), "loss_not_accepted");
+        assert_eq!(
+            refused["error"]["data"]["preview"]["tokens"],
+            json!([{"repository":"o/r"}])
+        );
+    }
+    let preview = one
+        .ask(
+            "tokens.remove",
+            json!({"repository":"o/r","preview":true,"accept":"any"}),
+        )
+        .await;
+    assert_eq!(
+        preview["result"]["preview"]["tokens"],
+        json!([{"repository":"o/r"}])
+    );
+    let removed = one
+        .ask(
+            "tokens.remove",
+            json!({"repository":"o/r","accept":{"loss":preview["result"]["preview"]}}),
+        )
+        .await;
+    assert_eq!(removed["result"]["state_revision"], 3);
+    let state = two.ask("state.get", json!({})).await;
+    assert_eq!(state["result"]["pools"][0]["has_token"], false);
+}
+
+#[tokio::test]
+async fn overlapping_token_removals_and_sets_cannot_lose_an_unconfirmed_token() {
+    let core = core();
+    let mut one = core.peer().await;
+    let mut two = core.peer().await;
+    for _ in 0..3 {
+        let (removed, set) = tokio::join!(
+            one.ask("tokens.remove", json!({"repository":"o/r"})),
+            two.ask(
+                "tokens.set",
+                json!({"repository":"o/r","token":"planted-value"})
+            ),
+        );
+        assert!(set["result"].is_object());
+        assert!(removed["result"].is_object() || reason(&removed) == "loss_not_accepted");
+        let listed = one.ask("tokens.list", json!({})).await;
+        assert_eq!(listed["result"]["tokens"][1]["has_token"], true);
+        assert!(!listed.to_string().contains("planted-value"));
+        let removed = one
+            .ask("tokens.remove", json!({"repository":"o/r","accept":"any"}))
+            .await;
+        assert!(removed["result"].is_object());
+    }
 }

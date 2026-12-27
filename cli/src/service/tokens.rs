@@ -1,0 +1,176 @@
+use std::path::Path;
+
+use crewshed_client::error::{ReasonCode, RpcError, StoreFault};
+use crewshed_client::loss::{Accept, Loss};
+use crewshed_client::params::{RemoveTokenParams, SetTokenParams};
+use crewshed_client::result::Tokens;
+use crewshed_client::token::Owner;
+
+use crate::host_config::FileStatus;
+use crate::profile::Profile;
+use crate::runtime::secret::Secret;
+use crate::token_store::{REREAD_PAUSE, REREADS, StoreError, TokenKey, TokenStore};
+
+use super::config::{self, TokenFact};
+use super::{errors, store, view};
+
+pub(super) enum Request {
+    List,
+    Set(SetTokenParams),
+    Remove(RemoveTokenParams),
+}
+
+pub(super) enum Answer {
+    Listed(Result<Tokens, Box<RpcError>>),
+    Preview(Loss),
+    Changed {
+        key: TokenKey,
+        owner: Owner,
+        fact: TokenFact,
+        result: Result<(), Box<RpcError>>,
+    },
+    Refused(Box<RpcError>),
+}
+
+fn key_of(owner: &Owner) -> Option<TokenKey> {
+    match owner {
+        Owner::Repository(name) => TokenKey::parse(name).ok(),
+        Owner::Organization(name) => TokenKey::parse_organization(name).ok(),
+    }
+}
+
+impl Request {
+    pub(super) fn execute(self, store: &dyn TokenStore, path: &Path, profile: Profile) -> Answer {
+        let (owner, key, result) = match self {
+            Self::List => return Answer::Listed(list(store, path, profile)),
+            Self::Set(params) => {
+                let Some(key) = key_of(&params.owner) else {
+                    return Answer::Refused(errors::fault());
+                };
+                let token = Secret::new(params.token.expose().trim().to_string());
+                let result = store
+                    .set(&key, &token)
+                    .and_then(|()| verify(store, &key, &token))
+                    .map(|()| TokenFact::Stored);
+                (params.owner, key, result)
+            }
+            Self::Remove(params) => {
+                let Some(key) = key_of(&params.owner) else {
+                    return Answer::Refused(errors::fault());
+                };
+                // a refused read can be an item that only its original build can read
+                let present = !matches!(store::read(store, &key, REREAD_PAUSE), Ok(None));
+                let preview = Loss {
+                    tokens: if present {
+                        vec![params.owner.clone()]
+                    } else {
+                        Vec::new()
+                    },
+                    ..Loss::default()
+                };
+                if params.preview {
+                    return Answer::Preview(preview);
+                }
+                let accepted = match &params.accept {
+                    Accept::Nothing => false,
+                    Accept::Loss(loss) => loss
+                        .tokens
+                        .iter()
+                        .any(|owner| key_of(owner).as_ref() == Some(&key)),
+                    Accept::Any | Accept::MaxFailedJobs(_) => true,
+                };
+                if present && !accepted {
+                    let mut error = RpcError::of(
+                        ReasonCode::LossNotAccepted,
+                        "removing this token needs confirmation",
+                        "Preview the removal and accept the loss.",
+                    );
+                    error.data.preview = Some(Box::new(preview));
+                    return Answer::Refused(Box::new(error));
+                }
+                // never delete on an unconfirmed miss, even if the store's read was stale
+                let result = if accepted { store.remove(&key) } else { Ok(()) };
+                (params.owner, key, result.map(|()| TokenFact::Missing))
+            }
+        };
+        let (fact, result) = match result {
+            Ok(fact) => (fact, Ok(())),
+            Err(error) => {
+                let fact = match store::read(store, &key, REREAD_PAUSE) {
+                    Ok(Some(_)) => TokenFact::Stored,
+                    Ok(None) => TokenFact::Missing,
+                    Err(unreadable) => TokenFact::Unreadable {
+                        kind: unreadable.kind(),
+                        code: unreadable.code(),
+                    },
+                };
+                let mut failure = RpcError::of(
+                    ReasonCode::StoreFailed,
+                    error.describe(),
+                    "Check the token store and try again.",
+                );
+                failure.data.store = Some(StoreFault {
+                    kind: error.kind().word().to_string(),
+                    code: error.code(),
+                });
+                (fact, Err(Box::new(failure)))
+            }
+        };
+        Answer::Changed {
+            owner,
+            key,
+            fact,
+            result,
+        }
+    }
+}
+
+fn verify(store: &dyn TokenStore, key: &TokenKey, token: &Secret) -> Result<(), StoreError> {
+    // the macOS store already verifies the value as part of the replacement
+    if cfg!(target_os = "macos") {
+        return Ok(());
+    }
+    for attempt in 0..=REREADS {
+        if attempt != 0 {
+            std::thread::sleep(REREAD_PAUSE)
+        }
+        if store
+            .get(key)?
+            .is_some_and(|stored| stored.expose() == token.expose())
+        {
+            return Ok(());
+        }
+    }
+    Err(StoreError::new(
+        "the new token could not be read back. Run tokens set again",
+    ))
+}
+
+fn list(store: &dyn TokenStore, path: &Path, profile: Profile) -> Result<Tokens, Box<RpcError>> {
+    let folder = path.parent().ok_or_else(errors::fault)?;
+    let configured = config::for_list(folder, profile, store);
+    let Some(current) = &configured.loaded.in_use else {
+        let configuration = view::configuration(&configured);
+        let (reason, why) = match configured.loaded.file {
+            FileStatus::Missing => (ReasonCode::NoConfiguration, "there is no configuration"),
+            FileStatus::Unreadable => (
+                ReasonCode::ConfigUnusable,
+                "the configuration cannot be read",
+            ),
+            _ => (ReasonCode::ConfigInvalid, "the configuration is invalid"),
+        };
+        let mut error = RpcError::of(
+            reason,
+            format!("{why} at {}", configuration.path),
+            "Check config.toml and try again.",
+        );
+        if reason != ReasonCode::NoConfiguration {
+            error.data.problems = Some(configuration.problems);
+            error.data.problems_omitted = Some(configuration.problems_omitted);
+        }
+        return Err(Box::new(error));
+    };
+    let (mut tokens, organizations) = view::token_entries(&configured, &current.plan.entries);
+    tokens.extend(organizations);
+    Ok(Tokens { tokens })
+}

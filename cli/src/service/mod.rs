@@ -21,6 +21,7 @@ mod testing;
 #[cfg(debug_assertions)]
 mod testing_options;
 mod time;
+mod tokens;
 mod view;
 
 use std::ffi::{OsStr, OsString};

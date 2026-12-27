@@ -37,9 +37,10 @@ use crate::agent::server::Abandon;
 use super::changes;
 use super::errors;
 use super::hub::{Ask, Call, Reply, ToHub, WaitPlace, Waits, response};
+use super::tokens::Request as TokenRequest;
 
 /// the methods the core serves, which the handshake lists.
-pub(super) const METHODS: [&str; 12] = [
+pub(super) const METHODS: [&str; 15] = [
     "core.hello",
     "core.ping",
     "core.status",
@@ -52,6 +53,9 @@ pub(super) const METHODS: [&str; 12] = [
     "operations.get",
     "operations.wait",
     "operations.cancel",
+    "tokens.list",
+    "tokens.set",
+    "tokens.remove",
 ];
 
 /// the topics the core serves.
@@ -596,6 +600,9 @@ impl Session {
     /// hands a request that the hub answers to it.
     async fn ask(&mut self, id: Id, method: &str, params: Option<&Value>) -> Goes {
         let ask = match method {
+            "tokens.list" => read::<NoParams>(params).map(|_| Ask::Tokens(TokenRequest::List)),
+            "tokens.set" => read(params).map(TokenRequest::Set).map(Ask::Tokens),
+            "tokens.remove" => read(params).map(TokenRequest::Remove).map(Ask::Tokens),
             "core.status" => read::<NoParams>(params).map(|_| Ask::Status),
             "core.stop" => read::<StopParams>(params).map(Ask::Stop),
             "operations.list" => read::<NoParams>(params).map(|_| Ask::List),

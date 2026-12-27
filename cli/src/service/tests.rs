@@ -98,6 +98,29 @@ fn a_test_root_brings_a_stand_in_for_the_token_store() {
     }
 }
 
+#[cfg(all(debug_assertions, target_os = "macos"))]
+#[test]
+fn a_keychain_test_can_only_select_a_service_for_tests() {
+    let nonce = "0123456789abcdef0123456789abcdef";
+    assert!(parsed(&["--test-keychain", nonce]).is_err());
+    let selected = options(&parsed(&["--test-root", "folder", "--test-keychain", nonce]).unwrap());
+    assert_eq!(
+        selected.test.keychain,
+        Some(format!("app.axross.crewshed.test.{nonce}"))
+    );
+    assert!(
+        parsed(&[
+            "--test-root",
+            "folder",
+            "--test-keychain",
+            nonce,
+            "--test-store",
+            "memory"
+        ])
+        .is_err()
+    );
+}
+
 #[test]
 fn an_attempt_is_taken_only_as_an_identifier() {
     let given = options(&parsed(&["--attempt", "1f-a0"]).unwrap());

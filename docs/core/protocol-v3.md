@@ -52,7 +52,8 @@ The [core service](./core-service.md), in `cli/src/service/`, which the
 [`crewshed-core` executable](./entry-points.md#the-core-executable) runs,
 serves `core.hello`, `core.ping`, `core.status`, `core.stop`, `state.get`,
 `state.wait`, `events.subscribe` and `events.unsubscribe` for the `state` topic,
-and the four `operations` methods. Its handshake lists those, and every other
+the four `operations` methods, `tokens.list`, `tokens.set` and `tokens.remove`.
+Its handshake lists those, and every other
 method is `unsupported`. It runs no runners yet, so a stop succeeds at once in
 each mode and no operation can be cancelled.
 [`crewshed`](./command-line.md#what-is-built) is its client. No release holds
@@ -277,6 +278,12 @@ follow [the token store](./token-store.md#the-token-store).
 | `tokens.set`    | The name, `token`                         | The name, `state_revision`                                                     |
 | `tokens.remove` | The name; shared: `preview`, `accept`     | The name, `state_revision`                                                     |
 | `tokens.verify` | The name, optional; without it, every one | Left to [#362](https://github.com/axross/crewshed/issues/362)                  |
+
+`tokens.list` reads `config.toml` afresh, without applying it. It lists only
+the names in that file and reports a missing or invalid file even if the core
+still has a configuration in use. Setting and removing a token need only its
+name as a target. The core checks what would be lost again when it removes a
+token. An empty preview gives no permission to remove a token stored since.
 
 `token_error` is there when a token is stored but the core cannot read it. It
 has the `reason` `token_unreadable` and a `next_step`, which says how to repair

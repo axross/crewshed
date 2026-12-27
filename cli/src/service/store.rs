@@ -28,7 +28,9 @@ pub(super) fn platform_store() -> Result<Arc<dyn TokenStore>, StoreError> {
 }
 
 #[cfg(target_os = "macos")]
-fn keychain(service: &str) -> Result<crate::token_store::macos::KeychainTokenStore, StoreError> {
+pub(super) fn keychain(
+    service: &str,
+) -> Result<crate::token_store::macos::KeychainTokenStore, StoreError> {
     crate::token_store::macos::KeychainTokenStore::with_service(service)
         .map(crate::token_store::macos::KeychainTokenStore::replacing_other_builds)
 }

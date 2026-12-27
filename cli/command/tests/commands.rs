@@ -163,6 +163,7 @@ fn a_wrong_or_later_command_has_its_exit_code_and_starts_no_core() {
     let rig = Rig::new();
     for command in [
         &["core", "nothing"][..],
+        &["tokens", "set", PLANTED],
         &["core", "stop", "--wait-limit", "1m"],
         &["core", "status", PLANTED],
         &["core", PLANTED],
@@ -174,7 +175,7 @@ fn a_wrong_or_later_command_has_its_exit_code_and_starts_no_core() {
     }
     for command in [
         &["runners", "start"][..],
-        &["tokens", "set", PLANTED],
+        &["tokens", "verify", PLANTED],
         &["config", "show"],
         &["describe"],
     ] {
@@ -589,4 +590,202 @@ fn a_version_is_said_where_the_account_cannot_be_read() {
     assert!(ran.out.starts_with("crewshed 0.0.0-dev"), "{ran:?}");
     assert!(ran.out.contains("core not known"), "{ran:?}");
     rig.started_nothing();
+}
+
+fn piped(rig: &Rig, args: &[&str], text: &str) -> common::Ran {
+    use std::io::Write;
+    use std::process::Stdio;
+    let began = std::time::Instant::now();
+    let mut child = rig
+        .command(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(text.as_bytes())
+        .unwrap();
+    let ran = common::Ran::of(&child.wait_with_output().unwrap(), began.elapsed());
+    assert!(!ran.err.contains(PLANTED) && !ran.out.contains(PLANTED));
+    ran
+}
+
+fn token_configuration(rig: &Rig) {
+    let (host, vm) = if cfg!(target_os = "macos") {
+        (
+            "routing_label = \"axmc\"\n[budget]\ncpus = 8\nmemory_gb = 32\ndisk_gb = 300",
+            "os = \"linux\"\ndisk_gb = 40",
+        )
+    } else {
+        (
+            "routing_label = \"axpc\"\nimage_name = \"actions-runner:local\"",
+            "",
+        )
+    };
+    let config = format!(
+        r#"schema_version = 1
+{host}
+[[pool]]
+name = "repo"
+repository = "O/R"
+runners = 1
+labels = ["repo-only"]
+{vm}
+[[pool]]
+name = "org"
+organization = "O"
+runner_group = "private"
+runners = 1
+labels = ["org-only"]
+{vm}
+"#
+    );
+    std::fs::write(rig.root.join("config.toml"), config).unwrap();
+}
+
+#[test]
+fn token_commands_that_cannot_change_anything_start_nothing() {
+    let rig = Rig::new();
+    rig.run(&["tokens", "list"]).refused(3, "no_core");
+    rig.run(&[
+        "tokens",
+        "remove",
+        "--repository",
+        "o/r",
+        "--preview",
+        "--yes",
+    ])
+    .refused(3, "no_core");
+    let error = rig
+        .run(&["tokens", "remove", "--repository", "o/r"])
+        .refused(5, "not_confirmed");
+    assert_eq!(error["preview"]["tokens"], json!([{"repository":"o/r"}]));
+    for invalid in [
+        &["tokens", "set"][..],
+        &[
+            "tokens",
+            "set",
+            "--organization",
+            "o",
+            "--repository",
+            "o/r",
+        ],
+        &["tokens", "set", "--organization", "o", "--token", PLANTED],
+        &["tokens", "remove", "--yes"],
+    ] {
+        let ran = rig.run(invalid);
+        ran.refused(2, "invalid_arguments");
+        assert!(!ran.err.contains(PLANTED));
+    }
+    for token in ["  \n", &PLANTED.repeat(40)] {
+        piped(&rig, &["tokens", "set", "--organization", "o"], token).refused(9, "token_invalid");
+    }
+    rig.launched_nothing();
+    rig.started_nothing();
+}
+
+#[test]
+fn token_commands_use_the_latest_file_but_make_changes_even_without_one() {
+    if !can_start() {
+        return;
+    }
+    let rig = Rig::new();
+    let set = piped(
+        &rig,
+        &["tokens", "set", "--repository", "o/r"],
+        &format!("{PLANTED}\r\n"),
+    );
+    assert_eq!(set.code, 0, "{set:?}");
+    assert!(set.err.contains("started a core"));
+    assert_eq!(set.document()["repository"], "o/r");
+    let list = || rig.run(&["tokens", "list"]);
+    list().refused(9, "no_configuration");
+    token_configuration(&rig);
+    let listed = list();
+    assert_eq!(listed.code, 0, "{listed:?}");
+    assert!(listed.err.contains("cannot be shown"));
+    assert!(listed.took < Duration::from_secs(2));
+    assert_eq!(
+        listed.document()["tokens"],
+        json!([
+            {"repository":"o/r","has_token":true,"pools":["repo"]},
+            {"organization":"o","has_token":false,"pools":["org"]}
+        ])
+    );
+    let set = piped(&rig, &["tokens", "set", "--organization", "o"], PLANTED);
+    assert_eq!(set.code, 0, "{set:?}");
+    assert!(!set.err.contains("started a core"));
+    let preview = rig.run(&["tokens", "remove", "--organization", "o", "--preview"]);
+    assert_eq!(
+        preview.document()["preview"]["tokens"],
+        json!([{"organization":"o"}])
+    );
+    rig.run(&["tokens", "remove", "--organization", "o"])
+        .refused(5, "not_confirmed");
+    assert_eq!(list().document()["tokens"][1]["has_token"], true);
+    let removed = rig.run(&[
+        "tokens",
+        "remove",
+        "--organization",
+        "O",
+        "--yes",
+        "--max-failed-jobs",
+        "0",
+    ]);
+    assert_eq!(removed.code, 0, "{removed:?}");
+    assert_eq!(list().document(), listed.document());
+    let config = rig.root.join("config.toml");
+    let valid = std::fs::read_to_string(&config).unwrap();
+    std::fs::write(&config, format!("{PLANTED} = 1\n{valid}")).unwrap();
+    let invalid = list();
+    let error = invalid.refused(9, "config_invalid");
+    assert!(error["problems"].to_string().contains("unknown key"));
+    assert!(!invalid.err.contains(PLANTED));
+    assert!(!rig.logs().contains(PLANTED));
+}
+
+#[test]
+fn token_removal_with_consent_starts_a_core_and_an_unreadable_token_can_be_repaired() {
+    if !can_start() {
+        return;
+    }
+    let rig = Rig::new();
+    token_configuration(&rig);
+    let start = rig.run(&[
+        "--test-core-arg=--test-store=unreadable",
+        "tokens",
+        "remove",
+        "--organization",
+        "o",
+        "--yes",
+    ]);
+    assert_eq!(start.code, 0, "{start:?}");
+    assert!(start.err.contains("started a core"));
+    let status = || rig.run(&["core", "status"]).document();
+    let before = status();
+    let repo = || rig.run(&["tokens", "list"]).document()["tokens"][0].clone();
+    let entry = repo();
+    assert_eq!(entry["has_token"], true);
+    assert_eq!(entry["token_error"]["reason"], "token_unreadable");
+    assert!(
+        entry["token_error"]["next_step"]
+            .as_str()
+            .unwrap()
+            .contains("tokens set")
+    );
+    let repair = piped(&rig, &["tokens", "set", "--repository", "o/r"], PLANTED);
+    assert_eq!(repair.code, 0, "{repair:?}");
+    let after = status();
+    assert_eq!(after["run_id"], before["run_id"]);
+    assert_eq!(after["state_revision"], repair.document()["state_revision"]);
+    assert_ne!(after["state_revision"], before["state_revision"]);
+    assert_eq!(
+        repo(),
+        json!({"repository":"o/r","has_token":true,"pools":["repo"]})
+    );
+    assert!(!rig.logs().contains(PLANTED));
 }

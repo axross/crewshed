@@ -12,7 +12,38 @@ use crewshed_client::{start, test_option};
 
 use crate::agent::log::AgentLog;
 use crate::runtime::log::Log;
-use crate::token_store::{MemoryTokenStore, TokenStore};
+use crate::runtime::secret::Secret;
+use crate::token_store::{MemoryTokenStore, StoreError, TokenKey, TokenStore};
+use std::sync::atomic::{AtomicBool, Ordering};
+
+#[derive(Default)]
+struct Unreadable {
+    memory: MemoryTokenStore,
+    repaired: AtomicBool,
+}
+
+impl TokenStore for Unreadable {
+    fn get(&self, key: &TokenKey) -> Result<Option<Secret>, StoreError> {
+        if key.as_str() == "o/r" && !self.repaired.load(Ordering::SeqCst) {
+            return Err(StoreError::new("another build stored the token"));
+        }
+        self.memory.get(key)
+    }
+    fn set(&self, key: &TokenKey, token: &Secret) -> Result<(), StoreError> {
+        self.memory.set(key, token)?;
+        if key.as_str() == "o/r" {
+            self.repaired.store(true, Ordering::SeqCst);
+        }
+        Ok(())
+    }
+    fn remove(&self, key: &TokenKey) -> Result<(), StoreError> {
+        self.memory.remove(key)?;
+        if key.as_str() == "o/r" {
+            self.repaired.store(true, Ordering::SeqCst);
+        }
+        Ok(())
+    }
+}
 
 /// how a core ends whose test asked it to end while it starts.
 const EXIT_CRASHED: i32 = 70;
@@ -28,6 +59,8 @@ pub(super) const FIRST_STEP_HANGS: &str = "test-first-step-hangs";
 pub(super) struct Test {
     pub root: Option<PathBuf>,
     pub store: Option<Arc<dyn TokenStore>>,
+    #[cfg(target_os = "macos")]
+    pub keychain: Option<String>,
     pub sandbox: Option<Sandbox>,
     pub version: Option<String>,
     /// the answer on administrator rights.
@@ -41,7 +74,7 @@ pub(super) struct Test {
 }
 
 /// the arguments that a test gives.
-pub(super) fn args() -> [Arg; 15] {
+pub(super) fn args() -> Vec<Arg> {
     let flag = |name: &'static str, help: &'static str| {
         Arg::new(name)
             .long(name)
@@ -56,7 +89,19 @@ pub(super) fn args() -> [Arg; 15] {
             .requires(test_option::ROOT)
             .help(help)
     };
-    [
+    vec![
+        #[cfg(target_os = "macos")]
+        value(
+            "test-keychain",
+            "NONCE",
+            "Uses an isolated Keychain service for a test with a fresh 32-digit hexadecimal nonce",
+        )
+        .conflicts_with("test-store")
+        .value_parser(|nonce: &str| {
+            (nonce.len() == 32 && nonce.bytes().all(|b| b.is_ascii_hexdigit()))
+                .then(|| format!("app.axross.crewshed.test.{nonce}"))
+                .ok_or("invalid test nonce")
+        }),
         Arg::new(test_option::ROOT)
             .long(test_option::ROOT)
             .value_name("FOLDER")
@@ -67,7 +112,7 @@ pub(super) fn args() -> [Arg; 15] {
             "STORE",
             "Stands in for the token store; `memory` with --test-root alone",
         )
-        .value_parser(["memory", "unusable"]),
+        .value_parser(["memory", "unusable", "unreadable"]),
         value(test_option::SANDBOX, "ANSWER", "Answers the sandbox check")
             .value_parser(sandbox::TEST_WORDS),
         value(
@@ -131,14 +176,16 @@ pub(super) fn read(matches: &ArgMatches) -> Test {
     let Some(root) = matches.get_one::<PathBuf>(test_option::ROOT).cloned() else {
         return Test::default();
     };
-    // a test never reaches the host's store
-    let store = MemoryTokenStore::default();
-    if matches
-        .get_one::<String>("test-store")
-        .is_some_and(|word| word == "unusable")
-    {
-        store.fail_with(Some("the stand-in store is unusable"));
-    }
+    let store: Arc<dyn TokenStore> =
+        match matches.get_one::<String>("test-store").map(String::as_str) {
+            Some("unusable") => {
+                let memory = MemoryTokenStore::default();
+                memory.fail_with(Some("the stand-in store is unusable"));
+                Arc::new(memory)
+            }
+            Some("unreadable") => Arc::new(Unreadable::default()),
+            _ => Arc::new(MemoryTokenStore::default()),
+        };
     if let Some(seconds) = matches.get_one::<u64>("test-lifetime").copied() {
         std::thread::spawn(move || {
             std::thread::sleep(Duration::from_secs(seconds));
@@ -147,7 +194,9 @@ pub(super) fn read(matches: &ArgMatches) -> Test {
     }
     Test {
         root: Some(root),
-        store: Some(Arc::new(store)),
+        store: Some(store),
+        #[cfg(target_os = "macos")]
+        keychain: matches.get_one::<String>("test-keychain").cloned(),
         sandbox: matches
             .get_one::<String>(test_option::SANDBOX)
             .map(|word| sandbox::of_test_word(word)),

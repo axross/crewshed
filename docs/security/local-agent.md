@@ -97,9 +97,9 @@ built: its names, modes, and checks.
 
 ## The Agent Keeps Tokens in the Operating System's Store
 
-In the core service design, of which only a part is built,
-[only the core writes tokens](../core/core-service.md#what-the-core-owns), as only the
-agent does today, and under today's keys. [`tokens.set`](../core/protocol-v3.md#secrets) is the one request that
+The app asks its agent to write tokens. The command line
+[asks the core](../core/core-service.md#what-the-core-owns), which uses the same
+keys. [`tokens.set`](../core/protocol-v3.md#secrets) is the one request that
 carries a token, and the command line
 [reads one only from standard input or a hidden prompt](../core/command-line.md#secrets).
 Both packages, the GUI's and the command line's,
@@ -107,7 +107,7 @@ Both packages, the GUI's and the command line's,
 [Another Build's Item on
 macOS](../core/token-store.md#another-builds-item-on-macos) says how the core is
 to replace and remove a token that an older build stored. The core turns that
-store on, and the app does not. The core serves no request that changes a token yet: at each start it [checks the store with an entry of its
+store on, and the app does not. At each start the core [checks the store with an entry of its
 own](../core/token-store.md#the-cores-check-entry), and reads the token of each
 repository or organization that its configuration names, to say in its state
 whether one is stored.
@@ -130,8 +130,7 @@ named and used.
   service `app.axross.crewshed` and the account `github.com/<owner>/<name>` for a
   repository or `github.com/<org>` for an organization; its label, which Keychain
   Access shows, is `Crewshed: <owner>/<name>` or
-  `Crewshed: <org> (organisation)`. The agent is the only writer of these
-  items. The core looks them up under the same names, but it is another program, so
+  `Crewshed: <org> (organisation)`. The core is a different program from the agent, so
   it is not expected to be able to read an item that the agent added; its state then
   says that the token cannot be read. The agent adds each item with no access object
   of its own, so macOS trusts the adding program by its designated requirement and its
@@ -158,9 +157,9 @@ named and used.
     repository or organization, are in the tool's arguments, where other
     processes on the Mac can list them. The tool's output is discarded. Because
     the app and the core use the same names, the core can remove a token that a
-    development build of the app stored once it serves a request that replaces
-    or removes a token; so far it serves none, and removes only its own
-    check entry.
+    development build of the app stored. Both `tokens set` and `tokens remove`
+    can delete such an item. Run tests only under an
+    [isolated service name](../core/entry-points.md#the-core-executable).
   - The agent turns the Keychain's user interaction off for its whole life, so
     it never shows a dialog. A read or write that would need the user, such as
     on a locked keychain, fails at once with the kind `needs_user`, and the pool

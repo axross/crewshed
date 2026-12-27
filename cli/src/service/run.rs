@@ -371,7 +371,17 @@ fn serve(
     log: &AgentLog,
 ) -> Result<(), Failure> {
     let store = match options.store() {
-        Some(store) => store,
+        Some(store) => {
+            #[cfg(all(debug_assertions, target_os = "macos"))]
+            if let Some(service) = &options.test.keychain {
+                Arc::new(store::keychain(service).map_err(|error| unusable(&error))?)
+                    as Arc<dyn TokenStore>
+            } else {
+                store
+            }
+            #[cfg(not(all(debug_assertions, target_os = "macos")))]
+            store
+        }
         None => store::platform_store().map_err(|error| unusable(&error))?,
     };
     store::check(store.as_ref(), REREAD_PAUSE).map_err(|error| unusable(&error))?;
@@ -388,7 +398,7 @@ fn serve(
         lock,
         roots.config_directory(),
         profile,
-        store.as_ref(),
+        store,
         options,
         log,
     ));
@@ -405,7 +415,7 @@ async fn service(
     lock: &InstanceLock,
     folder: &Path,
     profile: Profile,
-    tokens: &dyn TokenStore,
+    tokens: Arc<dyn TokenStore>,
     options: &Options,
     log: &AgentLog,
 ) -> Result<(), Failure> {
@@ -438,7 +448,7 @@ async fn service(
         system.asked().await;
         return Ok(());
     }
-    let configured = config::read(folder, profile, tokens, REREAD_PAUSE, log);
+    let configured = config::read(folder, profile, tokens.as_ref(), REREAD_PAUSE, log);
     let run = Run {
         run_id: run_id(),
         core_version: options.version(),
@@ -461,10 +471,11 @@ async fn service(
         "The core is running. Its channel is {}.",
         channel.address()
     ));
-    tokio::select! {
-        () = hub.run(requests) => {}
-        () = system.asked() => log.info("The system asks the core to end."),
-    }
+    hub.run(requests, tokens, profile, async {
+        system.asked().await;
+        log.info("The system asks the core to end.");
+    })
+    .await;
     ending.send_replace(Some(STOPPED));
     channel.close(LAST_WORDS_WITHIN).await;
     log.info("The core has stopped.");

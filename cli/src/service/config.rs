@@ -12,6 +12,7 @@ use crate::convert::ConversionFailure;
 use crate::edit::CONFIG_FILE_NAME;
 use crate::host_config::{
     Checks, FileStatus, Loaded, Migration, MigrationFailure, StandardChecks, load_at_start,
+    load_at_start_all,
 };
 use crate::profile::Profile;
 use crate::runtime::clock::{Clock, SystemClock};
@@ -90,6 +91,24 @@ pub(super) fn read(
     reread_pause: Duration,
     log: &dyn Log,
 ) -> Configured {
+    let mut configured = load(folder, profile, true);
+    report(
+        &configured.loaded,
+        &configured.problems,
+        &configured.path,
+        log,
+    );
+    configured.read_tokens(tokens, reread_pause, Some(log));
+    configured
+}
+
+pub(super) fn for_list(folder: &Path, profile: Profile, tokens: &dyn TokenStore) -> Configured {
+    let mut configured = load(folder, profile, false);
+    configured.read_tokens(tokens, Duration::ZERO, None);
+    configured
+}
+
+fn load(folder: &Path, profile: Profile, at_start: bool) -> Configured {
     let path = folder.join(CONFIG_FILE_NAME);
     // the configuration lives outside any checkout, so the rule is applied from each
     // diagnostic directory's own place too
@@ -100,7 +119,18 @@ pub(super) fn read(
         },
         found: RefCell::default(),
     };
-    let loaded = load_at_start(folder, profile, &SystemClock, &checks);
+    let loaded = if at_start {
+        load_at_start(folder, profile, &SystemClock, &checks)
+    } else {
+        // listing must neither migrate JSON nor fall back to a previously valid file
+        let empty = Loaded {
+            file: FileStatus::Missing,
+            in_use: None,
+            migration: Migration::None,
+            problems: Vec::new(),
+        };
+        load_at_start_all(folder, profile, &SystemClock, &checks, &empty)
+    };
     let mut problems = checks.found.into_inner();
     if problems.is_empty() {
         // a file that the system could not read, or that is too large to check, was
@@ -119,37 +149,48 @@ pub(super) fn read(
             })
             .collect();
     }
-    report(&loaded, &problems, &path, log);
-    let tokens = loaded
-        .in_use
-        .iter()
-        .flat_map(|in_use| &in_use.plan.entries)
-        .map(|entry| TokenKey::for_pool(&entry.target))
-        .collect::<std::collections::BTreeSet<_>>()
-        .into_iter()
-        .map(|key| {
-            let fact = match store::read(tokens, &key, reread_pause) {
-                Ok(Some(_)) => TokenFact::Stored,
-                Ok(None) => TokenFact::Missing,
-                Err(error) => {
-                    log.warn(&format!(
-                        "The token of {key} cannot be read: {}. Store it again with tokens set.",
-                        error.describe()
-                    ));
-                    TokenFact::Unreadable {
-                        kind: error.kind(),
-                        code: error.code(),
-                    }
-                }
-            };
-            (key, fact)
-        })
-        .collect();
     Configured {
         path,
         loaded,
         problems,
-        tokens,
+        tokens: BTreeMap::new(),
+    }
+}
+impl Configured {
+    fn read_tokens(
+        &mut self,
+        tokens: &dyn TokenStore,
+        reread_pause: Duration,
+        log: Option<&dyn Log>,
+    ) {
+        self.tokens = self
+            .loaded
+            .in_use
+            .iter()
+            .flat_map(|in_use| &in_use.plan.entries)
+            .map(|entry| TokenKey::for_pool(&entry.target))
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .map(|key| {
+                let fact = match store::read(tokens, &key, reread_pause) {
+                    Ok(Some(_)) => TokenFact::Stored,
+                    Ok(None) => TokenFact::Missing,
+                    Err(error) => {
+                        if let Some(log) = log {
+                            log.warn(&format!(
+                        "The token of {key} cannot be read: {}. Store it again with tokens set.",
+                        error.describe()
+                    ));
+                        }
+                        TokenFact::Unreadable {
+                            kind: error.kind(),
+                            code: error.code(),
+                        }
+                    }
+                };
+                (key, fact)
+            })
+            .collect();
     }
 }
 

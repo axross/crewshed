@@ -53,7 +53,7 @@ const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
 /// its own, which one started by a process with no console, such as the resident
 /// agent, would otherwise get for each child.
 #[cfg(any(windows, test))]
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+pub(crate) const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 /// the Windows creation flags of every client and exporter child, which every
 /// command builder applies through [`apply_creation_flags`].

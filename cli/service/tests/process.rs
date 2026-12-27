@@ -21,8 +21,14 @@ use crewshed_client::connection::{CallError, ConnectError, Connection, connect};
 use crewshed_client::error::ReasonCode;
 use crewshed_client::params::ClientInfo;
 use crewshed_client::places::Places;
+#[cfg(windows)]
+use crewshed_client::rights::refuse_administrator;
 use crewshed_core::agent::connect_raw;
 use crewshed_core::instance::roots::Roots;
+#[cfg(windows)]
+use crewshed_core::instance::windows::control_pipe_options;
+#[cfg(windows)]
+use interprocess::os::windows::named_pipe::pipe_mode;
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -81,15 +87,30 @@ fn client() -> ClientInfo {
     }
 }
 
+/// that the core has no administrator rights, unless `more` answers that itself.
+fn elevated(more: &[&str]) -> &'static [&'static str] {
+    if more.contains(&"--test-elevated") {
+        &[]
+    } else {
+        &["--test-elevated", "no"]
+    }
+}
+
 /// a core that a test started; it is killed when dropped, if it still runs.
 struct Core(Child);
 
 impl Core {
     fn start(root: &Path, more: &[&str]) -> Self {
+        // the runners of CI on Windows are elevated
+        Self::start_as_given(root, &[elevated(more), more].concat())
+    }
+
+    /// a core that is given `args` and no other answer in place of the system's.
+    fn start_as_given(root: &Path, args: &[&str]) -> Self {
         let child = Command::new(env!("CARGO_BIN_EXE_crewshed-core"))
             .arg("--test-root")
             .arg(root)
-            .args(more)
+            .args(args)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -252,7 +273,14 @@ async fn a_core_does_not_start_while_the_lock_is_held() {
     let connection = first.connected(&root.0).await;
     let (status, _, err) = Core::start(&root.0, &[]).ended();
     assert_eq!(status.code(), Some(6), "{err}");
-    assert!(err.contains("lock is taken"), "{err}");
+    assert!(
+        err.contains("the lock of this user's core is taken"),
+        "{err}"
+    );
+    assert!(
+        err.contains("\nTry again, and if it goes on, end the core's process.\n"),
+        "{err}"
+    );
     // the first one is not disturbed
     call(&connection, "core.ping", json!({})).await.unwrap();
     stop(&connection).await;
@@ -262,6 +290,103 @@ async fn a_core_does_not_start_while_the_lock_is_held() {
     let connection = next.connected(&root.0).await;
     stop(&connection).await;
     assert_eq!(next.ended().0.code(), Some(0));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_core_does_not_start_while_another_holds_the_computers_lock() {
+    let root = Folder::new();
+    let places = Places::for_tests(&root.0);
+    let file = std::fs::File::create(places.lock_file()).unwrap();
+    file.lock().unwrap();
+    let (status, _, err) = Core::start(&root.0, &[]).ended();
+    assert_eq!(status.code(), Some(6), "{err}");
+    assert!(err.contains("the computer's lock is taken"), "{err}");
+    assert!(
+        err.contains(
+            "\nEnd the program that holds it first: another user's core, or another Crewshed \
+             program.\n"
+        ),
+        "{err}"
+    );
+    assert!(!places.log_directory().exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_failure_before_the_log_is_open_sends_no_one_to_it() {
+    let root = Folder::new();
+    let places = Places::for_tests(&root.0);
+    // the log cannot be opened, since a file is where its folder would be
+    std::fs::write(places.log_directory(), "").unwrap();
+    let (status, _, err) = Core::start(&root.0, &[]).ended();
+    assert_eq!(status.code(), Some(1), "{err}");
+    let told = "\nCorrect what the message names, then run `crewshed core start` again.\n";
+    assert!(err.contains(told), "{err}");
+
+    // the channel cannot be opened, which comes after the log
+    std::fs::remove_file(places.log_directory()).unwrap();
+    std::fs::create_dir(places.socket_path()).unwrap();
+    let (status, _, err) = Core::start(&root.0, &[]).ended();
+    assert_eq!(status.code(), Some(1), "{err}");
+    let told = "\nRead the core's log, then run `crewshed core start` again.\n";
+    assert!(err.contains(told), "{err}");
+    assert!(places.log_directory().is_dir());
+}
+
+/// a pipe's name can be taken by any process, also one of another account.
+#[cfg(windows)]
+#[test]
+fn a_core_whose_channels_name_is_taken_does_not_start() {
+    let root = Folder::new();
+    let (options, _) = control_pipe_options(&Roots::for_tests(&root.0)).unwrap();
+    let _taken = options.create_duplex::<pipe_mode::Bytes>().unwrap();
+    let (status, _, err) = Core::start(&root.0, &[]).ended();
+    assert_eq!(status.code(), Some(6), "{err}");
+    assert!(
+        err.contains(
+            "\nEnd the program that holds the channel's name, which can be another user's, \
+             or restart the computer.\n"
+        ),
+        "{err}"
+    );
+}
+
+#[test]
+fn a_core_with_administrator_rights_does_not_start() {
+    let root = Folder::new();
+    let (status, _, err) = Core::start(&root.0, &["--test-elevated", "yes"]).ended();
+    assert_eq!(status.code(), Some(6), "{err}");
+    assert!(err.contains("administrator rights"), "{err}");
+    assert!(
+        err.contains("\nRun `crewshed core start` in an ordinary terminal.\n"),
+        "{err}"
+    );
+    assert!(!Places::for_tests(&root.0).log_directory().exists());
+}
+
+#[cfg(windows)]
+#[test]
+#[ignore = "needs a process with administrator rights, as CI's Windows machines have"]
+fn a_core_that_finds_administrator_rights_does_not_start() {
+    let own = refuse_administrator(None).map_err(|refusal| refusal.reason);
+    assert_eq!(
+        own,
+        Err(ReasonCode::CannotDropRights),
+        "this test needs administrator rights"
+    );
+    let root = Folder::new();
+    let (status, _, err) = Core::start_as_given(&root.0, &[]).ended();
+    assert_eq!(status.code(), Some(6), "{err}");
+    assert!(
+        err.contains("administrator rights, which cannot be dropped"),
+        "{err}"
+    );
+    assert!(
+        err.contains("\nRun `crewshed core start` in an ordinary terminal.\n"),
+        "{err}"
+    );
+    assert!(!Places::for_tests(&root.0).log_directory().exists());
 }
 
 #[test]

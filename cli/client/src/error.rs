@@ -137,6 +137,10 @@ reason_codes! {
     CoreSilent: Unavailable, Later;
     OtherUser: Refused, AfterChange;
     CurrentGui: Refused, AfterChange;
+    NotSignedIn: Refused, AfterChange;
+    JobForbidsBreakaway: Refused, AfterChange;
+    CannotDropRights: Refused, AfterChange;
+    CoreEnded: Failed, AfterChange;
     CoreTooOld: Unsupported, AfterChange;
     NotConfirmed: ConfirmationRequired, AfterChange;
 }
@@ -163,6 +167,21 @@ pub struct RpcError {
     pub code: i64,
     pub message: String,
     pub data: ErrorData,
+}
+
+impl RpcError {
+    /// an error that a client or a core knows of itself, with what to do about it.
+    #[must_use]
+    pub fn of(reason: ReasonCode, message: impl Into<String>, next_step: &str) -> Self {
+        Self {
+            code: code::SERVER_ERROR,
+            message: message.into(),
+            data: ErrorData {
+                next_step: Some(next_step.to_string()),
+                ..ErrorData::new(reason)
+            },
+        }
+    }
 }
 
 /// the `data` of an error, and the `error` of a failed operation.

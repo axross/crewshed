@@ -23,5 +23,9 @@ crewshed-client = { path = "../client" }
 serde_json.workspace = true
 tokio = { version = "1.54.1", default-features = false, features = ["rt", "time", "macros", "io-util"] }
 
+# one test holds the channel's name, as another program would.
+[target.'cfg(windows)'.dev-dependencies]
+interprocess = { version = "2.4.7", default-features = false }
+
 [lints]
 workspace = true

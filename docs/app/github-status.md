@@ -16,8 +16,8 @@ window is shown, hidden, minimized or restored, from the window's events and fro
 every place it shows or hides it.
 
 This is today's app and protocol version 2. In
-[protocol version 3](../core/protocol-v3.md#github-status), of which only an
-idle core is built, `github.get` needs no subscription, and a [liveness
+[protocol version 3](../core/protocol-v3.md#github-status), of which only a
+part is built, `github.get` needs no subscription, and a [liveness
 rule](../core/protocol-v3.md#liveness) takes the place of the renewal.
 
 Each runner with a registration gets a GitHub column beside its local state, in words

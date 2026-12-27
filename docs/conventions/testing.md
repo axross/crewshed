@@ -81,6 +81,28 @@ in the release profile, because only a release build fixes the lock that is
 looked at for [a running Marshal](../core/foreground-instance.md#the-check-for-marshal).
 The release workflow runs the same tests on Windows.
 
+Two more runs of those steps are for the command line. On Linux, the
+release-profile step also runs the `release_arguments` tests of
+`crewshed-service` and of `crewshed`, which check that a release build refuses
+the test arguments. On Windows, cargo runs tests in a job that lets nothing
+leave, so the tests of `crewshed` keep their starts in that job and the test
+that a core leaves its job is ignored. `Test That A Core Leaves Its Job` runs it
+with `cli/tests/ci/core-leaves-its-job.ps1`. The hosted runner runs its steps in
+such a job too, so the script has the WMI service start the built `windows` test
+executable, and fails unless the test runs and passes.
+
+A hosted Windows runner also runs its steps with administrator rights, so the
+tests of `crewshed` and `crewshed-service` stand in for the answer about those
+rights. One test of each asks the system instead: that a command line with those
+rights starts no core, and that a core started directly with them does not run.
+Both are ignored, and
+`Test That Administrator Rights Start No Core` runs them. A test fails where its
+process has no such rights, and the step fails if one does not run. Elsewhere,
+run one on request in a terminal that has the rights, from `cli/` after
+`cargo build --package crewshed-service`:
+`cargo test --package <package> --test <file> -- --ignored --exact <name>`, with
+the values that the step lists.
+
 The Mac app's signing steps, the `sign-macos` and `verify-macos` jobs of
 `release.yaml`, add these checks to `mise run check`:
 
@@ -197,6 +219,14 @@ run them with the other app tests. To run them separately on either platform, ru
 The installed copies under `.claude/skills/` are generated and are excluded from
 formatting and linting. [Agent Skills](../agent-work/skill-installation.md) owns
 refreshing them and their comparison with the library.
+
+## Starting a Core in a Test
+
+On macOS, `mise run test:rust`, and so `mise run check`, starts real cores
+through launchd, as jobs with test labels that the tests remove. It needs a
+launchd login session of the user: without one, the tests that start a core
+fail, unless `CREWSHED_TEST_NO_LOGIN_SESSION=skip` is set, which skips them. It
+fails inside a sandbox, so run it outside one.
 
 ## Tests That Rely on a Refused Write
 

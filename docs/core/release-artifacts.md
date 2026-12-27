@@ -92,8 +92,8 @@ cross-compilation and no cache action, and:
    version, as [Installers](#installers) describes;
 3. runs the CLI's base-address, instance-roots, build-definition, release-overrides,
    agent-overrides, and scale-set client tests and the app's mode-dispatch tests
-   with `--release` and `CREWSHED_EXPECT_RELEASE=1`, the same tests the merge checks run in the release
-   profile, on the target itself;
+   with `--release` and `CREWSHED_EXPECT_RELEASE=1`, on the target itself; the merge checks run these
+   tests in the release profile too, and also the `release_arguments` tests, which this build does not;
 4. installs `tauri-cli` with `cargo install tauri-cli --version =<pin> --locked`
    into a directory under `$RUNNER_TEMP`, with the pin read from
    [`app/tauri-cli.version`](../../app/tauri-cli.version) by

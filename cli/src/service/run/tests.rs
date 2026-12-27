@@ -47,8 +47,38 @@ fn an_unusable_token_store_gives_the_reason_the_fix_and_exit_12() {
         failure.message
     );
     assert!(
-        failure.message.contains("start the core again") || failure.message.contains("Run the"),
+        failure.next_step.contains("start the core again") || failure.next_step.contains("Run the"),
         "{}",
-        failure.message
+        failure.next_step
     );
+}
+
+/// as a client's folders are, so that both look in one place whatever a caller's
+/// environment says.
+#[cfg(any(target_os = "macos", windows))]
+#[test]
+fn the_cores_folders_are_the_accounts() {
+    /// what makes a run of this test print its folders rather than compare them.
+    const PRINT: &str = "CREWSHED_TEST_PRINT_ROOTS";
+    let (_, roots) = folders(None).unwrap();
+    let said = format!("roots: {roots:?}");
+    if std::env::var_os(PRINT).is_some() {
+        println!("{said}");
+        return;
+    }
+    assert_eq!(roots, Roots::of_this_host().unwrap());
+
+    let (_, module) = module_path!().split_once("::").unwrap();
+    let name = format!("{module}::the_cores_folders_are_the_accounts");
+    let elsewhere = std::env::temp_dir().join("crewshed-no-such-folder");
+    let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+    child
+        .args(["--exact", &name, "--nocapture"])
+        .env(PRINT, "1");
+    for variable in ["HOME", "LOCALAPPDATA", "APPDATA", "USERPROFILE", "HOMEPATH"] {
+        child.env(variable, &elsewhere);
+    }
+    let ran = child.output().unwrap();
+    let out = String::from_utf8_lossy(&ran.stdout);
+    assert!(out.contains(&said), "{said}\n{ran:?}");
 }

@@ -14,9 +14,9 @@ host configuration, with the reference for every field, is under
 and the trust rules the host is reviewed against are in
 [Security](../security/index.md).
 
-**The `marshal` command line.** No command line is shipped today; a
-[new one](../core/command-line.md), `crewshed`, is designed, not built. Since W1's
-installer pull request, each
+**The `marshal` command line.** No command line is shipped today. Of a
+[new one](../core/command-line.md), `crewshed`, only a part is
+built, and no release holds it. Since W1's installer pull request, each
 release after the CLI recovery release carries Marshal and its per-user MSI, and the app's menu and window are how a
 host is run. The axpc host still runs its pools with the command line,
 `marshal`, until it moves to the app. That command line's installation procedures are
@@ -42,7 +42,7 @@ diagnostics, and its own run on axpc is recorded on
   start Crewshed again from its Start menu entry, Marshal. A job whose labels match
   no runner waits in the queue until GitHub cancels it. In the
   [core service](../core/core-service.md#what-starts-the-core-and-the-runners) design,
-  of which only an idle core is built, `start_at_login` decides whether login starts the core and the
+  of which only a part is built, `start_at_login` decides whether login starts the core and the
   runners, and opening the GUI starts no runners.
 - **Docker Desktop** with the WSL 2 backend. This procedure does not use the
   Hyper-V backend or a Docker Engine inside a WSL distribution.

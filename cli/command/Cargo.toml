@@ -1,0 +1,30 @@
+[package]
+name = "crewshed"
+version.workspace = true
+edition = "2024"
+description = "The command line of Crewshed: a client of its core service"
+publish = false
+
+[[bin]]
+name = "crewshed"
+path = "src/main.rs"
+doc = false
+
+# it must not depend on crewshed-core: the command line does not carry the code that
+# runs pools. it starts the `crewshed-core` that lies beside it.
+[dependencies]
+clap = { version = "4.6.7", default-features = false, features = ["std", "help", "usage", "error-context"] }
+crewshed-client = { path = "../client" }
+serde.workspace = true
+serde_json.workspace = true
+tokio = { version = "1.54.1", default-features = false, features = ["rt", "time", "sync", "signal", "macros"] }
+
+# the tests put a command in a job of Windows, read the priority of a core, and hold
+# the named pipes that another program would.
+[target.'cfg(windows)'.dev-dependencies]
+interprocess = { version = "2.4.7", default-features = false }
+win32job = { version = "2.0.3", default-features = false }
+winsafe = { version = "0.0.29", default-features = false, features = ["kernel"] }
+
+[lints]
+workspace = true

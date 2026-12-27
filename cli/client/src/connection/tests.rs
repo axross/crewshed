@@ -1,8 +1,11 @@
 //! the connection against a core that the test plays on the other end of a stream,
 //! with the runtime's clock paused.
 
+use std::pin::Pin;
+use std::task::{Context, Poll};
+
 use serde_json::{Value, json};
-use tokio::io::{DuplexStream, Lines, ReadHalf, WriteHalf};
+use tokio::io::{DuplexStream, Lines, ReadBuf, ReadHalf, WriteHalf};
 use tokio::time::{Instant, sleep};
 
 use super::*;
@@ -62,7 +65,7 @@ fn client() -> ClientInfo {
 async fn connected() -> (Connection, mpsc::UnboundedReceiver<Notification>, Core) {
     let (near, far) = tokio::io::duplex(64 * 1024);
     let mut core = Core::new(far);
-    let (connected, _) = tokio::join!(handshake(near, client()), core.welcome());
+    let (connected, _) = tokio::join!(handshake(near, client(), HELLO_WITHIN), core.welcome());
     let (connection, notifications) = connected.unwrap();
     (connection, notifications, core)
 }
@@ -76,12 +79,36 @@ fn refusal(reason: &str) -> Value {
 async fn the_handshake_names_version_3_and_the_client() {
     let (near, far) = tokio::io::duplex(64 * 1024);
     let mut core = Core::new(far);
-    let (connected, hello) = tokio::join!(handshake(near, client()), core.welcome());
+    let (connected, hello) = tokio::join!(handshake(near, client(), HELLO_WITHIN), core.welcome());
     assert_eq!(hello["method"], "core.hello");
     assert_eq!(hello["params"]["versions"], json!([3]));
     assert_eq!(hello["params"]["client"]["kind"], "command_line");
     let (connection, _) = connected.unwrap();
     assert_eq!(connection.hello().core_version, "1.2.3");
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_time_that_the_connect_takes_is_not_the_handshakes_again() {
+    const CONNECTS_AFTER: Duration = Duration::from_millis(1500);
+    for (within, over_after) in [
+        (Duration::from_secs(2), Duration::from_secs(2)),
+        // the handshake has no more than its own time, however much is left
+        (Duration::from_secs(30), CONNECTS_AFTER + HELLO_WITHIN),
+    ] {
+        // the other end stays open and says nothing
+        let (near, _far) = tokio::io::duplex(64 * 1024);
+        let connecting = async {
+            sleep(CONNECTS_AFTER).await;
+            Ok(near)
+        };
+        let began = Instant::now();
+        let ended = greet(connecting, |_| Some(7), client(), within).await;
+        assert!(
+            matches!(ended, Err(ConnectError::NotAnswering { pid: Some(7) })),
+            "{ended:?}"
+        );
+        assert_eq!(began.elapsed(), over_after, "{within:?}");
+    }
 }
 
 #[tokio::test(start_paused = true)]
@@ -92,7 +119,7 @@ async fn an_error_that_answers_no_request_is_the_refusal_of_the_connection() {
         core.send(refusal("too_many_connections")).await;
         drop(core);
     };
-    let (connected, ()) = tokio::join!(handshake(near, client()), refused);
+    let (connected, ()) = tokio::join!(handshake(near, client(), HELLO_WITHIN), refused);
     let Err(ConnectError::Refused(error)) = connected else {
         panic!("expected a refusal");
     };
@@ -103,10 +130,11 @@ async fn an_error_that_answers_no_request_is_the_refusal_of_the_connection() {
 async fn a_server_that_says_nothing_or_something_else_is_no_core() {
     let (near, _far) = tokio::io::duplex(64 * 1024);
     let started = Instant::now();
-    let silent = handshake(near, client()).await;
-    assert!(matches!(silent, Err(ConnectError::NotAnswering)));
+    let silent = handshake(near, client(), HELLO_WITHIN).await;
+    assert!(matches!(silent, Err(ConnectError::NotAnswering { .. })));
     assert_eq!(started.elapsed(), HELLO_WITHIN);
 
+    // the current GUI's agent answers the handshake with a line of its own protocol
     let (near, far) = tokio::io::duplex(64 * 1024);
     let mut core = Core::new(far);
     let version_2 = async move {
@@ -115,7 +143,17 @@ async fn a_server_that_says_nothing_or_something_else_is_no_core() {
             .await;
         drop(core);
     };
-    let (other, ()) = tokio::join!(handshake(near, client()), version_2);
+    let (agent, ()) = tokio::join!(handshake(near, client(), HELLO_WITHIN), version_2);
+    assert!(matches!(agent, Err(ConnectError::CurrentGui)));
+
+    let (near, far) = tokio::io::duplex(64 * 1024);
+    let mut core = Core::new(far);
+    let something = async move {
+        core.read().await;
+        core.send(json!({"type": 7})).await;
+        drop(core);
+    };
+    let (other, ()) = tokio::join!(handshake(near, client(), HELLO_WITHIN), something);
     assert!(matches!(other, Err(ConnectError::NotProtocol)));
 }
 
@@ -175,7 +213,7 @@ async fn the_client_closes_after_the_cores_last_message() {
         core.lines.next_line().await
     };
     let started = Instant::now();
-    let (connected, closed) = tokio::join!(handshake(near, client()), refusing);
+    let (connected, closed) = tokio::join!(handshake(near, client(), HELLO_WITHIN), refusing);
     assert!(matches!(connected, Err(ConnectError::Refused(_))));
     assert!(matches!(closed, Ok(None)), "{closed:?}");
     assert_eq!(started.elapsed(), Duration::ZERO);
@@ -230,7 +268,7 @@ async fn pings_stay_within_30_seconds_of_each_other_when_the_answers_are_slow() 
     let (near, far) = tokio::io::duplex(64 * 1024);
     let mut core = Core::new(far);
     let mut last = Instant::now();
-    let (connected, _) = tokio::join!(handshake(near, client()), async {
+    let (connected, _) = tokio::join!(handshake(near, client(), HELLO_WITHIN), async {
         sleep(slow).await;
         core.welcome().await
     });
@@ -351,6 +389,59 @@ async fn a_core_of_another_version_is_connected_to_and_says_its_version() {
         .await;
         core
     };
-    let (connected, _core) = tokio::join!(handshake(near, client()), newer);
+    let (connected, _core) = tokio::join!(handshake(near, client(), HELLO_WITHIN), newer);
     assert_eq!(connected.unwrap().0.hello().version, 4);
+}
+
+/// what a peer that goes away shows as, from system to system.
+const GONE: [io::ErrorKind; 3] = [
+    io::ErrorKind::ConnectionReset,
+    io::ErrorKind::ConnectionAborted,
+    io::ErrorKind::BrokenPipe,
+];
+
+#[test]
+fn a_connect_whose_peer_goes_away_is_no_core_and_a_refusal_of_access_stays_one() {
+    let nothing = [io::ErrorKind::NotFound, io::ErrorKind::ConnectionRefused];
+    for kind in GONE.into_iter().chain(nothing) {
+        let found = not_connected(&kind.into());
+        assert!(matches!(found, ConnectError::NoCore), "{kind:?}: {found:?}");
+    }
+    let refused = not_connected(&io::ErrorKind::PermissionDenied.into());
+    assert!(matches!(refused, ConnectError::Failed(_)), "{refused:?}");
+}
+
+/// a stream whose every read and write finds the peer gone.
+struct Gone(io::ErrorKind);
+
+impl AsyncRead for Gone {
+    fn poll_read(
+        self: Pin<&mut Self>,
+        _: &mut Context<'_>,
+        _: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        Poll::Ready(Err(self.0.into()))
+    }
+}
+
+impl AsyncWrite for Gone {
+    fn poll_write(self: Pin<&mut Self>, _: &mut Context<'_>, _: &[u8]) -> Poll<io::Result<usize>> {
+        Poll::Ready(Err(self.0.into()))
+    }
+
+    fn poll_flush(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Poll::Ready(Err(self.0.into()))
+    }
+
+    fn poll_shutdown(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Poll::Ready(Err(self.0.into()))
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_read_and_a_write_that_find_the_peer_gone_end_the_connection() {
+    for kind in GONE {
+        let ended = handshake(Gone(kind), client(), HELLO_WITHIN).await;
+        assert!(matches!(ended, Err(ConnectError::NotProtocol)), "{kind:?}");
+    }
 }

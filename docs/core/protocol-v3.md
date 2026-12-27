@@ -665,6 +665,7 @@ Each limit below has a value and a consequence:
 | Connections                                                     | 32                                   | The next one gets an error and is closed                                      |
 | Subscriptions                                                   | 16 for each connection               | The next one is refused                                                       |
 | Requests that wait, `state.wait` and `operations.wait` together | 100 for each connection              | The next one is refused                                                       |
+| Requests waiting for the token store                            | 32 across all connections            | The next one gets `busy` with `retry` set to `later`                          |
 | From connecting to `core.hello`                                 | 5 seconds                            | The connection gets an error and is closed                                    |
 | Writing one message                                             | 10 seconds                           | The connection is closed, with an error where it still takes one              |
 | Silence from a client                                           | 90 seconds                           | The connection is closed, and its subscriptions end                           |
@@ -676,6 +677,10 @@ Each limit below has a value and a consequence:
 | Request keys kept                                               | 10,000                               | The oldest is forgotten, and a request with it counts as a new one            |
 | Finished operations kept                                        | 100                                  | The oldest is forgotten, and its id is `not_found`                            |
 | Problems of a configuration in one list                         | 100                                  | `problems_omitted` counts the rest                                            |
+
+The core runs one token request at a time. The 32 places are shared by
+`tokens.list`, `tokens.set` and `tokens.remove`, including previews. The
+request in progress takes none of those places.
 
 An error that answers no request has `id` null.
 

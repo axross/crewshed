@@ -1359,3 +1359,47 @@ async fn a_client_that_leaves_only_cancels_queued_token_reads() {
     assert_eq!(state["result"]["pools"][0]["has_token"], false);
     assert!(store.reads.lock().unwrap().iter().all(|name| name == "o/r"));
 }
+
+#[tokio::test]
+async fn the_core_runs_one_token_request_and_queues_32_across_clients() {
+    let (store, writing, release) = held_store();
+    let core = Core::with_store(Limits::default(), |_| {}, store);
+    let mut writer = core.peer().await;
+    let write = writer
+        .send("tokens.set", json!({"repository":"o/r","token":"planted"}))
+        .await;
+    writing.await.unwrap();
+
+    let mut clients = Vec::new();
+    for _ in 0..2 {
+        let mut client = core.peer().await;
+        let mut ids = Vec::new();
+        for _ in 0..16 {
+            ids.push(client.send("tokens.list", json!({})).await);
+        }
+        // the hub has received this client's requests by the time it answers status
+        assert!(client.ask("core.status", json!({})).await["result"].is_object());
+        clients.push((client, ids));
+    }
+    let preview = json!({"repository":"o/r","preview":true});
+    let rejected = writer.ask("tokens.remove", preview.clone()).await;
+    assert_eq!(reason(&rejected), "busy");
+    assert_eq!(rejected["error"]["data"]["retry"], "later");
+
+    release.send(()).unwrap();
+    let written = writer.read().await;
+    assert_eq!(written["id"], write);
+    assert!(written["result"].is_object());
+    for (mut client, ids) in clients {
+        for id in ids {
+            let list = client.read().await;
+            assert_eq!(list["id"], id);
+            assert!(list["result"]["tokens"].is_array());
+        }
+    }
+    let retried = writer.ask("tokens.remove", preview).await;
+    assert_eq!(
+        retried["result"]["preview"]["tokens"],
+        json!([{"repository":"o/r"}])
+    );
+}

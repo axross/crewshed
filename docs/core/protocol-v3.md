@@ -52,10 +52,15 @@ The [core service](./core-service.md), in `cli/src/service/`, which the
 [`crewshed-core` executable](./entry-points.md#the-core-executable) runs,
 serves `core.hello`, `core.ping`, `core.status`, `core.stop`, `state.get`,
 `state.wait`, `events.subscribe` and `events.unsubscribe` for the `state` topic,
-the four `operations` methods, `tokens.list`, `tokens.set` and `tokens.remove`.
-Its handshake lists those, and every other
-method is `unsupported`. It runs no runners yet, so a stop succeeds at once in
-each mode and no operation can be cancelled.
+the four `operations` methods, `runners.start`, `runners.stop`, `tokens.list`,
+`tokens.set` and `tokens.remove`. Its handshake lists those methods. Every
+other method is `unsupported`.
+
+Only the `plain` form of `runners.start` and the `now` mode of `runners.stop`
+are available. `core.stop` accepts `if_idle` as well as `now`. It accepts
+`after_jobs` only when runners are already stopped. A stop can end a start
+in progress. The core still refuses `operations.cancel`.
+
 [`crewshed`](./command-line.md#what-is-built) is its client. No release holds
 either executable.
 

@@ -78,8 +78,9 @@ its own executable again.
 
 A debug build alone takes arguments for the tests, each of which needs
 `--test-root <folder>`. That one moves the locks, the channel, the log and the
-configuration under the folder and stands a token store in memory in for the
-system's. With `--test-store unusable` the store fails its startup check.
+configuration under the folder. With `--test-root`, the core runs pools
+with stand-ins for the engines and GitHub. It keeps tokens in memory by default.
+With `--test-store unusable` the store fails its startup check.
 With `--test-store unreadable` it cannot read the token for `o/r` until the
 test sets or removes it. On macOS only, `--test-keychain <nonce>` instead uses
 the real Keychain under `app.axross.crewshed.test.<nonce>`. Use a fresh

@@ -9,7 +9,7 @@ description:
 # The command line
 
 **This page describes a design of which only a part is built.**
-[What is built](#what-is-built) lists where they differ from it. These issues of
+[What is built](#what-is-built) lists the commands available today. These issues of
 [Epic #376](https://github.com/axross/crewshed/issues/376) build it:
 [#361](https://github.com/axross/crewshed/issues/361) (runners, tokens, output
 and confirmation), [#362](https://github.com/axross/crewshed/issues/362)
@@ -30,21 +30,30 @@ The command line is `crewshed`, a client of the
 
 The package `crewshed` in `cli/command/` builds the
 [`crewshed` executable](./entry-points.md#the-command-line-executable), which no
-release holds. It has `core start`, `core stop`, `core status`, `core version`,
-`tokens list`, `tokens set` and `tokens remove`,
-with `--json`, the [output rules](#output), and the [exit codes](#exit-codes) of
-the errors that exist. They differ from this page as follows:
+release holds. The development build supports these commands, each with
+`--json` and the [output rules](#output) below.
 
-- Every other command of the table below ends with exit code 15, and one that the
-  table does not list is a usage error.
+| Subject      | Available verbs                                      |
+| ------------ | ---------------------------------------------------- |
+| `core`       | `start`, `stop`, `status`, `version`                 |
+| `runners`    | `start`, `stop`, `status` with or without `--follow` |
+| `operations` | `list`, `show`, `follow`                             |
+| `tokens`     | `list`, `set`, `remove`                              |
+
+The development build uses the [exit codes](#exit-codes) for the errors it
+can report. It has the following limits.
+
+- Other commands in the [design](#commands), including `runners restart` and
+  `operations cancel`, exit with code 15. An unknown command is a usage error.
 - `core start` replaces no older core. It uses the one that runs, says that it is
   older, and names `core stop` and `core start` as the way to run the newer one.
   So its `--after-jobs`, `--yes`, `--max-failed-jobs`, `--no-wait` and
   `--request-key` are taken and have no effect.
-- `tokens remove` can prompt for confirmation. No other built command needs
-  confirmation while the core runs no runners.
-- A stop without a core keeps nothing, since no core keeps whether runners are
-  wanted.
+- `runners stop` supports only the default [stop mode](#stop-modes).
+  `core stop` also supports `--if-idle`, but cannot wait for jobs.
+  Both stops can ask for [confirmation](#confirmation), as can `tokens remove`.
+- Without a core, either stop succeeds without starting one. The core keeps
+  no record on disk of whether runners are wanted.
 
 ## Commands
 

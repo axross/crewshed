@@ -27,16 +27,23 @@ version until [#272](https://github.com/axross/crewshed/issues/272).
 Two clients, the [command line](./command-line.md) and the GUI, talk to the core
 over [protocol version 3](./protocol-v3.md).
 
-The built part is an idle core and the ways to reach it. The client library
-[finds and starts a core](#starting-a-core), the
-[`crewshed-core` executable](./entry-points.md#the-core-executable) answers the
-[served methods](./protocol-v3.md), and
-[`crewshed`](./command-line.md) starts, stops and shows the core and asks it
-to list, set and remove tokens. The core runs no runners and no builds,
-writes no setting, leaves the current GUI's
-login start alone, and does not watch for sleep or network changes. Nothing
-replaces an older core, and nothing is kept by a stop without a core. No release
-holds either executable.
+In a development build the client library [finds and starts a core](#starting-a-core).
+The [`crewshed-core` executable](./entry-points.md#the-core-executable) runs
+the host's pools on request. [`crewshed`](./command-line.md#what-is-built)
+controls the core and its runners. It also manages tokens and follows operations.
+No release holds either executable.
+
+The core remembers whether runners are wanted only while it runs. If the
+runtime fails, the core retries after 10, 30 and 60 seconds. A fourth
+failure in 10 minutes leaves runners stopped. The [state](./protocol-v3.md#state)
+shows the next try in `runners.restart_due`. An accepted stop ends the wait.
+
+After a stop for sleep or a network change, runners stay stopped even with
+`resume_after_stop` on. The state gives the reason. Use `crewshed runners start`
+to start them again.
+
+The core runs no builds and writes no settings. It leaves the current GUI's
+login start alone. Nothing replaces an older core.
 
 ## What the core owns
 

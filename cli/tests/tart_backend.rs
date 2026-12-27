@@ -1713,10 +1713,13 @@ async fn a_macos_only_image_check_is_unavailable_while_tart_does_not_list() {
 #[tokio::test(flavor = "current_thread")]
 async fn vms_marshal_left_are_neither_used_nor_deleted() {
     let rig = Rig::new();
-    let golden = concat!("mar", "shal-golden-linux-g3-c4-r2.337.0-20240101000000");
+    let golden = format!(
+        "{}-golden-linux-g{GOLDEN_VM_VERSION}-c{CONTRACT_VERSION}-r2.337.0-20240101000000",
+        concat!("mar", "shal")
+    );
     let job = concat!("mar", "shal-job-example-repo-one-2-20240101000000000");
     rig.fake
-        .seed(&[(golden, "stopped", "local"), (job, "stopped", "local")]);
+        .seed(&[(&golden, "stopped", "local"), (job, "stopped", "local")]);
 
     assert_eq!(
         rig.backend.check_image(IMAGE).await,
@@ -1727,7 +1730,7 @@ async fn vms_marshal_left_are_neither_used_nor_deleted() {
     assert!(error.contains("no golden VM that runs here"), "{error}");
     let listing = rig.backend.list_pool_containers(POOL).await.unwrap();
     assert!(listing.names.is_empty(), "{listing:?}");
-    assert_eq!(rig.fake.vm_names(), [golden, job]);
+    assert_eq!(rig.fake.vm_names(), [golden.as_str(), job]);
     assert!(
         rig.fake
             .invocations()

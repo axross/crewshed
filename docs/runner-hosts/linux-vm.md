@@ -139,7 +139,7 @@ Compared with a bridge at `172.17.0.0/16`, a job meets these differences:
   `172.17.0.0/16`, not `172.18.0.0/16`. The network that GitHub's runner creates
   for a job with a job container or service containers is such a network.
 - Docker refuses a network that asks for a subnet overlapping `192.168.128.0/24`.
-- The default network holds 253 containers at once, not 65,533.
+- The default network has addresses for 253 containers, not 65,533.
 
-The fixed address does not protect a network that a job creates with an
-overlapping subnet of its own choice, or a Docker Swarm overlay network.
+The fixed address does not protect a network that a job creates with a subnet of its
+own choice that overlaps the VM's subnet, or a Docker Swarm overlay network.

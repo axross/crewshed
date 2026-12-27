@@ -178,9 +178,9 @@ impl Configured {
                     Err(error) => {
                         if let Some(log) = log {
                             log.warn(&format!(
-                        "The token of {key} cannot be read: {}. Store it again with tokens set.",
-                        error.describe()
-                    ));
+                                "The token of {key} cannot be read: {}. Store it again with tokens set.",
+                                error.describe()
+                            ));
                         }
                         TokenFact::Unreadable {
                             kind: error.kind(),

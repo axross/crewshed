@@ -40,6 +40,13 @@ fn key_of(owner: &Owner) -> Option<TokenKey> {
 }
 
 impl Request {
+    pub(super) fn read_only(&self) -> bool {
+        matches!(
+            self,
+            Self::List | Self::Remove(RemoveTokenParams { preview: true, .. })
+        )
+    }
+
     pub(super) fn execute(self, store: &dyn TokenStore, path: &Path, profile: Profile) -> Answer {
         let (owner, key, result) = match self {
             Self::List => return Answer::Listed(list(store, path, profile)),

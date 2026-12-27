@@ -428,6 +428,9 @@ impl Session {
                     self.end(reason).await;
                     false
                 }
+                () = self.shared.calls.closed(), if self.client.is_none() => {
+                    self.close_with(errors::core_stopping()).await
+                }
                 () = writer.closed() => false,
                 () = at(handshake) => self.close_with(errors::handshake_required()).await,
                 Some(answer) = self.answers.recv() => self.answer(answer).await,
@@ -620,15 +623,20 @@ impl Session {
         match ask {
             Err(error) => self.result::<Value>(id, Err(error)).await,
             Ok(ask) => {
-                // a core that has ended takes no request, and its notice follows
-                let _ = self.shared.calls.send(ToHub::Call(Box::new(Call {
+                let call = ToHub::Call(Box::new(Call {
                     origin: client.origin.clone(),
                     ask,
                     reply: Reply {
                         id,
                         to: self.replies.clone(),
                     },
-                })));
+                }));
+                if let Err(mpsc::error::SendError(ToHub::Call(call))) = self.shared.calls.send(call)
+                {
+                    return self
+                        .result::<Value>(call.reply.id, Err(errors::core_stopping()))
+                        .await;
+                }
                 true
             }
         }

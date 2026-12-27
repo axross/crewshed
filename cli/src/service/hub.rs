@@ -189,6 +189,9 @@ impl Hub {
             if active.is_none()
                 && let Some((request, reply)) = self.token_calls.pop_front()
             {
+                if request.read_only() && reply.to.is_closed() {
+                    continue;
+                }
                 let store = Arc::clone(&store);
                 let path = self.configured.path.clone();
                 active = Some(reply);
@@ -209,18 +212,19 @@ impl Hub {
                 }
             }
         }
-        // a stop must not leave a delete halfway through a replacement
-        if let Some(reply) = active
-            && let Some(done) = work.join_next().await
-        {
-            self.answer_token(done, reply);
-        }
+        // closing admission tells new connections to refuse the handshake while a
+        // replacement finishes. the ending notice waits for the writer's answer.
         calls.close();
         while let Ok(told) = calls.try_recv() {
             self.take(told);
         }
-        for (_, reply) in self.token_calls {
+        for (_, reply) in self.token_calls.drain(..) {
             reply.send(Err::<(), _>(errors::core_stopping()));
+        }
+        if let Some(reply) = active
+            && let Some(done) = work.join_next().await
+        {
+            self.answer_token(done, reply);
         }
     }
 
@@ -257,6 +261,8 @@ impl Hub {
             ToHub::Call(call) => self.handle(*call),
             ToHub::Left => {
                 self.waiting.retain(|(_, reply, _)| !reply.to.is_closed());
+                self.token_calls
+                    .retain(|(request, reply)| !request.read_only() || !reply.to.is_closed());
                 Flow::Continue
             }
         }

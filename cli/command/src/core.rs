@@ -116,6 +116,7 @@ pub async fn execute(
 ) -> u8 {
     #[cfg(debug_assertions)]
     invocation.test.gate();
+    let read_by = tokio::time::Instant::now() + tokens::READ_WITHIN;
     let finder = finder(invocation);
     // the command line's own version is said whatever keeps it from looking
     if matches!(invocation.verb, Verb::Version) {
@@ -130,7 +131,14 @@ pub async fn execute(
         Verb::Start { preview: false } => start(finder, core_program(invocation), output).await,
         Verb::Stop(asked) => stop_core(&finder, asked, output, waited).await,
         Verb::Status | Verb::Version => status(&finder, output).await,
-        Verb::ListTokens => tokens::list(&finder, output).await,
+        Verb::ListTokens => tokens::read_by(read_by, tokens::list(&finder, output)).await,
+        Verb::RemoveToken(params) if params.preview => {
+            tokens::read_by(
+                read_by,
+                tokens::remove(finder, invocation, params.clone(), output),
+            )
+            .await
+        }
         Verb::SetToken(owner) => tokens::set(finder, invocation, owner, output).await,
         Verb::RemoveToken(params) => {
             tokens::remove(finder, invocation, params.clone(), output).await

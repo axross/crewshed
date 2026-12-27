@@ -1,4 +1,5 @@
 use std::io::{self, BufRead, IsTerminal, Read};
+use std::time::Duration;
 
 use crewshed_client::connection::{CallError, MAX_REQUEST_BYTES};
 use crewshed_client::error::{ReasonCode, RpcError};
@@ -7,12 +8,29 @@ use crewshed_client::loss::{Accept, Loss};
 use crewshed_client::params::{NoParams, Params, RemoveTokenParams, SetTokenParams};
 use crewshed_client::result::{OrPreview, TokenChanged, Tokens};
 use crewshed_client::token::{Owner, Token};
+use tokio::time::{Instant, timeout_at};
 
 use super::{compare, core_program, ensure_started, no_core, unanswered};
 use crate::args::Invocation;
 use crate::output::Output;
 
 type Failure = Box<RpcError>;
+
+// reserve time for starting the command and printing the answer within two seconds
+pub(super) const READ_WITHIN: Duration = Duration::from_millis(1300);
+
+pub(super) async fn read_by<T>(
+    deadline: Instant,
+    read: impl Future<Output = Result<T, Failure>>,
+) -> Result<T, Failure> {
+    timeout_at(deadline, read).await.map_err(|_| {
+        Box::new(RpcError::of(
+            ReasonCode::CoreSilent,
+            "the core did not answer the token query in time",
+            "Wait a moment and try the query again.",
+        ))
+    })?
+}
 
 fn name(owner: &Owner) -> &str {
     match owner {
@@ -106,18 +124,21 @@ fn terminals() -> bool {
     io::stdin().is_terminal() && io::stderr().is_terminal()
 }
 
+fn confirmed(input: impl BufRead) -> bool {
+    let mut answer = String::new();
+    if input.take(64).read_line(&mut answer).is_err() || !answer.ends_with('\n') {
+        return false;
+    }
+    matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes")
+}
+
 async fn confirm(loss: Loss, output: &mut Output<'_>) -> Result<Accept, Failure> {
     if terminals()
         && let [owner] = loss.tokens.as_slice()
     {
         output.note(&format!("Remove the token for {}? [y/N]", name(owner)));
-        let answer = tokio::task::spawn_blocking(|| {
-            let mut answer = String::new();
-            io::stdin().lock().take(64).read_line(&mut answer)?;
-            Ok::<_, io::Error>(answer.trim().to_ascii_lowercase())
-        })
-        .await;
-        if matches!(answer, Ok(Ok(yes)) if yes == "y" || yes == "yes") {
+        let answer = tokio::task::spawn_blocking(|| confirmed(io::stdin().lock())).await;
+        if matches!(answer, Ok(true)) {
             return Ok(Accept::Loss(loss));
         }
     }
@@ -283,5 +304,25 @@ impl Drop for Hidden {
     fn drop(&mut self) {
         let _ = self.0.FlushConsoleInputBuffer();
         let _ = self.0.SetConsoleMode(self.1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::confirmed;
+
+    #[test]
+    fn only_a_complete_line_can_confirm_removal() {
+        for answer in ["yes\n", "Y\r\n", "  Yes  \n"] {
+            assert!(confirmed(answer.as_bytes()));
+        }
+        for answer in ["", "yes", "y\r", "no\n", "\n", "yes no\n"] {
+            assert!(!confirmed(answer.as_bytes()));
+        }
+        let prefix = format!("yes{}", " ".repeat(61));
+        for suffix in ["", "\n", "no\n"] {
+            assert!(!confirmed(format!("{prefix}{suffix}").as_bytes()));
+        }
+        assert!(confirmed(format!("yes{}\n", " ".repeat(60)).as_bytes()));
     }
 }

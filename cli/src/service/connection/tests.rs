@@ -1195,3 +1195,84 @@ async fn overlapping_token_removals_and_sets_cannot_lose_an_unconfirmed_token() 
         assert!(removed["result"].is_object());
     }
 }
+
+#[tokio::test]
+async fn a_stop_refuses_new_clients_and_dispatches_while_finishing_a_token_write() {
+    use crate::runtime::secret::Secret;
+    use crate::token_store::{MemoryTokenStore, StoreError, TokenKey, TokenStore};
+
+    struct Held {
+        store: MemoryTokenStore,
+        entered: Mutex<Option<oneshot::Sender<()>>>,
+        resume: Mutex<std::sync::mpsc::Receiver<()>>,
+    }
+    impl TokenStore for Held {
+        fn get(&self, key: &TokenKey) -> Result<Option<Secret>, StoreError> {
+            self.store.get(key)
+        }
+        fn set(&self, key: &TokenKey, token: &Secret) -> Result<(), StoreError> {
+            self.entered
+                .lock()
+                .unwrap()
+                .take()
+                .unwrap()
+                .send(())
+                .unwrap();
+            self.resume
+                .lock()
+                .unwrap()
+                .recv_timeout(Duration::from_secs(10))
+                .unwrap();
+            self.store.set(key, token)
+        }
+        fn remove(&self, key: &TokenKey) -> Result<(), StoreError> {
+            self.store.remove(key)
+        }
+    }
+
+    let (entered, writing) = oneshot::channel();
+    let (release, resume) = std::sync::mpsc::channel();
+    let store = Arc::new(Held {
+        store: MemoryTokenStore::default(),
+        entered: Mutex::new(Some(entered)),
+        resume: Mutex::new(resume),
+    });
+    let core = Core::with_store(Limits::default(), |_| {}, store);
+    let mut writer = core.peer().await;
+    let mut other = core.peer().await;
+    let early = Peer::connect(&core.shared, 64 * 1024);
+    let id = writer
+        .send("tokens.set", json!({"repository":"o/r","token":"planted"}))
+        .await;
+    writing.await.unwrap();
+    assert!(other.ask("core.status", json!({})).await["result"].is_object());
+    let stopped = other.ask("core.stop", json!({})).await;
+    assert_eq!(stopped["result"]["operation"]["state"], "succeeded");
+    let late = Peer::connect(&core.shared, 64 * 1024);
+    for mut peer in [early, late] {
+        peer.send(
+            "core.hello",
+            json!({"versions":[3], "client":{
+                "kind":"command_line", "name":"test","version":"1"
+            }}),
+        )
+        .await;
+        let refusal = peer.read().await;
+        assert_eq!(reason(&refusal), "core_stopping");
+        assert_eq!(refusal["id"], Value::Null);
+        peer.write.shutdown().await.unwrap();
+        assert_eq!(peer.next().await, None);
+    }
+    for method in ["core.status", "tokens.list"] {
+        let answer = other.ask(method, json!({})).await;
+        assert_eq!(reason(&answer), "core_stopping");
+    }
+    assert!(!core.ended.is_finished());
+    release.send(()).unwrap();
+    let written = writer.read().await;
+    assert_eq!(written["id"], id);
+    assert_eq!(written["result"]["state_revision"], 2);
+    assert_eq!(writer.read().await["method"], "core.ending");
+    assert_eq!(other.read().await["method"], "core.ending");
+    core.ended.await.unwrap();
+}

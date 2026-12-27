@@ -789,3 +789,62 @@ fn token_removal_with_consent_starts_a_core_and_an_unreadable_token_can_be_repai
     );
     assert!(!rig.logs().contains(PLANTED));
 }
+
+#[cfg(unix)]
+#[test]
+fn token_reads_share_one_deadline_with_discovery_and_writes_keep_waiting() {
+    use std::io::{BufRead, BufReader, Write};
+    for (args, method, preview) in [
+        (&["tokens", "list"][..], "tokens.list", false),
+        (
+            &["tokens", "remove", "--organization", "o", "--preview"],
+            "tokens.remove",
+            true,
+        ),
+        (
+            &["tokens", "remove", "--organization", "o", "--yes"],
+            "tokens.remove",
+            false,
+        ),
+    ] {
+        let rig = Rig::new();
+        let listener = common::channel(&rig);
+        let serving = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            let mut stream = BufReader::new(stream);
+            let mut line = String::new();
+            stream.read_line(&mut line).unwrap();
+            let hello: Value = serde_json::from_str(&line).unwrap();
+            let answer = json!({"jsonrpc": "2.0", "id": hello["id"], "result": {
+                "version": 3, "core_version": "0.0.0-dev", "run_id": "a",
+                "methods": [method], "topics": []}});
+            std::thread::sleep(Duration::from_secs(1));
+            writeln!(stream.get_mut(), "{answer}").unwrap();
+            line.clear();
+            stream.read_line(&mut line).unwrap();
+            let request: Value = serde_json::from_str(&line).unwrap();
+            assert_eq!(request["method"], method);
+            if preview {
+                assert_eq!(request["params"]["preview"], true);
+            }
+            std::thread::sleep(Duration::from_millis(1250));
+            let answer = json!({"jsonrpc":"2.0","id":request["id"],"result":{
+                "organization":"o","state_revision":2
+            }});
+            let _ = writeln!(stream.get_mut(), "{answer}");
+        });
+        let ran = rig.run(args);
+        serving.join().unwrap();
+        if preview || method == "tokens.list" {
+            let error = ran.refused(11, "core_silent");
+            assert_eq!(error["retry"], "later");
+            assert!(ran.took < Duration::from_secs(2), "{ran:?}");
+        } else {
+            assert_eq!(ran.code, 0, "{ran:?}");
+            assert_eq!(ran.document()["state_revision"], 2);
+        }
+    }
+}

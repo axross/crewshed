@@ -19,14 +19,50 @@ use crate::token_store::{MemoryTokenStore, StoreError, TokenKey, TokenStore};
 use crate::windows_host::monitor::WindowsMonitor;
 use serde_json::{Value, json};
 use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use tokio::sync::Notify;
 
 #[derive(Default)]
-struct Store(MemoryTokenStore);
+struct Store {
+    memory: MemoryTokenStore,
+    gate: Mutex<Option<Gate>>,
+}
+
+struct Gate {
+    at: u32,
+    entered: Arc<Notify>,
+    release: std::sync::mpsc::Receiver<()>,
+}
+
+impl Store {
+    fn hold(&self, at: u32) -> (Arc<Notify>, std::sync::mpsc::Sender<()>) {
+        let entered = Arc::new(Notify::new());
+        let (send, release) = std::sync::mpsc::channel();
+        *self.gate.lock().unwrap() = Some(Gate {
+            at,
+            entered: entered.clone(),
+            release,
+        });
+        (entered, send)
+    }
+}
 
 impl TokenStore for Store {
     fn get(&self, key: &TokenKey) -> Result<Option<Secret>, StoreError> {
-        let token = self.0.get(key)?;
+        let token = self.memory.get(key)?;
+        if key == &TokenKey::of("o", "d") {
+            let gate = self
+                .gate
+                .lock()
+                .unwrap()
+                .take_if(|gate| gate.at == self.memory.reads_of(key));
+            if let Some(gate) = gate {
+                gate.entered.notify_one();
+                gate.release
+                    .recv_timeout(Duration::from_secs(5))
+                    .map_err(|_| StoreError::new("read timed out"))?;
+            }
+        }
         if key == &TokenKey::of("o", "r") && token.is_none() {
             Err(StoreError::new("private store failure"))
         } else {
@@ -34,14 +70,16 @@ impl TokenStore for Store {
         }
     }
     fn set(&self, key: &TokenKey, token: &Secret) -> Result<(), StoreError> {
-        self.0.set(key, token)
+        self.memory.set(key, token)
     }
     fn remove(&self, key: &TokenKey) -> Result<(), StoreError> {
-        self.0.remove(key)
+        self.memory.remove(key)
     }
 }
 
 struct Case {
+    store: Arc<Store>,
+    registrar: FakeRegistrar,
     folder: Folder,
     backend: FakeBackend,
     settings: Current,
@@ -56,6 +94,8 @@ impl Case {
         backend.state.borrow_mut().hold_runs = true;
         backend.state.borrow_mut().engine_log = Some(folder.path().join("engine.log"));
         Self {
+            store: Arc::new(Store::default()),
+            registrar: FakeRegistrar::default(),
             folder,
             backend,
             settings: Current::default(),
@@ -63,7 +103,7 @@ impl Case {
         }
     }
     async fn serve(&self, monitor: &impl Monitor, test: impl AsyncFnOnce(Arc<Shared>, Peer)) {
-        let store = Arc::new(Store::default());
+        let store = self.store.clone();
         store
             .set(&TokenKey::of("o", "d"), &Secret::new("planted".into()))
             .unwrap();
@@ -72,12 +112,12 @@ impl Case {
         hub.fleet.marshal = Some(marshal.clone());
         let host = Host {
             backend: &self.backend,
-            registrar: &FakeRegistrar::default(),
+            registrar: &self.registrar,
             monitor,
             settings: &self.settings,
             log: &self.log,
             marshal,
-            tokens: StoreTokens::new(Some(store.clone()), Duration::ZERO),
+            tokens: StoreTokens::for_service(store.clone(), Duration::ZERO),
             board: Board::default(),
             listeners: watch::Sender::new(BTreeMap::new()),
             recovery: RefCell::default(),
@@ -535,4 +575,82 @@ async fn a_core_stop_joins_a_runner_stop_and_refuses_fresh_connections() {
         assert_eq!(op["result"]["leftovers"][0]["kind"],"container");
         assert!(!shared.state.borrow().runners.wanted);
     }).await;
+}
+
+#[tokio::test]
+async fn neither_admission_nor_registration_holds_status_or_stop_behind_the_store() {
+    // The first read fills the initial configuration. The next two are
+    // admission and the worker's own registration.
+    for at in [2, 3] {
+        let case = Case::new();
+        case.serve(&NoMonitor, async |shared, mut peer| {
+            let (entered, release) = case.store.hold(at);
+            peer.ask("runners.start", json!({})).await;
+            timeout(Duration::from_secs(2), entered.notified())
+                .await
+                .unwrap();
+            let status = peer.ask("core.status", json!({})).await;
+            assert_eq!(status["result"]["runners"]["wanted"], true);
+            let stop = peer.ask("runners.stop", json!({"accept":"any"})).await;
+            assert_eq!(wait_for(&mut peer, &stop).await["state"], "succeeded");
+            assert!(!shared.state.borrow().runners.wanted);
+            release.send(()).unwrap();
+            assert!(case.registrar.seen.borrow().is_empty());
+        })
+        .await;
+    }
+}
+
+#[tokio::test]
+async fn a_completed_set_invalidates_an_earlier_registration_read() {
+    let case = Case::new();
+    case.serve(&NoMonitor, async |shared, mut peer| {
+        let (entered, release) = case.store.hold(3);
+        peer.ask("runners.start", json!({})).await;
+        timeout(Duration::from_secs(2), entered.notified())
+            .await
+            .unwrap();
+        let set = peer
+            .ask(
+                "tokens.set",
+                json!({"repository":"o/d","token":"replacement"}),
+            )
+            .await;
+        assert!(set.get("result").is_some(), "{set}");
+        let mut state = shared.state.clone();
+        timeout(
+            Duration::from_secs(2),
+            state.wait_for(|state| state.runners.up == 1),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        release.send(()).unwrap();
+        let seen = case.registrar.seen.borrow();
+        assert_eq!(seen.len(), 1);
+        assert!(seen[0].token == "replacement");
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_completed_removal_invalidates_an_earlier_admission_read() {
+    let case = Case::new();
+    case.serve(&NoMonitor, async |shared, mut peer| {
+        let (entered, release) = case.store.hold(2);
+        let start = peer.ask("runners.start", json!({})).await;
+        timeout(Duration::from_secs(2), entered.notified())
+            .await
+            .unwrap();
+        let removed = peer
+            .ask("tokens.remove", json!({"repository":"o/d","accept":"any"}))
+            .await;
+        assert!(removed.get("result").is_some(), "{removed}");
+        let operation = wait_for(&mut peer, &start).await;
+        assert_eq!(operation["state"], "failed", "{operation}");
+        assert!(!shared.state.borrow().runners.wanted);
+        assert!(case.registrar.seen.borrow().is_empty());
+        release.send(()).unwrap();
+    })
+    .await;
 }

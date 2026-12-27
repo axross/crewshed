@@ -57,10 +57,11 @@ impl PendingSession {
             return Ok(());
         };
         let pat = tokens
-            .token(
+            .registration_token(
                 &PoolTarget::repository(old.connection.owner(), old.connection.repository()),
                 None,
             )
+            .await
             .map_err(Failure::Store)?;
         let connection = if old.connection.needs_renewal(&pat, now) {
             Rc::new(

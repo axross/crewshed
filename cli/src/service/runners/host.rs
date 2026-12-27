@@ -116,8 +116,8 @@ impl Service<'_> {
             settings,
             marshal,
             log: &*self.log,
-            tokens: StoreTokens::new(
-                Some(self.store.clone()),
+            tokens: StoreTokens::for_service(
+                self.store.clone(),
                 if self.test_root.is_some() {
                     Duration::ZERO
                 } else {

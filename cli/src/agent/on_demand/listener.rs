@@ -346,7 +346,7 @@ impl<T: TokenSource, K: Clock> Coordinator<'_, T, K> {
             .await?;
             self.state.borrow_mut().view.session_cleanup_incomplete = false;
         }
-        let pat = self.token(true).map_err(Failure::Store)?;
+        let pat = self.token(true).await.map_err(Failure::Store)?;
         let connection = Rc::new(
             self.client
                 .connect(&self.pool.owner, &self.pool.repository, &pat)
@@ -472,7 +472,7 @@ impl<T: TokenSource, K: Clock> Coordinator<'_, T, K> {
         {
             return Ok(current);
         }
-        let pat = self.token(fatal_store).map_err(Failure::Store)?;
+        let pat = self.token(fatal_store).await.map_err(Failure::Store)?;
         let renewed = self.renew_for_pat(current, &pat).await?;
         // a credential that is due again at once cannot register a runner, and renewing it
         // each cycle would spend the shared token's budget; it backs off like any failure.
@@ -540,7 +540,7 @@ impl<T: TokenSource, K: Clock> Coordinator<'_, T, K> {
     /// refresh reads the store even when admin credentials have not expired.
     async fn refresh_queue(&self, current: &Credentials) -> Result<(), Failure> {
         let _renewal = self.renewal.lock().await;
-        let pat = self.token(true).map_err(Failure::Store)?;
+        let pat = self.token(true).await.map_err(Failure::Store)?;
         if current.connection.needs_renewal(&pat, self.clock.now()) {
             self.renew_for_pat(current.clone(), &pat).await?;
         } else {

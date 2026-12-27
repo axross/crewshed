@@ -375,10 +375,13 @@ impl<B: Backend, K: Clock, R: Registrar> Context<'_, B, K, R> {
         };
 
         let name = job_container_name(slot.runner_prefix(), slot.number, self.clock.now());
+        let read = tokio::select! {
+            biased;
+            () = halt.wait() => return Attempt::Halted,
+            token = self.tokens.registration_token(&slot.target, slot.token_path.as_deref()) => token,
+        };
         let registration = async {
-            let token = self
-                .tokens
-                .token(&slot.target, slot.token_path.as_deref())?;
+            let token = read?;
             log.mask(&token);
             self.registrar
                 .request_jit(&JitRequest {

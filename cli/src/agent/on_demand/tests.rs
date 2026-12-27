@@ -922,7 +922,7 @@ mod http {
             until_waiting_to_recreate(&fake, &coordinator).await;
             // a slot's cleanup reads the store without making the error fatal
             *tokens.0.borrow_mut() = Err("store unreadable".to_owned());
-            assert!(coordinator.token(false).is_err());
+            assert!(coordinator.token(false).await.is_err());
             // a capacity change wakes the wait, which then looks at the view again
             channels.capacity.send_replace(2);
             tokio::time::sleep(Duration::from_millis(100)).await;

@@ -319,7 +319,18 @@ pub fn admit_pool(
     log: &dyn Log,
     board: &Board,
 ) -> bool {
-    match tokens.admission_token(&pool.target, pool.token_path.as_deref(), log) {
+    let token = tokens.admission_token(&pool.target, pool.token_path.as_deref(), log);
+    admit_with_token(pool, engine, token, log, board)
+}
+
+pub(crate) fn admit_with_token(
+    pool: &PoolSpec,
+    engine: &'static str,
+    token: Result<super::secret::Secret, String>,
+    log: &dyn Log,
+    board: &Board,
+) -> bool {
+    match token {
         Err(error) => {
             skip(log, board, pool, &format!("{}: {error}.", pool.path));
             false

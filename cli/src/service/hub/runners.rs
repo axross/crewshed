@@ -29,7 +29,7 @@ pub(in crate::service) struct Fleet {
     pub launch: bool,
     pub booting: bool,
     pub reading: tokio::task::JoinSet<Option<Configured>>,
-    readers: Option<Arc<Semaphore>>,
+    pub readers: Option<Arc<Semaphore>>,
     pub preparing: bool,
     pub changed: Option<(TokenKey, TokenFact)>,
     pub since: Option<SystemTime>,
@@ -361,6 +361,21 @@ impl Hub {
                 _ => {}
             }
         }
+        let joining = if core && self.fleet.ending {
+            // a system shutdown can be stopping the runners without a client operation.
+            let Some(operation) = self
+                .operations
+                .running()
+                .into_iter()
+                .find(|op| op.method == method)
+            else {
+                reply.send(Err::<(), _>(errors::core_stopping()));
+                return Flow::Continue;
+            };
+            Some(operation)
+        } else {
+            None
+        };
         let loss = self.fleet.preview();
         if (!core && params.mode != StopMode::Now)
             || (self.fleet.active && params.mode == StopMode::AfterJobs)
@@ -399,6 +414,14 @@ impl Hub {
             reply.send(Err::<(), _>(Box::new(error)));
             return Flow::Continue;
         }
+        if let Some(operation) = joining {
+            if let Some(key) = params.request_key {
+                self.operations
+                    .remember(key, method, compared, operation.id.clone());
+            }
+            reply.send(Ok(OneOperation { operation }));
+            return Flow::Continue;
+        }
         let mode = match params.mode {
             StopMode::Now => "now",
             StopMode::AfterJobs => "after_jobs",
@@ -414,7 +437,7 @@ impl Hub {
             method: method.into(),
             origin,
         };
-        if self.fleet.active && (!self.fleet.stopping || (core && !self.fleet.ending)) {
+        if self.fleet.active && (!self.fleet.stopping || core) {
             if !self.fleet.stopping {
                 self.fleet.stop(loss);
                 self.fleet.cancelled = Some(by);

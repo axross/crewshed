@@ -87,6 +87,18 @@ impl Rig {
 }
 
 #[test]
+fn a_system_shutdown_does_not_offer_a_core_stop_operation() {
+    let mut rig = Rig::new();
+    rig.hub.fleet.active = true;
+    rig.hub.shutdown();
+    for preview in [true, false] {
+        let refused = rig.ask(stop("now", preview, Some("late")));
+        assert_eq!(reason(&refused), "core_stopping");
+    }
+    assert!(rig.hub.operations.listed().is_empty());
+}
+
+#[test]
 fn an_idle_core_says_that_nothing_runs() {
     let mut rig = Rig::new();
     let status = rig.ask(Ask::Status)["result"].clone();

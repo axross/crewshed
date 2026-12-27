@@ -210,6 +210,7 @@ impl Hub {
                 work.spawn_blocking(move || request.execute(store.as_ref(), &path, profile));
             }
             let deadline = self.fleet.deadline();
+            let mut refresh_pools = false;
             tokio::select! {
                 () = &mut shutdown, if !shutting_down => {
                     if !self.fleet.active { break; }
@@ -220,9 +221,7 @@ impl Hub {
                 }
                 Some(loaded) = self.fleet.reading.join_next(), if !self.fleet.reading.is_empty() => {
                     self.loaded(loaded);
-                    if self.configured.loaded.in_use.is_none() {
-                        engine.inspect(&mut self.fleet, &mut self.configured);
-                    }
+                    refresh_pools = true;
                 }
                 event = engine.next() => {
                     if !matches!(event, runners::Event::Refresh) {
@@ -254,6 +253,10 @@ impl Hub {
                 }
             }
             engine.apply(&mut self.fleet, &self.configured);
+            if refresh_pools {
+                // a status request during the read may have restored the old pool rows.
+                engine.inspect(&mut self.fleet, &mut self.configured);
+            }
             self.publish();
         }
         self.fleet.ending = true;

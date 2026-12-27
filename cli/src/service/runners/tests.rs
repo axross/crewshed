@@ -80,6 +80,7 @@ impl TokenStore for Store {
 }
 
 struct Case {
+    readers: Option<Arc<tokio::sync::Semaphore>>,
     store: Arc<Store>,
     registrar: FakeRegistrar,
     listeners: BTreeMap<String, Listener>,
@@ -97,6 +98,7 @@ impl Case {
         backend.state.borrow_mut().hold_runs = true;
         backend.state.borrow_mut().engine_log = Some(folder.path().join("engine.log"));
         Self {
+            readers: None,
             store: Arc::new(Store::default()),
             registrar: FakeRegistrar::default(),
             listeners: BTreeMap::new(),
@@ -149,6 +151,12 @@ impl Case {
             test(shared, peer).await;
             let _ = finish.send(());
         };
+        let mut runtime = Runtime::new(&host);
+        if let Some(readers) = &self.readers {
+            hub.fleet.readers = Some(readers.clone());
+            // inspect the first publication after the read, before a tick can repair it.
+            runtime.ticker.reset_after(Duration::from_secs(60));
+        }
         let service = hub.run(
             requests,
             store,
@@ -156,7 +164,7 @@ impl Case {
             async {
                 let _ = done.await;
             },
-            Runtime::new(&host),
+            runtime,
         );
         timeout(Duration::from_secs(240), async {
             tokio::join!(client, service)
@@ -505,6 +513,40 @@ async fn a_runtime_failure_retries_three_times_then_fails_the_start() {
 }
 
 #[tokio::test]
+async fn a_status_during_a_slow_read_does_not_mix_old_pools_with_the_new_file() {
+    let mut case = Case::new();
+    let readers = Arc::new(tokio::sync::Semaphore::new(0));
+    case.readers = Some(readers.clone());
+    case.folder.write("hold-start", "");
+    let trial = case.serve(&NoMonitor, async |shared, mut peer| {
+        let config = TWO_POOLS
+            .rsplit_once("[[pool]]")
+            .unwrap()
+            .0
+            .replace("name = \"r\"", "name = \"new\"")
+            .replace("runners = 2", "runners = 4");
+        case.folder.write("config.toml", &config);
+        let first = peer.ask("runners.start", json!({})).await;
+        let status = peer.ask("core.status", json!({})).await;
+        assert_eq!(status["result"]["runners"]["slots"], 3);
+        assert_eq!(shared.state.borrow().pools.len(), 2);
+        let mut state = shared.state.clone();
+        readers.add_permits(1);
+        {
+            let loaded = state.wait_for(|s| s.repositories.len() == 1).await.unwrap();
+            assert_eq!(loaded.runners.slots, 4);
+            assert_eq!(loaded.pools.len(), 1);
+            assert_eq!(loaded.pools[0].name, "new");
+            assert_eq!(loaded.pools[0].slots, 4);
+        }
+        let stop = peer.ask("runners.stop", json!({"accept":"any"})).await;
+        assert_eq!(wait_for(&mut peer, &stop).await["state"], "succeeded");
+        assert_eq!(wait_for(&mut peer, &first).await["state"], "cancelled");
+    });
+    timeout(Duration::from_secs(10), trial).await.unwrap();
+}
+
+#[tokio::test]
 async fn a_bad_file_a_missing_token_and_a_refused_listener_start_nothing() {
     let case = Case::new();
     case.serve(&NoMonitor, async |shared, mut peer| {
@@ -557,6 +599,41 @@ async fn an_image_refusal_ends_the_start_with_no_retry() {
             state.runners.reason.as_ref().unwrap().code,
             "image_unusable"
         );
+    })
+    .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn connected_callers_share_the_core_stop_and_its_final_leftovers() {
+    let case = Case::new();
+    case.backend.state.borrow_mut().stop_hangs = true;
+    case.serve(&NoMonitor, async |shared, mut peer| {
+        start(&shared, &mut peer).await;
+        let mut other = Peer::connect(&shared, 64 * 1024);
+        other.hello().await;
+        let key = json!({"request_key":"first", "accept":"any"});
+        let first = peer.ask("core.stop", key.clone()).await;
+        assert_eq!(first["result"]["operation"]["state"], "running");
+        let repeated = other.ask("core.stop", key).await;
+        assert_eq!(repeated["result"], first["result"]);
+        let preview = other.ask("core.stop", json!({"preview":true})).await;
+        assert!(preview["result"]["preview"].is_object());
+        let second = other
+            .ask("core.stop", json!({"request_key":"second"}))
+            .await;
+        assert_eq!(second["result"], first["result"]);
+        let conflict = other
+            .ask(
+                "core.stop",
+                json!({"request_key":"second","mode":"if_idle"}),
+            )
+            .await;
+        assert_eq!(reason(&conflict), "request_key_reused");
+        let (done, joined) =
+            tokio::join!(wait_for(&mut peer, &first), wait_for(&mut other, &second));
+        assert_eq!(done, joined);
+        assert_eq!(done["state"], "succeeded");
+        assert_eq!(done["result"]["leftovers"][0]["kind"], "container");
     })
     .await;
 }

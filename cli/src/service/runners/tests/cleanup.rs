@@ -9,6 +9,90 @@ fn diagnostic() -> DiagnosticRecord {
     }
 }
 
+fn stale(name: &str) -> FakeContainer {
+    FakeContainer {
+        name: name.into(),
+        diagnostic: false,
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_retry_keeps_what_the_first_attempt_removed() {
+    let case = Case::new();
+    case.store
+        .set(&TokenKey::of("o", "r"), &Secret::new("planted".into()))
+        .unwrap();
+    let names = ["r-1-20250101000000000", "d-1-20250101000000000"];
+    case.backend
+        .state
+        .borrow_mut()
+        .containers
+        .extend(names.map(stale));
+    let mut lists = 0;
+    case.backend.state.borrow_mut().on_list = Some(Box::new(move |_| {
+        lists += 1;
+        if lists == 2 {
+            panic!("runtime failed after cleaning one pool");
+        }
+    }));
+    case.serve(&NoMonitor, async |shared, mut peer| {
+        let start = peer.ask("runners.start", json!({})).await;
+        let mut state = shared.state.clone();
+        state
+            .wait_for(|s| s.runners.restart_due.is_some())
+            .await
+            .unwrap();
+        assert_eq!(state.borrow().removed.as_ref().unwrap().items.len(), 1);
+        let done = wait_for(&mut peer, &start).await;
+        assert_eq!(done["state"], "succeeded", "{done}");
+        let removed = &done["result"]["removed"];
+        assert_eq!(removed.as_array().unwrap().len(), 2);
+        for name in names {
+            assert!(
+                removed
+                    .as_array()
+                    .unwrap()
+                    .contains(&json!({"kind":"container","name":name}))
+            );
+        }
+        assert_eq!(
+            json!(state.borrow().removed.as_ref().unwrap().items),
+            *removed
+        );
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn repairing_a_skipped_pool_adds_its_cleanup_to_the_state() {
+    let case = Case::new();
+    let early = "d-1-20250101000000000";
+    let late = "r-1-20250101000000000";
+    case.backend
+        .state
+        .borrow_mut()
+        .containers
+        .extend([stale(early), stale(late)]);
+    case.serve(&NoMonitor, async |shared, mut peer| {
+        start(&shared, &mut peer).await;
+        let mut state = shared.state.clone();
+        let first = state.borrow().removed.clone().unwrap();
+        assert_eq!(first.items.len(), 1);
+        assert_eq!(first.items[0].name, early);
+        let repaired = peer
+            .ask("tokens.set", json!({"repository":"o/r","token":"planted"}))
+            .await;
+        assert!(repaired.get("result").is_some(), "{repaired}");
+        state.wait_for(|s| s.runners.up == 3).await.unwrap();
+        let current = state.borrow();
+        let removed = current.removed.as_ref().unwrap();
+        assert_eq!(removed.items.len(), 2);
+        assert_eq!(removed.items[0], first.items[0]);
+        assert_eq!(removed.items[1].name, late);
+    })
+    .await;
+}
+
 #[tokio::test]
 async fn a_stop_requires_acceptance_of_newly_held_evidence_even_when_export_fails() {
     let case = Case::new();

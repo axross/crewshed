@@ -268,6 +268,29 @@ async fn a_start_with_an_invalid_file_still_reports_what_the_last_stop_left_behi
     assert!(state.borrow().removed.is_none());
 }
 
+#[test]
+fn the_restart_window_ends_at_the_failure_even_when_cleanup_takes_longer() {
+    use crewshed_client::error::ReasonCode;
+    use std::time::Duration;
+
+    for elapsed in [599, 600, 601] {
+        let mut rig = Rig::new();
+        rig.hub.fleet.active = true;
+        let first = SystemTime::now() - Duration::from_secs(elapsed + 2);
+        for second in [0, 100, 300, elapsed] {
+            let failed_at = first + Duration::from_secs(second);
+            let ended = runners::Event::Ended(Some((ReasonCode::OperationFailed, failed_at)));
+            assert_eq!(rig.hub.event(ended), Flow::Continue);
+            if second != elapsed {
+                assert!(rig.hub.fleet.deadline().is_some());
+                rig.hub.retry();
+            }
+        }
+        assert_eq!(rig.hub.fleet.deadline().is_some(), elapsed > 600);
+        assert_eq!(rig.hub.fleet.active, elapsed > 600);
+    }
+}
+
 #[tokio::test]
 async fn shutdown_during_a_start_explains_why_the_start_failed() {
     let mut rig = Rig::new();

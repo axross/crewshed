@@ -151,7 +151,12 @@ impl Board {
 
     #[cfg(feature = "service")]
     pub(crate) fn take_removed(&self) -> Vec<(&'static str, String)> {
-        self.removed.take().unwrap_or_default()
+        // a skipped pool may clean up later when its token becomes usable.
+        self.removed
+            .borrow_mut()
+            .as_mut()
+            .map(std::mem::take)
+            .unwrap_or_default()
     }
 
     pub(super) fn reconcile_containers(&self, pool: &str, alias: Option<&str>, listed: &[String]) {

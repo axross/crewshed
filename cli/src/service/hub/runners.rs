@@ -45,7 +45,7 @@ pub(in crate::service) enum Event {
     Refresh,
     Started,
     Signal(ReasonCode),
-    Ended(Option<ReasonCode>),
+    Ended(Option<(ReasonCode, SystemTime)>),
 }
 
 pub(in crate::service) trait Engine {
@@ -527,8 +527,9 @@ impl Hub {
                 self.fleet.booting = false;
                 self.fleet.since = Some(now);
                 if !self.fleet.stopping
-                    && cause == Some(ReasonCode::OperationFailed)
-                    && let Verdict::RestartAfter(delay) = self.fleet.policy.record_failure(now)
+                    && let Some((ReasonCode::OperationFailed, failed_at)) = cause
+                    && let Verdict::RestartAfter(delay) =
+                        self.fleet.policy.record_failure(failed_at)
                 {
                     self.fleet.retry = Some((tokio::time::Instant::now() + delay, now + delay));
                     if let Some(id) = &self.fleet.starting {
@@ -539,7 +540,7 @@ impl Hub {
                     return Flow::Continue;
                 }
                 if !self.fleet.stopping {
-                    self.fleet.failure = cause;
+                    self.fleet.failure = cause.map(|(code, _)| code);
                 }
                 self.fleet.active = false;
                 self.fleet.stopping = false;

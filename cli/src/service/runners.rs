@@ -57,7 +57,7 @@ type Task<'a, T> = Pin<Box<dyn Future<Output = T> + 'a>>;
 
 struct Runtime<'a, B, R, M> {
     host: &'a Host<'a, B, R, M>,
-    cycle: Option<Task<'a, Option<ReasonCode>>>,
+    cycle: Option<Task<'a, Option<(ReasonCode, SystemTime)>>>,
     signal: Option<Task<'a, StopReason>>,
     stop: watch::Sender<bool>,
     admission: watch::Receiver<bool>,
@@ -101,20 +101,20 @@ async fn wait<T>(task: &mut Option<Task<'_, T>>) -> T {
 
 impl<B: Backend, R: Registrar, M: Monitor> Engine for Runtime<'_, B, R, M> {
     fn inspect(&self, fleet: &mut Fleet, configured: &mut Configured) {
-        if fleet.booting && !self.starting && fleet.removed.is_none() {
-            fleet.removed = Some(crewshed_client::state::Removed {
-                at: rfc3339(SystemTime::now()),
-                items: self
-                    .host
-                    .board
-                    .take_removed()
-                    .into_iter()
-                    .map(|(kind, name)| Leftover {
-                        kind: kind.to_string(),
-                        name,
-                    })
-                    .collect(),
-            });
+        let items = self.host.board.take_removed();
+        if !items.is_empty() || (fleet.booting && !self.starting && fleet.removed.is_none()) {
+            let report = fleet
+                .removed
+                .get_or_insert_with(|| crewshed_client::state::Removed {
+                    at: rfc3339(SystemTime::now()),
+                    items: Vec::new(),
+                });
+            report
+                .items
+                .extend(items.into_iter().map(|(kind, name)| Leftover {
+                    kind: kind.to_string(),
+                    name,
+                }));
         }
         self.host.inspect(fleet, configured);
     }
@@ -156,7 +156,9 @@ impl<B: Backend, R: Registrar, M: Monitor> Engine for Runtime<'_, B, R, M> {
         } else if fleet.launch
             && let Some(current) = &configured.loaded.in_use
         {
-            fleet.removed = None;
+            if fleet.starting.is_none() {
+                fleet.removed = None;
+            }
             self.begin(current.plan.clone());
             fleet.launch = false;
         } else if !fleet.active && self.signal.take().is_some() {
@@ -196,7 +198,11 @@ impl<B: Backend, R: Registrar, M: Monitor> Engine for Runtime<'_, B, R, M> {
 }
 
 impl<B: Backend, R: Registrar, M: Monitor> Host<'_, B, R, M> {
-    async fn run(&self, plan: Plan, mut stop: watch::Receiver<bool>) -> Option<ReasonCode> {
+    async fn run(
+        &self,
+        plan: Plan,
+        mut stop: watch::Receiver<bool>,
+    ) -> Option<(ReasonCode, SystemTime)> {
         #[cfg(debug_assertions)]
         if let Some(root) = self.test_root {
             while root.join("hold-start").exists() {
@@ -220,7 +226,7 @@ impl<B: Backend, R: Registrar, M: Monitor> Host<'_, B, R, M> {
                 biased;
                 _=stop.wait_for(|stop| *stop)=>return None,
                 result=self.backend.check_prerequisites(crate::macos::prerequisites::VERSION_BUDGET)=>{
-                    if result.is_err(){return Some(ReasonCode::HostUnsupported);}
+                    if result.is_err(){return Some((ReasonCode::HostUnsupported, SystemTime::now()));}
                 }
             }
         }
@@ -273,6 +279,8 @@ impl<B: Backend, R: Registrar, M: Monitor> Host<'_, B, R, M> {
             _ = stop.wait_for(|asked| *asked) => None,
             result = &mut work => Some(result),
         };
+        // cleanup may take the failure past the end of the restart window.
+        let failed_at = SystemTime::now();
         let cause = match &ended {
             Some(Ok(Err(failure))) => Some(match failure.ending {
                 Ending::ImageRefused => ReasonCode::ImageUnusable,
@@ -302,7 +310,7 @@ impl<B: Backend, R: Registrar, M: Monitor> Host<'_, B, R, M> {
             self.log
                 .warn("The runner runtime ended without a stop request.");
         }
-        cause
+        cause.map(|code| (code, failed_at))
     }
 
     fn is_test(&self) -> bool {

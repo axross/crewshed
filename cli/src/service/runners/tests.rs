@@ -586,7 +586,7 @@ async fn a_core_stop_joins_a_runner_stop_and_refuses_fresh_connections() {
 
 #[tokio::test]
 async fn neither_admission_nor_registration_holds_status_or_stop_behind_the_store() {
-    // The first read fills the initial configuration. The next two are
+    // the first read fills the initial configuration. the next two are
     // admission and the worker's own registration.
     for at in [2, 3] {
         let case = Case::new();
@@ -662,9 +662,117 @@ async fn a_completed_removal_invalidates_an_earlier_admission_read() {
     .await;
 }
 
+fn pending_registration() -> Listener {
+    use crate::agent::on_demand::{IncompleteRegistration, ListenerState};
+    Listener {
+        logical_name: "d".into(),
+        owner: "o".into(),
+        repository: "d".into(),
+        scale_set: "axpc-linux".into(),
+        state: ListenerState::Stopped,
+        status: None,
+        refused_host: None,
+        reason: None,
+        statistics: None,
+        active_reservations: 0,
+        occupied_capacity: 0,
+        incomplete_registrations: vec![IncompleteRegistration {
+            slot: 1,
+            runner_id: Some(19),
+            name: "axpc-linux-1-20240101123456789".into(),
+        }],
+        session_cleanup_incomplete: false,
+    }
+}
+
+#[tokio::test]
+async fn a_missing_or_invalid_file_keeps_only_unresolved_cleanup() {
+    let mut case = Case::new();
+    case.listeners.insert("d".into(), pending_registration());
+    let trial = case.serve(&NoMonitor, async |shared, mut peer| {
+        for reason in ["no_configuration", "config_invalid"] {
+            if reason == "no_configuration" {
+                std::fs::remove_file(case.folder.path().join("config.toml")).unwrap();
+            } else {
+                case.folder.write("config.toml", "unknown_planted = 1");
+            }
+            let first = peer.ask("runners.start", json!({})).await;
+            let op = wait_for(&mut peer, &first).await;
+            assert_eq!(op["error"]["reason"], reason, "{op}");
+            let state = shared.state.borrow();
+            assert!(state.repositories.is_empty());
+            assert_eq!(state.pools.len(), 1);
+            let pool = &state.pools[0];
+            assert_eq!(pool.name, "d");
+            assert_eq!(pool.slots, 0);
+            assert_eq!(pool.repository.as_deref(), Some("o/d"));
+            let demand = pool.on_demand.as_ref().unwrap();
+            assert!(demand.cleanup_incomplete);
+            assert_eq!(demand.registrations[0].runner_id, Some(19));
+        }
+    });
+    timeout(Duration::from_secs(10), trial).await.unwrap();
+}
+
+#[tokio::test]
+async fn removed_and_retargeted_pools_keep_the_old_registration_and_its_token_status() {
+    for (removed, stored) in [(true, true), (false, true), (false, false)] {
+        let mut case = Case::new();
+        case.store
+            .set(&TokenKey::of("o", "r"), &Secret::new("planted".into()))
+            .unwrap();
+        case.listeners.insert("d".into(), pending_registration());
+        let trial = case.serve(&NoMonitor, async |shared, mut peer| {
+            if !stored {
+                let removed = peer
+                    .ask("tokens.remove", json!({"repository":"o/d","accept":"any"}))
+                    .await;
+                assert!(removed.get("result").is_some());
+                let added = peer
+                    .ask(
+                        "tokens.set",
+                        json!({"repository":"o/new","token":"planted"}),
+                    )
+                    .await;
+                assert!(added.get("result").is_some());
+            }
+            let config = if removed {
+                TWO_POOLS.rsplit_once("[[pool]]").unwrap().0.to_string()
+            } else {
+                TWO_POOLS.replace("o/d", "o/new")
+            };
+            case.folder.write("config.toml", &config);
+            let first = peer.ask("runners.start", json!({})).await;
+            assert_eq!(wait_for(&mut peer, &first).await["state"], "succeeded");
+            let state = shared.state.borrow();
+            assert_eq!(state.pools.len(), 2);
+            let pool = state.pools.iter().find(|pool| pool.name == "d").unwrap();
+            assert_eq!(pool.repository.as_deref(), Some("o/d"));
+            assert_eq!(pool.has_token, stored);
+            let demand = pool.on_demand.as_ref().unwrap();
+            assert!(demand.cleanup_incomplete);
+            assert_eq!(demand.registrations[0].runner_id, Some(19));
+            if removed {
+                assert_eq!(pool.state, "stopped");
+                assert_eq!(pool.slots, 0);
+                assert_eq!(state.repositories.len(), 1);
+            } else {
+                let current = state
+                    .repositories
+                    .iter()
+                    .find(|row| {
+                        row.owner == crewshed_client::token::Owner::Repository("o/new".into())
+                    })
+                    .unwrap();
+                assert_eq!(current.has_token, !stored);
+            }
+        });
+        timeout(Duration::from_secs(10), trial).await.unwrap();
+    }
+}
+
 #[tokio::test]
 async fn a_start_waits_for_registration_cleanup_only_when_it_has_no_other_pool() {
-    use crate::agent::on_demand::{IncompleteRegistration, ListenerState};
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
     use tokio::net::TcpListener;
 
@@ -685,28 +793,7 @@ async fn a_start_waits_for_registration_cleanup_only_when_it_has_no_other_pool()
             );
         }
         case.folder.write("config.toml", &config);
-        case.listeners.insert(
-            "d".into(),
-            Listener {
-                logical_name: "d".into(),
-                owner: "o".into(),
-                repository: "d".into(),
-                scale_set: "axpc-linux".into(),
-                state: ListenerState::Stopped,
-                status: None,
-                refused_host: None,
-                reason: None,
-                statistics: None,
-                active_reservations: 0,
-                occupied_capacity: 0,
-                incomplete_registrations: vec![IncompleteRegistration {
-                    slot: 1,
-                    runner_id: Some(19),
-                    name: "axpc-linux-1-20240101123456789".into(),
-                }],
-                session_cleanup_incomplete: false,
-            },
-        );
+        case.listeners.insert("d".into(), pending_registration());
         let trial = case.serve(&NoMonitor, async |shared, mut peer| {
             let first = peer.ask("runners.start", json!({})).await;
             let (stream, _) = timeout(Duration::from_secs(3), endpoint.accept())

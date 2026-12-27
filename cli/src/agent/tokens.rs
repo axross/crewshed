@@ -51,7 +51,7 @@ enum Settled {
 #[cfg(feature = "service")]
 struct ServiceReads {
     slots: Arc<tokio::sync::Semaphore>,
-    // A write drops the sender. Every pending reader of that key retries.
+    // a write drops the sender so pending readers of that key retry.
     pending: RefCell<BTreeMap<TokenKey, watch::Sender<()>>>,
 }
 
@@ -380,8 +380,8 @@ impl ServiceReads {
         let store = store.clone();
         let key = key.clone();
         tokio::task::spawn_blocking(move || {
-            // Dropping a cancelled wait cannot stop a system call already in
-            // progress. Its slot stays occupied until the call returns.
+            // dropping a cancelled wait cannot stop a system call already in
+            // progress. its slot stays occupied until the call returns.
             let _slot = slot;
             store.get(&key)
         })

@@ -97,10 +97,10 @@ impl Fleet {
             state.runners.reason.clone_from(&self.reason);
             state.runners.restart_due = self.retry.map(|(_, due)| rfc3339(due));
             state.removed.clone_from(&self.removed);
-            if !self.pools.is_empty() {
-                state.pools.clone_from(&self.pools);
-                state.runners.up = state.pools.iter().map(|p| p.runners_up).sum();
-            }
+        }
+        if !self.pools.is_empty() {
+            state.pools.clone_from(&self.pools);
+            state.runners.up = state.pools.iter().map(|p| p.runners_up).sum();
         }
     }
 

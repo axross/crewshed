@@ -25,7 +25,7 @@ pub trait TokenSource {
     /// of.
     fn token(&self, target: &PoolTarget, file: Option<&Path>) -> Result<Secret, String>;
 
-    /// one fresh registration read. The service can wait for its store without
+    /// one fresh registration read. the service can wait for its store without
     /// holding up the thread that handles a stop.
     fn registration_token<'a>(
         &'a self,

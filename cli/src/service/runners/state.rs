@@ -13,12 +13,11 @@ use std::time::UNIX_EPOCH;
 
 impl<B: Backend, R, M> Host<'_, B, R, M> {
     pub(super) fn inspect(&self, fleet: &mut Fleet, configured: &mut Configured) {
-        let Some(current) = &configured.loaded.in_use else {
-            return;
+        let entries = match &configured.loaded.in_use {
+            Some(current) if fleet.since.is_some() => current.plan.entries.as_slice(),
+            Some(_) => return,
+            None => &[],
         };
-        if fleet.since.is_none() {
-            return;
-        }
         let mut inner = Inner::new(Phase::Running);
         inner.since = fleet.since.unwrap_or(SystemTime::now());
         let listeners = self.listeners.borrow();
@@ -33,31 +32,43 @@ impl<B: Backend, R, M> Host<'_, B, R, M> {
             left: &[],
             now: SystemTime::now(),
         };
-        let entries = &current.plan.entries;
         let mut loss = Loss::default();
-        fleet.pools = view
-            .pools(entries)
+        let rows = view.pools(entries, &[]);
+        for key in entries
+            .iter()
+            .map(|entry| TokenKey::for_pool(&entry.target))
+            .chain(
+                listeners
+                    .values()
+                    .map(|listener| TokenKey::for_pool(&listener.target())),
+            )
+        {
+            let fact = if let Some(error) = self.tokens.error(&key) {
+                TokenFact::Unreadable {
+                    kind: error.kind(),
+                    code: error.code(),
+                }
+            } else {
+                match self.tokens.admitted_token(&key) {
+                    Some(true) => TokenFact::Stored,
+                    Some(false) => TokenFact::Missing,
+                    None => configured
+                        .tokens
+                        .get(&key)
+                        .copied()
+                        .unwrap_or(TokenFact::Missing),
+                }
+            };
+            configured.tokens.insert(key, fact);
+        }
+        fleet.pools = rows
             .into_iter()
-            .zip(entries)
-            .map(|(pool, entry)| {
-                let key = TokenKey::for_pool(&entry.target);
-                let fact = if let Some(error) = self.tokens.error(&key) {
-                    TokenFact::Unreadable {
-                        kind: error.kind(),
-                        code: error.code(),
-                    }
-                } else {
-                    match self.tokens.admitted_token(&key) {
-                        Some(true) => TokenFact::Stored,
-                        Some(false) => TokenFact::Missing,
-                        None => configured
-                            .tokens
-                            .get(&key)
-                            .copied()
-                            .unwrap_or(TokenFact::Missing),
-                    }
-                };
-                configured.tokens.insert(key, fact);
+            .map(|(key, pool)| {
+                let fact = configured
+                    .tokens
+                    .get(&key)
+                    .copied()
+                    .unwrap_or(TokenFact::Missing);
                 let mut pool = project(pool);
                 pool.has_token = fact != TokenFact::Missing;
                 if pool.state == "running" {

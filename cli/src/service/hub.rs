@@ -218,7 +218,12 @@ impl Hub {
                     engine.inspect(&mut self.fleet, &mut self.configured);
                     self.shutdown();
                 }
-                Some(loaded) = self.fleet.reading.join_next(), if !self.fleet.reading.is_empty() => self.loaded(loaded),
+                Some(loaded) = self.fleet.reading.join_next(), if !self.fleet.reading.is_empty() => {
+                    self.loaded(loaded);
+                    if self.configured.loaded.in_use.is_none() {
+                        engine.inspect(&mut self.fleet, &mut self.configured);
+                    }
+                }
                 event = engine.next() => {
                     if !matches!(event, runners::Event::Refresh) {
                         engine.inspect(&mut self.fleet, &mut self.configured);

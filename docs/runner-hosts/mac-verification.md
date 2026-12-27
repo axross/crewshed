@@ -87,11 +87,20 @@ interface added inside a clone, in `172.17.0.0/16`, stood in for a VM subnet the
   created without a subnet got `172.18.0.0/16`. In a clone without that interface,
   it got `172.17.0.0/16`, and a container on it resolved `github.com`.
 
-The runs left out the package upgrade, the launcher, the runner image and a full
+A [later run the same day](https://github.com/axross/crewshed/issues/124#issuecomment-8132475787), with the same versions and VM size, compared the
+install step that writes the configuration itself with the one before it. On a clone's
+first boot, a container on the default network timed out asking the added network's DNS
+server with the earlier step, and got an answer with the current one. With the current
+step, `github.com` also resolved from a container on the default network and from an
+image build step.
+
+All of these runs left out the package upgrade, the launcher, the runner image and a full
 golden VM build. Softnet picked no overlapping subnet in them: that none of its
 subnets overlaps [the bridge](./linux-vm.md#the-docker-bridge) rests on
 [its source](https://github.com/openai/softnet/blob/f9bdedb4db7686f466abc93f0b0a39e511a9cec1/lib/subnet_finder/mod.rs).
-The runs do not establish the cause of the first incident.
+The runs do not establish the cause of the incident of 2026-11-14 on axmc that
+[#124](https://github.com/axross/crewshed/issues/124) was opened for: no one examined
+that VM's container.
 
 **What is checked without a Mac.** The CLI's tests run against fake `tart`, `docker`,
 `softnet`, `caffeinate`, `route` and `arp` programs and a scripted signal source:

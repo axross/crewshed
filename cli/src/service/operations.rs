@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::time::SystemTime;
 
 use crewshed_client::error::ReasonCode;
-use crewshed_client::operation::{CancelledBy, Operation, OperationState, Report};
+use crewshed_client::operation::{CancelledBy, Operation, OperationState, Progress, Report};
 use crewshed_client::params::ClientInfo;
 
 use super::time::rfc3339;
@@ -132,6 +132,16 @@ impl Operations {
         id
     }
 
+    pub(super) fn progress(&mut self, id: &str, message: &str) {
+        if let Some(number) = self.number(id)
+            && let Some(operation) = self.running.get_mut(&number)
+        {
+            operation.progress = Some(Progress {
+                message: message.into(),
+            });
+        }
+    }
+
     /// ends the running operation `id`, forgetting the oldest finished one when there
     /// are too many; none when no operation of that id runs.
     pub(super) fn finish(
@@ -142,6 +152,7 @@ impl Operations {
     ) -> Option<Operation> {
         let number = self.number(id)?;
         let mut operation = self.running.remove(&number)?;
+        operation.progress = None;
         operation.state = outcome.state;
         operation.error = outcome.error;
         operation.finished_at = Some(rfc3339(now));

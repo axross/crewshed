@@ -1,9 +1,7 @@
-//! The hub owns admission, the accepted loss and the stop signal in one turn.
-//! Nothing here waits for a client or for a job to end.
-
 use super::super::config::{self, TokenFact};
 use super::super::time::rfc3339;
 use super::*;
+use crate::host_config::{Migration, Origin};
 use crate::instance::marshal::{MarshalLock, Remedy};
 use crate::instance::restart::{RestartPolicy, Verdict};
 use crate::token_store::TokenKey;
@@ -12,6 +10,7 @@ use crewshed_client::loss::RunnerRef;
 use crewshed_client::params::StartParams;
 use crewshed_client::state::{Activity, Leftover, Pool, Removed, StopReason};
 use std::time::SystemTime;
+use tokio::sync::Semaphore;
 
 #[derive(Default)]
 pub(in crate::service) struct Fleet {
@@ -29,7 +28,8 @@ pub(in crate::service) struct Fleet {
     pub profile: Option<Profile>,
     pub launch: bool,
     pub booting: bool,
-    pub reading: tokio::task::JoinSet<Configured>,
+    pub reading: tokio::task::JoinSet<Option<Configured>>,
+    readers: Option<Arc<Semaphore>>,
     pub preparing: bool,
     pub changed: Option<(TokenKey, TokenFact)>,
     pub since: Option<SystemTime>,
@@ -64,6 +64,15 @@ impl Engine for () {
 }
 
 impl Fleet {
+    pub(super) fn readers(&mut self) -> Arc<Semaphore> {
+        // leave room for a new read beside a cancelled one, but bound the
+        // threads a series of cancellations can leave in the filesystem.
+        Arc::clone(
+            self.readers
+                .get_or_insert_with(|| Arc::new(Semaphore::new(2))),
+        )
+    }
+
     pub(super) fn render(&self, state: &mut State) {
         if let Some(since) = self.since {
             let (word, operation) = if self.stopping {
@@ -115,6 +124,9 @@ impl Fleet {
         self.failed_jobs = loss.running_jobs;
         self.retry = None;
         self.launch = false;
+        // a blocking read may outlive its start. drop its receiver so that neither
+        // its result nor the wait for it can belong to a later start.
+        self.reading = tokio::task::JoinSet::new();
         self.preparing = false;
     }
 }
@@ -128,6 +140,15 @@ fn accepts(accept: &Accept, loss: &Loss) -> bool {
         }
         Accept::Loss(previous) => {
             (!loss.start || previous.start)
+                && (!loss.build || previous.build)
+                && loss
+                    .tokens
+                    .iter()
+                    .all(|owner| previous.tokens.contains(owner))
+                && loss
+                    .evidence
+                    .iter()
+                    .all(|item| previous.evidence.contains(item))
                 && loss.runners.iter().all(|r| previous.runners.contains(r))
                 && loss
                     .running_jobs
@@ -211,9 +232,17 @@ impl Hub {
                 return reply.send(Err::<(), _>(errors::fault()));
             };
             let folder = folder.to_path_buf();
-            fleet
-                .reading
-                .spawn_blocking(move || config::load(&folder, profile, true));
+            let readers = fleet.readers();
+            // migration belongs to core launch. a cancelled read must never write.
+            fleet.reading.spawn(async move {
+                let permit = readers.acquire_owned().await.ok()?;
+                tokio::task::spawn_blocking(move || {
+                    let _permit = permit;
+                    config::load(&folder, profile, false)
+                })
+                .await
+                .ok()
+            });
             fleet.preparing = true;
         }
         let id = self
@@ -236,6 +265,8 @@ impl Hub {
                 self.revision(),
             );
         } else {
+            self.operations
+                .progress(&id, "Reading the runner configuration.");
             fleet.policy.clear();
             fleet.since = Some(SystemTime::now());
             fleet.active = true;
@@ -250,23 +281,42 @@ impl Hub {
         reply.send(self.found(&id));
     }
 
-    pub(super) fn loaded(&mut self, result: Result<Configured, tokio::task::JoinError>) {
+    pub(super) fn loaded(&mut self, result: Result<Option<Configured>, tokio::task::JoinError>) {
         if !self.fleet.preparing {
             return;
         }
         self.fleet.preparing = false;
         let error = match result {
-            Ok(mut loaded) => {
+            Ok(Some(mut loaded)) => {
+                // a failed write at core launch may have left the validated JSON
+                // in use while the TOML file is still absent.
+                if loaded.loaded.migration == Migration::Pending
+                    && self
+                        .configured
+                        .loaded
+                        .in_use
+                        .as_ref()
+                        .is_some_and(|current| current.origin == Origin::Json)
+                {
+                    loaded.loaded.in_use = self.configured.loaded.in_use.take();
+                    loaded
+                        .loaded
+                        .migration
+                        .clone_from(&self.configured.loaded.migration);
+                }
                 loaded.tokens = std::mem::take(&mut self.configured.tokens);
                 self.configured = loaded;
                 if self.configured.loaded.in_use.is_some() {
+                    if let Some(id) = &self.fleet.starting {
+                        self.operations.progress(id, "Starting the runner pools.");
+                    }
                     self.fleet.booting = true;
                     self.fleet.launch = true;
                     return;
                 }
                 tokens::configuration_error(&self.configured)
             }
-            Err(_) => errors::fault(),
+            Ok(None) | Err(_) => errors::fault(),
         };
         self.fleet.active = false;
         self.fleet.since = None;
@@ -368,9 +418,20 @@ impl Hub {
             if !self.fleet.stopping {
                 self.fleet.stop(loss);
                 self.fleet.cancelled = Some(by);
+                if let Some(start) = &self.fleet.starting {
+                    self.operations.progress(start, "Cancelling the start.");
+                }
             }
             self.fleet.ending |= core;
             self.fleet.stops.push(id.clone());
+            self.operations.progress(
+                &id,
+                if core {
+                    "Stopping the runners before the core shuts down."
+                } else {
+                    "Stopping the runners and cleaning up their workloads."
+                },
+            );
             reply.send(self.found(&id));
             return Flow::Continue;
         }
@@ -466,6 +527,10 @@ impl Hub {
                     && let Verdict::RestartAfter(delay) = self.fleet.policy.record_failure(now)
                 {
                     self.fleet.retry = Some((tokio::time::Instant::now() + delay, now + delay));
+                    if let Some(id) = &self.fleet.starting {
+                        self.operations
+                            .progress(id, "Waiting to retry after a runtime failure.");
+                    }
                     self.fleet.reason = Some(failure(ReasonCode::CoreFault));
                     return Flow::Continue;
                 }
@@ -504,6 +569,9 @@ impl Hub {
     }
 
     pub(super) fn retry(&mut self) {
+        if let Some(id) = &self.fleet.starting {
+            self.operations.progress(id, "Retrying the runner pools.");
+        }
         self.fleet.retry = None;
         self.fleet.booting = true;
         self.fleet.launch = true;

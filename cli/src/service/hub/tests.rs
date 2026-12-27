@@ -132,6 +132,150 @@ fn a_preview_of_a_stop_changes_nothing() {
 }
 
 #[test]
+fn a_stop_must_accept_the_evidence_in_each_pool_by_name() {
+    use crewshed_client::loss::Evidence;
+
+    for stop in [Ask::Stop, Ask::StopRunners] {
+        let mut rig = Rig::new();
+        rig.hub.fleet.active = true;
+        let evidence = |pool: &str, name: &str| Evidence {
+            pool: pool.into(),
+            name: name.into(),
+        };
+        let current = Loss {
+            evidence: vec![evidence("r", "one")],
+            ..Loss::default()
+        };
+        rig.hub.fleet.loss = current.clone();
+        for previous in [
+            vec![],
+            vec![evidence("d", "one")],
+            vec![evidence("r", "two")],
+        ] {
+            let refused = rig.ask(stop(StopParams {
+                accept: Accept::Loss(Loss {
+                    evidence: previous,
+                    ..Loss::default()
+                }),
+                ..StopParams::default()
+            }));
+            assert_eq!(reason(&refused), "loss_not_accepted");
+            assert_eq!(refused["error"]["data"]["preview"], json!(current));
+            assert!(!rig.hub.fleet.stopping);
+            assert!(rig.hub.operations.listed().is_empty());
+        }
+        let accepted = rig.ask(stop(StopParams {
+            accept: Accept::Loss(current),
+            ..StopParams::default()
+        }));
+        let operation = &accepted["result"]["operation"];
+        assert_eq!(operation["state"], "running");
+        assert!(
+            operation["progress"]["message"]
+                .as_str()
+                .unwrap()
+                .contains("Stopping")
+        );
+        assert!(rig.hub.fleet.stopping);
+    }
+}
+
+#[tokio::test]
+async fn a_read_left_by_a_cancelled_start_does_not_own_the_next_start() {
+    let mut rig = Rig::new();
+    let folder = Folder::new();
+    rig.hub.configured = configured(&folder);
+    rig.hub.fleet.profile = Some(Profile::Axpc);
+    let readers = rig.hub.fleet.readers();
+    let first = readers.try_acquire().unwrap();
+    let _second = readers.try_acquire().unwrap();
+    let start = rig.ask(Ask::Start(Default::default()));
+    let operation = &start["result"]["operation"];
+    let id = operation["id"].as_str().unwrap().to_string();
+    let reading = &operation["progress"]["message"];
+    assert!(reading.as_str().unwrap().contains("Reading"));
+    tokio::task::yield_now().await;
+    assert!(!rig.hub.fleet.reading.is_empty());
+    let stop = rig.ask(Ask::StopRunners(StopParams {
+        accept: Accept::Any,
+        ..StopParams::default()
+    }));
+    assert_eq!(stop["result"]["operation"]["state"], "running");
+    assert!(rig.hub.fleet.reading.is_empty());
+    assert_eq!(rig.hub.event(runners::Event::Ended(None)), Flow::Continue);
+    let cancelled = rig.ask(Ask::Get(id));
+    assert_eq!(cancelled["result"]["operation"]["state"], "cancelled");
+    assert!(cancelled["result"]["operation"]["progress"].is_null());
+    folder.write("config.toml", TWO_POOLS);
+    let next = rig.ask(Ask::Start(Default::default()));
+    let id = next["result"]["operation"]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert_eq!(next["result"]["operation"]["state"], "running");
+    drop(first);
+    let result = rig.hub.fleet.reading.join_next().await.unwrap();
+    rig.hub.loaded(result);
+    assert!(rig.hub.fleet.launch);
+    assert!(rig.hub.fleet.reading.is_empty());
+    let launching = rig.ask(Ask::Get(id.clone()));
+    let progress = &launching["result"]["operation"]["progress"]["message"];
+    assert!(progress.as_str().unwrap().contains("Starting"));
+    assert_ne!(progress, reading);
+    rig.hub.event(runners::Event::Started);
+    let done = rig.ask(Ask::Get(id));
+    assert_eq!(done["result"]["operation"]["state"], "succeeded");
+    assert!(done["result"]["operation"]["progress"].is_null());
+}
+
+const ONE_POOL_JSON: &str = r#"{"imageName":"actions-runner:local","repositories":[
+    {"owner":"o","repository":"r","name":"r","slots":1,"tokenPath":"C:\\no-such.token","volumes":[]}]}"#;
+
+#[tokio::test]
+async fn a_runner_start_cannot_migrate_a_file_that_appeared_after_core_launch() {
+    let mut rig = Rig::new();
+    let folder = Folder::new();
+    rig.hub.configured = configured(&folder);
+    rig.hub.fleet.profile = Some(Profile::Axpc);
+    folder.write("config.json", ONE_POOL_JSON);
+    let start = rig.ask(Ask::Start(Default::default()));
+    let result = rig.hub.fleet.reading.join_next().await.unwrap();
+    rig.hub.loaded(result);
+    assert!(!folder.path().join("config.toml").exists());
+    let id = start["result"]["operation"]["id"].as_str().unwrap();
+    let done = rig.ask(Ask::Get(id.into()));
+    assert_eq!(
+        done["result"]["operation"]["error"]["reason"],
+        "no_configuration"
+    );
+    assert!(!rig.hub.fleet.launch);
+}
+
+#[tokio::test]
+async fn a_start_keeps_the_validated_json_when_its_conversion_could_not_be_written() {
+    use crate::host_config::{FileStatus, Migration, MigrationFailure, Origin};
+
+    let mut rig = Rig::new();
+    let folder = Folder::new();
+    folder.write("config.json", ONE_POOL_JSON);
+    rig.hub.configured = configured(&folder);
+    // model a failed write without changing filesystem permissions.
+    std::fs::remove_file(folder.path().join("config.toml")).unwrap();
+    let original = &mut rig.hub.configured.loaded;
+    original.file = FileStatus::Missing;
+    original.in_use.as_mut().unwrap().origin = Origin::Json;
+    original.migration = Migration::Failed(MigrationFailure::WriteFailed("read-only".into()));
+    let held = original.clone();
+    rig.hub.fleet.profile = Some(Profile::Axpc);
+    rig.ask(Ask::Start(Default::default()));
+    let result = rig.hub.fleet.reading.join_next().await.unwrap();
+    rig.hub.loaded(result);
+    assert!(rig.hub.fleet.launch);
+    assert_eq!(rig.hub.configured.loaded, held);
+    assert!(!folder.path().join("config.toml").exists());
+}
+
+#[test]
 fn a_request_key_is_compared_without_preview_and_accept() {
     let mut rig = Rig::new();
     let first = rig.ask(stop("now", false, Some("key")));

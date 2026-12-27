@@ -763,7 +763,7 @@ impl Session {
         // and gets the whole state rather than a part of it
         let behind = now.duration_since(due) >= limits.coalesce;
         let content = match &subscription.sent {
-            Some(sent) if !behind => {
+            Some(sent) if !behind && (sent.removed.is_none() || state.removed.is_some()) => {
                 if sent.state_revision == state.state_revision {
                     return;
                 }

@@ -228,6 +228,67 @@ async fn a_read_left_by_a_cancelled_start_does_not_own_the_next_start() {
     assert!(done["result"]["operation"]["progress"].is_null());
 }
 
+#[tokio::test]
+async fn a_start_with_an_invalid_file_still_reports_what_the_last_stop_left_behind() {
+    use crewshed_client::state::{Leftover, Removed};
+
+    let mut rig = Rig::new();
+    let folder = Folder::new();
+    folder.write("config.toml", TWO_POOLS);
+    rig.hub.configured = configured(&folder);
+    rig.hub.fleet.profile = Some(Profile::Axpc);
+    rig.hub.fleet.since = Some(SystemTime::now());
+    rig.hub.fleet.left = vec![Leftover {
+        kind: "container".into(),
+        name: "kept".into(),
+    }];
+    rig.hub.fleet.removed = Some(Removed {
+        at: "2026-01-01T00:00:00Z".into(),
+        items: vec![Leftover {
+            kind: "container".into(),
+            name: "gone".into(),
+        }],
+    });
+    rig.hub.publish();
+    let state = rig.hub.state();
+    assert!(state.borrow().removed.is_some());
+    folder.write("config.toml", "schema_version = 999");
+    let start = rig.ask(Ask::Start(Default::default()));
+    let result = rig.hub.fleet.reading.join_next().await.unwrap();
+    rig.hub.loaded(result);
+    let id = start["result"]["operation"]["id"].as_str().unwrap();
+    let done = rig.ask(Ask::Get(id.into()));
+    assert_eq!(
+        done["result"]["operation"]["error"]["reason"],
+        "config_invalid"
+    );
+    let status = rig.ask(Ask::Status);
+    assert_eq!(status["result"]["leftovers"][0]["name"], "kept");
+    assert_eq!(state.borrow().leftovers, rig.hub.fleet.left);
+    assert!(state.borrow().removed.is_none());
+}
+
+#[tokio::test]
+async fn shutdown_during_a_start_explains_why_the_start_failed() {
+    let mut rig = Rig::new();
+    rig.hub.fleet.profile = Some(Profile::Axpc);
+    let start = rig.ask(Ask::Start(Default::default()));
+    let id = start["result"]["operation"]["id"].as_str().unwrap();
+    let (waiting, _) = rig.send(rig.wait(id));
+    rig.hub.shutdown();
+    assert_eq!(rig.hub.event(runners::Event::Ended(None)), Flow::End);
+    let answer = rig.answered().unwrap();
+    assert_eq!(answer["id"], waiting);
+    let operation = &answer["result"]["operation"];
+    assert_eq!(operation["state"], "failed");
+    assert_eq!(operation["error"]["reason"], "operation_failed");
+    let next = operation["error"]["next_step"].as_str().unwrap();
+    assert!(next.contains("shutting down") && next.contains("runners start"));
+    let reason = rig.hub.fleet.reason.as_ref().unwrap();
+    assert_eq!(reason.code, "core_stopping");
+    assert_eq!(reason.message, next);
+}
+
 const ONE_POOL_JSON: &str = r#"{"imageName":"actions-runner:local","repositories":[
     {"owner":"o","repository":"r","name":"r","slots":1,"tokenPath":"C:\\no-such.token","volumes":[]}]}"#;
 

@@ -271,6 +271,46 @@ async fn a_subscription_begins_with_the_state_and_joins_the_changes_of_250_ms() 
 }
 
 #[tokio::test(start_paused = true)]
+async fn clearing_the_previous_starts_removals_sends_a_fresh_snapshot() {
+    use crewshed_client::state::{Leftover, Removed};
+
+    let driven = Driven::new(Limits::default());
+    let mut peer = Peer::connect(&driven.shared, 64 * 1024);
+    peer.hello().await;
+    peer.ask("events.subscribe", json!({"topic": "state"}))
+        .await;
+    let first = peer.read().await;
+    assert_eq!(first["params"]["state_revision"], 1);
+    driven.change(|state| {
+        state.removed = Some(Removed {
+            at: "2026-01-01T00:00:00Z".into(),
+            items: vec![Leftover {
+                kind: "container".into(),
+                name: "old".into(),
+            }],
+        });
+    });
+    let delta = peer.read().await;
+    assert_eq!(
+        delta["params"]["changed"]["removed"]["items"][0]["name"],
+        "old"
+    );
+    driven.change(|state| {
+        state.removed = None;
+        state.configuration.status = "invalid".into();
+    });
+    let cleared = peer.read().await;
+    let params = &cleared["params"];
+    assert_eq!(params["snapshot"]["state_revision"], 3);
+    assert_eq!(params["snapshot"]["configuration"]["status"], "invalid");
+    assert!(params["snapshot"].get("removed").is_none());
+    assert!(params.get("previous_state_revision").is_none());
+    driven.change(|state| state.runners.up = 1);
+    let resumed = peer.read().await;
+    assert_eq!(resumed["params"]["previous_state_revision"], 3);
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_client_that_falls_behind_gets_the_whole_state_again() {
     let driven = Driven::new(Limits::default());
     // a stream that holds less than one update

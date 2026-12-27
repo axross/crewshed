@@ -74,6 +74,7 @@ impl Fleet {
     }
 
     pub(super) fn render(&self, state: &mut State) {
+        state.leftovers.clone_from(&self.left);
         if let Some(since) = self.since {
             let (word, operation) = if self.stopping {
                 ("stopping", self.stops.first().cloned())
@@ -95,7 +96,6 @@ impl Fleet {
             state.runners.running = self.active && !self.stopping && word == "none";
             state.runners.reason.clone_from(&self.reason);
             state.runners.restart_due = self.retry.map(|(_, due)| rfc3339(due));
-            state.leftovers.clone_from(&self.left);
             state.removed.clone_from(&self.removed);
             if !self.pools.is_empty() {
                 state.pools.clone_from(&self.pools);
@@ -459,7 +459,11 @@ impl Hub {
     ) {
         let error = failed.map(|code| {
             Box::new(ErrorData {
-                next_step: Some(failure(code).message),
+                next_step: self
+                    .fleet
+                    .reason
+                    .as_ref()
+                    .map(|reason| reason.message.clone()),
                 ..ErrorData::new(code)
             })
         });
@@ -539,16 +543,19 @@ impl Hub {
                 }
                 self.fleet.active = false;
                 self.fleet.stopping = false;
-                self.fleet.reason =
-                    Some(
-                        self.fleet
-                            .failure
-                            .map(failure)
-                            .unwrap_or_else(|| StopReason {
-                                code: "by_you".into(),
-                                message: "Stopped by you.".into(),
-                            }),
-                    );
+                self.fleet.reason = Some(match self.fleet.failure {
+                    Some(ReasonCode::OperationFailed) if self.fleet.ending => StopReason {
+                        code: "core_stopping".into(),
+                        message:
+                            "The core is shutting down. Run runners start again after it stops."
+                                .into(),
+                    },
+                    Some(code) => failure(code),
+                    None => StopReason {
+                        code: "by_you".into(),
+                        message: "Stopped by you.".into(),
+                    },
+                });
                 self.finish_start();
                 self.fleet.cancelled = None;
                 self.fleet.failure = None;

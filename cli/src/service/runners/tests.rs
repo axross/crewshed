@@ -82,6 +82,7 @@ impl TokenStore for Store {
 struct Case {
     store: Arc<Store>,
     registrar: FakeRegistrar,
+    listeners: BTreeMap<String, Listener>,
     folder: Folder,
     backend: FakeBackend,
     settings: Current,
@@ -98,6 +99,7 @@ impl Case {
         Self {
             store: Arc::new(Store::default()),
             registrar: FakeRegistrar::default(),
+            listeners: BTreeMap::new(),
             folder,
             backend,
             settings: Current::default(),
@@ -121,10 +123,14 @@ impl Case {
             marshal,
             tokens: StoreTokens::for_service(store.clone(), Duration::ZERO),
             board: Board::default(),
-            listeners: watch::Sender::new(BTreeMap::new()),
+            listeners: watch::Sender::new(self.listeners.clone()),
             recovery: RefCell::default(),
             admitted: watch::Sender::new(false),
-            test_root: Some(self.folder.path()),
+            test_root: self
+                .registrar
+                .base_override
+                .is_none()
+                .then_some(self.folder.path()),
         };
         let (calls, requests) = mpsc::unbounded_channel();
         let (_ending, ends) = watch::channel(None);
@@ -654,4 +660,100 @@ async fn a_completed_removal_invalidates_an_earlier_admission_read() {
         release.send(()).unwrap();
     })
     .await;
+}
+
+#[tokio::test]
+async fn a_start_waits_for_registration_cleanup_only_when_it_has_no_other_pool() {
+    use crate::agent::on_demand::{IncompleteRegistration, ListenerState};
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    use tokio::net::TcpListener;
+
+    for sibling in [false, true] {
+        let endpoint = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let mut case = Case::new();
+        case.registrar.base_override = Some(format!("http://{}", endpoint.local_addr().unwrap()));
+        let mut config =
+            TWO_POOLS.replace("runners = 1", "runners = 1\nscale_set = \"axpc-linux\"");
+        if sibling {
+            case.store
+                .set(&TokenKey::of("o", "r"), &Secret::new("planted".into()))
+                .unwrap();
+        } else {
+            config = config.replace(
+                "[[pool]]\nname = \"r\"\nrepository = \"o/r\"\nrunners = 2\n",
+                "",
+            );
+        }
+        case.folder.write("config.toml", &config);
+        case.listeners.insert(
+            "d".into(),
+            Listener {
+                logical_name: "d".into(),
+                owner: "o".into(),
+                repository: "d".into(),
+                scale_set: "axpc-linux".into(),
+                state: ListenerState::Stopped,
+                status: None,
+                refused_host: None,
+                reason: None,
+                statistics: None,
+                active_reservations: 0,
+                occupied_capacity: 0,
+                incomplete_registrations: vec![IncompleteRegistration {
+                    slot: 1,
+                    runner_id: Some(19),
+                    name: "axpc-linux-1-20240101123456789".into(),
+                }],
+                session_cleanup_incomplete: false,
+            },
+        );
+        case.serve(&NoMonitor, async |shared, mut peer| {
+            let first = peer.ask("runners.start", json!({})).await;
+            let (stream, _) = timeout(Duration::from_secs(3), endpoint.accept())
+                .await
+                .unwrap()
+                .unwrap();
+            let mut input = BufReader::new(stream);
+            let mut line = String::new();
+            input.read_line(&mut line).await.unwrap();
+            assert!(line.starts_with("GET /repos/o/d/actions/runners/19 "));
+            loop {
+                line.clear();
+                assert_ne!(input.read_line(&mut line).await.unwrap(), 0);
+                if line == "\r\n" {
+                    break;
+                }
+            }
+            let mut state = shared.state.clone();
+            if sibling {
+                assert_eq!(wait_for(&mut peer, &first).await["state"], "succeeded");
+                state.wait_for(|s| s.runners.up == 2).await.unwrap();
+            } else {
+                let id = &first["result"]["operation"]["id"];
+                let current = peer.ask("operations.get", json!({"operation":id})).await;
+                assert_eq!(current["result"]["operation"]["state"], "running");
+            }
+            // GitHub confirms that the registration no longer exists.
+            input
+                .get_mut()
+                .write_all(
+                    b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                )
+                .await
+                .unwrap();
+            assert_eq!(wait_for(&mut peer, &first).await["state"], "succeeded");
+            timeout(
+                Duration::from_secs(3),
+                state.wait_for(|s| {
+                    s.pools
+                        .iter()
+                        .any(|p| p.name == "d" && p.state == "running")
+                }),
+            )
+            .await
+            .unwrap()
+            .unwrap();
+        })
+        .await;
+    }
 }

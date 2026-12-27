@@ -251,6 +251,7 @@ impl<B: Backend, R: Registrar, M: Monitor> Host<'_, B, R, M> {
             log: self.log,
             board: &self.board,
             admitted: &self.admitted,
+            wait_for_recovery: true,
             drain: &drain,
             times,
             steps: steps(),

@@ -4,7 +4,7 @@
 //! without a restart, and that an applied edit of the configuration stops and starts
 //! only the slots it changes while the others run on.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::{Future, poll_fn};
 use std::pin::{Pin, pin};
@@ -66,6 +66,9 @@ pub struct AgentCore<'a, B, K, R> {
     pub board: &'a Board,
     /// set once the pools are admitted and prepared, or have been given up on.
     pub admitted: &'a watch::Sender<bool>,
+    /// The service decides whether a start succeeded at admission. When no
+    /// slots started yet, recovery can still readmit a pool it held back.
+    pub wait_for_recovery: bool,
     /// true while the agent drains for an update: nothing registers, and no pool
     /// begins its preparation. The run's first preparation, waiting for Docker
     /// included, is dropped when a drain begins; a late pool already preparing
@@ -420,7 +423,9 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
             _ = drain.wait_for(|draining| *draining) => return Ok(()),
         };
         let (Preparation { prepared, refused }, waiting) = prepared;
-        self.admitted.send_replace(true);
+        if !self.wait_for_recovery {
+            self.admitted.send_replace(true);
+        }
         let running = Running {
             workers: RefCell::new(Vec::new()),
             slots: RefCell::new(BTreeMap::new()),
@@ -438,9 +443,13 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
             self.start_slots(pool.slot_specs(), &running, &stop);
         }
         self.hold(refused, &running);
+        let recovered = Cell::new(false);
         let side = async {
             tokio::join!(
-                self.recover_cleanup(&running, &stop),
+                async {
+                    self.recover_cleanup(&running, &stop).await;
+                    recovered.set(true);
+                },
                 self.start_waiting(changes, &running, &stop),
                 self.start_held(&running, &stop),
                 self.apply_orders(orders, &running, &stop),
@@ -453,6 +462,12 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
         poll_fn(|context| {
             if !side_done && side.as_mut().poll(context).is_ready() {
                 side_done = true;
+            }
+            if self.wait_for_recovery
+                && !*self.admitted.borrow()
+                && (recovered.get() || !running.slots.borrow().is_empty())
+            {
+                self.admitted.send_replace(true);
             }
             let mut workers = running.workers.borrow_mut();
             workers.retain_mut(|worker| worker.as_mut().poll(context).is_pending());

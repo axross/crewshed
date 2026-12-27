@@ -707,7 +707,7 @@ async fn a_start_waits_for_registration_cleanup_only_when_it_has_no_other_pool()
                 session_cleanup_incomplete: false,
             },
         );
-        case.serve(&NoMonitor, async |shared, mut peer| {
+        let trial = case.serve(&NoMonitor, async |shared, mut peer| {
             let first = peer.ask("runners.start", json!({})).await;
             let (stream, _) = timeout(Duration::from_secs(3), endpoint.accept())
                 .await
@@ -733,7 +733,7 @@ async fn a_start_waits_for_registration_cleanup_only_when_it_has_no_other_pool()
                 let current = peer.ask("operations.get", json!({"operation":id})).await;
                 assert_eq!(current["result"]["operation"]["state"], "running");
             }
-            // GitHub confirms that the registration no longer exists.
+            // the stand-in confirms that the registration no longer exists.
             input
                 .get_mut()
                 .write_all(
@@ -753,7 +753,7 @@ async fn a_start_waits_for_registration_cleanup_only_when_it_has_no_other_pool()
             .await
             .unwrap()
             .unwrap();
-        })
-        .await;
+        });
+        timeout(Duration::from_secs(10), trial).await.unwrap();
     }
 }

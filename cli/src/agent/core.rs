@@ -66,8 +66,8 @@ pub struct AgentCore<'a, B, K, R> {
     pub board: &'a Board,
     /// set once the pools are admitted and prepared, or have been given up on.
     pub admitted: &'a watch::Sender<bool>,
-    /// The service decides whether a start succeeded at admission. When no
-    /// slots started yet, recovery can still readmit a pool it held back.
+    /// the service decides whether a start succeeded at admission. if no
+    /// slots have started, recovery can still readmit a pool it held back.
     pub wait_for_recovery: bool,
     /// true while the agent drains for an update: nothing registers, and no pool
     /// begins its preparation. The run's first preparation, waiting for Docker

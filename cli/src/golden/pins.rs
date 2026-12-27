@@ -23,6 +23,15 @@ pub const LAUNCHER_PATH: &str = "/usr/local/bin/crewshed-launch";
 /// has it, the one its `runner` user is in. a test holds the Dockerfile to it.
 pub const DOCKER_GROUP_ID: u32 = 123;
 
+/// where Docker reads its configuration.
+pub const DOCKER_DAEMON_CONFIG_PATH: &str = "/etc/docker/daemon.json";
+
+/// the address of Docker's default bridge in the VM. Its network is outside every
+/// range Softnet picks a VM's subnet from, so the VM's gateway, which is also its DNS
+/// server, is never inside it. It is the bridge's own address, so a host address and
+/// not the network's.
+pub const DOCKER_BRIDGE_ADDRESS: &str = "192.168.128.1/24";
+
 /// where Docker publishes the key that signs its apt repository.
 pub const DOCKER_KEY_URL: &str = "https://download.docker.com/linux/ubuntu/gpg";
 
@@ -78,8 +87,34 @@ pub const DOCKER_PACKAGES: [PackagePin; 4] = [
 
 #[cfg(test)]
 mod tests {
+    use std::net::Ipv4Addr;
+
     use super::*;
+    use crate::macos::version::{TESTED_SOFTNET, Version};
     use crate::runtime::tart::args::is_digest_reference;
+
+    /// the ranges Softnet picks a VM's subnet from, as `lib/subnet_finder/mod.rs`
+    /// of [`SOFTNET_RANGES_VERSION`] lists them.
+    const SOFTNET_RANGES: [&str; 5] = [
+        "10.0.0.0/8",
+        "172.16.0.0/12",
+        "192.168.0.0/18",
+        "192.168.64.0/19",
+        "192.168.96.0/22",
+    ];
+    const SOFTNET_RANGES_VERSION: Version = Version::new(0, 25, 0);
+
+    fn cidr(text: &str) -> (u32, u32) {
+        let (address, prefix) = text.split_once('/').unwrap();
+        (
+            address.parse::<Ipv4Addr>().unwrap().into(),
+            prefix.parse().unwrap(),
+        )
+    }
+
+    fn mask(prefix: u32) -> u32 {
+        u32::MAX.checked_shl(32 - prefix).unwrap_or(0)
+    }
 
     #[test]
     fn the_base_is_a_digest_reference_that_is_not_retired() {
@@ -101,6 +136,39 @@ mod tests {
             DOCKER_KEY_FINGERPRINT
                 .bytes()
                 .all(|byte| byte.is_ascii_digit() || (b'A'..=b'F').contains(&byte))
+        );
+    }
+
+    #[test]
+    fn the_bridge_address_is_a_host_address_of_its_network() {
+        let (address, prefix) = cidr(DOCKER_BRIDGE_ADDRESS);
+        let host = address & !mask(prefix);
+        assert!(
+            host != 0 && host != !mask(prefix),
+            "{DOCKER_BRIDGE_ADDRESS}"
+        );
+    }
+
+    #[test]
+    fn the_bridge_network_is_outside_every_softnet_range() {
+        let (address, prefix) = cidr(DOCKER_BRIDGE_ADDRESS);
+        for range in SOFTNET_RANGES {
+            let (start, range_prefix) = cidr(range);
+            let shared = mask(prefix.min(range_prefix));
+            assert_ne!(
+                address & shared,
+                start & shared,
+                "{DOCKER_BRIDGE_ADDRESS} overlaps {range}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_softnet_ranges_are_those_of_the_tested_version() {
+        assert_eq!(
+            SOFTNET_RANGES_VERSION, TESTED_SOFTNET,
+            "compare the ranges in Softnet's lib/subnet_finder/mod.rs, at the tested version, \
+             with SOFTNET_RANGES and DOCKER_BRIDGE_ADDRESS, then record them here"
         );
     }
 

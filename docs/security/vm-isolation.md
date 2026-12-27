@@ -255,6 +255,13 @@ what a reviewed change changes.
   `-<short commit>`), is refused. A minor release can change isolation flags or
   `tart exec`, so an untested minor version does not run. Each host run records the
   versions in use.
+- The golden Linux VM's Docker bridge MUST stay outside every range that Softnet
+  picks a VM's subnet from, so that a job's containers reach the VM's gateway and
+  DNS server; see [The Docker Bridge](../runner-hosts/linux-vm.md#the-docker-bridge).
+  Whoever upgrades Softnet, on a Mac or as the tested version, MUST compare the
+  ranges in Softnet's `lib/subnet_finder/mod.rs` with the bridge's,
+  `192.168.128.0/24`, for a patch release too. The runtime runs a newer patch
+  without checking its ranges.
 - The golden VM's base image, `ghcr.io/cirruslabs/ubuntu:24.04`, MUST be pinned by
   digest. A change of the pin adds the old digest to the CLI's list of retired
   pins, and `build` removes from Tart's cache only the digests on that list, never

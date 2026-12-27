@@ -50,8 +50,9 @@ freshness warnings ask for it. The last command-line release ran it as
 4. Boots the build VM on Softnet and waits up to 120 s for its guest agent.
 5. Upgrades the Ubuntu packages, checks Docker's signing key against its recorded
    fingerprint, creates the `docker` group with the id in `golden::pins::DOCKER_GROUP_ID`,
-   installs Docker Engine at the pinned versions, installs the launcher, and disables the
-   SSH login. A key whose fingerprint is not the recorded one fails the build before
+   writes [the Docker bridge's fixed address](./linux-vm.md#the-docker-bridge) to Docker's
+   configuration, installs Docker Engine at the pinned versions, installs the launcher, and
+   disables the SSH login. A key whose fingerprint is not the recorded one fails the build before
    anything is installed from Docker.
 6. Builds the runner image inside the VM, from the definition embedded in the library,
    with the arguments `build` gives it on axpc, under the configured `imageName`, and

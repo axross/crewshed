@@ -71,6 +71,28 @@ the limit wait for a VM Marshal did not create, and Tart's refusal at boot; an
 job VM; a hard kill, after which the shims deleted the job VMs; `stop` in 7.5 s; a
 boot of 28 to 32 s; and a rebuild within the 100 GB reserve.
 
+**The Docker bridge runs.** The
+[runs of 2026-12-28](https://github.com/axross/crewshed/issues/124#issuecomment-8130003310),
+with Tart 2.41.1 and Softnet 0.25.0, booted disposable Linux VMs of 2 CPUs and
+4 GB, cloned from VMs that the golden build's Docker install step had
+provisioned. That step did not write Docker's configuration then, so for the runs
+with a configuration, `/etc/docker/daemon.json` was written before the step ran. An
+interface added inside a clone, in `172.17.0.0/16`, stood in for a VM subnet there:
+
+- Without the configuration, `docker0` had `172.17.0.1/16`, and a container on the
+  default network timed out asking a DNS server on the added network.
+- With `{ "bip": "192.168.128.1/24" }`, `docker0` had that address on the clone's
+  first boot, and the container's lookup answered.
+- With the bridge at that address and the added interface present, a network
+  created without a subnet got `172.18.0.0/16`. In a clone without that interface,
+  it got `172.17.0.0/16`, and a container on it resolved `github.com`.
+
+The runs left out the package upgrade, the launcher, the runner image and a full
+golden VM build. Softnet picked no overlapping subnet in them: that none of its
+subnets overlaps [the bridge](./linux-vm.md#the-docker-bridge) rests on
+[its source](https://github.com/openai/softnet/blob/f9bdedb4db7686f466abc93f0b0a39e511a9cec1/lib/subnet_finder/mod.rs).
+The runs do not establish the cause of the first incident.
+
 **What is checked without a Mac.** The CLI's tests run against fake `tart`, `docker`,
 `softnet`, `caffeinate`, `route` and `arp` programs and a scripted signal source:
 
@@ -139,15 +161,3 @@ of an Apple tool as the source prints it, and not on a run:
   job VMs.
 - The modes of the control socket, the state, log and diagnostic files, and the
   refusal of another OS user, on macOS.
-- [The overlap observation](./mac-overlap-observation.md) works on a job VM: its
-  `tart exec` commands run as `admin`, `sudo -n` works in a job VM for the firewall,
-  NAT and `tcpdump` commands, and the tools and files it reads exist. Record which of
-  the tools that step 3 of the page checks the VM and the runner container have,
-  whether the guest agent's `PATH` finds them, whether systemd-resolved's upstream file
-  exists, that the last command-line release's `marshal status` prints the slot's line
-  as the page expects, and that the `/proc/net`, `/proc/sys/net/ipv4` and
-  `/sys/class/net` reads and the narrow `docker inspect` and `docker network inspect`
-  formats print what the page names and no environment or configuration field. The
-  Mac-side commands, which are the `obs` and `route_lookup` helpers and the log lookup,
-  rest on macOS's `bash` 3.2 and its BSD `date`, `tee`, `sort`, `grep` and `tail`, and
-  no run has used them. No run has exercised the page on a recurrence either.

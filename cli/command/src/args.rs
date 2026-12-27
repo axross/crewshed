@@ -172,7 +172,11 @@ fn core_command() -> Command {
         .about("The core service")
         .subcommand_required(true)
         .subcommand(start)
-        .subcommand(stop_command("Stops the core", "Refuses while a job runs"))
+        .subcommand(stop_command(
+            "Stops the core",
+            "Takes no new job and waits for those that run (unavailable with active runners in this version)",
+            "Refuses while a job runs",
+        ))
         .subcommand(Command::new("status").about("Shows what the core does"))
         .subcommand(Command::new("version").about("Shows the versions of both"))
 }
@@ -202,13 +206,10 @@ fn later(name: &'static str, verbs: &'static [&'static str]) -> Command {
         .subcommands(verbs.iter().map(|verb| not_built(verb).arg(anything())))
 }
 
-fn stop_command(about: &'static str, idle: &'static str) -> Command {
+fn stop_command(about: &'static str, after_jobs: &'static str, idle: &'static str) -> Command {
     Command::new("stop")
         .about(about)
-        .arg(flag(
-            "after-jobs",
-            "Takes no new job and waits for those that run (unavailable with active runners in this version)",
-        ))
+        .arg(flag("after-jobs", after_jobs))
         .arg(
             value(
                 "wait-limit",
@@ -245,6 +246,7 @@ fn token_commands() -> Command {
 }
 
 fn command() -> Command {
+    const RUNNERS_STOP_UNAVAILABLE: &str = "Unavailable for runners stop in this version";
     let runners = Command::new("runners")
         .about("Controls the runners on this computer")
         .subcommand_required(true)
@@ -255,7 +257,8 @@ fn command() -> Command {
         )
         .subcommand(stop_command(
             "Stops the runners and leaves the core running",
-            "Unavailable for runners stop in this version",
+            RUNNERS_STOP_UNAVAILABLE,
+            RUNNERS_STOP_UNAVAILABLE,
         ))
         .subcommand(
             Command::new("status")
@@ -684,6 +687,35 @@ mod tests {
         assert!(!stop.contains("No effect"), "{stop}");
         for meaning in ["waits for those that run", "Accepts any loss"] {
             assert!(stop.contains(meaning), "{meaning}: {stop}");
+        }
+    }
+
+    #[test]
+    fn stop_help_distinguishes_the_modes_available_for_each_command() {
+        for (args, after_jobs, idle) in [
+            (
+                "core stop --help",
+                "unavailable with active runners",
+                "Refuses while a job runs",
+            ),
+            (
+                "runners stop --help",
+                "Unavailable for runners stop",
+                "Unavailable for runners stop",
+            ),
+        ] {
+            let Parsed::Help(help) = parsed(args) else {
+                panic!("{args} gives no help");
+            };
+            for (flag, meaning) in [("--after-jobs", after_jobs), ("--if-idle", idle)] {
+                let line = help
+                    .lines()
+                    .find(|line| line.trim_start().starts_with(flag));
+                assert!(
+                    line.is_some_and(|line| line.contains(meaning)),
+                    "{flag}: {help}"
+                );
+            }
         }
     }
 

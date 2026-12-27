@@ -1,61 +1,23 @@
 use std::io::{self, BufRead, IsTerminal, Read};
-use std::time::Duration;
 
 use crewshed_client::connection::{CallError, MAX_REQUEST_BYTES};
 use crewshed_client::error::{ReasonCode, RpcError};
-use crewshed_client::find::{Finder, Reached};
+use crewshed_client::find::Finder;
 use crewshed_client::loss::{Accept, Loss};
 use crewshed_client::params::{NoParams, Params, RemoveTokenParams, SetTokenParams};
 use crewshed_client::result::{OrPreview, TokenChanged, Tokens};
 use crewshed_client::token::{Owner, Token};
-use tokio::time::{Instant, timeout_at};
 
-use super::{compare, core_program, ensure_started, no_core, unanswered};
+use super::{
+    Failure, core_program, ensure_started, no_core, prompt, require, terminals, unanswered,
+};
 use crate::args::Invocation;
 use crate::output::Output;
-
-type Failure = Box<RpcError>;
-
-// reserve time for starting the command and printing the answer within two seconds
-pub(super) const READ_WITHIN: Duration = Duration::from_millis(1300);
-
-pub(super) async fn read_by<T>(
-    deadline: Instant,
-    read: impl Future<Output = Result<T, Failure>>,
-) -> Result<T, Failure> {
-    timeout_at(deadline, read).await.map_err(|_| {
-        Box::new(RpcError::of(
-            ReasonCode::CoreSilent,
-            "the core did not answer the token query in time",
-            "Wait a moment and try the query again.",
-        ))
-    })?
-}
 
 fn name(owner: &Owner) -> &str {
     match owner {
         Owner::Repository(name) | Owner::Organization(name) => name,
     }
-}
-
-fn require(reached: &Reached, method: &str, output: &mut Output<'_>) -> Result<(), Failure> {
-    compare(reached, output);
-    let hello = reached.connection.hello();
-    if hello.version != crewshed_client::VERSION {
-        return Err(Box::new(RpcError::of(
-            ReasonCode::NoCommonVersion,
-            "the core and command line have no common protocol version",
-            "Use a command line matching the core.",
-        )));
-    }
-    if !hello.methods.iter().any(|word| word == method) {
-        return Err(Box::new(RpcError::of(
-            ReasonCode::CoreTooOld,
-            "the core lacks this token command",
-            "Run `crewshed core stop` and then `crewshed core start` to run the newer core.",
-        )));
-    }
-    Ok(())
 }
 
 pub(super) async fn list(finder: &Finder, output: &mut Output<'_>) -> Result<u8, Failure> {
@@ -120,27 +82,16 @@ pub(super) async fn set(
     Ok(output.done())
 }
 
-fn terminals() -> bool {
-    io::stdin().is_terminal() && io::stderr().is_terminal()
-}
-
-fn confirmed(input: impl BufRead) -> bool {
-    let mut answer = String::new();
-    if input.take(64).read_line(&mut answer).is_err() || !answer.ends_with('\n') {
-        return false;
-    }
-    matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes")
-}
-
 async fn confirm(loss: Loss, output: &mut Output<'_>) -> Result<Accept, Failure> {
     if terminals()
         && let [owner] = loss.tokens.as_slice()
+        && prompt(
+            output,
+            &format!("Remove the token for {}? [y/N]", name(owner)),
+        )
+        .await
     {
-        output.note(&format!("Remove the token for {}? [y/N]", name(owner)));
-        let answer = tokio::task::spawn_blocking(|| confirmed(io::stdin().lock())).await;
-        if matches!(answer, Ok(true)) {
-            return Ok(Accept::Loss(loss));
-        }
+        return Ok(Accept::Loss(loss));
     }
     let mut error = RpcError::of(
         ReasonCode::NotConfirmed,
@@ -309,7 +260,7 @@ impl Drop for Hidden {
 
 #[cfg(test)]
 mod tests {
-    use super::confirmed;
+    use super::super::confirmed;
 
     #[test]
     fn only_a_complete_line_can_confirm_removal() {

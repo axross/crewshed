@@ -1,5 +1,3 @@
-//! the `core` commands as real processes against a real core: their documents, their
-//! exit codes, and which of them start a core.
 // a release build takes no test root, so these tests are a debug build's
 #![cfg(debug_assertions)]
 #![allow(
@@ -51,6 +49,20 @@ fn without_a_core_only_a_start_starts_one() {
             *value == json!([]) || *value == json!(false),
             "{member}: {value}"
         );
+    }
+
+    for args in [&["runners", "stop"][..], &["runners", "stop", "--preview"]] {
+        let stopped = rig.run(args);
+        assert_eq!((stopped.code, stopped.document()), (0, stop.document()));
+    }
+    for args in [
+        &["runners", "status"][..],
+        &["runners", "status", "--follow"],
+        &["operations", "list"],
+        &["operations", "show", "absent"],
+        &["operations", "follow", "absent"],
+    ] {
+        rig.run(args).refused(3, "no_core");
     }
 
     let version = rig.run(&["core", "version"]);
@@ -164,6 +176,8 @@ fn a_wrong_or_later_command_has_its_exit_code_and_starts_no_core() {
     for command in [
         &["core", "nothing"][..],
         &["tokens", "set", PLANTED],
+        &["runners", "start", PLANTED],
+        &["runners", "stop", "--max-failed-jobs", PLANTED],
         &["core", "stop", "--wait-limit", "1m"],
         &["core", "status", PLANTED],
         &["core", PLANTED],
@@ -174,7 +188,8 @@ fn a_wrong_or_later_command_has_its_exit_code_and_starts_no_core() {
         assert!(!ran.err.contains(PLANTED), "{ran:?}");
     }
     for command in [
-        &["runners", "start"][..],
+        &["runners", "restart"][..],
+        &["operations", "cancel", PLANTED],
         &["tokens", "verify", PLANTED],
         &["config", "show"],
         &["describe"],
@@ -231,6 +246,8 @@ fn nothing_keeps_a_token_that_was_given_by_mistake() {
     for command in [
         &["core", "status", PLANTED][..],
         &["tokens", "set", PLANTED],
+        &["runners", "start", PLANTED],
+        &["runners", "stop", "--max-failed-jobs", PLANTED],
         &["core", "stop", "--request-key", PLANTED, "--preview"],
     ] {
         let ran = rig.run(command);
@@ -279,6 +296,28 @@ fn an_interrupted_wait_ends_with_130() {
     );
     assert_eq!(ran.code, 130, "{ran:?}");
     assert!(ran.err.contains("interrupted"), "{ran:?}");
+
+    let rig = Rig::new();
+    token_configuration(&rig);
+    assert_eq!(
+        piped(&rig, &["tokens", "set", "--repository", "o/r"], PLANTED).code,
+        0
+    );
+    let gate = rig.root.join("hold-start");
+    std::fs::write(&gate, "").unwrap();
+    let running = || rig.run(&["operations", "list"]).document()["operations"][0].clone();
+    let ran = interrupted(&rig, &["runners", "start"], &|| {
+        running()["state"] == "running"
+    });
+    let id = running()["id"].as_str().unwrap().to_string();
+    assert_eq!(ran.code, 130, "{ran:?}");
+    assert!(ran.err.contains(&id), "{ran:?}");
+    std::fs::remove_file(gate).unwrap();
+    let done = rig.run(&["operations", "follow", &id]);
+    assert_eq!(done.code, 0, "{done:?}");
+    assert_eq!(done.document()["operation"]["state"], "succeeded");
+    assert_eq!(rig.run(&["core", "stop", "--yes"]).code, 0);
+    drop(rig);
 
     // a stop that waits for the core to be gone: the operation is named
     let rig = Rig::new();
@@ -333,6 +372,61 @@ fn a_core_that_ends_a_stop_with(
         }
     });
     replacement
+}
+
+#[cfg(unix)]
+#[test]
+fn a_lost_wait_reconnects_without_repeating_the_stop() {
+    use std::io::{BufRead, BufReader, Write};
+
+    let rig = Rig::new();
+    let listener = common::channel(&rig);
+    let server = std::thread::spawn(move || {
+        for attempt in 1..=2 {
+            let (stream, _) = listener.accept().unwrap();
+            let mut stream = BufReader::new(stream);
+            let mut request = |method: &str, result: Option<Value>| {
+                let mut line = String::new();
+                stream.read_line(&mut line).unwrap();
+                let asked: Value = serde_json::from_str(&line).unwrap();
+                assert_eq!(asked["method"], method);
+                if let Some(result) = result {
+                    let reply = json!({"jsonrpc":"2.0", "id":asked["id"], "result":result});
+                    writeln!(stream.get_mut(), "{reply}").unwrap();
+                }
+                asked["params"].clone()
+            };
+            request(
+                "core.hello",
+                Some(json!({
+                    "version":3, "core_version":"0.0.0-dev", "run_id":"0",
+                    "methods":["runners.stop", "operations.wait"], "topics":[]
+                })),
+            );
+            let mut result = json!({"operation":{
+                "id":"0-1", "method":"runners.stop", "state":"running",
+                "origin":{"kind":"command_line", "name":"crewshed", "version":"0.0.0-dev"},
+                "started_at":"2026-01-01T00:00:00Z"
+            }});
+            let answer = if attempt == 1 {
+                request("runners.stop", Some(result));
+                None
+            } else {
+                result["operation"]["state"] = json!("succeeded");
+                result["operation"]["finished_at"] = json!("2026-01-01T00:00:01Z");
+                result["operation"]["state_revision"] = json!(1);
+                Some(result)
+            };
+            assert_eq!(
+                request("operations.wait", answer),
+                json!({"operation":"0-1"})
+            );
+        }
+    });
+    let stopped = rig.run(&["runners", "stop", "--yes"]);
+    assert_eq!(stopped.code, 0, "{stopped:?}");
+    assert_eq!(stopped.document()["operation"]["state"], "succeeded");
+    server.join().unwrap();
 }
 
 #[cfg(unix)]
@@ -847,4 +941,192 @@ fn token_reads_share_one_deadline_with_discovery_and_writes_keep_waiting() {
             assert_eq!(ran.document()["state_revision"], 2);
         }
     }
+}
+
+#[test]
+fn starting_runners_finds_a_core_even_when_the_configuration_is_missing_or_invalid() {
+    if !can_start() {
+        return;
+    }
+    let rig = Rig::new();
+    let failed = |ran: &common::Ran, reason: &str| {
+        assert_eq!(ran.code, 9, "{ran:?}");
+        assert_eq!(ran.error()["reason"], reason);
+        let result = ran.document();
+        assert_eq!(result["operation"]["state"], "failed");
+        assert_eq!(result["operation"]["error"]["reason"], reason);
+    };
+    let start = rig.run(&["runners", "start"]);
+    failed(&start, "no_configuration");
+    assert!(start.err.contains("started a core"), "{start:?}");
+    let run = rig.run(&["core", "status"]).document()["run_id"].clone();
+    std::fs::write(rig.root.join("config.toml"), format!("{PLANTED} = 1\n")).unwrap();
+    let invalid = rig.run(&["runners", "start"]);
+    failed(&invalid, "config_invalid");
+    let result = invalid.document();
+    let id = result["operation"]["id"].as_str().unwrap();
+    let shown = rig.run(&["operations", "show", id]);
+    assert_eq!((shown.code, shown.document()), (0, result.clone()));
+    let followed = rig.run(&["operations", "follow", id]);
+    failed(&followed, "config_invalid");
+    assert_eq!(followed.document(), result);
+    let state = rig.run(&["runners", "status"]);
+    assert_eq!(state.document()["run_id"], run);
+    assert_eq!(state.document()["configuration"]["status"], "invalid");
+    assert!(
+        !invalid.err.contains(PLANTED)
+            && !state.out.contains(PLANTED)
+            && !rig.logs().contains(PLANTED)
+    );
+}
+
+#[test]
+fn stopping_while_runners_start_reports_the_cancelled_operation() {
+    if !can_start() {
+        return;
+    }
+    let rig = Rig::new();
+    token_configuration(&rig);
+    assert_eq!(
+        piped(&rig, &["tokens", "set", "--repository", "o/r"], PLANTED).code,
+        0
+    );
+    std::fs::write(rig.root.join("hold-start"), "").unwrap();
+    let start = rig.run(&["runners", "start", "--no-wait"]).document();
+    assert_eq!(start["operation"]["state"], "running");
+    let preview = rig.run(&["runners", "stop", "--preview"]).document();
+    assert_eq!(preview["preview"]["start"], true);
+    let stop = rig.run(&["runners", "stop", "--yes"]);
+    assert_eq!(stop.code, 0, "{stop:?}");
+    let id = start["operation"]["id"].as_str().unwrap();
+    let shown = rig.run(&["operations", "show", id]);
+    assert_eq!(shown.code, 0, "{shown:?}");
+    assert_eq!(shown.document()["operation"]["state"], "cancelled");
+    let followed = rig.run(&["operations", "follow", id]);
+    assert_eq!(followed.code, 14, "{followed:?}");
+    assert_eq!(followed.error()["reason"], "cancelled");
+    assert_eq!(followed.document(), shown.document());
+}
+
+#[test]
+fn a_command_only_session_follows_runners_and_stops_them_within_the_accepted_loss() {
+    use std::io::{BufRead, BufReader};
+    use std::process::Stdio;
+
+    if !can_start() {
+        return;
+    }
+    let rig = Rig::new();
+    token_configuration(&rig);
+    let set = piped(&rig, &["tokens", "set", "--repository", "o/r"], PLANTED);
+    assert_eq!(set.code, 0, "{set:?}");
+
+    let mut follow = rig
+        .command(&["runners", "status", "--follow"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let stdout = follow.stdout.take().unwrap();
+    let (sender, updates) = std::sync::mpsc::channel();
+    let reader = std::thread::spawn(move || {
+        for line in BufReader::new(stdout).lines() {
+            let line = line.unwrap();
+            assert!(!line.contains(PLANTED));
+            sender
+                .send(serde_json::from_str::<Value>(&line).unwrap())
+                .unwrap();
+        }
+    });
+    let next = || updates.recv_timeout(Duration::from_secs(10)).unwrap();
+    let first = next();
+    assert_eq!(first["topic"], "state");
+    assert_eq!(first["snapshot"]["runners"]["running"], false);
+    let args = ["runners", "start", "--request-key", "first", "--no-wait"];
+    let start = rig.run(&args);
+    assert_eq!(start.code, 0, "{start:?}");
+    let id = start.document()["operation"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let done = rig.run(&["operations", "follow", &id]);
+    assert_eq!(done.code, 0, "{done:?}");
+    let operation = done.document();
+    assert_eq!(operation["operation"]["state"], "succeeded");
+    assert_eq!(operation["operation"]["id"], id);
+    assert_eq!(rig.run(&args).document(), operation);
+    assert_eq!(rig.run(&["operations", "show", &id]).document(), operation);
+    assert_eq!(
+        rig.run(&["operations", "list"]).document()["operations"],
+        json!([operation["operation"]])
+    );
+    rig.run(&["runners", "stop", "--yes", "--request-key", "first"])
+        .refused(8, "request_key_reused");
+    let mut revision = first["state_revision"].clone();
+    let deadline = std::time::Instant::now() + Duration::from_secs(15);
+    loop {
+        let update = next();
+        assert_eq!(update["subscription"], first["subscription"]);
+        if update["snapshot"].is_null() {
+            assert_eq!(update["previous_state_revision"], revision);
+        }
+        revision = update["state_revision"].clone();
+        if update["changed"]["runners"]["up"] == 1 || update["snapshot"]["runners"]["up"] == 1 {
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline);
+    }
+
+    let state = rig.run(&["runners", "status"]);
+    assert!(state.took < Duration::from_secs(2), "{state:?}");
+    assert!(!state.out.contains(PLANTED));
+    let state = state.document();
+    assert!(
+        state["pools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|pool| pool["name"] == "repo" && pool["runners"][0]["slot"] == 1)
+    );
+    let job = json!([{"pool":"repo","slot":1}]);
+    until(Duration::from_secs(10), "the stand-in job", || {
+        rig.run(&["runners", "stop", "--preview"]).document()["preview"]["running_jobs"] == job
+    });
+    for subject in ["runners", "core"] {
+        let preview = rig.run(&[subject, "stop", "--preview", "--yes"]);
+        assert_eq!(preview.code, 0, "{preview:?}");
+        assert_eq!(preview.document()["preview"]["running_jobs"], job);
+        let refusal = piped(&rig, &[subject, "stop"], "yes\n").refused(5, "not_confirmed");
+        assert_eq!(refusal["preview"], preview.document()["preview"]);
+        let refused = rig
+            .run(&[subject, "stop", "--yes", "--max-failed-jobs", "0"])
+            .refused(5, "loss_not_accepted");
+        assert_eq!(refused["preview"]["running_jobs"], job);
+        rig.run(&[subject, "stop", "--after-jobs", "--yes"])
+            .refused(15, "unknown_word");
+    }
+    rig.run(&["core", "stop", "--if-idle", "--yes"])
+        .refused(6, "jobs_running");
+    assert_eq!(
+        rig.run(&["runners", "status"]).document()["runners"]["up"],
+        1
+    );
+    let stopped = rig.run(&["runners", "stop", "--yes", "--max-failed-jobs", "1"]);
+    assert_eq!(stopped.code, 0, "{stopped:?}");
+    assert_eq!(
+        stopped.document()["operation"]["result"]["failed_jobs"],
+        job
+    );
+    assert_eq!(
+        rig.run(&["runners", "status"]).document()["runners"]["wanted"],
+        false
+    );
+    assert_eq!(rig.run(&["core", "stop"]).code, 0);
+    until(Duration::from_secs(5), "the end of the follow", || {
+        follow.try_wait().unwrap().is_some()
+    });
+    let followed = common::Ran::of(&follow.wait_with_output().unwrap(), Duration::ZERO);
+    followed.refused(3, "no_core");
+    reader.join().unwrap();
+    assert!(!rig.logs().contains(PLANTED));
 }

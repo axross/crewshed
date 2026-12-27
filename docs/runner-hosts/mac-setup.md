@@ -112,8 +112,8 @@ directory or another kind of file, is owned by another user, lacks the SUID bit,
 can be written by its group or others. It also refuses a `softnet` that does not
 answer `--version` within its bound (5 s, or 2 s at a restart or a resume).
 
-**Compare Softnet's ranges too.** After each upgrade of Softnet or Tart, a patch
-release included, open `lib/subnet_finder/mod.rs` at the installed version's tag in
+**Compare Softnet's ranges too.** After each install or upgrade of Softnet or
+Tart, a patch release included, open `lib/subnet_finder/mod.rs` at the installed version's tag in
 [Softnet's repository](https://github.com/openai/softnet). Compare the ranges that
 it picks a VM's subnet from with `192.168.128.0/24`, the network of
 [the golden Linux VM's Docker bridge](./linux-vm.md#the-docker-bridge). A range
@@ -121,6 +121,10 @@ that overlaps that network can leave a Linux job's container without DNS. No
 range of [Softnet 0.25.0](https://github.com/openai/softnet/blob/f9bdedb4db7686f466abc93f0b0a39e511a9cec1/lib/subnet_finder/mod.rs)
 overlaps it. The runtime does not read the ranges: its warning for a newer patch
 says only that the version is untested.
+
+If a range does overlap it, open an issue in this repository. The address is built
+into the golden VM, and no setting changes it. Until a new version moves the bridge, a
+`restart` replaces a job VM that is stuck this way.
 
 **A boot failure that names this section.** A boot failure's text names this
 section when Tart's output carries `Softnet process terminated prematurely` or

@@ -122,9 +122,11 @@ installs Docker, so Docker's first start creates the bridge there.
 The address keeps the bridge apart from the VM's own network. Softnet picks each
 VM's subnet from private ranges, and
 [Softnet 0.25.0's ranges](https://github.com/openai/softnet/blob/f9bdedb4db7686f466abc93f0b0a39e511a9cec1/lib/subnet_finder/mod.rs)
-leave `192.168.128.0/24` out. When Docker places the bridge itself, at
-`172.17.0.0/16`, a VM whose subnet falls inside that range leaves the job's
-container unable to reach the VM's gateway, which is also its DNS server, as
+leave `192.168.128.0/24` out. Without the setting, the golden VM stores the bridge
+that Docker placed during the build, normally at `172.17.0.0/16`, and every clone
+brings that address back, whatever its own subnet is. A job VM whose subnet falls
+inside that range then leaves the job's container unable to reach the VM's gateway,
+which is also its DNS server, as
 [the observation of two such VMs](https://github.com/axross/crewshed/issues/124#issuecomment-8128777633)
 records. [Setting Up Softnet](./mac-setup.md#setting-up-softnet) says to compare
 Softnet's ranges again at each upgrade.

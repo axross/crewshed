@@ -277,31 +277,3 @@ fn the_revision_moves_only_when_the_state_changes() {
     assert_eq!(state.borrow().state_revision, 2);
     assert_eq!(rig.ask(Ask::Status)["result"]["state_revision"], 2);
 }
-
-#[test]
-fn a_client_that_leaves_only_cancels_queued_token_reads() {
-    use crewshed_client::params::RemoveTokenParams;
-    use crewshed_client::token::Owner;
-
-    let mut rig = Rig::new();
-    rig.send(Ask::Tokens(tokens::Request::List));
-    for preview in [true, false] {
-        rig.send(Ask::Tokens(tokens::Request::Remove(RemoveTokenParams {
-            owner: Owner::Organization("o".into()),
-            accept: Accept::Any,
-            preview,
-        })));
-    }
-    rig.hub.take(ToHub::Left);
-    assert_eq!(rig.hub.token_calls.len(), 3);
-    drop(rig.answers);
-    rig.hub.take(ToHub::Left);
-    assert_eq!(rig.hub.token_calls.len(), 1);
-    assert!(matches!(
-        rig.hub.token_calls.front(),
-        Some((
-            tokens::Request::Remove(RemoveTokenParams { preview: false, .. }),
-            _
-        ))
-    ));
-}

@@ -184,7 +184,7 @@ impl Hub {
     ) {
         tokio::pin!(shutdown);
         let mut work = tokio::task::JoinSet::new();
-        let mut active: Option<Reply> = None;
+        let mut active = None;
         loop {
             if active.is_none()
                 && let Some((request, reply)) = self.token_calls.pop_front()
@@ -194,13 +194,13 @@ impl Hub {
                 }
                 let store = Arc::clone(&store);
                 let path = self.configured.path.clone();
-                active = Some(reply);
+                active = Some((reply, request.read_only()));
                 work.spawn_blocking(move || request.execute(store.as_ref(), &path, profile));
             }
             tokio::select! {
                 () = &mut shutdown => break,
                 Some(done) = work.join_next(), if active.is_some() => {
-                    if let Some(reply) = active.take() {
+                    if let Some((reply, _)) = active.take() {
                         self.answer_token(done, reply);
                     }
                 }
@@ -221,10 +221,14 @@ impl Hub {
         for (_, reply) in self.token_calls.drain(..) {
             reply.send(Err::<(), _>(errors::core_stopping()));
         }
-        if let Some(reply) = active
-            && let Some(done) = work.join_next().await
-        {
-            self.answer_token(done, reply);
+        if let Some((reply, read_only)) = active {
+            // a read can be stuck in the filesystem or the store indefinitely.
+            // only a mutation needs to finish before we release the lock.
+            if read_only {
+                reply.send(Err::<(), _>(errors::core_stopping()));
+            } else if let Some(done) = work.join_next().await {
+                self.answer_token(done, reply);
+            }
         }
     }
 

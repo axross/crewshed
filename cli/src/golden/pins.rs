@@ -168,7 +168,8 @@ mod tests {
         assert_eq!(
             SOFTNET_RANGES_VERSION, TESTED_SOFTNET,
             "compare the ranges in Softnet's lib/subnet_finder/mod.rs, at the tested version, \
-             with SOFTNET_RANGES and DOCKER_BRIDGE_ADDRESS, then record them here"
+             with SOFTNET_RANGES and DOCKER_BRIDGE_ADDRESS, then record them here; raise \
+             GOLDEN_VM_VERSION if the address moves"
         );
     }
 

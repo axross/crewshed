@@ -98,7 +98,10 @@ All of these runs left out the package upgrade, the launcher, the runner image a
 golden VM build. Softnet picked no overlapping subnet in them: that none of its
 subnets overlaps [the bridge](./linux-vm.md#the-docker-bridge) rests on
 [its source](https://github.com/openai/softnet/blob/f9bdedb4db7686f466abc93f0b0a39e511a9cec1/lib/subnet_finder/mod.rs).
-The runs do not establish the cause of the incident of 2026-11-14 on axmc that
+[The observation of 2026-12-27](https://github.com/axross/crewshed/issues/124#issuecomment-8128777633),
+of two stuck job VMs of an installed Marshal `v0.3.0`, confirmed the mechanism with
+subnets that Softnet picked, for those two VMs.
+Neither establishes the cause of the incident of 2026-11-14 on axmc that
 [#124](https://github.com/axross/crewshed/issues/124) was opened for: no one examined
 that VM's container.
 

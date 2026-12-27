@@ -411,7 +411,7 @@ group (`DOCKER_GROUP_ID`, 123), the path of Docker's configuration,
 [the default bridge's address](../runner-hosts/linux-vm.md#the-docker-bridge)
 (`DOCKER_BRIDGE_ADDRESS`), and the launcher's path in the VM,
 `/usr/local/bin/crewshed-launch`. A change to the base digest, the
-provisioning scripts, the launcher or the Docker Engine versions raises
+provisioning scripts, the bridge's address, the launcher or the Docker Engine versions raises
 `GOLDEN_VM_VERSION`, and a change of the base digest also adds the old one to the
 retired list. A test asserts the current base is a digest reference and is not on
 that list.

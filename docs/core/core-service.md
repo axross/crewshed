@@ -30,8 +30,14 @@ over [protocol version 3](./protocol-v3.md).
 In a development build the client library [finds and starts a core](#starting-a-core).
 The [`crewshed-core` executable](./entry-points.md#the-core-executable) runs
 the host's pools on request. [`crewshed`](./command-line.md#what-is-built)
-controls the core and its runners. It also manages tokens and follows operations.
+controls the core and its runners. It also manages tokens and can follow
+or [cancel operations](./protocol-v3.md#cancelling).
 No release holds either executable.
+
+The core can [wait for jobs](./protocol-v3.md#stop-modes) before it stops
+or restarts runners. A restart checks the configuration before it stops
+anything. If a token or an image prevents a runner from returning, the core
+includes that runner in the [preview](./protocol-v3.md#preview-and-accepted-loss).
 
 The core remembers whether runners are wanted only while it runs. If the
 runtime fails, the core retries after 10, 30 and 60 seconds. A fourth
@@ -43,7 +49,9 @@ After a stop for sleep or a network change, runners stay stopped even with
 to start them again.
 
 The core runs no builds and writes no settings. It leaves the current GUI's
-login start alone. Nothing replaces an older core.
+login start alone. Nothing replaces an older core. On Windows the core does
+not yet prevent sleep. [#365](https://github.com/axross/crewshed/issues/365)
+covers that work.
 
 ## What the core owns
 
@@ -221,9 +229,9 @@ delete it.
 [Another Build's Item on macOS](./token-store.md#another-builds-item-on-macos)
 says how the core replaces and removes such a token. The core turns that on; the
 app does not.
-[#361](https://github.com/axross/crewshed/issues/361) decides how
-[protocol version 2](./agent-protocol.md#protocol-version-2) lives beside
-version 3 until [#272](https://github.com/axross/crewshed/issues/272).
+The app's [version 2 agent](./agent-protocol.md#protocol-version-2) and
+the version 3 core take the same machine lock. Quit the app before
+starting the core.
 
 ## What starts the core and the runners
 

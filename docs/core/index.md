@@ -1,6 +1,14 @@
 # crewshed-core
 
-The [crewshed-core library](../../cli) supplies the agent in [Crewshed's app](../app/index.md). No command line is shipped today, and the library's foreground commands run through a test helper. Of a [new command line](./command-line.md) only a part is built, and no release holds it. The last command-line release, the CLI recovery release, keeps its installers and operating procedures at its own tag; [The Last Command-Line Release](./release-artifacts.md#the-last-command-line-release) identifies it. Since 0.3.0, the Mac app runs axmc's runners; running it on a real Mac has not been verified yet. See [macOS with Tart](../runner-hosts/index.md#macos-with-tart).
+The [crewshed-core library](../../cli) supplies the agent in [Crewshed's app](../app/index.md).
+Its foreground commands run through a test helper.
+The [new command line](./command-line.md#what-is-built) and its core service
+are available in development builds only.
+
+The CLI recovery release keeps its installers and operating procedures at
+the tag named in [The Last Command-Line Release](./release-artifacts.md#the-last-command-line-release).
+Since 0.3.0, the Mac app runs axmc's runners. Use on a real Mac has not
+been verified yet. See [macOS with Tart](../runner-hosts/index.md#macos-with-tart).
 
 ## Entry points and configuration
 

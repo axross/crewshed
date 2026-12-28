@@ -3,8 +3,7 @@ use crate::agent::snapshot::{DiagnosticsInfo, OnDemandInfo, PoolInfo};
 use crate::agent::state::{Inner, Phase};
 use crate::agent::view::View;
 use crate::runtime::job_marks::Activity;
-use crate::token_store::TokenKey;
-use crewshed_client::loss::{Evidence, Loss, RunnerRef};
+use crewshed_client::loss::{Evidence, Loss};
 use crewshed_client::state::{
     DiagnosticContainer, DiagnosticFinding, Diagnostics, OnDemand, PendingRegistration, Pool,
     Runner,
@@ -67,7 +66,12 @@ impl<B: Backend, R, M> Host<'_, B, R, M> {
                 let mut pool = project(pool);
                 pool.has_token = fact != TokenFact::Missing;
                 if pool.state == "running" {
-                    for runner in &pool.runners {
+                    for runner in &mut pool.runners {
+                        // version 2 describes a drained slot as stopped for an update.
+                        if runner.state == "stopped" {
+                            runner.reason =
+                                fleet.draining.then(|| "waiting for jobs to finish".into());
+                        }
                         let slot = RunnerRef {
                             pool: pool.name.clone(),
                             slot: runner.slot,

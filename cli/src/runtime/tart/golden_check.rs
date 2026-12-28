@@ -59,6 +59,21 @@ pub fn clone_source(entries: &[VmEntry]) -> Option<&str> {
     runs_here(&name).then_some(entry.name.as_str())
 }
 
+/// start checks all required golden VMs together, before starting any slot.
+#[cfg(feature = "service")]
+pub(super) fn restart_sources(
+    entries: &[VmEntry],
+    mut systems: impl Iterator<Item = crate::profile::Os>,
+) -> bool {
+    use crate::profile::Os;
+    let linux = clone_source(entries).is_some();
+    let macos = super::macos::macos_clone_source(entries).is_ok();
+    systems.all(|os| match os {
+        Os::Linux => linux,
+        Os::Macos => macos,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::{Duration, UNIX_EPOCH};
@@ -92,6 +107,24 @@ mod tests {
             ImageCheck::Golden(GoldenCheck::Missing)
         );
         assert_eq!(clone_source(&[]), None);
+    }
+
+    #[cfg(feature = "service")]
+    #[test]
+    fn a_restart_needs_only_the_golden_vms_of_its_new_pools() {
+        use crate::macos::name::{GOLDEN_MACOS_VM_VERSION, GoldenMacosName};
+        use crate::profile::Os::{Linux, Macos};
+        let name = GoldenMacosName::at(GOLDEN_MACOS_VM_VERSION, "2.337.0", UNIX_EPOCH).unwrap();
+        let entries = [
+            entry(&name.to_string()),
+            entry(&golden(GOLDEN_VM_VERSION, CONTRACT_VERSION, 1_000)),
+        ];
+        let both = [Linux, Macos];
+        assert!(restart_sources(&entries, both.into_iter()));
+        assert!(!restart_sources(&entries[..1], both.into_iter()));
+        assert!(!restart_sources(&entries[1..], both.into_iter()));
+        assert!(restart_sources(&entries[..1], [Macos].into_iter()));
+        assert!(restart_sources(&entries[1..], [Linux].into_iter()));
     }
 
     #[test]

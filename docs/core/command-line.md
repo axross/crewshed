@@ -33,25 +33,23 @@ The package `crewshed` in `cli/command/` builds the
 release holds. The development build supports these commands, each with
 `--json` and the [output rules](#output) below.
 
-| Subject      | Available verbs                                      |
-| ------------ | ---------------------------------------------------- |
-| `core`       | `start`, `stop`, `status`, `version`                 |
-| `runners`    | `start`, `stop`, `status` with or without `--follow` |
-| `operations` | `list`, `show`, `follow`                             |
-| `tokens`     | `list`, `set`, `remove`                              |
+| Subject      | Available verbs                                                 |
+| ------------ | --------------------------------------------------------------- |
+| `core`       | `start`, `stop`, `status`, `version`                            |
+| `runners`    | `start`, `stop`, `restart`, `status` with or without `--follow` |
+| `operations` | `list`, `show`, `follow`, `cancel`                              |
+| `tokens`     | `list`, `set`, `remove`                                         |
 
+`crewshed describe` prints the [output schemas](#output) without contacting a core.
 The development build uses the [exit codes](#exit-codes) for the errors it
 can report. It has the following limits.
 
-- Other commands in the [design](#commands), including `runners restart` and
-  `operations cancel`, exit with code 15. An unknown command is a usage error.
+- Other commands in the [design](#commands) exit with code 15.
+  An unknown command is a usage error.
 - `core start` replaces no older core. It uses the one that runs, says that it is
   older, and names `core stop` and `core start` as the way to run the newer one.
   So its `--after-jobs`, `--yes`, `--max-failed-jobs`, `--no-wait` and
   `--request-key` are taken and have no effect.
-- `runners stop` supports only the default [stop mode](#stop-modes).
-  `core stop` also supports `--if-idle`, but cannot wait for jobs.
-  Both stops can ask for [confirmation](#confirmation), as can `tokens remove`.
 - Without a core, either stop succeeds without starting one. The core keeps
   no record on disk of whether runners are wanted.
 
@@ -232,6 +230,13 @@ Commands wait and follow by these rules:
 
 ## Output
 
+`crewshed describe` prints one JSON document even without `--json`. Its
+`commands` object maps each command name, such as `runners restart`, to the
+JSON Schema for its result. Use the separate `runners status --follow`
+entry for each line of that stream. The `error` schema covers the error
+document on standard error. The remaining fields describe the
+[protocol](./protocol-v3.md#self-description) this client supports.
+
 Every command prints by these rules:
 
 - Results go to standard output, and messages and errors to standard error.
@@ -261,6 +266,16 @@ Every command prints by these rules:
 `runners stop`, `runners restart` and `core stop` take `--after-jobs` or
 `--if-idle`, and `--wait-limit` with the first. Without them they stop now.
 [Stop modes](./protocol-v3.md#stop-modes) says what each does.
+
+`crewshed runners restart --after-jobs --no-wait` prints the operation
+as soon as the core accepts it. Use its ID with
+`crewshed operations follow <id>` to wait for the result. To keep the
+runners going, use `crewshed operations cancel <id>` while the core still
+waits. Interrupting the command alone leaves the operation running.
+
+A restart checks the configuration before stopping any runner.
+It uses that same configuration after the wait, even if the file changes.
+If a runner would stay stopped, the restart needs [confirmation](#confirmation).
 
 ## Confirmation
 

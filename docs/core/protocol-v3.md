@@ -48,18 +48,16 @@ that these need today, so of what this page gives them they lack:
 - in a loss: `return`, `images_to_build` and `export_room`; and
 - in the data of an error: `cause`.
 
-The [core service](./core-service.md), in `cli/src/service/`, which the
-[`crewshed-core` executable](./entry-points.md#the-core-executable) runs,
-serves `core.hello`, `core.ping`, `core.status`, `core.stop`, `state.get`,
-`state.wait`, `events.subscribe` and `events.unsubscribe` for the `state` topic,
-the four `operations` methods, `runners.start`, `runners.stop`, `tokens.list`,
-`tokens.set` and `tokens.remove`. Its handshake lists those methods. Every
-other method is `unsupported`.
+The [core service](./core-service.md) in `cli/src/service/` serves all 19
+methods listed above. Its handshake names those methods and the `state`
+topic. [`core.describe`](#self-description) returns their schemas.
+Every other method is `unsupported`.
 
-Only the `plain` form of `runners.start` and the `now` mode of `runners.stop`
-are available. `core.stop` accepts `if_idle` as well as `now`. It accepts
-`after_jobs` only when runners are already stopped. A stop can end a start
-in progress. The core still refuses `operations.cancel`.
+`runners.start` supports only the `plain` form. Both stops and
+`runners.restart` support all [stop modes](#stop-modes).
+[`operations.cancel`](#cancelling) can end a start or a wait for jobs.
+The core accepts new connections while `core.stop` waits so another client
+can cancel the wait.
 
 [`crewshed`](./command-line.md#what-is-built) is its client. No release holds
 either executable.

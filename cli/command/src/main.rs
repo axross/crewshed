@@ -37,6 +37,7 @@ fn run(args: Vec<std::ffi::OsString>, out: &mut dyn Write, err: &mut dyn Write) 
     let mut output = Output::new(json, out, err);
     let parsed = match parse(args) {
         Parsed::Command(parsed) => parsed,
+        Parsed::Describe => return output.describe(),
         Parsed::Help(text) => return output.help(&text),
         Parsed::Refused(error) => return output.error(&error),
     };

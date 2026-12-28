@@ -132,6 +132,14 @@ impl Operations {
         id
     }
 
+    pub(super) fn deadline(&mut self, id: &str, at: SystemTime) {
+        if let Some(number) = self.number(id)
+            && let Some(operation) = self.running.get_mut(&number)
+        {
+            operation.deadline = Some(rfc3339(at));
+        }
+    }
+
     pub(super) fn progress(&mut self, id: &str, message: &str) {
         if let Some(number) = self.number(id)
             && let Some(operation) = self.running.get_mut(&number)

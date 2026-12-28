@@ -1039,6 +1039,26 @@ impl<C: Clock> Backend for TartBackend<C> {
         }
     }
 
+    #[cfg(feature = "service")]
+    async fn can_restart(&self, plan: &Plan) -> bool {
+        // the current plan may need a different set of golden VMs. keep its
+        // pool mappings and the result of its own image check intact.
+        let (listing, tart, softnet) = tokio::join!(
+            tokio::time::timeout(self.timings.image_check, self.client.list()),
+            check_tart_within(&self.client, VERSION_BUDGET),
+            self.check_softnet_once(VERSION_BUDGET),
+        );
+        let Ok(Ok(entries)) = listing else {
+            return false;
+        };
+        tart.into_result().is_ok()
+            && softnet.into_result().is_ok()
+            && super::golden_check::restart_sources(
+                &entries,
+                plan.entries.iter().map(|pool| pool.os.unwrap_or(Os::Linux)),
+            )
+    }
+
     async fn check_image(&self, _image: &str) -> ImageCheck {
         let budget = self.timings.image_check;
         let listed = tokio::time::timeout(budget, self.client.list()).await;

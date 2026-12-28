@@ -10,8 +10,12 @@ says where else that name remains.
 The repository holds one runner image, the Rust library `crewshed-core` that runs it
 for several repositories, and Crewshed, a Windows notification-area app whose
 resident agent runs that library from a Windows machine with Docker Desktop. Each
-release after the CLI recovery release ships Marshal with a per-user MSI. No command line is shipped today; of a [new one](./docs/core/command-line.md) only a part is built, and no release holds it. The `marshal`
-command line ended with the
+release after the CLI recovery release ships Marshal with a per-user MSI.
+
+Development builds include the [`crewshed` command line](./docs/core/command-line.md#what-is-built)
+and its core service. They can restart runners after current jobs finish and
+cancel a pending wait. Neither executable ships in a release.
+The `marshal` command line ended with the
 [last command-line release](./docs/core/release-artifacts.md#the-last-command-line-release),
 though the axpc host still runs the command line until it moves to the app.
 [Windows Runner Host](./docs/runner-hosts/index.md#windows-with-docker-desktop) owns the operator

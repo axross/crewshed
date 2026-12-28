@@ -31,9 +31,9 @@ the library's `service` module, `cli/src/service/`, behind the cargo feature
 links none of it. The package cannot be named `crewshed-core`, which is the
 library's name.
 
-Run without arguments, it does the following and then serves
-[protocol version 3](./protocol-v3.md) until a client sends `core.stop`, or, on
-macOS and Linux, until it receives `SIGTERM`, `SIGINT` or `SIGHUP`:
+The core serves [protocol version 3](./protocol-v3.md) until a successful
+`core.stop`. On macOS and Linux it also stops on `SIGTERM`, `SIGINT` or
+`SIGHUP`. When started without arguments, it prepares to serve as follows.
 
 1. It checks that it does not run inside a
    [sandbox](./core-service.md#starting-a-core), and on Windows that it has no
@@ -106,6 +106,9 @@ The package `crewshed` in `cli/command/` builds `crewshed`, the
 [command line](./command-line.md). No release holds it. It depends on the client
 library and not on `crewshed-core`, and starts the `crewshed-core` executable that
 lies beside it, so a build of the whole workspace puts the two in one folder.
+The [available commands](./command-line.md#what-is-built) include
+`crewshed describe`, which prints the client library's schemas even when
+the core executable is absent.
 
 A debug build takes `--test-root <folder>`, which it also passes to a core that it
 starts, and with it arguments that stand in for the system's answers: whether it
@@ -115,8 +118,8 @@ screen (`--test-signed-in`), and whether it has administrator rights on Windows
 in the caller's job, for tests that cargo runs in a job that lets nothing leave.
 `--test-account-unread` and `--test-place-unread` make the account, and the command's
 own place, ones that cannot be read. `--test-core-arg` passes an argument on to the
-core, and `--test-gate` waits for a byte on standard input before the command does
-anything. A release build refuses them all.
+core, and `--test-gate` waits for a byte on standard input before a command
+looks for a core. A release build refuses them all.
 
 ## The Test Helper
 

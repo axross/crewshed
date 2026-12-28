@@ -1,3 +1,5 @@
+use std::cell::RefCell;
+
 use crewshed_client::connection::{CallError, Connection};
 use crewshed_client::envelope::Notification;
 use crewshed_client::error::{ReasonCode, RpcError};
@@ -103,6 +105,7 @@ pub(super) async fn progress(
     notifications: &mut UnboundedReceiver<Notification>,
     operation: &str,
     output: &mut Output<'_>,
+    waited: &RefCell<Option<String>>,
 ) {
     let Ok(Some(subscription)) = subscribe(connection).await else {
         return;
@@ -113,10 +116,13 @@ pub(super) async fn progress(
             Content::Snapshot { snapshot } => snapshot.operations,
             Content::Changes { changed, .. } => changed.operations,
         };
-        if let Some(progress) = operations
-            .into_iter()
-            .find(|item| item.id == operation)
-            .and_then(|item| item.progress)
+        let Some(item) = operations.into_iter().find(|item| item.id == operation) else {
+            continue;
+        };
+        // a cancel argument could be a misplaced token. only a core-provided ID
+        // may be printed on interruption.
+        waited.borrow_mut().get_or_insert(item.id);
+        if let Some(progress) = item.progress
             && progress.message != last
         {
             output.note(&progress.message);

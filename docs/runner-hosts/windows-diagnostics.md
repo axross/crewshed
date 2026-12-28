@@ -99,9 +99,10 @@ evidence is never automatically deleted. Operators MUST review and privately
 archive or remove prior bundles before collecting beyond the quota. Retention
 outside this feature is their decision.
 
-The released `marshal` command used `runners.diagnostic-lifecycle=1`. With diagnostics
-on or off, the agent leaves each container with that label untouched, warns for each
-and refuses the pool. Follow the [manual recovery steps for containers that Marshal left](#recover-a-diagnostic-container-that-marshal-left).
+The released `marshal` command used `runners.diagnostic-lifecycle=1`. When preparing
+a pool, the agent leaves that pool's containers with the old label untouched, warns
+for each and refuses the pool, whether diagnostics are on or off. Follow the
+[manual recovery steps for containers that Marshal left](#recover-a-diagnostic-container-that-marshal-left).
 
 A diagnostic job and its export on Docker Desktop were verified on axpc with
 `marshal`: the bundle was written with its `complete.txt`, and its `diagnostics`

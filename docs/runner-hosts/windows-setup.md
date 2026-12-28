@@ -160,8 +160,8 @@ used Docker Desktop, `icacls`, and a released `marshal` on a real machine were
 described from the `marshal` specification and the tools' documentation, and most were
 then checked on axpc ([#56](https://github.com/axross/runners/issues/56)). Most of
 those checks rest on the maintainer's report on #56 rather than on posted output,
-and the individual procedures identify those observations. Verified on axpc, with the
-`marshal`:
+and the individual procedures identify those observations.
+Verified on axpc with the `marshal` command:
 
 - installing `v0.1.0` from its bare binary with the manual procedure (maintainer's
   report,

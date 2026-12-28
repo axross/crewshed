@@ -204,8 +204,8 @@ text and the pin together, with the maintainer's review. Both are in `sign-macos
 and the pin differ. The job downloads only the run's own artifacts.
 
 Outside [Claude CI](#claude-ci-dependency-exceptions), three downloads lack a
-checksum pin. The maintainer accepted the Rust toolchain exception when approving the
-plan for the original Rust validator in [#39](https://github.com/axross/crewshed/issues/39).
+checksum pin. The maintainer approved the
+[original Rust validator plan and the `rustup` checksum exception in #39](https://github.com/axross/crewshed/issues/39).
 `rustup` fetches a channel manifest over HTTPS and checks each
 component's hash against that manifest, but it does not verify the manifest's
 signature, so the trust rests on the HTTPS connection to the Rust project's

@@ -145,8 +145,8 @@ them.
   table under Dependencies lists the crates in `cli/` only, and
   [Security](../security/dependency-pins.md#the-apps-dependencies) holds the policy for the
   app's own.
-- Every app crate forbids `unsafe_code` and takes the library's lint set through
-  `[lints] workspace = true`.
+- Every app crate takes the app workspace's copy of the `cli/` workspace's lint
+  set through `[lints] workspace = true`. That set forbids `unsafe_code`.
 
 **Gates.** `mise run check` covers what builds without the web view's system
 libraries, so the Check job on Linux needs none; the Windows `app` job and the macOS

@@ -1,6 +1,5 @@
-//! the parsed JSON tree as a serde data format, read-only as the crate writes its one
-//! JSON body by hand: [`Deserializer`] reads any `Deserialize` type from a [`Value`],
-//! and a failed read is an [`Error`], never a panic; see `docs/core/dependencies.md#dependencies`.
+//! [`Deserializer`] reads a `Deserialize` type from a parsed JSON [`Value`].
+//! A failed read returns an [`Error`]. See `docs/core/dependencies.md#dependencies`.
 
 use std::fmt;
 

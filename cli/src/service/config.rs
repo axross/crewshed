@@ -17,23 +17,13 @@ use crate::host_config::{
 use crate::profile::Profile;
 use crate::runtime::clock::{Clock, SystemClock};
 use crate::runtime::log::Log;
-use crate::token_store::{StoreErrorKind, TokenKey, TokenStore};
+use crate::token_store::{TokenKey, TokenStore};
 use crate::validate::findings::{self, Finding};
 use crate::validate::{CheckoutRule, Validation};
 
 use super::store;
 
-/// what the store holds for one repository or organization.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum TokenFact {
-    Stored,
-    Missing,
-    /// the store holds something for it, or cannot say, and gives no token.
-    Unreadable {
-        kind: StoreErrorKind,
-        code: Option<i64>,
-    },
-}
+pub(super) use crate::agent::tokens::TokenFact;
 
 /// the configuration as the core holds it.
 pub(super) struct Configured {

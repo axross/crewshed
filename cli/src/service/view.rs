@@ -160,6 +160,13 @@ fn fact(configured: &Configured, key: &TokenKey) -> TokenFact {
         .unwrap_or(TokenFact::Missing)
 }
 
+pub(super) fn unreadable_token() -> TokenError {
+    TokenError {
+        reason: ReasonCode::TokenUnreadable.into(),
+        next_step: "Store the token again with tokens set.".to_string(),
+    }
+}
+
 /// the repositories and organizations that the pools name, each with what the store
 /// holds for it. a repository and an organization never share a key.
 pub(super) fn token_entries(
@@ -185,10 +192,11 @@ pub(super) fn token_entries(
             TokenEntry {
                 owner,
                 has_token: fact != TokenFact::Missing,
-                token_error: matches!(fact, TokenFact::Unreadable { .. }).then(|| TokenError {
-                    reason: ReasonCode::TokenUnreadable.into(),
-                    next_step: "Store the token again with tokens set.".to_string(),
-                }),
+                token_error: matches!(
+                    fact,
+                    TokenFact::Unreadable { .. } | TokenFact::StoredButMissing
+                )
+                .then(unreadable_token),
                 pools,
             }
         })
@@ -208,7 +216,7 @@ fn pool(entry: &Entry, configured: &Configured, since: &str) -> Pool {
     let fact = fact(configured, &key);
     let (store_error_kind, store_error_code) = match fact {
         TokenFact::Unreadable { kind, code } => (Some(kind.word().to_string()), code),
-        TokenFact::Stored | TokenFact::Missing => (None, None),
+        TokenFact::Stored | TokenFact::StoredButMissing | TokenFact::Missing => (None, None),
     };
     Pool {
         name: entry.name.clone(),

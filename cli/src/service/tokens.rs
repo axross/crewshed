@@ -164,6 +164,23 @@ fn list(store: &dyn TokenStore, path: &Path, profile: Profile) -> Result<Tokens,
     Ok(Tokens { tokens })
 }
 
+/// keep the fresh file's names and freshly readable tokens. a repeated miss
+/// alone cannot establish that a token known stored was removed.
+pub(super) fn reconcile(list: &mut Tokens, configured: &config::Configured) {
+    for entry in &mut list.tokens {
+        if !entry.has_token
+            && let Some(key) = key_of(&entry.owner)
+            && matches!(
+                configured.tokens.get(&key),
+                Some(TokenFact::Stored | TokenFact::StoredButMissing)
+            )
+        {
+            entry.has_token = true;
+            entry.token_error = Some(view::unreadable_token());
+        }
+    }
+}
+
 pub(super) fn configuration_error(configured: &config::Configured) -> Box<RpcError> {
     let configuration = view::configuration(configured);
     let (reason, why) = match configured.loaded.file {

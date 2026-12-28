@@ -35,8 +35,24 @@ pub const STORED_UNREADABLE: &str = "the token is stored but could not be read";
 enum Learned {
     /// this process saved it, or an earlier read found it.
     Stored,
+    #[cfg(feature = "service")]
+    StoredButMissing,
     /// a read and its re-reads found it missing, or it was removed.
     Absent,
+}
+
+/// a service observation never includes a token. a known key can miss every
+/// read without the platform reporting a store error.
+#[cfg(feature = "service")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TokenFact {
+    Stored,
+    Missing,
+    StoredButMissing,
+    Unreadable {
+        kind: crate::token_store::StoreErrorKind,
+        code: Option<i64>,
+    },
 }
 
 /// what a read that re-reads a miss came to.
@@ -100,38 +116,55 @@ impl StoreTokens {
     }
 
     #[cfg(feature = "service")]
-    pub(crate) fn changed_by_service(&self, key: &TokenKey, result: Result<bool, StoreError>) {
+    pub(crate) fn changed_by_service(&self, key: &TokenKey, fact: TokenFact) {
         if let Some(service) = &self.service {
             service.pending.borrow_mut().remove(key);
         }
-        let stored = match result {
-            Ok(stored) => stored,
-            Err(error) => {
+        let learned = match fact {
+            TokenFact::Stored => Learned::Stored,
+            TokenFact::Missing => Learned::Absent,
+            TokenFact::StoredButMissing => Learned::StoredButMissing,
+            TokenFact::Unreadable { kind, code } => {
+                let error = StoreError::with(
+                    kind,
+                    code,
+                    "The token could not be read. Run tokens set again.",
+                );
                 self.errors.borrow_mut().insert(key.clone(), error);
                 return;
             }
         };
         self.errors.borrow_mut().remove(key);
-        self.known.borrow_mut().insert(key.clone(), stored);
-        self.learn(
-            key,
-            if stored {
-                Learned::Stored
-            } else {
-                Learned::Absent
-            },
-        );
-        if stored {
+        self.known
+            .borrow_mut()
+            .insert(key.clone(), learned != Learned::Absent);
+        self.learn(key, learned);
+        if learned == Learned::Stored {
             self.changed.send_modify(|count| *count += 1);
         }
     }
 
     #[cfg(feature = "service")]
-    pub(crate) fn admitted_token(&self, key: &TokenKey) -> Option<bool> {
+    pub(crate) fn observed(&self, key: &TokenKey) -> Option<TokenFact> {
+        if let Some(error) = self.error(key) {
+            return Some(TokenFact::Unreadable {
+                kind: error.kind(),
+                code: error.code(),
+            });
+        }
+        self.learned.borrow().get(key).map(|what| match what {
+            Learned::Stored => TokenFact::Stored,
+            Learned::StoredButMissing => TokenFact::StoredButMissing,
+            Learned::Absent => TokenFact::Missing,
+        })
+    }
+
+    #[cfg(feature = "service")]
+    pub(crate) fn initially_stored(&self, key: &TokenKey) {
         self.learned
-            .borrow()
-            .get(key)
-            .map(|what| *what == Learned::Stored)
+            .borrow_mut()
+            .entry(key.clone())
+            .or_insert(Learned::Stored);
     }
 
     /// fires when a token was set, so a pool skipped for want of one may start.
@@ -285,7 +318,7 @@ impl StoreTokens {
                 log.info(&format!(
                     "the token for {key} was still missing after {REREADS} re-reads."
                 ));
-                if before == Some(Learned::Stored) {
+                if before.is_some() {
                     Settled::StoredButMissing
                 } else {
                     self.learn(key, Learned::Absent);
@@ -338,6 +371,9 @@ impl StoreTokens {
                     return self.registration_result(key, read);
                 };
                 if let Some(settled) = self.settle(key, before, attempt, read, log) {
+                    if matches!(settled, Settled::StoredButMissing) {
+                        self.learn(key, Learned::StoredButMissing);
+                    }
                     return self.admission_result(key, settled);
                 }
                 attempt += 1;

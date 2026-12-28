@@ -547,6 +547,99 @@ async fn a_status_during_a_slow_read_does_not_mix_old_pools_with_the_new_file() 
 }
 
 #[tokio::test]
+async fn a_token_seen_at_launch_that_later_misses_skips_only_its_pool() {
+    let case = Case::new();
+    case.store
+        .set(&TokenKey::of("o", "r"), &Secret::new("planted".into()))
+        .unwrap();
+    let trial = case.serve(&NoMonitor, async |shared, mut peer| {
+        let key = TokenKey::of("o", "d");
+        case.store
+            .memory
+            .script_reads(&key, &[crate::token_store::MISS; 3]);
+        let first = peer.ask("runners.start", json!({})).await;
+        assert_eq!(wait_for(&mut peer, &first).await["state"], "succeeded");
+        let mut state = shared.state.clone();
+        {
+            let started = state.wait_for(|s| s.runners.up == 2).await.unwrap();
+            assert_eq!(started.pools[0].state, "running");
+            assert_eq!(started.pools[1].state, "skipped");
+            assert!(
+                started.pools[1]
+                    .reason
+                    .as_ref()
+                    .unwrap()
+                    .contains(crate::agent::tokens::STORED_UNREADABLE)
+            );
+            assert!(started.repositories[0].token_error.is_some());
+        }
+        let saved = peer
+            .ask("tokens.set", json!({"repository":"o/d","token":"planted"}))
+            .await;
+        assert!(saved["result"].is_object());
+        let repaired = state.wait_for(|s| s.runners.up == 3).await.unwrap();
+        assert!(repaired.repositories[0].token_error.is_none());
+    });
+    timeout(Duration::from_secs(10), trial).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_stored_token_that_keeps_missing_is_unreadable_until_repaired() {
+    use crate::token_store::{MISS, REREADS};
+
+    let case = Case::new();
+    let only_d = TWO_POOLS.replace(
+        "[[pool]]\nname = \"r\"\nrepository = \"o/r\"\nrunners = 2\n",
+        "",
+    );
+    case.folder.write("config.toml", &only_d);
+    let trial = case.serve(&NoMonitor, async |shared, mut peer| {
+        let key = TokenKey::of("o", "d");
+        let save = json!({"repository":"o/d","token":"planted"});
+        let saved = peer.ask("tokens.set", save.clone()).await;
+        assert!(saved["result"].is_object());
+        let reads = case.store.memory.reads_of(&key);
+        case.store.memory.script_reads(&key, &[MISS; 6]);
+        let first = peer.ask("runners.start", json!({})).await;
+        let failed = wait_for(&mut peer, &first).await;
+        assert_eq!(case.store.memory.reads_of(&key), reads + 1 + REREADS);
+        assert_eq!(failed["error"]["reason"], "token_unreadable");
+        let state = peer.ask("state.get", json!({})).await;
+        let row = &state["result"]["repositories"][0];
+        assert_eq!(row["has_token"], true);
+        assert_eq!(row["token_error"]["reason"], "token_unreadable");
+        assert!(
+            row["token_error"]["next_step"]
+                .as_str()
+                .unwrap()
+                .contains("tokens set")
+        );
+        assert_eq!(state["result"]["pools"][0]["has_token"], true);
+        assert!(!state.to_string().contains("store_error_kind"));
+        case.folder.write(
+            "config.toml",
+            &only_d.replace("name = \"d\"", "name = \"renamed\""),
+        );
+        let list = peer.ask("tokens.list", json!({})).await;
+        let listed = &list["result"]["tokens"][0];
+        assert_eq!(listed["has_token"], true);
+        assert_eq!(listed["token_error"], row["token_error"]);
+        assert_eq!(listed["pools"], json!(["renamed"]));
+        assert_eq!(shared.state.borrow().pools[0].name, "d");
+        assert!(!list.to_string().contains("planted"));
+        let fresh = peer.ask("tokens.list", json!({})).await;
+        let readable = &fresh["result"]["tokens"][0];
+        assert_eq!(readable["has_token"], true);
+        assert!(readable.get("token_error").is_none());
+        assert!(peer.ask("tokens.set", save).await["result"].is_object());
+        assert!(shared.state.borrow().repositories[0].token_error.is_none());
+        start(&shared, &mut peer).await;
+        assert_eq!(shared.state.borrow().pools[0].name, "renamed");
+    });
+    timeout(Duration::from_secs(10), trial).await.unwrap();
+}
+
+#[tokio::test]
 async fn a_bad_file_a_missing_token_and_a_refused_listener_start_nothing() {
     let case = Case::new();
     case.serve(&NoMonitor, async |shared, mut peer| {

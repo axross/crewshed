@@ -136,16 +136,7 @@ impl<B: Backend, R: Registrar, M: Monitor> Engine for Runtime<'_, B, R, M> {
 
     fn apply(&mut self, fleet: &mut Fleet, configured: &Configured) {
         if let Some((key, fact)) = fleet.changed.take() {
-            let result = match fact {
-                TokenFact::Stored => Ok(true),
-                TokenFact::Missing => Ok(false),
-                TokenFact::Unreadable { kind, code } => Err(crate::token_store::StoreError::with(
-                    kind,
-                    code,
-                    "The token could not be read. Run tokens set again.",
-                )),
-            };
-            self.host.tokens.changed_by_service(&key, result);
+            self.host.tokens.changed_by_service(&key, fact);
         }
         if (fleet.preparing || fleet.launch) && !fleet.stopping {
             let lifecycle = configured
@@ -350,12 +341,12 @@ impl<B: Backend, R: Registrar, M: Monitor> Host<'_, B, R, M> {
     fn no_pool(&self, plan: &Plan) -> ReasonCode {
         let mut reasons = plan.entries.iter().map(|entry| {
             let key = crate::token_store::TokenKey::for_pool(&entry.target);
-            if self.tokens.error(&key).is_some() {
-                ReasonCode::TokenUnreadable
-            } else if self.tokens.admitted_token(&key) == Some(false) {
-                ReasonCode::TokenMissing
-            } else {
-                ReasonCode::NoPoolStarted
+            match self.tokens.observed(&key) {
+                Some(TokenFact::StoredButMissing | TokenFact::Unreadable { .. }) => {
+                    ReasonCode::TokenUnreadable
+                }
+                Some(TokenFact::Missing) => ReasonCode::TokenMissing,
+                Some(TokenFact::Stored) | None => ReasonCode::NoPoolStarted,
             }
         });
         let first = reasons.next().unwrap_or(ReasonCode::NoPoolStarted);

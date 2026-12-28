@@ -50,23 +50,11 @@ impl<B: Backend, R, M> Host<'_, B, R, M> {
                     .map(|listener| TokenKey::for_pool(&listener.target())),
             )
         {
-            let fact = if let Some(error) = self.tokens.error(&key) {
-                TokenFact::Unreadable {
-                    kind: error.kind(),
-                    code: error.code(),
-                }
-            } else {
-                match self.tokens.admitted_token(&key) {
-                    Some(true) => TokenFact::Stored,
-                    Some(false) => TokenFact::Missing,
-                    None => configured
-                        .tokens
-                        .get(&key)
-                        .copied()
-                        .unwrap_or(TokenFact::Missing),
-                }
-            };
-            configured.tokens.insert(key, fact);
+            if let Some(fact) = self.tokens.observed(&key) {
+                configured.tokens.insert(key, fact);
+            } else if configured.tokens.get(&key) == Some(&TokenFact::Stored) {
+                self.tokens.initially_stored(&key);
+            }
         }
         fleet.pools = rows
             .into_iter()

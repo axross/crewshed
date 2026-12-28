@@ -293,9 +293,7 @@ impl Hub {
                 fact,
                 result,
             }) => {
-                if let Some(entry) = self.configured.tokens.get_mut(&key) {
-                    *entry = fact;
-                }
+                self.configured.tokens.insert(key.clone(), fact);
                 self.fleet.changed = Some((key, fact));
                 engine.apply(&mut self.fleet, &self.configured);
                 engine.inspect(&mut self.fleet, &mut self.configured);
@@ -310,7 +308,12 @@ impl Hub {
                     OrPreview::<crewshed_client::result::TokenChanged>::Preview { preview },
                 ))
             }
-            Ok(tokens::Answer::Listed(list)) => reply.send(list),
+            Ok(tokens::Answer::Listed(mut list)) => {
+                if let Ok(tokens) = &mut list {
+                    tokens::reconcile(tokens, &self.configured);
+                }
+                reply.send(list);
+            }
             Ok(tokens::Answer::Refused(error)) => reply.send(Err::<(), _>(error)),
             Err(_) => reply.send(Err::<(), _>(errors::fault())),
         }

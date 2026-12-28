@@ -196,9 +196,9 @@ echo "tauri-cli is pinned at $(bash .github/scripts/tauri-cli-version.sh)."
 description = "Check the script that reads the tauri-cli pin and refuses a file that is not one exact version"
 run = "bash .github/scripts/tests/test-tauri-cli-version.sh"
 
-# The app must link the versions tested with cli/Cargo.lock. Start at crewshed-core
+# the app must link the versions tested with cli/Cargo.lock. start at crewshed-core
 # without the service feature to include crewshed-config and exclude the command,
-# client and service packages. Follow only those dependencies in the app's tree
+# client and service packages. follow only those dependencies in the app's tree
 # because app features can add crates of their own.
 [tasks."check:app-lock"]
 description = "Fail when app/Cargo.lock resolves any crate crewshed-core builds with, for Windows, macOS or Linux, to another version than cli/Cargo.lock"

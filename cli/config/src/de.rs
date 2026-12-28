@@ -1,5 +1,4 @@
-//! [`Deserializer`] reads a `Deserialize` type from a parsed JSON [`Value`].
-//! A failed read returns an [`Error`]. See `docs/core/dependencies.md#dependencies`.
+//! see `docs/core/dependencies.md#dependencies` for why the validator uses its own JSON parser.
 
 use std::fmt;
 

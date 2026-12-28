@@ -1,0 +1,217 @@
+#!/bin/bash
+set -euo pipefail
+
+fail() {
+  echo "FAIL: $*" >&2
+  exit 1
+}
+
+scripts="$(cd "$(dirname "$0")/.." && pwd)"
+builder="$scripts/build-macos-cli-pkg.sh"
+identifier=app.axross.crewshed.cli
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+first=0.1.0
+second=0.2.0
+
+for tool in pkgutil xmllint; do
+  command -v "$tool" >/dev/null || fail "Missing $tool"
+done
+
+check_payload() {
+  local version="$1" root="$2" input="$work/$1"
+  cmp "$input/command" "$root/crewshed"
+  cmp "$input/core" "$root/crewshed-core"
+  cmp "$input/notices" "$root/THIRD-PARTY-NOTICES"
+  cmp "$scripts/macos-cli-installation.sh" "$root/uninstall"
+  grep -Fx "export PATH=\"\$HOME/.local/bin:\$PATH\"" "$root/SETUP.txt"
+  for file in crewshed crewshed-core uninstall; do
+    [[ "$(stat -f %Lp "$root/$file")" == 755 ]] || fail "Wrong executable mode: $file"
+  done
+  [[ "$(stat -f %Lp "$root/THIRD-PARTY-NOTICES")" == 644 ]] || fail 'Wrong notices mode'
+  [[ "$("$root/crewshed")" == "command $version" ]] || fail 'Wrong command'
+  [[ "$("$root/crewshed-core")" == "core $version" ]] || fail 'Wrong core'
+  (cd "$root" && shasum -a 256 -c SHA256SUMS)
+}
+
+for version in "$first" "$second"; do
+  input="$work/$version"
+  mkdir "$input"
+  printf '#!/bin/bash\nset -euo pipefail\necho "command %s"\n' "$version" > "$input/command"
+  printf '#!/bin/bash\nset -euo pipefail\necho "core %s"\n' "$version" > "$input/core"
+  echo "Notices for $version" > "$input/notices"
+  "$builder" "$version" "$input/command" "$input/core" "$input/notices" "$input.pkg"
+  pkgutil --expand-full "$input.pkg" "$input/expanded"
+  dist="$input/expanded/Distribution"
+  component="$input/expanded/cli.pkg"
+  [[ "$(xmllint --xpath 'count(/installer-gui-script/domains[@enable_currentUserHome="true" and @enable_localSystem="false" and @enable_anywhere="false"])' "$dist")" == 1 ]] ||
+    fail 'Expected the home domain alone'
+  [[ "$(xmllint --xpath "count(/pkg-info[@identifier='$identifier' and @install-location='/.local/crewshed-cli' and @version='$version'])" "$component/PackageInfo")" == 1 ]] ||
+    fail 'Wrong component identity, location or version'
+  check_payload "$version" "$component/Payload"
+  cmp "$input/expanded/Resources/SETUP.txt" "$component/Payload/SETUP.txt"
+  for hook in preinstall postinstall; do
+    cmp "$scripts/macos-cli-installation.sh" "$component/Scripts/$hook"
+    [[ -x "$component/Scripts/$hook" ]] || fail "Not executable: $hook"
+  done
+done
+
+reject_build() {
+  if "$builder" "$@" "$work/invalid.pkg"; then
+    fail 'Accepted invalid inputs'
+  fi
+  [[ ! -e "$work/invalid.pkg" ]] || fail 'Left an invalid package'
+}
+
+input="$work/$first"
+for invalid in '' 0.1 00.1.2 0.1.2-beta 0.0.0-dryrun.3 0.1.65536; do
+  reject_build "$invalid" "$input/command" "$input/core" "$input/notices"
+done
+reject_build "$first" "$work/missing" "$input/core" "$input/notices"
+reject_build "$first" "$input/command" "$work/missing" "$input/notices"
+reject_build "$first" "$input/command" "$input/core" "$work/missing"
+
+if [[ $# == 0 ]]; then
+  echo 'Package inspection passed. No installation requested.'
+  exit 0
+fi
+[[ $# == 1 && "$1" == --install-on-hosted-mac && "${GITHUB_ACTIONS:-}" == true &&
+   "${RUNNER_ENVIRONMENT:-}" == github-hosted && "${RUNNER_OS:-}" == macOS &&
+   "${GITHUB_EVENT_NAME:-}" == pull_request && "$EUID" != 0 ]] ||
+  fail 'Installation tests require a disposable GitHub-hosted Mac pull request job.'
+for tool in installer timeout; do
+  command -v "$tool" >/dev/null || fail "Missing $tool"
+done
+
+root="$HOME/.local/crewshed-cli"
+link="$HOME/.local/bin/crewshed"
+receipt() {
+  pkgutil --volume "$HOME" --pkg-info "$identifier"
+}
+
+check_absent() {
+  for path in "$@"; do
+    [[ ! -L "$path" && ! -e "$path" ]] || fail "Unexpected entry: $path"
+  done
+}
+
+check_no_receipt() {
+  local installed
+  installed="$(pkgutil --volume "$HOME" --pkgs)"
+  if grep -Fxq "$identifier" <<< "$installed"; then
+    fail 'Unexpected package receipt'
+  fi
+}
+
+check_no_receipt
+[[ ! -L "$HOME/.local" && ! -L "$HOME/.local/bin" ]] || fail 'Redirected fixture parent'
+check_absent "$link" "$root"
+mkdir -p "$HOME/.local/bin" "$root"
+echo preserved > "$work/sentinel"
+cp "$work/sentinel" "$root/user-data"
+marshal="$HOME/.local/Marshal"
+check_absent "$marshal"
+cp "$work/sentinel" "$marshal"
+
+shell_state() {
+  for file in .profile .bash_profile .bashrc .zshenv .zprofile .zshrc .zlogin; do
+    if [[ -e "$HOME/$file" || -L "$HOME/$file" ]]; then
+      shasum -a 256 "$HOME/$file"
+    fi
+  done
+}
+shell_state > "$work/profiles"
+
+check_preserved() {
+  shell_state > "$work/current"
+  cmp "$work/profiles" "$work/current"
+  cmp "$work/sentinel" "$marshal"
+  cmp "$work/sentinel" "$root/user-data"
+}
+
+install_pkg() {
+  timeout -k 5s 300s /usr/sbin/installer -dumplog -pkg "$work/$1.pkg" \
+    -target CurrentUserHomeDirectory </dev/null > "$work/installer.log" 2>&1
+}
+
+reject_install() {
+  local result=0
+  install_pkg "$1" || result=$?
+  if [[ "$result" != 1 ]] || ! grep -F "Crewshed CLI: $2" "$work/installer.log"; then
+    tail -40 "$work/installer.log" >&2
+    fail "Expected refusal ($2), got $result"
+  fi
+}
+
+check_installation() {
+  check_payload "$1" "$root"
+  [[ -L "$link" && "$link" -ef "$root/crewshed" ]] || fail 'Wrong command link'
+  [[ "$("$link")" == "command $1" ]] || fail 'Link launches the wrong command'
+  receipt | grep -Fx "version: $1"
+  check_preserved
+}
+
+cp "$work/sentinel" "$root/crewshed-core"
+reject_install "$first" 'Move conflicting files'
+cmp "$work/sentinel" "$root/crewshed-core"
+check_absent "$root/crewshed" "$link"
+check_no_receipt
+unlink "$root/crewshed-core"
+ln -s "$work/nonexistent" "$link"
+reject_install "$first" 'Move the conflicting'
+[[ "$(readlink "$link")" == "$work/nonexistent" ]] || fail 'Replaced foreign link'
+check_absent "$root/crewshed" "$root/crewshed-core"
+check_no_receipt
+check_preserved
+unlink "$link"
+
+install_pkg "$first" || { tail -40 "$work/installer.log"; fail 'Installation failed'; }
+check_installation "$first"
+receipt > "$work/receipt"
+mv "$link" "$work/old-link"
+cp "$work/sentinel" "$link"
+reject_install "$second" 'Move the conflicting'
+cmp "$work/sentinel" "$link"
+unlink "$link"
+mv "$work/old-link" "$link"
+check_installation "$first"
+
+mv "$root/crewshed-core" "$work/old-core"
+cp "$work/sentinel" "$root/crewshed-core"
+reject_install "$second" 'Move conflicting files'
+cmp "$work/sentinel" "$root/crewshed-core"
+mv "$work/old-core" "$root/crewshed-core"
+check_installation "$first"
+
+mv "$root" "$work/redirected"
+ln -s "$work/redirected" "$root"
+reject_install "$second" 'Restore real'
+if "$work/redirected/uninstall" --yes; then
+  fail 'Removed through a redirected directory'
+fi
+[[ -L "$root" ]] || fail 'Changed the redirect'
+unlink "$root"
+mv "$work/redirected" "$root"
+check_installation "$first"
+receipt | cmp - "$work/receipt"
+
+install_pkg "$second" || { tail -40 "$work/installer.log"; fail 'Upgrade failed'; }
+check_installation "$second"
+"$root/uninstall" <<< no
+check_installation "$second"
+"$root/uninstall" <<< yes
+check_absent "$link" "$root/crewshed" "$root/crewshed-core" "$root/THIRD-PARTY-NOTICES" \
+  "$root/SETUP.txt" "$root/SHA256SUMS" "$root/uninstall"
+check_no_receipt
+check_preserved
+
+install_pkg "$second" || { tail -40 "$work/installer.log"; fail 'Reinstall failed'; }
+check_installation "$second"
+unlink "$link"
+ln -s "$marshal" "$link"
+"$root/uninstall" --yes </dev/null
+[[ "$(readlink "$link")" == "$marshal" ]] || fail 'Removed a changed link'
+check_absent "$root/crewshed" "$root/crewshed-core" "$root/uninstall"
+check_no_receipt
+check_preserved
+echo 'All hosted installation cases passed.'

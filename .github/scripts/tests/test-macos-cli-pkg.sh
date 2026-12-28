@@ -19,9 +19,45 @@ rewrite_manifest() {
   (cd "$1" && shasum -a 256 "${payload_files[@]:0:5}" > SHA256SUMS)
 }
 
-for tool in pkgutil xmllint; do
+for tool in pkgutil xmllint /usr/bin/perl; do
   command -v "$tool" >/dev/null || fail "Missing $tool"
 done
+
+# macOS lacks GNU timeout. keep the deadline outside the command so it
+# cannot cancel the timer or mistake a timeout for an installer refusal.
+run_with_timeout() {
+  /usr/bin/perl -MPOSIX=setpgid,WNOHANG -MTime::HiRes=clock_gettime,CLOCK_MONOTONIC,sleep -e '
+    use strict;
+    use warnings;
+    my $deadline = clock_gettime(CLOCK_MONOTONIC) + shift;
+    my $pid = fork();
+    defined $pid or die "fork: $!";
+    if (!$pid) {
+      setpgid(0, 0) or die "setpgid: $!";
+      exec { $ARGV[0] } @ARGV or die "exec: $!";
+    }
+    while (1) {
+      my $result = waitpid($pid, WNOHANG);
+      die "waitpid: $!" if $result < 0;
+      exit(($? & 127) ? 128 + ($? & 127) : $? >> 8) if $result == $pid;
+      my $remaining = $deadline - clock_gettime(CLOCK_MONOTONIC);
+      last if $remaining <= 0;
+      sleep($remaining < 0.1 ? $remaining : 0.1);
+    }
+    kill "KILL", -$pid or kill "KILL", $pid;
+    waitpid($pid, 0);
+    warn "Command timed out: $ARGV[0]\n";
+    exit 124;
+  ' -- "$@"
+}
+
+run_with_timeout 5 /usr/bin/true
+result=0
+run_with_timeout 5 /usr/bin/false || result=$?
+[[ "$result" == 1 ]] || fail "Lost refusal status: $result"
+result=0
+run_with_timeout 1 /bin/sleep 5 2> "$work/timeout.log" || result=$?
+[[ "$result" == 124 ]] || fail "Expected timeout, got $result"
 
 check_payload() {
   local version="$1" root="$2" input="$work/$1"
@@ -275,9 +311,7 @@ fi
    "${RUNNER_ENVIRONMENT:-}" == github-hosted && "${RUNNER_OS:-}" == macOS &&
    "${GITHUB_EVENT_NAME:-}" == pull_request && "$EUID" != 0 ]] ||
   fail 'Installation tests require a disposable GitHub-hosted Mac pull request job.'
-for tool in installer timeout; do
-  command -v "$tool" >/dev/null || fail "Missing $tool"
-done
+[[ -x /usr/sbin/installer ]] || fail 'Missing /usr/sbin/installer'
 
 root="$HOME/.local/crewshed-cli"
 link="$HOME/.local/bin/crewshed"
@@ -326,7 +360,7 @@ check_preserved() {
 }
 
 install_pkg() {
-  timeout -k 5s 300s /usr/sbin/installer -dumplog -pkg "$work/$1.pkg" \
+  run_with_timeout 300 /usr/sbin/installer -dumplog -pkg "$work/$1.pkg" \
     -target CurrentUserHomeDirectory </dev/null > "$work/installer.log" 2>&1
 }
 

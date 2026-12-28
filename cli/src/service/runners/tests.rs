@@ -1,6 +1,8 @@
 #![cfg(debug_assertions)]
 
 mod cleanup;
+mod restart;
+mod waiting;
 
 use super::*;
 use crate::instance::lifecycle::NoMonitor;
@@ -154,6 +156,12 @@ impl Case {
         let mut runtime = Runtime::new(&host);
         if let Some(readers) = &self.readers {
             hub.fleet.readers = Some(readers.clone());
+        }
+        if self
+            .readers
+            .as_ref()
+            .is_some_and(|readers| readers.available_permits() == 0)
+        {
             // inspect the first publication after the read, before a tick can repair it.
             runtime.ticker.reset_after(Duration::from_secs(60));
         }
@@ -314,12 +322,10 @@ async fn changed_loss_refuses_the_preview_and_if_idle_then_now_clears_the_board(
             ),
             "jobs_running"
         );
-        assert!(
-            peer.ask("core.stop", json!({"mode":"after_jobs","accept":"any"}))
-                .await
-                .get("error")
-                .is_some()
-        );
+        let wait = peer
+            .ask("core.stop", json!({"mode":"after_jobs","preview":true}))
+            .await;
+        assert_eq!(wait["result"]["preview"]["running_jobs"], json!([]));
         assert_eq!(shared.state.borrow().runners.up, 1);
         let stop = peer.ask("runners.stop", json!({"accept":"any"})).await;
         let op = wait_for(&mut peer, &stop).await;
@@ -378,6 +384,12 @@ async fn marshal_refuses_a_start_without_disrupting_the_current_runner() {
             reason(&peer.ask("runners.start", json!({})).await),
             "marshal_running"
         );
+        for preview in [true, false] {
+            let refused = peer
+                .ask("runners.restart", json!({"preview":preview,"accept":"any"}))
+                .await;
+            assert_eq!(reason(&refused), "marshal_running");
+        }
         assert_eq!(shared.state.borrow().runners.up, 1);
     })
     .await;

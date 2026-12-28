@@ -5,12 +5,18 @@ use crate::host_config::{Migration, MigrationFailure, Origin};
 use crate::instance::marshal::{MarshalLock, Remedy};
 use crate::instance::restart::{RestartPolicy, Verdict};
 use crate::token_store::TokenKey;
+use crate::validate::Plan;
 use crewshed_client::error::{ErrorData, ReasonCode, code};
 use crewshed_client::loss::RunnerRef;
 use crewshed_client::params::StartParams;
 use crewshed_client::state::{Activity, Leftover, Pool, Removed, StopReason};
+use std::time::Duration;
 use std::time::SystemTime;
 use tokio::sync::Semaphore;
+use tokio::time::Instant;
+
+mod requests;
+use requests::{Checking, Restart, Waiting, busy};
 
 #[derive(Default)]
 pub(in crate::service) struct Fleet {
@@ -18,6 +24,13 @@ pub(in crate::service) struct Fleet {
     pub starting: Option<String>,
     pub stopping: bool,
     pub ending: bool,
+    pub draining: bool,
+    pub checking: bool,
+    pub check: Option<Plan>,
+    pending: Option<Checking>,
+    waiting: Option<Waiting>,
+    restart: Option<Restart>,
+    cancel_reply: Option<Reply>,
     pub reason: Option<StopReason>,
     pub pools: Vec<Pool>,
     pub loss: Loss,
@@ -35,6 +48,9 @@ pub(in crate::service) struct Fleet {
     pub since: Option<SystemTime>,
     stops: Vec<String>,
     failed_jobs: Vec<RunnerRef>,
+    // jobs lost by the first half of a restart belong to that operation,
+    // not to a later stop that interrupts its start.
+    restart_jobs: Vec<RunnerRef>,
     cancelled: Option<CancelledBy>,
     failure: Option<ReasonCode>,
     retry: Option<(tokio::time::Instant, SystemTime)>,
@@ -43,6 +59,7 @@ pub(in crate::service) struct Fleet {
 
 pub(in crate::service) enum Event {
     Refresh,
+    Checked(Result<Vec<RunnerRef>, ReasonCode>),
     Started,
     Signal(ReasonCode),
     Ended(Option<(ReasonCode, SystemTime)>),
@@ -77,7 +94,15 @@ impl Fleet {
         state.leftovers.clone_from(&self.left);
         if let Some(since) = self.since {
             let (word, operation) = if self.stopping {
-                ("stopping", self.stops.first().cloned())
+                (
+                    "stopping",
+                    self.stops
+                        .first()
+                        .cloned()
+                        .or_else(|| self.restart.as_ref().map(|restart| restart.id.clone())),
+                )
+            } else if let Some(wait) = &self.waiting {
+                ("waiting", Some(wait.id.clone()))
             } else if self.starting.is_some()
                 || self.retry.is_some()
                 || self.booting
@@ -92,8 +117,10 @@ impl Fleet {
                 since: rfc3339(since),
                 operation,
             };
-            state.runners.wanted = self.active && !self.stopping;
-            state.runners.running = self.active && !self.stopping && word == "none";
+            state.runners.wanted =
+                self.active && (self.restart.is_some() || (!self.draining && !self.stopping));
+            state.runners.running =
+                self.active && !self.stopping && matches!(word, "none" | "waiting");
             state.runners.reason.clone_from(&self.reason);
             state.runners.restart_due = self.retry.map(|(_, due)| rfc3339(due));
             state.removed.clone_from(&self.removed);
@@ -106,7 +133,10 @@ impl Fleet {
 
     fn preview(&self) -> Loss {
         if !self.active || self.stopping {
-            return Loss::default();
+            return Loss {
+                start: self.restart.is_some(),
+                ..Loss::default()
+            };
         }
         let mut loss = self.loss.clone();
         loss.start =
@@ -115,10 +145,14 @@ impl Fleet {
     }
 
     pub(super) fn deadline(&self) -> Option<tokio::time::Instant> {
-        self.retry.map(|(at, _)| at)
+        self.waiting
+            .as_ref()
+            .and_then(|wait| wait.until)
+            .or_else(|| self.retry.map(|(at, _)| at))
     }
 
     fn stop(&mut self, loss: Loss) {
+        self.draining = false;
         self.stopping = true;
         self.since = Some(SystemTime::now());
         self.failed_jobs = loss.running_jobs;
@@ -198,54 +232,23 @@ impl Hub {
                 Err(code) => return reply.send(Err::<(), _>(errors::operation(code))),
             }
         }
-        let fleet = &mut self.fleet;
-        if fleet.stopping
-            || fleet.starting.is_some()
-            || fleet.retry.is_some()
-            || fleet.booting
-            || !fleet.reading.is_empty()
-        {
-            return reply.send(Err::<(), _>(Box::new(RpcError::of(
-                ReasonCode::Busy,
-                "the runners are changing state",
-                "Wait for the current operation to finish.",
-            ))));
+        if self.fleet.busy() {
+            return reply.send(Err::<(), _>(busy()));
         }
-        if let Some(message) = fleet
-            .marshal
-            .as_ref()
-            .and_then(|lock| lock.refusal(Remedy::Start))
-        {
-            if !fleet.active {
-                fleet.since = Some(SystemTime::now());
-                fleet.reason = Some(failure(ReasonCode::MarshalRunning));
+        if let Some(error) = self.fleet.marshal_error() {
+            if !self.fleet.active {
+                self.fleet.since = Some(SystemTime::now());
+                self.fleet.reason = Some(failure(ReasonCode::MarshalRunning));
             }
-            return reply.send(Err::<(), _>(Box::new(RpcError::of(
-                ReasonCode::MarshalRunning,
-                message,
-                "Quit Marshal and run runners start again.",
-            ))));
+            return reply.send(Err::<(), _>(error));
         }
-        if !fleet.active {
-            let (Some(folder), Some(profile)) = (self.configured.path.parent(), fleet.profile)
-            else {
-                return reply.send(Err::<(), _>(errors::fault()));
-            };
-            let folder = folder.to_path_buf();
-            let readers = fleet.readers();
-            let read = self.configured.runner_read();
-            // migration belongs to core launch. a cancelled read must never write.
-            fleet.reading.spawn(async move {
-                let permit = readers.acquire_owned().await.ok()?;
-                tokio::task::spawn_blocking(move || {
-                    let _permit = permit;
-                    config::load(&folder, profile, read)
-                })
-                .await
-                .ok()
-            });
-            fleet.preparing = true;
+        if !self.fleet.active {
+            if let Err(error) = self.read_plan() {
+                return reply.send(Err::<(), _>(error));
+            }
+            self.fleet.preparing = true;
         }
+        let fleet = &mut self.fleet;
         let id = self
             .operations
             .start(METHOD, origin, None, SystemTime::now());
@@ -283,6 +286,10 @@ impl Hub {
     }
 
     pub(super) fn loaded(&mut self, result: Result<Option<Configured>, tokio::task::JoinError>) {
+        if self.fleet.checking {
+            self.plan_read(result);
+            return;
+        }
         if !self.fleet.preparing {
             return;
         }
@@ -333,144 +340,6 @@ impl Hub {
         }
     }
 
-    pub(super) fn stop(
-        &mut self,
-        core: bool,
-        origin: ClientInfo,
-        params: StopParams,
-        reply: Reply,
-    ) -> Flow {
-        let method = if core { "core.stop" } else { "runners.stop" };
-        let compared = serde_json::to_string(&StopParams {
-            mode: params.mode,
-            wait_limit_seconds: params.wait_limit_seconds,
-            ..StopParams::default()
-        })
-        .unwrap_or_default();
-        if let Some(key) = &params.request_key {
-            match self.operations.repeated(key, method, &compared) {
-                Ok(Some(operation)) if !params.preview => {
-                    reply.send(Ok(OneOperation { operation }));
-                    return Flow::Continue;
-                }
-                Err(code) => {
-                    reply.send(Err::<(), _>(errors::operation(code)));
-                    return Flow::Continue;
-                }
-                _ => {}
-            }
-        }
-        let joining = if core && self.fleet.ending {
-            // a system shutdown can be stopping the runners without a client operation.
-            let Some(operation) = self
-                .operations
-                .running()
-                .into_iter()
-                .find(|op| op.method == method)
-            else {
-                reply.send(Err::<(), _>(errors::core_stopping()));
-                return Flow::Continue;
-            };
-            Some(operation)
-        } else {
-            None
-        };
-        let loss = self.fleet.preview();
-        if (!core && params.mode != StopMode::Now)
-            || (self.fleet.active && params.mode == StopMode::AfterJobs)
-        {
-            let mut error = RpcError::of(
-                ReasonCode::UnknownWord,
-                "this stop mode is not supported",
-                "Use now.",
-            );
-            error.code = code::INVALID_PARAMS;
-            error.data.place = Some("params.mode".into());
-            reply.send(Err::<(), _>(Box::new(error)));
-            return Flow::Continue;
-        }
-        if params.mode == StopMode::IfIdle
-            && (!loss.running_jobs.is_empty() || !loss.unknown_jobs.is_empty())
-        {
-            reply.send(Err::<(), _>(Box::new(RpcError::of(
-                ReasonCode::JobsRunning,
-                "jobs may still be running",
-                "Wait for them to finish.",
-            ))));
-            return Flow::Continue;
-        }
-        if params.preview {
-            reply.send(Ok(OrPreview::<OneOperation>::Preview { preview: loss }));
-            return Flow::Continue;
-        }
-        if !accepts(&params.accept, &loss) {
-            let mut error = RpcError::of(
-                ReasonCode::LossNotAccepted,
-                "stopping needs confirmation",
-                "Preview the stop and accept the loss.",
-            );
-            error.data.preview = Some(Box::new(loss));
-            reply.send(Err::<(), _>(Box::new(error)));
-            return Flow::Continue;
-        }
-        if let Some(operation) = joining {
-            if let Some(key) = params.request_key {
-                self.operations
-                    .remember(key, method, compared, operation.id.clone());
-            }
-            reply.send(Ok(OneOperation { operation }));
-            return Flow::Continue;
-        }
-        let mode = match params.mode {
-            StopMode::Now => "now",
-            StopMode::AfterJobs => "after_jobs",
-            StopMode::IfIdle => "if_idle",
-        };
-        let id =
-            self.operations
-                .start(method, origin.clone(), Some(mode.into()), SystemTime::now());
-        if let Some(key) = params.request_key {
-            self.operations.remember(key, method, compared, id.clone());
-        }
-        let by = CancelledBy {
-            method: method.into(),
-            origin,
-        };
-        if self.fleet.active && (!self.fleet.stopping || core) {
-            if !self.fleet.stopping {
-                self.fleet.stop(loss);
-                self.fleet.cancelled = Some(by);
-                if let Some(start) = &self.fleet.starting {
-                    self.operations.progress(start, "Cancelling the start.");
-                }
-            }
-            self.fleet.ending |= core;
-            self.fleet.stops.push(id.clone());
-            self.operations.progress(
-                &id,
-                if core {
-                    "Stopping the runners before the core shuts down."
-                } else {
-                    "Stopping the runners and cleaning up their workloads."
-                },
-            );
-            reply.send(self.found(&id));
-            return Flow::Continue;
-        }
-        let report = Report {
-            failed_jobs: Some(Vec::new()),
-            leftovers: Some(self.fleet.left.clone()),
-            removed: None,
-        };
-        self.complete(&id, report, None, None, self.revision());
-        let ends = core && !self.fleet.active;
-        if ends {
-            self.end(&by);
-        }
-        reply.send(self.found(&id));
-        if ends { Flow::End } else { Flow::Continue }
-    }
-
     fn complete(
         &mut self,
         id: &str,
@@ -514,6 +383,12 @@ impl Hub {
         let Some(id) = self.fleet.starting.take() else {
             return;
         };
+        let restarting = self
+            .operations
+            .find(&id)
+            .is_ok_and(|op| op.method == "runners.restart");
+        let mut jobs = std::mem::take(&mut self.fleet.restart_jobs);
+        jobs.extend_from_slice(&self.fleet.failed_jobs);
         let report = Report {
             removed: Some(
                 self.fleet
@@ -522,32 +397,51 @@ impl Hub {
                     .map(|r| r.items.clone())
                     .unwrap_or_default(),
             ),
-            failed_jobs: Some(self.fleet.failed_jobs.clone()),
-            leftovers: None,
+            failed_jobs: Some(jobs),
+            leftovers: restarting.then(|| self.fleet.left.clone()),
         };
         let by = self.fleet.cancelled.take();
         self.complete(&id, report, self.fleet.failure, by, self.revision() + 1);
+        if let Some(reply) = self.fleet.cancel_reply.take() {
+            reply.send(self.found(&id));
+        }
     }
 
     pub(super) fn event(&mut self, event: Event) -> Flow {
         let now = SystemTime::now();
         match event {
             Event::Refresh => {}
+            Event::Checked(result) => self.checked(result),
             Event::Started if !self.fleet.stopping => {
                 self.fleet.booting = false;
                 self.fleet.since = Some(now);
                 self.fleet.reason = None;
                 self.finish_start();
+                self.fleet.failed_jobs.clear();
             }
             Event::Started => {}
             Event::Signal(code) if !self.fleet.stopping => {
-                self.fleet.stop(self.fleet.preview());
+                self.abandon_check(busy());
+                self.interrupt_wait(Some(code));
+                if !self.fleet.stopping {
+                    self.fleet.stop(self.fleet.preview());
+                }
                 self.fleet.failure = Some(code);
             }
             Event::Signal(_) => {}
             Event::Ended(cause) => {
+                self.abandon_check(busy());
+                self.interrupt_wait(
+                    cause
+                        .map(|(code, _)| code)
+                        .filter(|code| *code != ReasonCode::OperationFailed),
+                );
                 self.fleet.booting = false;
                 self.fleet.since = Some(now);
+                if let Some(restart) = self.fleet.restart.take() {
+                    self.launch_checked(restart);
+                    return Flow::Continue;
+                }
                 if !self.fleet.stopping
                     && let Some((ReasonCode::OperationFailed, failed_at)) = cause
                     && let Verdict::RestartAfter(delay) =
@@ -569,6 +463,7 @@ impl Hub {
                     self.fleet.failure = cause.map(|(code, _)| code);
                 }
                 self.fleet.active = false;
+                let stopped_by_event = self.fleet.stopping;
                 self.fleet.stopping = false;
                 self.fleet.reason = Some(match self.fleet.failure {
                     Some(ReasonCode::OperationFailed) if self.fleet.ending => StopReason {
@@ -576,6 +471,11 @@ impl Hub {
                         message:
                             "The core is shutting down. Run runners start again after it stops."
                                 .into(),
+                    },
+                    Some(ReasonCode::OperationFailed) if stopped_by_event => StopReason {
+                        code: "runtime_failure".into(),
+                        message: "An error stopped the runners. Run runners start to try again."
+                            .into(),
                     },
                     Some(code) => failure(code),
                     None => StopReason {
@@ -614,6 +514,12 @@ impl Hub {
     }
 
     pub(super) fn shutdown(&mut self) {
+        self.abandon_check(errors::core_stopping());
+        self.interrupt_wait(Some(ReasonCode::OperationFailed));
+        if let Some(restart) = self.fleet.restart.take() {
+            self.fleet.starting = Some(restart.id);
+            self.fleet.failure = Some(ReasonCode::OperationFailed);
+        }
         if !self.fleet.stopping {
             self.fleet.stop(self.fleet.preview());
             self.fleet.failure = Some(ReasonCode::OperationFailed);

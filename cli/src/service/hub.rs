@@ -31,6 +31,7 @@ use crate::token_store::TokenStore;
 pub(super) enum Ask {
     Start(crewshed_client::params::StartParams),
     StopRunners(StopParams),
+    Restart(StopParams),
     Tokens(tokens::Request),
     Status,
     Stop(StopParams),
@@ -224,17 +225,39 @@ impl Hub {
                     refresh_pools = true;
                 }
                 event = engine.next() => {
+                    // a store write can already have changed a key before its
+                    // answer reaches us. that answer starts a fresh check.
+                    if matches!(event, runners::Event::Checked(_)) && matches!(active, Some((_, false))) {
+                        continue;
+                    }
                     if !matches!(event, runners::Event::Refresh) {
+                        // the board is already empty when the runtime ends.
+                        // preserve the jobs the wait was still following.
+                        let jobs = (matches!(event, runners::Event::Ended(_)) && self.fleet.draining)
+                            .then(|| std::mem::take(&mut self.fleet.loss.running_jobs));
                         engine.inspect(&mut self.fleet, &mut self.configured);
+                        if let Some(jobs) = jobs {
+                            self.fleet.loss.running_jobs = jobs;
+                        }
                     }
                     let flow = self.event(event);
-                    engine.inspect(&mut self.fleet, &mut self.configured);
-                    self.publish();
+                    if self.fleet.launch {
+                        refresh_pools = true;
+                    } else {
+                        engine.inspect(&mut self.fleet, &mut self.configured);
+                        self.publish();
+                    }
                     if flow == Flow::End { break; }
                 }
-                () = runners::deadline(deadline) => self.retry(),
+                () = runners::deadline(deadline) => {
+                    engine.inspect(&mut self.fleet, &mut self.configured);
+                    self.expired();
+                },
                 Some(done) = work.join_next(), if active.is_some() => {
-                    if let Some((reply, _)) = active.take() {
+                    if let Some((reply, read_only)) = active.take() {
+                        if !read_only {
+                            self.recheck_tokens();
+                        }
                         self.answer_token(done, reply,&mut engine);
                     }
                 }
@@ -252,6 +275,7 @@ impl Hub {
                     if flow == Flow::End { break }
                 }
             }
+            self.finish_drain();
             engine.apply(&mut self.fleet, &self.configured);
             if refresh_pools {
                 // a status request during the read may have restored the old pool rows.
@@ -259,6 +283,7 @@ impl Hub {
             }
             self.publish();
         }
+        self.abandon_check(errors::core_stopping());
         self.fleet.ending = true;
         // closing admission tells new connections to refuse the handshake while a
         // replacement finishes. the ending notice waits for the writer's answer.
@@ -323,6 +348,7 @@ impl Hub {
         match told {
             ToHub::Call(call) => self.handle(*call),
             ToHub::Left => {
+                self.drop_abandoned_preview();
                 self.waiting.retain(|(_, reply, _)| !reply.to.is_closed());
                 self.token_calls
                     .retain(|(request, reply)| !request.read_only() || !reply.to.is_closed());
@@ -354,10 +380,13 @@ impl Hub {
                 self.publish();
                 reply.send(Ok(self.status()));
             }
-            Ask::Start(_) | Ask::StopRunners(_) if self.fleet.ending && !self.fleet.active => {
+            Ask::Start(_) | Ask::Restart(_) | Ask::StopRunners(_)
+                if self.fleet.ending && !self.fleet.active =>
+            {
                 reply.send(Err::<(), _>(errors::core_stopping()))
             }
             Ask::Start(params) => self.start(origin, params, reply),
+            Ask::Restart(params) => self.restart(origin, params, reply),
             Ask::StopRunners(params) => return self.stop(false, origin, params, reply),
             Ask::Stop(params) => return self.stop(true, origin, params, reply),
             Ask::List => reply.send(Ok(crewshed_client::result::Operations {
@@ -373,10 +402,7 @@ impl Hub {
                 }
                 _ => reply.send(self.found(&id)),
             },
-            Ask::Cancel(params) => reply.send(
-                self.found(&params.operation)
-                    .and_then(|_| Err::<OneOperation, _>(errors::not_cancellable())),
-            ),
+            Ask::Cancel(params) => self.cancel(origin, params, reply),
         }
         Flow::Continue
     }

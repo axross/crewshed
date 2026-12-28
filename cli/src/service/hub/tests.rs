@@ -570,3 +570,81 @@ fn the_revision_moves_only_when_the_state_changes() {
     assert_eq!(state.borrow().state_revision, 2);
     assert_eq!(rig.ask(Ask::Status)["result"]["state_revision"], 2);
 }
+
+#[tokio::test(start_paused = true)]
+async fn only_a_runtime_failure_advances_a_waiting_restart_to_its_start() {
+    use crewshed_client::error::ReasonCode;
+    use crewshed_client::loss::RunnerRef;
+    use runners::Event;
+
+    for event in [
+        None,
+        Some(ReasonCode::Slept),
+        Some(ReasonCode::NetworkChanged),
+        Some(ReasonCode::OperationFailed),
+    ] {
+        for action in ["runners.stop", "runners.restart", "core.stop"] {
+            let folder = Folder::new();
+            folder.write("config.toml", TWO_POOLS);
+            let mut rig = Rig::new();
+            rig.hub.configured = configured(&folder);
+            let fleet = &mut rig.hub.fleet;
+            fleet.active = true;
+            fleet.since = Some(SystemTime::now());
+            fleet.profile = Some(Profile::Axpc);
+            let slot = RunnerRef {
+                pool: "d".to_string(),
+                slot: 1,
+            };
+            fleet.loss.runners.push(slot.clone());
+            fleet.loss.running_jobs.push(slot.clone());
+            let params = StopParams {
+                mode: StopMode::AfterJobs,
+                accept: Accept::Any,
+                ..StopParams::default()
+            };
+            let answer = match action {
+                "runners.stop" => rig.ask(Ask::StopRunners(params)),
+                "core.stop" => rig.ask(Ask::Stop(params)),
+                _ => {
+                    rig.send(Ask::Restart(params));
+                    let loaded = rig.hub.fleet.reading.join_next().await.unwrap();
+                    rig.hub.loaded(loaded);
+                    rig.hub.event(Event::Checked(Ok(vec![slot.clone()])));
+                    rig.answered().unwrap()
+                }
+            };
+            assert!(rig.hub.fleet.draining, "{answer}");
+            let id = answer["result"]["operation"]["id"]
+                .as_str()
+                .unwrap()
+                .to_string();
+            let cause = if let Some(signal) = event {
+                rig.hub.event(Event::Signal(signal));
+                assert!(rig.hub.fleet.stopping);
+                None
+            } else {
+                Some((ReasonCode::OperationFailed, SystemTime::now()))
+            };
+            let flow = rig.hub.event(Event::Ended(cause));
+            assert_eq!(flow == Flow::End, action == "core.stop");
+            assert!(rig.hub.fleet.deadline().is_none());
+            let returning = action == "runners.restart" && event.is_none();
+            assert_eq!(rig.hub.fleet.launch, returning);
+            if returning {
+                rig.hub.event(Event::Started);
+            }
+            let finished = rig.ask(Ask::Get(id));
+            let op = &finished["result"]["operation"];
+            if let Some(signal) = event
+                && action == "runners.restart"
+            {
+                assert_eq!(op["state"], "failed");
+                assert_eq!(op["error"]["reason"], json!(signal));
+            } else {
+                assert_eq!(op["state"], "succeeded", "{op}");
+            }
+            assert_eq!(op["result"]["failed_jobs"], json!([slot]), "{op}");
+        }
+    }
+}

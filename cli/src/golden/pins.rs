@@ -26,9 +26,9 @@ pub const DOCKER_GROUP_ID: u32 = 123;
 /// where Docker reads its configuration.
 pub const DOCKER_DAEMON_CONFIG_PATH: &str = "/etc/docker/daemon.json";
 
-/// the address of Docker's default bridge in the VM. Its network is outside every
+/// the address of Docker's default bridge in the VM. its network is outside every
 /// range Softnet picks a VM's subnet from, so the VM's gateway, which is also its DNS
-/// server, is never inside it. It is the bridge's own address, so a host address and
+/// server, is never inside it. it is the bridge's own address, so a host address and
 /// not the network's.
 pub const DOCKER_BRIDGE_ADDRESS: &str = "192.168.128.1/24";
 

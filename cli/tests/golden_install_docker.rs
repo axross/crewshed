@@ -87,7 +87,7 @@ impl Guest {
     }
 
     /// runs the step's own script and arguments, with the apt source and Docker's
-    /// configuration written under the temporary directory. The umask leaves a new
+    /// configuration written under the temporary directory. the umask leaves a new
     /// file or directory to its owner alone, so any wider mode is the step's own.
     fn run(&self) -> Output {
         let call = &self.call;

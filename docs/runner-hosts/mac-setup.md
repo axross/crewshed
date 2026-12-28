@@ -123,8 +123,9 @@ overlaps it. The runtime does not read the ranges: its warning for a newer patch
 says only that the version is untested.
 
 If a range does overlap it, open an issue in this repository. The address is built
-into the golden VM, and no setting changes it. Until a new version moves the bridge, a
-`restart` replaces a job VM that is stuck this way.
+into the golden VM, and no setting changes it. Until a new version moves the bridge,
+choose Stop All and then Start All in the Mac app to replace a job VM that is stuck this
+way. Stop All stops every running job.
 
 **A boot failure that names this section.** A boot failure's text names this
 section when Tart's output carries `Softnet process terminated prematurely` or

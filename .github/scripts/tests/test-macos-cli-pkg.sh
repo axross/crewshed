@@ -49,6 +49,7 @@ for version in "$first" "$second"; do
   [[ "$(xmllint --xpath "count(/pkg-info[@identifier='$identifier' and @install-location='/.local/crewshed-cli' and @version='$version'])" "$component/PackageInfo")" == 1 ]] ||
     fail 'Wrong component identity, location or version'
   check_payload "$version" "$component/Payload"
+  cmp "$component/Scripts/expected" "$component/Payload/SHA256SUMS"
   cmp "$input/expanded/Resources/SETUP.txt" "$component/Payload/SETUP.txt"
   for hook in preinstall postinstall; do
     cmp "$scripts/macos-cli-installation.sh" "$component/Scripts/$hook"
@@ -70,6 +71,97 @@ done
 reject_build "$first" "$work/missing" "$input/core" "$input/notices"
 reject_build "$first" "$input/command" "$work/missing" "$input/notices"
 reject_build "$first" "$input/command" "$input/core" "$work/missing"
+
+check_removed_payload() {
+  local folder="$1" file
+  for file in crewshed crewshed-core THIRD-PARTY-NOTICES SETUP.txt SHA256SUMS uninstall; do
+    [[ ! -e "$folder/$file" && ! -L "$folder/$file" ]] || fail "Left behind $file"
+  done
+}
+
+(
+  fixture="$(cd "$work" && /bin/pwd -P)/fixture"
+  export fixture
+  bin="$fixture/.local/bin"
+  root="$fixture/.local/crewshed-cli"
+  mkdir -p "$bin" "$root" "$fixture/hooks"
+  cat > "$fixture/stand-ins" <<'STUBS'
+set -euo pipefail
+dscacheutil() {
+  printf 'dir: %s\n' "$fixture"
+}
+pkgutil() {
+  [[ "$1" == --volume && "$2" == "$fixture" ]] || exit 2
+  case "$3" in
+    --pkg-info) test -f "$fixture/receipt" ;;
+    --forget)
+      [[ ! -e "$fixture/fail-forget" ]] || return 1
+      /bin/unlink "$fixture/receipt"
+      ;;
+    *) exit 2 ;;
+  esac
+}
+unlink() {
+  [[ "$PWD" == "$fixture/.local/bin" || "$PWD" == "$fixture/.local/crewshed-cli" ]] || exit 2
+  [[ "$1" != */* || "$1" == "$fixture/.local/"* ]] || exit 2
+  if [[ -e "$fixture/swap" && ! -e "$PWD.saved" ]]; then
+    mv "$PWD" "$PWD.saved"
+    ln -s "$fixture/foreign" "$PWD"
+  fi
+  /bin/unlink "$1"
+}
+STUBS
+  cp "$component/Scripts/expected" "$fixture/hooks/expected"
+  for hook in preinstall postinstall; do
+    cat "$fixture/stand-ins" "$component/Scripts/$hook" > "$fixture/hooks/$hook"
+  done
+  cat "$fixture/stand-ins" "$component/Payload/uninstall" > "$fixture/hooks/uninstall"
+  preinstall="$fixture/hooks/preinstall"
+  uninstall="$fixture/hooks/uninstall"
+  cp "$component/Payload/"* "$root/"
+  touch "$fixture/receipt"
+  /bin/bash "$fixture/hooks/postinstall"
+  unlink "$root/crewshed"
+  /bin/bash "$preinstall"
+  mv "$root/SHA256SUMS" "$fixture/manifest"
+  /bin/bash "$preinstall"
+  echo unrelated > "$root/crewshed"
+  if /bin/bash "$preinstall"; then
+    fail 'Accepted a foreign file during repair without a manifest'
+  fi
+  grep -Fx unrelated "$root/crewshed"
+  unlink "$root/crewshed"
+  cp "$fixture/manifest" "$root/SHA256SUMS"
+  echo 'unexpected path' >> "$root/SHA256SUMS"
+  if /bin/bash "$uninstall" --yes; then
+    fail 'Accepted an extra manifest record'
+  fi
+  cmp "$component/Payload/crewshed-core" "$root/crewshed-core"
+  mv "$fixture/manifest" "$root/SHA256SUMS"
+  touch "$fixture/fail-forget"
+  if /bin/bash "$uninstall" --yes; then
+    fail 'Ignored failed receipt cleanup'
+  fi
+  check_removed_payload "$root"
+  [[ -f "$fixture/receipt" ]] || fail 'Lost the receipt'
+  /bin/bash "$preinstall"
+  unlink "$fixture/fail-forget"
+  cp "$component/Payload/"* "$root/"
+  /bin/bash "$fixture/hooks/postinstall"
+  mkdir "$fixture/foreign"
+  for file in crewshed crewshed-core THIRD-PARTY-NOTICES SETUP.txt SHA256SUMS uninstall; do
+    echo preserved > "$fixture/foreign/$file"
+  done
+  touch "$fixture/swap"
+  /bin/bash "$uninstall" --yes
+  [[ -L "$bin" && -L "$root" && ! -L "$bin.saved/crewshed" ]] || fail 'Missed directory swap'
+  check_removed_payload "$root.saved"
+  for file in crewshed crewshed-core THIRD-PARTY-NOTICES SETUP.txt SHA256SUMS uninstall; do
+    grep -Fxq preserved "$fixture/foreign/$file"
+  done
+  [[ ! -e "$fixture/receipt" ]] || fail 'Left the repaired receipt'
+  echo 'Interrupted removal, repair and directory swap cases passed.'
+)
 
 if [[ $# == 0 ]]; then
   echo 'Package inspection passed. No installation requested.'
@@ -200,18 +292,22 @@ check_installation "$second"
 "$root/uninstall" <<< no
 check_installation "$second"
 "$root/uninstall" <<< yes
-check_absent "$link" "$root/crewshed" "$root/crewshed-core" "$root/THIRD-PARTY-NOTICES" \
-  "$root/SETUP.txt" "$root/SHA256SUMS" "$root/uninstall"
+check_absent "$link"
+check_removed_payload "$root"
 check_no_receipt
 check_preserved
 
 install_pkg "$second" || { tail -40 "$work/installer.log"; fail 'Reinstall failed'; }
 check_installation "$second"
+unlink "$root/crewshed-core"
+unlink "$root/SHA256SUMS"
+install_pkg "$second" || { tail -40 "$work/installer.log"; fail 'Repair failed'; }
+check_installation "$second"
 unlink "$link"
 ln -s "$marshal" "$link"
 "$root/uninstall" --yes </dev/null
 [[ "$(readlink "$link")" == "$marshal" ]] || fail 'Removed a changed link'
-check_absent "$root/crewshed" "$root/crewshed-core" "$root/uninstall"
+check_removed_payload "$root"
 check_no_receipt
 check_preserved
 echo 'All hosted installation cases passed.'

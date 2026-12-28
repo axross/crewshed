@@ -52,6 +52,7 @@ SETUP
   shasum -a 256 crewshed crewshed-core THIRD-PARTY-NOTICES uninstall SETUP.txt > SHA256SUMS
 )
 cp "$root/SETUP.txt" "$work/resources/SETUP.txt"
+cp "$root/SHA256SUMS" "$work/hooks/expected"
 
 identifier=app.axross.crewshed.cli
 pkgbuild --root "$root" --install-location /.local/crewshed-cli \

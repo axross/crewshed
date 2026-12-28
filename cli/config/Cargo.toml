@@ -1,0 +1,16 @@
+[package]
+name = "crewshed-config"
+version.workspace = true
+edition = "2024"
+description = "Host configuration validation and display for Crewshed"
+publish = false
+
+[dependencies]
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml_edit.workspace = true
+toml_parser = { version = "1.1.5", default-features = false, features = ["std"] }
+
+[lints]
+workspace = true

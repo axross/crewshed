@@ -10,7 +10,7 @@ use toml_parser::decoder::Encoding;
 use toml_parser::parser::{EventReceiver, parse_document};
 use toml_parser::{ErrorSink, Source, Span};
 
-use crate::command::MAX_CONFIG_BYTES;
+use crate::MAX_CONFIG_BYTES;
 use crate::json::{Number, Object, Value};
 
 use super::json_reader::key_name as tree_name;

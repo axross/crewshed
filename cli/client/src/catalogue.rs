@@ -15,12 +15,74 @@ use crate::params::{
     SetTokenParams, StartParams, StateWaitParams, StopParams, SubscribeParams, UnsubscribeParams,
 };
 use crate::result::{
-    CoreStatus, Empty, Hello, OneOperation, Operations, OrPreview, Subscribed, TokenChanged, Tokens,
+    CoreStarted, CoreStatus, CoreVersions, Empty, Hello, OneOperation, Operations, OrPreview,
+    StopWithoutAnswer, Subscribed, TokenChanged, Tokens,
 };
 use crate::state::State;
 
+/// the document that the command line prints, including the results that
+/// have no method, and the error it writes to standard error.
+#[derive(Serialize, JsonSchema)]
+pub struct CommandLine {
+    #[serde(flatten)]
+    pub protocol: Description,
+    pub commands: std::collections::BTreeMap<String, Value>,
+    pub error: Value,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct CommandError<'a> {
+    #[serde(flatten)]
+    pub data: &'a ErrorData,
+    pub message: &'a str,
+}
+
+#[derive(JsonSchema, Serialize)]
+#[serde(untagged)]
+pub enum StopResult<T> {
+    Answer(Box<T>),
+    NoAnswer(StopWithoutAnswer),
+}
+
+#[must_use]
+pub fn command_line() -> CommandLine {
+    let commands = [
+        ("core start", written::<OrPreview<CoreStarted>>()),
+        (
+            "core stop",
+            written::<StopResult<OrPreview<OneOperation>>>(),
+        ),
+        ("core version", written::<CoreVersions>()),
+        ("core status", written::<CoreStatus>()),
+        ("runners start", written::<OneOperation>()),
+        (
+            "runners stop",
+            written::<StopResult<OrPreview<OneOperation>>>(),
+        ),
+        ("runners restart", written::<OrPreview<OneOperation>>()),
+        ("runners status", written::<State>()),
+        ("runners status --follow", written::<Update>()),
+        ("operations list", written::<Operations>()),
+        ("operations show", written::<OneOperation>()),
+        ("operations follow", written::<StopResult<OneOperation>>()),
+        ("operations cancel", written::<OrPreview<OneOperation>>()),
+        ("tokens list", written::<Tokens>()),
+        ("tokens set", written::<TokenChanged>()),
+        ("tokens remove", written::<OrPreview<TokenChanged>>()),
+        ("describe", written::<CommandLine>()),
+    ]
+    .into_iter()
+    .map(|(name, schema)| (name.to_string(), schema))
+    .collect();
+    CommandLine {
+        protocol: describe(),
+        commands,
+        error: written::<CommandError<'_>>(),
+    }
+}
+
 /// the methods of this version, in the order [`describe`] lists them.
-pub(crate) const METHODS: [&str; 19] = [
+pub const METHODS: [&str; 19] = [
     "core.hello",
     "core.ping",
     "core.status",

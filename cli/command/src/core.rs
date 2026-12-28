@@ -47,7 +47,11 @@ fn require(reached: &Reached, method: &str, output: &mut Output<'_>) -> Result<(
     if hello.version != VERSION {
         if matches!(
             method,
-            "runners.stop" | "core.stop" | "operations.get" | "operations.wait"
+            "runners.stop"
+                | "core.stop"
+                | "operations.get"
+                | "operations.wait"
+                | "operations.cancel"
         ) {
             return Ok(());
         }
@@ -194,15 +198,25 @@ pub async fn execute(
         Err(error) => return output.error(&error),
     };
     let ended = match &invocation.verb {
+        Verb::Cancel(params) => {
+            let cancel = operations::cancel(&finder, params.clone(), output, waited);
+            if params.preview {
+                read_by(deadline, cancel).await
+            } else {
+                cancel.await
+            }
+        }
         Verb::Start { preview: true } => preview_start(&finder, output).await,
         Verb::Start { preview: false } => start(finder, core_program(invocation), output).await,
-        Verb::Stop(asked) | Verb::StopRunners(asked) => {
+        Verb::Stop(asked) | Verb::StopRunners(asked) | Verb::Restart(asked) => {
             let method = if matches!(invocation.verb, Verb::Stop(_)) {
                 "core.stop"
+            } else if matches!(invocation.verb, Verb::Restart(_)) {
+                "runners.restart"
             } else {
                 "runners.stop"
             };
-            let stop = operations::stop(&finder, method, asked, output, waited);
+            let stop = operations::stop(&finder, invocation, method, asked, output, waited);
             if asked.preview {
                 read_by(deadline, stop).await
             } else {

@@ -43,11 +43,11 @@ fn the_test_arguments_are_taken_by_a_debug_build_only() {
         &["--test-root", "folder", "--test-account-unread"],
         &["--test-root", "folder", "--test-place-unread"],
     ] {
-        // `describe` is a command of a later version: taken arguments end with 15,
+        // `licenses` is a command of a later version: taken arguments end with 15,
         // and refused ones with 2
         let ends = |arguments: &[&str], expected| {
             let mut args = arguments.to_vec();
-            args.push("describe");
+            args.push("licenses");
             let output = ran(&args);
             assert_eq!(output.status.code(), Some(expected), "{args:?}: {output:?}");
         };

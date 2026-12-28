@@ -67,6 +67,7 @@ async fn the_handshake_lists_what_is_served_and_no_more() {
             "core.hello",
             "core.ping",
             "core.status",
+            "core.describe",
             "core.stop",
             "state.get",
             "state.wait",
@@ -78,22 +79,14 @@ async fn the_handshake_lists_what_is_served_and_no_more() {
             "operations.cancel",
             "runners.start",
             "runners.stop",
+            "runners.restart",
             "tokens.list",
             "tokens.set",
             "tokens.remove",
         ])
     );
-    // each listed method is served, and every other one of the protocol is not
-    for method in crewshed_client::catalogue::describe().methods {
-        let method = method.name.as_str();
-        if METHODS.contains(&method) {
-            continue;
-        }
-        let answer = peer.ask(method, json!({})).await;
-        assert_eq!(reason(&answer), "unknown_method", "{method}");
-        assert_eq!(answer["error"]["code"], -32601);
-        assert_eq!(answer["error"]["data"]["category"], "unsupported");
-    }
+    let answer = peer.ask("core.describe", json!({})).await;
+    assert_eq!(answer["result"], json!(describe()));
 }
 
 #[tokio::test(start_paused = true)]
@@ -576,6 +569,8 @@ async fn a_client_of_no_common_version_may_only_use_what_keeps_its_form() {
         "events.subscribe",
         "operations.list",
         "runners.start",
+        "runners.restart",
+        "core.describe",
     ] {
         let answer = peer.ask(method, json!({})).await;
         assert_eq!(reason(&answer), "no_common_version", "{method}");
@@ -584,8 +579,10 @@ async fn a_client_of_no_common_version_may_only_use_what_keeps_its_form() {
     assert!(peer.ask("core.status", json!({})).await["result"].is_object());
     let runners = peer.ask("runners.stop", json!({})).await;
     assert_eq!(runners["result"]["operation"]["state"], "succeeded");
-    let unknown = peer.ask("operations.get", json!({"operation": "x"})).await;
-    assert_eq!(reason(&unknown), "unknown_operation");
+    for method in ["operations.get", "operations.cancel"] {
+        let unknown = peer.ask(method, json!({"operation": "x"})).await;
+        assert_eq!(reason(&unknown), "unknown_operation");
+    }
     let stopped = peer.ask("core.stop", json!({})).await;
     assert_eq!(stopped["result"]["operation"]["state"], "succeeded");
     assert_eq!(peer.read().await["method"], "core.ending");

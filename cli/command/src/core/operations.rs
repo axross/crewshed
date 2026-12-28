@@ -6,7 +6,7 @@ use crewshed_client::error::{Category, ErrorData, ReasonCode, RpcError};
 use crewshed_client::find::{Finder, Reached};
 use crewshed_client::loss::Accept;
 use crewshed_client::operation::{Operation, OperationState};
-use crewshed_client::params::{NoParams, OperationParams, StartParams, StopParams};
+use crewshed_client::params::{CancelParams, NoParams, OperationParams, StartParams, StopParams};
 use crewshed_client::result::{OneOperation, Operations, OrPreview, StopWithoutAnswer};
 use crewshed_client::stop;
 use tokio::time::Instant;
@@ -160,14 +160,93 @@ fn changed(error: CallError) -> Failure {
     }
 }
 
+async fn confirmation(
+    error: &CallError,
+    accepted: &Accept,
+    method: &str,
+    output: &mut Output<'_>,
+) -> Result<Option<Accept>, Failure> {
+    if let CallError::Core(error) = error
+        && error.data.category == Category::ConfirmationRequired
+        && accepted == &Accept::Nothing
+        && let Some(loss) = &error.data.preview
+    {
+        if terminals()
+            && prompt(
+                output,
+                &format!("{}\nProceed with {method}? [y/N]", preview_words(loss)),
+            )
+            .await
+        {
+            return Ok(Some(Accept::Loss(*loss.clone())));
+        }
+        let mut refusal = RpcError::of(
+            ReasonCode::NotConfirmed,
+            "the request was not confirmed",
+            "Use --preview to check the loss, then confirm on a terminal or use --yes.",
+        );
+        refusal.data.preview = Some(loss.clone());
+        return Err(Box::new(refusal));
+    }
+    Ok(None)
+}
+
+pub(super) async fn cancel(
+    finder: &Finder,
+    mut params: CancelParams,
+    output: &mut Output<'_>,
+    waited: &RefCell<Option<String>>,
+) -> Result<u8, Failure> {
+    let method = "operations.cancel";
+    let mut reached = finder.find().await?.ok_or_else(|| Box::new(no_core()))?;
+    require(&reached, method, output)?;
+    if !params.preview {
+        *waited.borrow_mut() = Some(params.operation.clone());
+    }
+    let mut answered: Result<OrPreview<OneOperation>, _> = if params.preview {
+        reached.connection.call(method, &params).await
+    } else {
+        with_progress(&mut reached, method, &params, &params.operation, output).await
+    };
+    if !params.preview
+        && let Err(error) = &answered
+        && let Some(accept) = confirmation(error, &params.accept, method, output).await?
+    {
+        params.accept = accept;
+        answered = with_progress(&mut reached, method, &params, &params.operation, output).await;
+    }
+    let answer = answered.map_err(if params.preview { unanswered } else { changed })?;
+    match &answer {
+        OrPreview::Preview { preview } if params.preview => {
+            output.result(&answer, &preview_words(preview))
+        }
+        OrPreview::Done(done)
+            if !params.preview
+                && done.operation.id == params.operation
+                && done.operation.state != OperationState::Running =>
+        {
+            output.result(done, &described(&done.operation))
+        }
+        _ => return Err(unanswered(CallError::BadAnswer)),
+    }
+    Ok(output.done())
+}
+
 pub(super) async fn stop(
     finder: &Finder,
+    invocation: &Invocation,
     method: &str,
     asked: &Stop,
     output: &mut Output<'_>,
     waited: &RefCell<Option<String>>,
 ) -> Result<u8, Failure> {
-    let Some(mut reached) = finder.find().await? else {
+    let mut reached = if method == "runners.restart" && !asked.preview {
+        ensure_started(finder.clone(), core_program(invocation), output).await?
+    } else if let Some(reached) = finder.find().await? {
+        reached
+    } else if method == "runners.restart" {
+        return Err(Box::new(no_core()));
+    } else {
         output.note("no core runs, so there is nothing to stop");
         output.result(
             &StopWithoutAnswer {
@@ -200,27 +279,10 @@ pub(super) async fn stop(
     // a refusal with accept=none already contains the preview. a second refusal
     // means the loss changed and must reach the caller.
     let mut answered = reached.connection.call(method, &params).await;
-    if let Err(CallError::Core(error)) = &answered
-        && error.data.category == Category::ConfirmationRequired
-        && params.accept == Accept::Nothing
-        && let Some(loss) = &error.data.preview
+    if let Err(error) = &answered
+        && let Some(accept) = confirmation(error, &params.accept, method, output).await?
     {
-        if !terminals()
-            || !prompt(
-                output,
-                &format!("{}\nProceed with {method}? [y/N]", preview_words(loss)),
-            )
-            .await
-        {
-            let mut refusal = RpcError::of(
-                ReasonCode::NotConfirmed,
-                "the stop was not confirmed",
-                "Use --preview to check the loss, then confirm on a terminal or use --yes.",
-            );
-            refusal.data.preview = Some(loss.clone());
-            return Err(Box::new(refusal));
-        }
-        params.accept = Accept::Loss(*loss.clone());
+        params.accept = accept;
         answered = reached.connection.call(method, &params).await;
     }
     let result = match answered {
@@ -238,8 +300,25 @@ async fn wait(
     params: &OperationParams,
     output: &mut Output<'_>,
 ) -> Result<OneOperation, CallError> {
+    with_progress(
+        reached,
+        "operations.wait",
+        params,
+        &params.operation,
+        output,
+    )
+    .await
+}
+
+async fn with_progress<R: serde::de::DeserializeOwned>(
+    reached: &mut Reached,
+    method: &str,
+    params: &impl serde::Serialize,
+    operation: &str,
+    output: &mut Output<'_>,
+) -> Result<R, CallError> {
     let hello = reached.connection.hello();
-    let request = reached.connection.call("operations.wait", params);
+    let request = reached.connection.call(method, params);
     if hello.version != VERSION || !hello.topics.iter().any(|topic| topic == "state") {
         return request.await;
     }
@@ -251,7 +330,7 @@ async fn wait(
         () = runners::progress(
             &reached.connection,
             &mut reached.notifications,
-            &params.operation,
+            operation,
             output,
         ) => request.await,
     }

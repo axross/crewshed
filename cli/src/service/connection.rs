@@ -39,26 +39,7 @@ use super::errors;
 use super::hub::{Ask, Call, Reply, ToHub, WaitPlace, Waits, response};
 use super::tokens::Request as TokenRequest;
 
-/// the methods the core serves, which the handshake lists.
-pub(super) const METHODS: [&str; 17] = [
-    "core.hello",
-    "core.ping",
-    "core.status",
-    "core.stop",
-    "state.get",
-    "state.wait",
-    "events.subscribe",
-    "events.unsubscribe",
-    "operations.list",
-    "operations.get",
-    "operations.wait",
-    "operations.cancel",
-    "runners.start",
-    "runners.stop",
-    "tokens.list",
-    "tokens.set",
-    "tokens.remove",
-];
+pub(super) use crewshed_client::catalogue::METHODS;
 
 /// the topics the core serves.
 pub(super) const TOPICS: [&str; 1] = ["state"];
@@ -570,6 +551,13 @@ impl Session {
                 let answer = read::<NoParams>(params).map(|_| Empty {});
                 self.result(id, answer).await
             }
+            "core.describe" => {
+                static CATALOGUE: std::sync::OnceLock<crewshed_client::catalogue::Description> =
+                    std::sync::OnceLock::new();
+                let answer = read::<NoParams>(params)
+                    .map(|_| CATALOGUE.get_or_init(crewshed_client::catalogue::describe));
+                self.result(id, answer).await
+            }
             "state.get" => {
                 let current = self.current();
                 let answer = read::<NoParams>(params).map(|_| &*current);
@@ -611,6 +599,7 @@ impl Session {
             "tokens.remove" => read(params).map(TokenRequest::Remove).map(Ask::Tokens),
             "core.status" => read::<NoParams>(params).map(|_| Ask::Status),
             "runners.start" => read::<StartParams>(params).map(Ask::Start),
+            "runners.restart" => read::<StopParams>(params).map(Ask::Restart),
             "runners.stop" => read::<StopParams>(params).map(Ask::StopRunners),
             "core.stop" => read::<StopParams>(params).map(Ask::Stop),
             "operations.list" => read::<NoParams>(params).map(|_| Ask::List),
@@ -648,13 +637,11 @@ impl Session {
     }
 
     async fn hello(&mut self, id: Id, params: Option<&Value>) -> Goes {
+        // a waiting core stop still accepts new clients so they can cancel it.
+        let state = self.current();
         if self.client.is_none()
-            && self
-                .state
-                .borrow()
-                .operations
-                .iter()
-                .any(|op| op.method == "core.stop")
+            && state.activity.word != "waiting"
+            && state.operations.iter().any(|op| op.method == "core.stop")
         {
             return self.close_with(errors::core_stopping()).await;
         }

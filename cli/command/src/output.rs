@@ -95,6 +95,13 @@ impl<'a> Output<'a> {
         self.json
     }
 
+    pub fn describe(&mut self) -> u8 {
+        let description = crewshed_client::catalogue::command_line();
+        self.json = true;
+        self.result(&description, "");
+        self.done()
+    }
+
     pub fn help(&mut self, text: &str) -> u8 {
         self.lost |= write!(self.out, "{text}").is_err();
         self.done()
@@ -129,11 +136,13 @@ impl<'a> Output<'a> {
     /// prints `error` and gives its exit code.
     pub fn error(&mut self, error: &RpcError) -> u8 {
         if self.json {
-            let mut document = serde_json::to_value(&error.data).unwrap_or_default();
-            if let Some(members) = document.as_object_mut() {
-                members.insert("message".to_string(), error.message.clone().into());
+            let document = crewshed_client::catalogue::CommandError {
+                data: &error.data,
+                message: &error.message,
+            };
+            if let Ok(text) = serde_json::to_string(&document) {
+                let _ = writeln!(self.err, "{text}");
             }
-            let _ = writeln!(self.err, "{document}");
         } else {
             self.note(&error.message);
             if let Some(loss) = &error.data.preview {

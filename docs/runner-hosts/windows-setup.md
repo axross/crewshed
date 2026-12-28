@@ -10,19 +10,19 @@ Crewshed runs ephemeral GitHub Actions runners for one or more repositories on a
 [`images/actions-runner/`](../../images/actions-runner/README.md), and the example
 host configuration, with the reference for every field, is under
 [`hosts/windows-docker-desktop/`](../../hosts/windows-docker-desktop/README.md).
-[App](../app/index.md) owns what the app does, [CLI](../core/index.md) the library its agent runs,
+[App](../app/index.md) owns what the app does, [crewshed-core](../core/index.md) the library its agent runs,
 and the trust rules the host is reviewed against are in
 [Security](../security/index.md).
 
-**The `marshal` command line.** No command line is shipped today. Of a
-[new one](../core/command-line.md), `crewshed`, only a part is
-built, and no release holds it. Since W1's installer pull request, each
+**The `marshal` command line.** No command line is shipped today. Only part of
+[the new `crewshed` CLI](../core/command-line.md) is built, and no release holds it.
+Since W1's installer pull request, each
 release after the CLI recovery release carries Marshal and its per-user MSI, and the app's menu and window are how a
-host is run. The axpc host still runs its pools with the command line,
-`marshal`, until it moves to the app. That command line's installation procedures are
-in the guide at the last command-line release's tag, and the program tree that
+host is run. The axpc host still runs its pools with `marshal` until it moves to the app.
+The installation procedures for `marshal` are
+in the guide at the last `marshal` release's tag, and the program tree that
 release identifies holds its commands, token files and `--config` path, as
-[The Last Command-Line Release](../core/release-artifacts.md#the-last-command-line-release)
+[The last `marshal` release](../core/release-artifacts.md#the-last-command-line-release)
 says. A host moves from it to the app with that release's uninstall procedure, then
 [Installing Marshal](#installing-marshal). The host evidence that names a command
 was made with the `marshal` command line; the app shares its runtime, image check and
@@ -108,15 +108,15 @@ credential rules are in
 ## Installing Marshal
 
 Install Marshal from a release by opening its MSI, with the Windows procedure in
-[CLI](../core/install-on-windows.md#installing-updating-and-rolling-back), never by building it on the
+[Windows installation](../core/install-on-windows.md#installing-updating-and-rolling-back), never by building it on the
 host. Download `marshal-<version>-windows-x64.msi` from the release page. The last
-command-line release's MSI has the same name pattern but is the command-line product,
+`marshal` release's MSI has the same name pattern but is the `marshal` command-line product,
 not the app: it installs `marshal.exe` and adds its directory to the user `Path`. Install
 the app from a release after it.
 [Nothing checks the downloaded file](../core/install-on-windows.md#checking-the-download)
-before it runs. On a host that runs the command line, first
-uninstall it with the last command-line release's procedure, as
-[The Last Command-Line Release](../core/release-artifacts.md#the-last-command-line-release) describes;
+before it runs. On a host that runs `marshal`, first
+uninstall it with the last `marshal` release's procedure, as
+[The last `marshal` release](../core/release-artifacts.md#the-last-command-line-release) describes;
 otherwise quit a running Marshal. Then open the MSI. It installs
 `%LOCALAPPDATA%\Programs\marshal\marshal-app.exe` and its licence notices for your
 user with no administrator rights, adds a Start menu entry named Marshal, adds
@@ -141,7 +141,7 @@ a checkout of this repository: the build uses the image definition embedded in t
 app. The MSI is not code-signed, so SmartScreen may show "Windows protected your
 PC" for a browser download, which you pass with "More info", then "Run anyway", and
 Smart App Control, when On, may block it; both are expected, not yet observed. On
-axpc, a command-line binary fetched with `gh release download` had no
+axpc, a `marshal` binary fetched with `gh release download` had no
 `Zone.Identifier`, so no Mark of the Web
 ([#56](https://github.com/axross/runners/issues/56#issuecomment-6511048211)), and
 SmartScreen did not prompt at the install or at its first run from the terminal,
@@ -153,15 +153,15 @@ Smart App Control On, could be blocked.
 ## What has run on axpc
 
 CI builds the image and runs a smoke test on it for every
-pull request, on linux/amd64 and on linux/arm64, and runs the CLI's tests on GitHub-hosted Linux, Windows, and macOS
+pull request, on linux/amd64 and on linux/arm64, and runs the `cli/` workspace's tests on GitHub-hosted Linux, Windows, and macOS
 runners. The [runtime test coverage](../core/pool-runtime.md#what-the-tests-cover) identifies the checks for the backend and slot lifecycle. The [configuration tests](../core/configuration-fixtures.md#fixtures-and-tests) apply the validation rules to the fixtures in
 [`tests/host-configuration/`](../../tests/host-configuration). The checks that
 used Docker Desktop, `icacls`, and a released `marshal` on a real machine were
-described from the CLI's specification and the tools' documentation, and most were
+described from the `marshal` specification and the tools' documentation, and most were
 then checked on axpc ([#56](https://github.com/axross/runners/issues/56)). Most of
 those checks rest on the maintainer's report on #56 rather than on posted output,
-and the individual procedures identify those observations. Verified on axpc, with the
-command line:
+and the individual procedures identify those observations.
+Verified on axpc with the `marshal` command:
 
 - installing `v0.1.0` from its bare binary with the manual procedure (maintainer's
   report,
@@ -193,18 +193,18 @@ Not yet verified on axpc, each for the reason given:
   CI runs the MSI install and the uninstall block against the release dry run's MSI in
   its `Install Blocks` job. No interactive install of an app release's MSI is
   recorded, so until one is, this document describes the prompts as expected;
-- the command line's MSI install, migration block and check block, and its
-  bare-binary block's refusals, at the last command-line release's tag, which were
+- the `marshal` command's MSI install, migration block and check block, and its
+  bare-binary block's refusals, at the last `marshal` release's tag, which were
   not run on axpc
   ([#56](https://github.com/axross/runners/issues/56)); CI ran them against
   stand-ins until W1's installer pull request;
 - rolling back to a previous release, which no host has done;
-- the command line's token-file access control step's result, whose `icacls`
+- the `marshal` command's token-file access control step's result, whose `icacls`
   evidence was not collected;
-- with the command line, Ctrl+Break in the `start` window, which could not be tested,
+- with `marshal`, Ctrl+Break in the `start` window, which could not be tested,
   and that a second Ctrl+C keeps the diagnostic container and the timing of the
   diagnostic containers' kill when the window closes, which the report did not give;
-- the Job Object against Docker Desktop, after a hard kill of the command line's
+- the Job Object against Docker Desktop, after a hard kill of the `marshal` command's
   `start` or of Marshal's agent, which was not run, by the maintainer's decision;
 - the instance lock refusing a second Windows user, and the control pipe rejecting a
   client on another machine, which were not run, by the maintainer's decision;

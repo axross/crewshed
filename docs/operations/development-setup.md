@@ -47,7 +47,7 @@ says what it keeps and what happens without the network.
 
 ## Rust Toolchain
 
-The CLI needs the Rust toolchain that [`cli/rust-toolchain.toml`](../../cli/rust-toolchain.toml)
+The `cli/` workspace needs the Rust toolchain that [`cli/rust-toolchain.toml`](../../cli/rust-toolchain.toml)
 pins, and the app's [`app/rust-toolchain.toml`](../../app/rust-toolchain.toml) names the same
 channel. Rust is not a mise tool. On Linux x86-64, run the provisioning script, then
 put `~/.cargo/bin` on `PATH`:

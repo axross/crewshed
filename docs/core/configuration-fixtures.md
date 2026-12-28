@@ -10,13 +10,13 @@ description: "How should a contributor change the fixtures when validation chang
 
 [`tests/host-configuration/`](../../tests/host-configuration) holds every fixture
 and one [`expectations.json`](../../tests/host-configuration/expectations.json),
-which the CLI's tests read:
+which the library's tests read:
 
 - `shared/accepted/` and `shared/rejected/` hold the axpc rule fixtures.
 - `shared/pwsh7/` holds three more axpc fixtures: `1e400` as a `cpus` literal and
   two duplicate-key cases. The directory's name is historical and stays until the
   fixtures are reshaped.
-- `rust/accepted/` and `rust/rejected/` hold the axmc and the other CLI-only rule
+- `rust/accepted/` and `rust/rejected/` hold the axmc and the other library-only rule
   fixtures.
 - `rust/raw/` holds the inputs under [Inputs the Fixtures Pin](./json-validation.md#inputs-the-fixtures-pin). `.prettierignore` and
   `.gitattributes` (`-text`) keep their bytes unchanged.

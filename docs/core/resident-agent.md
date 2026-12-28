@@ -10,7 +10,7 @@ description: "How does the resident agent serialize requests, maintain configura
 executable and speaks
 [protocol version 2](./agent-protocol.md#protocol-version-2).** In a design of which
 only a part is built, the [core service](./core-service.md) takes the agent's place and serves
-a [command line](./command-line.md) and the GUI alike, and
+the [`crewshed` CLI](./command-line.md) and the GUI alike, and
 [protocol version 3](./protocol-v3.md#methods) replaces the requests below, the
 configuration and token requests included.
 
@@ -32,7 +32,7 @@ runners use `actions-runner:local` when the configuration names no image. Build 
 the golden VMs of the configured pools as `build --profile axmc` does, through the
 same function: [The Golden VM Build](./build-images.md#the-golden-vm-build) for a Linux pool, then the
 golden macOS VM for a macOS pool. The
-CLI's tests start it through `instance-helper agent`. Only a debug
+library's tests start it through `instance-helper agent`. Only a debug
 build lets a test replace the agent's token store, channel limits, watched file, log
 size and `docker` environment; a release build ignores each
 request, as it does the roots and the GitHub address, and `tests/agent_overrides.rs`
@@ -114,7 +114,7 @@ snapshot, as the reason of the `stopped` state:
 | `no_configuration`      | There is no `config.toml` and no configuration is in use; an applied `config_edit` or `config_reload` of a file that now exists and is valid ends it, stopped by you                                                                                                    |
 | `invalid_configuration` | The file, or a `config.json` it migrates, is not valid; problems in snapshot; an applied `config_edit` or `config_reload` of a fixed `config.toml` ends it, stopped by you, and a `config.json` rejected at its migration keeps it, since both methods are refused then |
 | `marshal_running`       | Marshal's lock is not free at a start, a resume or a core restart, so nothing was started; it is the reason ahead of `image_unusable`. See [The check for Marshal](./foreground-instance.md#the-check-for-marshal)                                                      |
-| `image_unusable`        | The image is missing, or its contract version is not this CLI's                                                                                                                                                                                                         |
+| `image_unusable`        | The image is missing, or its contract version is not the library's                                                                                                                                                                                                      |
 | `no_pool_started`       | No pool could start, such as every pool without a token                                                                                                                                                                                                                 |
 | `restart_limit`         | The runtime core failed too often, under the same restart policy `start` has                                                                                                                                                                                            |
 | `image_build_failed`    | A `build` failed; the build's message is in the snapshot                                                                                                                                                                                                                |

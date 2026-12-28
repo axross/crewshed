@@ -96,22 +96,22 @@ and a job in flight fails.
 
 1. Select the target release and verify that it supports this host's profile and
    configuration before uninstalling anything. If no compatible target is
-   verified, keep the installed app. When the last command-line release is the
+   verified, keep the installed app. When the last `marshal` release is the
    target, open the guide at its tag now, as
-   [The Last Command-Line Release](../core/release-artifacts.md#the-last-command-line-release)
+   [The last `marshal` release](../core/release-artifacts.md#the-last-command-line-release)
    says. Use that tag’s install procedure.
    A retained diagnostic container survives the installation. If the target may handle
    it differently, [recover the marked containers](./windows-diagnostics.md#recover-before-disabling-diagnostics)
    with the installed release before uninstalling it.
 2. Follow the Windows procedure in
-   [CLI](../core/install-on-windows.md#updating-repairing-uninstalling-and-rolling-back): remove the tokens
+   [Windows app rollback](../core/install-on-windows.md#updating-repairing-uninstalling-and-rolling-back): remove the tokens
    in the window only if you will not install Marshal again, quit Marshal, uninstall,
    then install the selected release's MSI, because the MSI refuses a lower version
-   while a newer one is installed. For the last command-line release, install with the
+   while a newer one is installed. For the last `marshal` release, install with the
    guide you opened in step 1, then follow the runtime procedures in the program
    tree that guide identifies.
    Keep the token files until
-   the command line's runners work; the command line reads them, and the app's
+   the runners started by `marshal` work. The `marshal` command reads them, and the app's
    tokens stay in Credential Manager.
 3. Start the release you installed, rebuild the image and start the runners. The
    build uses the image definition embedded in the installed release, so it gives

@@ -179,7 +179,7 @@ Each lens is a hard project rule.
   repository names of this repository and of `axross/skills` are allowed, and so
   are the default runner labels `axpc` and `axmc`, the two committed host labels,
   kept by the maintainer's decision, and the macOS signing team ID and designated
-  requirement that a later CLI record may hold, and the maintainer's update-feed
+  requirement that the signing guide may record, and the maintainer's update-feed
   public key in `app/crates/feed/application-feed.json` and the coexisting installer's
   `app/crates/app/tauri.conf.json`, the separate release-verification
   public key in `app/crates/feed/release-public-key.txt`, and the tests that pin
@@ -287,7 +287,7 @@ and the sections after it.
   never an argument of `tart`, `tart exec`, the launcher or `docker`, never a log
   line, and never part of the VM's image.
 - **Guest output is bounded.** Every guest-agent call's captured output is cut off
-  at a fixed bound (64 KiB), and the CLI never parses it beyond its expected form.
+  at a fixed bound (64 KiB), and the library never parses it beyond its expected form.
   The one exception is the diagnostics export's `docker cp` archive, which
   `VmCopy` streams; the strict archive reader and the bundle limits bound it
   instead. An unbounded read of any other guest call, or a parse that trusts its
@@ -297,7 +297,7 @@ and the sections after it.
   error, a failed probe, a boot failure, a stop, an interrupt and a timeout. After
   the rename the build VM is the golden VM and is not deleted. A new early return,
   `?` or `break` between the clone and the deletion is checked for it. The shim
-  deletes the VM when the liveness pipe closes, which covers a CLI that ended at the
+  deletes the VM when the liveness pipe closes, which covers a host process that ended at the
   exit deadline or died, and a VM neither deleted is left to the next `start` or
   `build`. No shim or other child inherits the instance lock.
 - **The Softnet check and rules on every boot.** Every `tart run` follows a Softnet
@@ -325,7 +325,7 @@ and the sections after it.
 - **Pins hold.** The base image is pinned by digest, the current pin is never on
   the retired list, Docker Engine, and the runner image's Docker client, come from
   Docker's apt repository at pinned versions after the signing key's fingerprint is
-  checked, and the tested Tart and Softnet versions agree between the CLI and the
+  checked, and the tested Tart and Softnet versions agree between the library and the
   host document. The macOS base is pinned by digest in `MACOS_BASE`, and a bump
   records its macOS version and publication day with it.
 - **The golden macOS VM stays closed.** A change to its provisioning
@@ -383,7 +383,7 @@ Apply the lens for each kind of file in the diff, leaving aside
   `marshal-<v>-macos-arm64.app.tar.gz`, the update feed `latest.json` and `SHA256SUMS`, such as a helper binary or a command-line file, an MSI custom action
   that runs code other than the start of the installed app under
   `AUTOLAUNCHAPP=True` and the uninstall's deletion of the HKCU Run value `Crewshed`,
-  an MSI that asks for elevation, writes `PATH`, or shares the command line's upgrade
+  an MSI that asks for elevation, writes `PATH`, or shares the `marshal` command's upgrade
   code or a component code, a download that is none of the pinned WiX package, the
   recorded Rust toolchain exception, the recorded `tauri-cli` exception installed at
   the pin `tauri-cli-version.sh` reads, the `tauri-cli` crate archive that
@@ -452,11 +452,11 @@ Apply the lens for each kind of file in the diff, leaving aside
   artifact upload, a build that does not carry the release version, or a measured-tools list that leaves out a tool the
   Mac signing scripts call.
   A change that relaxes the record needs the maintainer's review.
-- **Rust.** The CLI under `cli/` and the app's crates under `app/` have no
+- **Rust.** The crates under `cli/` and the app's crates under `app/` have no
   `unsafe` and no panic on an input path (`unwrap`, `expect`, `panic!`,
-  indexing). The CLI collects every error in the order
+  indexing). The library collects every error in the order
   [Validation rules](./docs/core/json-validation.md#validation-rules) specifies rather than returning
-  the first. A new CLI crate has an
+  the first. A new crate in the `cli/` workspace has an
   entry in [Library dependencies](./docs/core/dependencies.md) and passes `cli/deny.toml`; a new direct
   dependency of an app crate is recorded in [Security](./docs/security/dependency-pins.md#the-apps-dependencies)
   and passes `app/deny.toml`. A new
@@ -502,17 +502,17 @@ Apply the lens for each kind of file in the diff, leaving aside
   cases: a second SIGINT, a `start` that ends while it still holds the VM (the VM
   shim), and a leftover at the next `start`, each reporting the diagnostic gap. A
   fourth export-less deletion of a VM, or any of the three that reports no gap, is a
-  finding (see [CLI](./docs/core/tart-backend.md#tart-backend), the paragraph "Evidence a
+  finding (see [Tart backend](./docs/core/tart-backend.md#tart-backend), the paragraph "Evidence a
   VM loses"). The sink checks refuse and never create, repair, or relax, and a new
   log line, warning, or channel answer names only the pool, the container, and the
   gap, never bundle contents. The exporter child and each of its clients, the
   `docker` clients on axpc and the `tart exec` clients on axmc, end by their
   deadline and with `start`; a new wait in that path that has no bound,
   or that polls for liveness instead of a closed pipe or a process handle, is a
-  finding (see [CLI](./docs/core/diagnostics.md#diagnostics) and
+  finding (see [Diagnostics](./docs/core/diagnostics.md#diagnostics) and
   [Security](./docs/security/local-agent.md#diagnostic-evidence-stays-private)).
 - **Image contract.** A change to the run contract, which is the argument lists,
-  the launcher, and the labels the CLI reads, or to what the runner image must
+  the launcher, and the labels the library reads, or to what the runner image must
   provide for it, such as a path, user, group, or tool the launcher or a job
   relies on, raises the contract version in `images/actions-runner/Dockerfile`
   and in `cli/tests/build-definition/Dockerfile`, and adds the new version's row
@@ -524,8 +524,8 @@ Apply the lens for each kind of file in the diff, leaving aside
   the actions/runner release page, to `RUNNER_RELEASES` in
   `cli/src/image/runner.rs`. The
   tests that depend on the declared values read them from the Dockerfiles or the
-  CLI's contract version, so neither change edits any other test; see
-  [CLI](./docs/core/runner-images.md#the-image-contract).
+  library's contract version, so neither change edits any other test; see
+  [Image contract](./docs/core/runner-images.md#the-image-contract).
 - **Documentation.** A claim about runner behavior is either verified or
   described as planned. A document that describes a file, image, or script
   that does not exist yet says so.
@@ -579,7 +579,7 @@ mechanical defect named below:
   structural findings are excluded; documentation accuracy and ownership are
   not.
 - Rust formatting (`mise run format:check`), clippy (`mise run lint:rust`), the
-  CLI's tests (`mise run test:rust`), and its licence, source, and duplicate checks
+  `cli/` workspace's tests (`mise run test:rust`), and its licence, source, and duplicate checks
   (`mise run deny:rust`). The advisory check runs in its own workflow and is not
   required.
 - The app's clippy (`mise run lint:app`), tests (`mise run test:app`), licence,

@@ -26,7 +26,7 @@ Marshal; for the first two it uses Crewshed's folders.
 | Web view data                         | `%LOCALAPPDATA%\app.axross.marshal\`, named by the bundle identifier                                                |
 
 The bundle identifier is `app.axross.marshal`, the same as the signing identifier
-that [CLI](../core/signing.md#the-signing-contracts) fixes, because the app and the agent are
+that [the signing contract](../core/signing.md#the-signing-contracts) fixes, because the app and the agent are
 one code object. The name `marshal-app.exe` never collides with a leftover
 `marshal.exe`, and Task Manager tells the two apart.
 
@@ -34,23 +34,23 @@ one code object. The name `marshal-app.exe` never collides with a leftover
 
 Complete [step 1 of the Windows host rollback procedure](../runner-hosts/windows-recovery.md#rolling-back) before uninstalling Marshal. Keep the installed app if you cannot verify a compatible target. If the target might handle retained diagnostic containers differently, recover them with the installed version before continuing. For an app target, follow [Updating, Repairing, Uninstalling and Rolling Back](../core/install-on-windows.md#updating-repairing-uninstalling-and-rolling-back).
 
-For 0.3.0, the first app release, the previous release is the last command-line
-release; for a later release, it is an earlier app release. For the command-line
+For 0.3.0, the first app release, the previous release is the last `marshal`
+release; for a later release, it is an earlier app release. For the `marshal`
 target, open the guide at that release's tag before uninstalling,
 as
-[The Last Command-Line Release](../core/release-artifacts.md#the-last-command-line-release)
-says. Use that tag's guide for the command line's installation and the program tree
+[The last `marshal` release](../core/release-artifacts.md#the-last-command-line-release)
+says. Use that tag's guide for installing `marshal` and the program tree
 it identifies for the runtime procedures.
 
 The PowerShell host scripts are gone, so a rollback never restores
 them. Going back from the
-app to the command line takes three things the app does not do for you:
+app to `marshal` takes three things the app does not do for you:
 
-- **Quit Marshal first**, so no agent holds the lock and the command line's `start`
+- **Quit Marshal first**, so no agent holds the lock and `marshal start`
   can take it. If the app does not answer, end `marshal-app.exe` in Task Manager; the
   next start removes the containers it left.
 - **Keep the token files** until the app's runners are working. No code path of the
-  app reads them, and the command line reads them only while it exists, so a rollback
+  app reads them, and `marshal` reads them only while it exists, so a rollback
   finds them as they were.
-- **Keep the configuration.** The command line reads its own `--config` path, and the
+- **Keep the configuration.** `marshal` reads its own `--config` path, and the
   app never changes that file, so a rollback needs no configuration change.

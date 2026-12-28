@@ -122,10 +122,14 @@ their logs and their artifacts; the token permission section of
 [Security](../security/pool-isolation.md#a-token-carries-only-its-pool-kinds-permissions)
 names that cost. Leave it off to keep the token to Administration alone.
 
-### Token Files of the Command Line
+<a id="token-files-of-the-command-line"></a>
 
-The command line read each token from a file at the pool's `tokenPath`, which its
+### Token files for `marshal`
+
+`marshal` read each token from a file at the pool's `tokenPath`, which its
 own access control step restricted. Crewshed reads no token file and imports none:
 enter each repository's token in the window once, as [The Fine-Grained Token](#the-fine-grained-token) describes. Keep the old token files
-until the app's runners work, because rolling back to the command line reads them,
-then delete them. The last command-line release's [program tree](https://github.com/axross/runners/blob/dc8e1ebcc0722997206487f3dcca2ae7e519cf02/docs/operations/windows-runner-host.md#restricting-a-token-file) gives the access-control steps for those files.
+until the app's runners work, because rolling back to `marshal` reads them,
+then delete them. The last `marshal` release's [Restricting a Token File](https://github.com/axross/runners/blob/dc8e1ebcc0722997206487f3dcca2ae7e519cf02/docs/operations/windows-runner-host.md#restricting-a-token-file) gives the access-control steps for those files.
+
+The development `crewshed` CLI uses the core service for its [token commands and secret input](../core/command-line.md#secrets).

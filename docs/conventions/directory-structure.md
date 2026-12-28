@@ -21,15 +21,15 @@ document such a change corrects. Repository tooling, such as `docs/`, `tests/`,
 
 ## Technologies
 
-| Area                        | Technology                                                                                                        | Owner                                                                               |
-| --------------------------- | ----------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| Library and app             | Rust, with the toolchain pinned in `cli/rust-toolchain.toml`                                                      | [CLI](../core/index.md) and [Development Setup](../operations/development-setup.md) |
-| App window and bundle       | Tauri                                                                                                             | [App](../app/index.md)                                                              |
-| Runner image                | Docker, on GitHub's runner image                                                                                  | [Windows Runner Host](../runner-hosts/index.md#windows-with-docker-desktop)         |
-| axmc VMs                    | Tart and Softnet                                                                                                  | [macOS Runner Host](../runner-hosts/index.md#macos-with-tart)                       |
-| Releases                    | semantic-release                                                                                                  | [Release publication](../releases/publish.md)                                       |
-| Editor rendering gate       | `playwright-core` and a checksum-pinned Chromium, on Linux x64, under `app/crates/app/tests/render/`              | [Testing](./testing.md) and [App](../app/index.md)                                  |
-| Toolchain, format, and lint | mise, Prettier, markdownlint, shellcheck, hadolint, actionlint, PSScriptAnalyzer, rustfmt, clippy, and cargo-deny | [Development Setup](../operations/development-setup.md) and [Testing](./testing.md) |
+| Area                        | Technology                                                                                                        | Owner                                                                                                         |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Library and app             | Rust, with the toolchain pinned in `cli/rust-toolchain.toml`                                                      | [Rust toolchain and workspaces](../core/index.md) and [Development Setup](../operations/development-setup.md) |
+| App window and bundle       | Tauri                                                                                                             | [App](../app/index.md)                                                                                        |
+| Runner image                | Docker, on GitHub's runner image                                                                                  | [Windows Runner Host](../runner-hosts/index.md#windows-with-docker-desktop)                                   |
+| axmc VMs                    | Tart and Softnet                                                                                                  | [macOS Runner Host](../runner-hosts/index.md#macos-with-tart)                                                 |
+| Releases                    | semantic-release                                                                                                  | [Release publication](../releases/publish.md)                                                                 |
+| Editor rendering gate       | `playwright-core` and a checksum-pinned Chromium, on Linux x64, under `app/crates/app/tests/render/`              | [Testing](./testing.md) and [App](../app/index.md)                                                            |
+| Toolchain, format, and lint | mise, Prettier, markdownlint, shellcheck, hadolint, actionlint, PSScriptAnalyzer, rustfmt, clippy, and cargo-deny | [Development Setup](../operations/development-setup.md) and [Testing](./testing.md)                           |
 
 ## The Layout
 

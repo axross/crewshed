@@ -49,16 +49,15 @@ breaking-marked:
   releases nothing.
 - `build(deps)` releases a patch, through the `build(deps)` rule in the same
   `releaseRules`. That is the subject Dependabot writes for the runner image, the
-  CLI's crates and the toolchain, so such a bump reaches hosts in a release. Its
+  `cli/` workspace's crates and the toolchain, so such a bump reaches hosts in a release. Its
   notes list it under Dependencies, through the notes generator's
   `presetConfig.types` in the same file. Dependabot's entry for the app's crates
   writes the same subject, so such a bump releases a patch too, and the release
   carries the app built with the new crate.
 - Every other unmarked commit releases nothing. That includes `build(deps-dev)`,
   since dev-dependencies are not in the binary, though such a bump can still
-  change a crate the binary shares in `Cargo.lock`; the CLI has no
-  dev-dependencies today. It also includes Dependabot's `ci(deps)` action bumps
-  and its `chore(deps-dev)` bumps of `release/`.
+  change a crate the binary shares in `Cargo.lock`. It also includes Dependabot's
+  `ci(deps)` action bumps and its `chore(deps-dev)` bumps of `release/`.
 
 The repository has one version, so a `feat` or `fix` of any scope, such as
 `feat(host)`, raises that version. No check enforces titles or bodies, and a
@@ -92,8 +91,8 @@ semver `v*` tag merged into main as the last release, so it counted from `v0.1.0
 and the breaking-to-minor rule kept the version at `0.2.0`. Without that rule, the
 breaking-marked commits would have made it `1.0.0`. The release's notes list every
 release-relevant commit since `v0.1.0`, #93 and #94 included. They describe app and
-later work as well as the command line, so they are not a description of the
-command-line files, which come from the historical tree `dc8e1eb`. The maintainer
+later work as well as `marshal`, so they are not a description of the
+`marshal` files, which come from the historical tree `dc8e1eb`. The maintainer
 added a statement at the top of the notes that says which of the listed changes the
 binaries contain.
 

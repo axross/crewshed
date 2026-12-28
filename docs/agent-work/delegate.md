@@ -66,11 +66,38 @@ A post-push reviewer posts its own review.
   live conversation or resumable agent that no project document asks for, or use
   another way of invoking an actor to get around a prohibited purpose.
 
-Only Claude Code has repository-defined roles. Amp’s repository configuration
-is its [quality-hooks plugin](./quality-hooks.md#amp-quality-hooks). At a change
-checkpoint, Codex and Amp qualify the actors their host exposes under
-[Qualify an assignment](#qualify-an-assignment).
-[Record an unavailable role](#record-an-unavailable-role) when none qualifies.
+Codex defines three roles in `.codex/agents/`. The `investigator` returns a
+conclusion with sources. The `implementer` carries out approved local work.
+The `reviewer` returns private findings to the driver. The
+[Codex GitHub App](./codex-review.md#codex-review-from-codex-or-a-manual-change)
+handles post-push review for Codex changes.
+
+The parent session controls
+[effective permissions](https://learn.chatgpt.com/docs/agent-configuration/subagents#approvals-and-sandbox-controls).
+The `read-only` setting in the investigator and reviewer definitions does not
+override those permissions. Both roles forbid these actions even when tools
+allow them.
+
+- Editing or creating files
+- Delegating to another agent
+- Publishing results
+
+Apply the [reporting rules for effective permissions](#report-effective-permissions).
+
+Amp’s repository configuration is its
+[quality-hooks plugin](./quality-hooks.md#amp-quality-hooks). At each checkpoint,
+Codex and Amp MUST [qualify the actors](#qualify-an-assignment) their host exposes.
+If the host cannot discover or invoke a role, follow
+[Record an unavailable role](#record-an-unavailable-role) to decide whether
+a fallback qualifies or the work must wait.
+
+### Report effective permissions
+
+When assigning a Codex role or a reviewer, report the following.
+
+- Restrictions the host enforces
+- Restrictions that rely on instructions
+- Write paths that remain open
 
 ### Use Claude Code subagents
 
@@ -329,8 +356,7 @@ Use a fresh reviewer for each round, never a fork or a resumed one.
   reviewer](#clean-up-a-finished-reviewer) at the end of its round, also when
   publication fails.
 - MUST use the tool restrictions the host offers while keeping required reading
-  and publication. Report which limits the host enforces, which depend on
-  instructions and which write paths stay open.
+  and publication. [Report effective permissions](#report-effective-permissions).
 - MUST NOT call a reviewer read-only while it holds a general-purpose shell.
 - MUST NOT ask a reviewer to edit or delegate.
 

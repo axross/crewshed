@@ -1,6 +1,71 @@
 use super::*;
 use crate::image::check::ImageCheck;
 
+#[tokio::test(start_paused = true)]
+async fn a_restart_preview_overlaps_missed_reads_and_skips_new_pools() {
+    use crate::token_store::{REREAD_PAUSE, REREADS};
+    use std::fmt::Write;
+
+    const CLI_READ_BUDGET: Duration = Duration::from_millis(1300);
+    let mut case = Case::new();
+    case.reread_pause = REREAD_PAUSE;
+    let mut current = TWO_POOLS.to_string();
+    let mut added = String::new();
+    let mut lost = Vec::new();
+    for i in 0..7 {
+        let name = format!("p{i}");
+        case.store
+            .set(&TokenKey::of("o", &name), &Secret::new("planted".into()))
+            .unwrap();
+        writeln!(
+            current,
+            "[[pool]]\nname = \"{name}\"\nrepository = \"o/{name}\"\nrunners = 1"
+        )
+        .unwrap();
+        writeln!(
+            added,
+            "[[pool]]\nname = \"new{i}\"\nrepository = \"o/new{i}\"\nrunners = 1"
+        )
+        .unwrap();
+        lost.push(json!({"pool":name,"slot":1}));
+    }
+    case.folder.write("config.toml", &current);
+    case.serve(&NoMonitor, async |shared, mut peer| {
+        let start = peer.ask("runners.start", json!({})).await;
+        assert_eq!(wait_for(&mut peer, &start).await["state"], "succeeded");
+        let mut state = shared.state.clone();
+        let revision = state
+            .wait_for(|s| s.runners.up == 8)
+            .await
+            .unwrap()
+            .state_revision;
+        let candidate = current.replace("o/p", "o/missing") + &added;
+        case.folder.write("config.toml", &candidate);
+        let preview = timeout(
+            CLI_READ_BUDGET,
+            peer.ask(
+                "runners.restart",
+                json!({"preview":true, "mode":"after_jobs"}),
+            ),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            preview["result"]["preview"]["runners"],
+            json!(lost),
+            "{preview}"
+        );
+        assert_eq!(state.borrow().state_revision, revision);
+        assert_eq!(case.backend.running_containers().len(), 8);
+        let reads = |name: &str| case.store.memory.reads_of(&TokenKey::of("o", name));
+        for i in 0..7 {
+            assert_eq!(reads(&format!("missing{i}")), REREADS + 1);
+            assert_eq!(reads(&format!("new{i}")), 0);
+        }
+    })
+    .await;
+}
+
 #[tokio::test]
 async fn a_lost_image_or_token_since_preview_requires_new_confirmation() {
     let case = Case::new();

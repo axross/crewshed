@@ -5,7 +5,7 @@ use crewshed_client::error::ReasonCode;
 use crewshed_client::loss::RunnerRef;
 use crewshed_client::state::Leftover;
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::future::pending;
 use std::pin::Pin;
 use std::time::{Duration, SystemTime};
@@ -25,6 +25,7 @@ use crate::lifecycle_settings::{Current, InEffect};
 use crate::runtime::backend::Backend;
 use crate::runtime::board::Board;
 use crate::runtime::clock::SystemClock;
+use crate::runtime::diagnostic::join_all;
 use crate::runtime::log::Log;
 use crate::runtime::pool::pools_from_plan;
 use crate::runtime::registration::{HttpLimits, Registrar};
@@ -160,7 +161,16 @@ impl<B: Backend, R: Registrar, M: Monitor> Engine for Runtime<'_, B, R, M> {
         if !fleet.checking {
             self.check = None;
         } else if let Some(plan) = fleet.check.take() {
-            self.check = Some(Box::pin(self.host.returning_slots(plan)));
+            // a skipped pool can start while the check runs. only names absent
+            // from the entire current plan cannot contribute to the final loss.
+            let current = configured
+                .loaded
+                .in_use
+                .iter()
+                .flat_map(|loaded| &loaded.plan.entries)
+                .map(|pool| pool.name.clone())
+                .collect();
+            self.check = Some(Box::pin(self.host.returning_slots(plan, current)));
         }
         if (fleet.preparing || fleet.launch) && !fleet.stopping {
             let lifecycle = configured
@@ -244,31 +254,42 @@ impl<B: Backend, R: Registrar, M: Monitor> Engine for Runtime<'_, B, R, M> {
 }
 
 impl<B: Backend, R: Registrar, M: Monitor> Host<'_, B, R, M> {
-    async fn returning_slots(&self, plan: Plan) -> Result<Vec<RunnerRef>, ReasonCode> {
+    async fn returning_slots(
+        &self,
+        plan: Plan,
+        current: BTreeSet<String>,
+    ) -> Result<Vec<RunnerRef>, ReasonCode> {
         let pools = pools_from_plan(&plan).map_err(|_| ReasonCode::ConfigUnusable)?;
         if !self.backend.can_restart(&plan).await {
             return Ok(Vec::new());
         }
-        let mut targets = BTreeMap::new();
-        let mut slots = Vec::new();
-        for pool in pools {
+        let mut targets = BTreeMap::<_, Vec<RunnerRef>>::new();
+        for pool in pools
+            .into_iter()
+            .filter(|pool| current.contains(&pool.name))
+        {
             let key = TokenKey::for_pool(&pool.target);
-            let can_read = match targets.get(&key) {
-                Some(can_read) => *can_read,
-                None => {
-                    let can_read = self.tokens.can_read(&key).await;
-                    targets.insert(key, can_read);
-                    can_read
-                }
-            };
-            if can_read {
-                slots.extend((1..=pool.slots).map(|slot| RunnerRef {
+            targets
+                .entry(key)
+                .or_default()
+                .extend((1..=pool.slots).map(|slot| RunnerRef {
                     pool: pool.name.clone(),
                     slot,
                 }));
-            }
         }
-        Ok(slots)
+        // overlap retry pauses. StoreTokens bounds concurrent system reads.
+        let checks = targets.into_iter().map(|(key, slots)| async move {
+            if self.tokens.can_read(&key).await {
+                slots
+            } else {
+                Vec::new()
+            }
+        });
+        Ok(join_all(checks.collect())
+            .await
+            .into_iter()
+            .flatten()
+            .collect())
     }
 
     async fn run(

@@ -82,6 +82,7 @@ impl TokenStore for Store {
 }
 
 struct Case {
+    reread_pause: Duration,
     readers: Option<Arc<tokio::sync::Semaphore>>,
     store: Arc<Store>,
     registrar: FakeRegistrar,
@@ -100,6 +101,7 @@ impl Case {
         backend.state.borrow_mut().hold_runs = true;
         backend.state.borrow_mut().engine_log = Some(folder.path().join("engine.log"));
         Self {
+            reread_pause: Duration::ZERO,
             readers: None,
             store: Arc::new(Store::default()),
             registrar: FakeRegistrar::default(),
@@ -125,7 +127,7 @@ impl Case {
             settings: &self.settings,
             log: &self.log,
             marshal,
-            tokens: StoreTokens::for_service(store.clone(), Duration::ZERO),
+            tokens: StoreTokens::for_service(store.clone(), self.reread_pause),
             board: Board::default(),
             listeners: watch::Sender::new(self.listeners.clone()),
             recovery: RefCell::default(),

@@ -200,20 +200,33 @@ pub(super) async fn cancel(
     let method = "operations.cancel";
     let mut reached = finder.find().await?.ok_or_else(|| Box::new(no_core()))?;
     require(&reached, method, output)?;
-    if !params.preview {
-        *waited.borrow_mut() = Some(params.operation.clone());
-    }
     let mut answered: Result<OrPreview<OneOperation>, _> = if params.preview {
         reached.connection.call(method, &params).await
     } else {
-        with_progress(&mut reached, method, &params, &params.operation, output).await
+        with_progress(
+            &mut reached,
+            method,
+            &params,
+            &params.operation,
+            output,
+            waited,
+        )
+        .await
     };
     if !params.preview
         && let Err(error) = &answered
         && let Some(accept) = confirmation(error, &params.accept, method, output).await?
     {
         params.accept = accept;
-        answered = with_progress(&mut reached, method, &params, &params.operation, output).await;
+        answered = with_progress(
+            &mut reached,
+            method,
+            &params,
+            &params.operation,
+            output,
+            waited,
+        )
+        .await;
     }
     let answer = answered.map_err(if params.preview { unanswered } else { changed })?;
     match &answer {
@@ -299,6 +312,7 @@ async fn wait(
     reached: &mut Reached,
     params: &OperationParams,
     output: &mut Output<'_>,
+    waited: &RefCell<Option<String>>,
 ) -> Result<OneOperation, CallError> {
     with_progress(
         reached,
@@ -306,6 +320,7 @@ async fn wait(
         params,
         &params.operation,
         output,
+        waited,
     )
     .await
 }
@@ -316,6 +331,7 @@ async fn with_progress<R: serde::de::DeserializeOwned>(
     params: &impl serde::Serialize,
     operation: &str,
     output: &mut Output<'_>,
+    waited: &RefCell<Option<String>>,
 ) -> Result<R, CallError> {
     let hello = reached.connection.hello();
     let request = reached.connection.call(method, params);
@@ -332,6 +348,7 @@ async fn with_progress<R: serde::de::DeserializeOwned>(
             &mut reached.notifications,
             operation,
             output,
+            waited,
         ) => request.await,
     }
 }
@@ -355,7 +372,7 @@ async fn finish(
         let params = OperationParams {
             operation: result.operation.id,
         };
-        result = match wait(&mut reached, &params, output).await {
+        result = match wait(&mut reached, &params, output, waited).await {
             Ok(done) => done,
             Err(CallError::Closed | CallError::Silent) if is_core_stop => {
                 return ended_without_an_answer(finder, &mut reached, output).await;
@@ -369,7 +386,9 @@ async fn finish(
                         next.connection.hello().run_id == reached.connection.hello().run_id
                     })
                     .ok_or_else(|| changed(error))?;
-                wait(&mut same, &params, output).await.map_err(changed)?
+                wait(&mut same, &params, output, waited)
+                    .await
+                    .map_err(changed)?
             }
             Err(error) => return Err(changed(error)),
         };

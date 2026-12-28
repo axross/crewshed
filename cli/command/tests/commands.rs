@@ -306,33 +306,73 @@ fn nothing_keeps_a_token_that_was_given_by_mistake() {
 }
 
 #[cfg(unix)]
-#[test]
-fn an_interrupted_wait_ends_with_130() {
+fn interrupted(rig: &Rig, args: &[&str], ready: &dyn Fn() -> bool) -> common::Ran {
     use std::process::{Command, Stdio};
 
     use common::Ran;
 
+    let child = rig
+        .command(args)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    until(Duration::from_secs(20), "the wait", ready);
+    // the command takes the signal once its runtime runs, a moment after its start
+    std::thread::sleep(Duration::from_millis(500));
+    let kill = Command::new("/bin/kill")
+        .args(["-INT", &child.id().to_string()])
+        .status()
+        .unwrap();
+    assert!(kill.success());
+    Ran::of(&child.wait_with_output().unwrap(), Duration::ZERO)
+}
+
+#[cfg(unix)]
+#[test]
+fn an_interrupted_wait_never_prints_an_unverified_operation_argument() {
+    use std::io::{BufRead, BufReader, Write};
+    for (verb, method) in [
+        ("cancel", "operations.cancel"),
+        ("follow", "operations.get"),
+    ] {
+        let rig = Rig::new();
+        let listener = common::channel(&rig);
+        let (sent, received) = std::sync::mpsc::channel();
+        let server = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            let mut stream = BufReader::new(stream);
+            let mut line = String::new();
+            stream.read_line(&mut line).unwrap();
+            let hello: Value = serde_json::from_str(&line).unwrap();
+            let answer = json!({"jsonrpc":"2.0","id":hello["id"],"result":{
+                "version":3,"core_version":"0.0.0-dev","run_id":"0","methods":[method],"topics":[]
+            }});
+            writeln!(stream.get_mut(), "{answer}").unwrap();
+            line.clear();
+            stream.read_line(&mut line).unwrap();
+            let asked: Value = serde_json::from_str(&line).unwrap();
+            assert_eq!(asked["method"], method);
+            assert_eq!(asked["params"]["operation"], PLANTED);
+            sent.send(()).unwrap();
+            std::io::copy(&mut stream, &mut std::io::sink()).unwrap();
+        });
+        let ran = interrupted(&rig, &["operations", verb, PLANTED], &|| {
+            received.try_recv().is_ok()
+        });
+        server.join().unwrap();
+        assert_eq!(ran.code, 130);
+        assert!(ran.err.contains("interrupted"));
+        assert!(!ran.err.contains(PLANTED) && !ran.out.contains(PLANTED));
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn an_interrupted_wait_ends_with_130() {
     if !can_start() {
         return;
     }
-    let interrupted = |rig: &Rig, args: &[&str], ready: &dyn Fn() -> bool| {
-        let child = rig
-            .command(args)
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap();
-        until(Duration::from_secs(20), "the wait", ready);
-        // the command takes the signal once its runtime runs, a moment after its start
-        std::thread::sleep(Duration::from_millis(500));
-        let kill = Command::new("/bin/kill")
-            .args(["-INT", &child.id().to_string()])
-            .status()
-            .unwrap();
-        assert!(kill.success());
-        Ran::of(&child.wait_with_output().unwrap(), Duration::ZERO)
-    };
-
     // a start that waits for a core that does not answer
     let rig = Rig::new();
     let ran = interrupted(

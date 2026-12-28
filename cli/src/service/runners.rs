@@ -62,6 +62,8 @@ struct Runtime<'a, B, R, M> {
     stop: watch::Sender<bool>,
     admission: watch::Receiver<bool>,
     starting: bool,
+    skips: BTreeMap<String, String>,
+    unreleased_vms: Vec<String>,
     ticker: tokio::time::Interval,
 }
 
@@ -76,12 +78,15 @@ impl<'a, B: Backend, R: Registrar, M: Monitor> Runtime<'a, B, R, M> {
             stop: watch::Sender::new(false),
             admission: host.admitted.subscribe(),
             starting: false,
+            skips: BTreeMap::new(),
+            unreleased_vms: Vec::new(),
             ticker,
         }
     }
 
     fn begin(&mut self, plan: Plan) {
         let host = self.host;
+        self.skips.clear();
         host.board.clear();
         host.board.track_removals();
         host.admitted.send_replace(false);
@@ -116,7 +121,8 @@ impl<B: Backend, R: Registrar, M: Monitor> Engine for Runtime<'_, B, R, M> {
                     name,
                 }));
         }
-        self.host.inspect(fleet, configured);
+        self.host
+            .inspect(fleet, configured, &self.skips, &self.unreleased_vms);
     }
 
     fn apply(&mut self, fleet: &mut Fleet, configured: &Configured) {
@@ -179,6 +185,14 @@ impl<B: Backend, R: Registrar, M: Monitor> Engine for Runtime<'_, B, R, M> {
             }
             cause = wait(&mut self.cycle) => {
                 self.cycle = None;
+                // a prepared VM is a leftover only after the release steps have ended.
+                self.unreleased_vms = self.host.backend.remaining_vms();
+                self.skips = self.host.board.pool_rows().into_iter().filter_map(|row| {
+                    match row.state {
+                        crate::runtime::board::PoolState::Skipped(reason) => Some((row.name, reason)),
+                        _ => None,
+                    }
+                }).collect();
                 self.host.board.clear();
                 self.starting = false;
                 if *self.stop.borrow() { self.host.monitor.release(); }

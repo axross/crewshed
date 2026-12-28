@@ -12,13 +12,20 @@ use crewshed_client::state::{
 use std::time::UNIX_EPOCH;
 
 impl<B: Backend, R, M> Host<'_, B, R, M> {
-    pub(super) fn inspect(&self, fleet: &mut Fleet, configured: &mut Configured) {
+    pub(super) fn inspect(
+        &self,
+        fleet: &mut Fleet,
+        configured: &mut Configured,
+        skips: &BTreeMap<String, String>,
+        unreleased_vms: &[String],
+    ) {
         let entries = match &configured.loaded.in_use {
             Some(current) if fleet.since.is_some() => current.plan.entries.as_slice(),
             Some(_) => return,
             None => &[],
         };
         let mut inner = Inner::new(Phase::Running);
+        inner.skips.clone_from(skips);
         inner.since = fleet.since.unwrap_or(SystemTime::now());
         let listeners = self.listeners.borrow();
         let view = View {
@@ -112,16 +119,10 @@ impl<B: Backend, R, M> Host<'_, B, R, M> {
                 kind: "container".into(),
                 name: name.clone(),
             })
-            .chain(
-                (!fleet.active || fleet.stopping)
-                    .then(|| self.backend.remaining_vms())
-                    .into_iter()
-                    .flatten()
-                    .map(|name| Leftover {
-                        kind: "vm".into(),
-                        name,
-                    }),
-            )
+            .chain(unreleased_vms.iter().map(|name| Leftover {
+                kind: "vm".into(),
+                name: name.clone(),
+            }))
             .chain(self.board.vm_leftovers().into_iter().map(|name| Leftover {
                 kind: "vm_unconfigured_pool".into(),
                 name,

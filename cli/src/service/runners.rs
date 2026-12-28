@@ -63,7 +63,7 @@ struct Runtime<'a, B, R, M> {
     admission: watch::Receiver<bool>,
     starting: bool,
     skips: BTreeMap<String, String>,
-    unreleased_vms: Vec<String>,
+    unreleased_vms: RefCell<Vec<String>>,
     ticker: tokio::time::Interval,
 }
 
@@ -79,7 +79,7 @@ impl<'a, B: Backend, R: Registrar, M: Monitor> Runtime<'a, B, R, M> {
             admission: host.admitted.subscribe(),
             starting: false,
             skips: BTreeMap::new(),
-            unreleased_vms: Vec::new(),
+            unreleased_vms: RefCell::default(),
             ticker,
         }
     }
@@ -107,6 +107,11 @@ async fn wait<T>(task: &mut Option<Task<'_, T>>) -> T {
 impl<B: Backend, R: Registrar, M: Monitor> Engine for Runtime<'_, B, R, M> {
     fn inspect(&self, fleet: &mut Fleet, configured: &mut Configured) {
         let items = self.host.board.take_removed();
+        if self.cycle.is_some() && !items.is_empty() {
+            self.unreleased_vms
+                .borrow_mut()
+                .retain(|vm| !items.iter().any(|(kind, name)| *kind == "vm" && name == vm));
+        }
         if !items.is_empty() || (fleet.booting && !self.starting && fleet.removed.is_none()) {
             let report = fleet
                 .removed
@@ -121,8 +126,12 @@ impl<B: Backend, R: Registrar, M: Monitor> Engine for Runtime<'_, B, R, M> {
                     name,
                 }));
         }
-        self.host
-            .inspect(fleet, configured, &self.skips, &self.unreleased_vms);
+        self.host.inspect(
+            fleet,
+            configured,
+            &self.skips,
+            &self.unreleased_vms.borrow(),
+        );
     }
 
     fn apply(&mut self, fleet: &mut Fleet, configured: &Configured) {
@@ -186,7 +195,7 @@ impl<B: Backend, R: Registrar, M: Monitor> Engine for Runtime<'_, B, R, M> {
             cause = wait(&mut self.cycle) => {
                 self.cycle = None;
                 // a prepared VM is a leftover only after the release steps have ended.
-                self.unreleased_vms = self.host.backend.remaining_vms();
+                self.unreleased_vms.replace(self.host.backend.remaining_vms());
                 self.skips = self.host.board.pool_rows().into_iter().filter_map(|row| {
                     match row.state {
                         crate::runtime::board::PoolState::Skipped(reason) => Some((row.name, reason)),

@@ -26,7 +26,7 @@ and "Stopped" with a square. A backing-off or held runner shows the agent's reas
 its state, and a held one is a runner whose job host a host prerequisite refuses, so
 its reason says which. A state the app does not know shows the runner's own reason as
 its words, with a dash, or the state's word when there is no reason, as the version
-rules in [CLI](../core/agent-protocol.md#version-rules) require.
+rules in [the agent protocol](../core/agent-protocol.md#version-rules) require.
 
 The agent gives a skipped pool's reason after its place in the configuration, as
 `pool[0]: no token.` (`repositories[0]` from an agent that read `config.json`), and the view
@@ -271,7 +271,7 @@ core restarts, in a full-window state, or with no configuration or an invalid on
 card is listed then.
 
 The view composes the words, the lead and each label with its comma, and the page draws
-them as text with one space between labels; [CLI](../core/agent-protocol.md) owns the
+them as text with one space between labels; [Agent protocol](../core/agent-protocol.md) owns the
 field. `app/crates/view/tests/view/labels.rs` covers the words,
 `app/crates/app/tests/frontend/labels.test.mjs` the drawing, and the render check draws each
 state in both themes, forced colours and at 880 and 480 px, and fails a label that breaks.

@@ -77,7 +77,7 @@ image smoke tests run the same container commands through the helpers
 [`images/actions-runner/tests/`](../../images/actions-runner/tests). A test reads the
 launcher guard and the probe's reader script out of `smoke-docker-commands.ps1`
 and compares them with the backend's, so a change to either side alone fails the
-CLI's tests; the tests compare every other list with one written out in the test:
+library's tests; the tests compare every other list with one written out in the test:
 
 | Purpose                    | Command                                                                                                                                                                                                                                                         |
 | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -115,13 +115,13 @@ The identity allowlist is
 `{{.Image}}|{{.HostConfig.NanoCpus}}|{{.HostConfig.Memory}}|{{.HostConfig.MemorySwap}}|{{.HostConfig.CpuQuota}}|{{.HostConfig.CpuPeriod}}|{{.HostConfig.CpusetCpus}}|{{.State.OOMKilled}}|{{.State.ExitCode}}`,
 so the environment, and the JIT configuration in it, is never read. A unit test in
 `cli/src/image/contract.rs` fails when `smoke-docker-commands.ps1` no longer holds the
-variant's argument list and launcher as the CLI writes them. The identity and copy
+variant's argument list and launcher as the library writes them. The identity and copy
 commands are held equal to `smoke-diagnostic-export.ps1` by a test in
 `cli/src/runtime/docker_args.rs`, and the completion marker by one in
 `cli/src/diagnostics/exporter.rs`.
 
 Every client starts in its own process group: `process_group(0)` on Unix, and
-`CREATE_NEW_PROCESS_GROUP` on Windows. A Ctrl+C in the terminal then reaches the CLI
+`CREATE_NEW_PROCESS_GROUP` on Windows. A Ctrl+C in the terminal then reaches the host process
 only, which can stop the containers in order. A test reads the group of every client
 the fake `docker` sees on Linux and macOS; no safe API reads a Windows process's
 creation flags back. On Windows every client and the exporter child also get
@@ -129,11 +129,11 @@ creation flags back. On Windows every client and the exporter child also get
 none, does not open a console window for each `docker` call. This applies to the
 foreground commands too, since they share the builders. Their process group is
 unchanged. Most clients have piped or closed standard streams, but on Windows two
-children inherit the CLI's own: in terminal mode `build`'s `docker build` inherits its standard output
+children inherit the host process's own: in terminal mode `build`'s `docker build` inherits its standard output
 and standard error, and the exporter child inherits its standard error. How a terminal
 run behaves on Windows with the flag, including `start`, Ctrl+C and whether a terminal
 `build` still streams its output, is not established here: the Windows CI tests only
-record the flags or run the CLI with piped output, so only the axpc run shows it. The one function that applies the flags is called by the client builder and
+record the flags or run the host executable with piped output, so only the axpc run shows it. The one function that applies the flags is called by the client builder and
 by the exporter's command builder, and a test build records what each applied, so
 two unit tests assert both flags at the two builders, which every client and exporter
 call site goes through. Whether Windows shows a window is not observable here and is

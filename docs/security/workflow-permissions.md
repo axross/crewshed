@@ -128,7 +128,7 @@ repositories, because a pull request from a fork can run arbitrary code on the
 runner, and a persistent runner then lets that code outlive the job. Every
 workflow in this repository therefore runs on a GitHub-hosted runner, its CI and
 its review alike: a hosted label such as `ubuntu-latest`, `ubuntu-24.04-arm`,
-`windows-latest`, or `macos-latest`. The CLI's tests run on three of those so each
+`windows-latest`, or `macos-latest`. The `cli/` workspace's tests run on three of those so each
 operating system a runner host can be is exercised. A `runs-on` naming
 `self-hosted` is a review finding. The review job's `runs-on` reads the
 repository variable `CLAUDE_REVIEW_RUNNER`, which stays unset here, so the job

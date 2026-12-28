@@ -4,7 +4,9 @@ title: "crewshed-core documentation routes"
 description: "Published section names and their current pages in the crewshed-core documentation."
 ---
 
-# CLI
+<a id="cli"></a>
+
+# crewshed-core documentation routes
 
 [crewshed-core documentation](../core/index.md)
 
@@ -400,6 +402,8 @@ description: "Published section names and their current pages in the crewshed-co
 
 [Rust dependency selection](../core/dependencies.md#dependencies)
 
-## Renaming the CLI
+<a id="renaming-the-cli"></a>
+
+## Command names before `crewshed`
 
 [Crewshed host names](../core/host-names.md#renaming-the-cli)

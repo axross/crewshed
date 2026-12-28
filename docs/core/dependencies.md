@@ -10,7 +10,7 @@ description: "Which crates and licences are permitted, and where is an addition 
 
 A new crate MUST NOT be added without an entry here, and every crate in
 [`cli/Cargo.lock`](../../cli/Cargo.lock) has one. [`cli/deny.toml`](../../cli/deny.toml)
-allows crates.io only, one version of each crate, and the licences below. The CLI
+allows crates.io only, one version of each crate, and the licences below. The `cli/` workspace
 is unpublished, so it carries no licence field of its own; `deny.toml` ignores
 private crates for that reason. A Dependabot bump that raises new clippy warnings
 or adds a duplicate crate version arrives as a red pull request, and the
@@ -72,7 +72,7 @@ must move `cli/Cargo.lock` and `app/Cargo.lock` to the same version in one chang
 | `indexmap`, `hashbrown`, and `equivalent`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | The order-keeping map under `toml_edit`'s tables, and its hash map and lookup trait                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Apache-2.0 OR MIT for `indexmap` and `equivalent`, MIT OR Apache-2.0 for `hashbrown`        |
 
 `aho-corasick` and `memchr` are in the lockfile because `regex` lists them as
-optional, but the CLI's feature set (`std` and `unicode-perl`, no `perf`) does not
+optional, but the library's feature set (`std` and `unicode-perl`, no `perf`) does not
 build them. They are accepted under their MIT alternative, so the Unlicense is not
 on the allowlist and need not be.
 `serde_json`, `keyring-core`, `windows-native-keyring-store`, and the `tokio`

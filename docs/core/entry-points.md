@@ -16,8 +16,8 @@ user-facing command is dispatched there, so the executable never serves protocol
 version 1.
 
 This is today's app, in which one executable is both the app and the agent. In the
-[core service](./core-service.md) design, the core is no part of a client: a
-[command line](./command-line.md) and the GUI both connect to it, and it outlives
+[core service](./core-service.md) design, the core is no part of a client: the
+[`crewshed` CLI](./command-line.md) and the GUI both connect to it, and it outlives
 them. Only a part of that
 design [is built](./core-service.md).
 
@@ -154,7 +154,7 @@ the header and has the single error `configuration: must be an object`.
 A configuration larger than 1 MiB (1048576 bytes) is refused before it is parsed:
 `Host configuration cannot be read: <path>: the file is larger than 1048576 bytes (1 MiB)`,
 exit 1. Real configurations are a few kilobytes, so the limit only stops a mistaken
-path from being read whole. It is a rule of the CLI, pinned by
+path from being read whole. It is a rule of the library, pinned by
 `a_file_over_the_size_limit_is_rejected_without_being_parsed` in
 `cli/tests/command.rs`, which also checks a file of exactly 1 MiB is read.
 

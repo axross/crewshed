@@ -22,11 +22,11 @@ earlier release of the app.
 Nothing checks the downloaded MSI before you open it, as
 [Checking the Download](#checking-the-download) says.
 
-The last command-line release is the CLI recovery release, and every release after
+The last `marshal` release is the CLI recovery release, and every release after
 it carries the app. The maintainer decided to keep releases on `0.x`, as
 [Version Rules](../releases/versions.md#version-rules) describes, so no major
 version marks the change. The first release of the app is 0.3.0. A host that runs
-the command line moves to the app according to [The Last Command-Line Release](./release-artifacts.md#the-last-command-line-release).
+`marshal` moves to the app according to [the last `marshal` release](./release-artifacts.md#the-last-command-line-release).
 
 CI runs the uninstall block against stand-ins and against the dry run's real MSI in
 the `Install Blocks` job ([What the Install Tests Cover](#what-the-install-tests-cover)).
@@ -54,7 +54,7 @@ adds the configuration and the image around this one.
 1. Download `marshal-<version>-windows-x64.msi` from the
    [release page](https://github.com/axross/crewshed/releases). If the browser warns
    that the file is uncommon or could be harmful, choose to keep it. The last
-   command-line release's MSI has the same name pattern but is the command-line
+   `marshal` release's MSI has the same name pattern but is the command-line
    product, not the app, and it installs `marshal.exe`; install the app from a release
    after it, as [The Last Command-Line Release](./release-artifacts.md#the-last-command-line-release)
    says.
@@ -66,7 +66,7 @@ adds the configuration and the image around this one.
 4. Start Marshal from the Start menu entry Marshal.
 
 The MSI installs for your user only and asks for no administrator rights. In CI, a
-GitHub-hosted Windows Server runner ran the command line's MSI, built the same way,
+GitHub-hosted Windows Server runner ran the `marshal` command's MSI, built the same way,
 as a standard local user without administrator rights, through an interactive logon
 and not elevated, and the `Install Blocks` job runs the same for this MSI. For that
 run the test sets the Windows Installer policy `DisableMSI` to 0, because a run
@@ -94,7 +94,7 @@ records that risk.
   from the window if the release changed the runner, as
   [Updating the Runner](../runner-hosts/windows-image.md#updating-the-runner) describes.
 - **Upgrading while Marshal runs.** An upgrade with no UI replaced a running program
-  at the command line's install path with no reboot, after Restart Manager ended it,
+  at the `marshal` command's install path with no reboot, after Restart Manager ended it,
   and the build leg's test measures the same for `marshal-app.exe` on every run. Quit
   Marshal first, as step 2 says; if you did not, start it again after the upgrade.
 - **Repair.** Uninstall, then install.
@@ -105,12 +105,12 @@ records that risk.
   Settings, Apps removes it too. The uninstall removes the programs, the Start menu
   entry and the HKCU Run value `Marshal`. It keeps the configuration, the stored
   tokens, any old token files, the logs and the web view's data folder, and the
-  command line's files when its MSI is installed too.
+  `marshal` command's files when its MSI is installed too.
 - **Roll back.** Complete [step 1 of the Windows host rollback procedure](../runner-hosts/windows-recovery.md#rolling-back). Keep the installed app if no compatible target is verified. Recover retained diagnostics with the installed release first if the target might handle them differently. For an older app release, uninstall and follow steps 1 to 4 to install that version. The MSI
   refuses a lower version while a newer one is installed, with the message "A newer
   version of Marshal is already installed.", and the installed version stays, so
   uninstall first.
-- **Roll back to the command line.** Follow [Rolling Back](../app/rollback.md#rolling-back) to verify the target, prepare the JSON configuration and token files, and stop the agent. Use the [tagged CLI release and its installation instructions](./release-artifacts.md#the-last-command-line-release). App tokens remain in Credential Manager.
+- **Roll back to `marshal`.** Follow [Rolling Back](../app/rollback.md#rolling-back) to verify the target, prepare the JSON configuration and token files, and stop the agent. Use the [tagged `marshal` release and its installation instructions](./release-artifacts.md#the-last-command-line-release). App tokens remain in Credential Manager.
 
 Immutable releases keep a published release's tag from moving, so a version you
 install again is the file you installed before.

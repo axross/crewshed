@@ -2,11 +2,11 @@
 
 The [crewshed-core library](../../cli) supplies the agent in [Crewshed's app](../app/index.md).
 Its foreground commands run through a test helper.
-The [new command line](./command-line.md#what-is-built) and its core service
+The [`crewshed` CLI](./command-line.md#what-is-built) and its core service
 are available in development builds only.
 
 The CLI recovery release keeps its installers and operating procedures at
-the tag named in [The Last Command-Line Release](./release-artifacts.md#the-last-command-line-release).
+the tag named in [the last `marshal` release](./release-artifacts.md#the-last-command-line-release).
 Since 0.3.0, the Mac app runs axmc's runners. Use on a real Mac has not
 been verified yet. See [macOS with Tart](../runner-hosts/index.md#macos-with-tart).
 
@@ -53,6 +53,6 @@ been verified yet. See [macOS with Tart](../runner-hosts/index.md#macos-with-tar
 - [Which crates and licences are permitted, and where is an addition reviewed?](./dependencies.md)
 - [How should a contributor change the fixtures when validation changes?](./configuration-fixtures.md)
 - [Which artifacts and jobs does the release workflow build, check and publish?](./release-artifacts.md)
-- [Which signatures and identities bind the CLI, package and app artifacts?](./signing.md)
+- [Which signatures and identities bind the `marshal` binary, package and app artifacts?](./signing.md)
 - [Which roadmap slice may extend the release graph, and what else must change with it?](./release-extensions.md)
 - [How does an operator install, repair or remove an app release?](./install-on-windows.md)

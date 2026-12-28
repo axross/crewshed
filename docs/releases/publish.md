@@ -41,7 +41,7 @@ Do these once, before the first dispatch:
    and variable. Do this before the first dispatch: a dispatch that finds no `release`
    Environment makes GitHub create one with no protection rules and no secrets, and
    a signing job then refuses on the empty secrets. Set it as
-   [CLI](../core/signing.md#the-signing-contracts) and
+   [Signing contracts](../core/signing.md#the-signing-contracts) and
    [Security](../security/release-authority.md#a-release-is-published-only-from-a-dispatch-on-main)
    record it:
    - **Deployment branches:** selected branches, `main` only, no tags.

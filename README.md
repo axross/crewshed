@@ -15,9 +15,9 @@ release after the CLI recovery release ships Marshal with a per-user MSI.
 Development builds include the [`crewshed` command line](./docs/core/command-line.md#what-is-built)
 and its core service. They can restart runners after current jobs finish and
 cancel a pending wait. Neither executable ships in a release.
-The `marshal` command line ended with the
-[last command-line release](./docs/core/release-artifacts.md#the-last-command-line-release),
-though the axpc host still runs the command line until it moves to the app.
+The last release of the `marshal` command was the
+[CLI recovery release](./docs/core/release-artifacts.md#the-last-command-line-release),
+and the axpc host still runs `marshal` until it moves to the app.
 [Windows Runner Host](./docs/runner-hosts/index.md#windows-with-docker-desktop) owns the operator
 procedure, including how a host moves to the app, and states what has and has
 not been verified on a real host. The

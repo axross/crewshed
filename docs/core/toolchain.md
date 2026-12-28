@@ -63,7 +63,7 @@ run whichever was built last, and fail where there is none. Run
 `cargo build --package crewshed-service` first. Testing says
 [what those starts need](../conventions/testing.md#starting-a-core-in-a-test) and
 which [further runs](../conventions/testing.md#check-commands) the merge checks
-have for the command line. The Windows and macOS hosted runners have no Linux Docker
+have for the `crewshed` client and core service. The Windows and macOS hosted runners have no Linux Docker
 daemon, and each test fails rather than skips when one is missing.
 One more step runs on Linux and macOS, `tests/ci/other-user-lock.sh`, and one on
 Windows, `tests/ci/control-pipe-security.ps1` under PowerShell 7; [What the Instance Tests Cover](./foreground-instance.md#what-the-instance-tests-cover) describes the two checks, which run against the core executable too.
@@ -96,8 +96,8 @@ notification-area app, which is also the executable that runs the resident agent
 the gates that cover it, so a change to the library knows what the app relies on.
 
 This section describes today's app. In the [core service](./core-service.md) design,
-of which only a part is built, the core is no part of a client: a
-[command line](./command-line.md) and the GUI both connect to it, and it outlives
+of which only a part is built, the core is no part of a client: the
+[`crewshed` CLI](./command-line.md) and the GUI both connect to it, and it outlives
 them.
 
 **Contract.**
@@ -133,20 +133,20 @@ them.
   whether the window offers editing.
 - `cli/helpers/fake_docker.rs` is also built as the `fake-docker` binary of the app's
   executable package, so the app's tests can run the exporter child against a fake
-  engine. The source stays under `cli/`; the CLI's own tests build it as before.
+  engine. The source stays under `cli/`; the library's own tests build it as before.
 - The app has its own `Cargo.lock`, [`deny.toml`](../../app/deny.toml) and
   [`rust-toolchain.toml`](../../app/rust-toolchain.toml). The toolchain file names
-  the CLI's channel, and Dependabot is set to bump both files in one pull request.
-  The app's lockfile resolves every crate `crewshed-core` builds with in the CLI, for
-  Windows, macOS and Linux, to the version in the CLI's, so the CLI's tests cover the library
+  the channel in `cli/rust-toolchain.toml`, and Dependabot is set to bump both files in one pull request.
+  The app's lockfile resolves every crate `crewshed-core` builds with on its own, for
+  Windows, macOS and Linux, to the version in `cli/Cargo.lock`, so the library tests cover it
   at the versions the app links; a change to one of those versions changes both
-  lockfiles. The CLI's
+  lockfiles. The `cli/` workspace's
   `Cargo.lock`, `deny.toml`, and dependency table do not change for the app: the
-  table under Dependencies lists the CLI's crates only, and
+  table under Dependencies lists the crates in `cli/` only, and
   [Security](../security/dependency-pins.md#the-apps-dependencies) holds the policy for the
   app's own.
-- Every app crate forbids `unsafe_code` and takes the CLI's lint set through
-  `[lints] workspace = true`.
+- Every app crate takes the app workspace's copy of the `cli/` workspace's lint
+  set through `[lints] workspace = true`. That set forbids `unsafe_code`.
 
 **Gates.** `mise run check` covers what builds without the web view's system
 libraries, so the Check job on Linux needs none; the Windows `app` job and the macOS
@@ -181,7 +181,7 @@ crate's tests again in the release profile, where the debug-only variables are
 ignored; it never builds the Tauri crate. Linux runs the dispatch tests in the debug
 profile in `mise run check`. The advisory check,
 `cargo deny --locked check advisories` in `app/`, runs in
-[`rust-advisories.yaml`](../../.github/workflows/rust-advisories.yaml) beside the CLI's
+[`rust-advisories.yaml`](../../.github/workflows/rust-advisories.yaml) beside the `cli/` workspace's
 and is not part of `mise run check`; see [Development Workflow](../agent-work/change-delivery.md).
 [Development Workflow](../agent-work/change-delivery.md) describes each job's permissions,
 and [App](../app/building.md#building-the-app) says how the app is built and which pin its

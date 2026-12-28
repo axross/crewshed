@@ -83,7 +83,7 @@ happens:
 - Close the lid, sleep the Mac or change its primary network. Either stops every
   runner and deletes every VM; see
   [Sleep, Wake, and Network Changes](./mac-resume.md#sleep-wake-and-network-changes).
-- Stop or restart the instance, quit the Mac app, or kill or start the command line.
+- Stop or restart the instance, quit the Mac app, or kill or start `marshal`.
   Each of these ends every VM within seconds, or leaves it for the next `start` to
   delete; see
   [Starting, watching and stopping](./mac-pools.md#starting-watching-and-stopping) and
@@ -174,10 +174,10 @@ scrub in [Post the Evidence](#post-the-evidence) covers both. The log's time sta
 UTC, in the same form as the VM and container names, so convert only times that come
 from elsewhere, such as GitHub's pages.
 
-`marshal status` is a client of the last command-line release, which
+`marshal status` is a client of the last `marshal` release, which
 [The Last Command-Line Release](../core/release-artifacts.md#the-last-command-line-release)
 identifies and [macOS Runner Host](./mac-setup.md) describes; the Mac app has no
-command line. Run it by its installed path if `marshal` is not on your `PATH`; a manual
+`marshal` command. Run it by its installed path if `marshal` is not on your `PATH`; a manual
 copy is `~/.local/bin/marshal`. When the Mac app's agent runs the pools, there is no
 `marshal`: skip that command, record why in the notes file, and identify the VM from the
 log lines and the VM list. The first block below runs the status; the second records a

@@ -22,7 +22,7 @@ and `axmc`, which a host adds when `labels` is absent or empty and which are
 committed by the maintainer's decision: `axpc` names the Windows Docker Desktop
 host and `axmc` the macOS host. Every other host, consumer, or machine value stays
 a parameter. A further exception is the macOS signing team ID and the exact
-designated requirement, which a documentation change records in the CLI document
+designated requirement, which a documentation change records in the signing guide
 after the first signed release as the contract text for later work. The team ID is
 public in every signed file, so recording it discloses nothing; it is not an account
 credential. Another is the maintainer's update-feed public key, committed in

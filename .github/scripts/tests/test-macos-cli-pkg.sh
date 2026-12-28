@@ -303,6 +303,27 @@ STUBS
   echo 'Interrupted removal, repair and directory swap cases passed.'
 )
 
+# --pkgs silently exits 1 for an empty volume. require the explicit
+# missing-receipt diagnostic so an unrelated query failure cannot pass.
+check_no_receipt() {
+  local volume="$1" output result=0
+  output="$(LC_ALL=C pkgutil --volume "$volume" --pkg-info "$identifier" 2>&1)" || result=$?
+  if [[ "$result" != 1 || "$output" != "No receipt for '$identifier' found at '$volume'." ]]; then
+    fail "Expected no receipt for $identifier, got pkgutil status $result: $output"
+  fi
+}
+
+check_no_receipt "$work"
+for status in 0 1; do
+  if (
+    pkgutil() { echo 'unexpected result'; return "$status"; }
+    check_no_receipt "$work"
+  ) 2> "$work/receipt-error"; then
+    fail "Accepted an ambiguous receipt query with status $status"
+  fi
+  grep -Fq "pkgutil status $status: unexpected result" "$work/receipt-error"
+done
+
 if [[ $# == 0 ]]; then
   echo 'Package inspection passed. No installation requested.'
   exit 0
@@ -325,15 +346,7 @@ check_absent() {
   done
 }
 
-check_no_receipt() {
-  local installed
-  installed="$(pkgutil --volume "$HOME" --pkgs)"
-  if grep -Fxq "$identifier" <<< "$installed"; then
-    fail 'Unexpected package receipt'
-  fi
-}
-
-check_no_receipt
+check_no_receipt "$HOME"
 [[ ! -L "$HOME/.local" && ! -L "$HOME/.local/bin" ]] || fail 'Redirected fixture parent'
 check_absent "$link" "$root"
 mkdir -p "$HOME/.local/bin" "$root"
@@ -385,13 +398,13 @@ cp "$work/sentinel" "$root/crewshed-core"
 reject_install "$first" 'Move conflicting files'
 cmp "$work/sentinel" "$root/crewshed-core"
 check_absent "$root/crewshed" "$link"
-check_no_receipt
+check_no_receipt "$HOME"
 unlink "$root/crewshed-core"
 ln -s "$work/nonexistent" "$link"
 reject_install "$first" 'Move the conflicting'
 [[ "$(readlink "$link")" == "$work/nonexistent" ]] || fail 'Replaced foreign link'
 check_absent "$root/crewshed" "$root/crewshed-core"
-check_no_receipt
+check_no_receipt "$HOME"
 check_preserved
 unlink "$link"
 
@@ -441,7 +454,7 @@ check_installation "$second"
 "$root/uninstall" <<< yes
 check_absent "$link"
 check_removed_payload "$root"
-check_no_receipt
+check_no_receipt "$HOME"
 check_preserved
 
 install_pkg "$second" || { tail -40 "$work/installer.log"; fail 'Reinstall failed'; }
@@ -455,6 +468,6 @@ ln -s "$marshal" "$link"
 "$root/uninstall" --yes </dev/null
 [[ "$(readlink "$link")" == "$marshal" ]] || fail 'Removed a changed link'
 check_removed_payload "$root"
-check_no_receipt
+check_no_receipt "$HOME"
 check_preserved
 echo 'All hosted installation cases passed.'

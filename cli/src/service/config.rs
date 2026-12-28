@@ -17,23 +17,13 @@ use crate::host_config::{
 use crate::profile::Profile;
 use crate::runtime::clock::{Clock, SystemClock};
 use crate::runtime::log::Log;
-use crate::token_store::{StoreErrorKind, TokenKey, TokenStore};
+use crate::token_store::{TokenKey, TokenStore};
 use crate::validate::findings::{self, Finding};
 use crate::validate::{CheckoutRule, Validation};
 
 use super::store;
 
-/// what the store holds for one repository or organization.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum TokenFact {
-    Stored,
-    Missing,
-    /// the store holds something for it, or cannot say, and gives no token.
-    Unreadable {
-        kind: StoreErrorKind,
-        code: Option<i64>,
-    },
-}
+pub(super) use crate::agent::tokens::TokenFact;
 
 /// the configuration as the core holds it.
 pub(super) struct Configured {
@@ -91,7 +81,7 @@ pub(super) fn read(
     reread_pause: Duration,
     log: &dyn Log,
 ) -> Configured {
-    let mut configured = load(folder, profile, true);
+    let mut configured = load(folder, profile, Read::Launch);
     report(
         &configured.loaded,
         &configured.problems,
@@ -103,12 +93,17 @@ pub(super) fn read(
 }
 
 pub(super) fn for_list(folder: &Path, profile: Profile, tokens: &dyn TokenStore) -> Configured {
-    let mut configured = load(folder, profile, false);
+    let mut configured = load(folder, profile, Read::Again(Migration::None));
     configured.read_tokens(tokens, Duration::ZERO, None);
     configured
 }
 
-fn load(folder: &Path, profile: Profile, at_start: bool) -> Configured {
+pub(super) enum Read {
+    Launch,
+    Again(Migration),
+}
+
+pub(super) fn load(folder: &Path, profile: Profile, read: Read) -> Configured {
     let path = folder.join(CONFIG_FILE_NAME);
     // the configuration lives outside any checkout, so the rule is applied from each
     // diagnostic directory's own place too
@@ -119,17 +114,19 @@ fn load(folder: &Path, profile: Profile, at_start: bool) -> Configured {
         },
         found: RefCell::default(),
     };
-    let loaded = if at_start {
-        load_at_start(folder, profile, &SystemClock, &checks)
-    } else {
-        // listing must neither migrate JSON nor fall back to a previously valid file
-        let empty = Loaded {
-            file: FileStatus::Missing,
-            in_use: None,
-            migration: Migration::None,
-            problems: Vec::new(),
-        };
-        load_at_start_all(folder, profile, &SystemClock, &checks, &empty)
+    let loaded = match read {
+        Read::Launch => load_at_start(folder, profile, &SystemClock, &checks),
+        Read::Again(migration) => {
+            // only launch migrates JSON. a runner start remembers the outcome
+            // but never uses an old TOML plan in place of a broken or missing file.
+            let previous = Loaded {
+                file: FileStatus::Missing,
+                in_use: None,
+                migration,
+                problems: Vec::new(),
+            };
+            load_at_start_all(folder, profile, &SystemClock, &checks, &previous)
+        }
     };
     let mut problems = checks.found.into_inner();
     if problems.is_empty() {
@@ -157,6 +154,17 @@ fn load(folder: &Path, profile: Profile, at_start: bool) -> Configured {
     }
 }
 impl Configured {
+    pub(super) fn runner_read(&self) -> Read {
+        // the hub keeps the checked findings. never recreate them from the
+        // validator's raw wording, which can include an unknown key.
+        Read::Again(match &self.loaded.migration {
+            Migration::Failed(MigrationFailure::JsonRejected(_)) => {
+                Migration::Failed(MigrationFailure::JsonRejected(Vec::new()))
+            }
+            migration => migration.clone(),
+        })
+    }
+
     fn read_tokens(
         &mut self,
         tokens: &dyn TokenStore,

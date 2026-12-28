@@ -84,7 +84,7 @@ impl View {
     ) -> Result<(), String> {
         let target = self.target();
         while let Some(pending) = self.incomplete_registrations.first_mut() {
-            let pat = tokens.token(&target, None)?;
+            let pat = tokens.registration_token(&target, None).await?;
             if pending.slot == 0 && !marshal.is_free() {
                 self.incomplete_registrations
                     .retain(|pending| pending.slot != 0);
@@ -217,7 +217,7 @@ impl<T: TokenSource, K: Clock> Reservation<'_, '_, T, K> {
                 .map_err(|failure| failure.reason)
         })
         .await?;
-        let mut pat = pool.token(refreshing)?;
+        let mut pat = self.unless_stopped(pool.token(refreshing)).await?;
         let mut renewals = 0;
         while current.connection.needs_renewal(&pat, pool.clock.now()) {
             if renewals == MAX_CREDENTIAL_ROTATIONS {
@@ -236,7 +236,7 @@ impl<T: TokenSource, K: Clock> Reservation<'_, '_, T, K> {
                 })
                 .await?;
             // a token set during the renewal asks for the next one
-            pat = pool.token(refreshing)?;
+            pat = self.unless_stopped(pool.token(refreshing)).await?;
         }
         if self.halted() || epoch.changed() || slot_epoch.has_changed().unwrap_or(true) {
             return Err(HALTED.to_owned());
@@ -308,7 +308,7 @@ impl<T: TokenSource, K: Clock> Coordinator<'_, T, K> {
         if empty {
             return Ok(());
         }
-        let pat = self.token(false)?;
+        let pat = self.token(false).await?;
         self.cleanup_with_pat(id, &pat).await
     }
 

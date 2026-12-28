@@ -1,6 +1,6 @@
 //! in-memory stand-ins for the seams, for tests of the code above them; they record
 //! what they were asked, answer from a script, are part of the library so the
-//! integration tests can use them, and no command wires them in.
+//! integration tests can use them, and no release build wires them in.
 
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
@@ -144,6 +144,8 @@ pub struct FakeState {
     /// every `run_container` waits until a stop, a kill or a removal is asked for,
     /// of any container.
     pub hold_runs: bool,
+    #[cfg(feature = "service")]
+    pub(crate) engine_log: Option<std::path::PathBuf>,
     /// with `hold_runs`, a held run ends only on a stop, kill or removal that names
     /// its container or names none, as one job that ends while others run.
     pub hold_runs_by_name: bool,
@@ -161,6 +163,13 @@ pub struct FakeState {
     pub hosts: Vec<JobHost>,
     /// a release fails with this error, once it is recorded.
     pub release_error: Option<BackendError>,
+    #[cfg(feature = "service")]
+    pub job_vms: Vec<(JobHost, String)>,
+    /// guests confirmed removed despite an error for the batch.
+    #[cfg(feature = "service")]
+    pub removed_guests: Vec<String>,
+    #[cfg(feature = "service")]
+    pub release_gate: Option<(Rc<Notify>, watch::Receiver<bool>)>,
     /// the first preparation asks for the stop and then never ends, as a boot that a
     /// stop interrupts.
     pub stop_in_prepare: Option<watch::Sender<bool>>,
@@ -280,16 +289,52 @@ impl Backend for FakeBackend {
 
     async fn release_job_host(&self, host: &JobHost, budget: Duration) -> Result<(), BackendError> {
         self.timeline.push("release");
+        #[cfg(feature = "service")]
+        {
+            let gate = self.state.borrow().release_gate.clone();
+            if let Some((entered, mut allowed)) = gate {
+                entered.notify_one();
+                let _ = allowed.wait_for(|ready| *ready).await;
+            }
+        }
         let mut state = self.state.borrow_mut();
         state
             .host_calls
             .push(HostCall::Release(host.clone(), budget));
+        #[cfg(feature = "service")]
+        if let Some(error) = &state.release_error
+            && state.job_vms.iter().any(|(held, _)| held == host)
+        {
+            return Err(error.clone());
+        }
         state.hosts.retain(|held| held != host);
         state.release_error.clone().map_or(Ok(()), Err)
     }
 
     fn prepared_hosts(&self) -> Vec<JobHost> {
         self.state.borrow().hosts.clone()
+    }
+
+    #[cfg(feature = "service")]
+    fn remaining_vms(&self) -> Vec<String> {
+        let state = self.state.borrow();
+        state
+            .job_vms
+            .iter()
+            .filter(|(host, _)| state.hosts.contains(host))
+            .map(|(_, name)| name.clone())
+            .collect()
+    }
+
+    #[cfg(feature = "service")]
+    fn container_may_remain(&self, name: &str) -> bool {
+        let state = self.state.borrow();
+        let owner = state.job_vms.iter().find(|(host, _)| {
+            super::name::slot_of_container_name(name) == Some((&host.pool, host.slot))
+        });
+        owner.is_none_or(|(host, _)| {
+            state.hosts.contains(host) && !state.removed_guests.iter().any(|gone| gone == name)
+        })
     }
 
     fn release_budget(&self) -> Duration {
@@ -424,6 +469,18 @@ impl Backend for FakeBackend {
             if let Some(hook) = state.on_run.as_mut() {
                 hook();
             }
+            #[cfg(feature = "service")]
+            if let Some(path) = &state.engine_log {
+                record_job(path, "started", &spec.name);
+                state.running.push(spec.name.clone());
+                state.marks.insert(
+                    spec.name.clone(),
+                    JobMarks {
+                        listening: true,
+                        job_started: true,
+                    },
+                );
+            }
             state.hold_runs
         };
         if hold {
@@ -473,6 +530,12 @@ impl Backend for FakeBackend {
         let mut state = self.state.borrow_mut();
         if let Some(error) = state.stop_error.clone() {
             return Err(error);
+        }
+        #[cfg(feature = "service")]
+        if let Some(path) = &state.engine_log {
+            for name in &request.names {
+                record_job(path, "stopped", name);
+            }
         }
         state.running.retain(|name| !request.names.contains(name));
         Ok(())
@@ -697,5 +760,17 @@ impl Log for MemoryLog {
 
     fn masks(&self) -> &Masks {
         &self.masks
+    }
+}
+
+#[cfg(feature = "service")]
+fn record_job(path: &std::path::Path, event: &str, name: &str) {
+    use std::io::Write;
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+    {
+        let _ = writeln!(file, "{event} {name}");
     }
 }

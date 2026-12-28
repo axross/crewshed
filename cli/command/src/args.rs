@@ -9,14 +9,14 @@ use clap::error::ErrorKind;
 use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
 use crewshed_client::error::{ReasonCode, RpcError};
 use crewshed_client::loss::Accept;
-use crewshed_client::params::{MAX_REQUEST_KEY_CHARS, Params, StopMode, StopParams};
+use crewshed_client::params::{
+    MAX_REQUEST_KEY_CHARS, OperationParams, Params, StopMode, StopParams,
+};
 use crewshed_client::token::Owner;
 
 /// the commands of the contract that this version does not have, each with its verbs.
 // TODO(#376): each command leaves this list as the epic's issue for it builds it.
 const LATER: &[(&str, &[&str])] = &[
-    ("runners", &["start", "stop", "restart", "status"]),
-    ("operations", &["list", "show", "follow", "cancel"]),
     (
         "config",
         &[
@@ -47,16 +47,30 @@ const LATER: &[(&str, &[&str])] = &[
 /// one command that this version runs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Verb {
-    Start { preview: bool },
+    Start {
+        preview: bool,
+    },
     Stop(Stop),
     Status,
     Version,
+    StartRunners {
+        request_key: Option<String>,
+        no_wait: bool,
+    },
+    StopRunners(Stop),
+    RunnerStatus {
+        follow: bool,
+    },
+    ListOperations,
+    Operation {
+        params: OperationParams,
+        follow: bool,
+    },
     ListTokens,
     SetToken(Owner),
     RemoveToken(crewshed_client::params::RemoveTokenParams),
 }
 
-/// what `core stop` asks.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stop {
     pub mode: StopMode,
@@ -154,31 +168,15 @@ fn core_command() -> Command {
     for name in ["yes", "max-failed-jobs", "no-wait", "request-key"] {
         start = start.mut_arg(name, |arg| arg.help(NO_EFFECT_YET));
     }
-    let stop = Command::new("stop")
-        .about("Stops the core")
-        .arg(flag(
-            "after-jobs",
-            "Takes no new job and waits for those that run",
-        ))
-        .arg(
-            value(
-                "wait-limit",
-                "DURATION",
-                "Fails the jobs that still run after this long, such as 30m",
-            )
-            .value_parser(duration)
-            .requires("after-jobs")
-            // clap waives a requirement that conflicts with what was given
-            .conflicts_with("if-idle"),
-        )
-        .arg(flag("if-idle", "Refuses while a job runs").conflicts_with("after-jobs"))
-        .args(loss())
-        .args(waiting());
     Command::new("core")
         .about("The core service")
         .subcommand_required(true)
         .subcommand(start)
-        .subcommand(stop)
+        .subcommand(stop_command(
+            "Stops the core",
+            "Takes no new job and waits for those that run (unavailable with active runners in this version)",
+            "Refuses while a job runs",
+        ))
         .subcommand(Command::new("status").about("Shows what the core does"))
         .subcommand(Command::new("version").about("Shows the versions of both"))
 }
@@ -208,6 +206,26 @@ fn later(name: &'static str, verbs: &'static [&'static str]) -> Command {
         .subcommands(verbs.iter().map(|verb| not_built(verb).arg(anything())))
 }
 
+fn stop_command(about: &'static str, after_jobs: &'static str, idle: &'static str) -> Command {
+    Command::new("stop")
+        .about(about)
+        .arg(flag("after-jobs", after_jobs))
+        .arg(
+            value(
+                "wait-limit",
+                "DURATION",
+                "Limits --after-jobs to a duration such as 30m",
+            )
+            .value_parser(duration)
+            .requires("after-jobs")
+            // clap waives a requirement that conflicts with what was given
+            .conflicts_with("if-idle"),
+        )
+        .arg(flag("if-idle", idle).conflicts_with("after-jobs"))
+        .args(loss())
+        .args(waiting())
+}
+
 fn token_commands() -> Command {
     let target = |verb: &'static str| {
         Command::new(verb)
@@ -228,11 +246,49 @@ fn token_commands() -> Command {
 }
 
 fn command() -> Command {
+    const RUNNERS_STOP_UNAVAILABLE: &str = "Unavailable for runners stop in this version";
+    let runners = Command::new("runners")
+        .about("Controls the runners on this computer")
+        .subcommand_required(true)
+        .subcommand(
+            Command::new("start")
+                .about("Starts the runners and the core if needed")
+                .args(waiting()),
+        )
+        .subcommand(stop_command(
+            "Stops the runners and leaves the core running",
+            RUNNERS_STOP_UNAVAILABLE,
+            RUNNERS_STOP_UNAVAILABLE,
+        ))
+        .subcommand(
+            Command::new("status")
+                .about("Shows the pools and runners")
+                .arg(flag("follow", "Prints the current state and each update")),
+        )
+        .subcommand(later("restart", &[]));
+    let id = Arg::new("id").required(true);
+    let operations = Command::new("operations")
+        .about("Inspects work requested from this core")
+        .subcommand_required(true)
+        .subcommand(Command::new("list").about("Lists running and recent operations"))
+        .subcommand(
+            Command::new("show")
+                .about("Shows an operation")
+                .arg(id.clone()),
+        )
+        .subcommand(
+            Command::new("follow")
+                .about("Waits for an operation and reports its result")
+                .arg(id),
+        )
+        .subcommand(later("cancel", &[]));
     let command = Command::new("crewshed")
         .about("Runs and controls Crewshed's runners on this computer")
         .subcommand_required(true)
-        .arg(flag("json", "Prints one JSON document, and errors as JSON").global(true))
+        .arg(flag("json", "Prints JSON, one document per update with --follow").global(true))
         .subcommand(core_command())
+        .subcommand(runners)
+        .subcommand(operations)
         .subcommand(token_commands())
         .subcommands(LATER.iter().map(|(name, verbs)| later(name, verbs)));
     #[cfg(debug_assertions)]
@@ -273,29 +329,50 @@ fn verb(matches: &ArgMatches) -> Option<Verb> {
             })
         });
     }
-    let ("core", core) = matches.subcommand()? else {
-        return None;
-    };
-    Some(match core.subcommand()? {
-        ("start", start) => Verb::Start {
-            preview: start.get_flag("preview"),
-        },
-        ("stop", stop) => Verb::Stop(Stop {
-            mode: if stop.get_flag("after-jobs") {
-                StopMode::AfterJobs
-            } else if stop.get_flag("if-idle") {
-                StopMode::IfIdle
-            } else {
-                StopMode::Now
+    let (subject, group) = matches.subcommand()?;
+    let (name, args) = group.subcommand()?;
+    Some(match (subject, name) {
+        ("operations", "list") => Verb::ListOperations,
+        ("operations", "show" | "follow") => Verb::Operation {
+            params: OperationParams {
+                operation: args.get_one::<String>("id")?.clone(),
             },
-            wait_limit_seconds: stop.get_one::<NonZeroU64>("wait-limit").copied(),
-            preview: stop.get_flag("preview"),
-            accept: accepted(stop),
-            no_wait: stop.get_flag("no-wait"),
-            request_key: stop.get_one::<String>("request-key").cloned(),
-        }),
-        ("status", _) => Verb::Status,
-        ("version", _) => Verb::Version,
+            follow: name == "follow",
+        },
+        ("runners", "status") => Verb::RunnerStatus {
+            follow: args.get_flag("follow"),
+        },
+        ("runners", "start") => Verb::StartRunners {
+            request_key: args.get_one::<String>("request-key").cloned(),
+            no_wait: args.get_flag("no-wait"),
+        },
+        ("core", "start") => Verb::Start {
+            preview: args.get_flag("preview"),
+        },
+        ("core" | "runners", "stop") => {
+            let stop = args;
+            let request = Stop {
+                mode: if stop.get_flag("after-jobs") {
+                    StopMode::AfterJobs
+                } else if stop.get_flag("if-idle") {
+                    StopMode::IfIdle
+                } else {
+                    StopMode::Now
+                },
+                wait_limit_seconds: stop.get_one::<NonZeroU64>("wait-limit").copied(),
+                preview: stop.get_flag("preview"),
+                accept: accepted(stop),
+                no_wait: stop.get_flag("no-wait"),
+                request_key: stop.get_one::<String>("request-key").cloned(),
+            };
+            if subject == "core" {
+                Verb::Stop(request)
+            } else {
+                Verb::StopRunners(request)
+            }
+        }
+        ("core", "status") => Verb::Status,
+        ("core", "version") => Verb::Version,
         _ => return None,
     })
 }
@@ -378,6 +455,11 @@ pub fn parse(args: Vec<OsString>) -> Parsed {
                 "Give --repository owner/name or --organization login.",
             )));
         }
+    }
+    if let Verb::Operation { params, .. } = &verb
+        && params.check().is_err()
+    {
+        return Parsed::Refused(usage(ErrorKind::InvalidValue));
     }
     if let Some(Err(refused)) = given_key(&matches).map(|key| key_taken(key)) {
         return Parsed::Refused(refused);
@@ -521,6 +603,12 @@ mod tests {
             "core start --wait-limit 1s",
             "runners",
             "runners nothing",
+            "runners start --yes",
+            "runners stop --wait-limit 1s",
+            "runners start --request-key=",
+            "operations show",
+            "operations follow",
+            "operations list --follow",
             "--version",
         ] {
             assert_eq!(reason_of(args), ReasonCode::InvalidArguments, "{args}");
@@ -555,9 +643,9 @@ mod tests {
     #[test]
     fn the_help_of_a_later_command_says_that_it_is_not_built() {
         for args in [
-            "runners --help",
-            "runners start --help",
-            "help runners start",
+            "runners restart --help",
+            "operations cancel --help",
+            "help runners restart",
             "tokens verify -h",
             "licenses --help",
         ] {
@@ -603,13 +691,42 @@ mod tests {
     }
 
     #[test]
+    fn stop_help_distinguishes_the_modes_available_for_each_command() {
+        for (args, after_jobs, idle) in [
+            (
+                "core stop --help",
+                "unavailable with active runners",
+                "Refuses while a job runs",
+            ),
+            (
+                "runners stop --help",
+                "Unavailable for runners stop",
+                "Unavailable for runners stop",
+            ),
+        ] {
+            let Parsed::Help(help) = parsed(args) else {
+                panic!("{args} gives no help");
+            };
+            for (flag, meaning) in [("--after-jobs", after_jobs), ("--if-idle", idle)] {
+                let line = help
+                    .lines()
+                    .find(|line| line.trim_start().starts_with(flag));
+                assert!(
+                    line.is_some_and(|line| line.contains(meaning)),
+                    "{flag}: {help}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn help_is_not_an_error() {
         for args in ["--help", "core --help", "core stop --help"] {
             let Parsed::Help(help) = parsed(args) else {
                 panic!("{args} gives no help");
             };
             assert!(help.contains("Usage"), "{help}");
-            assert!(!help.contains("operations"), "{help}");
+            assert_eq!(help.contains("operations"), args == "--help", "{help}");
         }
     }
 }

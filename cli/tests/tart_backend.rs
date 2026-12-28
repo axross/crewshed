@@ -677,6 +677,8 @@ async fn a_failing_container_removal_during_a_held_release_is_not_an_error() {
         "the deletion hangs, so the release ends at its budget"
     );
     assert_eq!(removal, Ok(()), "the VM takes the container with it");
+    #[cfg(feature = "service")]
+    assert!(rig.backend.container_may_remain(&name));
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -691,6 +693,8 @@ async fn a_failing_container_removal_with_no_release_is_an_error() {
             .backend
             .remove_containers(std::slice::from_ref(&name), Duration::from_secs(2))
             .await;
+        #[cfg(feature = "service")]
+        assert!(rig.backend.container_may_remain(&name));
         rig.backend
             .release_job_host(&host(), Duration::from_secs(10))
             .await
@@ -699,6 +703,8 @@ async fn a_failing_container_removal_with_no_release_is_an_error() {
     };
     let removal = during_run(&rig, &name, removal_then_release).await;
     assert!(removal.is_err(), "nothing was releasing the VM");
+    #[cfg(feature = "service")]
+    assert!(!rig.backend.container_may_remain(&name));
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -1393,6 +1399,8 @@ async fn the_stop_sequence_stops_then_removes_the_container_in_its_vm_before_the
             .remove_containers(std::slice::from_ref(&name), Duration::from_secs(6))
             .await
             .unwrap();
+        #[cfg(feature = "service")]
+        assert!(!rig.backend.container_may_remain(&name));
         rig.backend
             .release_job_host(&host(), Duration::from_secs(10))
             .await

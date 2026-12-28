@@ -156,6 +156,14 @@ struct InUse {
     warnings: Vec<String>,
 }
 
+struct GuestContainer {
+    vm: String,
+    // keep the ownership record until release so a container name that looks
+    // like a leftover VM still routes to the guest.
+    #[cfg(feature = "service")]
+    may_remain: bool,
+}
+
 pub struct TartBackend<C> {
     client: TartClient,
     launcher: VmLauncher,
@@ -164,7 +172,7 @@ pub struct TartBackend<C> {
     log: Rc<dyn Log>,
     hosts: RefCell<BTreeMap<(String, u32), Rc<Host>>>,
     /// the job VM of every container started and not yet released with its VM.
-    containers: RefCell<BTreeMap<String, String>>,
+    containers: RefCell<BTreeMap<String, GuestContainer>>,
     running: RefCell<BTreeSet<String>>,
     marks: ContainerMarks,
     retained: Retained,
@@ -343,7 +351,10 @@ impl<C: Clock> TartBackend<C> {
     }
 
     fn vm_of_container(&self, name: &str) -> Option<String> {
-        self.containers.borrow().get(name).cloned()
+        self.containers
+            .borrow()
+            .get(name)
+            .map(|guest| guest.vm.clone())
     }
 
     async fn guest_docker(
@@ -817,8 +828,8 @@ impl<C: Clock> TartBackend<C> {
             _ => Stop::NotStarted,
         };
         tear_down(&self.client, &vm, stop, budget).await?;
-        self.containers.borrow_mut().retain(|name, container_vm| {
-            let gone = *container_vm == vm;
+        self.containers.borrow_mut().retain(|name, guest| {
+            let gone = guest.vm == vm;
             if gone {
                 self.retained.forget_if_exported(name);
             }
@@ -877,7 +888,7 @@ impl<C: Clock> TartBackend<C> {
         self.containers
             .borrow()
             .iter()
-            .any(|(name, container_vm)| *container_vm == vm && self.retained.contains(name))
+            .any(|(name, guest)| guest.vm == vm && self.retained.contains(name))
     }
 
     /// deletes the VM of the retained diagnostic container `name`, as a finalisation
@@ -920,7 +931,17 @@ impl<C: Clock> TartBackend<C> {
     /// removed in its VM.
     async fn remove_one(&self, name: &str, budget: Duration) -> Result<(), BackendError> {
         if self.is_leftover_vm(name) {
-            return tear_down(&self.client, name, Stop::Forced, budget).await;
+            tear_down(&self.client, name, Stop::Forced, budget).await?;
+            #[cfg(feature = "service")]
+            for guest in self
+                .containers
+                .borrow_mut()
+                .values_mut()
+                .filter(|guest| guest.vm == name)
+            {
+                guest.may_remain = false;
+            }
+            return Ok(());
         }
         if self.retained.contains(name) {
             return self.delete_evidence_host(name, budget).await;
@@ -941,6 +962,13 @@ impl<C: Clock> TartBackend<C> {
             )
             .await
             .map(drop);
+        #[cfg(feature = "service")]
+        if removed.is_ok()
+            && let Some(guest) = self.containers.borrow_mut().get_mut(name)
+            && guest.vm == vm
+        {
+            guest.may_remain = false;
+        }
         // the container's worker releases its VM as soon as the container ends, and
         // the VM takes the container with it, so a removal that fails then costs
         // nothing. Every caller that reaches here, the stop sequence's container
@@ -1197,6 +1225,23 @@ impl<C: Clock> Backend for TartBackend<C> {
         self.host(&host.pool, host.slot)?.vm()
     }
 
+    #[cfg(feature = "service")]
+    fn remaining_vms(&self) -> Vec<String> {
+        self.prepared_hosts()
+            .into_iter()
+            .filter(|host| !self.holds_evidence(host))
+            .filter_map(|host| self.host_vm(&host))
+            .collect()
+    }
+
+    #[cfg(feature = "service")]
+    fn container_may_remain(&self, name: &str) -> bool {
+        self.containers
+            .borrow()
+            .get(name)
+            .is_some_and(|guest| guest.may_remain)
+    }
+
     fn counted_leftovers(&self) -> Vec<String> {
         self.leftovers.borrow().clone()
     }
@@ -1257,14 +1302,19 @@ impl<C: Clock> Backend for TartBackend<C> {
             .and_then(|(pool, slot)| self.host(pool, *slot))
             .and_then(|host| host.vm())
             .ok_or_else(|| BackendError::new("no job VM is prepared for the container"))?;
-        self.containers
-            .borrow_mut()
-            .insert(spec.name.clone(), vm.clone());
-        let launched = match named {
-            Some((pool, _)) if self.is_macos(&pool) => {
-                self.client.spawn_exec(&vm, &macos_launch_command())
-            }
-            _ => Guest::new(&self.client, &vm).launch(&vm_job_run_arguments(spec)),
+        let macos = named.as_ref().is_some_and(|(pool, _)| self.is_macos(pool));
+        self.containers.borrow_mut().insert(
+            spec.name.clone(),
+            GuestContainer {
+                vm: vm.clone(),
+                #[cfg(feature = "service")]
+                may_remain: !macos,
+            },
+        );
+        let launched = if macos {
+            self.client.spawn_exec(&vm, &macos_launch_command())
+        } else {
+            Guest::new(&self.client, &vm).launch(&vm_job_run_arguments(spec))
         };
         let mut child = launched.map_err(|error| BackendError::new(text_of(&error)))?;
         if let Some(mut input) = child.stdin.take() {

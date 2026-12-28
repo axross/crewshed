@@ -87,6 +87,51 @@ impl Rig {
 }
 
 #[test]
+fn a_failed_migration_write_keeps_its_json_plan_only_while_toml_is_absent() {
+    use super::super::config;
+    use crate::host_config::{FileStatus, Migration, MigrationFailure, Origin};
+    use crate::profile::Profile;
+
+    let folder = Folder::new();
+    folder.write("config.toml", TWO_POOLS);
+    let mut hub = Hub::new(run(), configured(&folder));
+    std::fs::remove_file(folder.path().join("config.toml")).unwrap();
+    folder.write("config.json", "{}");
+    let previous = &mut hub.configured.loaded;
+    previous.file = FileStatus::Missing;
+    previous.in_use.as_mut().unwrap().origin = Origin::Json;
+    previous.migration = Migration::Failed(MigrationFailure::WriteFailed("read only".into()));
+    let reload = |hub: &mut Hub| {
+        hub.fleet.preparing = true;
+        let next = config::load(folder.path(), Profile::Axpc, hub.configured.runner_read());
+        hub.loaded(Ok(Some(next)));
+    };
+    reload(&mut hub);
+    assert_eq!(
+        hub.configured.loaded.in_use.as_ref().unwrap().origin,
+        Origin::Json
+    );
+    assert!(!folder.path().join("config.toml").exists());
+    folder.write("config.toml", "invalid = true");
+    reload(&mut hub);
+    assert!(hub.configured.loaded.in_use.is_none());
+    assert_eq!(hub.configured.loaded.file, FileStatus::Invalid);
+    assert_eq!(hub.configured.loaded.migration, Migration::None);
+}
+
+#[test]
+fn a_system_shutdown_does_not_offer_a_core_stop_operation() {
+    let mut rig = Rig::new();
+    rig.hub.fleet.active = true;
+    rig.hub.shutdown();
+    for preview in [true, false] {
+        let refused = rig.ask(stop("now", preview, Some("late")));
+        assert_eq!(reason(&refused), "core_stopping");
+    }
+    assert!(rig.hub.operations.listed().is_empty());
+}
+
+#[test]
 fn an_idle_core_says_that_nothing_runs() {
     let mut rig = Rig::new();
     let status = rig.ask(Ask::Status)["result"].clone();
@@ -129,6 +174,253 @@ fn a_preview_of_a_stop_changes_nothing() {
     let nothing = serde_json::to_value(Loss::default()).unwrap();
     assert_eq!(preview["result"], json!({ "preview": nothing }));
     assert_eq!(rig.ask(Ask::List)["result"]["operations"], json!([]));
+}
+
+#[test]
+fn a_stop_must_accept_the_evidence_in_each_pool_by_name() {
+    use crewshed_client::loss::Evidence;
+
+    for stop in [Ask::Stop, Ask::StopRunners] {
+        let mut rig = Rig::new();
+        rig.hub.fleet.active = true;
+        let evidence = |pool: &str, name: &str| Evidence {
+            pool: pool.into(),
+            name: name.into(),
+        };
+        let current = Loss {
+            evidence: vec![evidence("r", "one")],
+            ..Loss::default()
+        };
+        rig.hub.fleet.loss = current.clone();
+        for previous in [
+            vec![],
+            vec![evidence("d", "one")],
+            vec![evidence("r", "two")],
+        ] {
+            let refused = rig.ask(stop(StopParams {
+                accept: Accept::Loss(Loss {
+                    evidence: previous,
+                    ..Loss::default()
+                }),
+                ..StopParams::default()
+            }));
+            assert_eq!(reason(&refused), "loss_not_accepted");
+            assert_eq!(refused["error"]["data"]["preview"], json!(current));
+            assert!(!rig.hub.fleet.stopping);
+            assert!(rig.hub.operations.listed().is_empty());
+        }
+        let accepted = rig.ask(stop(StopParams {
+            accept: Accept::Loss(current),
+            ..StopParams::default()
+        }));
+        let operation = &accepted["result"]["operation"];
+        assert_eq!(operation["state"], "running");
+        assert!(
+            operation["progress"]["message"]
+                .as_str()
+                .unwrap()
+                .contains("Stopping")
+        );
+        assert!(rig.hub.fleet.stopping);
+    }
+}
+
+#[tokio::test]
+async fn a_read_left_by_a_cancelled_start_does_not_own_the_next_start() {
+    let mut rig = Rig::new();
+    let folder = Folder::new();
+    rig.hub.configured = configured(&folder);
+    rig.hub.fleet.profile = Some(Profile::Axpc);
+    let readers = rig.hub.fleet.readers();
+    let first = readers.try_acquire().unwrap();
+    let _second = readers.try_acquire().unwrap();
+    let start = rig.ask(Ask::Start(Default::default()));
+    let operation = &start["result"]["operation"];
+    let id = operation["id"].as_str().unwrap().to_string();
+    let reading = &operation["progress"]["message"];
+    assert!(reading.as_str().unwrap().contains("Reading"));
+    tokio::task::yield_now().await;
+    assert!(!rig.hub.fleet.reading.is_empty());
+    let stop = rig.ask(Ask::StopRunners(StopParams {
+        accept: Accept::Any,
+        ..StopParams::default()
+    }));
+    assert_eq!(stop["result"]["operation"]["state"], "running");
+    assert!(rig.hub.fleet.reading.is_empty());
+    assert_eq!(rig.hub.event(runners::Event::Ended(None)), Flow::Continue);
+    let cancelled = rig.ask(Ask::Get(id));
+    assert_eq!(cancelled["result"]["operation"]["state"], "cancelled");
+    assert!(cancelled["result"]["operation"]["progress"].is_null());
+    folder.write("config.toml", TWO_POOLS);
+    let next = rig.ask(Ask::Start(Default::default()));
+    let id = next["result"]["operation"]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert_eq!(next["result"]["operation"]["state"], "running");
+    drop(first);
+    let result = rig.hub.fleet.reading.join_next().await.unwrap();
+    rig.hub.loaded(result);
+    assert!(rig.hub.fleet.launch);
+    assert!(rig.hub.fleet.reading.is_empty());
+    let launching = rig.ask(Ask::Get(id.clone()));
+    let progress = &launching["result"]["operation"]["progress"]["message"];
+    assert!(progress.as_str().unwrap().contains("Starting"));
+    assert_ne!(progress, reading);
+    rig.hub.event(runners::Event::Started);
+    let done = rig.ask(Ask::Get(id));
+    assert_eq!(done["result"]["operation"]["state"], "succeeded");
+    assert!(done["result"]["operation"]["progress"].is_null());
+}
+
+#[tokio::test]
+async fn a_start_with_an_invalid_file_still_reports_what_the_last_stop_left_behind() {
+    use crewshed_client::state::{Leftover, Removed};
+
+    let mut rig = Rig::new();
+    let folder = Folder::new();
+    folder.write("config.toml", TWO_POOLS);
+    rig.hub.configured = configured(&folder);
+    rig.hub.fleet.profile = Some(Profile::Axpc);
+    rig.hub.fleet.since = Some(SystemTime::now());
+    rig.hub.fleet.left = vec![Leftover {
+        kind: "container".into(),
+        name: "kept".into(),
+    }];
+    rig.hub.fleet.removed = Some(Removed {
+        at: "2026-01-01T00:00:00Z".into(),
+        items: vec![Leftover {
+            kind: "container".into(),
+            name: "gone".into(),
+        }],
+    });
+    rig.hub.publish();
+    let state = rig.hub.state();
+    assert!(state.borrow().removed.is_some());
+    folder.write("config.toml", "schema_version = 999");
+    let start = rig.ask(Ask::Start(Default::default()));
+    let result = rig.hub.fleet.reading.join_next().await.unwrap();
+    rig.hub.loaded(result);
+    let id = start["result"]["operation"]["id"].as_str().unwrap();
+    let done = rig.ask(Ask::Get(id.into()));
+    assert_eq!(
+        done["result"]["operation"]["error"]["reason"],
+        "config_invalid"
+    );
+    let status = rig.ask(Ask::Status);
+    assert_eq!(status["result"]["leftovers"][0]["name"], "kept");
+    assert_eq!(state.borrow().leftovers, rig.hub.fleet.left);
+    assert!(state.borrow().removed.is_none());
+}
+
+#[test]
+fn a_pending_retry_explains_why_no_manual_start_is_needed() {
+    use crewshed_client::error::ReasonCode;
+    let mut rig = Rig::new();
+    rig.hub.fleet.active = true;
+    rig.hub.event(runners::Event::Ended(Some((
+        ReasonCode::OperationFailed,
+        SystemTime::now(),
+    ))));
+    let status = rig.ask(Ask::Status);
+    let runners = &status["result"]["runners"];
+    assert_eq!(runners["reason"]["code"], "runtime_failure");
+    let message = runners["reason"]["message"].as_str().unwrap();
+    assert!(message.contains("automatically"));
+    assert!(!message.contains("runners start"));
+    assert!(runners["restart_due"].is_string());
+    assert_eq!(reason(&rig.ask(Ask::Start(Default::default()))), "busy");
+}
+
+#[test]
+fn the_restart_window_ends_at_the_failure_even_when_cleanup_takes_longer() {
+    use crewshed_client::error::ReasonCode;
+    use std::time::Duration;
+
+    for elapsed in [599, 600, 601] {
+        let mut rig = Rig::new();
+        rig.hub.fleet.active = true;
+        let first = SystemTime::now() - Duration::from_secs(elapsed + 2);
+        for second in [0, 100, 300, elapsed] {
+            let failed_at = first + Duration::from_secs(second);
+            let ended = runners::Event::Ended(Some((ReasonCode::OperationFailed, failed_at)));
+            assert_eq!(rig.hub.event(ended), Flow::Continue);
+            if second != elapsed {
+                assert!(rig.hub.fleet.deadline().is_some());
+                rig.hub.retry();
+            }
+        }
+        assert_eq!(rig.hub.fleet.deadline().is_some(), elapsed > 600);
+        assert_eq!(rig.hub.fleet.active, elapsed > 600);
+    }
+}
+
+#[tokio::test]
+async fn shutdown_during_a_start_explains_why_the_start_failed() {
+    let mut rig = Rig::new();
+    rig.hub.fleet.profile = Some(Profile::Axpc);
+    let start = rig.ask(Ask::Start(Default::default()));
+    let id = start["result"]["operation"]["id"].as_str().unwrap();
+    let (waiting, _) = rig.send(rig.wait(id));
+    rig.hub.shutdown();
+    assert_eq!(rig.hub.event(runners::Event::Ended(None)), Flow::End);
+    let answer = rig.answered().unwrap();
+    assert_eq!(answer["id"], waiting);
+    let operation = &answer["result"]["operation"];
+    assert_eq!(operation["state"], "failed");
+    assert_eq!(operation["error"]["reason"], "operation_failed");
+    let next = operation["error"]["next_step"].as_str().unwrap();
+    assert!(next.contains("shutting down") && next.contains("runners start"));
+    let reason = rig.hub.fleet.reason.as_ref().unwrap();
+    assert_eq!(reason.code, "core_stopping");
+    assert_eq!(reason.message, next);
+}
+
+const ONE_POOL_JSON: &str = r#"{"imageName":"actions-runner:local","repositories":[
+    {"owner":"o","repository":"r","name":"r","slots":1,"tokenPath":"C:\\no-such.token","volumes":[]}]}"#;
+
+#[tokio::test]
+async fn a_runner_start_cannot_migrate_a_file_that_appeared_after_core_launch() {
+    let mut rig = Rig::new();
+    let folder = Folder::new();
+    rig.hub.configured = configured(&folder);
+    rig.hub.fleet.profile = Some(Profile::Axpc);
+    folder.write("config.json", ONE_POOL_JSON);
+    let start = rig.ask(Ask::Start(Default::default()));
+    let result = rig.hub.fleet.reading.join_next().await.unwrap();
+    rig.hub.loaded(result);
+    assert!(!folder.path().join("config.toml").exists());
+    let id = start["result"]["operation"]["id"].as_str().unwrap();
+    let done = rig.ask(Ask::Get(id.into()));
+    assert_eq!(
+        done["result"]["operation"]["error"]["reason"],
+        "no_configuration"
+    );
+    assert!(!rig.hub.fleet.launch);
+}
+
+#[tokio::test]
+async fn a_start_keeps_the_validated_json_when_its_conversion_could_not_be_written() {
+    use crate::host_config::{FileStatus, Migration, MigrationFailure, Origin};
+
+    let mut rig = Rig::new();
+    let folder = Folder::new();
+    folder.write("config.json", ONE_POOL_JSON);
+    rig.hub.configured = configured(&folder);
+    // model a failed write without changing filesystem permissions.
+    std::fs::remove_file(folder.path().join("config.toml")).unwrap();
+    let original = &mut rig.hub.configured.loaded;
+    original.file = FileStatus::Missing;
+    original.in_use.as_mut().unwrap().origin = Origin::Json;
+    original.migration = Migration::Failed(MigrationFailure::WriteFailed("read-only".into()));
+    let held = original.clone();
+    rig.hub.fleet.profile = Some(Profile::Axpc);
+    rig.ask(Ask::Start(Default::default()));
+    let result = rig.hub.fleet.reading.join_next().await.unwrap();
+    rig.hub.loaded(result);
+    assert!(rig.hub.fleet.launch);
+    assert_eq!(rig.hub.configured.loaded, held);
+    assert!(!folder.path().join("config.toml").exists());
 }
 
 #[test]
@@ -226,6 +518,7 @@ fn a_wait_past_the_places_of_its_connection_is_refused_until_one_is_free() {
     let finished = rig.hub.operations.finish(
         &first,
         Outcome {
+            error: None,
             state: OperationState::Succeeded,
             result: None,
             cancelled_by: None,

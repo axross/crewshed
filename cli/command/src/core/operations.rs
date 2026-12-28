@@ -1,0 +1,331 @@
+use std::cell::RefCell;
+
+use crewshed_client::VERSION;
+use crewshed_client::connection::CallError;
+use crewshed_client::error::{Category, ErrorData, ReasonCode, RpcError};
+use crewshed_client::find::{Finder, Reached};
+use crewshed_client::loss::Accept;
+use crewshed_client::operation::{Operation, OperationState};
+use crewshed_client::params::{NoParams, OperationParams, StartParams, StopParams};
+use crewshed_client::result::{OneOperation, Operations, OrPreview, StopWithoutAnswer};
+use crewshed_client::stop;
+use tokio::time::Instant;
+
+use super::{
+    Failure, core_program, ensure_started, no_core, prompt, read_by, require, runners, terminals,
+    unanswered,
+};
+use crate::args::{Invocation, Stop};
+use crate::output::{Output, REPORT_A_DEFECT, preview_words};
+
+/// what a person reads of an operation.
+fn described(operation: &Operation) -> String {
+    let state = match operation.state {
+        OperationState::Running => "runs",
+        OperationState::Succeeded => "succeeded",
+        OperationState::Failed => "failed",
+        OperationState::Cancelled => "was cancelled",
+    };
+    let mut words = format!("Operation {}, {}, {state}.", operation.id, operation.method);
+    if let Some(progress) = &operation.progress {
+        words.push_str(&format!(" {}", progress.message));
+    }
+    if let Some(report) = &operation.result {
+        for job in report.failed_jobs.iter().flatten() {
+            words.push_str(&format!("\nFailed job: {} slot {}", job.pool, job.slot));
+        }
+        for item in report.leftovers.iter().flatten() {
+            words.push_str(&format!("\nLeft behind: {} {}", item.kind, item.name));
+        }
+        for item in report.removed.iter().flatten() {
+            words.push_str(&format!("\nRemoved: {} {}", item.kind, item.name));
+        }
+    }
+    if let Some(error) = &operation.error {
+        let reason = serde_json::to_string(&error.reason).unwrap_or_default();
+        words.push_str(&format!(" Reason: {reason}."));
+    }
+    words
+}
+
+/// the success of a stop whose answer did not arrive: the core said that it ends, and
+/// it released its lock.
+async fn ended_without_an_answer(
+    finder: &Finder,
+    reached: &mut Reached,
+    output: &mut Output<'_>,
+) -> Result<u8, Box<RpcError>> {
+    let ended = stop::gone(
+        &finder.places,
+        &finder.client,
+        &reached.connection.hello().run_id,
+        &mut reached.notifications,
+        stop::GONE_WITHIN,
+    )
+    .await?;
+    if !ended.notified {
+        return Err(Box::new(RpcError::of(
+            ReasonCode::AnswerLost,
+            "the connection ended before the core answered the stop",
+            "Run `crewshed core status` before another request.",
+        )));
+    }
+    output.note("the core ended, and its answer was lost, so the details are missing");
+    output.result(
+        &StopWithoutAnswer {
+            core_running: ended.replacement,
+        },
+        if ended.replacement {
+            "The core has stopped. Another core is running."
+        } else {
+            "The core has stopped."
+        },
+    );
+    Ok(output.done())
+}
+
+pub(super) async fn list(finder: &Finder, output: &mut Output<'_>) -> Result<u8, Failure> {
+    let reached = finder.find().await?.ok_or_else(|| Box::new(no_core()))?;
+    require(&reached, "operations.list", output)?;
+    let list: Operations = reached
+        .connection
+        .call("operations.list", &NoParams {})
+        .await
+        .map_err(unanswered)?;
+    let words = if list.operations.is_empty() {
+        "No operations.".to_string()
+    } else {
+        list.operations
+            .iter()
+            .map(described)
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    output.result(&list, &words);
+    Ok(output.done())
+}
+
+pub(super) async fn inspect(
+    finder: &Finder,
+    params: &OperationParams,
+    follow: bool,
+    deadline: Instant,
+    output: &mut Output<'_>,
+    waited: &RefCell<Option<String>>,
+) -> Result<u8, Failure> {
+    let (reached, result) = read_by(deadline, async {
+        let reached = finder.find().await?.ok_or_else(|| Box::new(no_core()))?;
+        require(&reached, "operations.get", output)?;
+        let result: OneOperation = reached
+            .connection
+            .call("operations.get", params)
+            .await
+            .map_err(unanswered)?;
+        Ok((reached, result))
+    })
+    .await?;
+    finish(finder, reached, result, !follow, output, waited).await
+}
+
+pub(super) async fn start(
+    finder: Finder,
+    invocation: &Invocation,
+    request_key: Option<String>,
+    no_wait: bool,
+    output: &mut Output<'_>,
+    waited: &RefCell<Option<String>>,
+) -> Result<u8, Failure> {
+    let reached = ensure_started(finder.clone(), core_program(invocation), output).await?;
+    require(&reached, "runners.start", output)?;
+    let params = StartParams {
+        request_key,
+        ..StartParams::default()
+    };
+    let result = reached
+        .connection
+        .call("runners.start", &params)
+        .await
+        .map_err(changed)?;
+    finish(&finder, reached, result, no_wait, output, waited).await
+}
+
+fn changed(error: CallError) -> Failure {
+    match error {
+        CallError::Closed | CallError::Silent | CallError::BadAnswer => Box::new(RpcError::of(
+            ReasonCode::AnswerLost,
+            "the core's answer was lost and the runners may have changed",
+            "Run `crewshed operations list` before trying again.",
+        )),
+        other => unanswered(other),
+    }
+}
+
+pub(super) async fn stop(
+    finder: &Finder,
+    method: &str,
+    asked: &Stop,
+    output: &mut Output<'_>,
+    waited: &RefCell<Option<String>>,
+) -> Result<u8, Failure> {
+    let Some(mut reached) = finder.find().await? else {
+        output.note("no core runs, so there is nothing to stop");
+        output.result(
+            &StopWithoutAnswer {
+                core_running: false,
+            },
+            "No core runs.",
+        );
+        return Ok(output.done());
+    };
+    require(&reached, method, output)?;
+    let mut params = StopParams {
+        mode: asked.mode,
+        wait_limit_seconds: asked.wait_limit_seconds,
+        preview: asked.preview,
+        accept: asked.accept.clone(),
+        request_key: asked.request_key.clone(),
+    };
+    if asked.preview {
+        let answer: OrPreview<OneOperation> = reached
+            .connection
+            .call(method, &params)
+            .await
+            .map_err(unanswered)?;
+        let OrPreview::Preview { preview } = &answer else {
+            return Err(unanswered(CallError::BadAnswer));
+        };
+        output.result(&answer, &preview_words(preview));
+        return Ok(output.done());
+    }
+    // a refusal with accept=none already contains the preview. a second refusal
+    // means the loss changed and must reach the caller.
+    let mut answered = reached.connection.call(method, &params).await;
+    if let Err(CallError::Core(error)) = &answered
+        && error.data.category == Category::ConfirmationRequired
+        && params.accept == Accept::Nothing
+        && let Some(loss) = &error.data.preview
+    {
+        if !terminals()
+            || !prompt(
+                output,
+                &format!("{}\nProceed with {method}? [y/N]", preview_words(loss)),
+            )
+            .await
+        {
+            let mut refusal = RpcError::of(
+                ReasonCode::NotConfirmed,
+                "the stop was not confirmed",
+                "Use --preview to check the loss, then confirm on a terminal or use --yes.",
+            );
+            refusal.data.preview = Some(loss.clone());
+            return Err(Box::new(refusal));
+        }
+        params.accept = Accept::Loss(*loss.clone());
+        answered = reached.connection.call(method, &params).await;
+    }
+    let result = match answered {
+        Ok(result) => result,
+        Err(CallError::Closed | CallError::Silent) if method == "core.stop" => {
+            return ended_without_an_answer(finder, &mut reached, output).await;
+        }
+        Err(error) => return Err(changed(error)),
+    };
+    finish(finder, reached, result, asked.no_wait, output, waited).await
+}
+
+async fn wait(
+    reached: &mut Reached,
+    params: &OperationParams,
+    output: &mut Output<'_>,
+) -> Result<OneOperation, CallError> {
+    let hello = reached.connection.hello();
+    let request = reached.connection.call("operations.wait", params);
+    if hello.version != VERSION || !hello.topics.iter().any(|topic| topic == "state") {
+        return request.await;
+    }
+    tokio::pin!(request);
+    tokio::select! {
+        // read a lost answer before progress consumes the core's ending notice
+        biased;
+        answer = &mut request => answer,
+        () = runners::progress(
+            &reached.connection,
+            &mut reached.notifications,
+            &params.operation,
+            output,
+        ) => request.await,
+    }
+}
+
+async fn finish(
+    finder: &Finder,
+    mut reached: Reached,
+    mut result: OneOperation,
+    no_wait: bool,
+    output: &mut Output<'_>,
+    waited: &RefCell<Option<String>>,
+) -> Result<u8, Failure> {
+    if no_wait {
+        output.result(&result, &described(&result.operation));
+        return Ok(output.done());
+    }
+    let is_core_stop = result.operation.method == "core.stop";
+    *waited.borrow_mut() = Some(result.operation.id.clone());
+    if result.operation.state == OperationState::Running {
+        output.note(&format!("waiting for operation {}", result.operation.id));
+        let params = OperationParams {
+            operation: result.operation.id,
+        };
+        result = match wait(&mut reached, &params, output).await {
+            Ok(done) => done,
+            Err(CallError::Closed | CallError::Silent) if is_core_stop => {
+                return ended_without_an_answer(finder, &mut reached, output).await;
+            }
+            Err(error @ (CallError::Closed | CallError::Silent)) => {
+                // only repeat the read, and only on the run that took the request
+                let mut same = finder
+                    .find()
+                    .await?
+                    .filter(|next| {
+                        next.connection.hello().run_id == reached.connection.hello().run_id
+                    })
+                    .ok_or_else(|| changed(error))?;
+                wait(&mut same, &params, output).await.map_err(changed)?
+            }
+            Err(error) => return Err(changed(error)),
+        };
+    }
+    let operation = &result.operation;
+    if is_core_stop && operation.state == OperationState::Succeeded {
+        stop::gone(
+            &finder.places,
+            &finder.client,
+            &reached.connection.hello().run_id,
+            &mut reached.notifications,
+            stop::GONE_WITHIN,
+        )
+        .await?;
+    }
+    output.result(&result, &described(operation));
+    match operation.state {
+        OperationState::Succeeded => Ok(output.done()),
+        OperationState::Cancelled => Err(Box::new(RpcError::of(
+            ReasonCode::Cancelled,
+            "the operation was cancelled",
+            "Run `crewshed runners status` to see what runs.",
+        ))),
+        OperationState::Failed => Err(Box::new(RpcError {
+            code: crewshed_client::error::code::SERVER_ERROR,
+            message: "the operation failed".to_string(),
+            data: result
+                .operation
+                .error
+                .map_or_else(|| ErrorData::new(ReasonCode::OperationFailed), |data| *data),
+        })),
+        OperationState::Running => Err(Box::new(RpcError::of(
+            ReasonCode::CoreFault,
+            "the core ended its wait for an operation that still runs",
+            REPORT_A_DEFECT,
+        ))),
+    }
+}

@@ -345,6 +345,19 @@ pub trait Backend {
         None
     }
 
+    /// job VMs still held after cleanup, except those retained for diagnostics.
+    #[cfg(feature = "service")]
+    fn remaining_vms(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    /// a failed batch gives no answer for an individual container unless its
+    /// backend can confirm removal, for example through release of its VM.
+    #[cfg(feature = "service")]
+    fn container_may_remain(&self, _name: &str) -> bool {
+        true
+    }
+
     /// what the preparation of `host` waits for now, if anything.
     fn host_wait(&self, _host: &JobHost) -> Option<HostWait> {
         None

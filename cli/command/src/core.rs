@@ -1,26 +1,93 @@
-//! the `core` commands: they find the core, start it, stop it and show it, through the
-//! client library.
+//! commands that connect to the user's core through the client library.
 
+mod operations;
+mod runners;
 mod tokens;
+
 use std::cell::RefCell;
+use std::io::{self, BufRead, IsTerminal};
 use std::path::PathBuf;
+use std::time::Duration;
 
 use crewshed_client::VERSION;
 use crewshed_client::connection::CallError;
 use crewshed_client::error::{ErrorData, ReasonCode, RpcError};
 use crewshed_client::find::{self, Finder, Reached};
 use crewshed_client::loss::Loss;
-use crewshed_client::operation::{Operation, OperationState};
-use crewshed_client::params::{ClientInfo, NoParams, OperationParams, StopParams};
+use crewshed_client::params::{ClientInfo, NoParams};
 use crewshed_client::places::{NoPlaces, Places};
-use crewshed_client::result::{
-    CoreStarted, CoreStatus, CoreVersions, OneOperation, OrPreview, StopWithoutAnswer,
-};
-use crewshed_client::stop;
+use crewshed_client::result::{CoreStarted, CoreStatus, CoreVersions, OneOperation, OrPreview};
 use crewshed_client::version::{Relation, relation};
+use tokio::time::{Instant, timeout_at};
 
-use crate::args::{Invocation, Stop, Verb};
+use crate::args::{Invocation, Verb};
 use crate::output::{Output, REPORT_A_DEFECT};
+
+type Failure = Box<RpcError>;
+
+// reserve time for starting the command and printing the answer within two seconds
+const READ_WITHIN: Duration = Duration::from_millis(1300);
+
+async fn read_by<T>(
+    deadline: Instant,
+    read: impl Future<Output = Result<T, Failure>>,
+) -> Result<T, Failure> {
+    timeout_at(deadline, read).await.map_err(|_| {
+        Box::new(RpcError::of(
+            ReasonCode::CoreSilent,
+            "the core did not answer the query in time",
+            "Wait a moment and try the query again.",
+        ))
+    })?
+}
+
+fn require(reached: &Reached, method: &str, output: &mut Output<'_>) -> Result<(), Failure> {
+    compare(reached, output);
+    let hello = reached.connection.hello();
+    if hello.version != VERSION {
+        if matches!(
+            method,
+            "runners.stop" | "core.stop" | "operations.get" | "operations.wait"
+        ) {
+            return Ok(());
+        }
+        return Err(Box::new(RpcError::of(
+            ReasonCode::NoCommonVersion,
+            "the core and command line have no common protocol version",
+            "Use a command line matching the core.",
+        )));
+    }
+    if !hello.methods.iter().any(|word| word == method) {
+        return Err(Box::new(RpcError::of(
+            ReasonCode::CoreTooOld,
+            "the core lacks this command",
+            "Run `crewshed core stop` and then `crewshed core start` to run the newer core.",
+        )));
+    }
+    Ok(())
+}
+
+fn terminals() -> bool {
+    io::stdin().is_terminal() && io::stderr().is_terminal()
+}
+
+fn confirmed(input: impl BufRead) -> bool {
+    let mut answer = String::new();
+    if input.take(64).read_line(&mut answer).is_err() || !answer.ends_with('\n') {
+        return false;
+    }
+    matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes")
+}
+
+async fn prompt(output: &mut Output<'_>, message: &str) -> bool {
+    if !output.ask(message) {
+        return false;
+    }
+    matches!(
+        tokio::task::spawn_blocking(|| confirmed(io::stdin().lock())).await,
+        Ok(true)
+    )
+}
 
 /// this command line's version.
 const OWN: &str = env!("CARGO_PKG_VERSION");
@@ -116,7 +183,7 @@ pub async fn execute(
 ) -> u8 {
     #[cfg(debug_assertions)]
     invocation.test.gate();
-    let read_by = tokio::time::Instant::now() + tokens::READ_WITHIN;
+    let deadline = tokio::time::Instant::now() + READ_WITHIN;
     let finder = finder(invocation);
     // the command line's own version is said whatever keeps it from looking
     if matches!(invocation.verb, Verb::Version) {
@@ -129,12 +196,43 @@ pub async fn execute(
     let ended = match &invocation.verb {
         Verb::Start { preview: true } => preview_start(&finder, output).await,
         Verb::Start { preview: false } => start(finder, core_program(invocation), output).await,
-        Verb::Stop(asked) => stop_core(&finder, asked, output, waited).await,
+        Verb::Stop(asked) | Verb::StopRunners(asked) => {
+            let method = if matches!(invocation.verb, Verb::Stop(_)) {
+                "core.stop"
+            } else {
+                "runners.stop"
+            };
+            let stop = operations::stop(&finder, method, asked, output, waited);
+            if asked.preview {
+                read_by(deadline, stop).await
+            } else {
+                stop.await
+            }
+        }
+        Verb::StartRunners {
+            request_key,
+            no_wait,
+        } => {
+            operations::start(
+                finder,
+                invocation,
+                request_key.clone(),
+                *no_wait,
+                output,
+                waited,
+            )
+            .await
+        }
+        Verb::RunnerStatus { follow } => runners::status(&finder, *follow, deadline, output).await,
+        Verb::ListOperations => read_by(deadline, operations::list(&finder, output)).await,
+        Verb::Operation { params, follow } => {
+            operations::inspect(&finder, params, *follow, deadline, output, waited).await
+        }
         Verb::Status | Verb::Version => status(&finder, output).await,
-        Verb::ListTokens => tokens::read_by(read_by, tokens::list(&finder, output)).await,
+        Verb::ListTokens => read_by(deadline, tokens::list(&finder, output)).await,
         Verb::RemoveToken(params) if params.preview => {
-            tokens::read_by(
-                read_by,
+            read_by(
+                deadline,
                 tokens::remove(finder, invocation, params.clone(), output),
             )
             .await
@@ -297,161 +395,6 @@ async fn version(finder: Result<Finder, Box<RpcError>>, output: &mut Output<'_>)
     let words = format!("crewshed {OWN}, protocol {VERSION}\ncore {core}");
     output.result(&document, &words);
     output.done()
-}
-
-/// what a person reads of an operation.
-fn described(operation: &Operation) -> String {
-    let state = match operation.state {
-        OperationState::Running => "runs",
-        OperationState::Succeeded => "succeeded",
-        OperationState::Failed => "failed",
-        OperationState::Cancelled => "was cancelled",
-    };
-    format!("Operation {}, {}, {state}.", operation.id, operation.method)
-}
-
-/// the success of a stop whose answer did not arrive: the core said that it ends, and
-/// it released its lock.
-async fn ended_without_an_answer(
-    finder: &Finder,
-    reached: &mut Reached,
-    output: &mut Output<'_>,
-) -> Result<u8, Box<RpcError>> {
-    let ended = stop::gone(
-        &finder.places,
-        &finder.client,
-        &reached.connection.hello().run_id,
-        &mut reached.notifications,
-        stop::GONE_WITHIN,
-    )
-    .await?;
-    if !ended.notified {
-        return Err(Box::new(RpcError::of(
-            ReasonCode::AnswerLost,
-            "the connection ended before the core answered the stop",
-            "Run `crewshed core status` before another request.",
-        )));
-    }
-    output.note("the core ended, and its answer was lost, so the details are missing");
-    output.result(
-        &StopWithoutAnswer {
-            core_running: ended.replacement,
-        },
-        if ended.replacement {
-            "The core has stopped. Another core is running."
-        } else {
-            "The core has stopped."
-        },
-    );
-    Ok(output.done())
-}
-
-async fn stop_core(
-    finder: &Finder,
-    asked: &Stop,
-    output: &mut Output<'_>,
-    waited: &RefCell<Option<String>>,
-) -> Result<u8, Box<RpcError>> {
-    let Some(mut reached) = finder.find().await? else {
-        output.note("no core runs, so there is nothing to stop");
-        output.result(
-            &StopWithoutAnswer {
-                core_running: false,
-            },
-            "No core runs.",
-        );
-        return Ok(output.done());
-    };
-    compare(&reached, output);
-    let params = StopParams {
-        mode: asked.mode,
-        wait_limit_seconds: asked.wait_limit_seconds,
-        preview: asked.preview,
-        accept: asked.accept.clone(),
-        request_key: asked.request_key.clone(),
-    };
-    let answered: Result<OrPreview<OneOperation>, CallError> =
-        reached.connection.call("core.stop", &params).await;
-    let mut operation = match answered {
-        Ok(OrPreview::Done(done)) => done.operation,
-        Ok(preview @ OrPreview::Preview { .. }) => {
-            let words = match &preview {
-                OrPreview::Preview { preview } if *preview == Loss::default() => {
-                    "Nothing would be lost.".to_string()
-                }
-                preview => serde_json::to_string(preview).unwrap_or_default(),
-            };
-            output.result(&preview, &words);
-            return Ok(output.done());
-        }
-        // only a stop that was asked for can be what ended the core
-        Err(CallError::Closed | CallError::Silent) if !asked.preview => {
-            return ended_without_an_answer(finder, &mut reached, output).await;
-        }
-        Err(error) => return Err(unanswered(error)),
-    };
-    if asked.no_wait {
-        let words = described(&operation);
-        output.result(&OneOperation { operation }, &words);
-        return Ok(output.done());
-    }
-    *waited.borrow_mut() = Some(operation.id.clone());
-    if operation.state == OperationState::Running {
-        output.note(&format!("waiting for operation {}", operation.id));
-        let wait = OperationParams {
-            operation: operation.id.clone(),
-        };
-        let finished: Result<OneOperation, CallError> =
-            reached.connection.call("operations.wait", &wait).await;
-        operation = match finished {
-            Ok(done) => done.operation,
-            Err(CallError::Closed | CallError::Silent) => {
-                return ended_without_an_answer(finder, &mut reached, output).await;
-            }
-            Err(error) => return Err(unanswered(error)),
-        };
-    }
-    finished(finder, reached, operation, output).await
-}
-
-/// prints the finished stop, and waits for a core that stopped to be gone.
-async fn finished(
-    finder: &Finder,
-    mut reached: Reached,
-    operation: Operation,
-    output: &mut Output<'_>,
-) -> Result<u8, Box<RpcError>> {
-    if operation.state == OperationState::Succeeded {
-        stop::gone(
-            &finder.places,
-            &finder.client,
-            &reached.connection.hello().run_id,
-            &mut reached.notifications,
-            stop::GONE_WITHIN,
-        )
-        .await?;
-    }
-    let words = described(&operation);
-    let (state, failure) = (operation.state, operation.error.clone());
-    output.result(&OneOperation { operation }, &words);
-    match state {
-        OperationState::Succeeded => Ok(output.done()),
-        OperationState::Cancelled => Err(Box::new(RpcError::of(
-            ReasonCode::Cancelled,
-            "the stop was cancelled",
-            "Run `crewshed core status` to see what runs.",
-        ))),
-        OperationState::Failed => Err(Box::new(RpcError {
-            code: crewshed_client::error::code::SERVER_ERROR,
-            message: "the stop failed".to_string(),
-            data: failure.map_or_else(|| ErrorData::new(ReasonCode::OperationFailed), |data| *data),
-        })),
-        OperationState::Running => Err(Box::new(RpcError::of(
-            ReasonCode::CoreFault,
-            "the core ended its wait for an operation that still runs",
-            REPORT_A_DEFECT,
-        ))),
-    }
 }
 
 #[cfg(test)]

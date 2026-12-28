@@ -17,6 +17,8 @@ use crewshed_client::state::State;
 use serde::Serialize;
 use tokio::sync::{mpsc, watch};
 
+pub(super) mod runners;
+
 use super::config::Configured;
 use super::errors;
 use super::operations::{Operations, Outcome};
@@ -27,6 +29,8 @@ use crate::token_store::TokenStore;
 
 /// a request that the hub answers, its parameters already read.
 pub(super) enum Ask {
+    Start(crewshed_client::params::StartParams),
+    StopRunners(StopParams),
     Tokens(tokens::Request),
     Status,
     Stop(StopParams),
@@ -124,6 +128,7 @@ pub(super) enum Flow {
 pub(super) const STOPPED: &str = "stopped";
 
 pub(super) struct Hub {
+    pub(super) fleet: runners::Fleet,
     run: Run,
     configured: Configured,
     pub(super) operations: Operations,
@@ -140,6 +145,7 @@ impl Hub {
         Self {
             run,
             configured,
+            fleet: runners::Fleet::default(),
             operations,
             published: watch::Sender::new(Arc::new(first)),
             token_calls: VecDeque::new(),
@@ -159,12 +165,13 @@ impl Hub {
     /// publishes the state under the next revision, when anything in it changed.
     pub(super) fn publish(&mut self) {
         let current = Arc::clone(&self.published.borrow());
-        let next = view::state(
+        let mut next = view::state(
             &self.run,
             &self.configured,
             current.state_revision,
             self.operations.running(),
         );
+        self.fleet.render(&mut next);
         if next != *current {
             self.published.send_replace(Arc::new(State {
                 state_revision: current.state_revision + 1,
@@ -181,12 +188,17 @@ impl Hub {
         store: Arc<dyn TokenStore>,
         profile: Profile,
         shutdown: impl Future<Output = ()>,
+        mut engine: impl runners::Engine,
     ) {
         tokio::pin!(shutdown);
         let mut work = tokio::task::JoinSet::new();
         let mut active = None;
+        let mut shutting_down = false;
+        self.fleet.profile = Some(profile);
         loop {
-            if active.is_none()
+            if !shutting_down
+                && !self.fleet.ending
+                && active.is_none()
                 && let Some((request, reply)) = self.token_calls.pop_front()
             {
                 if request.read_only() && reply.to.is_closed() {
@@ -197,21 +209,57 @@ impl Hub {
                 active = Some((reply, request.read_only()));
                 work.spawn_blocking(move || request.execute(store.as_ref(), &path, profile));
             }
+            let deadline = self.fleet.deadline();
+            let mut refresh_pools = false;
             tokio::select! {
-                () = &mut shutdown => break,
+                () = &mut shutdown, if !shutting_down => {
+                    if !self.fleet.active { break; }
+                    shutting_down = true;
+                    calls.close();
+                    engine.inspect(&mut self.fleet, &mut self.configured);
+                    self.shutdown();
+                }
+                Some(loaded) = self.fleet.reading.join_next(), if !self.fleet.reading.is_empty() => {
+                    self.loaded(loaded);
+                    refresh_pools = true;
+                }
+                event = engine.next() => {
+                    if !matches!(event, runners::Event::Refresh) {
+                        engine.inspect(&mut self.fleet, &mut self.configured);
+                    }
+                    let flow = self.event(event);
+                    engine.inspect(&mut self.fleet, &mut self.configured);
+                    self.publish();
+                    if flow == Flow::End { break; }
+                }
+                () = runners::deadline(deadline) => self.retry(),
                 Some(done) = work.join_next(), if active.is_some() => {
                     if let Some((reply, _)) = active.take() {
-                        self.answer_token(done, reply);
+                        self.answer_token(done, reply,&mut engine);
                     }
                 }
-                told = calls.recv() => {
-                    let Some(told) = told else { break };
+                told = calls.recv(), if !shutting_down => {
+                    let Some(told) = told else {
+                        if !self.fleet.active { break; }
+                        shutting_down = true;
+                        self.shutdown();
+                        engine.apply(&mut self.fleet, &self.configured);
+                        continue;
+                    };
+                    engine.inspect(&mut self.fleet, &mut self.configured);
                     let flow = self.take(told);
                     self.publish();
                     if flow == Flow::End { break }
                 }
             }
+            engine.apply(&mut self.fleet, &self.configured);
+            if refresh_pools {
+                // a status request during the read may have restored the old pool rows.
+                engine.inspect(&mut self.fleet, &mut self.configured);
+            }
+            self.publish();
         }
+        self.fleet.ending = true;
         // closing admission tells new connections to refuse the handshake while a
         // replacement finishes. the ending notice waits for the writer's answer.
         calls.close();
@@ -227,12 +275,17 @@ impl Hub {
             if read_only {
                 reply.send(Err::<(), _>(errors::core_stopping()));
             } else if let Some(done) = work.join_next().await {
-                self.answer_token(done, reply);
+                self.answer_token(done, reply, &mut engine);
             }
         }
     }
 
-    fn answer_token(&mut self, done: Result<tokens::Answer, tokio::task::JoinError>, reply: Reply) {
+    fn answer_token(
+        &mut self,
+        done: Result<tokens::Answer, tokio::task::JoinError>,
+        reply: Reply,
+        engine: &mut impl runners::Engine,
+    ) {
         match done {
             Ok(tokens::Answer::Changed {
                 key,
@@ -240,9 +293,10 @@ impl Hub {
                 fact,
                 result,
             }) => {
-                if let Some(entry) = self.configured.tokens.get_mut(&key) {
-                    *entry = fact;
-                }
+                self.configured.tokens.insert(key.clone(), fact);
+                self.fleet.changed = Some((key, fact));
+                engine.apply(&mut self.fleet, &self.configured);
+                engine.inspect(&mut self.fleet, &mut self.configured);
                 self.publish();
                 reply.send(result.map(|()| crewshed_client::result::TokenChanged {
                     owner,
@@ -254,7 +308,12 @@ impl Hub {
                     OrPreview::<crewshed_client::result::TokenChanged>::Preview { preview },
                 ))
             }
-            Ok(tokens::Answer::Listed(list)) => reply.send(list),
+            Ok(tokens::Answer::Listed(mut list)) => {
+                if let Ok(tokens) = &mut list {
+                    tokens::reconcile(tokens, &self.configured);
+                }
+                reply.send(list);
+            }
             Ok(tokens::Answer::Refused(error)) => reply.send(Err::<(), _>(error)),
             Err(_) => reply.send(Err::<(), _>(errors::fault())),
         }
@@ -276,6 +335,9 @@ impl Hub {
     pub(super) fn handle(&mut self, call: Call) -> Flow {
         let Call { origin, ask, reply } = call;
         match ask {
+            Ask::Tokens(_) if self.fleet.ending => {
+                reply.send(Err::<(), _>(errors::core_stopping()))
+            }
             Ask::Tokens(request) => {
                 const MAX_QUEUED: usize = 32;
                 if self.token_calls.len() >= MAX_QUEUED {
@@ -288,8 +350,16 @@ impl Hub {
                     self.token_calls.push_back((request, reply));
                 }
             }
-            Ask::Status => reply.send(Ok(self.status())),
-            Ask::Stop(params) => return self.stop(origin, params, reply),
+            Ask::Status => {
+                self.publish();
+                reply.send(Ok(self.status()));
+            }
+            Ask::Start(_) | Ask::StopRunners(_) if self.fleet.ending && !self.fleet.active => {
+                reply.send(Err::<(), _>(errors::core_stopping()))
+            }
+            Ask::Start(params) => self.start(origin, params, reply),
+            Ask::StopRunners(params) => return self.stop(false, origin, params, reply),
+            Ask::Stop(params) => return self.stop(true, origin, params, reply),
             Ask::List => reply.send(Ok(crewshed_client::result::Operations {
                 operations: self.operations.listed(),
             })),
@@ -303,7 +373,6 @@ impl Hub {
                 }
                 _ => reply.send(self.found(&id)),
             },
-            // no operation of this slice waits for anything, so none can be ended
             Ask::Cancel(params) => reply.send(
                 self.found(&params.operation)
                     .and_then(|_| Err::<OneOperation, _>(errors::not_cancellable())),
@@ -328,80 +397,10 @@ impl Hub {
             activity: state.activity.clone(),
             runners: state.runners.clone(),
             build_running: false,
-            held_evidence: 0,
+            held_evidence: self.fleet.held,
             leftovers: state.leftovers.clone(),
             operations: self.operations.running(),
         }
-    }
-
-    /// `core.stop` of a core that runs no runners and no build: nothing is lost and
-    /// nothing is waited for, so each mode succeeds at once.
-    fn stop(&mut self, origin: ClientInfo, params: StopParams, reply: Reply) -> Flow {
-        let preview = params.preview;
-        let key = params.request_key.clone();
-        // what a repeat of a request key is compared with
-        let compared = serde_json::to_string(&StopParams {
-            preview: false,
-            accept: Accept::Nothing,
-            request_key: None,
-            ..params.clone()
-        })
-        .unwrap_or_default();
-        let repeated = match &key {
-            Some(key) => self.operations.repeated(key, "core.stop", &compared),
-            None => Ok(None),
-        };
-        let repeated = match repeated {
-            Ok(repeated) => repeated,
-            Err(code) => {
-                reply.send(Err::<OneOperation, _>(errors::operation(code)));
-                return Flow::Continue;
-            }
-        };
-        if preview {
-            reply.send(Ok(OrPreview::<OneOperation>::Preview {
-                preview: Loss::default(),
-            }));
-            return Flow::Continue;
-        }
-        if let Some(operation) = repeated {
-            reply.send(Ok(OneOperation { operation }));
-            return Flow::Continue;
-        }
-        let mode = match params.mode {
-            StopMode::Now => "now",
-            StopMode::AfterJobs => "after_jobs",
-            StopMode::IfIdle => "if_idle",
-        };
-        let now = SystemTime::now();
-        let id = self
-            .operations
-            .start("core.stop", origin.clone(), Some(mode.to_string()), now);
-        if let Some(key) = key {
-            self.operations
-                .remember(key, "core.stop", compared, id.clone());
-        }
-        let outcome = Outcome {
-            state: OperationState::Succeeded,
-            result: Some(Report {
-                removed: None,
-                failed_jobs: Some(Vec::new()),
-                leftovers: Some(Vec::new()),
-            }),
-            cancelled_by: None,
-            state_revision: self.revision(),
-        };
-        let finished = self.operations.finish(&id, outcome, now);
-        self.settle(finished.as_ref());
-        self.end(&CancelledBy {
-            method: "core.stop".to_string(),
-            origin,
-        });
-        match finished {
-            Some(operation) => reply.send(Ok(OneOperation { operation })),
-            None => reply.send(Err::<OneOperation, _>(errors::fault())),
-        }
-        Flow::End
     }
 
     /// answers every request that waits for `operation`, which has finished.
@@ -426,6 +425,7 @@ impl Hub {
         for operation in self.operations.running() {
             let outcome = Outcome {
                 state: OperationState::Cancelled,
+                error: None,
                 result: None,
                 cancelled_by: Some(by.clone()),
                 state_revision: self.revision(),

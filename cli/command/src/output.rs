@@ -1,10 +1,44 @@
 //! what a command prints and ends with: results on standard output, messages and
-//! errors on standard error, one JSON document with `--json`.
+//! errors on standard error, one JSON document per result with `--json`.
 
 use std::io::Write;
 
 use crewshed_client::error::{Category, ReasonCode, RpcError};
+use crewshed_client::loss::Loss;
 use serde::Serialize;
+
+pub fn preview_words(loss: &Loss) -> String {
+    let mut lines = Vec::new();
+    for (runners, effect) in [
+        (&loss.runners, "runner would stop"),
+        (&loss.running_jobs, "job would fail"),
+        (&loss.unknown_jobs, "job status unknown, a job may fail"),
+    ] {
+        for runner in runners {
+            lines.push(format!("{:?} slot {}: {effect}", runner.pool, runner.slot));
+        }
+    }
+    if loss.build {
+        lines.push("A build would end.".into());
+    }
+    if loss.start {
+        lines.push("A start would end.".into());
+    }
+    for owner in &loss.tokens {
+        lines.push(format!("The token for {owner:?} would be removed."));
+    }
+    for item in &loss.evidence {
+        lines.push(format!(
+            "Evidence {:?} for {:?} would be removed.",
+            item.name, item.pool
+        ));
+    }
+    if lines.is_empty() {
+        "Nothing would be lost.".into()
+    } else {
+        lines.join("\n")
+    }
+}
 
 /// an interrupted wait.
 pub const EXIT_INTERRUPTED: u8 = 130;
@@ -57,6 +91,10 @@ impl<'a> Output<'a> {
         u8::from(self.lost)
     }
 
+    pub fn json(&self) -> bool {
+        self.json
+    }
+
     pub fn help(&mut self, text: &str) -> u8 {
         self.lost |= write!(self.out, "{text}").is_err();
         self.done()
@@ -81,6 +119,13 @@ impl<'a> Output<'a> {
         let _ = writeln!(self.err, "crewshed: {message}");
     }
 
+    /// never accept a confirmation unless the preview reached the terminal.
+    pub fn ask(&mut self, message: &str) -> bool {
+        writeln!(self.err, "crewshed: {message}")
+            .and_then(|()| self.err.flush())
+            .is_ok()
+    }
+
     /// prints `error` and gives its exit code.
     pub fn error(&mut self, error: &RpcError) -> u8 {
         if self.json {
@@ -91,6 +136,9 @@ impl<'a> Output<'a> {
             let _ = writeln!(self.err, "{document}");
         } else {
             self.note(&error.message);
+            if let Some(loss) = &error.data.preview {
+                self.note(&preview_words(loss));
+            }
             for problem in error.data.problems.iter().flatten() {
                 if let Some(line) = problem.line {
                     let _ = write!(self.err, "line {line}: ");
@@ -174,5 +222,11 @@ mod tests {
         let mut output = Output::new(false, &mut out, &mut err);
         output.result(&1, "one");
         assert_eq!(output.done(), 1);
+    }
+
+    #[test]
+    fn a_confirmation_requires_a_visible_preview() {
+        let (mut out, mut err) = (Vec::new(), Broken);
+        assert!(!Output::new(false, &mut out, &mut err).ask("Confirm?"));
     }
 }

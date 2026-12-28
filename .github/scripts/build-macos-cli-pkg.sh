@@ -50,6 +50,9 @@ SETUP
 (
   cd "$root"
   shasum -a 256 crewshed crewshed-core THIRD-PARTY-NOTICES uninstall SETUP.txt > SHA256SUMS
+  # Installer records this name in its receipt, independently of the installed files.
+  digest="$(shasum -a 256 SHA256SUMS)"
+  cp SHA256SUMS "Receipt-${digest%% *}"
 )
 cp "$root/SETUP.txt" "$work/resources/SETUP.txt"
 cp "$root/SHA256SUMS" "$work/hooks/expected"

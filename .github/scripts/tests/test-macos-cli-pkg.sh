@@ -13,6 +13,11 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 first=0.1.0
 second=0.2.0
+payload_files=(crewshed crewshed-core THIRD-PARTY-NOTICES uninstall SETUP.txt SHA256SUMS)
+
+rewrite_manifest() {
+  (cd "$1" && shasum -a 256 "${payload_files[@]:0:5}" > SHA256SUMS)
+}
 
 for tool in pkgutil xmllint; do
   command -v "$tool" >/dev/null || fail "Missing $tool"
@@ -32,6 +37,11 @@ check_payload() {
   [[ "$("$root/crewshed")" == "command $version" ]] || fail 'Wrong command'
   [[ "$("$root/crewshed-core")" == "core $version" ]] || fail 'Wrong core'
   (cd "$root" && shasum -a 256 -c SHA256SUMS)
+  local digest
+  digest="$(shasum -a 256 "$root/SHA256SUMS")"
+  cmp "$root/Receipt-${digest%% *}" "$root/SHA256SUMS"
+  local markers=("$root"/Receipt-*)
+  [[ ${#markers[@]} == 1 ]] || fail 'Expected a single receipt marker'
 }
 
 for version in "$first" "$second"; do
@@ -74,8 +84,11 @@ reject_build "$first" "$input/command" "$input/core" "$work/missing"
 
 check_removed_payload() {
   local folder="$1" file
-  for file in crewshed crewshed-core THIRD-PARTY-NOTICES SETUP.txt SHA256SUMS uninstall; do
+  for file in "${payload_files[@]}"; do
     [[ ! -e "$folder/$file" && ! -L "$folder/$file" ]] || fail "Left behind $file"
+  done
+  for file in "$folder"/Receipt-*; do
+    [[ ! -e "$file" && ! -L "$file" ]] || fail "Left behind $file"
   done
 }
 
@@ -94,6 +107,7 @@ pkgutil() {
   [[ "$1" == --volume && "$2" == "$fixture" ]] || exit 2
   case "$3" in
     --pkg-info) test -f "$fixture/receipt" ;;
+    --files) cat "$fixture/receipt" ;;
     --forget)
       [[ ! -e "$fixture/fail-forget" ]] || return 1
       /bin/unlink "$fixture/receipt"
@@ -101,14 +115,21 @@ pkgutil() {
     *) exit 2 ;;
   esac
 }
-unlink() {
+mv() {
   [[ "$PWD" == "$fixture/.local/bin" || "$PWD" == "$fixture/.local/crewshed-cli" ]] || exit 2
-  [[ "$1" != */* || "$1" == "$fixture/.local/"* ]] || exit 2
+  [[ "$1" == -nh && "$2" != */* && "$3" == ./.crewshed-removal.*/entry ]] || exit 2
   if [[ -e "$fixture/swap" && ! -e "$PWD.saved" ]]; then
-    mv "$PWD" "$PWD.saved"
+    /bin/mv "$PWD" "$PWD.saved"
     ln -s "$fixture/foreign" "$PWD"
   fi
-  /bin/unlink "$1"
+  if [[ -f "$fixture/target" && "$PWD/$2" == "$(cat "$fixture/target")" ]]; then
+    /bin/mv "$2" "$fixture/previous"
+    /bin/mv "$fixture/replacement" "$2"
+    /bin/mv "$@"
+    echo newer > "$2"
+  else
+    /bin/mv "$@"
+  fi
 }
 STUBS
   cp "$component/Scripts/expected" "$fixture/hooks/expected"
@@ -119,7 +140,76 @@ STUBS
   preinstall="$fixture/hooks/preinstall"
   uninstall="$fixture/hooks/uninstall"
   cp "$component/Payload/"* "$root/"
-  touch "$fixture/receipt"
+  (cd "$root" && printf '%s\n' Receipt-*) > "$fixture/receipt"
+  /bin/bash "$fixture/hooks/postinstall"
+  marker="$(cat "$fixture/receipt")"
+  echo 'Receipt-invalid' > "$fixture/receipt"
+  for hook in "$preinstall" "$uninstall"; do
+    if /bin/bash "$hook" --yes; then
+      fail 'Accepted invalid receipt evidence'
+    fi
+    grep -Fxq 'Receipt-invalid' "$fixture/receipt"
+    cmp "$component/Payload/crewshed-core" "$root/crewshed-core"
+  done
+  echo "$marker" > "$fixture/receipt"
+  mkdir "$fixture/other-hooks"
+  cp "$preinstall" "$fixture/other-hooks/"
+  cp "$work/$first/expanded/cli.pkg/Scripts/expected" "$fixture/other-hooks/"
+  incoming="$(cd "$work/$first/expanded/cli.pkg/Payload" && printf '%s\n' Receipt-*)"
+  echo conflict > "$root/$incoming"
+  if /bin/bash "$fixture/other-hooks/preinstall"; then
+    fail 'Accepted a foreign receipt marker'
+  fi
+  grep -Fxq conflict "$root/$incoming"
+  cmp "$root/$marker" "$root/SHA256SUMS"
+  unlink "$root/$incoming"
+  /bin/bash "$fixture/other-hooks/preinstall"
+  [[ ! -e "$root/$marker" ]] || fail 'Left obsolete marker'
+  /bin/bash "$preinstall"
+  mv "$root/SHA256SUMS" "$fixture/missing"
+  /bin/bash "$preinstall"
+  if /bin/bash "$uninstall" --yes; then
+    fail 'Removed surviving files without either manifest'
+  fi
+  mv "$fixture/missing" "$root/SHA256SUMS"
+  cp "$root/SHA256SUMS" "$root/$marker"
+  echo foreign > "$root/crewshed-core"
+  rewrite_manifest "$root"
+  cp "$root/SHA256SUMS" "$root/$marker"
+  for hook in "$preinstall" "$uninstall"; do
+    if /bin/bash "$hook" --yes; then
+      fail 'Accepted rewritten core and manifests'
+    fi
+    grep -Fx foreign "$root/crewshed-core"
+    grep -Fx "$marker" "$fixture/receipt"
+    [[ -L "$bin/crewshed" ]] || fail 'Lost link on refusal'
+  done
+  cp "$component/Payload/"* "$root/"
+  for target in "$bin/crewshed" "$root/crewshed-core"; do
+    echo "$target" > "$fixture/target"
+    if [[ "$target" == "$bin/crewshed" ]]; then
+      ln -s "$fixture/other" "$fixture/replacement"
+    else
+      echo foreign > "$fixture/replacement"
+    fi
+    if /bin/bash "$uninstall" --yes 2> "$fixture/error"; then
+      fail "Removed a replaced entry at $target"
+    fi
+    grep -Fx newer "$target"
+    grep -Fx "$marker" "$fixture/receipt"
+    saved=( "${target%/*}"/.crewshed-removal.*/entry )
+    grep -F 'preserved at' "$fixture/error"
+    if [[ "$target" == "$bin/crewshed" ]]; then
+      [[ "$(readlink "${saved[0]}")" == "$fixture/other" ]] || fail 'Lost changed link'
+    else
+      grep -Fx foreign "${saved[0]}"
+    fi
+    mv "${saved[0]}" "$fixture/recovered-${target##*/}"
+    mv "$fixture/previous" "$target"
+    unlink "$fixture/target"
+    /bin/bash "$preinstall"
+  done
+  cp "$component/Payload/"* "$root/"
   /bin/bash "$fixture/hooks/postinstall"
   unlink "$root/crewshed"
   /bin/bash "$preinstall"
@@ -149,14 +239,14 @@ STUBS
   cp "$component/Payload/"* "$root/"
   /bin/bash "$fixture/hooks/postinstall"
   mkdir "$fixture/foreign"
-  for file in crewshed crewshed-core THIRD-PARTY-NOTICES SETUP.txt SHA256SUMS uninstall; do
+  for file in "${payload_files[@]}"; do
     echo preserved > "$fixture/foreign/$file"
   done
   touch "$fixture/swap"
   /bin/bash "$uninstall" --yes
   [[ -L "$bin" && -L "$root" && ! -L "$bin.saved/crewshed" ]] || fail 'Missed directory swap'
   check_removed_payload "$root.saved"
-  for file in crewshed crewshed-core THIRD-PARTY-NOTICES SETUP.txt SHA256SUMS uninstall; do
+  for file in "${payload_files[@]}"; do
     grep -Fxq preserved "$fixture/foreign/$file"
   done
   [[ ! -e "$fixture/receipt" ]] || fail 'Left the repaired receipt'
@@ -272,6 +362,15 @@ mv "$root/crewshed-core" "$work/old-core"
 cp "$work/sentinel" "$root/crewshed-core"
 reject_install "$second" 'Move conflicting files'
 cmp "$work/sentinel" "$root/crewshed-core"
+cp "$root/SHA256SUMS" "$work/original-manifest"
+rewrite_manifest "$root"
+reject_install "$second" 'Move conflicting files'
+if "$root/uninstall" --yes; then
+  fail 'Removed a foreign core with a rewritten manifest'
+fi
+cmp "$work/sentinel" "$root/crewshed-core"
+receipt | cmp - "$work/receipt"
+mv "$work/original-manifest" "$root/SHA256SUMS"
 mv "$work/old-core" "$root/crewshed-core"
 check_installation "$first"
 

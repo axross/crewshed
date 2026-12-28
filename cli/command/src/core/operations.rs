@@ -335,21 +335,41 @@ async fn with_progress<R: serde::de::DeserializeOwned>(
 ) -> Result<R, CallError> {
     let hello = reached.connection.hello();
     let request = reached.connection.call(method, params);
-    if hello.version != VERSION || !hello.topics.iter().any(|topic| topic == "state") {
-        return request.await;
-    }
+    let progress = async {
+        if hello.version == VERSION && hello.topics.iter().any(|topic| topic == "state") {
+            runners::progress(
+                &reached.connection,
+                &mut reached.notifications,
+                operation,
+                output,
+                waited,
+            )
+            .await;
+        } else if method == "operations.cancel"
+            && hello.methods.iter().any(|name| name == "operations.get")
+        {
+            // without state updates, only the core can verify the ID for an
+            // interruption. the cancellation never waits for this read.
+            let wanted = OperationParams {
+                operation: operation.to_string(),
+            };
+            if let Ok(found) = reached
+                .connection
+                .call::<_, OneOperation>("operations.get", &wanted)
+                .await
+                && found.operation.id == operation
+                && found.operation.state == OperationState::Running
+            {
+                *waited.borrow_mut() = Some(found.operation.id);
+            }
+        }
+    };
     tokio::pin!(request);
     tokio::select! {
         // read a lost answer before progress consumes the core's ending notice
         biased;
         answer = &mut request => answer,
-        () = runners::progress(
-            &reached.connection,
-            &mut reached.notifications,
-            operation,
-            output,
-            waited,
-        ) => request.await,
+        () = progress => request.await,
     }
 }
 

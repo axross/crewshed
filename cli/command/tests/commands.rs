@@ -369,6 +369,64 @@ fn an_interrupted_wait_never_prints_an_unverified_operation_argument() {
 
 #[cfg(unix)]
 #[test]
+fn an_interrupted_cancel_without_progress_names_only_a_matching_operation() {
+    use std::io::{BufRead, BufReader, Write};
+
+    for (version, topics, argument) in [
+        (5, json!(["state"]), "0-1"),
+        (3, json!([]), "0-1"),
+        (5, json!([]), PLANTED),
+    ] {
+        let rig = Rig::new();
+        let listener = common::channel(&rig);
+        let (sent, received) = std::sync::mpsc::channel();
+        let server = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            let mut stream = BufReader::new(stream);
+            let mut read = |method: &str, result: Option<Value>| {
+                let mut line = String::new();
+                stream.read_line(&mut line).unwrap();
+                let asked: Value = serde_json::from_str(&line).unwrap();
+                assert_eq!(asked["method"], method);
+                if method != "core.hello" {
+                    assert_eq!(asked["params"]["operation"], argument);
+                }
+                if let Some(result) = result {
+                    let reply = json!({"jsonrpc":"2.0","id":asked["id"],"result":result});
+                    writeln!(stream.get_mut(), "{reply}").unwrap();
+                }
+            };
+            read(
+                "core.hello",
+                Some(json!({
+                    "version":version,"core_version":"0.0.0-dev","run_id":"0",
+                    "methods":["operations.cancel","operations.get"],"topics":topics
+                })),
+            );
+            read("operations.cancel", None);
+            read(
+                "operations.get",
+                Some(json!({"operation":{
+                    "id":"0-1","method":"runners.start","state":"running",
+                    "origin":{"kind":"command_line","name":"crewshed","version":"0.0.0-dev"},
+                    "started_at":"2026-01-01T00:00:00Z"
+                }})),
+            );
+            sent.send(()).unwrap();
+            std::io::copy(&mut stream, &mut std::io::sink()).unwrap();
+        });
+        let ran = interrupted(&rig, &["operations", "cancel", argument], &|| {
+            received.try_recv().is_ok()
+        });
+        server.join().unwrap();
+        assert_eq!(ran.code, 130);
+        assert_eq!(ran.err.contains("operation 0-1"), argument == "0-1");
+        assert!(!ran.err.contains(PLANTED) && !ran.out.contains(PLANTED));
+    }
+}
+
+#[cfg(unix)]
+#[test]
 fn an_interrupted_wait_ends_with_130() {
     if !can_start() {
         return;

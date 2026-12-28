@@ -239,11 +239,23 @@ async fn replacing_a_wait_cancels_its_return_and_names_the_caller() {
     .await;
 }
 
+fn stale_container(case: &Case) {
+    case.backend
+        .state
+        .borrow_mut()
+        .containers
+        .push(FakeContainer {
+            name: "d-1-20250101000000000".into(),
+            diagnostic: false,
+        });
+}
+
 #[tokio::test(start_paused = true)]
 async fn sleep_and_network_changes_stop_waiting_jobs_without_registering_again() {
     for method in METHODS {
         for cause in ["slept", "network_changed"] {
             let case = Case::new();
+            stale_container(&case);
             let signals = Rc::new(FakeSignals::new());
             signals.set_network(network("one"));
             let monitor = SignalMonitor::new(
@@ -273,6 +285,11 @@ async fn sleep_and_network_changes_stop_waiting_jobs_without_registering_again()
                 if method == "runners.restart" {
                     assert_eq!(done["state"], "failed");
                     assert_eq!(done["error"]["reason"], cause);
+                    assert_eq!(done["result"]["removed"], json!([]));
+                    assert_eq!(
+                        shared.state.borrow().removed.as_ref().unwrap().items.len(),
+                        1
+                    );
                 } else {
                     assert_eq!(done["state"], "succeeded");
                 }
@@ -391,26 +408,72 @@ async fn a_stop_during_the_second_half_of_a_restart_counts_only_its_own_jobs() {
 
 #[tokio::test(start_paused = true)]
 async fn a_stop_during_the_first_half_of_a_restart_ends_the_return() {
+    for method in ["runners.stop", "core.stop"] {
+        let case = Case::new();
+        stale_container(&case);
+        case.backend.state.borrow_mut().stop_hangs = true;
+        case.serve(&NoMonitor, async |shared, mut peer| {
+            start(&shared, &mut peer).await;
+            let first = peer.ask("runners.restart", json!({"accept":"any"})).await;
+            assert_eq!(shared.state.borrow().activity.word, "stopping");
+            let refused = peer
+                .ask(
+                    "operations.cancel",
+                    json!({"operation":id(&first),"accept":"any"}),
+                )
+                .await;
+            assert_eq!(reason(&refused), "not_cancellable");
+            let preview = peer.ask(method, json!({"preview":true})).await;
+            assert_eq!(preview["result"]["preview"]["start"], true);
+            let mut other = Peer::connect(&shared, 64 * 1024);
+            other.hello().await;
+            let stop = peer
+                .ask(method, json!({"accept":{"max_failed_jobs":0}}))
+                .await;
+            let (cancelled, stopped) =
+                tokio::join!(wait_for(&mut peer, &first), wait_for(&mut other, &stop));
+            assert_eq!(cancelled["state"], "cancelled");
+            assert_eq!(
+                cancelled["result"]["failed_jobs"],
+                json!([{"pool":"d","slot":1}])
+            );
+            assert_eq!(cancelled["result"]["removed"], json!([]));
+            assert_eq!(
+                shared.state.borrow().removed.as_ref().unwrap().items.len(),
+                1
+            );
+            assert_eq!(stopped["state"], "succeeded");
+            assert_eq!(stopped["result"]["failed_jobs"], json!([]));
+            assert!(!shared.state.borrow().runners.wanted);
+            assert_eq!(case.registrar.seen.borrow().len(), 1);
+        })
+        .await;
+    }
+}
+
+#[tokio::test]
+async fn deadlines_beyond_the_last_protocol_year_are_refused() {
     let case = Case::new();
-    case.backend.state.borrow_mut().stop_hangs = true;
     case.serve(&NoMonitor, async |shared, mut peer| {
         start(&shared, &mut peer).await;
-        let first = peer.ask("runners.restart", json!({"accept":"any"})).await;
-        assert_eq!(shared.state.borrow().activity.word, "stopping");
-        let refused = peer
-            .ask(
-                "operations.cancel",
-                json!({"operation":id(&first),"accept":"any"}),
-            )
-            .await;
-        assert_eq!(reason(&refused), "not_cancellable");
-        let preview = peer.ask("runners.stop", json!({"preview":true})).await;
-        assert_eq!(preview["result"]["preview"]["start"], true);
-        let stop = peer.ask("runners.stop", json!({"accept":"any"})).await;
-        assert_eq!(wait_for(&mut peer, &first).await["state"], "cancelled");
-        assert_eq!(wait_for(&mut peer, &stop).await["state"], "succeeded");
-        assert!(!shared.state.borrow().runners.wanted);
-        assert_eq!(case.registrar.seen.borrow().len(), 1);
+        for method in METHODS {
+            for preview in [true, false] {
+                let params = json!({
+                    "mode":"after_jobs",
+                    "preview":preview,
+                    "wait_limit_seconds":300_000_000_000_u64,
+                    "accept":"any"
+                });
+                let refused = peer.ask(method, params).await;
+                assert_eq!(reason(&refused), "invalid_parameter");
+                assert_eq!(
+                    refused["error"]["data"]["place"],
+                    "params.wait_limit_seconds"
+                );
+            }
+        }
+        assert!(shared.state.borrow().operations.is_empty());
+        assert_eq!(shared.state.borrow().runners.up, 1);
     })
     .await;
 }

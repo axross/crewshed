@@ -83,7 +83,13 @@ fn limit(params: &StopParams) -> Result<Option<(Instant, SystemTime)>, Box<RpcEr
     let duration = Duration::from_secs(seconds.get());
     let clocks = Instant::now()
         .checked_add(duration)
-        .zip(SystemTime::now().checked_add(duration));
+        .zip(SystemTime::now().checked_add(duration))
+        .filter(|(_, due)| {
+            due.duration_since(SystemTime::UNIX_EPOCH)
+                .is_ok_and(|elapsed| {
+                    elapsed.as_millis() <= u128::from(crate::runtime::name::LATEST_UNIX_MILLIS)
+                })
+        });
     clocks.map(Some).ok_or_else(|| {
         let mut error = RpcError::of(
             ReasonCode::InvalidParameter,
@@ -465,7 +471,7 @@ impl Hub {
         self.operations
             .progress(&restart.id, "Starting the checked runner pools.");
         let fleet = &mut self.fleet;
-        fleet.restart_jobs = std::mem::take(&mut fleet.failed_jobs);
+        fleet.restart_jobs = Some(std::mem::take(&mut fleet.failed_jobs));
         fleet.since = Some(SystemTime::now());
         fleet.starting = Some(restart.id);
         fleet.stopping = false;

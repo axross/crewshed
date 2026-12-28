@@ -48,9 +48,8 @@ pub(in crate::service) struct Fleet {
     pub since: Option<SystemTime>,
     stops: Vec<String>,
     failed_jobs: Vec<RunnerRef>,
-    // jobs lost by the first half of a restart belong to that operation,
-    // not to a later stop that interrupts its start.
-    restart_jobs: Vec<RunnerRef>,
+    // set when a restart reaches its start, even if no jobs failed.
+    restart_jobs: Option<Vec<RunnerRef>>,
     cancelled: Option<CancelledBy>,
     failure: Option<ReasonCode>,
     retry: Option<(tokio::time::Instant, SystemTime)>,
@@ -387,16 +386,24 @@ impl Hub {
             .operations
             .find(&id)
             .is_ok_and(|op| op.method == "runners.restart");
-        let mut jobs = std::mem::take(&mut self.fleet.restart_jobs);
-        jobs.extend_from_slice(&self.fleet.failed_jobs);
+        let launched = !restarting || self.fleet.restart_jobs.is_some();
+        let (jobs, removed) = if launched {
+            let mut jobs = self.fleet.restart_jobs.take().unwrap_or_default();
+            jobs.extend_from_slice(&self.fleet.failed_jobs);
+            let removed = self
+                .fleet
+                .removed
+                .as_ref()
+                .map(|r| r.items.clone())
+                .unwrap_or_default();
+            (jobs, removed)
+        } else {
+            // the previous start owns the removals. the interrupted restart
+            // alone owns any jobs it failed before the later stop arrived.
+            (std::mem::take(&mut self.fleet.failed_jobs), Vec::new())
+        };
         let report = Report {
-            removed: Some(
-                self.fleet
-                    .removed
-                    .as_ref()
-                    .map(|r| r.items.clone())
-                    .unwrap_or_default(),
-            ),
+            removed: Some(removed),
             failed_jobs: Some(jobs),
             leftovers: restarting.then(|| self.fleet.left.clone()),
         };

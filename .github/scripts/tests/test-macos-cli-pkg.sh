@@ -143,6 +143,20 @@ STUBS
   (cd "$root" && printf '%s\n' Receipt-*) > "$fixture/receipt"
   /bin/bash "$fixture/hooks/postinstall"
   marker="$(cat "$fixture/receipt")"
+  for hook in "$preinstall" "$uninstall"; do
+    chmod 000 "$root/SHA256SUMS"
+    [[ "$EUID" != 0 && ! -r "$root/SHA256SUMS" ]] || fail 'Expected an unreadable manifest'
+    if /bin/bash "$hook" --yes 2> "$fixture/error"; then
+      fail 'Accepted an unreadable manifest'
+    fi
+    grep -Fq 'Crewshed CLI: Restore read access' "$fixture/error" || fail 'Missing read access remedy'
+    chmod 644 "$root/SHA256SUMS"
+    grep -Fxq "$marker" "$fixture/receipt"
+    [[ "$(readlink "$bin/crewshed")" == "$root/crewshed" ]] || fail 'Lost command link'
+    for file in "${payload_files[@]}" "$marker"; do
+      cmp "$component/Payload/$file" "$root/$file"
+    done
+  done
   echo 'Receipt-invalid' > "$fixture/receipt"
   for hook in "$preinstall" "$uninstall"; do
     if /bin/bash "$hook" --yes; then

@@ -81,7 +81,7 @@ matches_file() {
      "$(digest < "$1")" == "$2" ]]
 }
 
-# Rename within the pinned directory before the final check. A concurrent
+# rename within the pinned directory before the final check. a concurrent
 # replacement stays in quarantine, even if another file now occupies its name.
 remove_owned() {
   local name="$1" identity="$2" hash="$3" stage entry stage_id
@@ -114,8 +114,8 @@ remember() {
   hashes+=("$2")
 }
 
-# The receipt pins the exact manifest bytes. Neither copy can supply paths.
-# Keep both copies until last so a partial removal can still be verified.
+# the receipt pins the exact manifest bytes. neither copy can supply paths.
+# keep both copies until last so a partial removal can still be verified.
 old_marker=false
 if [[ -d "$root" ]]; then
   if [[ "$operation" == preinstall ]]; then
@@ -136,7 +136,7 @@ if [[ -d "$root" ]]; then
       fi
     fi
     [[ ! -L "$manifest" && -f "$manifest" && "$(stat -f %z "$manifest")" -le 1024 ]] || refuse "$conflict"
-    exec 3< "$manifest"
+    exec 3< "$manifest" || refuse "Restore read access to $manifest before retrying."
     records=()
     uninstall_hash=''
     for file in "${payload[@]}"; do

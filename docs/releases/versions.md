@@ -56,9 +56,8 @@ breaking-marked:
   carries the app built with the new crate.
 - Every other unmarked commit releases nothing. That includes `build(deps-dev)`,
   since dev-dependencies are not in the binary, though such a bump can still
-  change a crate the binary shares in `Cargo.lock`; the library has no
-  dev-dependencies today. It also includes Dependabot's `ci(deps)` action bumps
-  and its `chore(deps-dev)` bumps of `release/`.
+  change a crate the binary shares in `Cargo.lock`. It also includes Dependabot's
+  `ci(deps)` action bumps and its `chore(deps-dev)` bumps of `release/`.
 
 The repository has one version, so a `feat` or `fix` of any scope, such as
 `feat(host)`, raises that version. No check enforces titles or bodies, and a

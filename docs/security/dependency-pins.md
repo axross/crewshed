@@ -205,7 +205,8 @@ and the pin differ. The job downloads only the run's own artifacts.
 
 Outside [Claude CI](#claude-ci-dependency-exceptions), three downloads lack a
 checksum pin. The maintainer accepted the Rust toolchain exception when approving the
-plan for `marshal`. `rustup` fetches a channel manifest over HTTPS and checks each
+plan for the original Rust validator in [#39](https://github.com/axross/crewshed/issues/39).
+`rustup` fetches a channel manifest over HTTPS and checks each
 component's hash against that manifest, but it does not verify the manifest's
 signature, so the trust rests on the HTTPS connection to the Rust project's
 distribution server. Recording the manifest's hash here would need a refresh for
@@ -312,8 +313,8 @@ revisited for that workflow on its own terms; see
 ## The App's Dependencies
 
 The app's workspace under [`app/`](../../app) links the `crewshed-core` library and the
-Tauri framework, so its tree is far larger than the `cli/` workspace's, and its policy differs from
-the workspace's where that size makes its rule unworkable. The pinning of the lockfile,
+Tauri framework. The app uses different rules where its larger dependency tree makes
+the `cli/` workspace's rules unworkable. The pinning of the lockfile,
 the toolchain and the build tools is in [Pinning Convention](#pinning-convention).
 [`app/deny.toml`](../../app/deny.toml) is the app's `cargo-deny` configuration, and
 `mise run deny:app` runs its bans, licences and sources checks for the two targets the

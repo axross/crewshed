@@ -281,6 +281,25 @@ async fn a_start_with_an_invalid_file_still_reports_what_the_last_stop_left_behi
 }
 
 #[test]
+fn a_pending_retry_explains_why_no_manual_start_is_needed() {
+    use crewshed_client::error::ReasonCode;
+    let mut rig = Rig::new();
+    rig.hub.fleet.active = true;
+    rig.hub.event(runners::Event::Ended(Some((
+        ReasonCode::OperationFailed,
+        SystemTime::now(),
+    ))));
+    let status = rig.ask(Ask::Status);
+    let runners = &status["result"]["runners"];
+    assert_eq!(runners["reason"]["code"], "runtime_failure");
+    let message = runners["reason"]["message"].as_str().unwrap();
+    assert!(message.contains("automatically"));
+    assert!(!message.contains("runners start"));
+    assert!(runners["restart_due"].is_string());
+    assert_eq!(reason(&rig.ask(Ask::Start(Default::default()))), "busy");
+}
+
+#[test]
 fn the_restart_window_ends_at_the_failure_even_when_cleanup_takes_longer() {
     use crewshed_client::error::ReasonCode;
     use std::time::Duration;

@@ -163,6 +163,10 @@ pub struct FakeState {
     pub hosts: Vec<JobHost>,
     /// a release fails with this error, once it is recorded.
     pub release_error: Option<BackendError>,
+    #[cfg(feature = "service")]
+    pub job_vms: Vec<(JobHost, String)>,
+    #[cfg(feature = "service")]
+    pub release_gate: Option<(Rc<Notify>, watch::Receiver<bool>)>,
     /// the first preparation asks for the stop and then never ends, as a boot that a
     /// stop interrupts.
     pub stop_in_prepare: Option<watch::Sender<bool>>,
@@ -282,16 +286,41 @@ impl Backend for FakeBackend {
 
     async fn release_job_host(&self, host: &JobHost, budget: Duration) -> Result<(), BackendError> {
         self.timeline.push("release");
+        #[cfg(feature = "service")]
+        {
+            let gate = self.state.borrow().release_gate.clone();
+            if let Some((entered, mut allowed)) = gate {
+                entered.notify_one();
+                let _ = allowed.wait_for(|ready| *ready).await;
+            }
+        }
         let mut state = self.state.borrow_mut();
         state
             .host_calls
             .push(HostCall::Release(host.clone(), budget));
+        #[cfg(feature = "service")]
+        if let Some(error) = &state.release_error
+            && state.job_vms.iter().any(|(held, _)| held == host)
+        {
+            return Err(error.clone());
+        }
         state.hosts.retain(|held| held != host);
         state.release_error.clone().map_or(Ok(()), Err)
     }
 
     fn prepared_hosts(&self) -> Vec<JobHost> {
         self.state.borrow().hosts.clone()
+    }
+
+    #[cfg(feature = "service")]
+    fn remaining_vms(&self) -> Vec<String> {
+        let state = self.state.borrow();
+        state
+            .job_vms
+            .iter()
+            .filter(|(host, _)| state.hosts.contains(host))
+            .map(|(_, name)| name.clone())
+            .collect()
     }
 
     fn release_budget(&self) -> Duration {

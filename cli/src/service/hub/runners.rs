@@ -559,7 +559,11 @@ impl Hub {
                         self.operations
                             .progress(id, "Waiting to retry after a runtime failure.");
                     }
-                    self.fleet.reason = Some(failure(ReasonCode::CoreFault));
+                    self.fleet.reason = Some(StopReason {
+                        code: "runtime_failure".into(),
+                        message: "The runtime failed. The runners will restart automatically."
+                            .into(),
+                    });
                     return Flow::Continue;
                 }
                 if !self.fleet.stopping {

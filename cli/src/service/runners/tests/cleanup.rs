@@ -94,6 +94,86 @@ async fn repairing_a_skipped_pool_adds_its_cleanup_to_the_state() {
 }
 
 #[tokio::test]
+async fn a_failed_start_keeps_the_reason_each_pool_was_skipped() {
+    let case = Case::new();
+    case.folder
+        .write("config.toml", &TWO_POOLS.replace("o/d", "o/missing"));
+    case.serve(&NoMonitor, async |shared, mut peer| {
+        let reply = peer.ask("runners.start", json!({})).await;
+        let op = wait_for(&mut peer, &reply).await;
+        assert_eq!(op["error"]["reason"], "no_pool_started");
+        let state = shared.state.borrow();
+        assert!(state.pools.iter().all(|p| p.state == "stopped"));
+        assert!(
+            state.pools[0]
+                .reason
+                .as_ref()
+                .unwrap()
+                .contains("token store failed")
+        );
+        assert!(state.pools[1].reason.as_ref().unwrap().contains("no token"));
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_vm_is_a_leftover_only_after_its_release_fails() {
+    use crate::runtime::backend::JobHost;
+
+    let case = Case::new();
+    let name = "d-1-20250101000000000";
+    let host = JobHost {
+        pool: "d".into(),
+        slot: 1,
+    };
+    case.serve(&NoMonitor, async |shared, mut peer| {
+        let mut previous = json!([]);
+        for fails in [false, true, false, true] {
+            start(&shared, &mut peer).await;
+            let entered = Rc::new(Notify::new());
+            let (allow, gate) = watch::channel(false);
+            {
+                let mut backend = case.backend.state.borrow_mut();
+                assert!(backend.hosts.contains(&host));
+                backend.job_vms = vec![(host.clone(), name.into())];
+                backend.release_gate = Some((entered.clone(), gate));
+                backend.release_error = fails.then(|| BackendError::new("release failed"));
+            }
+            let stopping = peer.ask("runners.stop", json!({"accept":"any"})).await;
+            timeout(Duration::from_secs(5), entered.notified())
+                .await
+                .unwrap();
+            let status = peer.ask("core.status", json!({})).await;
+            assert_eq!(status["result"]["activity"]["word"], "stopping");
+            assert_eq!(status["result"]["leftovers"], previous);
+            assert_eq!(json!(shared.state.borrow().leftovers), previous);
+            allow.send_replace(true);
+            let op = wait_for(&mut peer, &stopping).await;
+            let expected = if fails {
+                json!([{"kind":"vm","name":name}])
+            } else {
+                json!([])
+            };
+            assert_eq!(op["result"]["leftovers"], expected);
+            assert_eq!(json!(shared.state.borrow().leftovers), expected);
+            previous = expected;
+        }
+        {
+            let mut backend = case.backend.state.borrow_mut();
+            backend.release_gate = None;
+            backend.release_error = None;
+            backend.unexported = true;
+            backend.containers.push(stale(name));
+        }
+        start(&shared, &mut peer).await;
+        let state = shared.state.borrow();
+        assert!(state.leftovers.is_empty());
+        assert_eq!(state.removed.as_ref().unwrap().items[0].name, name);
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn a_stop_requires_acceptance_of_newly_held_evidence_even_when_export_fails() {
     let case = Case::new();
     case.serve(&NoMonitor, async |shared, mut peer| {

@@ -86,20 +86,20 @@ is a diagnostic gap, logged as
 failure. A removal that fails leaves the container retained for the next
 finalisation, at the next stop or start of the runners. The window's Diagnostics
 section of each pool shows its bundles written, the room left of 10, and each
-container it still keeps. [CLI](../core/diagnostics.md#diagnostics) owns the timeline, the
+container it still keeps. [Diagnostics](../core/diagnostics.md#diagnostics) owns the timeline, the
 exporter, and the startup finalisation.
 
 Each diagnostic container carries only the immutable
 `crewshed.diagnostic-lifecycle=1` label, not a registration or private path. When
 the agent prepares a pool, it finds the labelled containers that an earlier run of
-the pool left, such as those an ended agent or the command line kept. With the
+the pool left, such as those an ended agent or `marshal` kept. With the
 pool's diagnostics on, it exports and removes each one with the pool's current
 settings before any of the pool's slots registers. Ordinary unlabelled containers
 keep their ordinary removal even when the entry now enables diagnostics. Prior
 evidence is never automatically deleted. Operators MUST review and privately
 archive or remove prior bundles before collecting beyond the quota. Retention
 outside this feature is their decision. A diagnostic job and its export on Docker
-Desktop were verified on axpc with the command line: the bundle was written with its
+Desktop were verified on axpc with `marshal`: the bundle was written with its
 `complete.txt`, and its `diagnostics` reported the counts and exited 0 (maintainer's
 report, [#56](https://github.com/axross/runners/issues/56#issuecomment-6511420845)).
 
@@ -168,7 +168,7 @@ remain: its start removes them without an export.
 
 This procedure is source guidance, not authorization to operate a host.
 
-The CLI's diagnostic tests run on Linux, macOS, and Windows hosted runners, and
+The library's diagnostic tests run on Linux, macOS, and Windows hosted runners, and
 CI's image smoke command exercises the image's lifecycle and export with synthetic
 jobs, no production registration, networking or shared mounts; neither is Docker
 Desktop/WSL runtime behavior. Required hosted PR image evidence is still needed

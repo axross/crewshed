@@ -228,7 +228,7 @@ refused `reviewer` does not determine the qualification of a later checkpoint.
 If no qualifying reader remains at the pre-push checkpoint, apply
 [the draft-delivery exception](./change-delivery.md#deliver-a-draft-when-pre-push-review-is-unavailable)
 under its separate publication conditions. The
-[Claude CI review](./claude-ci-review.md#claude-ci-review-from-claude-code) proceeds independently. A CLI
+[Claude CI review](./claude-ci-review.md#claude-ci-review-from-claude-code) proceeds independently. A command-line
 agent or persistent thread MUST NOT be used to bypass a missing role or a
 prohibited purpose. For unavailable research, plan, or design review, the driver
 MUST return the output and the gap and hold dependent work.

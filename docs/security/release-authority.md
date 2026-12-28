@@ -14,7 +14,7 @@ The maintainer controls release dispatch and Environment approval. Use the recor
 semantic-release, and
 [`release-build.yaml`](../../.github/workflows/release-build.yaml) builds the app
 executable and its MSI, and the unsigned Mac app, which `sign-macos` signs into its
-own disk image; [CLI](../core/release-artifacts.md#releases) owns the steps. This is the
+own disk image; [Release artifacts](../core/release-artifacts.md#releases) owns the steps. This is the
 record a change to either workflow, to the build call in
 [`merge-checks.yaml`](../../.github/workflows/merge-checks.yaml), to
 [`release/`](../../release), or to the scripts under
@@ -101,7 +101,7 @@ record a change to either workflow, to the build call in
   update archive under it, and M2's disk-image pull request 3 brought back
   `sign-macos` and `verify-macos`.
   The Signing in the Release Run section of
-  [CLI](../core/signing.md#signing-in-the-release-run) says what they do, and its
+  [Signing in the release run](../core/signing.md#signing-in-the-release-run) says what they do, and its
   Signing Contracts are in force. The record below covers both:
   - **The Environment `release`** is created and maintained by the maintainer.
     Deployment branches are selected branches, `main` only and no tags. Required
@@ -137,17 +137,17 @@ record a change to either workflow, to the build call in
     Environment other than `release.yaml`'s `sign-update` and `sign-macos` jobs, or
     reads a signing secret other than in those jobs' own steps, so a signing job that
     joins changes it in the same pull request.
-    The What the Release Tests Cover section of [CLI](../core/release-artifacts.md#what-the-release-tests-cover)
+    [What the release tests cover](../core/release-artifacts.md#what-the-release-tests-cover)
     lists its rules. A pull
     request can edit it, so it guards against mistakes, not against a hostile pull
-    request, and [CLI](../core/release-extensions.md#extending-the-release-workflows) names
+    request, and [Extending the release workflows](../core/release-extensions.md#extending-the-release-workflows) names
     what it does not read. What keeps pull requests away is the branch rule on the
     Environment and that `release.yaml` runs only on a dispatch. The feed round trip's
     jobs of `merge-checks.yaml` hold `contents: read`, reach no Environment and read no
     secret, and no pull-request run reaches one; they pack the dry run's Mac update
     archive on macOS and run `sign-update`'s own scripts, extracted from `release.yaml`,
     on it and the MSI
-    ([CLI](../core/release-artifacts.md#the-round-trip-in-the-merge-checks)), with
+    ([The round trip in the merge checks](../core/release-artifacts.md#the-round-trip-in-the-merge-checks)), with
     a throwaway key made for the run.
   - **No secret is printed.** In a signing job, secret values reach the scripts through `env:` and
     files written with mode 0600 under the runner's temporary directory, and each
@@ -156,7 +156,7 @@ record a change to either workflow, to the build call in
     The certificates' subjects name the maintainer's Apple developer account and
     team, as every Developer ID signature does; nothing of that is committed, except
     that a later documentation change records the team ID and the exact designated
-    requirement in the CLI document, as the exception under [Nothing Identifying or
+    requirement in the signing guide, as the exception under [Nothing Identifying or
     Secret Is Committed](./disclosure.md#nothing-identifying-or-secret-is-committed) describes.
   - **Extensions** by later work add their signing jobs or steps to the shape check
     and keep these rules: only signing jobs declare the Environment, a signing job
@@ -179,7 +179,7 @@ record a change to either workflow, to the build call in
     build's exact-pin `cargo install --locked` use of `tauri-cli` is an exception
     under the Pinning Convention, with no cache and Cargo's checks against the
     crates.io index checksums.
-    [CLI](../core/release-extensions.md#extending-the-release-workflows) owns the release
+    [Extending the release workflows](../core/release-extensions.md#extending-the-release-workflows) owns the release
     sets, job dependencies, restoration point and each extension's obligations.
 - **M2's Mac app signing jobs are in the release run.** M2's pull request 3 moved
   `sign-macos` and `verify-macos`, rewritten for the app and the disk image, into
@@ -187,7 +187,7 @@ record a change to either workflow, to the build call in
   pull request 2 added the update archive, and `sign-update` then needs `sign-macos`). The
   shape check and `actionlint` read them, and the rules for them are in the
   What the Release Tests Cover section of
-  [CLI](../core/release-artifacts.md#what-the-release-tests-cover). Its
+  [What the release tests cover](../core/release-artifacts.md#what-the-release-tests-cover). Its
   stand-in tests run the scripts against recording tools, with no credential. The
   record the jobs are written to:
   - **`sign-macos` holds `contents: read`**, checks nothing out, runs no repository
@@ -205,7 +205,7 @@ record a change to either workflow, to the build call in
     `APPLE_NOTARY_ISSUER_ID`, each only in the step that needs it: the `check` step
     reads all five to refuse when one is empty, the `keychain` step the Application
     certificate and its password, and the `notarize` step the three notary secrets.
-    It does not read `APPLE_INSTALLER_P12_BASE64`, which only the command line's package
+    It does not read `APPLE_INSTALLER_P12_BASE64`, which only the `marshal` command's package
     used, and no `UPDATE_FEED_` secret. The Mac app and its disk image carry the
     Developer ID Application signature alone.
   - **`verify-macos` holds no secret and no signing identity.** It runs a repository
@@ -233,7 +233,7 @@ record a change to either workflow, to the build call in
   runner.** The `Install Blocks` job in
   [`merge-checks.yaml`](../../.github/workflows/merge-checks.yaml) needs the dry run,
   downloads its artifact, and holds `contents: read`. It runs the uninstall block of
-  [CLI](../core/install-on-windows.md#installing-updating-and-rolling-back) with
+  [Windows installation](../core/install-on-windows.md#installing-updating-and-rolling-back) with
   the real MSI, so it installs and removes the dry run's own MSI on a
   `windows-latest` runner that is discarded afterwards. It also creates a local user
   outside the Administrators group, runs the install and the uninstall block as that
@@ -298,7 +298,7 @@ record a change to either workflow, to the build call in
   `v*` tag: each commit's title and any breaking marker in its body. Its
   `releaseRules` map a breaking-marked commit to a minor, so releases stay on
   `0.x`, and add a patch for `build(deps)`, the prefix Dependabot writes for the
-  runner image and the CLI's crates and toolchain. Dependabot's `npm` entry writes
+  runner image and the `cli/` workspace's crates and toolchain. Dependabot's `npm` entry writes
   `chore`, which releases nothing.
   [Version Rules](../releases/versions.md#version-rules)
   states the rules. Nothing is committed back: `cli/Cargo.toml`, `app/Cargo.toml` and
@@ -401,7 +401,7 @@ Residual risks, accepted:
   Environment first. Until the maintainer reports its settings, nothing in the
   repository shows that its branch rule and reviewer are in place.
 - **The first release with a signing job is its first run (in the release run for `sign-update` and `sign-macos`).**
-  The last command-line release ran F0's signing; `sign-update` first ran for real
+  The last `marshal` release ran F0's signing; `sign-update` first ran for real
   at the first release after W4's feed pull request, with the real key, and
   `sign-macos` and `verify-macos` at the first release after M2's pull request 3, which
   was also the first run of `assemble-signed`'s script with the disk image. That
@@ -486,7 +486,7 @@ Residual risks, accepted:
 - **On axpc, code running as the operator can read what the operator can**,
   including the tokens Crewshed stores in Credential Manager and any old token files.
   A replaced installer runs as the operator, so it can read them; the per-file access control step in
-  [command-line token file permissions](../runner-hosts/registration.md#token-files-of-the-command-line) restricts those files
+  [`marshal` token file permissions](../runner-hosts/registration.md#token-files-of-the-command-line) restricts those files
   to other accounts, not to this one.
 - **The MSI refuses a lower version.** That stops an older genuine MSI under a newer
   name from replacing a newer installed version.
@@ -496,7 +496,7 @@ Residual risks, accepted:
   and to keep the download. An operator who has learned to pass those prompts passes
   the same prompt for a replaced file. The prompts are
   described as expected until the first install on each host records them. On axpc, a
-  command-line binary fetched with `gh release download` had no `Zone.Identifier`
+  `marshal` binary fetched with `gh release download` had no `Zone.Identifier`
   ([#56](https://github.com/axross/runners/issues/56#issuecomment-6511048211)), and
   SmartScreen did not prompt, with "Check apps and files" On and Smart App Control Off
   ([#56](https://github.com/axross/runners/issues/56#issuecomment-6511120441)). The installer's procedure removes no mark.

@@ -17,7 +17,7 @@ They concern [how an action is named](#pinning-convention), how a dependency is
 added and which crate licences are accepted. Only a dependency that a
 `package.json` lists is added through npm. Every other one, the `npm:` tools in
 `mise.toml` included, is added in the file that lists it and pinned as this page
-states. For the crates of the CLI and the app, the accepted licences are the ones
+states. For the crates under `cli/` and `app/`, the accepted licences are the ones
 that the `cargo-deny` files under `cli/` and `app/` allow.
 
 ## Pinning Convention
@@ -87,7 +87,7 @@ describes its cache.
 
 The documentation check verifies its OKF validator against a pinned commit and SHA-256. Its JavaScript parsers come from the installed skill’s [npm lock](../../.claude/skills/technical-writing/scripts/package-lock.json). The [PyYAML requirements](../../.github/scripts/okf-requirements.txt) pin the release and accepted wheel hashes. The [checkout setup](../operations/development-setup.md#documentation-checks) describes the local cache.
 
-The CLI under [`cli/`](../../cli) is pinned the same way. Its Rust toolchain is
+The workspace under [`cli/`](../../cli) is pinned the same way. Its Rust toolchain is
 one exact stable release in
 [`cli/rust-toolchain.toml`](../../cli/rust-toolchain.toml), and
 [`cli/Cargo.lock`](../../cli/Cargo.lock) is committed and used with `--locked`
@@ -114,23 +114,23 @@ and the crates it uses, `toml_parser`, `toml_writer`, `toml_datetime`, `winnow`,
 `Apache-2.0`, so the allowlist does not change, and none runs code at build time. The
 HTTPS client's TLS
 stack also needs the `ISC` and `BSD-3-Clause` licences on the allowlist, and the
-Windows pipe crate needs `0BSD`; the maintainer approved all three, and [CLI](../core/dependencies.md#dependencies) records why
+Windows pipe crate needs `0BSD`; the maintainer approved all three, and [Rust dependency selection](../core/dependencies.md#dependencies) records why
 each crate is there. `rustup` itself is
 installed by [`.agents/install-rust`](../../.agents/install-rust) from a pinned
 `rustup-init` release for `x86_64-unknown-linux-gnu`, refused unless its SHA-256
 matches. The release and its hash are refreshed by hand together, the hash
 computed from the real download, and are not covered by Dependabot. Dependabot
-does cover the CLI's own dependencies: its `cargo` and `rust-toolchain` entries
+does cover the `cli/` workspace's own dependencies: its `cargo` and `rust-toolchain` entries
 for `/cli` propose the crate and toolchain refreshes as pull requests.
 
 The app under [`app/`](../../app) is pinned the same way, with its own
 [`app/Cargo.lock`](../../app/Cargo.lock), used with `--locked` everywhere, its own
 [`app/deny.toml`](../../app/deny.toml), and
-[`app/rust-toolchain.toml`](../../app/rust-toolchain.toml), which names the CLI's
+[`app/rust-toolchain.toml`](../../app/rust-toolchain.toml), which names the `cli/` workspace's
 channel; `mise run check:app-pins` fails when the two files differ, and Dependabot's
 `rust-toolchain` entry bumps both in one pull request. `mise run check:app-lock`
 fails when the app's lockfile resolves a crate `crewshed-core` builds with to another
-version than the CLI's. Its `cargo` entry covers the
+version than `cli/Cargo.lock`. Its `cargo` entry covers the
 app's crates, and the weekly advisory check covers its lockfile. [The App's
 Dependencies](#the-apps-dependencies) holds the rest of its policy.
 `cargo-about`, which writes the app's licence notices, is a mise tool like
@@ -205,7 +205,7 @@ and the pin differ. The job downloads only the run's own artifacts.
 
 Outside [Claude CI](#claude-ci-dependency-exceptions), three downloads lack a
 checksum pin. The maintainer accepted the Rust toolchain exception when approving the
-CLI's plan. `rustup` fetches a channel manifest over HTTPS and checks each
+plan for `marshal`. `rustup` fetches a channel manifest over HTTPS and checks each
 component's hash against that manifest, but it does not verify the manifest's
 signature, so the trust rests on the HTTPS connection to the Rust project's
 distribution server. Recording the manifest's hash here would need a refresh for
@@ -312,8 +312,8 @@ revisited for that workflow on its own terms; see
 ## The App's Dependencies
 
 The app's workspace under [`app/`](../../app) links the `crewshed-core` library and the
-Tauri framework, so its tree is far larger than the CLI's, and its policy differs from
-the CLI's where that size makes the CLI's rule unworkable. The pinning of the lockfile,
+Tauri framework, so its tree is far larger than the `cli/` workspace's, and its policy differs from
+the workspace's where that size makes its rule unworkable. The pinning of the lockfile,
 the toolchain and the build tools is in [Pinning Convention](#pinning-convention).
 [`app/deny.toml`](../../app/deny.toml) is the app's `cargo-deny` configuration, and
 `mise run deny:app` runs its bans, licences and sources checks for the two targets the
@@ -321,7 +321,7 @@ app is built for, `x86_64-pc-windows-msvc` and `aarch64-apple-darwin`.
 
 **App crate.**
 
-- **Registry and licences.** crates.io only, and the CLI's licence allowlist: `MIT`,
+- **Registry and licences.** crates.io only, and the `cli/` workspace's licence allowlist: `MIT`,
   `Apache-2.0`, `Unicode-3.0`, `ISC`, `BSD-3-Clause` and `0BSD`, an `OR` expression
   accepted when one alternative is on the list. Two more licences are accepted one
   crate at a time, each as its own exception in `deny.toml`, so a new crate under
@@ -365,7 +365,7 @@ app is built for, `x86_64-pc-windows-msvc` and `aarch64-apple-darwin`.
     `NSApplication`, `NSResponder`, `NSScreen` and `objc2-core-foundation`.
 - **Duplicates are reported, not denied.** `deny.toml` sets `multiple-versions` to
   `warn`, because Tauri's tree carries many duplicate versions and each would need a
-  skip that the next Tauri release changes. This is the app only: the CLI's
+  skip that the next Tauri release changes. This is the app only: the `cli/` workspace's
   duplicates stay denied beyond its one listed skip. Wildcard version requirements
   are denied except for the path dependencies the app's crates and `crewshed-core` have
   on each other.
@@ -375,7 +375,7 @@ app is built for, `x86_64-pc-windows-msvc` and `aarch64-apple-darwin`.
   `cli/Cargo.lock` resolves for `crewshed-core`, for Windows, macOS and Linux, to the same
   version, with nothing more among them, and `mise run check` fails otherwise
   (`check:app-lock`), so a procedural-macro crate that `crewshed-core`'s own dependencies
-  bring changes `cli/Cargo.lock`, and the CLI's rule, which needs the maintainer's
+  bring changes `cli/Cargo.lock`, and the `cli/` workspace's rule, which needs the maintainer's
   review, applies to it there. A crate that a feature the app turns on adds to a crate
   both trees share is the app's own and falls under this class rule: features the
   app's other dependencies turn on in `futures-util`, `reqwest` and `tracing` add `futures-macro`,
@@ -436,7 +436,7 @@ app is built for, `x86_64-pc-windows-msvc` and `aarch64-apple-darwin`.
   app's own code stays without `unsafe`. For updates (see [Updates Come Only From the Signed
   Feed](./app-trust.md#updates-come-only-from-the-signed-feed)), the app checks and downloads through
   `reqwest` pinned to `=0.13.5`, with defaults off and `rustls-no-provider`. It uses
-  the CLI’s ring provider and honors HTTP proxy environment variables. The Cargo
+  the library’s ring provider and honors HTTP proxy environment variables. The Cargo
   features exclude OS proxy discovery. The locked `time` and `url` crates validate the
   manifest's publication date and platform URLs. Windows uses `winsafe` 0.0.29
   for the agent process handle and Windows APIs used to stage the verified MSI
@@ -459,13 +459,13 @@ app is built for, `x86_64-pc-windows-msvc` and `aarch64-apple-darwin`.
   repository's licence, and its version is one of the pairs `app/notices/generate.sh`
   lists. The app's own code stays without `unsafe`: the exchange, the relaunch and the
   ownership check use the standard library, `/bin/sh`, `/usr/bin/open` and `/bin/ps`. The token store's crates come through the library, and
-  [CLI](../core/dependencies.md#dependencies) lists them. A new direct dependency of an
+  [Rust dependency selection](../core/dependencies.md#dependencies) lists them. A new direct dependency of an
   app crate MUST be added here with its reason, and needs the maintainer's review.
 - **No crate sends telemetry or a crash report.** Crewshed sends none. The app's only
   network requests are the update check and the update's download, both over HTTPS
   to `github.com`; a dependency or a feature that makes any other is a finding.
 - **Refreshes.** Dependabot's `cargo` entry for `/app` proposes the crate refreshes,
-  and a red pull request is fixed there, as for the CLI. A refresh of a crate
+  and a red pull request is fixed there, as for the `cli/` workspace. A refresh of a crate
   `crewshed-core` uses fails `check:app-lock` until `cli/Cargo.lock` takes the same
   version in the same change. The licence notices must be written again whenever the
   lockfile changes; see [App](../app/notices.md#licence-notices).

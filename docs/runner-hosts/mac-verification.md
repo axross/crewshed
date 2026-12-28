@@ -28,9 +28,9 @@ the run goes in this order:
 1. Confirm that no Docker Desktop is installed, and record the macOS version, the
    literal output of `tart --version` and `softnet --version`, and Softnet's SUID bit
    as [Setting Up Softnet](./mac-setup.md#setting-up-softnet) lists it.
-2. Install the last command-line release's macOS binary with the macOS procedure at
+2. Install the last `marshal` release's macOS binary with the macOS procedure at
    its tag, since no later build carries one. Open that guide as
-   [The Last Command-Line Release](../core/release-artifacts.md#the-last-command-line-release)
+   [The last `marshal` release](../core/release-artifacts.md#the-last-command-line-release)
    says. Record its version, the commit of its tag and the
    program commit it was built from.
 3. Build the golden VM, then start the pools, with that release's `build` and
@@ -71,7 +71,7 @@ the limit wait for a VM Marshal did not create, and Tart's refusal at boot; an
 job VM; a hard kill, after which the shims deleted the job VMs; `stop` in 7.5 s; a
 boot of 28 to 32 s; and a rebuild within the 100 GB reserve.
 
-**What is checked without a Mac.** The CLI's tests run against fake `tart`, `docker`,
+**What is checked without a Mac.** The library's tests run against fake `tart`, `docker`,
 `softnet`, `caffeinate`, `route` and `arp` programs and a scripted signal source:
 
 - the version parsing and sorting of both programs, and the judgment of Softnet's
@@ -115,7 +115,7 @@ of an Apple tool as the source prints it, and not on a run:
 - `tart delete` removes a cache entry pulled by digest, which is how `build` removes a
   retired base pin. The retired list is empty today, so no run has needed it.
 - `route -n get default` under a VPN that takes the default route prints a
-  `gateway: link#<index>` or no `gateway:` line, which the CLI reads as an interface
+  `gateway: link#<index>` or no `gateway:` line, which the library reads as an interface
   without a router; and `arp -n <router>` prints the form it reads.
 - A sleep is detected: `Instant` stops across a sleep on the pinned toolchain, a short
   lid close of about 15 s and a long one of about 60 s each stop every slot within 10 s
@@ -144,7 +144,7 @@ of an Apple tool as the source prints it, and not on a run:
   NAT and `tcpdump` commands, and the tools and files it reads exist. Record which of
   the tools that step 3 of the page checks the VM and the runner container have,
   whether the guest agent's `PATH` finds them, whether systemd-resolved's upstream file
-  exists, that the last command-line release's `marshal status` prints the slot's line
+  exists, that the last `marshal` release's `marshal status` prints the slot's line
   as the page expects, and that the `/proc/net`, `/proc/sys/net/ipv4` and
   `/sys/class/net` reads and the narrow `docker inspect` and `docker network inspect`
   formats print what the page names and no environment or configuration field. The

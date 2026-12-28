@@ -30,7 +30,7 @@ question work like a repository's. The card names the organisation and gives the
 runner group its own line under the name. Without an organisation pool, the tab
 keeps its single repository list without section headings.
 
-Today's token files are not imported. A host that moves from the command line to the
+Today's token files are not imported. A host that moves from `marshal` to the
 app enters each repository's token in the window, once.
 
 ## The Configuration File

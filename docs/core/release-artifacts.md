@@ -28,9 +28,9 @@ its installer, and no command line. From M2's pull request 3 it also carries the
 signed, notarized Mac disk image and, from M4's pull request 2, the Mac update archive.
 No release carried only Windows files: the one release cut after W1's installer pull
 request and before 0.3.0 is the CLI recovery release, `v0.2.0`, which carries the
-command line with a macOS package and was built from a historical program
-tree; the releases before the pull request carry the command line too.
-[The Last Command-Line Release](#the-last-command-line-release) identifies where
+`marshal` command with a macOS package and was built from a historical program
+tree; the releases before the pull request carry `marshal` too.
+[The last `marshal` release](#the-last-command-line-release) identifies where
 their procedures are.
 
 The version is never committed. `cli/Cargo.toml`, `app/Cargo.toml` and their
@@ -46,7 +46,7 @@ own crates and `crewshed-core` by path. The script refuses, changing no file, un
 - the version is `X.Y.Z` or `X.Y.Z-<prerelease>`;
 - each of those two manifests has exactly one such version line;
 - every `Cargo.toml` under `cli/` is a package that says `version.workspace = true`,
-  and the CLI's lockfile lists it;
+  and `cli/Cargo.lock` lists it;
 - the app's lockfile lists `marshal-app` and `crewshed-core`;
 - every line it would change holds the placeholder.
 
@@ -79,7 +79,7 @@ update feed ([The Update Feed's Tools and Checks](#the-update-feeds-tools-and-ch
 Neither the executable nor the MSI is code-signed: Windows signing is deferred until a need arises, such as Smart App
 Control being On, so the MSI raises the prompts that [Installing](./install-on-windows.md#installing)
 describes. A file name keeps the pattern `marshal-<version>-<target><suffix>`, and the
-version tells an app file from a command-line one.
+version tells an app file from a `marshal` command-line file.
 
 [`release-build.yaml`](../../.github/workflows/release-build.yaml) builds them. It
 is a reusable workflow with `contents: read` and no publish or attest step, and its
@@ -90,7 +90,7 @@ cross-compilation and no cache action, and:
    runner image fails the build instead of shipping the wrong architecture;
 2. writes the version with `set-release-version.sh`, and maps the installer's
    version, as [Installers](#installers) describes;
-3. runs the CLI's base-address, instance-roots, build-definition, release-overrides,
+3. runs the `cli/` workspace's base-address, instance-roots, build-definition, release-overrides,
    agent-overrides, and scale-set client tests and the app's mode-dispatch tests
    with `--release` and `CREWSHED_EXPECT_RELEASE=1`, on the target itself; the merge checks run these
    tests in the release profile too, and also the `release_arguments` tests, which this build does not;
@@ -189,7 +189,7 @@ administrator rights, and:
   ([`app/notices/THIRD-PARTY-NOTICES-windows.txt`](../../app/notices/THIRD-PARTY-NOTICES-windows.txt)),
   installed as `THIRD-PARTY-NOTICES.txt`. The package adds nothing to `PATH`.
 - has its own upgrade code, `{F53C5F78-BA20-4941-9091-988AFDFD656B}`, which never
-  changes, and its own component codes. The command line's MSI has another upgrade
+  changes, and its own component codes. The `marshal` command's MSI has another upgrade
   code, so neither installer upgrades or removes the other, and when both are
   installed they share the folder with different files: removing one leaves the
   other's.
@@ -250,8 +250,8 @@ arguments and its user and exits, and checks:
 - an upgrade while a copy of a stock waiting console program, packed as
   `marshal-app.exe`, runs from the install path.
 
-The upgrade code is checked against the command line's, and no component may share
-the command line's component code. Each measured outcome is a log line that starts
+The upgrade code is checked against the `marshal` command's, and no component may share
+the `marshal` command's component code. Each measured outcome is a log line that starts
 with `MEASURED:`, and the installer logs are kept as the
 `installer-test-logs-windows-x64` artifact of the run. A failed check fails the leg.
 
@@ -475,38 +475,38 @@ signature whose trusted comment omits the version.
 
 ### The Last Command-Line Release
 
-The last command-line release is the CLI recovery release,
+The last `marshal` release is the CLI recovery release,
 [`v0.2.0`](https://github.com/axross/runners/releases/tag/v0.2.0), published on
 2026-12-01 (PST). It was cut after W1's installer pull request merged, not before it as
 F0's plan required, and the app merges that followed do not satisfy that ordering.
 It releases the complete program tree at `dc8e1ebcc0722997206487f3dcca2ae7e519cf02`,
 W1's first parent, through the release workflow main had at the time. Its five files
-are the Windows CLI executable `marshal-0.2.0-windows-x64.exe`, the CLI's MSI
-`marshal-0.2.0-windows-x64.msi`, the bare macOS CLI `marshal-0.2.0-macos-arm64`, the
+are the Windows `marshal` executable `marshal-0.2.0-windows-x64.exe`, its MSI
+`marshal-0.2.0-windows-x64.msi`, the bare macOS `marshal` binary `marshal-0.2.0-macos-arm64`, the
 signed and notarized macOS package `marshal-0.2.0-macos-arm64.pkg` and `SHA256SUMS`,
 and none is an app or a test helper.
 
-The tag's `docs/operations/cli-recovery.md` opens the command-line guide, which
-links to the procedures for installing and checking the command line on Windows and
+The tag's `docs/operations/cli-recovery.md` opens the `marshal` guide, which
+links to the procedures for installing and checking `marshal` on Windows and
 macOS, migrating from a manual install, updating it, uninstalling it and rolling
 back, at the same tag. Open that tag's document on GitHub, at
 [`docs/operations/cli-recovery.md`](https://github.com/axross/runners/blob/v0.2.0/docs/operations/cli-recovery.md),
 and use the procedures there rather than the app's blocks in this document. Replace
 the path in that link to reach any other file at that tag, such as
 [`docs/marshal-cli/signing.md#reading-a-signature`](https://github.com/axross/runners/blob/v0.2.0/docs/marshal-cli/signing.md#reading-a-signature),
-which holds the commands that read the command line's signed macOS package. The recovery guide
+which holds the commands that read the `marshal` command's signed macOS package. The recovery guide
 distinguishes the release's workflow commit from the program commit it built. Its
 optional check blocks hold a `REPLACE_WITH_RELEASE_VERSION` placeholder in their
 `version` assignment, which is `0.2.0` for this release, and its rollback blocks stay
 pinned to `0.1.0`. Its program tree keeps the
-command line's runtime documentation and embedded inputs. The commit before W1's
-installer pull request on main, its first parent, holds the command line and
+`marshal` command's runtime documentation and embedded inputs. The commit before W1's
+installer pull request on main, its first parent, holds `marshal` and
 everything that pull request removed.
 
-Moving a host from the command line to the app is that release's uninstall procedure
-for the command line, then [the Windows app installation procedure](./install-on-windows.md#installing). The command line's MSI and
+Moving a host from `marshal` to the app is that release's uninstall procedure
+for `marshal`, then [the Windows app installation procedure](./install-on-windows.md#installing). The `marshal` command's MSI and
 this one are separate products that share `%LOCALAPPDATA%\Programs\marshal\`, so
-uninstalling the command line removes `marshal.exe` and its `PATH` entry and leaves
+uninstalling `marshal` removes `marshal.exe` and its `PATH` entry and leaves
 Marshal's files, and `where.exe marshal` then finds nothing.
 
 ### What the Release Tests Cover
@@ -514,13 +514,13 @@ Marshal's files, and `where.exe marshal` then finds nothing.
 Each of these runs in `mise run check`, on Linux, with no signing identity and no
 secret:
 
-| Task                                | What it covers                                                                                                                                                                                                                                                                         |
-| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `mise run check:release-shape`      | Reads the `.yaml` and `.yml` workflows and fails unless the rules listed under this table hold.                                                                                                                                                                                        |
-| `mise run test:release-shape`       | Runs that check against the unchanged workflows, then against copies altered one change at a time, and expects each to fail.                                                                                                                                                           |
-| `mise run test:assemble-release`    | Runs `assemble-release.sh` against temporary directories: both modes, the two or five lines in order, and a refusal for another file set, a changed file, a wrong hash or a wrong argument count.                                                                                      |
-| `mise run test:verify-release`      | Runs the release gate against temporary directories, and checks that `.releaserc.json`'s asset globs match exactly the six files the gate passes.                                                                                                                                      |
-| `mise run test:set-release-version` | Runs the version stamp against copies of the CLI's and the app's manifests and lockfiles, and the committed ones: only the versions they own change, and a file that does not hold the placeholder, or a CLI package that does not take the workspace's version, is refused unchanged. |
+| Task                                | What it covers                                                                                                                                                                                                                                                                                         |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `mise run check:release-shape`      | Reads the `.yaml` and `.yml` workflows and fails unless the rules listed under this table hold.                                                                                                                                                                                                        |
+| `mise run test:release-shape`       | Runs that check against the unchanged workflows, then against copies altered one change at a time, and expects each to fail.                                                                                                                                                                           |
+| `mise run test:assemble-release`    | Runs `assemble-release.sh` against temporary directories: both modes, the two or five lines in order, and a refusal for another file set, a changed file, a wrong hash or a wrong argument count.                                                                                                      |
+| `mise run test:verify-release`      | Runs the release gate against temporary directories, and checks that `.releaserc.json`'s asset globs match exactly the six files the gate passes.                                                                                                                                                      |
+| `mise run test:set-release-version` | Runs the version stamp against copies of the `cli/` and `app/` workspaces' manifests and lockfiles, and the committed ones: only the versions they own change, and a file that does not hold the placeholder, or a package in `cli/` that does not take the workspace's version, is refused unchanged. |
 
 `mise run check:release-shape` enforces these rules. They apply to every `.yaml` and
 `.yml` workflow, unless a rule names a file or job. Each failure names its rule, and

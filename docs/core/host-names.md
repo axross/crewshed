@@ -6,12 +6,14 @@ description: "Which names on a host differ from those of Marshal 0.3.0, which do
 
 # Crewshed host names
 
-## Renaming the CLI
+<a id="renaming-the-cli"></a>
 
-The CLI's name is `crewshed`. It was provisionally `runners`, the repository's name
-then, and `marshal` in every release so far. The released command-line binary is no
-longer built, but the names it gave a host stayed Marshal's until the product's
-rename to Crewshed gave them new values.
+## Command names before `crewshed`
+
+The CLI is `crewshed`, a client of the core service. The command's provisional
+name was `runners`, the repository's name then. Every release that shipped a
+command line shipped `marshal`. The project no longer builds that binary, but
+the names it gave the host stayed Marshal's until the product's rename to Crewshed.
 
 The app's executable is `marshal-app.exe`, a name of its own, so Task Manager tells it
 from a leftover `marshal.exe`; the host names do not derive from it.
@@ -120,7 +122,7 @@ for anything but the shell and its bundle, the search does not show it.
 Read every line that remains against the table. A line about a running Marshal, its
 lock, its labels, its containers or its images belongs to the check, and so does an
 identifier for one of them, such as `MarshalLock`. A line
-about `v0.3.0`, an earlier release or the released command line belongs to the
+about `v0.3.0`, an earlier release or the released `marshal` command belongs to the
 releases, and so does a page that describes installing or removing the released app.
 A line that names an installer, a bundle, a release file or an entry must use the name
 that is there. A line that only calls the product, its agent, its library or its

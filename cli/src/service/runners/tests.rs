@@ -270,6 +270,30 @@ async fn changed_loss_refuses_the_preview_and_if_idle_then_now_clears_the_board(
         let before = peer.ask("runners.stop", json!({"preview":true})).await;
         let preview = &before["result"]["preview"];
         assert_eq!(preview["running_jobs"], json!([]));
+        assert_eq!(preview["unknown_jobs"], json!([]));
+        case.backend
+            .state
+            .borrow_mut()
+            .marks
+            .get_mut(&name)
+            .unwrap()
+            .listening = false;
+        let busy = json!([{"pool":"d","slot":1}]);
+        for method in ["runners.stop", "core.stop"] {
+            let unknown = peer.ask(method, json!({"preview":true})).await;
+            assert_eq!(unknown["result"]["preview"]["unknown_jobs"], busy);
+            assert_eq!(unknown["result"]["preview"]["running_jobs"], json!([]));
+            for accept in [json!({"loss":preview}), json!({"max_failed_jobs":0})] {
+                let refused = peer.ask(method, json!({"accept":accept})).await;
+                assert_eq!(reason(&refused), "loss_not_accepted");
+                assert_eq!(refused["error"]["data"]["preview"]["unknown_jobs"], busy);
+            }
+        }
+        let idle = peer
+            .ask("core.stop", json!({"mode":"if_idle","accept":"any"}))
+            .await;
+        assert_eq!(reason(&idle), "jobs_running");
+        assert_eq!(shared.state.borrow().runners.up, 1);
         case.backend
             .state
             .borrow_mut()
@@ -281,7 +305,6 @@ async fn changed_loss_refuses_the_preview_and_if_idle_then_now_clears_the_board(
             .ask("runners.stop", json!({"accept":{"loss":preview}}))
             .await;
         assert_eq!(reason(&refused), "loss_not_accepted");
-        let busy = json!([{"pool":"d","slot":1}]);
         assert_eq!(refused["error"]["data"]["preview"]["running_jobs"], busy);
         assert_eq!(
             reason(
@@ -635,6 +658,95 @@ async fn a_stored_token_that_keeps_missing_is_unreadable_until_repaired() {
         assert!(shared.state.borrow().repositories[0].token_error.is_none());
         start(&shared, &mut peer).await;
         assert_eq!(shared.state.borrow().pools[0].name, "renamed");
+    });
+    timeout(Duration::from_secs(10), trial).await.unwrap();
+}
+
+#[tokio::test]
+async fn rejected_json_keeps_its_safe_problems_until_toml_replaces_it() {
+    let case = Case::new();
+    let path = case.folder.path().join("config.toml");
+    std::fs::remove_file(&path).unwrap();
+    case.folder.write(
+        "config.json",
+        r#"{"imageName":"i","repositories":[{"planted":1}]}"#,
+    );
+    let trial = case.serve(&NoMonitor, async |shared, mut peer| {
+        let initial = peer.ask("state.get", json!({})).await;
+        let configuration = &initial["result"]["configuration"];
+        assert_eq!(configuration["migration"]["state"], "failed");
+        assert!(!configuration["problems"].as_array().unwrap().is_empty());
+        assert!(!initial.to_string().contains("planted"));
+        for _ in 0..2 {
+            let first = peer.ask("runners.start", json!({})).await;
+            let op = wait_for(&mut peer, &first).await;
+            assert_eq!(op["error"]["reason"], "config_invalid");
+            assert!(
+                op["error"]["next_step"]
+                    .as_str()
+                    .unwrap()
+                    .contains("config.json")
+            );
+            assert_eq!(op["error"]["problems"], configuration["problems"]);
+            assert!(!op.to_string().contains("planted"));
+            let state = peer.ask("state.get", json!({})).await;
+            assert_eq!(state["result"]["configuration"], *configuration);
+            assert_eq!(
+                reason(&peer.ask("tokens.list", json!({})).await),
+                "no_configuration"
+            );
+            assert!(!path.exists());
+        }
+        case.folder.write("config.toml", TWO_POOLS);
+        start(&shared, &mut peer).await;
+        let state = shared.state.borrow();
+        assert!(state.configuration.problems.is_empty());
+        assert!(state.configuration.migration.is_none());
+    });
+    timeout(Duration::from_secs(10), trial).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_successful_migration_is_remembered_but_never_repeated_on_start() {
+    let case = Case::new();
+    let path = case.folder.path().join("config.toml");
+    std::fs::remove_file(&path).unwrap();
+    case.folder.write("config.json", r#"{"imageName":"actions-runner:local","repositories":[
+        {"owner":"o","repository":"d","name":"d","slots":1,"tokenPath":"C:\\no-such.token","volumes":[]}]}"#);
+    let trial = case.serve(&NoMonitor, async |shared, mut peer| {
+        let migrated = shared
+            .state
+            .borrow()
+            .configuration
+            .migration
+            .clone()
+            .unwrap();
+        assert_eq!(migrated.state, "migrated");
+        start(&shared, &mut peer).await;
+        assert_eq!(
+            shared.state.borrow().configuration.migration.as_ref(),
+            Some(&migrated)
+        );
+        let stop = peer.ask("runners.stop", json!({"accept":"any"})).await;
+        assert_eq!(wait_for(&mut peer, &stop).await["state"], "succeeded");
+        std::fs::remove_file(&path).unwrap();
+        let first = peer.ask("runners.start", json!({})).await;
+        assert_eq!(
+            wait_for(&mut peer, &first).await["error"]["reason"],
+            "no_configuration"
+        );
+        assert_eq!(
+            reason(&peer.ask("tokens.list", json!({})).await),
+            "no_configuration"
+        );
+        assert!(!path.exists());
+        let state = shared.state.borrow();
+        assert!(state.configuration.in_use.is_none());
+        assert!(state.pools.is_empty());
+        assert_eq!(
+            state.configuration.migration.as_ref().unwrap().state,
+            "pending"
+        );
     });
     timeout(Duration::from_secs(10), trial).await.unwrap();
 }

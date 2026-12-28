@@ -1,7 +1,7 @@
 use super::super::config::{self, TokenFact};
 use super::super::time::rfc3339;
 use super::*;
-use crate::host_config::{Migration, Origin};
+use crate::host_config::{Migration, MigrationFailure, Origin};
 use crate::instance::marshal::{MarshalLock, Remedy};
 use crate::instance::restart::{RestartPolicy, Verdict};
 use crate::token_store::TokenKey;
@@ -233,12 +233,13 @@ impl Hub {
             };
             let folder = folder.to_path_buf();
             let readers = fleet.readers();
+            let read = self.configured.runner_read();
             // migration belongs to core launch. a cancelled read must never write.
             fleet.reading.spawn(async move {
                 let permit = readers.acquire_owned().await.ok()?;
                 tokio::task::spawn_blocking(move || {
                     let _permit = permit;
-                    config::load(&folder, profile, false)
+                    config::load(&folder, profile, read)
                 })
                 .await
                 .ok()
@@ -288,21 +289,19 @@ impl Hub {
         self.fleet.preparing = false;
         let error = match result {
             Ok(Some(mut loaded)) => {
-                // a failed write at core launch may have left the validated JSON
-                // in use while the TOML file is still absent.
-                if loaded.loaded.migration == Migration::Pending
-                    && self
-                        .configured
-                        .loaded
-                        .in_use
-                        .as_ref()
-                        .is_some_and(|current| current.origin == Origin::Json)
-                {
-                    loaded.loaded.in_use = self.configured.loaded.in_use.take();
-                    loaded
-                        .loaded
-                        .migration
-                        .clone_from(&self.configured.loaded.migration);
+                match &loaded.loaded.migration {
+                    Migration::Failed(MigrationFailure::JsonRejected(_)) => {
+                        loaded.problems = std::mem::take(&mut self.configured.problems);
+                    }
+                    Migration::Failed(_) => {
+                        loaded.loaded.in_use = self
+                            .configured
+                            .loaded
+                            .in_use
+                            .take()
+                            .filter(|current| current.origin == Origin::Json);
+                    }
+                    _ => {}
                 }
                 loaded.tokens = std::mem::take(&mut self.configured.tokens);
                 self.configured = loaded;

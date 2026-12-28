@@ -6,7 +6,7 @@ use crewshed_client::params::{RemoveTokenParams, SetTokenParams};
 use crewshed_client::result::Tokens;
 use crewshed_client::token::Owner;
 
-use crate::host_config::FileStatus;
+use crate::host_config::{FileStatus, JSON_FILE_NAME, Migration, MigrationFailure};
 use crate::profile::Profile;
 use crate::runtime::secret::Secret;
 use crate::token_store::{REREAD_PAUSE, REREADS, StoreError, TokenKey, TokenStore};
@@ -183,20 +183,34 @@ pub(super) fn reconcile(list: &mut Tokens, configured: &config::Configured) {
 
 pub(super) fn configuration_error(configured: &config::Configured) -> Box<RpcError> {
     let configuration = view::configuration(configured);
-    let (reason, why) = match configured.loaded.file {
-        FileStatus::Missing => (ReasonCode::NoConfiguration, "there is no configuration"),
-        FileStatus::Unreadable => (
-            ReasonCode::ConfigUnusable,
-            "the configuration cannot be read",
-        ),
-        _ => (ReasonCode::ConfigInvalid, "the configuration is invalid"),
+    let mut error = if matches!(
+        configured.loaded.migration,
+        Migration::Failed(MigrationFailure::JsonRejected(_))
+    ) {
+        RpcError::of(
+            ReasonCode::ConfigInvalid,
+            format!(
+                "the configuration is invalid at {}",
+                configured.path.with_file_name(JSON_FILE_NAME).display()
+            ),
+            "Fix config.json and restart the core, or provide a valid config.toml.",
+        )
+    } else {
+        let (reason, why) = match configured.loaded.file {
+            FileStatus::Missing => (ReasonCode::NoConfiguration, "there is no configuration"),
+            FileStatus::Unreadable => (
+                ReasonCode::ConfigUnusable,
+                "the configuration cannot be read",
+            ),
+            _ => (ReasonCode::ConfigInvalid, "the configuration is invalid"),
+        };
+        RpcError::of(
+            reason,
+            format!("{why} at {}", configuration.path),
+            "Check config.toml and try again.",
+        )
     };
-    let mut error = RpcError::of(
-        reason,
-        format!("{why} at {}", configuration.path),
-        "Check config.toml and try again.",
-    );
-    if reason != ReasonCode::NoConfiguration {
+    if error.data.reason != ReasonCode::NoConfiguration.into() {
         error.data.problems = Some(configuration.problems);
         error.data.problems_omitted = Some(configuration.problems_omitted);
     }

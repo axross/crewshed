@@ -87,6 +87,39 @@ impl Rig {
 }
 
 #[test]
+fn a_failed_migration_write_keeps_its_json_plan_only_while_toml_is_absent() {
+    use super::super::config;
+    use crate::host_config::{FileStatus, Migration, MigrationFailure, Origin};
+    use crate::profile::Profile;
+
+    let folder = Folder::new();
+    folder.write("config.toml", TWO_POOLS);
+    let mut hub = Hub::new(run(), configured(&folder));
+    std::fs::remove_file(folder.path().join("config.toml")).unwrap();
+    folder.write("config.json", "{}");
+    let previous = &mut hub.configured.loaded;
+    previous.file = FileStatus::Missing;
+    previous.in_use.as_mut().unwrap().origin = Origin::Json;
+    previous.migration = Migration::Failed(MigrationFailure::WriteFailed("read only".into()));
+    let reload = |hub: &mut Hub| {
+        hub.fleet.preparing = true;
+        let next = config::load(folder.path(), Profile::Axpc, hub.configured.runner_read());
+        hub.loaded(Ok(Some(next)));
+    };
+    reload(&mut hub);
+    assert_eq!(
+        hub.configured.loaded.in_use.as_ref().unwrap().origin,
+        Origin::Json
+    );
+    assert!(!folder.path().join("config.toml").exists());
+    folder.write("config.toml", "invalid = true");
+    reload(&mut hub);
+    assert!(hub.configured.loaded.in_use.is_none());
+    assert_eq!(hub.configured.loaded.file, FileStatus::Invalid);
+    assert_eq!(hub.configured.loaded.migration, Migration::None);
+}
+
+#[test]
 fn a_system_shutdown_does_not_offer_a_core_stop_operation() {
     let mut rig = Rig::new();
     rig.hub.fleet.active = true;

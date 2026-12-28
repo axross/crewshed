@@ -66,11 +66,24 @@ A post-push reviewer posts its own review.
   live conversation or resumable agent that no project document asks for, or use
   another way of invoking an actor to get around a prohibited purpose.
 
-Only Claude Code has repository-defined roles. Amp’s repository configuration
-is its [quality-hooks plugin](./quality-hooks.md#amp-quality-hooks). At a change
-checkpoint, Codex and Amp qualify the actors their host exposes under
-[Qualify an assignment](#qualify-an-assignment).
-[Record an unavailable role](#record-an-unavailable-role) when none qualifies.
+Codex defines three roles in `.codex/agents/`. The `investigator` returns a
+conclusion with sources. The `implementer` carries out approved local work.
+The `reviewer` returns private findings to the driver. The
+[Codex GitHub App](./codex-review.md#codex-review-from-codex-or-a-manual-change)
+handles post-push review for Codex changes.
+
+The parent session controls effective permissions. The `read-only` setting in
+the investigator and reviewer definitions does not override those permissions.
+Both roles forbid edits, delegation and publication even when tools allow them.
+Report which restrictions the host enforces, which rely on instructions and
+which write paths remain open.
+
+Amp’s repository configuration is its
+[quality-hooks plugin](./quality-hooks.md#amp-quality-hooks). At each checkpoint,
+Codex and Amp MUST [qualify the actors](#qualify-an-assignment) their host exposes.
+If the host cannot discover or invoke a role,
+[record the gap](#record-an-unavailable-role) and qualify a permitted fallback
+or hold the dependent work.
 
 ### Use Claude Code subagents
 

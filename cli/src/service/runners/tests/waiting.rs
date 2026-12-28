@@ -379,18 +379,81 @@ async fn only_a_preview_releases_its_pending_check_on_disconnect() {
     }
 }
 
+async fn hold_restart(case: &Case, shared: &Shared, peer: &mut Peer) -> Value {
+    start(shared, peer).await;
+    case.folder.write("hold-start", "");
+    let first = peer.ask("runners.restart", json!({"accept":"any"})).await;
+    shared
+        .state
+        .clone()
+        .wait_for(|s| s.activity.word == "starting")
+        .await
+        .unwrap();
+    assert!(case.backend.state.borrow().containers.is_empty());
+    first
+}
+
+struct StopMonitor {
+    trigger: Notify,
+    cause: StopReason,
+}
+
+impl Monitor for StopMonitor {
+    fn begin(&self) {}
+    fn hold(&self) {}
+    fn release(&self) {}
+    fn report(&self) -> Vec<(&'static str, String)> {
+        Vec::new()
+    }
+    async fn maintain(&self) -> std::convert::Infallible {
+        pending().await
+    }
+    async fn watch(&self) -> StopReason {
+        self.trigger.notified().await;
+        self.cause.clone()
+    }
+}
+
+#[tokio::test]
+async fn events_fail_the_second_half_of_a_restart_without_registering_again() {
+    let change = crate::macos::watch::NetworkChange {
+        from: "one".into(),
+        to: "two".into(),
+    };
+    for (cause, reason) in [
+        (StopReason::Slept, "slept"),
+        (StopReason::NetworkChanged(change), "network_changed"),
+        (StopReason::RestartLimit, "operation_failed"),
+    ] {
+        let case = Case::new();
+        let monitor = StopMonitor {
+            trigger: Notify::new(),
+            cause,
+        };
+        let trial = case.serve(&monitor, async |shared, mut peer| {
+            let first = hold_restart(&case, &shared, &mut peer).await;
+            monitor.trigger.notify_one();
+            let done = wait_for(&mut peer, &first).await;
+            assert_eq!(done["state"], "failed", "{done}");
+            assert_eq!(done["error"]["reason"], reason, "{done}");
+            assert_eq!(
+                done["result"]["failed_jobs"],
+                json!([{"pool":"d","slot":1}])
+            );
+            let state = shared.state.borrow();
+            assert!(!state.runners.wanted);
+            assert!(state.runners.restart_due.is_none());
+            assert_eq!(case.registrar.seen.borrow().len(), 1);
+        });
+        timeout(Duration::from_secs(10), trial).await.unwrap();
+    }
+}
+
 #[tokio::test]
 async fn a_stop_during_the_second_half_of_a_restart_counts_only_its_own_jobs() {
     let case = Case::new();
     let trial = case.serve(&NoMonitor, async |shared, mut peer| {
-        start(&shared, &mut peer).await;
-        case.folder.write("hold-start", "");
-        let first = peer.ask("runners.restart", json!({"accept":"any"})).await;
-        let mut state = shared.state.clone();
-        state
-            .wait_for(|s| s.activity.word == "starting")
-            .await
-            .unwrap();
+        let first = hold_restart(&case, &shared, &mut peer).await;
         let stop = peer.ask("runners.stop", json!({"accept":"any"})).await;
         let done = wait_for(&mut peer, &first).await;
         assert_eq!(done["state"], "cancelled");
@@ -401,7 +464,7 @@ async fn a_stop_during_the_second_half_of_a_restart_counts_only_its_own_jobs() {
         );
         let stopped = wait_for(&mut peer, &stop).await;
         assert_eq!(stopped["result"]["failed_jobs"], json!([]));
-        assert!(!state.borrow().runners.wanted);
+        assert!(!shared.state.borrow().runners.wanted);
     });
     timeout(Duration::from_secs(10), trial).await.unwrap();
 }

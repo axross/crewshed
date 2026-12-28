@@ -78,10 +78,11 @@ running instance refuses a resume too.
   while it is stopping, and releases the hold on entering stopped.
 - An image that cannot run jobs, which on axmc includes a missing or mismatched
   golden VM, leaves the instance stopped on a resume or a `restart`, with a reason
-  that names the image and says to run the `marshal` release's `stop`, then
-  `build --config <path>`, then `start --config <path>`, because
-  `build` is refused while the instance exists. When the engine does not answer the
-  check, Docker or Tart, the instance answers as before and runs the core, which
+  that names the image. The `commands-helper` output gives that reason and says
+  to run `crewshed stop`, then `crewshed build --config <path>`, then
+  `crewshed start --config <path>`, because `build` is refused while the instance
+  exists. The development CLI does not support these commands. When the engine
+  does not answer the check, Docker or Tart, the instance answers as before and runs the core, which
   checks again once it answers and moves the instance to stopped with that reason.
 
 The container steps stop every ordinary container the backend has started and not

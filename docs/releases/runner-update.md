@@ -106,8 +106,8 @@ No test reads these places, so check each by hand:
   and [the image README](../../images/actions-runner/README.md#docker-client), which
   state the contract version.
 
-The library embeds the runner image's definition, so a host that runs it builds the
-new runner only once it has a binary built after the bump. Keep the pull request's
+The `crewshed-core` library embeds the runner image's definition. To build the new
+runner, the host needs a binary built after the bump. Keep the pull request's
 `build(deps)` title when merging: it releases a patch, as
 [Version Rules](./versions.md#version-rules) describes. After the bump merges, the
 maintainer dispatches a release, and each such host updates to it with the procedure in

@@ -10,10 +10,11 @@ description: "Which names on a host differ from those of Marshal 0.3.0, which do
 
 ## Command names before `crewshed`
 
-The CLI is `crewshed`, a client of the core service. The command's provisional
-name was `runners`, the repository's name then. Every release that shipped a
-command line shipped `marshal`. The project no longer builds that binary, but
-the names it gave the host stayed Marshal's until the product's rename to Crewshed.
+The earlier runner command had the provisional name `runners`, the repository's
+name then. Every release that shipped that command called it `marshal`. The
+development CLI is `crewshed`, a client of the core service. The project no longer
+builds the `marshal` binary, but the names it gave the host stayed Marshal's until
+the product's rename to Crewshed.
 
 The app's executable is `marshal-app.exe`, a name of its own, so Task Manager tells it
 from a leftover `marshal.exe`; the host names do not derive from it.

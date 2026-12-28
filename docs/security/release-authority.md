@@ -100,8 +100,7 @@ record a change to either workflow, to the build call in
   `release` Environment. Now `sign-update` signs the update feed's MSI and the Mac
   update archive under it, and M2's disk-image pull request 3 brought back
   `sign-macos` and `verify-macos`.
-  The Signing in the Release Run section of
-  [Signing in the release run](../core/signing.md#signing-in-the-release-run) says what they do, and its
+  [Signing in the Release Run](../core/signing.md#signing-in-the-release-run) says what they do, and its
   Signing Contracts are in force. The record below covers both:
   - **The Environment `release`** is created and maintained by the maintainer.
     Deployment branches are selected branches, `main` only and no tags. Required
@@ -185,9 +184,8 @@ record a change to either workflow, to the build call in
   `sign-macos` and `verify-macos`, rewritten for the app and the disk image, into
   `release.yaml` between `sign-update` and `assemble-signed`, which needs them (M4's
   pull request 2 added the update archive, and `sign-update` then needs `sign-macos`). The
-  shape check and `actionlint` read them, and the rules for them are in the
-  What the Release Tests Cover section of
-  [What the release tests cover](../core/release-artifacts.md#what-the-release-tests-cover). Its
+  shape check and `actionlint` read them, and the rules for them are in
+  [What the Release Tests Cover](../core/release-artifacts.md#what-the-release-tests-cover). Its
   stand-in tests run the scripts against recording tools, with no credential. The
   record the jobs are written to:
   - **`sign-macos` holds `contents: read`**, checks nothing out, runs no repository

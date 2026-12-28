@@ -50,8 +50,10 @@ A fresh `start` does these in order:
    [The Image Contract](./runner-images.md#the-image-contract) describes, prepares the pools
    as [Names and the Slot Loop](./pool-runtime.md#names-and-the-slot-loop) describes, and then runs
    every slot's loop until a stop. When the image cannot run jobs, the instance
-   ends, and `start` exits 1, saying to run the `marshal` release's
-   `build --config <path>`, then `start --config <path>`. When no pool can start, `start` exits 1. On axmc
+   ends, and `start` exits 1. The `commands-helper` log gives the reason and says
+   to run `crewshed build --config <path>`, then `crewshed start --config <path>`.
+   The development CLI does not support these commands. When no pool can start,
+   `start` exits 1. On axmc
    the instance also holds off idle sleep and watches the Mac's sleep and primary
    network, as [Signal Source](./mac-signals.md#signal-source) describes, and a slot clones no VM
    until a primary network is recorded.

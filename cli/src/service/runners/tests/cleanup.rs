@@ -219,6 +219,62 @@ async fn stop(peer: &mut Peer) -> Value {
 }
 
 #[tokio::test]
+async fn a_failed_batch_keeps_only_guests_whose_removal_and_vm_release_both_failed() {
+    let vms = ["d-1-20250101000000000", "d-2-20250101000000000"];
+    for release_fails in [false, true] {
+        let case = Case::new();
+        case.folder.write(
+            "config.toml",
+            &TWO_POOLS.replace("runners = 1", "runners = 2"),
+        );
+        case.serve(&NoMonitor, async |shared, mut peer| {
+            let reply = peer.ask("runners.start", json!({})).await;
+            assert_eq!(wait_for(&mut peer, &reply).await["state"], "succeeded");
+            let mut state = shared.state.clone();
+            state.wait_for(|s| s.runners.up == 2).await.unwrap();
+            let failed = {
+                let mut backend = case.backend.state.borrow_mut();
+                backend.running.sort();
+                let removed = backend.running[0].clone();
+                backend.removed_guests.push(removed);
+                backend.remove_error = Some(BackendError::new("one guest removal failed"));
+                backend.hosts.sort_by_key(|host| host.slot);
+                backend.job_vms = backend
+                    .hosts
+                    .iter()
+                    .cloned()
+                    .zip(vms.map(String::from))
+                    .collect();
+                backend.release_error = release_fails.then(|| BackendError::new("release failed"));
+                backend.running[1].clone()
+            };
+            let expected = if release_fails {
+                json!([
+                    {"kind":"container","name":failed},
+                    {"kind":"vm","name":vms[0]},
+                    {"kind":"vm","name":vms[1]},
+                ])
+            } else {
+                json!([])
+            };
+            assert_eq!(stop(&mut peer).await, expected);
+            assert_eq!(json!(state.borrow().leftovers), expected);
+            if release_fails {
+                {
+                    let mut backend = case.backend.state.borrow_mut();
+                    backend.unexported = true;
+                    backend.containers.extend(vms.map(stale));
+                }
+                let reply = peer.ask("runners.start", json!({})).await;
+                assert_eq!(wait_for(&mut peer, &reply).await["state"], "failed");
+                assert_eq!(json!(state.borrow().leftovers), expected);
+            }
+        })
+        .await;
+    }
+}
+
+#[tokio::test]
 async fn a_leftover_survives_an_unrelated_start_and_a_failed_cleanup_until_removed() {
     let case = Case::new();
     case.serve(&NoMonitor, async |shared, mut peer| {

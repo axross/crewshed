@@ -107,6 +107,13 @@ async fn wait<T>(task: &mut Option<Task<'_, T>>) -> T {
 impl<B: Backend, R: Registrar, M: Monitor> Engine for Runtime<'_, B, R, M> {
     fn inspect(&self, fleet: &mut Fleet, configured: &mut Configured) {
         let items = self.host.board.take_removed();
+        if self.cycle.is_none() || !items.is_empty() {
+            self.host
+                .board
+                .container_leftovers
+                .borrow_mut()
+                .retain(|name| self.host.backend.container_may_remain(name));
+        }
         if self.cycle.is_some() && !items.is_empty() {
             self.unreleased_vms
                 .borrow_mut()

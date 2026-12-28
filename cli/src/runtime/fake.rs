@@ -1,6 +1,6 @@
 //! in-memory stand-ins for the seams, for tests of the code above them; they record
 //! what they were asked, answer from a script, are part of the library so the
-//! integration tests can use them, and no command wires them in.
+//! integration tests can use them, and no release build wires them in.
 
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
@@ -165,6 +165,9 @@ pub struct FakeState {
     pub release_error: Option<BackendError>,
     #[cfg(feature = "service")]
     pub job_vms: Vec<(JobHost, String)>,
+    /// guests confirmed removed despite an error for the batch.
+    #[cfg(feature = "service")]
+    pub removed_guests: Vec<String>,
     #[cfg(feature = "service")]
     pub release_gate: Option<(Rc<Notify>, watch::Receiver<bool>)>,
     /// the first preparation asks for the stop and then never ends, as a boot that a
@@ -321,6 +324,17 @@ impl Backend for FakeBackend {
             .filter(|(host, _)| state.hosts.contains(host))
             .map(|(_, name)| name.clone())
             .collect()
+    }
+
+    #[cfg(feature = "service")]
+    fn container_may_remain(&self, name: &str) -> bool {
+        let state = self.state.borrow();
+        let owner = state.job_vms.iter().find(|(host, _)| {
+            super::name::slot_of_container_name(name) == Some((&host.pool, host.slot))
+        });
+        owner.is_none_or(|(host, _)| {
+            state.hosts.contains(host) && !state.removed_guests.iter().any(|gone| gone == name)
+        })
     }
 
     fn release_budget(&self) -> Duration {

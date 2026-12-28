@@ -39,6 +39,16 @@ install -m 644 -- "$4" "$root/THIRD-PARTY-NOTICES"
 for path in "$root/uninstall" "$work/hooks/preinstall" "$work/hooks/postinstall"; do
   install -m 755 "$scripts/macos-cli-installation.sh" "$path"
 done
+cat > "$work/resources/WELCOME.txt" <<'WELCOME'
+Crewshed CLI installs in your home directory. Run the installer without sudo.
+
+If Installer reports a package script error, back up your files and check these locations before retrying.
+
+Move the conflicting ~/.local/bin/crewshed entry aside and retry.
+Move conflicting files out of ~/.local/crewshed-cli or restore the previous installation.
+Restore real, writable directories at ~/.local, ~/.local/bin and ~/.local/crewshed-cli.
+You must own these directories. Symbolic links redirect the installation and are refused.
+WELCOME
 cat > "$root/SETUP.txt" <<'SETUP'
 Run ~/.local/bin/crewshed to use the command.
 To use crewshed by name, run this in your shell or add it to your shell profile.
@@ -66,6 +76,7 @@ cat > "$work/Distribution" <<XML
   <title>Crewshed CLI</title>
   <domains enable_currentUserHome="true" enable_localSystem="false" enable_anywhere="false"/>
   <options customize="never" require-scripts="false" hostArchitectures="arm64"/>
+  <welcome file="WELCOME.txt" mime-type="text/plain"/>
   <conclusion file="SETUP.txt" mime-type="text/plain"/>
   <choices-outline><line choice="cli"/></choices-outline>
   <choice id="cli" visible="false"><pkg-ref id="$identifier"/></choice>

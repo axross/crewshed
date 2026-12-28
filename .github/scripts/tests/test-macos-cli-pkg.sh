@@ -14,6 +14,9 @@ trap 'rm -rf "$work"' EXIT
 first=0.1.0
 second=0.2.0
 payload_files=(crewshed crewshed-core THIRD-PARTY-NOTICES uninstall SETUP.txt SHA256SUMS)
+payload_remedy='Move conflicting files out of ~/.local/crewshed-cli or restore the previous installation.'
+link_remedy='Move the conflicting ~/.local/bin/crewshed entry aside and retry.'
+redirect_remedy='Restore real, writable directories at ~/.local, ~/.local/bin and ~/.local/crewshed-cli.'
 
 rewrite_manifest() {
   (cd "$1" && shasum -a 256 "${payload_files[@]:0:5}" > SHA256SUMS)
@@ -95,6 +98,11 @@ for version in "$first" "$second"; do
   [[ "$(xmllint --xpath "count(/pkg-info[@identifier='$identifier' and @install-location='/.local/crewshed-cli' and @version='$version'])" "$component/PackageInfo")" == 1 ]] ||
     fail 'Wrong component identity, location or version'
   check_payload "$version" "$component/Payload"
+  [[ "$(xmllint --xpath 'count(/installer-gui-script/welcome[@file="WELCOME.txt" and @mime-type="text/plain"])' "$dist")" == 1 ]] ||
+    fail 'Missing installer welcome screen'
+  for remedy in "$payload_remedy" "$link_remedy" "$redirect_remedy"; do
+    grep -Fxq "$remedy" "$input/expanded/Resources/WELCOME.txt" || fail "Missing welcome text: $remedy"
+  done
   cmp "$component/Scripts/expected" "$component/Payload/SHA256SUMS"
   cmp "$input/expanded/Resources/SETUP.txt" "$component/Payload/SETUP.txt"
   for hook in preinstall postinstall; do
@@ -128,6 +136,15 @@ check_removed_payload() {
   done
 }
 
+check_preinstall_remedy() {
+  local result=0
+  run_with_timeout 300 "$1" </dev/null > "$work/preinstall.log" 2>&1 || result=$?
+  if [[ "$result" != 1 ]] || ! grep -Fx "Crewshed CLI: $2" "$work/preinstall.log"; then
+    tail -40 "$work/preinstall.log" >&2
+    fail "Expected preinstall remedy ($2), got status $result"
+  fi
+}
+
 (
   fixture="$(cd "$work" && /bin/pwd -P)/fixture"
   export fixture
@@ -135,6 +152,7 @@ check_removed_payload() {
   root="$fixture/.local/crewshed-cli"
   mkdir -p "$bin" "$root" "$fixture/hooks"
   cat > "$fixture/stand-ins" <<'STUBS'
+#!/bin/bash
 set -euo pipefail
 dscacheutil() {
   printf 'dir: %s\n' "$fixture"
@@ -175,7 +193,17 @@ STUBS
   cat "$fixture/stand-ins" "$component/Payload/uninstall" > "$fixture/hooks/uninstall"
   preinstall="$fixture/hooks/preinstall"
   uninstall="$fixture/hooks/uninstall"
+  chmod 755 "$preinstall"
+  ln -s "$fixture/missing" "$bin/crewshed"
+  check_preinstall_remedy "$preinstall" "$link_remedy"
+  unlink "$bin/crewshed"
+  mv "$root" "$fixture/redirected"
+  ln -s "$fixture/redirected" "$root"
+  check_preinstall_remedy "$preinstall" "$redirect_remedy"
+  unlink "$root"
+  mv "$fixture/redirected" "$root"
   cp "$component/Payload/"* "$root/"
+  check_preinstall_remedy "$preinstall" "$payload_remedy"
   (cd "$root" && printf '%s\n' Receipt-*) > "$fixture/receipt"
   /bin/bash "$fixture/hooks/postinstall"
   marker="$(cat "$fixture/receipt")"
@@ -324,6 +352,21 @@ for status in 0 1; do
   grep -Fq "pkgutil status $status: unexpected result" "$work/receipt-error"
 done
 
+# the installer logs the failed script and package together, without hook stderr.
+preinstall_failed() {
+  grep -F 'Domain=PKInstallErrorDomain Code=112 ' |
+    grep -F 'NSFilePath=./preinstall,' |
+    grep -F "PKInstallPackageIdentifier=$identifier," >/dev/null
+}
+
+failure="Domain=PKInstallErrorDomain Code=112 UserInfo={NSFilePath=./preinstall, PKInstallPackageIdentifier=$identifier, ...}"
+preinstall_failed <<< "$failure" || fail 'Missed a preinstall error'
+for other in "${failure/preinstall/postinstall}" "${failure/112/101}" "${failure/$identifier/other}"; do
+  if preinstall_failed <<< "$other"; then
+    fail "Accepted an unrelated installer error: $other"
+  fi
+done
+
 if [[ $# == 0 ]]; then
   echo 'Package inspection passed. No installation requested.'
   exit 0
@@ -373,35 +416,45 @@ check_preserved() {
 }
 
 install_pkg() {
+  echo "Running Installer for $1"
   run_with_timeout 300 /usr/sbin/installer -dumplog -pkg "$work/$1.pkg" \
     -target CurrentUserHomeDirectory </dev/null > "$work/installer.log" 2>&1
 }
 
 reject_install() {
   local result=0
+  echo "Checking the packaged preinstall remedy for $1"
+  check_preinstall_remedy "$work/$1/expanded/cli.pkg/Scripts/preinstall" "$2"
   install_pkg "$1" || result=$?
-  if [[ "$result" != 1 ]] || ! grep -F "Crewshed CLI: $2" "$work/installer.log"; then
+  if [[ "$result" != 1 ]] || ! preinstall_failed < "$work/installer.log"; then
     tail -40 "$work/installer.log" >&2
-    fail "Expected refusal ($2), got $result"
+    fail "Expected Installer to reject $identifier in preinstall, got status $result"
+  fi
+  if [[ "$1" == "$second" ]]; then
+    receipt | cmp - "$work/receipt" || fail 'Refusal changed the previous receipt'
   fi
 }
 
 check_installation() {
+  echo "Checking installed bytes, command link and receipt for $1"
   check_payload "$1" "$root"
   [[ -L "$link" && "$link" -ef "$root/crewshed" ]] || fail 'Wrong command link'
   [[ "$("$link")" == "command $1" ]] || fail 'Link launches the wrong command'
-  receipt | grep -Fx "version: $1"
+  receipt | grep -Fx "version: $1" || fail "Wrong receipt version for $1"
+  local markers=("$root"/Receipt-*)
+  pkgutil --volume "$HOME" --files "$identifier" | awk -F/ '{print $NF}' |
+    grep -Fx "${markers[0]##*/}" || fail "Missing receipt marker for $1"
   check_preserved
 }
 
 cp "$work/sentinel" "$root/crewshed-core"
-reject_install "$first" 'Move conflicting files'
+reject_install "$first" "$payload_remedy"
 cmp "$work/sentinel" "$root/crewshed-core"
 check_absent "$root/crewshed" "$link"
 check_no_receipt "$HOME"
 unlink "$root/crewshed-core"
 ln -s "$work/nonexistent" "$link"
-reject_install "$first" 'Move the conflicting'
+reject_install "$first" "$link_remedy"
 [[ "$(readlink "$link")" == "$work/nonexistent" ]] || fail 'Replaced foreign link'
 check_absent "$root/crewshed" "$root/crewshed-core"
 check_no_receipt "$HOME"
@@ -413,7 +466,7 @@ check_installation "$first"
 receipt > "$work/receipt"
 mv "$link" "$work/old-link"
 cp "$work/sentinel" "$link"
-reject_install "$second" 'Move the conflicting'
+reject_install "$second" "$link_remedy"
 cmp "$work/sentinel" "$link"
 unlink "$link"
 mv "$work/old-link" "$link"
@@ -421,11 +474,11 @@ check_installation "$first"
 
 mv "$root/crewshed-core" "$work/old-core"
 cp "$work/sentinel" "$root/crewshed-core"
-reject_install "$second" 'Move conflicting files'
+reject_install "$second" "$payload_remedy"
 cmp "$work/sentinel" "$root/crewshed-core"
 cp "$root/SHA256SUMS" "$work/original-manifest"
 rewrite_manifest "$root"
-reject_install "$second" 'Move conflicting files'
+reject_install "$second" "$payload_remedy"
 if "$root/uninstall" --yes; then
   fail 'Removed a foreign core with a rewritten manifest'
 fi
@@ -437,7 +490,7 @@ check_installation "$first"
 
 mv "$root" "$work/redirected"
 ln -s "$work/redirected" "$root"
-reject_install "$second" 'Restore real'
+reject_install "$second" "$redirect_remedy"
 if "$work/redirected/uninstall" --yes; then
   fail 'Removed through a redirected directory'
 fi

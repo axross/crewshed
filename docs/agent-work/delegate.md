@@ -72,7 +72,9 @@ The `reviewer` returns private findings to the driver. The
 [Codex GitHub App](./codex-review.md#codex-review-from-codex-or-a-manual-change)
 handles post-push review for Codex changes.
 
-The parent session controls effective permissions. The `read-only` setting in
+The parent session controls
+[effective permissions](https://learn.chatgpt.com/docs/agent-configuration/subagents#approvals-and-sandbox-controls).
+The `read-only` setting in
 the investigator and reviewer definitions does not override those permissions.
 Both roles forbid edits, delegation and publication even when tools allow them.
 Report which restrictions the host enforces, which rely on instructions and

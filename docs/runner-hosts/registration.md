@@ -132,5 +132,4 @@ enter each repository's token in the window once, as [The Fine-Grained Token](#t
 until the app's runners work, because rolling back to `marshal` reads them,
 then delete them. The last `marshal` release's [program tree](https://github.com/axross/runners/blob/dc8e1ebcc0722997206487f3dcca2ae7e519cf02/docs/operations/windows-runner-host.md#restricting-a-token-file) gives the access-control steps for those files.
 
-The Crewshed CLI uses the core service for its token commands.
-The `crewshed tokens set` command reads the token from standard input.
+The development `crewshed` CLI uses the core service for its [token commands and secret input](../core/command-line.md#secrets).

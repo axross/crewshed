@@ -179,7 +179,7 @@ Each lens is a hard project rule.
   repository names of this repository and of `axross/skills` are allowed, and so
   are the default runner labels `axpc` and `axmc`, the two committed host labels,
   kept by the maintainer's decision, and the macOS signing team ID and designated
-  requirement that a later signing record for the CLI may hold, and the maintainer's update-feed
+  requirement that the signing guide may record, and the maintainer's update-feed
   public key in `app/crates/feed/application-feed.json` and the coexisting installer's
   `app/crates/app/tauri.conf.json`, the separate release-verification
   public key in `app/crates/feed/release-public-key.txt`, and the tests that pin

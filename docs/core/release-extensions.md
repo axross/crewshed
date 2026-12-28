@@ -108,7 +108,7 @@ A change to the release set MUST update every place that encodes it in the same
 pull request: `release-build.yaml`, `release.yaml`, `assemble-release.sh`,
 `verify-release.sh`, `set-release-version.sh` where its version checks change,
 their tests, `release/.releaserc.json`, `check-release-shape.mjs` and its test,
-`mise.toml`'s task descriptions, the affected `marshal` guide, Security, Development Workflow
+`mise.toml`'s task descriptions, the affected release artifacts documentation, Security, Development Workflow
 and Windows Runner Host text, REVIEW.md's asset list, the glossary, Testing and README.
 The release-phase checks and semantic-release asset list MUST name the signed set.
 
@@ -159,7 +159,7 @@ continues for W1's MSI, and the documents point to the last `marshal` release's
 tag for both operating systems' old procedures and the migration from `marshal` to
 app.
 
-W1 MUST update the `marshal` guide's Releases and Installers sections, Security's
+W1 MUST update the release artifacts guide's Releases and Installers sections, Security's
 release record, Development Workflow's Each Release section, REVIEW.md, the
 glossary and README alongside the scripts, tests and task descriptions. Between
 this pull request and W4's last feed pull request, no job declared `release`

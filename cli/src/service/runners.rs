@@ -2,6 +2,7 @@
 //! another poll could register a runner or start a job.
 
 use crewshed_client::error::ReasonCode;
+use crewshed_client::loss::RunnerRef;
 use crewshed_client::state::Leftover;
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
@@ -25,8 +26,10 @@ use crate::runtime::backend::Backend;
 use crate::runtime::board::Board;
 use crate::runtime::clock::SystemClock;
 use crate::runtime::log::Log;
+use crate::runtime::pool::pools_from_plan;
 use crate::runtime::registration::{HttpLimits, Registrar};
 use crate::scaleset;
+use crate::token_store::TokenKey;
 use crate::validate::Plan;
 
 mod host;
@@ -59,7 +62,9 @@ struct Runtime<'a, B, R, M> {
     host: &'a Host<'a, B, R, M>,
     cycle: Option<Task<'a, Option<(ReasonCode, SystemTime)>>>,
     signal: Option<Task<'a, StopReason>>,
+    check: Option<Task<'a, Result<Vec<RunnerRef>, ReasonCode>>>,
     stop: watch::Sender<bool>,
+    drain: watch::Sender<bool>,
     admission: watch::Receiver<bool>,
     starting: bool,
     skips: BTreeMap<String, String>,
@@ -75,7 +80,9 @@ impl<'a, B: Backend, R: Registrar, M: Monitor> Runtime<'a, B, R, M> {
             host,
             cycle: None,
             signal: None,
+            check: None,
             stop: watch::Sender::new(false),
+            drain: watch::Sender::new(false),
             admission: host.admitted.subscribe(),
             starting: false,
             skips: BTreeMap::new(),
@@ -92,8 +99,13 @@ impl<'a, B: Backend, R: Registrar, M: Monitor> Runtime<'a, B, R, M> {
         host.admitted.send_replace(false);
         self.admission = host.admitted.subscribe();
         self.stop = watch::Sender::new(false);
+        self.drain = watch::Sender::new(false);
         self.starting = true;
-        self.cycle = Some(Box::pin(host.run(plan, self.stop.subscribe())));
+        self.cycle = Some(Box::pin(host.run(
+            plan,
+            self.stop.subscribe(),
+            self.drain.clone(),
+        )));
     }
 }
 
@@ -145,6 +157,11 @@ impl<B: Backend, R: Registrar, M: Monitor> Engine for Runtime<'_, B, R, M> {
         if let Some((key, fact)) = fleet.changed.take() {
             self.host.tokens.changed_by_service(&key, fact);
         }
+        if !fleet.checking {
+            self.check = None;
+        } else if let Some(plan) = fleet.check.take() {
+            self.check = Some(Box::pin(self.host.returning_slots(plan)));
+        }
         if (fleet.preparing || fleet.launch) && !fleet.stopping {
             let lifecycle = configured
                 .loaded
@@ -176,6 +193,10 @@ impl<B: Backend, R: Registrar, M: Monitor> Engine for Runtime<'_, B, R, M> {
             fleet.launch = false;
         } else if !fleet.active && self.signal.take().is_some() {
             self.host.monitor.release();
+        }
+        // a stop must not wake a drained slot before its own stop arrives.
+        if !fleet.stopping && *self.drain.borrow() != fleet.draining {
+            self.drain.send_replace(fleet.draining);
         }
     }
 
@@ -213,16 +234,48 @@ impl<B: Backend, R: Registrar, M: Monitor> Engine for Runtime<'_, B, R, M> {
                     Event::Signal(ReasonCode::NoPoolStarted)
                 }
             }
+            returning = wait(&mut self.check) => {
+                self.check = None;
+                Event::Checked(returning)
+            }
             _ = self.ticker.tick(), if self.cycle.is_some() => Event::Refresh,
         }
     }
 }
 
 impl<B: Backend, R: Registrar, M: Monitor> Host<'_, B, R, M> {
+    async fn returning_slots(&self, plan: Plan) -> Result<Vec<RunnerRef>, ReasonCode> {
+        let pools = pools_from_plan(&plan).map_err(|_| ReasonCode::ConfigUnusable)?;
+        if !self.backend.can_restart(&plan).await {
+            return Ok(Vec::new());
+        }
+        let mut targets = BTreeMap::new();
+        let mut slots = Vec::new();
+        for pool in pools {
+            let key = TokenKey::for_pool(&pool.target);
+            let can_read = match targets.get(&key) {
+                Some(can_read) => *can_read,
+                None => {
+                    let can_read = self.tokens.can_read(&key).await;
+                    targets.insert(key, can_read);
+                    can_read
+                }
+            };
+            if can_read {
+                slots.extend((1..=pool.slots).map(|slot| RunnerRef {
+                    pool: pool.name.clone(),
+                    slot,
+                }));
+            }
+        }
+        Ok(slots)
+    }
+
     async fn run(
         &self,
         plan: Plan,
         mut stop: watch::Receiver<bool>,
+        drain: watch::Sender<bool>,
     ) -> Option<(ReasonCode, SystemTime)> {
         #[cfg(debug_assertions)]
         if let Some(root) = self.test_root {
@@ -262,7 +315,6 @@ impl<B: Backend, R: Registrar, M: Monitor> Host<'_, B, R, M> {
             containers_removed: &removed,
             left: Some(&self.board.container_leftovers),
         };
-        let drain = watch::Sender::new(false);
         let applied = watch::Sender::new(None);
         let down = RefCell::default();
         let client = if self.is_test() {

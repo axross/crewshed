@@ -341,6 +341,26 @@ impl StoreTokens {
         self.read_for_admission(&key, log)
     }
 
+    /// a restart preview shares the limit on system reads with registration.
+    /// it must not change what the running pools know about a token.
+    #[cfg(feature = "service")]
+    pub(crate) async fn can_read(&self, key: &TokenKey) -> bool {
+        let (Some(service), Some(store)) = (&self.service, &self.store) else {
+            return false;
+        };
+        let is_absent = self.learned.borrow().get(key) == Some(&Learned::Absent);
+        for attempt in 0..=REREADS {
+            match service.read(store, key).await {
+                Ok(Some(_)) => return true,
+                Ok(None) if !is_absent && attempt < REREADS => {
+                    tokio::time::sleep(self.reread_pause).await;
+                }
+                _ => return false,
+            }
+        }
+        false
+    }
+
     #[cfg(feature = "service")]
     async fn service_token(
         &self,

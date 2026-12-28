@@ -486,7 +486,7 @@ impl<B: Backend, K: Clock, R: Registrar> Context<'_, B, K, R> {
     async fn stop_idle(&self, name: &str) {
         let times = self.times;
         self.report.log.info(&format!(
-            "{}: the runner is idle during a drain for an update, so its container {name} is stopped.",
+            "{}: the runner is idle during a drain, so its container {name} is stopped.",
             self.report.label
         ));
         let request = StopRequest {

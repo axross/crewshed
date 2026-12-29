@@ -369,6 +369,15 @@ Apply the lens for each kind of file in the diff, leaving aside
   (`github.event.*.title`, `body`, `head_ref`, a comment body) is passed through
   an `env:` variable and quoted, never expanded inside `run:`. A job has a
   `timeout-minutes`. `concurrency` cancels superseded pull request runs only.
+- **Windows command-line installer.** Check the x64 MSI against the
+  [installer test boundaries](./docs/security/workflow-permissions.md#windows-command-line-installer-tests).
+  Flag any upgrade or component code shared with the Marshal app or the old
+  `marshal` command. Check that a standard user silently installs and upgrades
+  the MSI in the hosted test, then repeats installation and uninstalls it.
+  Check that the test compares installed bytes and product registrations at
+  each step, with and without a pre-existing entry on the user's `PATH`.
+  Flag changes to the machine `PATH` or loss of pre-existing entries. Marshal
+  files and registrations must survive every operation, as must user data.
 - **Release workflows.** A change to
   [`release-build.yaml`](./.github/workflows/release-build.yaml),
   [`release.yaml`](./.github/workflows/release.yaml), the release-build job and the
@@ -380,10 +389,10 @@ Apply the lens for each kind of file in the diff, leaving aside
   and holds `id-token: write`, an asset other than the app executable
   `marshal-<v>-windows-x64.exe`, the MSI `marshal-<v>-windows-x64.msi`, the Mac disk
   image `marshal-<v>-macos-arm64.dmg`, the Mac update archive
-  `marshal-<v>-macos-arm64.app.tar.gz`, the update feed `latest.json` and `SHA256SUMS`, such as a helper binary or a command-line file, an MSI custom action
+  `marshal-<v>-macos-arm64.app.tar.gz`, the update feed `latest.json` and `SHA256SUMS`, such as a helper binary or a command-line file, a Marshal app MSI custom action
   that runs code other than the start of the installed app under
   `AUTOLAUNCHAPP=True` and the uninstall's deletion of the HKCU Run value `Crewshed`,
-  an MSI that asks for elevation, writes `PATH`, or shares the `marshal` command's upgrade
+  a Marshal app MSI that asks for elevation, writes `PATH`, or shares the `marshal` command's upgrade
   code or a component code, a download that is none of the pinned WiX package, the
   recorded Rust toolchain exception, the recorded `tauri-cli` exception installed at
   the pin `tauri-cli-version.sh` reads, the `tauri-cli` crate archive that

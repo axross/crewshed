@@ -152,7 +152,8 @@ OS libraries are prepared only on the disposable GitHub-hosted Check runner;
 the worktree preparation task installs no system package and the gate downloads
 nothing. The fake bridge has no credential, live agent or configuration-file access.
 
-The Windows installer's tool is pinned the same way. Besides the Rust toolchain and
+The Marshal release build and the Windows command-line installer test share
+one WiX pin. Besides the Rust toolchain and
 `tauri-cli`, whose exceptions are recorded below, WiX is the one tool the release
 build fetches.
 [`fetch-wix.sh`](../../.github/scripts/fetch-wix.sh) downloads the NuGet package
@@ -167,8 +168,9 @@ test:fetch-wix` feeds the script a package with another SHA-256 and shows the
 refusal. No WiX extension is used, so nothing else is downloaded.
 
 WiX 7 is released under the Open Source Maintenance Fee (OSMF) EULA, and
-`wix build` refuses to run without `-acceptEula wix7`, which
-[`build-msi.ps1`](../../.github/scripts/build-msi.ps1) passes. The EULA asks a
+`wix build` refuses to run without `-acceptEula wix7`. Both
+[`build-msi.ps1`](../../.github/scripts/build-msi.ps1) and `build-cli-msi.ps1`
+pass that flag. The EULA asks a
 maintenance fee of users with revenue-generating use whose annual gross revenue
 reaches its threshold. The maintainer accepted the EULA for this project's use and
 assesses that fee themself, in approving the installers' plan
@@ -181,7 +183,7 @@ WiX. To bump it:
 3. Change `version` and `sha256` in `fetch-wix.sh` together, and run
    `mise run test:fetch-wix`.
 4. If the major version changed, read the new EULA, have the maintainer accept it
-   again, and change the number in `-acceptEula wix7`.
+   again, and change the number in `-acceptEula wix7` in both builders.
 
 The change needs the maintainer's review, since it changes the supply-chain
 surface (see [REVIEW.md](../../REVIEW.md)).

@@ -11,7 +11,7 @@ use super::Configured;
 use crate::agent::snapshot::MAX_PROBLEMS;
 use crate::checkout;
 use crate::diagnostics::sink::{SinkError, checked_sink};
-use crate::edit::{ConfigFile, CreateOutcome, EditError, create_new};
+use crate::edit::{ConfigFile, EditError, Staged};
 use crate::host_config::{FileStatus, InUse, Loaded, Migration, Origin};
 use crate::profile::Profile;
 use crate::service::view;
@@ -33,6 +33,7 @@ pub(in crate::service) struct Prepared {
     path: PathBuf,
     original: Option<ConfigFile>,
     contents: Vec<u8>,
+    staged: Option<Staged>,
     migration: Migration,
 }
 
@@ -187,6 +188,7 @@ pub(in crate::service) fn prepare(
                     path,
                     original,
                     contents,
+                    staged: None,
                     migration: current.migration.clone(),
                 });
             }
@@ -242,15 +244,37 @@ impl Prepared {
         }
     }
 
+    pub(in crate::service) fn stage(&mut self) -> Result<(), Box<RpcError>> {
+        if self
+            .original
+            .as_ref()
+            .is_none_or(|file| file.bytes() != self.contents)
+        {
+            self.staged = Some(
+                Staged::stage(&self.path, &self.contents, self.original.as_ref())
+                    .map_err(|_| unavailable())?,
+            );
+        }
+        Ok(())
+    }
+
     pub(in crate::service) fn commit(self) -> Result<Configured, Box<RpcError>> {
-        if let Some(file) = self.original {
-            file.commit_validated(&self.contents).map_err(edit_error)?;
-        } else {
-            match create_new(&self.path, &self.contents) {
-                CreateOutcome::Written => {}
-                CreateOutcome::Taken => return Err(taken()),
-                CreateOutcome::Failed(_) => return Err(unavailable()),
-            }
+        self.check_precondition()?;
+        let replace = self.original.is_some();
+        if let Some(staged) = self.staged {
+            staged.publish(&self.path, replace).map_err(|error| {
+                if !replace && error.kind() == ErrorKind::AlreadyExists {
+                    taken()
+                } else {
+                    unavailable()
+                }
+            })?;
+        } else if self
+            .original
+            .as_ref()
+            .is_none_or(|file| file.bytes() != self.contents)
+        {
+            return Err(unavailable());
         }
         Ok(Configured {
             path: self.path,

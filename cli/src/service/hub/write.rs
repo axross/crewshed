@@ -315,6 +315,11 @@ impl Hub {
         let readers = self.fleet.readers();
         self.writes.reading_tokens = true;
         let turn = self.fleet.active.then(|| self.fleet.turn.clone());
+        let stage = self
+            .writes
+            .pending
+            .as_ref()
+            .is_some_and(|p| !p.options.preview);
         #[cfg(test)]
         let path = self.configured.path.clone();
         self.writes.work.spawn(async move {
@@ -330,6 +335,9 @@ impl Hub {
             let permit = readers.acquire_owned().await.ok()?;
             tokio::task::spawn_blocking(move || {
                 let _permit = permit;
+                if stage {
+                    proposal.file.stage()?;
+                }
                 proposal.facts = config::token_facts(&proposal.file.plan, store.as_ref());
                 proposal.file.check_precondition()?;
                 Ok(proposal)

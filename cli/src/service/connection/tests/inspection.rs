@@ -507,6 +507,48 @@ async fn losing_a_slot_needs_confirmation_and_releasing_a_repository_keeps_its_t
 }
 
 #[tokio::test]
+async fn staging_a_replacement_leaves_ping_responsive_and_rechecks_the_file() {
+    let host = core();
+    let mut writer = host.peer().await;
+    let mut other = host.peer().await;
+    let state = writer.ask("state.get", json!({})).await;
+    let config = &state["result"]["configuration"];
+    let path = std::path::Path::new(config["path"].as_str().unwrap());
+    let hold = path.with_file_name("hold-sync");
+    let syncing = path.with_file_name("syncing");
+    std::fs::write(&hold, []).unwrap();
+    let params = json!({"revision":config["revision"], "file":format!("# updated\n{TWO_POOLS}")});
+    let mut preview = params.clone();
+    preview["preview"] = json!(true);
+    let checked = writer.ask("config.apply", preview).await;
+    assert!(checked["result"]["preview"].is_object());
+    assert!(!syncing.exists());
+    writer.send("config.apply", params).await;
+    tokio::time::timeout(Duration::from_secs(3), async {
+        while !syncing.exists() {
+            sleep(Duration::from_millis(10)).await;
+        }
+        assert_eq!(other.ask("core.ping", json!({})).await["result"], json!({}));
+        assert_eq!(std::fs::read_to_string(path).unwrap(), TWO_POOLS);
+    })
+    .await
+    .unwrap();
+    std::fs::write(path, "competing save").unwrap();
+    std::fs::remove_file(hold).unwrap();
+    assert_eq!(reason(&writer.read().await), "config_changed");
+    assert_eq!(std::fs::read_to_string(path).unwrap(), "competing save");
+    assert!(
+        std::fs::read_dir(path.parent().unwrap())
+            .unwrap()
+            .all(|file| !file
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .ends_with(".tmp"))
+    );
+}
+
+#[tokio::test]
 async fn writes_validate_text_limits_before_consulting_the_disk() {
     let host = core();
     let mut peer = host.peer().await;

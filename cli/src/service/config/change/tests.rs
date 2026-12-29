@@ -4,12 +4,14 @@ use crate::service::testing::{Folder, TWO_POOLS, configured};
 use std::fs;
 
 fn propose(current: &Configured, change: Change) -> Result<Prepared, Rejected> {
-    prepare(
+    let mut prepared = prepare(
         current.path.clone(),
         Profile::Axpc,
         Arc::clone(&current.loaded),
         change,
-    )
+    )?;
+    prepared.stage()?;
+    Ok(prepared)
 }
 
 #[test]

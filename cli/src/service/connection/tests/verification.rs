@@ -110,6 +110,56 @@ mod loopback {
     }
 
     #[tokio::test]
+    async fn disconnecting_during_a_runner_get_releases_the_token_queue_before_the_http_timeout() {
+        let store = Arc::new(MemoryTokenStore::default());
+        let first = TokenKey::of("o", "d");
+        let second = TokenKey::of("o", "r");
+        for key in [&first, &second] {
+            store
+                .set(key, &Secret::new("planted-value".into()))
+                .unwrap();
+        }
+        let (core, github) = start(store.clone()).await;
+        let mut leaving = core.peer().await;
+        let mut remaining = core.peer().await;
+        leaving.send("tokens.verify", json!({})).await;
+        let held = timeout(Duration::from_secs(5), async {
+            let (stream, _) = github.accept().await.unwrap();
+            let mut request = BufReader::new(stream);
+            let mut line = String::new();
+            request.read_line(&mut line).await.unwrap();
+            assert_eq!(
+                line,
+                "GET /repos/o/d/actions/runners?per_page=1 HTTP/1.1\r\n"
+            );
+            request
+        })
+        .await
+        .unwrap();
+        let listed = timeout(Duration::from_secs(2), async {
+            let id = remaining.send("tokens.list", json!({})).await;
+            remaining.ask("core.status", json!({})).await;
+            leaving.write.shutdown().await.unwrap();
+            leaving.served.await.unwrap();
+            let answer = tokio::select! {
+                biased;
+                _ = github.accept() => panic!("verification continued after disconnect"),
+                answer = remaining.read() => answer,
+            };
+            assert_eq!(answer["id"], id);
+            answer
+        })
+        .await
+        .unwrap();
+        let rows = listed["result"]["tokens"].as_array().unwrap();
+        assert_eq!(rows.len(), 2);
+        assert!(rows.iter().all(|row| row["has_token"] == true));
+        assert_eq!(store.reads_of(&first), 2);
+        assert_eq!(store.reads_of(&second), 1);
+        drop(held);
+    }
+
+    #[tokio::test]
     async fn repeated_misses_after_a_successful_save_mean_unreadable_in_named_and_bulk_checks() {
         use crate::token_store::{MISS, REREADS};
 

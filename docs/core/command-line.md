@@ -370,10 +370,12 @@ runner checks determine the exit code.
 | Otherwise, at least one required check is inconclusive                    | 11        |
 | All runner lists were readable                                            | 0         |
 
-On failure the error on standard error summarizes the first credential
-failure or, for exit 11, reports `github_unreachable`. Read each row for the
-specific reason. An empty result displays an explicit empty selection. A
-file without pools fails configuration validation before any GitHub call.
+For exits 11 and 12, standard error says whether a required check failed or
+was inconclusive. With `--json`, the error also gives the reason code for
+the first credential failure or `github_unreachable` for exit 11. Read the
+rows on standard output for each target's reason. An empty result displays
+an explicit empty selection. A file without pools fails configuration
+validation before any GitHub call.
 
 A token reaches the command line by these rules only:
 

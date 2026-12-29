@@ -108,6 +108,7 @@ struct Context<'a> {
     checkout: Option<&'a Path>,
     at_sink: bool,
     errors: Errors,
+    inherited: labels::InheritedLabels,
     checkout_rule_skipped: bool,
     /// the root's `routing_label` was already reported as unusable for on-demand
     /// pools, which one problem covers however many pools set `scale_set`.
@@ -201,6 +202,7 @@ fn inspect_tree(
         checkout,
         at_sink,
         errors,
+        inherited: Default::default(),
         checkout_rule_skipped: false,
         routing_label_reported: false,
     };
@@ -233,15 +235,12 @@ fn read_root(root: &Value, cx: &mut Context) -> Option<Plan> {
     } else {
         None
     };
-    let mut entries = read_repositories(&root.repositories, routing_label.as_deref(), cx);
+    let entries = read_repositories(&root.repositories, routing_label.as_deref(), cx);
     if profile == Profile::Axmc {
         budget::check_budget(&entries, budget.as_ref(), &mut cx.errors);
     }
     if !cx.errors.is_empty() {
         return None;
-    }
-    for entry in entries.iter_mut().filter(|entry| entry.labels.is_empty()) {
-        entry.labels = labels::inherited_labels(profile, entry.os, routing_label.as_deref());
     }
     let settings = match (has_settings, routing_label, lifecycle) {
         (true, Some(routing_label), Some(lifecycle)) => Some(Settings {
@@ -308,7 +307,13 @@ fn read_repositories(
         }
     }
     if entries.len() > 1 {
-        uniqueness::check_entries(&entries, cx.profile, routing_label, &mut cx.errors);
+        uniqueness::check_entries(
+            &entries,
+            cx.profile,
+            routing_label,
+            &cx.inherited,
+            &mut cx.errors,
+        );
     }
     entries
 }

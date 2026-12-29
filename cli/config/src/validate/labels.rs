@@ -1,50 +1,40 @@
 //! a pool's registration labels.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use crate::fold;
 use crate::json::Value;
 use crate::profile::{Os, Profile};
 
-use super::fields::{Errors, Field};
+use super::Context;
+use super::fields::Field;
 use super::patterns;
 use super::problem::{Key, KeyPath, Kind};
 
-pub(super) const MAX_COLLISION_LABEL_BYTES: usize = 1024;
+/// one potentially large routing label per platform in this configuration.
+pub(super) type InheritedLabels = HashMap<&'static [&'static str], Arc<[String]>>;
 
-pub(super) fn inherited_labels(
-    profile: Profile,
-    os: Option<Os>,
-    routing_label: Option<&str>,
-) -> Vec<String> {
-    profile
-        .platform_labels(os)
-        .iter()
-        .copied()
-        .chain(routing_label)
-        .map(str::to_string)
-        .collect()
-}
-
-/// an empty list stands for inherited labels until the plan passes.
-/// one large default copied into thousands of rejected pools can exhaust memory.
-pub fn registration_labels(
+pub(super) fn registration_labels(
     field: &Field,
     entry_path: &KeyPath,
     routing_label: Option<&str>,
-    profile: Profile,
     os: Option<Os>,
-    errors: &mut Errors,
-) -> Option<Vec<String>> {
+    cx: &mut Context,
+) -> Option<Arc<[String]>> {
+    let profile = cx.profile;
+    let errors = &mut cx.errors;
     let path = entry_path.key(Key::Labels);
     let platform = profile.platform_labels(os);
-    let defaults = || -> Vec<String> {
-        if errors.is_bounded()
-            && routing_label.is_some_and(|label| label.len() > MAX_COLLISION_LABEL_BYTES)
-        {
-            return Vec::new();
-        }
-        inherited_labels(profile, os, routing_label)
+    let mut defaults = || {
+        Arc::clone(cx.inherited.entry(platform).or_insert_with(|| {
+            platform
+                .iter()
+                .copied()
+                .chain(routing_label)
+                .map(str::to_string)
+                .collect()
+        }))
     };
     let Some(value) = field.get() else {
         return Some(defaults());

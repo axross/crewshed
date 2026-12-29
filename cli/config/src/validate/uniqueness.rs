@@ -1,13 +1,17 @@
 //! the checks across entries: names, token files and routing labels.
 
+use std::sync::Arc;
+
 use crate::fold;
 use crate::profile::Profile;
 
 use super::fields::Errors;
 use super::findings::LEFT_OUT;
-use super::labels::MAX_COLLISION_LABEL_BYTES;
+use super::labels::InheritedLabels;
 use super::plan::{Entry, PoolTarget};
 use super::problem::{Key, KeyPath, Kind};
+
+const MAX_COLLISION_LABEL_BYTES: usize = 1024;
 
 fn names_collide(first: &str, second: &str) -> bool {
     first == second || extends(first, second) || extends(second, first)
@@ -32,8 +36,16 @@ struct Keys<'a> {
 }
 
 impl<'a> Keys<'a> {
-    fn new(entry: &'a Entry, profile: Profile, routing_label: Option<&'a str>) -> Self {
+    fn new(
+        entry: &'a Entry,
+        profile: Profile,
+        routing_label: Option<&str>,
+        inherited: &InheritedLabels,
+    ) -> Self {
         let platform = profile.platform_labels(entry.os);
+        let uses_defaults = inherited
+            .get(platform)
+            .is_some_and(|labels| Arc::ptr_eq(labels, &entry.labels));
         Self {
             entry,
             owner: entry.target.owner().to_ascii_lowercase(),
@@ -46,15 +58,10 @@ impl<'a> Keys<'a> {
                 .filter(|label| !platform.iter().any(|known| fold::eq_ascii(known, label)))
                 .map(String::as_str)
                 .map(|label| {
-                    let shared =
-                        routing_label.is_some_and(|routing| fold::eq_ascii(label, routing));
+                    let shared = uses_defaults
+                        || routing_label.is_some_and(|routing| fold::eq_ascii(label, routing));
                     (label, (!shared).then(|| label.to_ascii_lowercase()))
                 })
-                .chain(
-                    routing_label
-                        .filter(|_| entry.labels.is_empty())
-                        .map(|label| (label, None)),
-                )
                 .collect(),
         }
     }
@@ -72,11 +79,12 @@ pub fn check_entries(
     entries: &[Entry],
     profile: Profile,
     routing_label: Option<&str>,
+    inherited: &InheritedLabels,
     errors: &mut Errors,
 ) {
     let keys: Vec<Keys> = entries
         .iter()
-        .map(|entry| Keys::new(entry, profile, routing_label))
+        .map(|entry| Keys::new(entry, profile, routing_label, inherited))
         .collect();
     let bounded = errors.is_bounded();
     let mut previous_count = None;

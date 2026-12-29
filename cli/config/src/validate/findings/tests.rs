@@ -174,6 +174,35 @@ fn json_keeps_no_unknown_key_in_either_result_including_a_parser_failure() {
 }
 
 #[test]
+fn valid_pools_and_cloned_plans_share_the_large_inherited_label() {
+    let label = "x".repeat(500_000);
+    let mut file =
+        format!("schema_version = 1\nrouting_label = '{label}'\nimage_name = 'image:tag'\n");
+    for pool in 0..50 {
+        file.push_str(&format!(
+            "[[pool]]\nname = 'p{pool:02}'\nrepository = 'o/r{pool}'\nrunners = 1\n"
+        ));
+        if pool % 2 == 0 {
+            file.push_str("labels = []\n");
+        }
+    }
+    let (bounded, _, _) = check_toml(file.as_bytes(), Profile::Axpc, RULE);
+    for validation in [
+        bounded,
+        validate_toml_with(file.as_bytes(), Profile::Axpc, RULE),
+    ] {
+        let plan = validation.outcome.unwrap();
+        let cloned = plan.clone();
+        assert_eq!(plan.entries.len(), 50);
+        let labels = &plan.entries[0].labels;
+        assert_eq!(labels.last(), Some(&label));
+        for entry in plan.entries.iter().chain(&cloned.entries) {
+            assert!(std::sync::Arc::ptr_eq(labels, &entry.labels));
+        }
+    }
+}
+
+#[test]
 fn a_large_inherited_label_keeps_the_first_hundred_collisions_with_their_peers() {
     let label = "x".repeat(200_000);
     let mut file =

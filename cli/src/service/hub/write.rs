@@ -1,0 +1,429 @@
+//! one proposed write at a time, from the first read through runtime acknowledgement.
+
+use super::*;
+use crate::agent::config::{Change, Effect, effects, released};
+use crate::agent::core::ApplyOrder;
+use crate::instance::marshal::Remedy;
+use crate::service::{config, time::rfc3339};
+use crate::token_store::TokenKey;
+use crewshed_client::error::ReasonCode;
+use crewshed_client::loss::RunnerRef;
+use crewshed_client::params::{ConfigApplyParams, ConfigReloadParams};
+use crewshed_client::result::ConfigApplied;
+use crewshed_client::state::LastApply;
+use std::collections::BTreeMap;
+
+pub(super) struct Request {
+    change: config::Change,
+    options: Options,
+}
+
+struct Options {
+    method: &'static str,
+    key: Option<String>,
+    compared: String,
+    preview: bool,
+    accept: Accept,
+}
+
+impl From<ConfigApplyParams> for Request {
+    fn from(params: ConfigApplyParams) -> Self {
+        let compared = if params.request_key.is_some() {
+            serde_json::to_string(&(&params.revision, &params.file)).unwrap_or_default()
+        } else {
+            String::new()
+        };
+        let change = match params.revision {
+            Some(revision) => config::Change::Apply {
+                file: params.file,
+                revision,
+            },
+            None => config::Change::Create(params.file),
+        };
+        Self {
+            change,
+            options: Options {
+                method: "config.apply",
+                key: params.request_key,
+                compared,
+                preview: params.preview,
+                accept: params.accept,
+            },
+        }
+    }
+}
+
+impl From<ConfigReloadParams> for Request {
+    fn from(params: ConfigReloadParams) -> Self {
+        Self {
+            change: config::Change::Reload(params.revision.clone()),
+            options: Options {
+                method: "config.reload",
+                key: params.request_key,
+                compared: params.revision,
+                preview: params.preview,
+                accept: params.accept,
+            },
+        }
+    }
+}
+
+struct Pending {
+    options: Options,
+    origin: ClientInfo,
+    reply: Reply,
+}
+
+pub(super) struct Proposal {
+    file: config::Prepared,
+    facts: BTreeMap<TokenKey, config::TokenFact>,
+    effects: Vec<Effect>,
+    released: Vec<String>,
+}
+
+type Prepared = Result<Proposal, config::Rejected>;
+
+#[derive(Default)]
+pub(super) struct Writes {
+    pub(super) work: tokio::task::JoinSet<Option<Prepared>>,
+    pub(super) store: Option<Arc<dyn TokenStore>>,
+    pub(super) last: Option<LastApply>,
+    pending: Option<Pending>,
+    checked: Option<Proposal>,
+    failed_jobs: Vec<RunnerRef>,
+}
+
+fn busy() -> Box<RpcError> {
+    Box::new(RpcError::of(
+        ReasonCode::Busy,
+        "the core is changing the configuration or runners",
+        "Wait for the current change to finish.",
+    ))
+}
+
+impl Hub {
+    pub(super) fn write_config(&mut self, origin: ClientInfo, request: Request, reply: Reply) {
+        let Request { change, options } = request;
+        if let Some(key) = &options.key {
+            match self
+                .operations
+                .repeated(key, options.method, &options.compared)
+            {
+                Ok(Some(operation)) if !options.preview => {
+                    let Some(mut answer) =
+                        self.operations.configurations.get(&operation.id).cloned()
+                    else {
+                        return reply.send(Err::<(), _>(errors::fault()));
+                    };
+                    answer.operation = operation;
+                    return reply.send(Ok(answer));
+                }
+                Err(code) => return reply.send(Err::<(), _>(errors::operation(code))),
+                _ => {}
+            }
+        }
+        if self.fleet.busy() {
+            return reply.send(Err::<(), _>(busy()));
+        }
+        let (Some(profile), Some(store)) = (self.fleet.profile, self.writes.store.clone()) else {
+            return reply.send(Err::<(), _>(errors::fault()));
+        };
+        let path = self.configured.path.clone();
+        let current = self.configured.loaded.clone();
+        let readers = self.fleet.readers();
+        let preview = options.preview;
+        self.fleet.preparing_write = true;
+        self.writes.pending = Some(Pending {
+            options,
+            origin,
+            reply,
+        });
+        self.writes.work.spawn(async move {
+            let permit = readers.acquire_owned().await.ok()?;
+            tokio::task::spawn_blocking(move || {
+                let _permit = permit;
+                let before = current.in_use.as_ref().map(|c| &c.plan);
+                config::prepare(path, profile, current.clone(), change).map(|file| {
+                    let facts = if preview {
+                        BTreeMap::new()
+                    } else {
+                        config::token_facts(&file.plan, store.as_ref())
+                    };
+                    Proposal {
+                        effects: effects(before, &file.plan),
+                        released: released(before, &file.plan),
+                        file,
+                        facts,
+                    }
+                })
+            })
+            .await
+            .ok()
+        });
+    }
+
+    pub(super) fn drop_write_preview(&mut self) {
+        if self
+            .writes
+            .pending
+            .as_ref()
+            .is_some_and(|p| p.options.preview && p.reply.to.is_closed())
+        {
+            self.abandon_write(busy());
+        }
+    }
+
+    fn take_write(&mut self) -> Option<Pending> {
+        self.fleet.checking_image = false;
+        self.fleet.check_image = None;
+        self.fleet.preparing_write = false;
+        self.writes.work = tokio::task::JoinSet::new();
+        self.writes.checked = None;
+        self.writes.pending.take()
+    }
+
+    pub(super) fn abandon_write(&mut self, error: Box<RpcError>) {
+        if let Some(pending) = self.take_write() {
+            pending.reply.send(Err::<(), _>(error));
+        }
+    }
+
+    pub(super) fn prepared(&mut self, done: Result<Option<Prepared>, tokio::task::JoinError>) {
+        let proposal = match done {
+            Ok(Some(Ok(proposal))) => proposal,
+            Ok(Some(Err(rejected))) => {
+                if let Some(mut invalid) = rejected.invalid_reload
+                    && self
+                        .writes
+                        .pending
+                        .as_ref()
+                        .is_some_and(|p| !p.options.preview)
+                {
+                    invalid.revision = self.configured.revision.take();
+                    invalid.tokens = std::mem::take(&mut self.configured.tokens);
+                    self.configured = *invalid;
+                    self.publish();
+                }
+                return self.abandon_write(rejected.error);
+            }
+            _ => return self.abandon_write(errors::fault()),
+        };
+        if let Err(error) = self.check_marshal(&proposal) {
+            return self.abandon_write(error);
+        }
+        let previous = self
+            .configured
+            .loaded
+            .in_use
+            .as_ref()
+            .and_then(|c| c.plan.image_name.as_ref());
+        let check = self.fleet.active
+            && proposal.file.plan.image_name.is_some()
+            && previous != proposal.file.plan.image_name.as_ref();
+        if check {
+            self.fleet
+                .check_image
+                .clone_from(&proposal.file.plan.image_name);
+            self.fleet.checking_image = true;
+        }
+        self.writes.checked = Some(proposal);
+        if !check {
+            self.image_checked(Ok(()));
+        }
+    }
+
+    fn check_marshal(&self, proposal: &Proposal) -> Result<(), Box<RpcError>> {
+        if self.fleet.active
+            && proposal.effects.iter().any(|e| match e.change {
+                Change::Added | Change::Restarted | Change::RunnersAdded => true,
+                Change::RunnersRemoved => self.fleet.down.contains(&e.pool),
+                Change::Unchanged | Change::Removed => false,
+            })
+            && let Some(message) = self
+                .fleet
+                .marshal
+                .as_ref()
+                .and_then(|lock| lock.refusal(Remedy::Change))
+        {
+            return Err(Box::new(RpcError::of(
+                ReasonCode::MarshalRunning,
+                message,
+                "Quit Marshal and try again.",
+            )));
+        }
+        Ok(())
+    }
+
+    pub(super) fn image_checked(&mut self, result: Result<(), ReasonCode>) {
+        let Some(proposal) = self.writes.checked.take() else {
+            return;
+        };
+        let Some(pending) = self.take_write() else {
+            return;
+        };
+        let answer = self.accept_write(proposal, result, pending.options, pending.origin);
+        pending.reply.send(answer);
+    }
+
+    fn accept_write(
+        &mut self,
+        proposal: Proposal,
+        image: Result<(), ReasonCode>,
+        options: Options,
+        origin: ClientInfo,
+    ) -> Result<OrPreview<ConfigApplied>, Box<RpcError>> {
+        self.check_marshal(&proposal)?;
+        image.map_err(|code| {
+            Box::new(RpcError::of(
+                code,
+                "the proposed runner image cannot be used",
+                "Check the image and try again.",
+            ))
+        })?;
+        let loss = affected(&proposal.effects, &self.fleet.loss);
+        if options.preview {
+            return Ok(OrPreview::Preview { preview: loss });
+        }
+        if !runners::accepts(&options.accept, &loss) {
+            let mut error = RpcError::of(
+                ReasonCode::LossNotAccepted,
+                "this configuration change needs confirmation",
+                "Preview the request and accept the loss.",
+            );
+            error.data.preview = Some(Box::new(loss));
+            return Err(Box::new(error));
+        }
+        let Proposal {
+            file,
+            mut facts,
+            effects,
+            released,
+        } = proposal;
+        let revision = file.revision.clone();
+        let mut configured = file.commit()?;
+        for (key, fact) in &mut facts {
+            if let Some(known) = self.configured.tokens.get(key) {
+                *fact = *known;
+            }
+        }
+        configured.tokens = facts;
+        self.configured = configured;
+        let now = SystemTime::now();
+        let id = self.operations.start(options.method, origin, None, now);
+        let rows = inspect::project(effects.clone(), &self.fleet.loss.runners);
+        self.fleet.apply_id = Some(id.clone());
+        self.writes.last = Some(LastApply {
+            revision: revision.clone(),
+            at: rfc3339(now),
+            outcome: "applying".into(),
+            reason: None,
+        });
+        self.writes.failed_jobs = loss.running_jobs;
+        if self.fleet.active && effects.iter().any(|e| e.change != Change::Unchanged) {
+            self.fleet.since = Some(now);
+            self.fleet.applying = true;
+            self.fleet.order = self.configured.loaded.in_use.as_ref().map(|c| ApplyOrder {
+                plan: c.plan.clone(),
+                effects,
+            });
+            self.operations
+                .progress(&id, "Applying the configuration to running pools.");
+        } else {
+            if !self.fleet.active {
+                self.fleet.pools.clear();
+                self.fleet.since = None;
+            }
+            self.finish_write(None, None);
+        }
+        let operation = self.operations.find(&id).map_err(errors::operation)?;
+        let answer = ConfigApplied {
+            revision,
+            effects: rows,
+            repositories_released: released,
+            operation,
+        };
+        if let Some(key) = options.key {
+            self.operations
+                .remember(key, options.method, options.compared, id.clone());
+            self.operations.configurations.insert(id, answer.clone());
+        }
+        Ok(OrPreview::Done(answer))
+    }
+
+    pub(super) fn fail_write(&mut self) {
+        self.abandon_write(busy());
+        self.fleet.applying = false;
+        self.fleet.order = None;
+        self.finish_write(Some(ReasonCode::OperationFailed), None);
+    }
+
+    pub(super) fn finish_write(&mut self, failure: Option<ReasonCode>, by: Option<CancelledBy>) {
+        let Some(id) = self.fleet.apply_id.take() else {
+            return;
+        };
+        let Some(last) = &mut self.writes.last else {
+            return;
+        };
+        let (outcome, reason) = if failure.is_some() {
+            (
+                "failed",
+                Some("The runtime could not apply the saved configuration.".into()),
+            )
+        } else if by.is_some() {
+            (
+                "abandoned",
+                Some("A stop interrupted application of the saved configuration.".into()),
+            )
+        } else {
+            ("applied", None)
+        };
+        last.at = rfc3339(SystemTime::now());
+        last.outcome = outcome.into();
+        last.reason = reason;
+        let report = Report {
+            revision: Some(last.revision.clone()),
+            applied: Some(failure.is_none() && by.is_none()),
+            failed_jobs: Some(std::mem::take(&mut self.writes.failed_jobs)),
+            ..Report::default()
+        };
+        self.complete(&id, report, failure, by, self.revision() + 1);
+    }
+}
+
+fn affected(effects: &[Effect], current: &Loss) -> Loss {
+    let changes: BTreeMap<_, _> = effects
+        .iter()
+        .filter(|e| e.stops_runners())
+        .map(|e| (e.pool.as_str(), e))
+        .collect();
+    let ending = |r: &&RunnerRef| {
+        changes
+            .get(r.pool.as_str())
+            .is_some_and(|e| e.change == Change::Restarted || r.slot > e.runners_after)
+    };
+    Loss {
+        runners: current
+            .runners
+            .iter()
+            .filter(|r| {
+                changes
+                    .get(r.pool.as_str())
+                    .is_some_and(|e| r.slot > e.runners_after)
+            })
+            .cloned()
+            .collect(),
+        running_jobs: current
+            .running_jobs
+            .iter()
+            .filter(ending)
+            .cloned()
+            .collect(),
+        unknown_jobs: current
+            .unknown_jobs
+            .iter()
+            .filter(ending)
+            .cloned()
+            .collect(),
+        ..Loss::default()
+    }
+}

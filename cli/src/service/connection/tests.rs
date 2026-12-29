@@ -85,6 +85,8 @@ async fn the_handshake_lists_what_is_served_and_no_more() {
             "runners.restart",
             "config.read",
             "config.check",
+            "config.apply",
+            "config.reload",
             "tokens.list",
             "tokens.set",
             "tokens.remove",

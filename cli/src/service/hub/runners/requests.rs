@@ -103,8 +103,10 @@ fn limit(params: &StopParams) -> Result<Option<(Instant, SystemTime)>, Box<RpcEr
 }
 
 impl Fleet {
-    pub(super) fn busy(&self) -> bool {
-        self.stopping
+    pub(in crate::service::hub) fn busy(&self) -> bool {
+        self.preparing_write
+            || self.applying
+            || self.stopping
             || self.starting.is_some()
             || self.retry.is_some()
             || self.booting
@@ -394,6 +396,8 @@ impl Hub {
             method: method.into(),
             origin,
         };
+        self.abandon_write(busy());
+        self.finish_write(None, Some(by.clone()));
         self.cancel_wait(by.clone());
         let interrupt_restart = self.fleet.restart.is_some();
         if let Some((configured, _)) = restart {
@@ -435,6 +439,7 @@ impl Hub {
             failed_jobs: Some(Vec::new()),
             leftovers: Some(self.fleet.left.clone()),
             removed: None,
+            ..Report::default()
         };
         self.complete(&id, report, None, None, self.revision());
         if core {
@@ -493,6 +498,7 @@ impl Hub {
                 failed_jobs: Some(Vec::new()),
                 leftovers: Some(Vec::new()),
                 removed: (wait.action == Action::Restart).then(Vec::new),
+                ..Report::default()
             },
             None,
             Some(by),

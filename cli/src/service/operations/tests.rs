@@ -134,3 +134,32 @@ fn the_last_10000_request_keys_are_kept_also_after_their_operation() {
             .is_some()
     );
 }
+
+#[test]
+fn request_comparisons_bound_the_combined_text_and_check_the_entire_suffix() {
+    let mut operations = Operations::new(RUN);
+    let id = start(&mut operations);
+    let prefix = format!("{}:{}", "é".repeat(180), "a".repeat(75));
+    assert!(matches!(
+        operations.comparison(&prefix),
+        Comparison::Text(_)
+    ));
+    let long = format!("{prefix}b");
+    operations.remember("key".into(), "config.apply", long.clone(), id.clone());
+    assert!(matches!(
+        operations.keys["key"].params,
+        Comparison::Digest(..)
+    ));
+    assert_eq!(
+        operations
+            .repeated("key", "config.apply", &long)
+            .unwrap()
+            .unwrap()
+            .id,
+        id
+    );
+    assert_eq!(
+        operations.repeated("key", "config.apply", &format!("{prefix}c")),
+        Err(ReasonCode::RequestKeyReused)
+    );
+}

@@ -31,7 +31,8 @@ Two parts of the design exist. The client library,
   `core.stop`, `state.get`, `state.wait`, `events.subscribe`,
   `events.unsubscribe`, `operations.list`, `operations.get`, `operations.wait`,
   `operations.cancel`, `runners.start`, `runners.stop`, `runners.restart`,
-  `config.read`, `config.check`, `tokens.list`, `tokens.set`, `tokens.remove` and `tokens.verify`;
+  `config.read`, `config.check`, `config.apply`, `config.reload`,
+  `tokens.list`, `tokens.set`, `tokens.remove` and `tokens.verify`;
 - the `state` topic and its `events.update`.
 
 It also holds the types of `events.ended` and `core.ending`, which have no
@@ -40,15 +41,14 @@ schema, a connection to a core, and what
 that these need today, so of what this page gives them they lack:
 
 - in the state, and so in its updates: `images`, `build`, `leftovers_possible`,
-  `settings`, `login_entry`, `keep_awake`, a configuration's `revision` and
-  `last_apply`, and the `resume` and `return_due` of `runners`;
+  `settings`, `login_entry`, `keep_awake`, and the `resume` and `return_due` of `runners`;
 - in the core status: `leftovers_possible`;
 - in the result of an operation: `leftovers_possible`, `images` and
   `handed_over`;
 - in a loss: `return`, `images_to_build` and `export_room`; and
 - in the data of an error: `cause`.
 
-The [core service](./core-service.md) in `cli/src/service/` serves all 22
+The [core service](./core-service.md) in `cli/src/service/` serves all 24
 methods listed above. Its handshake names those methods and the `state`
 topic. [`core.describe`](#self-description) returns their schemas.
 Every other method is `unsupported`.
@@ -255,6 +255,19 @@ These methods read, check and change the configuration:
   already `succeeded` when nothing applies to running runners. Its own result
   has `revision`, `failed_jobs` and `applied`, which is true when the runners
   that run use the written configuration, and also when none runs.
+
+The core compares the requested revision with the file on disk. After the
+image check it checks the current loss and the file again. Creation uses
+an exclusive write. The core serializes changes, but an external editor
+can still save between the final comparison and the rename. An identical
+replacement keeps the original file and revision.
+
+A saved change becomes the configuration in use immediately. While the
+runtime applies it, `configuration.last_apply` reports `applying`. Its
+final outcome is `applied`, `failed` or `abandoned`. A stop abandons the
+operation and keeps the file. A rejected reload reports the file problems
+and keeps the previous plan and its revision in use. Read the disk revision
+with `config.read` before retrying.
 
 For `config.check`, `edits` takes 1 to 100 operations. The core resolves
 names in order against the result of the previous operation. The limit
@@ -772,8 +785,8 @@ accepted. Each field below has a length and the characters that it takes:
 | `token`                       | `tokens.set`                                                                              | 1 to 1,280 UTF-16 code units, after white space around it is removed | Any                                                                                                     |
 | `pool`                        | `config.check`, `runners`, `running_jobs`, `unknown_jobs` and `evidence` in `accept.loss` | 1 to 64                                                              | Any                                                                                                     |
 | `name`                        | `evidence` in `accept.loss`                                                               | 1 to 200                                                             | Any                                                                                                     |
-| `file`                        | `config.check`                                                                            | 0 to 1,048,576 UTF-8 bytes                                           | Any TOML text                                                                                           |
-| `revision`                    | `config.check`                                                                            | 1 to 64                                                              | Any                                                                                                     |
+| `file`                        | `config.check`, `config.apply`                                                            | 0 to 1,048,576 UTF-8 bytes                                           | Any TOML text                                                                                           |
+| `revision`                    | `config.check`, `config.apply`, `config.reload`                                           | 1 to 64                                                              | Any                                                                                                     |
 | `key`                         | `config.check`                                                                            | 1 to 64                                                              | Any                                                                                                     |
 | `suffix`                      | `config.check`                                                                            | 0 to 1,048,576                                                       | Any                                                                                                     |
 | `value`                       | `config.check`                                                                            | 0 to 1,048,576                                                       | Any                                                                                                     |

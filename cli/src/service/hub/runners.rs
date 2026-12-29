@@ -21,6 +21,13 @@ use requests::{Checking, Restart, Waiting, busy};
 #[derive(Default)]
 pub(in crate::service) struct Fleet {
     pub active: bool,
+    pub down: std::collections::BTreeSet<String>,
+    pub check_image: Option<String>,
+    pub checking_image: bool,
+    pub order: Option<crate::agent::core::ApplyOrder>,
+    pub applying: bool,
+    pub apply_id: Option<String>,
+    pub preparing_write: bool,
     pub starting: Option<String>,
     pub stopping: bool,
     pub ending: bool,
@@ -58,6 +65,8 @@ pub(in crate::service) struct Fleet {
 
 pub(in crate::service) enum Event {
     Refresh,
+    ImageChecked(Result<(), ReasonCode>),
+    Applied(Result<(), ReasonCode>),
     Checked(Result<Vec<RunnerRef>, ReasonCode>),
     Started,
     Signal(ReasonCode),
@@ -102,6 +111,8 @@ impl Fleet {
                 )
             } else if let Some(wait) = &self.waiting {
                 ("waiting", Some(wait.id.clone()))
+            } else if self.applying {
+                ("applying", self.apply_id.clone())
             } else if self.starting.is_some()
                 || self.retry.is_some()
                 || self.booting
@@ -119,7 +130,7 @@ impl Fleet {
             state.runners.wanted =
                 self.active && (self.restart.is_some() || (!self.draining && !self.stopping));
             state.runners.running =
-                self.active && !self.stopping && matches!(word, "none" | "waiting");
+                self.active && !self.stopping && matches!(word, "none" | "waiting" | "applying");
             state.runners.reason.clone_from(&self.reason);
             state.runners.restart_due = self.retry.map(|(_, due)| rfc3339(due));
             state.removed.clone_from(&self.removed);
@@ -151,6 +162,8 @@ impl Fleet {
     }
 
     fn stop(&mut self, loss: Loss) {
+        self.applying = false;
+        self.order = None;
         self.draining = false;
         self.stopping = true;
         self.since = Some(SystemTime::now());
@@ -164,7 +177,7 @@ impl Fleet {
     }
 }
 
-fn accepts(accept: &Accept, loss: &Loss) -> bool {
+pub(super) fn accepts(accept: &Accept, loss: &Loss) -> bool {
     match accept {
         Accept::Nothing => loss == &Loss::default(),
         Accept::Any => true,
@@ -262,6 +275,7 @@ impl Hub {
                     removed: Some(Vec::new()),
                     failed_jobs: Some(Vec::new()),
                     leftovers: None,
+                    ..Report::default()
                 },
                 None,
                 None,
@@ -335,7 +349,7 @@ impl Hub {
         }
     }
 
-    fn complete(
+    pub(super) fn complete(
         &mut self,
         id: &str,
         result: Report,
@@ -402,6 +416,7 @@ impl Hub {
             removed: Some(removed),
             failed_jobs: Some(jobs),
             leftovers: restarting.then(|| self.fleet.left.clone()),
+            ..Report::default()
         };
         let by = self.fleet.cancelled.take();
         self.complete(&id, report, self.fleet.failure, by, self.revision() + 1);
@@ -414,6 +429,11 @@ impl Hub {
         let now = SystemTime::now();
         match event {
             Event::Refresh => {}
+            Event::ImageChecked(result) => self.image_checked(result),
+            Event::Applied(result) => {
+                self.fleet.applying = false;
+                self.finish_write(result.err(), None);
+            }
             Event::Checked(result) => self.checked(result),
             Event::Started if !self.fleet.stopping => {
                 self.fleet.booting = false;
@@ -424,6 +444,7 @@ impl Hub {
             }
             Event::Started => {}
             Event::Signal(code) if !self.fleet.stopping => {
+                self.fail_write();
                 self.abandon_check(busy());
                 self.interrupt_wait(Some(code));
                 if !self.fleet.stopping {
@@ -433,6 +454,7 @@ impl Hub {
             }
             Event::Signal(_) => {}
             Event::Ended(cause) => {
+                self.fail_write();
                 self.abandon_check(busy());
                 self.interrupt_wait(
                     cause
@@ -494,6 +516,7 @@ impl Hub {
                         failed_jobs: Some(self.fleet.failed_jobs.clone()),
                         leftovers: Some(self.fleet.left.clone()),
                         removed: None,
+                        ..Report::default()
                     };
                     self.complete(&id, report, None, None, self.revision() + 1);
                 }
@@ -517,6 +540,7 @@ impl Hub {
     }
 
     pub(super) fn shutdown(&mut self) {
+        self.fail_write();
         self.abandon_check(errors::core_stopping());
         self.interrupt_wait(Some(ReasonCode::OperationFailed));
         if let Some(restart) = self.fleet.restart.take() {

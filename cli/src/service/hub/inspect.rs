@@ -96,6 +96,38 @@ fn proposal(
     }
 }
 
+pub(super) fn project(
+    changes: Vec<crate::agent::config::Effect>,
+    runners: &[crewshed_client::loss::RunnerRef],
+) -> Vec<PoolEffect> {
+    changes
+        .into_iter()
+        .map(|effect| {
+            let stops_runners = effect.stops_runners()
+                && runners.iter().any(|runner| {
+                    runner.pool == effect.pool
+                        && (effect.change != Change::RunnersRemoved
+                            || runner.slot > effect.runners_after)
+                });
+            PoolEffect {
+                pool: effect.pool,
+                change: match effect.change {
+                    Change::Unchanged => "unchanged",
+                    Change::Added => "added",
+                    Change::Removed => "removed",
+                    Change::Restarted => "restarted",
+                    Change::RunnersAdded => "runners_added",
+                    Change::RunnersRemoved => "runners_removed",
+                }
+                .into(),
+                runners_before: effect.runners_before,
+                runners_after: effect.runners_after,
+                stops_runners,
+            }
+        })
+        .collect()
+}
+
 fn check(
     proposed: Inspection,
     before: Option<&Plan>,
@@ -105,32 +137,7 @@ fn check(
         .plan
         .as_ref()
         .map(|next| {
-            let pools = effects(before, next)
-                .into_iter()
-                .map(|effect| {
-                    let stops_runners = effect.stops_runners()
-                        && runners.iter().any(|runner| {
-                            runner.pool == effect.pool
-                                && (effect.change != Change::RunnersRemoved
-                                    || runner.slot > effect.runners_after)
-                        });
-                    PoolEffect {
-                        pool: effect.pool,
-                        change: match effect.change {
-                            Change::Unchanged => "unchanged",
-                            Change::Added => "added",
-                            Change::Removed => "removed",
-                            Change::Restarted => "restarted",
-                            Change::RunnersAdded => "runners_added",
-                            Change::RunnersRemoved => "runners_removed",
-                        }
-                        .into(),
-                        runners_before: effect.runners_before,
-                        runners_after: effect.runners_after,
-                        stops_runners,
-                    }
-                })
-                .collect();
+            let pools = project(effects(before, next), runners);
             (pools, released(before, next))
         })
         .unwrap_or_default();

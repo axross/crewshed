@@ -38,7 +38,7 @@ release holds. The development build supports these commands, each with
 | `core`       | `start`, `stop`, `status`, `version`                            |
 | `runners`    | `start`, `stop`, `restart`, `status` with or without `--follow` |
 | `operations` | `list`, `show`, `follow`, `cancel`                              |
-| `config`     | `show`, `check`                                                 |
+| `config`     | `show`, `check`, `create`, `apply`, `reload`                    |
 | `tokens`     | `list`, `set`, `remove`, `verify`                               |
 
 `crewshed describe` prints the [output schemas](#output) without contacting a core.
@@ -332,6 +332,20 @@ and succeeds.
 `--revision` names the configuration that the caller read, so that a change in
 between is a `conflict`. `config apply` requires it, and `config create` is the
 way to write a first file. For the other commands it is an option.
+
+Use `crewshed config create host.toml` for the first configuration. To
+replace it, read the revision with `crewshed config show --json` and pass
+it to `crewshed config apply host.toml --revision <revision>`. Both commands
+accept `-` for standard input. If you edit the host file directly, run
+`crewshed config reload` to put it into use. A failed validation leaves
+the working pools in place.
+
+Use `--preview` with a running core to see which slots and jobs you would
+lose. The core checks the loss again before saving. A stop during
+[application](./protocol-v3.md#configuration) keeps the saved file.
+Releasing a repository leaves its stored token intact. A competing create
+or stale revision exits with code 8. Avoid concurrent external saves during
+the final file replacement.
 
 ## Updates
 

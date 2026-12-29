@@ -1,7 +1,9 @@
 //! the operations of one run of the core: their ids, which name the run, the request
 //! keys that make a repeat return the first one, and the finished ones that are kept.
 
+use crewshed_client::result::ConfigApplied;
 use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::hash::{BuildHasher, RandomState};
 use std::time::SystemTime;
 
 use crewshed_client::error::ReasonCode;
@@ -19,8 +21,14 @@ pub(super) const KEPT_KEYS: usize = 10_000;
 /// what a request key was first used for.
 struct Keyed {
     method: &'static str,
-    params: String,
+    params: Comparison,
     operation: String,
+}
+
+#[derive(PartialEq)]
+enum Comparison {
+    Text(String),
+    Digest(u64, u64),
 }
 
 /// how an operation ended.
@@ -41,6 +49,8 @@ pub(super) struct Operations {
     finished: VecDeque<(u64, Operation)>,
     keys: HashMap<String, Keyed>,
     key_order: VecDeque<String>,
+    hashes: [RandomState; 2],
+    pub(super) configurations: HashMap<String, ConfigApplied>,
 }
 
 impl Operations {
@@ -52,6 +62,19 @@ impl Operations {
             finished: VecDeque::new(),
             keys: HashMap::new(),
             key_order: VecDeque::new(),
+            hashes: [RandomState::new(), RandomState::new()],
+            configurations: HashMap::new(),
+        }
+    }
+
+    fn comparison(&self, params: &str) -> Comparison {
+        if params.chars().nth(256).is_none() {
+            Comparison::Text(params.into())
+        } else {
+            Comparison::Digest(
+                self.hashes[0].hash_one(params),
+                self.hashes[1].hash_one(params),
+            )
         }
     }
 
@@ -69,7 +92,7 @@ impl Operations {
     ) -> Result<Option<Operation>, ReasonCode> {
         match self.keys.get(key) {
             None => Ok(None),
-            Some(keyed) if keyed.method != method || keyed.params != params => {
+            Some(keyed) if keyed.method != method || keyed.params != self.comparison(params) => {
                 Err(ReasonCode::RequestKeyReused)
             }
             Some(keyed) => self.find(&keyed.operation).map(Some),
@@ -87,7 +110,7 @@ impl Operations {
     ) {
         let keyed = Keyed {
             method,
-            params,
+            params: self.comparison(&params),
             operation,
         };
         if self.keys.insert(key.clone(), keyed).is_none() {
@@ -169,7 +192,9 @@ impl Operations {
         operation.state_revision = Some(outcome.state_revision);
         self.finished.push_back((number, operation.clone()));
         while self.finished.len() > KEPT_FINISHED {
-            self.finished.pop_front();
+            if let Some((_, forgotten)) = self.finished.pop_front() {
+                self.configurations.remove(&forgotten.id);
+            }
         }
         Some(operation)
     }

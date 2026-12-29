@@ -110,6 +110,8 @@ pub(super) fn problem(finding: &Finding) -> Problem {
 pub(super) fn configuration(configured: &Configured) -> Configuration {
     let loaded = &configured.loaded;
     Configuration {
+        revision: configured.revision.clone(),
+        last_apply: None,
         path: configured.path.display().to_string(),
         status: match loaded.file {
             FileStatus::Valid => "valid",

@@ -31,7 +31,7 @@ Two parts of the design exist. The client library,
   `core.stop`, `state.get`, `state.wait`, `events.subscribe`,
   `events.unsubscribe`, `operations.list`, `operations.get`, `operations.wait`,
   `operations.cancel`, `runners.start`, `runners.stop`, `runners.restart`,
-  `tokens.list`, `tokens.set` and `tokens.remove`;
+  `config.read`, `config.check`, `tokens.list`, `tokens.set` and `tokens.remove`;
 - the `state` topic and its `events.update`.
 
 It also holds the types of `events.ended` and `core.ending`, which have no
@@ -48,7 +48,7 @@ that these need today, so of what this page gives them they lack:
 - in a loss: `return`, `images_to_build` and `export_room`; and
 - in the data of an error: `cause`.
 
-The [core service](./core-service.md) in `cli/src/service/` serves all 19
+The [core service](./core-service.md) in `cli/src/service/` serves all 21
 methods listed above. Its handshake names those methods and the `state`
 topic. [`core.describe`](#self-description) returns their schemas.
 Every other method is `unsupported`.
@@ -253,7 +253,13 @@ These methods read, check and change the configuration:
   has `revision`, `failed_jobs` and `applied`, which is true when the runners
   that run use the written configuration, and also when none runs.
 
-Each of `edits` is one of:
+For `config.check`, `edits` takes 1 to 100 operations. The core resolves
+names in order against the result of the previous operation. The limit
+bounds the number of searches through the file. An empty or longer batch
+gets `invalid_parameter` at `params.edits`. To check a larger change, send
+the complete TOML text in `file`.
+
+Each operation in `edits` has one of these forms:
 
 | `op`            | Other fields                                 |
 | --------------- | -------------------------------------------- |
@@ -266,8 +272,11 @@ Each of `edits` is one of:
 
 A `key` is a [TOML key](./toml-configuration.md#schema-version-1) of the host or
 of the pool, such as `routing_label`, `budget.cpus` or `runners`.
-[#362](https://github.com/axross/crewshed/issues/362) decides where a
-configuration is checked while no core runs.
+The [command line](./command-line.md#without-a-running-core) can also check
+a file locally. The core and the command line use the same file rules.
+The core compares a valid plan with the configuration in use to report pool
+effects and released repositories. Checking a file never advances the
+revision in use. A revision for an edit preview must match the bytes on disk.
 
 ### Tokens
 
@@ -663,23 +672,24 @@ nobody is subscribed.
 
 Each limit below has a value and a consequence:
 
-| Limit                                                           | Value                                | When it is passed                                                             |
-| --------------------------------------------------------------- | ------------------------------------ | ----------------------------------------------------------------------------- |
-| Connections                                                     | 32                                   | The next one gets an error and is closed                                      |
-| Subscriptions                                                   | 16 for each connection               | The next one is refused                                                       |
-| Requests that wait, `state.wait` and `operations.wait` together | 100 for each connection              | The next one is refused                                                       |
-| Requests waiting for the token store                            | 32 across all connections            | The next one gets `busy` with `retry` set to `later`                          |
-| From connecting to `core.hello`                                 | 5 seconds                            | The connection gets an error and is closed                                    |
-| Writing one message                                             | 10 seconds                           | The connection is closed, with an error where it still takes one              |
-| Silence from a client                                           | 90 seconds                           | The connection is closed, and its subscriptions end                           |
-| A message to the core                                           | 4 MiB                                | The connection gets an error and is closed                                    |
-| A message from the core: answer                                 | 16 MiB                               | The answer is an error that says it does not fit                              |
-| A message from the core: event                                  | 16 MiB                               | The subscription ends with a notice that says so                              |
-| An `id` that is a string                                        | As under [Text fields](#text-fields) | The message is refused as an invalid request, with `id` null and `place` `id` |
-| A `request_key`                                                 | As under [Text fields](#text-fields) | The request is refused as `invalid_parameter`                                 |
-| Request keys kept                                               | 10,000                               | The oldest is forgotten, and a request with it counts as a new one            |
-| Finished operations kept                                        | 100                                  | The oldest is forgotten, and its id is `not_found`                            |
-| Problems of a configuration in one list                         | 100                                  | `problems_omitted` counts the rest                                            |
+| Limit                                                           | Value                                           | When it is passed                                                             |
+| --------------------------------------------------------------- | ----------------------------------------------- | ----------------------------------------------------------------------------- |
+| Connections                                                     | 32                                              | The next one gets an error and is closed                                      |
+| Subscriptions                                                   | 16 for each connection                          | The next one is refused                                                       |
+| Requests that wait, `state.wait` and `operations.wait` together | 100 for each connection                         | The next one is refused                                                       |
+| Requests waiting for the token store                            | 32 across all connections                       | The next one gets `busy` with `retry` set to `later`                          |
+| Configuration reads and checks                                  | 4 running and 32 waiting across all connections | The next one gets `busy` with `retry` set to `later`                          |
+| From connecting to `core.hello`                                 | 5 seconds                                       | The connection gets an error and is closed                                    |
+| Writing one message                                             | 10 seconds                                      | The connection is closed, with an error where it still takes one              |
+| Silence from a client                                           | 90 seconds                                      | The connection is closed, and its subscriptions end                           |
+| A message to the core                                           | 4 MiB                                           | The connection gets an error and is closed                                    |
+| A message from the core: answer                                 | 16 MiB                                          | The answer is an error that says it does not fit                              |
+| A message from the core: event                                  | 16 MiB                                          | The subscription ends with a notice that says so                              |
+| An `id` that is a string                                        | As under [Text fields](#text-fields)            | The message is refused as an invalid request, with `id` null and `place` `id` |
+| A `request_key`                                                 | As under [Text fields](#text-fields)            | The request is refused as `invalid_parameter`                                 |
+| Request keys kept                                               | 10,000                                          | The oldest is forgotten, and a request with it counts as a new one            |
+| Finished operations kept                                        | 100                                             | The oldest is forgotten, and its id is `not_found`                            |
+| Problems of a configuration in one list                         | 100                                             | `problems_omitted` counts the rest                                            |
 
 The core runs one token request at a time. The 32 places are shared by
 `tokens.list`, `tokens.set` and `tokens.remove`, including previews. The
@@ -710,20 +720,41 @@ parameter, so for those the limits hold where the client library reads the
 parameters. A character is a Unicode scalar value, and both ends of a range are
 accepted. Each field below has a length and the characters that it takes:
 
-| Field            | Sent in                                                                   | Length                                                               | Characters                                                                                              |
-| ---------------- | ------------------------------------------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `id`, as a text  | Every request                                                             | 0 to 200                                                             | Any                                                                                                     |
-| `client.kind`    | `core.hello`                                                              | 1 to 32                                                              | `a` to `z`, `0` to `9` and `_`, the first a letter                                                      |
-| `client.name`    | `core.hello`                                                              | 1 to 64                                                              | Printable ASCII, the space included                                                                     |
-| `client.version` | `core.hello`                                                              | 1 to 64                                                              | Printable ASCII without the space                                                                       |
-| `request_key`    | Each method that starts an operation                                      | 1 to 200                                                             | Any                                                                                                     |
-| `operation`      | `operations.get`, `operations.wait`, `operations.cancel`                  | 1 to 64                                                              | Any                                                                                                     |
-| `subscription`   | `events.unsubscribe`                                                      | 1 to 64                                                              | Any                                                                                                     |
-| `organization`   | `tokens.set`, `tokens.remove`, and `tokens` in `accept.loss`              | 1 to 100                                                             | ASCII letters, digits and hyphens, the first no hyphen                                                  |
-| `repository`     | As `organization`                                                         | 3 to 201: an owner of 1 to 100, `/`, a name of 1 to 100              | The owner as `organization`; the name ASCII letters, digits, `_`, `.` and `-`, and neither `.` nor `..` |
-| `token`          | `tokens.set`                                                              | 1 to 1,280 UTF-16 code units, after white space around it is removed | Any                                                                                                     |
-| `pool`           | `runners`, `running_jobs`, `unknown_jobs` and `evidence` in `accept.loss` | 1 to 64                                                              | Any                                                                                                     |
-| `name`           | `evidence` in `accept.loss`                                               | 1 to 200                                                             | Any                                                                                                     |
+| Field                         | Sent in                                                                                   | Length                                                               | Characters                                                                                              |
+| ----------------------------- | ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `id`, as a text               | Every request                                                                             | 0 to 200                                                             | Any                                                                                                     |
+| `client.kind`                 | `core.hello`                                                                              | 1 to 32                                                              | `a` to `z`, `0` to `9` and `_`, the first a letter                                                      |
+| `client.name`                 | `core.hello`                                                                              | 1 to 64                                                              | Printable ASCII, the space included                                                                     |
+| `client.version`              | `core.hello`                                                                              | 1 to 64                                                              | Printable ASCII without the space                                                                       |
+| `request_key`                 | Each method that starts an operation                                                      | 1 to 200                                                             | Any                                                                                                     |
+| `operation`                   | `operations.get`, `operations.wait`, `operations.cancel`                                  | 1 to 64                                                              | Any                                                                                                     |
+| `subscription`                | `events.unsubscribe`                                                                      | 1 to 64                                                              | Any                                                                                                     |
+| `organization`                | `config.check`, `tokens.set`, `tokens.remove`, `tokens` in `accept.loss`                  | 1 to 100                                                             | ASCII letters, digits and hyphens, the first no hyphen                                                  |
+| `repository`                  | As `organization`                                                                         | 3 to 201: an owner of 1 to 100, `/`, a name of 1 to 100              | The owner as `organization`; the name ASCII letters, digits, `_`, `.` and `-`, and neither `.` nor `..` |
+| `token`                       | `tokens.set`                                                                              | 1 to 1,280 UTF-16 code units, after white space around it is removed | Any                                                                                                     |
+| `pool`                        | `config.check`, `runners`, `running_jobs`, `unknown_jobs` and `evidence` in `accept.loss` | 1 to 64                                                              | Any                                                                                                     |
+| `name`                        | `evidence` in `accept.loss`                                                               | 1 to 200                                                             | Any                                                                                                     |
+| `file`                        | `config.check`                                                                            | 0 to 1,048,576 UTF-8 bytes                                           | Any TOML text                                                                                           |
+| `revision`                    | `config.check`                                                                            | 1 to 64                                                              | Any                                                                                                     |
+| `key`                         | `config.check`                                                                            | 1 to 64                                                              | Any                                                                                                     |
+| `suffix`                      | `config.check`                                                                            | 0 to 1,048,576                                                       | Any                                                                                                     |
+| `value`                       | `config.check`                                                                            | 0 to 1,048,576                                                       | Any                                                                                                     |
+| `value[]`                     | `config.check`                                                                            | 0 to 1,048,576                                                       | Any                                                                                                     |
+| `values.name`                 | `config.check`                                                                            | 1 to 64                                                              | Any                                                                                                     |
+| `values.scale_set`            | `config.check`                                                                            | 1 to 45                                                              | Any                                                                                                     |
+| `values.labels[]`             | `config.check`                                                                            | 0 to 1,048,576                                                       | Any                                                                                                     |
+| `values.os`                   | `config.check`                                                                            | 0 to 1,048,576                                                       | Any                                                                                                     |
+| `values.diagnostic_directory` | `config.check`                                                                            | 0 to 1,048,576                                                       | Any                                                                                                     |
+| `values.runner_group`         | `config.check`                                                                            | 0 to 1,048,576                                                       | Any                                                                                                     |
+| `values.mount_path`           | `config.check`                                                                            | 0 to 1,048,576                                                       | Any                                                                                                     |
+
+For `config.check`, the file limit counts bytes after JSON decoding. The
+schema's character limit also applies. The keys in an `add_pool` or
+`add_volume` object's `values` use the limits above, including those for
+`organization`, `repository` and `suffix`. A `set` operation applies the same
+limits to its `value` for the corresponding key. Each label has its own
+limit. Configuration validation checks the contents after the request
+passes these limits.
 
 These rules hold for all of them:
 

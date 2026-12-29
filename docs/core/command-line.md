@@ -38,6 +38,7 @@ release holds. The development build supports these commands, each with
 | `core`       | `start`, `stop`, `status`, `version`                            |
 | `runners`    | `start`, `stop`, `restart`, `status` with or without `--follow` |
 | `operations` | `list`, `show`, `follow`, `cancel`                              |
+| `config`     | `show`, `check`                                                 |
 | `tokens`     | `list`, `set`, `remove`                                         |
 
 `crewshed describe` prints the [output schemas](#output) without contacting a core.
@@ -131,6 +132,19 @@ Every command also takes `--json`.
 - A `<duration>` is a number with `s`, `m` or `h`, such as `30m`.
 
 ## Without a running core
+
+`crewshed config show` reads the current `config.toml`. It reports the file's
+status, revision when available, editable settings, pools and problems.
+`crewshed config check` checks the same file. To check a replacement, pass its
+path or use `crewshed config check -` with TOML on standard input. A proposal
+uses the checkout rules at the host's configuration path, wherever the input
+came from. Neither command saves changes or converts a legacy file.
+
+If the core is unavailable, the command warns on standard error and uses the
+same validator locally. No core executable or credentials are needed. Only
+the core can compare a proposal with the pools in use. An offline check
+reports that comparison as unavailable. A check that finds an invalid
+configuration prints the problems and exits with code 9.
 
 The rule is under
 [What starts the core and the runners](./core-service.md#what-starts-the-core-and-the-runners).

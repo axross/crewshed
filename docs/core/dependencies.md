@@ -81,8 +81,9 @@ Their dependencies in the lockfile are `zmij` and `byteorder`, and `serde_json` 
 brings `itoa` and `memchr`, which the table already lists. `byteorder` is accepted
 under its MIT alternative, like `memchr`.
 
-The private `crewshed-config` crate is a path dependency of `crewshed-core`.
-Both crates use `regex` and `toml_edit`. Only `crewshed-config` depends directly
+The private `crewshed-config` crate is a path dependency of `crewshed-core` and
+the command line. The core and the configuration crate both use `regex` and
+`toml_edit`. Only `crewshed-config` depends directly
 on `toml_parser`. The editor view uses
 `serde_json` to represent editable fields. The agent also uses `serde_json`
 with only its `std` feature to read and write protocol version 2 messages.

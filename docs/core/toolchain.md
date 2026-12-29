@@ -20,7 +20,8 @@ and select the fields the editor displays. Clients can use these functions
 without linking the pool runtime.
 
 The [command line](./entry-points.md#the-command-line-executable), `crewshed` in
-`cli/command/`, uses `crewshed-client` in [`cli/client/`](../../cli/client).
+`cli/command/`, uses `crewshed-client` in [`cli/client/`](../../cli/client)
+and `crewshed-config` for offline configuration checks.
 The client library defines the messages of [protocol version 3](./protocol-v3.md)
 and handles core discovery, startup and connections.
 Neither the command line nor the client library depends on the pool runtime.

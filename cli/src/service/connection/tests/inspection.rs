@@ -62,6 +62,30 @@ async fn edits_use_the_current_revision_and_report_changes_against_the_running_p
 }
 
 #[tokio::test]
+async fn an_edit_check_accepts_one_to_one_hundred_operations() {
+    let core = core();
+    let mut peer = core.peer().await;
+    let read = peer.ask("config.read", json!({})).await;
+    let revision = &read["result"]["revision"];
+    let edit = json!({"op":"set","pool":"r","key":"runners","value":1});
+    for count in [0, 1, 100, 101] {
+        let edits = vec![edit.clone(); count];
+        let params = json!({"revision":revision,"edits":edits});
+        let answer = peer.ask("config.check", params).await;
+        if matches!(count, 1 | 100) {
+            assert_eq!(answer["result"]["valid"], true, "{answer}");
+        } else {
+            assert_eq!(reason(&answer), "invalid_parameter");
+            assert_eq!(answer["error"]["data"]["place"], "params.edits");
+        }
+    }
+    assert_eq!(
+        peer.ask("config.read", json!({})).await["result"],
+        read["result"]
+    );
+}
+
+#[tokio::test]
 async fn checking_invalid_and_reserved_edits_never_echoes_an_unknown_key() {
     let core = core();
     let mut peer = core.peer().await;

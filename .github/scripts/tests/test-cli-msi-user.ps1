@@ -14,6 +14,9 @@ $marker = 'HKCU:\Software\axross\crewshed-cli'
 $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $machine = 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment'
 $payload = 'crewshed.exe', 'crewshed-core.exe', 'THIRD-PARTY-NOTICES.txt'
+$templateSummaryPropertyId = 7
+$allInstallContextsMask = 7
+$unmanagedUserContext = 2
 
 function Get-RawPath {
     param([string]$Key)
@@ -29,7 +32,7 @@ function Assert-Package {
     param([string]$Path)
     $installer = New-Object -ComObject WindowsInstaller.Installer
     $summary = Get-MsiField $installer SummaryInformation @($Path, 0)
-    if ((Get-MsiField $summary Property @(7)) -notlike 'x64;*') { throw 'Expected an x64 MSI.' }
+    if ((Get-MsiField $summary Property @($templateSummaryPropertyId)) -notlike 'x64;*') { throw 'Expected an x64 MSI.' }
     $database = $installer.GetType().InvokeMember('OpenDatabase', 'InvokeMethod', $null, $installer, @($Path, 0))
     $allowed = @{
         'SELECT `UpgradeCode` FROM `Upgrade`' = @($family)
@@ -59,8 +62,8 @@ function Assert-Installation {
             (Get-Item -LiteralPath $marker).ValueCount -ne 0)) { throw 'CLI registration remains.' }
     } else {
         if ($codes.Count -ne 1) { throw "Expected one CLI registration, found $($codes.Count)." }
-        $products = @(Get-MsiField $installer ProductsEx @($codes[0], '', 7))
-        if ($products.Count -ne 1 -or (Get-MsiField $products[0] Context) -ne 2 -or
+        $products = @(Get-MsiField $installer ProductsEx @($codes[0], '', $allInstallContextsMask))
+        if ($products.Count -ne 1 -or (Get-MsiField $products[0] Context) -ne $unmanagedUserContext -or
             (Get-MsiField $products[0] InstallProperty @('VersionString')) -ne $Version -or
             (Get-MsiField $products[0] InstallProperty @('ProductName')) -cne 'Crewshed CLI' -or
             (Get-Item -LiteralPath $marker).GetValue('installed') -ne 1) {
@@ -144,6 +147,13 @@ try {
     $other = "$destination-old;%USERPROFILE%\Other Tools"
     $expandable = '%LOCALAPPDATA%\Programs\crewshed-cli'
     $profileEntry = '%USERPROFILE%\AppData\Local\Programs\crewshed-cli'
+    $quotedTargets = @($destination, $expandable)
+    $profileMatches = [Environment]::ExpandEnvironmentVariables($profileEntry) -eq $destination
+    if ($profileMatches) {
+        $quotedTargets += $profileEntry
+    } else {
+        Add-Content -LiteralPath $log -Value 'Skipped profile-relative PATH cases because Local AppData is redirected.'
+    }
     $baselines = @(
         $other
         $destination
@@ -154,10 +164,12 @@ try {
         "$other;$expandable"
         "$expandable\;$other"
         "$other;$expandable\"
-        if ([Environment]::ExpandEnvironmentVariables($profileEntry) -eq $destination) {
-            "$profileEntry;$other"
-        } else {
-            Add-Content -LiteralPath $log -Value 'Skipped the profile-relative PATH case because Local AppData is redirected.'
+        if ($profileMatches) { "$profileEntry;$other" }
+        foreach ($target in $quotedTargets) {
+            foreach ($entry in $target, "$target\") {
+                '"{0}";{1}' -f $entry, $other
+                '{0};"{1}"' -f $other, $entry
+            }
         }
     )
     foreach ($baseline in $baselines) {

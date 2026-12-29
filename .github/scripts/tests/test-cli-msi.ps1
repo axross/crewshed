@@ -59,7 +59,7 @@ try {
             )
             $process = Start-Process powershell.exe -ArgumentList $arguments -WorkingDirectory $stage -Credential $credential -LoadUserProfile -PassThru
             $null = $process.Handle
-            if (-not $process.WaitForExit(10 * 60 * 1000)) {
+            if (-not $process.WaitForExit(15 * 60 * 1000)) {
                 & taskkill.exe /F /T /PID $process.Id | Out-Null
                 if ($LASTEXITCODE -ne 0) {
                     throw "The standard user test timed out and taskkill exited $LASTEXITCODE. PID $($process.Id) may still be running."

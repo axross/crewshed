@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::future::{Future, poll_fn};
 use std::pin::{Pin, pin};
 use std::rc::Rc;
+use std::sync::Arc;
 use std::task::Poll;
 
 use tokio::sync::{Mutex, Notify, mpsc, watch};
@@ -55,6 +56,8 @@ pub struct ApplyOrder {
     pub plan: Plan,
     pub effects: Vec<Effect>,
     pub cancelled: watch::Receiver<bool>,
+    pub reservation: Option<tokio::sync::OwnedMutexGuard<()>>,
+    pub stopped_jobs: watch::Sender<Vec<(String, u32)>>,
     /// the previous plan until work begins, then the surviving pools on interruption.
     pub remaining: watch::Sender<Option<std::sync::Arc<Plan>>>,
     #[cfg(test)]
@@ -64,6 +67,7 @@ pub struct ApplyOrder {
 /// the pools of a plan on one backend, with their state on the agent's board.
 pub struct AgentCore<'a, B, K, R> {
     pub backend: &'a B,
+    pub turn: Arc<Mutex<()>>,
     pub clock: &'a K,
     pub registrar: &'a R,
     pub tokens: &'a StoreTokens,
@@ -114,9 +118,6 @@ struct Running<'a, K> {
     /// the pools refused while Marshal's lock was not free, which start once it is.
     held: RefCell<Vec<PoolSpec>>,
     held_added: Notify,
-    /// held by an apply, and by the start of a pool a token let in, so neither sees
-    /// the other's pools half changed.
-    turn: Mutex<()>,
     /// the pools of the configuration in use, which a slot left by a stop that ran
     /// late starts from once its worker has ended.
     wanted: RefCell<Vec<PoolSpec>>,
@@ -449,7 +450,6 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
             waiting: RefCell::new(waiting),
             held: RefCell::new(Vec::new()),
             held_added: Notify::new(),
-            turn: Mutex::new(()),
             wanted: RefCell::new(wanted),
             late: RefCell::new(Vec::new()),
             late_added: Rc::new(Notify::new()),
@@ -621,7 +621,7 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
                 () = self.clock.sleep(delay) => {},
             }
         }
-        let _turn = running.turn.lock().await;
+        let _turn = self.turn.lock().await;
         if *stop.borrow() || *self.drain.borrow() {
             return;
         }
@@ -718,7 +718,7 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
                 changes.mark_changed();
                 continue;
             }
-            let _turn = running.turn.lock().await;
+            let _turn = self.turn.lock().await;
             let ready = tokio::select! {
                 biased;
                 () = wait_for_stop(&mut stopping) => return,
@@ -797,7 +797,7 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
             if !self.marshal.is_free() {
                 continue;
             }
-            let _turn = running.turn.lock().await;
+            let _turn = self.turn.lock().await;
             if *stop.borrow() || *self.drain.borrow() {
                 continue;
             }
@@ -857,7 +857,7 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
         loop {
             let order = tokio::select! {
                 () = wait_for_stop(&mut stopping) => return,
-                order = orders.recv() => match order {
+                order = tokio::task::unconstrained(orders.recv()) => match order {
                     Some(order) => order,
                     None => return,
                 },
@@ -897,9 +897,16 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
                 return Err(error.to_string());
             }
         };
-        let _turn = running.turn.lock().await;
+        // the service reserves the turn before its last loss check. the resident
+        // agent sends orders without a reservation and takes the turn here.
+        let _turn = match &order.reservation {
+            Some(_) => None,
+            None => Some(self.turn.lock().await),
+        };
         let mut drain = self.drain.subscribe();
-        let _ = drain.wait_for(|draining| !*draining).await;
+        if *drain.borrow() {
+            let _ = drain.wait_for(|draining| !*draining).await;
+        }
         if *order.cancelled.borrow() {
             return Ok(());
         }
@@ -1006,6 +1013,26 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
             }
             late
         };
+        if !order.stopped_jobs.is_closed() {
+            let rows = self.board.slot_rows();
+            let busy: BTreeSet<_> = rows
+                .iter()
+                .filter_map(|row| {
+                    let name = row.state.registered_name()?;
+                    (self.backend.job_activity(name) == crate::runtime::job_marks::Activity::Busy)
+                        .then_some(row.name.as_str())
+                })
+                .collect();
+            order.stopped_jobs.send_replace(
+                leaving
+                    .iter()
+                    .filter(|(pool, number)| {
+                        busy.contains(format!("{pool} slot {number}").as_str())
+                    })
+                    .cloned()
+                    .collect(),
+            );
+        }
         let ((), late) = tokio::join!(self.stop_slots(leaving, running), listeners_ended);
         // a pool whose listener cannot be replaced yet stays stopped, shown as skipped, while
         // the rest of the edit goes on, and the apply reports every such pool at the end
@@ -1342,14 +1369,14 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
                         if changed.is_err() {
                             return;
                         }
-                        let _turn = running.turn.lock().await;
+                        let _turn = self.turn.lock().await;
                         self.start_deferred(running, stop).await;
                         continue;
                     }
                 }
             };
             let (key, _) = running.late.borrow_mut().remove(at);
-            let _turn = running.turn.lock().await;
+            let _turn = self.turn.lock().await;
             if !self.finish_slot(&key, running).await {
                 continue;
             }

@@ -598,6 +598,8 @@ impl<B: Backend, K: Clock, R: Registrar, D: ImageBuilder, M: Monitor> Agent<'_, 
                 plan: prepared.plan,
                 effects: prepared.effects,
                 cancelled: tokio::sync::watch::channel(false).1,
+                reservation: None,
+                stopped_jobs: tokio::sync::watch::Sender::new(Vec::new()),
                 remaining: tokio::sync::watch::Sender::new(None),
                 #[cfg(test)]
                 test_root: None,

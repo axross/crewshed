@@ -152,7 +152,7 @@ impl<'a, B: Backend, R: Registrar, M: Monitor> Runtime<'a, B, R, M> {
         }
     }
 
-    fn begin(&mut self, plan: Plan) {
+    fn begin(&mut self, plan: Plan, turn: std::sync::Arc<tokio::sync::Mutex<()>>) {
         let host = self.host;
         self.skips.clear();
         host.board.clear();
@@ -170,6 +170,7 @@ impl<'a, B: Backend, R: Registrar, M: Monitor> Runtime<'a, B, R, M> {
             self.stop.subscribe(),
             self.drain.clone(),
             received,
+            turn,
         )));
     }
 
@@ -332,7 +333,7 @@ impl<B: Backend, R: Registrar, M: Monitor> Engine for Runtime<'_, B, R, M> {
             if fleet.starting.is_none() {
                 fleet.removed = None;
             }
-            self.begin(current.plan.clone());
+            self.begin(current.plan.clone(), fleet.turn.clone());
             fleet.launch = false;
         } else if !fleet.active && self.signal.take().is_some() {
             self.host.monitor.release();
@@ -449,6 +450,7 @@ impl<B: Backend, R: Registrar, M: Monitor> Host<'_, B, R, M> {
         mut stop: watch::Receiver<bool>,
         drain: watch::Sender<bool>,
         orders: mpsc::UnboundedReceiver<ApplyOrder>,
+        turn: std::sync::Arc<tokio::sync::Mutex<()>>,
     ) -> Option<(ReasonCode, SystemTime)> {
         #[cfg(debug_assertions)]
         if let Some(root) = self.test_root {
@@ -494,6 +496,7 @@ impl<B: Backend, R: Registrar, M: Monitor> Host<'_, B, R, M> {
             scaleset::Client::new(self.registrar.base_override(), HttpLimits::default())
         };
         let core = AgentCore {
+            turn,
             backend: self.backend,
             clock: &SystemClock,
             registrar: self.registrar,

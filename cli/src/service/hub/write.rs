@@ -79,6 +79,7 @@ struct Pending {
 pub(super) struct Proposal {
     file: config::Prepared,
     restartable: Vec<Os>,
+    reservation: Option<tokio::sync::OwnedMutexGuard<()>>,
     facts: BTreeMap<TokenKey, config::TokenFact>,
     effects: Vec<Effect>,
     released: Vec<String>,
@@ -96,7 +97,7 @@ pub(super) struct Writes {
     need_tokens: bool,
     pending: Option<Pending>,
     checked: Option<Proposal>,
-    failed_jobs: Vec<RunnerRef>,
+    stopped_jobs: Option<watch::Receiver<Vec<(String, u32)>>>,
 }
 
 fn busy() -> Box<RpcError> {
@@ -155,6 +156,7 @@ impl Hub {
                     file,
                     facts: BTreeMap::new(),
                     restartable: Vec::new(),
+                    reservation: None,
                 })
             })
             .await
@@ -314,7 +316,19 @@ impl Hub {
         };
         let readers = self.fleet.readers();
         self.writes.reading_tokens = true;
+        let turn = self.fleet.active.then(|| self.fleet.turn.clone());
+        #[cfg(test)]
+        let path = self.configured.path.clone();
         self.writes.work.spawn(async move {
+            let reservation = if let Some(turn) = turn {
+                #[cfg(test)]
+                if turn.try_lock().is_err() {
+                    std::fs::write(path.with_file_name("waiting-for-turn"), []).unwrap();
+                }
+                Some(turn.lock_owned().await)
+            } else {
+                None
+            };
             let permit = readers.acquire_owned().await.ok()?;
             tokio::task::spawn_blocking(move || {
                 let _permit = permit;
@@ -324,6 +338,12 @@ impl Hub {
             })
             .await
             .ok()
+            .map(|result: Prepared| {
+                result.map(|mut proposal| {
+                    proposal.reservation = reservation;
+                    proposal
+                })
+            })
         });
     }
 
@@ -355,6 +375,7 @@ impl Hub {
             file,
             mut facts,
             restartable: _,
+            reservation,
             effects,
             released,
         } = proposal;
@@ -387,8 +408,9 @@ impl Hub {
             outcome: "applying".into(),
             reason: None,
         });
-        self.writes.failed_jobs = loss.running_jobs;
         if dispatch {
+            let (stopped_jobs, jobs) = watch::channel(Vec::new());
+            self.writes.stopped_jobs = Some(jobs);
             self.fleet.since = Some(now);
             self.fleet.applying = true;
             let (cancel, cancelled) = watch::channel(false);
@@ -399,6 +421,8 @@ impl Hub {
                 plan: c.plan.clone(),
                 effects,
                 cancelled,
+                reservation,
+                stopped_jobs,
                 remaining,
                 #[cfg(test)]
                 test_root: self.configured.path.parent().map(std::path::Path::to_owned),
@@ -464,7 +488,20 @@ impl Hub {
         let report = Report {
             revision: Some(last.revision.clone()),
             applied: Some(failure.is_none() && by.is_none()),
-            failed_jobs: Some(std::mem::take(&mut self.writes.failed_jobs)),
+            failed_jobs: Some(
+                self.writes
+                    .stopped_jobs
+                    .take()
+                    .map_or_else(Vec::new, |jobs| {
+                        jobs.borrow()
+                            .iter()
+                            .map(|(pool, slot)| RunnerRef {
+                                pool: pool.clone(),
+                                slot: *slot,
+                            })
+                            .collect()
+                    }),
+            ),
             ..Report::default()
         };
         self.writes.publish_completion = true;

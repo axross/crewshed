@@ -776,6 +776,7 @@ impl<'a, B: Backend, K: Clock, R: Registrar, D: ImageBuilder, M: Monitor> Agent<
 
     fn core(&self) -> AgentCore<'_, B, K, R> {
         AgentCore {
+            turn: std::sync::Arc::default(),
             backend: self.backend,
             clock: self.clock,
             registrar: self.registrar,

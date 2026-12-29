@@ -42,11 +42,12 @@ impl Hub {
                 let result = tokio::task::spawn_blocking(move || {
                     let Some(params) = params else {
                         let disk = inspect::read(&path, profile);
+                        let (settings, pools) = disk.editable();
                         return serde_json::to_value(ConfigRead {
                             revision: disk.revision,
                             status: disk.status,
-                            settings: disk.settings,
-                            pools: disk.pools,
+                            settings,
+                            pools,
                             problems: disk.problems.iter().map(view::problem).collect(),
                             problems_omitted: disk.problems_omitted,
                         })

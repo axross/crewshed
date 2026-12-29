@@ -67,7 +67,7 @@ pub(super) async fn show(
 ) -> Result<u8, Failure> {
     let result: ConfigRead = match online(finder, "config.read", &NoParams {}, output).await? {
         Some(result) => result,
-        None => offline::show(offline::examine(invocation, &finder.places, None).await?),
+        None => offline::examine(invocation, &finder.places, None, offline::show).await?,
     };
     let mut lines = vec![format!("config.toml  {}", result.status)];
     if let Some(revision) = &result.revision {
@@ -138,7 +138,7 @@ pub(super) async fn check(
                 ConfigCheckParams::File { file } => Some(file),
                 _ => None,
             };
-            offline::check(offline::examine(invocation, &finder.places, file).await?)
+            offline::examine(invocation, &finder.places, file, offline::check).await?
         }
     };
     report(result, output)

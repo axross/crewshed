@@ -133,8 +133,8 @@ Every command also takes `--json`.
 
 ## Without a running core
 
-`crewshed config show` reads the current `config.toml`. It reports the file's
-status, revision when available, editable settings, pools and problems.
+`crewshed config show` reads the current `config.toml` and prints the
+[`config.read` result](./protocol-v3.md#configuration).
 `crewshed config check` checks the same file. To check a replacement, pass its
 path or use `crewshed config check -` with TOML on standard input. A proposal
 uses the checkout rules at the host's configuration path, wherever the input

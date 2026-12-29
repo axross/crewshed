@@ -16,13 +16,27 @@ use crate::{MAX_CONFIG_BYTES, checkout, view};
 pub struct Inspection {
     pub revision: Option<String>,
     pub status: String,
-    pub settings: Map<String, Value>,
-    pub pools: Vec<Value>,
+    profile: Profile,
     pub problems: Vec<Finding>,
     pub problems_omitted: u32,
     pub plan: Option<Plan>,
     /// the complete source for an edit preview, never a truncated prefix.
     pub bytes: Option<Vec<u8>>,
+}
+
+impl Inspection {
+    /// build the editable view only for callers displaying the file.
+    #[must_use]
+    pub fn editable(&self) -> (Map<String, Value>, Vec<Value>) {
+        self.bytes
+            .as_deref()
+            .filter(|_| self.status != "unreadable")
+            .and_then(|bytes| std::str::from_utf8(bytes).ok())
+            .and_then(|text| {
+                view::editable(text.strip_prefix('\u{feff}').unwrap_or(text), self.profile)
+            })
+            .unwrap_or_default()
+    }
 }
 
 /// compared for equality only, using the same representation as the app.
@@ -46,8 +60,7 @@ pub fn read(path: &Path, profile: Profile) -> Inspection {
             Inspection {
                 revision: None,
                 status: if missing { "missing" } else { "unreadable" }.into(),
-                settings: Map::new(),
-                pools: Vec::new(),
+                profile,
                 problems: if missing {
                     Vec::new()
                 } else {
@@ -82,17 +95,11 @@ fn inspect(bytes: Vec<u8>, path: &Path, profile: Profile) -> Inspection {
         Err(Failure::Invalid(_)) => "invalid",
         Err(Failure::Unreadable(_)) => "unreadable",
     };
-    let (settings, pools) = (status != "unreadable")
-        .then(|| std::str::from_utf8(&bytes).ok())
-        .flatten()
-        .and_then(|text| view::editable(text.strip_prefix('\u{feff}').unwrap_or(text), profile))
-        .unwrap_or_default();
     let bytes = (bytes.len() as u64 <= MAX_CONFIG_BYTES).then_some(bytes);
     Inspection {
         revision: bytes.as_deref().map(revision),
         status: status.into(),
-        settings,
-        pools,
+        profile,
         problems,
         problems_omitted,
         plan: validation.outcome.ok(),
@@ -122,10 +129,10 @@ mod tests {
             let plain = check(text.as_bytes(), path, profile);
             let marked = check(format!("\u{feff}{text}").as_bytes(), path, profile);
             assert_eq!(plain.status, "valid");
-            assert!(!plain.pools.is_empty());
+            let editable = plain.editable();
+            assert!(!editable.1.is_empty());
             assert_ne!(plain.revision, marked.revision);
-            assert_eq!(plain.settings, marked.settings);
-            assert_eq!(plain.pools, marked.pools);
+            assert_eq!(editable, marked.editable());
             assert_eq!(plain.plan, marked.plan);
         }
     }

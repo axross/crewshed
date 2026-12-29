@@ -88,6 +88,10 @@ impl Errors {
         self.limit == Some(self.items.len())
     }
 
+    pub(super) fn is_bounded(&self) -> bool {
+        self.limit.is_some()
+    }
+
     pub fn add_with(&mut self, problem: impl FnOnce() -> (KeyPath, Kind)) {
         if self.full() {
             self.omitted += 1;

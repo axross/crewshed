@@ -10,10 +10,24 @@ use super::fields::{Errors, Field};
 use super::patterns;
 use super::problem::{Key, KeyPath, Kind};
 
-/// returns the registration labels: the platform labels followed by the entry's own,
-/// or the platform labels and the routing label when the field is absent or empty;
-/// `None` after recording why a present list is unusable. a file whose routing label
-/// is unusable gives none, so its pools carry only the platform labels.
+pub(super) const MAX_COLLISION_LABEL_BYTES: usize = 1024;
+
+pub(super) fn inherited_labels(
+    profile: Profile,
+    os: Option<Os>,
+    routing_label: Option<&str>,
+) -> Vec<String> {
+    profile
+        .platform_labels(os)
+        .iter()
+        .copied()
+        .chain(routing_label)
+        .map(str::to_string)
+        .collect()
+}
+
+/// an empty list stands for inherited labels until the plan passes.
+/// one large default copied into thousands of rejected pools can exhaust memory.
 pub fn registration_labels(
     field: &Field,
     entry_path: &KeyPath,
@@ -25,12 +39,12 @@ pub fn registration_labels(
     let path = entry_path.key(Key::Labels);
     let platform = profile.platform_labels(os);
     let defaults = || -> Vec<String> {
-        platform
-            .iter()
-            .copied()
-            .chain(routing_label)
-            .map(str::to_string)
-            .collect()
+        if errors.is_bounded()
+            && routing_label.is_some_and(|label| label.len() > MAX_COLLISION_LABEL_BYTES)
+        {
+            return Vec::new();
+        }
+        inherited_labels(profile, os, routing_label)
     };
     let Some(value) = field.get() else {
         return Some(defaults());

@@ -233,12 +233,15 @@ fn read_root(root: &Value, cx: &mut Context) -> Option<Plan> {
     } else {
         None
     };
-    let entries = read_repositories(&root.repositories, routing_label.as_deref(), cx);
+    let mut entries = read_repositories(&root.repositories, routing_label.as_deref(), cx);
     if profile == Profile::Axmc {
         budget::check_budget(&entries, budget.as_ref(), &mut cx.errors);
     }
     if !cx.errors.is_empty() {
         return None;
+    }
+    for entry in entries.iter_mut().filter(|entry| entry.labels.is_empty()) {
+        entry.labels = labels::inherited_labels(profile, entry.os, routing_label.as_deref());
     }
     let settings = match (has_settings, routing_label, lifecycle) {
         (true, Some(routing_label), Some(lifecycle)) => Some(Settings {

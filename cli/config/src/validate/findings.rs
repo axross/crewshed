@@ -16,7 +16,7 @@ use super::toml_reader::{TomlReader, path_text as toml_path_text};
 use super::{CheckoutRule, Failure, Validation, inspect_tree, toml_document};
 
 /// stands where a problem names a value, in the words for a log.
-const LEFT_OUT: &str = "(left out)";
+pub(super) const LEFT_OUT: &str = "(left out)";
 
 /// one problem of a configuration.
 #[derive(Debug, Clone, PartialEq, Eq)]

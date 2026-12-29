@@ -4,6 +4,8 @@ use crate::fold;
 use crate::profile::Profile;
 
 use super::fields::Errors;
+use super::findings::LEFT_OUT;
+use super::labels::MAX_COLLISION_LABEL_BYTES;
 use super::plan::{Entry, PoolTarget};
 use super::problem::{Key, KeyPath, Kind};
 
@@ -24,14 +26,13 @@ struct Keys<'a> {
     name: String,
     scale_set: Option<String>,
     token_path: Option<String>,
-    /// the labels that are not platform labels of this entry's own OS, each with its
-    /// ASCII lowercase form; two entries' lists compare only when their OS is the
-    /// same.
-    routing_labels: Vec<(&'a str, String)>,
+    /// `None` represents the routing label, including explicit spellings in
+    /// a different case, so comparing two inherited labels takes constant time.
+    routing_labels: Vec<(&'a str, Option<String>)>,
 }
 
 impl<'a> Keys<'a> {
-    fn new(entry: &'a Entry, profile: Profile) -> Self {
+    fn new(entry: &'a Entry, profile: Profile, routing_label: Option<&'a str>) -> Self {
         let platform = profile.platform_labels(entry.os);
         Self {
             entry,
@@ -43,7 +44,17 @@ impl<'a> Keys<'a> {
                 .labels
                 .iter()
                 .filter(|label| !platform.iter().any(|known| fold::eq_ascii(known, label)))
-                .map(|label| (label.as_str(), label.to_ascii_lowercase()))
+                .map(String::as_str)
+                .map(|label| {
+                    let shared =
+                        routing_label.is_some_and(|routing| fold::eq_ascii(label, routing));
+                    (label, (!shared).then(|| label.to_ascii_lowercase()))
+                })
+                .chain(
+                    routing_label
+                        .filter(|_| entry.labels.is_empty())
+                        .map(|label| (label, None)),
+                )
                 .collect(),
         }
     }
@@ -65,8 +76,9 @@ pub fn check_entries(
 ) {
     let keys: Vec<Keys> = entries
         .iter()
-        .map(|entry| Keys::new(entry, profile))
+        .map(|entry| Keys::new(entry, profile, routing_label))
         .collect();
+    let bounded = errors.is_bounded();
     let mut previous_count = None;
     for (later, b) in keys.iter().enumerate().skip(1) {
         let counting = errors.full();
@@ -167,7 +179,16 @@ pub fn check_entries(
                 if overlap.peek().is_some() {
                     errors.add_with(|| {
                         let overlap: Vec<_> = overlap.collect();
-                        let labels = overlap.join(", ");
+                        let separator = ", ";
+                        let labels = if bounded
+                            && overlap.iter().map(|label| label.len()).sum::<usize>()
+                                + separator.len() * overlap.len().saturating_sub(1)
+                                > MAX_COLLISION_LABEL_BYTES
+                        {
+                            LEFT_OUT.to_string()
+                        } else {
+                            overlap.join(separator)
+                        };
                         if !organization_overlap {
                             (
                                 path.key(Key::Labels),

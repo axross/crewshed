@@ -172,3 +172,65 @@ fn json_keeps_no_unknown_key_in_either_result_including_a_parser_failure() {
         );
     }
 }
+
+#[test]
+fn a_large_inherited_label_keeps_the_first_hundred_collisions_with_their_peers() {
+    let label = "x".repeat(200_000);
+    let mut file =
+        format!("schema_version = 1\nrouting_label = '{label}'\nimage_name = 'image:tag'\n");
+    for pool in 0..15 {
+        file.push_str(&format!(
+            "[[pool]]\nname = 'p{pool:02}'\nrepository = 'o/r'\nrunners = 1\n"
+        ));
+    }
+    let (_, found, omitted) = check_toml(file.as_bytes(), Profile::Axpc, RULE);
+    assert_eq!(found.len(), 100);
+    assert_eq!(omitted, 5);
+    let pairs = (1..15).flat_map(|later| (0..later).map(move |earlier| (later, earlier)));
+    for (problem, (later, earlier)) in found.iter().zip(pairs) {
+        assert_eq!(problem.path, Some(format!("pool[{later}].labels")));
+        assert_eq!(
+            problem.message,
+            format!(
+                "ambiguous same-repository routing; labels '(left out)' also appear at pool[{earlier}]"
+            )
+        );
+    }
+    let one = VALID.replace("axpc", &label);
+    let (bounded, _, _) = check_toml(one.as_bytes(), Profile::Axpc, RULE);
+    assert_eq!(
+        bounded.outcome.unwrap(),
+        validate_toml_with(one.as_bytes(), Profile::Axpc, RULE)
+            .outcome
+            .unwrap()
+    );
+    let mixed = format!(
+        "{one}[[pool]]\nname = 's'\nrepository = 'o/r'\nrunners = 1\nlabels = ['{}']\n",
+        label.to_uppercase()
+    );
+    let (_, found, omitted) = check_toml(mixed.as_bytes(), Profile::Axpc, RULE);
+    assert_eq!(omitted, 0);
+    assert_eq!(found.len(), 1);
+    assert!(found[0].message.contains(LEFT_OUT));
+    let app = today(validate_toml_with(mixed.as_bytes(), Profile::Axpc, RULE).outcome);
+    assert!(app[0].contains(&label.to_uppercase()));
+}
+
+#[test]
+fn collision_label_limit_counts_the_separator_and_preserves_organization_advice() {
+    for size in [1024, 1025] {
+        let labels = format!(
+            "labels = ['axpc', '{}']\n",
+            "a".repeat(size - "axpc, ".len())
+        );
+        let file = format!(
+            "{VALID}{labels}[[pool]]\nname = 's'\norganization = 'o'\nrunner_group = 'group'\nrunners = 1\n{labels}"
+        );
+        let (_, found, omitted) = check_toml(file.as_bytes(), Profile::Axpc, RULE);
+        assert_eq!(omitted, 0);
+        assert_eq!(found.len(), 1);
+        let message = &found[0].message;
+        assert_eq!(message.contains(LEFT_OUT), size > 1024);
+        assert!(message.contains("shared routing_label"), "{message}");
+    }
+}

@@ -482,6 +482,26 @@ fn the_debug_form_of_a_request_shows_no_text_of_the_request_but_a_known_method()
 }
 
 #[test]
+fn config_checks_refuse_unknown_names_before_counting_edits() {
+    use crewshed_client::params::ConfigCheckParams;
+
+    let mut edits = vec![json!({"op":"remove_pool","pool":"a"}); 101];
+    for batch in [&edits[..0], &edits[..]] {
+        let params = json!({"revision":"r","edits":batch});
+        assert_eq!(
+            refusal::<ConfigCheckParams>(&params),
+            ("invalid_parameter", "params.edits".to_string())
+        );
+    }
+    edits[100][PLANTED] = json!(true);
+    let params = json!({"revision":"r","edits":edits});
+    assert_eq!(
+        refusal::<ConfigCheckParams>(&params),
+        ("unknown_parameter", "params.edits[100]".to_string())
+    );
+}
+
+#[test]
 fn config_checks_do_not_repeat_buffered_names_words_or_text() {
     use crewshed_client::params::ConfigCheckParams;
     for (edit, reason, path) in [

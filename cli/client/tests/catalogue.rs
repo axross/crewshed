@@ -1367,6 +1367,8 @@ fn known(rules: &serde_json::Map<String, Value>, place: &str) {
                 "required",
                 "additionalProperties",
                 "items",
+                "minItems",
+                "maxItems",
                 "enum",
                 "const",
                 "oneOf",
@@ -1751,6 +1753,17 @@ fn no_schema_of_a_result_a_topic_or_an_error_states_a_text_limit() {
 }
 
 #[test]
+fn config_checks_take_one_through_a_hundred_edits() {
+    for (count, taken) in [(0, false), (1, true), (100, true), (101, false)] {
+        let edits = vec![json!({"op":"remove_pool","pool":"p"}); count];
+        agree::<ConfigCheckParams>(
+            "config.check",
+            &[(json!({"revision":"r","edits":edits}), taken)],
+        );
+    }
+}
+
+#[test]
 fn configuration_files_count_utf8_bytes_and_edits_apply_each_keys_bounds() {
     let description = describe();
     let schema = &description
@@ -1803,8 +1816,11 @@ fn configuration_files_count_utf8_bytes_and_edits_apply_each_keys_bounds() {
         "config.check",
         &[
             (json!({"revision":"r"}), false),
-            (json!({"edits":[]}), false),
-            (json!({"file":"","edits":[],"revision":"r"}), false),
+            (json!({"edits":[{"op":"remove_pool","pool":"p"}]}), false),
+            (
+                json!({"file":"","edits":[{"op":"remove_pool","pool":"p"}],"revision":"r"}),
+                false,
+            ),
             (
                 json!({"revision":"r","edits":[{"op":"set","key":"labels","value":[["hidden"]]}]}),
                 false,

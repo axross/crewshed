@@ -145,6 +145,18 @@ fn check(
                     return fail("above the maximum");
                 }
             }
+            "minItems" => {
+                let least = usize::try_from(rule.as_u64().unwrap()).unwrap();
+                if value.as_array().is_some_and(|items| items.len() < least) {
+                    return fail("too few items");
+                }
+            }
+            "maxItems" => {
+                let most = usize::try_from(rule.as_u64().unwrap()).unwrap();
+                if value.as_array().is_some_and(|items| items.len() > most) {
+                    return fail("too many items");
+                }
+            }
             "minLength" => {
                 let least = usize::try_from(rule.as_u64().unwrap()).unwrap();
                 if value.as_str().is_some_and(|s| s.chars().count() < least) {

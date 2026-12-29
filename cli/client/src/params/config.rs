@@ -11,6 +11,17 @@ use super::{ParamError, Params, within};
 use crate::error::ReasonCode;
 use crate::limits::{self, Limit};
 
+const MIN_EDITS: usize = 1;
+const MAX_EDITS: usize = 100;
+
+fn check_count(count: usize) -> Result<(), ParamError> {
+    if (MIN_EDITS..=MAX_EDITS).contains(&count) {
+        Ok(())
+    } else {
+        Err(ParamError::invalid("params.edits"))
+    }
+}
+
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged, deny_unknown_fields)]
 pub enum ConfigCheckParams {
@@ -81,7 +92,10 @@ impl JsonSchema for ConfigCheckParams {
                     "description": "At most 1,048,576 UTF-8 bytes."
                 },
                 "revision": text(limits::REVISION),
-                "edits": {"type":"array","items": generator.subschema_for::<Edit>()}
+                "edits": {
+                    "type":"array", "items": generator.subschema_for::<Edit>(),
+                    "minItems":MIN_EDITS, "maxItems":MAX_EDITS
+                }
             },
             "oneOf": [
                 {"properties": {"file":false,"revision":false,"edits":false}},
@@ -219,6 +233,7 @@ impl Params for ConfigCheckParams {
             for (index, edit) in edits.iter().enumerate() {
                 edit_names(edit, &format!("params.edits[{index}]"))?;
             }
+            check_count(edits.len())?;
         }
         Ok(())
     }
@@ -232,6 +247,7 @@ impl Params for ConfigCheckParams {
                 }
             }
             Self::Edits { revision, edits } => {
+                check_count(edits.len())?;
                 within(limits::REVISION, revision, || "params.revision".into())?;
                 for (index, edit) in edits.iter().enumerate() {
                     edit.check(&format!("params.edits[{index}]"))?;

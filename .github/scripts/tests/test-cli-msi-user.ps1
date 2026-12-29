@@ -50,28 +50,23 @@ function Assert-Package {
     }
 }
 
-function Assert-Registration {
-    param([string]$Version)
+function Assert-Installation {
+    param([string]$ExpectedPath, [string]$Version)
     $installer = New-Object -ComObject WindowsInstaller.Installer
     $codes = @(Get-MsiField $installer RelatedProducts @($family))
     if (-not $Version) {
         if ($codes.Count -ne 0 -or ((Test-Path -LiteralPath $marker) -and
             (Get-Item -LiteralPath $marker).ValueCount -ne 0)) { throw 'CLI registration remains.' }
-        return
+    } else {
+        if ($codes.Count -ne 1) { throw "Expected one CLI registration, found $($codes.Count)." }
+        $products = @(Get-MsiField $installer ProductsEx @($codes[0], '', 7))
+        if ($products.Count -ne 1 -or (Get-MsiField $products[0] Context) -ne 2 -or
+            (Get-MsiField $products[0] InstallProperty @('VersionString')) -ne $Version -or
+            (Get-MsiField $products[0] InstallProperty @('ProductName')) -cne 'Crewshed CLI' -or
+            (Get-Item -LiteralPath $marker).GetValue('installed') -ne 1) {
+            throw "Expected only the unmanaged per-user Crewshed CLI $Version."
+        }
     }
-    if ($codes.Count -ne 1) { throw "Expected one CLI registration, found $($codes.Count)." }
-    $products = @(Get-MsiField $installer ProductsEx @($codes[0], '', 7))
-    if ($products.Count -ne 1 -or (Get-MsiField $products[0] Context) -ne 2 -or
-        (Get-MsiField $products[0] InstallProperty @('VersionString')) -ne $Version -or
-        (Get-MsiField $products[0] InstallProperty @('ProductName')) -cne 'Crewshed CLI' -or
-        (Get-Item -LiteralPath $marker).GetValue('installed') -ne 1) {
-        throw "Expected only the unmanaged per-user Crewshed CLI $Version."
-    }
-}
-
-function Assert-Installation {
-    param([string]$ExpectedPath, [string]$Version)
-    Assert-Registration $Version
     if ((Get-RawPath $machine) -cne $machinePath) { throw 'Machine PATH changed.' }
     if ((Get-RawPath 'HKCU:\Environment') -cne $ExpectedPath) { throw 'User PATH differs from expected entries.' }
     foreach ($file in $payload) {
@@ -141,7 +136,18 @@ try {
     $null = New-ItemProperty -LiteralPath $run -Name Crewshed -Value 'fixture'
 
     $other = "$destination-old;%USERPROFILE%\Other Tools"
-    foreach ($baseline in $other, "$destination;$other", "$other;$destination", "$destination\;$other") {
+    $expandable = '%LOCALAPPDATA%\Programs\crewshed-cli'
+    $baselines = @(
+        $other
+        "$destination;$other"
+        "$other;$destination"
+        "$destination\;$other"
+        "$expandable;$other"
+        "$other;$expandable"
+        "$expandable\;$other"
+        "$other;$expandable\"
+    )
+    foreach ($baseline in $baselines) {
         Add-Content -LiteralPath $log -Value "Testing user PATH baseline $baseline"
         $null = New-ItemProperty -LiteralPath 'HKCU:\Environment' -Name Path -PropertyType ExpandString -Value $baseline -Force
         $expected = if ($baseline -eq $other) { "$other;$destination" } else { $baseline }

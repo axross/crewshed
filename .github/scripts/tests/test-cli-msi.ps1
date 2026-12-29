@@ -8,23 +8,6 @@ if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hoste
     throw 'This test creates a user and changes installer policy on a disposable GitHub-hosted Windows x64 runner only.'
 }
 
-function Invoke-StandardUserTest {
-    param($Account, [securestring]$Password, [string]$Directory)
-    $credential = [pscredential]::new("$env:COMPUTERNAME\$($Account.Name)", $Password)
-    $arguments = "-NoProfile -ExecutionPolicy Bypass -File .\test-cli-msi-user.ps1 -ExpectedSid $($Account.SID.Value)"
-    $process = Start-Process powershell.exe -ArgumentList $arguments -WorkingDirectory $Directory -Credential $credential -LoadUserProfile -PassThru
-    $null = $process.Handle
-    if (-not $process.WaitForExit(8 * 60 * 1000)) {
-        & taskkill.exe /F /T /PID $process.Id | Out-Null
-        throw 'The standard user test timed out.'
-    }
-    $log = @(Get-Content -LiteralPath (Join-Path $Directory 'result.log'))
-    Write-Output $log
-    if ($process.ExitCode -ne 0 -or $log[-1] -cne 'Passed') {
-        throw "The standard user test failed (exit $($process.ExitCode))."
-    }
-}
-
 $stage = Join-Path $env:PUBLIC "cli-msi-$([guid]::NewGuid())"
 $null = New-Item -ItemType Directory -Path $stage
 try {
@@ -69,7 +52,25 @@ try {
         }
         try {
             $null = New-ItemProperty -LiteralPath $policy -Name DisableMSI -PropertyType DWord -Value 0 -Force
-            Invoke-StandardUserTest -Account $account -Password $password -Directory $stage
+            $credential = [pscredential]::new("$env:COMPUTERNAME\$($account.Name)", $password)
+            $arguments = @(
+                '-NoProfile', '-ExecutionPolicy', 'Bypass'
+                '-File', '.\test-cli-msi-user.ps1', '-ExpectedSid', $account.SID.Value
+            )
+            $process = Start-Process powershell.exe -ArgumentList $arguments -WorkingDirectory $stage -Credential $credential -LoadUserProfile -PassThru
+            $null = $process.Handle
+            if (-not $process.WaitForExit(8 * 60 * 1000)) {
+                & taskkill.exe /F /T /PID $process.Id | Out-Null
+                if ($LASTEXITCODE -ne 0) {
+                    throw "The standard user test timed out and taskkill exited $LASTEXITCODE. PID $($process.Id) may still be running."
+                }
+                throw 'The standard user test timed out and was terminated.'
+            }
+            $log = @(Get-Content -LiteralPath (Join-Path $stage 'result.log'))
+            Write-Output $log
+            if ($process.ExitCode -ne 0 -or $log[-1] -cne 'Passed') {
+                throw "The standard user test failed (exit $($process.ExitCode))."
+            }
         } finally {
             if ($null -ne $previous) {
                 Set-ItemProperty -LiteralPath $policy -Name DisableMSI -Value $previous

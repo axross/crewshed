@@ -51,7 +51,7 @@ function Assert-Package {
 }
 
 function Assert-Installation {
-    param([string]$ExpectedPath, [string]$Version)
+    param([string]$ExpectedPath, [string]$PathKind, [string]$Version, [switch]$OwnsPath)
     $installer = New-Object -ComObject WindowsInstaller.Installer
     $codes = @(Get-MsiField $installer RelatedProducts @($family))
     if (-not $Version) {
@@ -66,9 +66,15 @@ function Assert-Installation {
             (Get-Item -LiteralPath $marker).GetValue('installed') -ne 1) {
             throw "Expected only the unmanaged per-user Crewshed CLI $Version."
         }
+        $owner = (Get-Item -LiteralPath $marker).GetValue('path')
+        if ($OwnsPath -and $owner -ne 1) { throw 'The MSI lost ownership of its PATH entry.' }
+        if (-not $OwnsPath -and $null -ne $owner) { throw 'The MSI claimed an existing PATH entry.' }
     }
     if ((Get-RawPath $machine) -cne $machinePath) { throw 'Machine PATH changed.' }
     if ((Get-RawPath 'HKCU:\Environment') -cne $ExpectedPath) { throw 'User PATH differs from expected entries.' }
+    if ((Get-Item -LiteralPath 'HKCU:\Environment').GetValueKind('Path') -ne $PathKind) {
+        throw "User PATH did not retain its $PathKind registry type."
+    }
     foreach ($file in $payload) {
         $installed = Join-Path $destination $file
         if ($Version) {
@@ -137,8 +143,10 @@ try {
 
     $other = "$destination-old;%USERPROFILE%\Other Tools"
     $expandable = '%LOCALAPPDATA%\Programs\crewshed-cli'
+    $profileEntry = '%USERPROFILE%\AppData\Local\Programs\crewshed-cli'
     $baselines = @(
         $other
+        $destination
         "$destination;$other"
         "$other;$destination"
         "$destination\;$other"
@@ -146,18 +154,25 @@ try {
         "$other;$expandable"
         "$expandable\;$other"
         "$other;$expandable\"
+        if ([Environment]::ExpandEnvironmentVariables($profileEntry) -eq $destination) {
+            "$profileEntry;$other"
+        } else {
+            Add-Content -LiteralPath $log -Value 'Skipped the profile-relative PATH case because Local AppData is redirected.'
+        }
     )
     foreach ($baseline in $baselines) {
-        Add-Content -LiteralPath $log -Value "Testing user PATH baseline $baseline"
-        $null = New-ItemProperty -LiteralPath 'HKCU:\Environment' -Name Path -PropertyType ExpandString -Value $baseline -Force
-        $expected = if ($baseline -eq $other) { "$other;$destination" } else { $baseline }
-        Assert-Installation $baseline
+        $kind = if ($baseline -eq $destination) { 'String' } else { 'ExpandString' }
+        Add-Content -LiteralPath $log -Value "Testing $kind user PATH baseline $baseline"
+        $null = New-ItemProperty -LiteralPath 'HKCU:\Environment' -Name Path -PropertyType $kind -Value $baseline -Force
+        $ownsPath = $baseline -eq $other
+        $expected = if ($ownsPath) { "$other;$destination" } else { $baseline }
+        Assert-Installation $baseline $kind
         foreach ($version in '0.1.0', '0.2.0', '0.2.0') {
             Invoke-Installer /i $version
-            Assert-Installation $expected $version
+            Assert-Installation $expected $kind $version -OwnsPath:$ownsPath
         }
         Invoke-Installer /x '0.2.0'
-        Assert-Installation $baseline
+        Assert-Installation $baseline $kind
     }
     Add-Content -LiteralPath $log -Value 'Passed'
 } catch {

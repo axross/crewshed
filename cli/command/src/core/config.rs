@@ -65,9 +65,10 @@ pub(super) async fn show(
     invocation: &Invocation,
     output: &mut Output<'_>,
 ) -> Result<u8, Failure> {
-    let result: ConfigRead = online(finder, "config.read", &NoParams {}, output)
-        .await?
-        .unwrap_or_else(|| offline::show(invocation, &finder.places));
+    let result: ConfigRead = match online(finder, "config.read", &NoParams {}, output).await? {
+        Some(result) => result,
+        None => offline::show(offline::examine(invocation, &finder.places, None).await?),
+    };
     let mut lines = vec![format!("config.toml  {}", result.status)];
     if let Some(revision) = &result.revision {
         lines.push(format!("Revision  {revision}"));
@@ -111,7 +112,7 @@ pub(super) async fn check(
             Ok(Ok(file)) => ConfigCheckParams::File { file },
             Ok(Err(message)) => {
                 return report(
-                    &ConfigCheck {
+                    ConfigCheck {
                         valid: false,
                         problems: vec![Problem {
                             path: None,
@@ -130,19 +131,20 @@ pub(super) async fn check(
     } else {
         ConfigCheckParams::Disk {}
     };
-    let result = online(finder, "config.check", &params, output)
-        .await?
-        .unwrap_or_else(|| {
-            let file = match &params {
-                ConfigCheckParams::File { file } => Some(file.as_str()),
+    let result = match online(finder, "config.check", &params, output).await? {
+        Some(result) => result,
+        None => {
+            let file = match params {
+                ConfigCheckParams::File { file } => Some(file),
                 _ => None,
             };
-            offline::check(invocation, &finder.places, file)
-        });
-    report(&result, output)
+            offline::check(offline::examine(invocation, &finder.places, file).await?)
+        }
+    };
+    report(result, output)
 }
 
-fn report(result: &ConfigCheck, output: &mut Output<'_>) -> Result<u8, Failure> {
+fn report(result: ConfigCheck, output: &mut Output<'_>) -> Result<u8, Failure> {
     let mut lines = vec![
         if result.valid {
             "Valid configuration."
@@ -173,13 +175,18 @@ fn report(result: &ConfigCheck, output: &mut Output<'_>) -> Result<u8, Failure> 
     for repository in result.repositories_released.iter().flatten() {
         lines.push(format!("Released repository {repository:?}"));
     }
-    output.result(result, &lines.join("\n"));
+    output.result(&result, &lines.join("\n"));
     if !result.valid {
-        return Err(Box::new(RpcError::of(
+        let mut error = RpcError::of(
             ReasonCode::ConfigInvalid,
             "the configuration is invalid",
             "Correct the reported problems and check again.",
-        )));
+        );
+        if output.json() {
+            error.data.problems = Some(result.problems);
+            error.data.problems_omitted = Some(result.problems_omitted);
+        }
+        return Err(Box::new(error));
     }
     Ok(output.done())
 }

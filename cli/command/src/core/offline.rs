@@ -1,15 +1,21 @@
 //! use the core's account directory even when checking a proposed file elsewhere.
 
-use crewshed_client::error::Problem;
+use crewshed_client::error::{Problem, ReasonCode, RpcError};
 use crewshed_client::places::Places;
 use crewshed_client::result::{ConfigCheck, ConfigRead};
 use crewshed_config::inspect::{self, Inspection};
 use crewshed_config::profile::Profile;
 use crewshed_config::validate::findings::Finding;
 
+use super::Failure;
 use crate::args::Invocation;
+use crate::output::REPORT_A_DEFECT;
 
-fn examine(invocation: &Invocation, places: &Places, toml: Option<&str>) -> Inspection {
+pub(super) async fn examine(
+    invocation: &Invocation,
+    places: &Places,
+    toml: Option<String>,
+) -> Result<Inspection, Failure> {
     let folder = places.folder();
     // on unix the test core's channel has its own subdirectory.
     #[cfg(debug_assertions)]
@@ -18,10 +24,18 @@ fn examine(invocation: &Invocation, places: &Places, toml: Option<&str>) -> Insp
     let _ = invocation;
     let path = folder.join("config.toml");
     let profile = Profile::of_this_machine().unwrap_or(Profile::Axpc);
-    match toml {
+    tokio::task::spawn_blocking(move || match toml {
         Some(text) => inspect::check(text.as_bytes(), &path, profile),
         None => inspect::read(&path, profile),
-    }
+    })
+    .await
+    .map_err(|_| {
+        Box::new(RpcError::of(
+            ReasonCode::CoreFault,
+            "the configuration reader stopped unexpectedly",
+            REPORT_A_DEFECT,
+        ))
+    })
 }
 
 fn problem(finding: Finding) -> Problem {
@@ -32,8 +46,7 @@ fn problem(finding: Finding) -> Problem {
     }
 }
 
-pub(super) fn show(invocation: &Invocation, places: &Places) -> ConfigRead {
-    let file = examine(invocation, places, None);
+pub(super) fn show(file: Inspection) -> ConfigRead {
     ConfigRead {
         revision: file.revision,
         status: file.status,
@@ -44,8 +57,7 @@ pub(super) fn show(invocation: &Invocation, places: &Places) -> ConfigRead {
     }
 }
 
-pub(super) fn check(invocation: &Invocation, places: &Places, toml: Option<&str>) -> ConfigCheck {
-    let file = examine(invocation, places, toml);
+pub(super) fn check(file: Inspection) -> ConfigCheck {
     let mut problems: Vec<_> = file.problems.into_iter().map(problem).collect();
     if file.status == "missing" {
         problems.push(Problem {

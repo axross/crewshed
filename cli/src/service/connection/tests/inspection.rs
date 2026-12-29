@@ -312,3 +312,57 @@ async fn a_large_shared_label_keeps_the_first_hundred_collisions_in_every_answer
     }
     assert!(peer.ask("core.status", json!({})).await["result"].is_object());
 }
+
+#[tokio::test]
+async fn changing_a_large_routing_default_only_restarts_pools_that_inherit_it() {
+    use std::fmt::Write;
+
+    let label = "a".repeat(200_000);
+    let mut file =
+        format!("schema_version=1\nrouting_label='{label}'\nimage_name='runner:local'\n");
+    for index in 1..=100 {
+        writeln!(
+            file,
+            "[[pool]]\nname='p{index:03}'\nrepository='o/r{index}'\nrunners=1"
+        )
+        .unwrap();
+    }
+    file.push_str("[[pool]]\nname='fixed'\nrepository='o/fixed'\nrunners=1\nlabels=['fixed']\n");
+    let core = Core::with_config(
+        Limits::default(),
+        |_| {},
+        Arc::new(MemoryTokenStore::default()),
+        &file,
+    );
+    let mut peer = core.peer().await;
+    let read = peer.ask("config.read", json!({})).await;
+    assert_eq!(read["result"]["status"], "valid");
+    assert_eq!(read["result"]["settings"]["routing_label"], label);
+    let proposal = json!({
+        "revision":read["result"]["revision"],
+        "edits":[{"op":"set","key":"routing_label","value":"b".repeat(200_000)}]
+    });
+    let checked = peer.ask("config.check", proposal).await;
+    assert_eq!(checked["result"]["valid"], true);
+    assert_eq!(checked["result"]["repositories_released"], json!([]));
+    let effects = checked["result"]["effects"].as_array().unwrap();
+    assert_eq!(effects.len(), 101);
+    for (index, effect) in (1..=100).zip(effects) {
+        assert_eq!(effect["pool"], format!("p{index:03}"));
+        assert_eq!(effect["change"], "restarted");
+        assert_eq!(effect["stops_runners"], false);
+    }
+    assert_eq!(effects[100]["pool"], "fixed");
+    assert_eq!(effects[100]["change"], "unchanged");
+    let disk = peer.ask("config.check", json!({})).await;
+    assert_eq!(disk["result"]["valid"], true);
+    let unchanged = disk["result"]["effects"].as_array().unwrap();
+    assert_eq!(unchanged.len(), 101);
+    assert!(
+        unchanged
+            .iter()
+            .all(|effect| effect["change"] == "unchanged")
+    );
+    let status = peer.ask("core.status", json!({})).await;
+    assert_eq!(status["result"]["runners"]["slots"], 101);
+}

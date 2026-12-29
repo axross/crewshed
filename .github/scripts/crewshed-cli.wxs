@@ -46,9 +46,20 @@
     <SetProperty
       Id="CliViaAbsolutePath"
       Value="1"
-      Before="SetCliViaVariable"
+      Before="SetQuotedAbsolute"
       Condition="PathEntries ~&gt;&lt; CliEntry OR PathEntries ~&lt;&lt; FirstExpandableEntry OR
         PathEntries ~&gt;&lt; CliFolderEntry OR PathEntries ~&lt;&lt; FirstExpandableFolder"
+    />
+    <SetProperty Id="QuotedEntry" Value=';"[LocalAppDataFolder]Programs\crewshed-cli";' Before="SetQuotedAbsolute" />
+    <SetProperty Id="FirstQuotedEntry" Value=';#%"[LocalAppDataFolder]Programs\crewshed-cli";' Before="SetQuotedAbsolute" />
+    <SetProperty Id="QuotedFolder" Value=';"[LocalAppDataFolder]Programs\crewshed-cli\";' Before="SetQuotedAbsolute" />
+    <SetProperty Id="FirstQuotedFolder" Value=';#%"[LocalAppDataFolder]Programs\crewshed-cli\";' Before="SetQuotedAbsolute" />
+    <SetProperty
+      Id="QuotedAbsolute"
+      Value="1"
+      Before="SetCliViaVariable"
+      Condition="PathEntries ~&gt;&lt; QuotedEntry OR PathEntries ~&lt;&lt; FirstQuotedEntry OR
+        PathEntries ~&gt;&lt; QuotedFolder OR PathEntries ~&lt;&lt; FirstQuotedFolder"
     />
 
     <!-- only REG_EXPAND_SZ resolves a literal %LOCALAPPDATA% in the user's PATH. -->
@@ -59,10 +70,22 @@
     <SetProperty
       Id="CliViaVariable"
       Value="1"
-      Before="SetCliViaProfile"
+      Before="SetQuotedVariable"
       Condition="USER_PATH &lt;&lt; &quot;#%&quot; AND
         (PathEntries ~&gt;&lt; VariableEntry OR PathEntries ~&lt;&lt; FirstVariableEntry OR
          PathEntries ~&gt;&lt; VariableFolder OR PathEntries ~&lt;&lt; FirstVariableFolder)"
+    />
+    <Property Id="QuotedVariableEntry" Value=';"%LOCALAPPDATA%\Programs\crewshed-cli";' />
+    <Property Id="FirstQuotedVariableEntry" Value=';#%"%LOCALAPPDATA%\Programs\crewshed-cli";' />
+    <Property Id="QuotedVariableFolder" Value=';"%LOCALAPPDATA%\Programs\crewshed-cli\";' />
+    <Property Id="FirstQuotedVariableFolder" Value=';#%"%LOCALAPPDATA%\Programs\crewshed-cli\";' />
+    <SetProperty
+      Id="QuotedVariable"
+      Value="1"
+      Before="SetCliViaProfile"
+      Condition="USER_PATH &lt;&lt; &quot;#%&quot; AND
+        (PathEntries ~&gt;&lt; QuotedVariableEntry OR PathEntries ~&lt;&lt; FirstQuotedVariableEntry OR
+         PathEntries ~&gt;&lt; QuotedVariableFolder OR PathEntries ~&lt;&lt; FirstQuotedVariableFolder)"
     />
 
     <!-- a redirected LocalAppDataFolder can be outside the profile. -->
@@ -74,10 +97,22 @@
     <SetProperty
       Id="CliViaProfile"
       Value="1"
-      Before="CostFinalize"
+      Before="SetQuotedProfile"
       Condition="USER_PATH &lt;&lt; &quot;#%&quot; AND LocalAppDataFolder ~= ProfileLocal AND
         (PathEntries ~&gt;&lt; ProfileEntry OR PathEntries ~&lt;&lt; FirstProfileEntry OR
          PathEntries ~&gt;&lt; ProfileFolder OR PathEntries ~&lt;&lt; FirstProfileFolder)"
+    />
+    <Property Id="QuotedProfileEntry" Value=';"%USERPROFILE%\AppData\Local\Programs\crewshed-cli";' />
+    <Property Id="FirstQuotedProfileEntry" Value=';#%"%USERPROFILE%\AppData\Local\Programs\crewshed-cli";' />
+    <Property Id="QuotedProfileFolder" Value=';"%USERPROFILE%\AppData\Local\Programs\crewshed-cli\";' />
+    <Property Id="FirstQuotedProfileFolder" Value=';#%"%USERPROFILE%\AppData\Local\Programs\crewshed-cli\";' />
+    <SetProperty
+      Id="QuotedProfile"
+      Value="1"
+      Before="CostFinalize"
+      Condition="USER_PATH &lt;&lt; &quot;#%&quot; AND LocalAppDataFolder ~= ProfileLocal AND
+        (PathEntries ~&gt;&lt; QuotedProfileEntry OR PathEntries ~&lt;&lt; FirstQuotedProfileEntry OR
+         PathEntries ~&gt;&lt; QuotedProfileFolder OR PathEntries ~&lt;&lt; FirstQuotedProfileFolder)"
     />
 
     <Feature Id="Main" Level="1">
@@ -94,7 +129,7 @@
         Directory="CliFolder"
         Guid="735BAC5B-0471-4D0A-8C96-B411CCAACBEF"
         Condition="((Installed OR WIX_UPGRADE_DETECTED) AND CLI_PATH_OWNER = &quot;#1&quot;) OR NOT
-          (CliViaAbsolutePath OR CliViaVariable OR CliViaProfile)"
+          (CliViaAbsolutePath OR QuotedAbsolute OR CliViaVariable OR QuotedVariable OR CliViaProfile OR QuotedProfile)"
       >
         <RegistryValue Root="HKCU" Key="Software\axross\crewshed-cli" Name="path" Type="integer" Value="1" KeyPath="yes" />
         <Environment Id="CliPath" Name="Path" Action="set" Part="last" System="no" Value="[UserProgramsFolder]crewshed-cli" />

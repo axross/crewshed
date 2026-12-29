@@ -38,6 +38,7 @@ impl Hub {
             let path = self.configured.path.clone();
             let loaded = std::sync::Arc::clone(&self.configured.loaded);
             let runners = self.fleet.loss.runners.clone();
+            let interrupted = self.fleet.interrupted.clone();
             self.inspections.spawn(async move {
                 let result = tokio::task::spawn_blocking(move || {
                     let Some(params) = params else {
@@ -55,7 +56,7 @@ impl Hub {
                     };
                     let proposed = proposal(params, &path, profile)?;
                     let before = loaded.in_use.as_ref().map(|current| &current.plan);
-                    let check = check(proposed, before, &runners);
+                    let check = check(proposed, before, interrupted.as_deref(), &runners);
                     serde_json::to_value(check).map_err(|_| errors::fault())
                 })
                 .await
@@ -131,13 +132,14 @@ pub(super) fn project(
 fn check(
     proposed: Inspection,
     before: Option<&Plan>,
+    interrupted: Option<&Plan>,
     runners: &[crewshed_client::loss::RunnerRef],
 ) -> ConfigCheck {
     let (effects, repositories_released) = proposed
         .plan
         .as_ref()
         .map(|next| {
-            let pools = project(effects(before, next), runners);
+            let pools = project(effects(interrupted.or(before), next), runners);
             (pools, released(before, next))
         })
         .unwrap_or_default();

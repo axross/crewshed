@@ -17,10 +17,12 @@ impl<B: Backend, R, M> Host<'_, B, R, M> {
         configured: &mut Configured,
         runtime: &Runtime<'_, B, R, M>,
     ) {
-        let entries = match &configured.loaded.in_use {
-            Some(current) if fleet.since.is_some() => current.plan.entries.as_slice(),
-            Some(_) => return,
-            None => &[],
+        let interrupted = fleet.interrupted.clone();
+        let entries = match (interrupted.as_deref(), &configured.loaded.in_use) {
+            (Some(plan), _) => plan.entries.as_slice(),
+            (_, Some(current)) if fleet.since.is_some() => current.plan.entries.as_slice(),
+            (_, Some(_)) => return,
+            (_, None) => &[],
         };
         let mut inner = Inner::new(Phase::Running);
         inner.skips.clone_from(&runtime.skips);

@@ -33,6 +33,8 @@ pub(in crate::service) struct Fleet {
     pub applying: bool,
     pub apply_id: Option<String>,
     pub cancel_apply: Option<watch::Sender<bool>>,
+    pub remaining: Option<watch::Receiver<Option<Arc<Plan>>>>,
+    pub interrupted: Option<Arc<Plan>>,
     pub preparing_write: bool,
     pub starting: Option<String>,
     pub stopping: bool,
@@ -438,6 +440,11 @@ impl Hub {
             Event::ImageChecked(result) => self.image_checked(result),
             Event::Applied(result) => {
                 self.fleet.applying = false;
+                self.fleet.interrupted = self
+                    .fleet
+                    .remaining
+                    .take()
+                    .and_then(|plan| plan.borrow().clone());
                 self.finish_write(result.err(), None);
             }
             Event::Checked(result) => self.checked(result),
@@ -460,6 +467,8 @@ impl Hub {
             }
             Event::Signal(_) => {}
             Event::Ended(cause) => {
+                self.fleet.remaining = None;
+                self.fleet.interrupted = None;
                 self.fail_write();
                 self.abandon_check(busy());
                 self.interrupt_wait(

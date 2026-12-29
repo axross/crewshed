@@ -733,16 +733,39 @@ async fn cancelling_a_waiting_stop_does_not_resume_an_abandoned_slot_addition() 
             tokio::time::sleep(REFRESH).await;
         }
         assert_eq!(wait_for(&mut peer, &apply).await, abandoned);
-        let state = shared.state.borrow();
-        assert_eq!(
-            state.configuration.last_apply.as_ref().unwrap().outcome,
-            "abandoned"
-        );
-        assert_eq!(state.activity.word, "none");
-        assert!(state.runners.wanted && state.runners.running);
-        assert_eq!(state.runners.up, 1);
-        assert_eq!(case.backend.running_containers(), original);
-        assert_eq!(case.registrar.seen.borrow().len(), 1);
+        {
+            let state = shared.state.borrow();
+            assert_eq!(
+                state.configuration.last_apply.as_ref().unwrap().outcome,
+                "abandoned"
+            );
+            assert_eq!(state.activity.word, "none");
+            assert!(state.runners.wanted && state.runners.running);
+            assert_eq!(state.runners.up, 1);
+            assert_eq!(case.backend.running_containers(), original);
+            assert_eq!(case.registrar.seen.borrow().len(), 1);
+        }
+        let retry = peer
+            .ask(
+                "config.reload",
+                json!({"revision":apply["result"]["revision"]}),
+            )
+            .await;
+        let done = wait_for(&mut peer, &retry).await;
+        assert_eq!(done["result"]["applied"], true, "{done}");
+        timeout(Duration::from_secs(5), async {
+            shared
+                .state
+                .clone()
+                .wait_for(|s| s.runners.up == 2)
+                .await
+                .unwrap();
+        })
+        .await
+        .expect("a reload starts the outstanding slot");
+        assert!(case.backend.running_containers().contains(&original[0]));
+        assert_eq!(case.registrar.seen.borrow().len(), 2);
+        assert_eq!(wait_for(&mut peer, &apply).await, abandoned);
     })
     .await;
 }

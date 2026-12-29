@@ -55,6 +55,8 @@ pub struct ApplyOrder {
     pub plan: Plan,
     pub effects: Vec<Effect>,
     pub cancelled: watch::Receiver<bool>,
+    /// the previous plan until work begins, then the surviving pools on interruption.
+    pub remaining: watch::Sender<Option<std::sync::Arc<Plan>>>,
     #[cfg(test)]
     pub test_root: Option<std::path::PathBuf>,
 }
@@ -865,6 +867,9 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
                 () = wait_for_stop(&mut stopping) => return,
                 outcome = self.apply(&order, running, stop) => outcome,
             };
+            if !*order.cancelled.borrow() {
+                order.remaining.send_replace(None);
+            }
             self.applied.send_replace(outcome.err());
         }
     }
@@ -908,6 +913,29 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
                 .filter(|effect| effect.change != Change::Unchanged)
                 .map(|effect| effect.pool.as_str())
                 .collect();
+            let mut remaining = plan.clone();
+            let mut active = BTreeMap::new();
+            for ((name, number), slot) in running.slots.borrow().iter() {
+                if !*slot.stop.borrow() {
+                    active.insert(name.clone(), *number);
+                }
+            }
+            remaining.entries.retain_mut(|entry| {
+                if !changed.contains(entry.name.as_str()) {
+                    return true;
+                }
+                let Some(&slots) = active.get(&entry.name) else {
+                    return false;
+                };
+                entry.slots = slots;
+                if let Some(listener) = running.listeners.borrow().get(&entry.name) {
+                    listener.capacity.send_replace(slots);
+                }
+                true
+            });
+            order
+                .remaining
+                .send_replace(Some(std::sync::Arc::new(remaining)));
             for pools in [
                 &running.wanted,
                 &running.deferred,

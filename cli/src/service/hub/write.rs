@@ -136,6 +136,7 @@ impl Hub {
         };
         let path = self.configured.path.clone();
         let current = self.configured.loaded.clone();
+        let interrupted = self.fleet.interrupted.clone();
         let readers = self.fleet.readers();
         self.fleet.preparing_write = true;
         self.writes.pending = Some(Pending {
@@ -149,7 +150,7 @@ impl Hub {
                 let _permit = permit;
                 let before = current.in_use.as_ref().map(|c| &c.plan);
                 config::prepare(path, profile, current.clone(), change).map(|file| Proposal {
-                    effects: effects(before, &file.plan),
+                    effects: effects(interrupted.as_deref().or(before), &file.plan),
                     released: released(before, &file.plan),
                     file,
                     facts: BTreeMap::new(),
@@ -221,11 +222,11 @@ impl Hub {
             return;
         }
         let previous = self
-            .configured
-            .loaded
-            .in_use
-            .as_ref()
-            .and_then(|c| c.plan.image_name.as_ref());
+            .fleet
+            .interrupted
+            .as_deref()
+            .or_else(|| self.configured.loaded.in_use.as_ref().map(|c| &c.plan))
+            .and_then(|plan| plan.image_name.as_ref());
         if self.fleet.active {
             let plan = &proposal.file.plan;
             if let Some(image) = &plan.image_name
@@ -332,7 +333,11 @@ impl Hub {
         options: Options,
         origin: ClientInfo,
     ) -> Result<OrPreview<ConfigApplied>, Box<RpcError>> {
-        let previous = self.configured.loaded.in_use.as_ref().map(|c| &c.plan);
+        let previous = self
+            .fleet
+            .interrupted
+            .as_deref()
+            .or_else(|| self.configured.loaded.in_use.as_ref().map(|c| &c.plan));
         let loss = affected(&proposal, &self.fleet.loss, previous);
         if options.preview {
             return Ok(OrPreview::Preview { preview: loss });
@@ -355,6 +360,13 @@ impl Hub {
         } = proposal;
         let revision = file.revision.clone();
         let mut configured = file.commit()?;
+        let dispatch = self.fleet.active && effects.iter().any(|e| e.change != Change::Unchanged);
+        let prior = if dispatch {
+            previous.cloned().map(Arc::new)
+        } else {
+            None
+        };
+        self.fleet.interrupted = None;
         for (key, fact) in std::mem::take(&mut self.configured.tokens) {
             if facts.contains_key(&key)
                 || matches!(
@@ -378,15 +390,18 @@ impl Hub {
             reason: None,
         });
         self.writes.failed_jobs = loss.running_jobs;
-        if self.fleet.active && effects.iter().any(|e| e.change != Change::Unchanged) {
+        if dispatch {
             self.fleet.since = Some(now);
             self.fleet.applying = true;
             let (cancel, cancelled) = watch::channel(false);
             self.fleet.cancel_apply = Some(cancel);
+            let (remaining, progress) = watch::channel(prior);
+            self.fleet.remaining = Some(progress);
             self.fleet.order = self.configured.loaded.in_use.as_ref().map(|c| ApplyOrder {
                 plan: c.plan.clone(),
                 effects,
                 cancelled,
+                remaining,
                 #[cfg(test)]
                 test_root: self.configured.path.parent().map(std::path::Path::to_owned),
             });

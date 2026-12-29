@@ -38,11 +38,25 @@
          entry only. delimit both sides so a sibling like crewshed-cli-old
          does not count. component conditions are evaluated at CostFinalize. -->
     <Property Id="PathEntries" Hidden="yes" />
-    <SetProperty Id="PathEntries" Value=";[USER_PATH];" Before="CostFinalize" />
+    <SetProperty Id="PathEntries" Value=";[USER_PATH];" Before="SetCliViaVariable" />
     <SetProperty Id="CliEntry" Value=";[LocalAppDataFolder]Programs\crewshed-cli;" Before="CostFinalize" />
     <SetProperty Id="FirstExpandableEntry" Value=";#%[LocalAppDataFolder]Programs\crewshed-cli;" Before="CostFinalize" />
     <SetProperty Id="CliFolderEntry" Value=";[LocalAppDataFolder]Programs\crewshed-cli\;" Before="CostFinalize" />
     <SetProperty Id="FirstExpandableFolder" Value=";#%[LocalAppDataFolder]Programs\crewshed-cli\;" Before="CostFinalize" />
+
+    <!-- only REG_EXPAND_SZ resolves a literal %LOCALAPPDATA% in the user's PATH. -->
+    <Property Id="VariableEntry" Value=";%LOCALAPPDATA%\Programs\crewshed-cli;" />
+    <Property Id="FirstVariableEntry" Value=";#%%LOCALAPPDATA%\Programs\crewshed-cli;" />
+    <Property Id="VariableFolder" Value=";%LOCALAPPDATA%\Programs\crewshed-cli\;" />
+    <Property Id="FirstVariableFolder" Value=";#%%LOCALAPPDATA%\Programs\crewshed-cli\;" />
+    <SetProperty
+      Id="CliViaVariable"
+      Value="1"
+      Before="CostFinalize"
+      Condition="USER_PATH &lt;&lt; &quot;#%&quot; AND
+        (PathEntries ~&gt;&lt; VariableEntry OR PathEntries ~&lt;&lt; FirstVariableEntry OR
+         PathEntries ~&gt;&lt; VariableFolder OR PathEntries ~&lt;&lt; FirstVariableFolder)"
+    />
 
     <Feature Id="Main" Level="1">
       <Component Id="CliPayload" Directory="CliFolder" Guid="02FB70C7-BF5F-48F0-8D52-A18E5EF52194">
@@ -58,7 +72,7 @@
         Directory="CliFolder"
         Guid="735BAC5B-0471-4D0A-8C96-B411CCAACBEF"
         Condition="((Installed OR WIX_UPGRADE_DETECTED) AND CLI_PATH_OWNER = &quot;#1&quot;) OR NOT
-          (PathEntries ~&gt;&lt; CliEntry OR PathEntries ~&lt;&lt; FirstExpandableEntry OR
+          (CliViaVariable OR PathEntries ~&gt;&lt; CliEntry OR PathEntries ~&lt;&lt; FirstExpandableEntry OR
            PathEntries ~&gt;&lt; CliFolderEntry OR PathEntries ~&lt;&lt; FirstExpandableFolder)"
       >
         <RegistryValue Root="HKCU" Key="Software\axross\crewshed-cli" Name="path" Type="integer" Value="1" KeyPath="yes" />

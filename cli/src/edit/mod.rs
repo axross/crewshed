@@ -162,6 +162,14 @@ impl ConfigFile {
         &self.bytes
     }
 
+    #[cfg(feature = "service")]
+    pub(crate) fn commit_validated(&self, contents: &[u8]) -> Result<(), EditError> {
+        if contents == self.bytes {
+            return replace::check_unchanged(&self.path, &self.bytes);
+        }
+        replace::replace(&self.path, &self.bytes, &self.permissions, contents)
+    }
+
     /// applies `edits` to the bytes that were read, in order, each against the document
     /// the ones before it left, and replaces the file with the result when it is valid
     /// for `host` under `checkout` and the file still holds the bytes that were read.

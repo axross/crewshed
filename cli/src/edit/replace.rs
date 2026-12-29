@@ -52,15 +52,23 @@ fn replace_with(
     write_contents(&mut file, contents, permissions)
         .map_err(|error| failed(Operation::Write, error))?;
     drop(file);
-    match read_limited(path, expected.len()) {
-        Ok((now, _)) if now == expected => {}
-        Ok(_) => return Err(EditError::Changed),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Err(EditError::Changed),
-        Err(error) => return Err(failed(Operation::Read, error)),
-    }
+    check_unchanged(path, expected)?;
     rename(&temporary.path, path).map_err(|error| failed(Operation::Replace, error))?;
     temporary.renamed = true;
     Ok(())
+}
+
+pub(super) fn check_unchanged(path: &Path, expected: &[u8]) -> Result<(), EditError> {
+    match read_limited(path, expected.len()) {
+        Ok((now, _)) if now == expected => Ok(()),
+        Ok(_) => Err(EditError::Changed),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Err(EditError::Changed),
+        Err(error) => Err(EditError::Io {
+            path: path.to_path_buf(),
+            operation: Operation::Read,
+            kind: error.kind(),
+        }),
+    }
 }
 
 fn write_contents(

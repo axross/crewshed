@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package
+    Name="Crewshed CLI"
+    Manufacturer="axross"
+    Version="$(CliVersion)"
+    UpgradeCode="4BA3609D-F349-4583-9183-2D65C6B5B9E3"
+    Scope="perUser"
+    Language="1033"
+    InstallerVersion="500"
+    Compressed="yes"
+  >
+    <MajorUpgrade
+      DowngradeErrorMessage="A newer version of Crewshed CLI is already installed."
+      AllowSameVersionUpgrades="yes"
+      Schedule="afterInstallInitialize"
+    />
+    <MediaTemplate EmbedCab="yes" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/axross/crewshed" />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="UserProgramsFolder" Name="Programs">
+        <Directory Id="CliFolder" Name="crewshed-cli" />
+      </Directory>
+    </StandardDirectory>
+
+    <!-- AppSearch sees the old product before RemoveExistingProducts runs.
+         carry ownership forward only when replacing an installed CLI. -->
+    <Property Id="CLI_PATH_OWNER">
+      <RegistrySearch Id="CliPathOwner" Root="HKCU" Key="Software\axross\crewshed-cli" Name="path" Type="raw" />
+    </Property>
+    <Property Id="USER_PATH" Hidden="yes">
+      <RegistrySearch Id="UserPath" Root="HKCU" Key="Environment" Name="Path" Type="raw" />
+    </Property>
+
+    <!-- RegLocator prefixes REG_EXPAND_SZ with #%, which precedes the first
+         entry only. delimit both sides so a sibling like crewshed-cli-old
+         does not count. component conditions are evaluated at CostFinalize. -->
+    <Property Id="PathEntries" Hidden="yes" />
+    <SetProperty Id="PathEntries" Value=";[USER_PATH];" Before="SetCliViaAbsolutePath" />
+    <SetProperty Id="CliEntry" Value=";[LocalAppDataFolder]Programs\crewshed-cli;" Before="SetCliViaAbsolutePath" />
+    <SetProperty Id="FirstExpandableEntry" Value=";#%[LocalAppDataFolder]Programs\crewshed-cli;" Before="SetCliViaAbsolutePath" />
+    <SetProperty Id="CliFolderEntry" Value=";[LocalAppDataFolder]Programs\crewshed-cli\;" Before="SetCliViaAbsolutePath" />
+    <SetProperty Id="FirstExpandableFolder" Value=";#%[LocalAppDataFolder]Programs\crewshed-cli\;" Before="SetCliViaAbsolutePath" />
+    <SetProperty
+      Id="CliViaAbsolutePath"
+      Value="1"
+      Before="SetQuotedAbsolute"
+      Condition="PathEntries ~&gt;&lt; CliEntry OR PathEntries ~&lt;&lt; FirstExpandableEntry OR
+        PathEntries ~&gt;&lt; CliFolderEntry OR PathEntries ~&lt;&lt; FirstExpandableFolder"
+    />
+    <SetProperty Id="QuotedEntry" Value=';"[LocalAppDataFolder]Programs\crewshed-cli";' Before="SetQuotedAbsolute" />
+    <SetProperty Id="FirstQuotedEntry" Value=';#%"[LocalAppDataFolder]Programs\crewshed-cli";' Before="SetQuotedAbsolute" />
+    <SetProperty Id="QuotedFolder" Value=';"[LocalAppDataFolder]Programs\crewshed-cli\";' Before="SetQuotedAbsolute" />
+    <SetProperty Id="FirstQuotedFolder" Value=';#%"[LocalAppDataFolder]Programs\crewshed-cli\";' Before="SetQuotedAbsolute" />
+    <SetProperty
+      Id="QuotedAbsolute"
+      Value="1"
+      Before="SetCliViaVariable"
+      Condition="PathEntries ~&gt;&lt; QuotedEntry OR PathEntries ~&lt;&lt; FirstQuotedEntry OR
+        PathEntries ~&gt;&lt; QuotedFolder OR PathEntries ~&lt;&lt; FirstQuotedFolder"
+    />
+
+    <!-- only REG_EXPAND_SZ resolves a literal %LOCALAPPDATA% in the user's PATH. -->
+    <Property Id="VariableEntry" Value=";%LOCALAPPDATA%\Programs\crewshed-cli;" />
+    <Property Id="FirstVariableEntry" Value=";#%%LOCALAPPDATA%\Programs\crewshed-cli;" />
+    <Property Id="VariableFolder" Value=";%LOCALAPPDATA%\Programs\crewshed-cli\;" />
+    <Property Id="FirstVariableFolder" Value=";#%%LOCALAPPDATA%\Programs\crewshed-cli\;" />
+    <SetProperty
+      Id="CliViaVariable"
+      Value="1"
+      Before="SetQuotedVariable"
+      Condition="USER_PATH &lt;&lt; &quot;#%&quot; AND
+        (PathEntries ~&gt;&lt; VariableEntry OR PathEntries ~&lt;&lt; FirstVariableEntry OR
+         PathEntries ~&gt;&lt; VariableFolder OR PathEntries ~&lt;&lt; FirstVariableFolder)"
+    />
+    <Property Id="QuotedVariableEntry" Value=';"%LOCALAPPDATA%\Programs\crewshed-cli";' />
+    <Property Id="FirstQuotedVariableEntry" Value=';#%"%LOCALAPPDATA%\Programs\crewshed-cli";' />
+    <Property Id="QuotedVariableFolder" Value=';"%LOCALAPPDATA%\Programs\crewshed-cli\";' />
+    <Property Id="FirstQuotedVariableFolder" Value=';#%"%LOCALAPPDATA%\Programs\crewshed-cli\";' />
+    <SetProperty
+      Id="QuotedVariable"
+      Value="1"
+      Before="SetCliViaProfile"
+      Condition="USER_PATH &lt;&lt; &quot;#%&quot; AND
+        (PathEntries ~&gt;&lt; QuotedVariableEntry OR PathEntries ~&lt;&lt; FirstQuotedVariableEntry OR
+         PathEntries ~&gt;&lt; QuotedVariableFolder OR PathEntries ~&lt;&lt; FirstQuotedVariableFolder)"
+    />
+
+    <!-- a redirected LocalAppDataFolder can be outside the profile. -->
+    <SetProperty Id="ProfileLocal" Value="[%USERPROFILE]\AppData\Local\" Before="SetCliViaProfile" />
+    <Property Id="ProfileEntry" Value=";%USERPROFILE%\AppData\Local\Programs\crewshed-cli;" />
+    <Property Id="FirstProfileEntry" Value=";#%%USERPROFILE%\AppData\Local\Programs\crewshed-cli;" />
+    <Property Id="ProfileFolder" Value=";%USERPROFILE%\AppData\Local\Programs\crewshed-cli\;" />
+    <Property Id="FirstProfileFolder" Value=";#%%USERPROFILE%\AppData\Local\Programs\crewshed-cli\;" />
+    <SetProperty
+      Id="CliViaProfile"
+      Value="1"
+      Before="SetQuotedProfile"
+      Condition="USER_PATH &lt;&lt; &quot;#%&quot; AND LocalAppDataFolder ~= ProfileLocal AND
+        (PathEntries ~&gt;&lt; ProfileEntry OR PathEntries ~&lt;&lt; FirstProfileEntry OR
+         PathEntries ~&gt;&lt; ProfileFolder OR PathEntries ~&lt;&lt; FirstProfileFolder)"
+    />
+    <Property Id="QuotedProfileEntry" Value=';"%USERPROFILE%\AppData\Local\Programs\crewshed-cli";' />
+    <Property Id="FirstQuotedProfileEntry" Value=';#%"%USERPROFILE%\AppData\Local\Programs\crewshed-cli";' />
+    <Property Id="QuotedProfileFolder" Value=';"%USERPROFILE%\AppData\Local\Programs\crewshed-cli\";' />
+    <Property Id="FirstQuotedProfileFolder" Value=';#%"%USERPROFILE%\AppData\Local\Programs\crewshed-cli\";' />
+    <SetProperty
+      Id="QuotedProfile"
+      Value="1"
+      Before="CostFinalize"
+      Condition="USER_PATH &lt;&lt; &quot;#%&quot; AND LocalAppDataFolder ~= ProfileLocal AND
+        (PathEntries ~&gt;&lt; QuotedProfileEntry OR PathEntries ~&lt;&lt; FirstQuotedProfileEntry OR
+         PathEntries ~&gt;&lt; QuotedProfileFolder OR PathEntries ~&lt;&lt; FirstQuotedProfileFolder)"
+    />
+
+    <Feature Id="Main" Level="1">
+      <Component Id="CliPayload" Directory="CliFolder" Guid="02FB70C7-BF5F-48F0-8D52-A18E5EF52194">
+        <File Id="CliCommand" Name="crewshed.exe" Source="$(CliCommand)" />
+        <File Id="CliCore" Name="crewshed-core.exe" Source="$(CliCore)" />
+        <File Id="CliNotices" Name="THIRD-PARTY-NOTICES.txt" Source="$(CliNotices)" />
+        <RegistryValue Root="HKCU" Key="Software\axross\crewshed-cli" Name="installed" Type="integer" Value="1" KeyPath="yes" />
+        <RemoveFolder Id="RemoveCliFolder" Directory="CliFolder" On="uninstall" />
+        <RemoveFolder Id="RemoveProgramsFolder" Directory="UserProgramsFolder" On="uninstall" />
+      </Component>
+      <Component
+        Id="CliSearchPath"
+        Directory="CliFolder"
+        Guid="735BAC5B-0471-4D0A-8C96-B411CCAACBEF"
+        Condition="((Installed OR WIX_UPGRADE_DETECTED) AND CLI_PATH_OWNER = &quot;#1&quot;) OR NOT
+          (CliViaAbsolutePath OR QuotedAbsolute OR CliViaVariable OR QuotedVariable OR CliViaProfile OR QuotedProfile)"
+      >
+        <RegistryValue Root="HKCU" Key="Software\axross\crewshed-cli" Name="path" Type="integer" Value="1" KeyPath="yes" />
+        <Environment Id="CliPath" Name="Path" Action="set" Part="last" System="no" Value="[UserProgramsFolder]crewshed-cli" />
+      </Component>
+    </Feature>
+  </Package>
+</Wix>

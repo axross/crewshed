@@ -35,6 +35,8 @@ workflows:
     '.github/workflows/rust-advisories.yaml':
         - 'actions/checkout@v7'
         - 'jdx/mise-action@v5'
+    '.github/workflows/windows-cli-installer.yaml':
+        - 'actions/checkout@v7'
 dependencies:
     'actions/attest@v4':
         ref: 'v4'

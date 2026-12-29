@@ -250,6 +250,7 @@ pub async fn execute(
         }
         Verb::Status | Verb::Version => status(&finder, output).await,
         Verb::ListTokens => read_by(deadline, tokens::list(&finder, output)).await,
+        Verb::VerifyTokens(params) => tokens::verify(&finder, params, output).await,
         Verb::RemoveToken(params) if params.preview => {
             read_by(
                 deadline,

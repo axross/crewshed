@@ -25,6 +25,7 @@ use super::config::Configured;
 use super::errors;
 use super::operations::{Operations, Outcome};
 use super::tokens;
+use super::tokens::verification::Destination;
 use super::view::{self, Run};
 use crate::profile::Profile;
 use crate::token_store::TokenStore;
@@ -147,6 +148,7 @@ pub(super) struct Hub {
     configured: Configured,
     pub(super) operations: Operations,
     published: watch::Sender<Arc<State>>,
+    destination: Destination,
     token_calls: VecDeque<(tokens::Request, Reply)>,
     inspections: tokio::task::JoinSet<()>,
     inspection_calls: VecDeque<(Option<ConfigCheckParams>, Reply)>,
@@ -164,11 +166,21 @@ impl Hub {
             fleet: runners::Fleet::default(),
             operations,
             published: watch::Sender::new(Arc::new(first)),
+            destination: Destination::Offline,
             token_calls: VecDeque::new(),
             inspections: tokio::task::JoinSet::new(),
             inspection_calls: VecDeque::new(),
             waiting: Vec::new(),
         }
+    }
+
+    pub(super) fn enable_github(&mut self) {
+        self.destination = Destination::Github;
+    }
+
+    #[cfg(all(test, debug_assertions))]
+    pub(super) fn verification_base(&mut self, base: String) {
+        self.destination = Destination::Loopback(base);
     }
 
     /// the state as the connections read it.
@@ -227,8 +239,12 @@ impl Hub {
                 }
                 let store = Arc::clone(&store);
                 let path = self.configured.path.clone();
+                let destination = self.destination.clone();
+                let connection = reply.to.clone();
                 active = Some((reply, request.read_only()));
-                work.spawn_blocking(move || request.execute(store.as_ref(), &path, profile));
+                work.spawn_blocking(move || {
+                    request.execute(store.as_ref(), &path, profile, destination, &connection)
+                });
             }
             let deadline = self.fleet.deadline();
             let mut refresh_pools = false;
@@ -356,6 +372,12 @@ impl Hub {
                 reply.send(Ok(
                     OrPreview::<crewshed_client::result::TokenChanged>::Preview { preview },
                 ))
+            }
+            Ok(tokens::Answer::Verified(mut result)) => {
+                if let Ok(tokens) = &mut result {
+                    tokens::reconcile_verification(tokens, &self.configured);
+                }
+                reply.send(result);
             }
             Ok(tokens::Answer::Listed(mut list)) => {
                 if let Ok(tokens) = &mut list {

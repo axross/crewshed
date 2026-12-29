@@ -495,6 +495,8 @@ async fn a_planted_token_is_in_no_answer_state_or_log() {
         ),
         ("tokens.set", json!({"repository":"o/r", "token":PLANTED})),
         ("tokens.list", json!({})),
+        ("tokens.verify", json!({"repository":"o/r"})),
+        ("tokens.verify", json!({PLANTED:true})),
         ("state.get", json!({})),
         ("tokens.remove", json!({"repository":"o/r", "preview":true})),
         ("tokens.remove", json!({"repository":"o/r", "accept":"any"})),

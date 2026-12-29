@@ -380,6 +380,57 @@ impl Params for CancelParams {
     }
 }
 
+/// `tokens.verify` checks every configured target when the owner is absent.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(try_from = "VerifyFields", into = "VerifyFields")]
+pub struct VerifyTokensParams {
+    pub owner: Option<Owner>,
+}
+
+impl Params for VerifyTokensParams {
+    fn check(&self) -> Result<(), ParamError> {
+        self.owner
+            .as_ref()
+            .map_or(Ok(()), |owner| check_owner(owner, "params"))
+    }
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(extend("anyOf" = serde_json::json!([
+    {"properties": {"repository": {"type": "null"}}},
+    {"properties": {"organization": {"type": "null"}}}
+])))]
+struct VerifyFields {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-limit" = limits::REPOSITORY.keywords()))]
+    repository: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-limit" = limits::ORGANIZATION.keywords()))]
+    organization: Option<String>,
+}
+
+impl TryFrom<VerifyFields> for VerifyTokensParams {
+    type Error = NotOneOwner;
+
+    fn try_from(fields: VerifyFields) -> Result<Self, NotOneOwner> {
+        let owner = match (fields.repository, fields.organization) {
+            (None, None) => None,
+            (repo, org) => Some(Owner::from_fields(repo, org)?),
+        };
+        Ok(Self { owner })
+    }
+}
+
+impl From<VerifyTokensParams> for VerifyFields {
+    fn from(params: VerifyTokensParams) -> Self {
+        let (repository, organization) = params.owner.map_or((None, None), Owner::into_fields);
+        Self {
+            repository,
+            organization,
+        }
+    }
+}
+
 /// `tokens.set`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "SetFields", into = "SetFields")]

@@ -31,7 +31,7 @@ Two parts of the design exist. The client library,
   `core.stop`, `state.get`, `state.wait`, `events.subscribe`,
   `events.unsubscribe`, `operations.list`, `operations.get`, `operations.wait`,
   `operations.cancel`, `runners.start`, `runners.stop`, `runners.restart`,
-  `config.read`, `config.check`, `tokens.list`, `tokens.set` and `tokens.remove`;
+  `config.read`, `config.check`, `tokens.list`, `tokens.set`, `tokens.remove` and `tokens.verify`;
 - the `state` topic and its `events.update`.
 
 It also holds the types of `events.ended` and `core.ending`, which have no
@@ -48,7 +48,7 @@ that these need today, so of what this page gives them they lack:
 - in a loss: `return`, `images_to_build` and `export_room`; and
 - in the data of an error: `cause`.
 
-The [core service](./core-service.md) in `cli/src/service/` serves all 21
+The [core service](./core-service.md) in `cli/src/service/` serves all 22
 methods listed above. Its handshake names those methods and the `state`
 topic. [`core.describe`](#self-description) returns their schemas.
 Every other method is `unsupported`.
@@ -287,12 +287,12 @@ A token is for a repository or an organization. Each method names it with one of
 `repository` (`owner/name`) or `organization` (the login), and keys and tokens
 follow [the token store](./token-store.md#the-token-store).
 
-| Method          | Parameters                                | Result                                                                         |
-| --------------- | ----------------------------------------- | ------------------------------------------------------------------------------ |
-| `tokens.list`   | none                                      | `tokens`: `repository` or `organization`, `has_token`, `token_error?`, `pools` |
-| `tokens.set`    | The name, `token`                         | The name, `state_revision`                                                     |
-| `tokens.remove` | The name; shared: `preview`, `accept`     | The name, `state_revision`                                                     |
-| `tokens.verify` | The name, optional; without it, every one | Left to [#362](https://github.com/axross/crewshed/issues/362)                  |
+| Method          | Parameters                            | Result                                                                         |
+| --------------- | ------------------------------------- | ------------------------------------------------------------------------------ |
+| `tokens.list`   | none                                  | `tokens`: `repository` or `organization`, `has_token`, `token_error?`, `pools` |
+| `tokens.set`    | The name, `token`                     | The name, `state_revision`                                                     |
+| `tokens.remove` | The name; shared: `preview`, `accept` | The name, `state_revision`                                                     |
+| `tokens.verify` | One optional name                     | `tokens`: one verification per target                                          |
 
 `tokens.list` reads `config.toml` afresh, without applying it. It lists only
 the names in that file and reports a missing or invalid file even if the core
@@ -304,6 +304,41 @@ token. An empty preview gives no permission to remove a token stored since.
 has the `reason` `token_unreadable` and a `next_step`, which says how to repair
 it. `has_token` is still true then. The pools that use the token do not run, and
 the others do.
+
+With no name, `tokens.verify` reads the same file as `tokens.list` and
+checks each distinct target once. With one name it ignores the file,
+even if that target no longer has a pool. Only the core reads the
+Crewshed credential. It checks targets in sequence and makes no request
+for a missing or unreadable token. Like `tokens.list`, it reports a
+known stored token as unreadable if repeated reads find no entry.
+The test core with a test root
+does not contact GitHub.
+
+Each row names a `repository` or `organization`. The table describes the
+checks and registration requirements in that row.
+
+| Field                     | Meaning                                                                                                                                                                                        |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `runners`                 | Required read of the [runner list](https://docs.github.com/en/rest/actions/self-hosted-runners). Repository Administration or organization Self-hosted runners read access is required.        |
+| `workflows`               | Only for repositories. After a successful runner check, read the [workflow runs](https://docs.github.com/en/rest/actions/workflow-runs). Public runs can be readable without an Actions grant. |
+| `registration_permission` | `Administration: write` for a repository or `Self-hosted runners: write` for an organization.                                                                                                  |
+| `registration_write`      | Always `unverified`. The core uses only GET and never requests a registration credential.                                                                                                      |
+
+Each check gives a `state`, a `reason` and a `next_step`. A check reads one
+page with `per_page=1`, allowing 10 seconds to connect and 30 seconds in
+total per request. It follows no redirects. The accepted permissions
+header describes the endpoint and cannot establish a token's grants.
+The table lists the possible reasons for each check state.
+
+| State          | Reason                                                                                                                                                                                                       |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `readable`     | `readable` for a successful list response                                                                                                                                                                    |
+| `failed`       | `token_missing` or `token_unreadable` in the store, `token_rejected` for HTTP 401 or `access_denied` for HTTP 403 without a rate limit                                                                       |
+| `inconclusive` | `rate_limited` for HTTP 429 or a rate-limited 403, `not_found` for a missing or hidden target, `github_unreachable` for a connection failure or timeout, or `invalid_response` for any other unusable answer |
+| `not_checked`  | `runner_check_failed` when the core skipped the optional workflow check                                                                                                                                      |
+
+The [command line](./command-line.md#secrets) uses only the required
+checks to determine success.
 
 ### GitHub status
 
@@ -695,7 +730,7 @@ Each limit below has a value and a consequence:
 | Problems of a configuration in one list                         | 100                                             | `problems_omitted` counts the rest                                            |
 
 The core runs one token request at a time. The 32 places are shared by
-`tokens.list`, `tokens.set` and `tokens.remove`, including previews. The
+`tokens.list`, `tokens.set`, `tokens.remove` and `tokens.verify`, including previews. The
 request in progress takes none of those places.
 
 An error that answers no request has `id` null.
@@ -732,7 +767,7 @@ accepted. Each field below has a length and the characters that it takes:
 | `request_key`                 | Each method that starts an operation                                                      | 1 to 200                                                             | Any                                                                                                     |
 | `operation`                   | `operations.get`, `operations.wait`, `operations.cancel`                                  | 1 to 64                                                              | Any                                                                                                     |
 | `subscription`                | `events.unsubscribe`                                                                      | 1 to 64                                                              | Any                                                                                                     |
-| `organization`                | `config.check`, `tokens.set`, `tokens.remove`, `tokens` in `accept.loss`                  | 1 to 100                                                             | ASCII letters, digits and hyphens, the first no hyphen                                                  |
+| `organization`                | `config.check`, `tokens.set`, `tokens.remove`, `tokens.verify`, `tokens` in `accept.loss` | 1 to 100                                                             | ASCII letters, digits and hyphens, the first no hyphen                                                  |
 | `repository`                  | As `organization`                                                                         | 3 to 201: an owner of 1 to 100, `/`, a name of 1 to 100              | The owner as `organization`; the name ASCII letters, digits, `_`, `.` and `-`, and neither `.` nor `..` |
 | `token`                       | `tokens.set`                                                                              | 1 to 1,280 UTF-16 code units, after white space around it is removed | Any                                                                                                     |
 | `pool`                        | `config.check`, `runners`, `running_jobs`, `unknown_jobs` and `evidence` in `accept.loss` | 1 to 64                                                              | Any                                                                                                     |

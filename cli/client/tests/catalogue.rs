@@ -19,11 +19,11 @@ use crewshed_client::operation::{CancelledBy, Operation, OperationState, Progres
 use crewshed_client::params::{
     CancelParams, ClientInfo, ConfigCheckParams, Edit, HelloParams, NoParams, OperationParams,
     ParamError, Params, RemoveTokenParams, SetTokenParams, StartForm, StartParams, StateWaitParams,
-    StopMode, StopParams, SubscribeParams, Topic, UnsubscribeParams, decode,
+    StopMode, StopParams, SubscribeParams, Topic, UnsubscribeParams, VerifyTokensParams, decode,
 };
 use crewshed_client::result::{
     ConfigCheck, ConfigRead, CoreStatus, Empty, Hello, OneOperation, Operations, OrPreview,
-    PoolEffect, Subscribed, TokenChanged, Tokens,
+    PoolEffect, Subscribed, TokenChanged, TokenVerification, Tokens,
 };
 use crewshed_client::state::{
     Activity, Configuration, DiagnosticContainer, DiagnosticFinding, Diagnostics, InUse, Leftover,
@@ -627,6 +627,21 @@ fn samples() -> BTreeMap<&'static str, (Vec<Value>, Vec<Value>)> {
                 ],
             ),
         ),
+        (
+            "tokens.verify",
+            (
+                params(&[
+                    VerifyTokensParams { owner: None },
+                    VerifyTokensParams {
+                        owner: Some(Owner::Repository("o/r".into())),
+                    },
+                    VerifyTokensParams {
+                        owner: Some(Owner::Organization("o".into())),
+                    },
+                ]),
+                vec![written(&TokenVerification { tokens: vec![] })],
+            ),
+        ),
     ])
 }
 
@@ -662,6 +677,7 @@ fn the_catalogue_lists_exactly_the_methods_and_topics() {
             "tokens.list",
             "tokens.set",
             "tokens.remove",
+            "tokens.verify",
         ]
     );
     let topics: Vec<&str> = description
@@ -1011,6 +1027,25 @@ fn only_the_token_of_tokens_set_is_write_only() {
     }
 }
 
+#[test]
+fn verification_accepts_at_most_one_target_with_the_same_limits_as_storage() {
+    let repo = format!("{}/{}", "a".repeat(100), "b".repeat(100));
+    agree::<VerifyTokensParams>(
+        "tokens.verify",
+        &[
+            (json!({}), true),
+            (json!({"repository":null, "organization":null}), true),
+            (json!({"repository":repo, "organization":null}), true),
+            (json!({"repository":format!("{repo}a")}), false),
+            (json!({"repository":"o/.."}), false),
+            (json!({"organization":"a".repeat(100)}), true),
+            (json!({"organization":"a".repeat(101)}), false),
+            (json!({"organization":"a", "repository":"o/r"}), false),
+            (json!({"token":"t"}), false),
+        ],
+    );
+}
+
 /// decodes a method's parameters as the core does, and gives them as they were taken.
 fn read(method: &str, params: &Value) -> Result<Value, ParamError> {
     fn to<P: Params>(params: &Value) -> Result<Value, ParamError> {
@@ -1030,6 +1065,7 @@ fn read(method: &str, params: &Value) -> Result<Value, ParamError> {
         "runners.start" => to::<StartParams>(params),
         "tokens.set" => to::<SetTokenParams>(params),
         "tokens.remove" => to::<RemoveTokenParams>(params),
+        "tokens.verify" => to::<VerifyTokensParams>(params),
         other => panic!("no parameter type is known for {other}"),
     }
 }

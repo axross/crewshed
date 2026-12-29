@@ -1,5 +1,6 @@
 //! the checks across entries: names, token files and routing labels.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use crate::fold;
@@ -86,6 +87,20 @@ pub fn check_entries(
         .iter()
         .map(|entry| Keys::new(entry, profile, routing_label, inherited))
         .collect();
+    // only earlier pools need a lookup index. keep the later pool's spelling
+    // and order for diagnostics, and compare a single label directly.
+    let indexes: Vec<_> = keys
+        .iter()
+        .take(keys.len().saturating_sub(1))
+        .map(|key| {
+            (key.routing_labels.len() > 1).then(|| {
+                key.routing_labels
+                    .iter()
+                    .map(|(_, label)| label)
+                    .collect::<HashSet<_>>()
+            })
+        })
+        .collect();
     let bounded = errors.is_bounded();
     let mut previous_count = None;
     for (later, b) in keys.iter().enumerate().skip(1) {
@@ -107,7 +122,7 @@ pub fn check_entries(
             skip = later - 1;
         }
         let path = KeyPath::root().key(Key::Repositories).index(b.entry.index);
-        for a in keys.iter().take(later).skip(skip) {
+        for (a, index) in keys.iter().zip(&indexes).take(later).skip(skip) {
             let other = a.entry.index;
             let same_repository = a.entry.target.same_repository(&b.entry.target);
             for (own, peer) in [(b, a), (a, b)] {
@@ -181,7 +196,13 @@ pub fn check_entries(
                 let mut overlap = b
                     .routing_labels
                     .iter()
-                    .filter(|(_, label)| a.routing_labels.iter().any(|(_, known)| known == label))
+                    .filter(|(_, label)| match index {
+                        Some(labels) => labels.contains(label),
+                        None => a
+                            .routing_labels
+                            .first()
+                            .is_some_and(|(_, known)| known == label),
+                    })
                     .map(|(label, _)| *label)
                     .peekable();
                 if overlap.peek().is_some() {

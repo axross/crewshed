@@ -174,6 +174,40 @@ fn json_keeps_no_unknown_key_in_either_result_including_a_parser_failure() {
 }
 
 #[test]
+fn two_large_disjoint_label_lists_fit_in_one_configuration() {
+    let mut file = format!("{VALID}labels = [");
+    for number in 0..60_000 {
+        file.push_str(&format!("'{number:04x}',"));
+    }
+    file.push_str("]\n[[pool]]\nname = 's'\nrepository = 'o/r'\nrunners = 1\nlabels = [");
+    for letter in 'g'..='u' {
+        for number in 0..4000 {
+            file.push_str(&format!("'{letter}{number:03x}',"));
+        }
+    }
+    file.push_str("]\n");
+    assert!(file.len() < 1024 * 1024);
+    let (validation, found, omitted) = check_toml(file.as_bytes(), Profile::Axpc, RULE);
+    assert!(found.is_empty());
+    assert_eq!(omitted, 0);
+    assert_eq!(validation.outcome.unwrap().entries.len(), 2);
+}
+
+#[test]
+fn shared_labels_keep_the_later_pools_order_and_spelling() {
+    let file = format!(
+        "{VALID}labels = ['alpha', 'axpc', 'beta']\n[[pool]]\nname = 's'\nrepository = 'o/r'\nrunners = 1\nlabels = ['BETA', 'extra', 'AxPc', 'Alpha']\n"
+    );
+    let (_, found, omitted) = check_toml(file.as_bytes(), Profile::Axpc, RULE);
+    assert_eq!(omitted, 0);
+    assert_eq!(found.len(), 1);
+    assert_eq!(
+        found[0].message,
+        "ambiguous same-repository routing; labels 'BETA, AxPc, Alpha' also appear at pool[0]"
+    );
+}
+
+#[test]
 fn valid_pools_and_cloned_plans_share_the_large_inherited_label() {
     let label = "x".repeat(500_000);
     let mut file =

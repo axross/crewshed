@@ -132,6 +132,8 @@ impl Case {
             listeners: watch::Sender::new(self.listeners.clone()),
             recovery: RefCell::default(),
             admitted: watch::Sender::new(false),
+            applied: watch::Sender::new(None),
+            down: RefCell::default(),
             test_root: self
                 .registrar
                 .base_override
@@ -370,18 +372,7 @@ async fn marshal_refuses_a_start_without_disrupting_the_current_runner() {
     let case = Case::new();
     case.serve(&NoMonitor, async |shared, mut peer| {
         start(&shared, &mut peer).await;
-        let lock = Roots::for_tests(case.folder.path()).marshal_lock();
-        #[cfg(unix)]
-        let _held = {
-            let file = std::fs::File::create(lock.file()).unwrap();
-            file.lock().unwrap();
-            file
-        };
-        #[cfg(windows)]
-        let _held = tokio::net::windows::named_pipe::ServerOptions::new()
-            .first_pipe_instance(true)
-            .create(lock.pipe_name())
-            .unwrap();
+        let _held = hold_marshal(&case);
         assert_eq!(
             reason(&peer.ask("runners.start", json!({})).await),
             "marshal_running"
@@ -395,6 +386,193 @@ async fn marshal_refuses_a_start_without_disrupting_the_current_runner() {
         assert_eq!(shared.state.borrow().runners.up, 1);
     })
     .await;
+}
+
+fn hold_marshal(case: &Case) -> impl Sized {
+    let lock = Roots::for_tests(case.folder.path()).marshal_lock();
+    #[cfg(unix)]
+    {
+        let file = std::fs::File::create(lock.file()).unwrap();
+        file.lock().unwrap();
+        file
+    }
+    #[cfg(windows)]
+    {
+        tokio::net::windows::named_pipe::ServerOptions::new()
+            .first_pipe_instance(true)
+            .create(lock.pipe_name())
+            .unwrap()
+    }
+}
+
+async fn replacement(peer: &mut Peer, file: &str) -> Value {
+    let disk = peer.ask("config.read", json!({})).await;
+    json!({"file":file, "revision":disk["result"]["revision"], "accept":"any"})
+}
+
+#[tokio::test]
+async fn scaling_stops_only_the_highest_slot_and_keeps_the_first_job() {
+    let case = Case::new();
+    case.backend.state.borrow_mut().hold_runs_by_name = true;
+    case.serve(&NoMonitor, async |shared, mut peer| {
+        start(&shared, &mut peer).await;
+        let originals = case.backend.running_containers();
+        let more = TWO_POOLS.replace("runners = 1", "runners = 2");
+        let params = replacement(&mut peer, &more).await;
+        let added = peer.ask("config.apply", params).await;
+        let done = wait_for(&mut peer, &added).await;
+        assert_eq!(done["state"], "succeeded", "{done}");
+        let mut state = shared.state.clone();
+        state.wait_for(|s| s.runners.up == 2).await.unwrap();
+        assert!(case.backend.running_containers().contains(&originals[0]));
+        let _held = hold_marshal(&case);
+        let params = replacement(&mut peer, TWO_POOLS).await;
+        let reduced = peer.ask("config.apply", params).await;
+        let done = wait_for(&mut peer, &reduced).await;
+        assert_eq!(done["state"], "succeeded", "{done}");
+        assert_eq!(
+            done["result"]["failed_jobs"],
+            json!([{"pool":"d","slot":2}])
+        );
+        assert_eq!(case.backend.running_containers(), originals);
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_missing_image_and_a_held_marshal_lock_each_refuse_the_write() {
+    let case = Case::new();
+    case.serve(&NoMonitor, async |shared, mut peer| {
+        start(&shared, &mut peer).await;
+        let originals = case.backend.running_containers();
+        let next = TWO_POOLS.replace("actions-runner:local", "actions-runner:other");
+        let params = replacement(&mut peer, &next).await;
+        let checks = case.backend.state.borrow().image_checks.len();
+        let held = hold_marshal(&case);
+        let refused = peer.ask("config.apply", params.clone()).await;
+        assert_eq!(reason(&refused), "marshal_running");
+        assert_eq!(case.backend.state.borrow().image_checks.len(), checks);
+        drop(held);
+        case.backend
+            .state
+            .borrow_mut()
+            .image_answers
+            .push_back(ImageCheck::Missing);
+        let refused = peer.ask("config.apply", params).await;
+        assert_eq!(reason(&refused), "image_unusable");
+        assert_eq!(
+            std::fs::read_to_string(case.folder.path().join("config.toml")).unwrap(),
+            TWO_POOLS
+        );
+        assert_eq!(case.backend.running_containers(), originals);
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_paused_image_check_rechecks_the_revision_and_marshal_before_saving() {
+    for marshal in [false, true] {
+        let case = Case::new();
+        case.serve(&NoMonitor, async |shared, mut peer| {
+            start(&shared, &mut peer).await;
+            let originals = case.backend.running_containers();
+            let next = TWO_POOLS.replace("actions-runner:local", "actions-runner:other");
+            let params = replacement(&mut peer, &next).await;
+            case.folder.write("hold-image", "");
+            peer.send("config.apply", params).await;
+            tokio::select! {
+                answer = peer.read() => panic!("image was not checked: {answer}"),
+                () = async {
+                    while !case.folder.path().join("checking-image").exists() {
+                        tokio::time::sleep(Duration::from_millis(10)).await;
+                    }
+                } => {}
+            }
+            let held = marshal.then(|| hold_marshal(&case));
+            let expected = if held.is_some() {
+                TWO_POOLS.to_string()
+            } else {
+                let competing = format!("{TWO_POOLS}\n# newer\n");
+                case.folder.write("config.toml", &competing);
+                competing
+            };
+            std::fs::remove_file(case.folder.path().join("hold-image")).unwrap();
+            let refused = peer.read().await;
+            assert_eq!(
+                reason(&refused),
+                if marshal {
+                    "marshal_running"
+                } else {
+                    "config_changed"
+                }
+            );
+            assert_eq!(
+                std::fs::read_to_string(case.folder.path().join("config.toml")).unwrap(),
+                expected
+            );
+            assert_eq!(case.backend.running_containers(), originals);
+        })
+        .await;
+    }
+}
+
+#[tokio::test]
+async fn a_stop_cancels_the_apply_and_keeps_the_saved_configuration() {
+    for mode in ["now", "after_jobs"] {
+        let case = Case::new();
+        case.serve(&NoMonitor, async |shared, mut peer| {
+            start(&shared, &mut peer).await;
+            let originals = case.backend.running_containers();
+            let next = if mode == "now" {
+                case.backend.state.borrow_mut().stop_hangs = true;
+                TWO_POOLS.rsplit_once("[[pool]]").unwrap().0.to_string()
+            } else {
+                case.folder.write("hold-apply", "");
+                TWO_POOLS.replace("runners = 2", "runners = 1")
+            };
+            let params = replacement(&mut peer, &next).await;
+            let apply = peer.ask("config.apply", params).await;
+            assert_eq!(shared.state.borrow().activity.word, "applying", "{apply}");
+            if mode == "now" {
+                let mut state = shared.state.clone();
+                state
+                    .wait_for(|s| {
+                        s.pools.iter().any(|pool| {
+                            pool.name == "d"
+                                && pool.slots == 0
+                                && pool.runners.len() == 1
+                                && pool.runners[0].reason.as_deref()
+                                    == Some(crate::agent::core::LEAVING)
+                        })
+                    })
+                    .await
+                    .unwrap();
+                case.backend.state.borrow_mut().stop_hangs = false;
+            }
+            let stop = peer
+                .ask("runners.stop", json!({"mode":mode,"accept":"any"}))
+                .await;
+            let cancelled = wait_for(&mut peer, &apply).await;
+            assert_eq!(cancelled["state"], "cancelled", "{cancelled}");
+            assert_eq!(cancelled["result"]["applied"], false);
+            assert_eq!(
+                std::fs::read_to_string(case.folder.path().join("config.toml")).unwrap(),
+                next
+            );
+            if mode == "after_jobs" {
+                assert_eq!(shared.state.borrow().activity.word, "waiting");
+                assert_eq!(case.backend.running_containers(), originals);
+                for mark in case.backend.state.borrow_mut().marks.values_mut() {
+                    mark.job_started = false;
+                    mark.listening = true;
+                }
+            }
+            let done = wait_for(&mut peer, &stop).await;
+            assert_eq!(done["state"], "succeeded", "{done}");
+            assert!(case.backend.running_containers().is_empty());
+        })
+        .await;
+    }
 }
 
 fn network(interface: &str) -> NetworkReading {

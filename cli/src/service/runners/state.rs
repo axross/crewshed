@@ -1,6 +1,6 @@
 use super::*;
 use crate::agent::snapshot::{DiagnosticsInfo, OnDemandInfo, PoolInfo};
-use crate::agent::state::{Inner, Phase};
+use crate::agent::state::{Applying, Inner, Phase};
 use crate::agent::view::View;
 use crate::runtime::job_marks::Activity;
 use crewshed_client::loss::{Evidence, Loss};
@@ -15,8 +15,7 @@ impl<B: Backend, R, M> Host<'_, B, R, M> {
         &self,
         fleet: &mut Fleet,
         configured: &mut Configured,
-        skips: &BTreeMap<String, String>,
-        unreleased_vms: &[String],
+        runtime: &Runtime<'_, B, R, M>,
     ) {
         let entries = match &configured.loaded.in_use {
             Some(current) if fleet.since.is_some() => current.plan.entries.as_slice(),
@@ -24,7 +23,12 @@ impl<B: Backend, R, M> Host<'_, B, R, M> {
             None => &[],
         };
         let mut inner = Inner::new(Phase::Running);
-        inner.skips.clone_from(skips);
+        inner.skips.clone_from(&runtime.skips);
+        if !runtime.effects.is_empty() {
+            inner.applying = Some(Applying {
+                effects: runtime.effects.clone(),
+            });
+        }
         inner.since = fleet.since.unwrap_or(SystemTime::now());
         let listeners = self.listeners.borrow();
         let view = View {
@@ -39,7 +43,14 @@ impl<B: Backend, R, M> Host<'_, B, R, M> {
             now: SystemTime::now(),
         };
         let mut loss = Loss::default();
-        let rows = view.pools(entries, &[]);
+        let mut rows = view.pools(entries, &runtime.leaving);
+        if !runtime.effects.is_empty() && !runtime.leaving.is_empty() {
+            for row in view.pools(&runtime.leaving, &[]) {
+                if row.1.runners_up > 0 && !rows.iter().any(|(_, pool)| pool.name == row.1.name) {
+                    rows.push(row);
+                }
+            }
+        }
         for key in entries
             .iter()
             .map(|entry| TokenKey::for_pool(&entry.target))
@@ -65,8 +76,11 @@ impl<B: Backend, R, M> Host<'_, B, R, M> {
                     .unwrap_or(TokenFact::Missing);
                 let mut pool = project(pool);
                 pool.has_token = fact != TokenFact::Missing;
-                if pool.state == "running" {
+                if pool.state == "running" || pool.runners_up > 0 {
                     for runner in &mut pool.runners {
+                        if runner.reason.as_deref() == Some(crate::agent::core::LEAVING) {
+                            continue;
+                        }
                         // version 2 describes a drained slot as stopped for an update.
                         if runner.state == "stopped" {
                             runner.reason =
@@ -111,7 +125,7 @@ impl<B: Backend, R, M> Host<'_, B, R, M> {
                 kind: "container".into(),
                 name: name.clone(),
             })
-            .chain(unreleased_vms.iter().map(|name| Leftover {
+            .chain(runtime.unreleased_vms.borrow().iter().map(|name| Leftover {
                 kind: "vm".into(),
                 name: name.clone(),
             }))

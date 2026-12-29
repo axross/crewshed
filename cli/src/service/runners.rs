@@ -15,9 +15,11 @@ use tokio::time::{interval, timeout};
 use super::config::{Configured, TokenFact};
 use super::hub::runners::{Engine, Event, Fleet};
 use super::time::rfc3339;
-use crate::agent::core::AgentCore;
+use crate::agent::config::Effect;
+use crate::agent::core::{AgentCore, ApplyOrder};
 use crate::agent::on_demand::{SessionRecovery, View as Listener};
 use crate::agent::tokens::StoreTokens;
+use crate::image::check::ImageCheck;
 use crate::instance::lifecycle::{CatchPanic, Ending, Monitor, StopReason, StopTimes};
 use crate::instance::marshal::MarshalLock;
 use crate::instance::steps::{Steps, container_steps};
@@ -31,7 +33,7 @@ use crate::runtime::pool::pools_from_plan;
 use crate::runtime::registration::{HttpLimits, Registrar};
 use crate::scaleset;
 use crate::token_store::TokenKey;
-use crate::validate::Plan;
+use crate::validate::{Entry, Plan};
 
 mod host;
 mod state;
@@ -53,6 +55,8 @@ struct Host<'a, B, R, M> {
     listeners: watch::Sender<BTreeMap<String, Listener>>,
     recovery: RefCell<SessionRecovery>,
     admitted: watch::Sender<bool>,
+    applied: watch::Sender<Option<String>>,
+    down: RefCell<BTreeSet<String>>,
     #[cfg(debug_assertions)]
     test_root: Option<&'a std::path::Path>,
 }
@@ -64,6 +68,13 @@ struct Runtime<'a, B, R, M> {
     cycle: Option<Task<'a, Option<(ReasonCode, SystemTime)>>>,
     signal: Option<Task<'a, StopReason>>,
     check: Option<Task<'a, Result<Vec<RunnerRef>, ReasonCode>>>,
+    image: Option<Task<'a, (String, ImageCheck)>>,
+    checked: Option<(String, ImageCheck)>,
+    orders: Option<mpsc::UnboundedSender<ApplyOrder>>,
+    completion: Option<Task<'a, Result<(), ReasonCode>>>,
+    effects: Vec<Effect>,
+    entries: Vec<Entry>,
+    leaving: Vec<Entry>,
     stop: watch::Sender<bool>,
     drain: watch::Sender<bool>,
     admission: watch::Receiver<bool>,
@@ -82,6 +93,13 @@ impl<'a, B: Backend, R: Registrar, M: Monitor> Runtime<'a, B, R, M> {
             cycle: None,
             signal: None,
             check: None,
+            image: None,
+            checked: None,
+            orders: None,
+            completion: None,
+            effects: Vec::new(),
+            entries: Vec::new(),
+            leaving: Vec::new(),
             stop: watch::Sender::new(false),
             drain: watch::Sender::new(false),
             admission: host.admitted.subscribe(),
@@ -102,11 +120,55 @@ impl<'a, B: Backend, R: Registrar, M: Monitor> Runtime<'a, B, R, M> {
         self.stop = watch::Sender::new(false);
         self.drain = watch::Sender::new(false);
         self.starting = true;
+        self.entries.clone_from(&plan.entries);
+        let (orders, received) = mpsc::unbounded_channel();
+        self.orders = Some(orders);
         self.cycle = Some(Box::pin(host.run(
             plan,
             self.stop.subscribe(),
             self.drain.clone(),
+            received,
         )));
+    }
+
+    fn submit(&mut self, order: ApplyOrder) {
+        let host = self.host;
+        if let Some((image, found)) = self.checked.take()
+            && order.plan.image_name.as_ref() == Some(&image)
+        {
+            host.board.record_image(&image, &found);
+        }
+        let rows = host.board.slot_rows();
+        self.leaving.append(&mut self.entries);
+        self.leaving.retain(|entry| {
+            let prefix = format!("{} slot ", entry.name);
+            !order.plan.entries.iter().any(|new| new.name == entry.name)
+                && (rows.iter().any(|row| row.name.starts_with(&prefix))
+                    || host
+                        .listeners
+                        .borrow()
+                        .get(&entry.name)
+                        .is_some_and(Listener::has_pending_cleanup))
+        });
+        self.entries.clone_from(&order.plan.entries);
+        self.effects.clone_from(&order.effects);
+        let mut applied = host.applied.subscribe();
+        let sent = self
+            .orders
+            .as_ref()
+            .is_some_and(|sender| sender.send(order).is_ok());
+        self.completion = Some(Box::pin(async move {
+            if !sent || applied.changed().await.is_err() || applied.borrow().is_some() {
+                return Err(ReasonCode::OperationFailed);
+            }
+            #[cfg(debug_assertions)]
+            if let Some(root) = host.test_root {
+                while root.join("hold-apply").exists() {
+                    tokio::time::sleep(REFRESH).await;
+                }
+            }
+            Ok(())
+        }));
     }
 }
 
@@ -119,6 +181,7 @@ async fn wait<T>(task: &mut Option<Task<'_, T>>) -> T {
 
 impl<B: Backend, R: Registrar, M: Monitor> Engine for Runtime<'_, B, R, M> {
     fn inspect(&self, fleet: &mut Fleet, configured: &mut Configured) {
+        fleet.down.clone_from(&self.host.down.borrow());
         let items = self.host.board.take_removed();
         if self.cycle.is_none() || !items.is_empty() {
             self.host
@@ -146,12 +209,7 @@ impl<B: Backend, R: Registrar, M: Monitor> Engine for Runtime<'_, B, R, M> {
                     name,
                 }));
         }
-        self.host.inspect(
-            fleet,
-            configured,
-            &self.skips,
-            &self.unreleased_vms.borrow(),
-        );
+        self.host.inspect(fleet, configured, self);
     }
 
     fn apply(&mut self, fleet: &mut Fleet, configured: &Configured) {
@@ -172,7 +230,34 @@ impl<B: Backend, R: Registrar, M: Monitor> Engine for Runtime<'_, B, R, M> {
                 .collect();
             self.check = Some(Box::pin(self.host.returning_slots(plan, current)));
         }
-        if (fleet.preparing || fleet.launch) && !fleet.stopping {
+        if !fleet.checking_image {
+            self.image = None;
+        } else if let Some(image) = fleet.check_image.take() {
+            let host = self.host;
+            self.image = Some(Box::pin(async move {
+                #[cfg(debug_assertions)]
+                if let Some(root) = host.test_root
+                    && root.join("hold-image").exists()
+                {
+                    let _ = std::fs::write(root.join("checking-image"), []);
+                    while root.join("hold-image").exists() {
+                        tokio::time::sleep(REFRESH).await;
+                    }
+                }
+                let found = host.backend.check_image(&image).await;
+                (image, found)
+            }));
+        }
+        if !fleet.applying || fleet.stopping {
+            self.completion = None;
+            self.effects.clear();
+        } else if let Some(order) = fleet.order.take() {
+            self.submit(order);
+        }
+        if !fleet.checking_image {
+            self.checked = None;
+        }
+        if (fleet.preparing || fleet.launch || self.cycle.is_some()) && !fleet.stopping {
             let lifecycle = configured
                 .loaded
                 .in_use
@@ -181,7 +266,7 @@ impl<B: Backend, R: Registrar, M: Monitor> Engine for Runtime<'_, B, R, M> {
                 .map(|s| s.lifecycle)
                 .unwrap_or_default();
             self.host.settings.set(InEffect::new(lifecycle));
-            if self.signal.is_none() {
+            if (fleet.preparing || fleet.launch) && self.signal.is_none() {
                 self.host.monitor.begin();
                 self.host.monitor.hold();
                 self.signal = Some(Box::pin(self.host.monitor.watch()));
@@ -223,6 +308,12 @@ impl<B: Backend, R: Registrar, M: Monitor> Engine for Runtime<'_, B, R, M> {
             }
             cause = wait(&mut self.cycle) => {
                 self.cycle = None;
+                self.orders = None;
+                self.entries.clear();
+                self.leaving.clear();
+                self.host.down.borrow_mut().clear();
+                self.completion = None;
+                self.effects.clear();
                 // a prepared VM is a leftover only after the release steps have ended.
                 self.unreleased_vms.replace(self.host.backend.remaining_vms());
                 self.skips = self.host.board.pool_rows().into_iter().filter_map(|row| {
@@ -247,6 +338,20 @@ impl<B: Backend, R: Registrar, M: Monitor> Engine for Runtime<'_, B, R, M> {
             returning = wait(&mut self.check) => {
                 self.check = None;
                 Event::Checked(returning)
+            }
+            (image, found) = wait(&mut self.image) => {
+                self.image = None;
+                if found.refusal(&image).is_some() {
+                    Event::ImageChecked(Err(ReasonCode::ImageUnusable))
+                } else {
+                    self.checked = Some((image, found));
+                    Event::ImageChecked(Ok(()))
+                }
+            }
+            result = wait(&mut self.completion) => {
+                self.completion = None;
+                self.effects.clear();
+                Event::Applied(result)
             }
             _ = self.ticker.tick(), if self.cycle.is_some() => Event::Refresh,
         }
@@ -297,6 +402,7 @@ impl<B: Backend, R: Registrar, M: Monitor> Host<'_, B, R, M> {
         plan: Plan,
         mut stop: watch::Receiver<bool>,
         drain: watch::Sender<bool>,
+        orders: mpsc::UnboundedReceiver<ApplyOrder>,
     ) -> Option<(ReasonCode, SystemTime)> {
         #[cfg(debug_assertions)]
         if let Some(root) = self.test_root {
@@ -336,8 +442,6 @@ impl<B: Backend, R: Registrar, M: Monitor> Host<'_, B, R, M> {
             containers_removed: &removed,
             left: Some(&self.board.container_leftovers),
         };
-        let applied = watch::Sender::new(None);
-        let down = RefCell::default();
         let client = if self.is_test() {
             Err(scaleset::Error::new(scaleset::ErrorKind::Setup))
         } else {
@@ -355,19 +459,18 @@ impl<B: Backend, R: Registrar, M: Monitor> Host<'_, B, R, M> {
             drain: &drain,
             times,
             steps: steps(),
-            applied: &applied,
+            applied: &self.applied,
             client: &client,
             listeners: &self.listeners,
             session_recovery: &self.recovery,
             host: plan.profile.name(),
             marshal: &self.marshal,
-            down: &down,
+            down: &self.down,
         };
         self.backend
             .retained()
             .retain_unmanaged(|pool| plan.entries.iter().any(|entry| entry.name == pool));
-        let (_orders, received) = mpsc::unbounded_channel();
-        let mut work = CatchPanic(Box::pin(core.run(&plan, stop.clone(), received)));
+        let mut work = CatchPanic(Box::pin(core.run(&plan, stop.clone(), orders)));
         let ended = tokio::select! {
             biased;
             _ = stop.wait_for(|asked| *asked) => None,

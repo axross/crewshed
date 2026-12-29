@@ -843,6 +843,7 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
                 },
             };
             let outcome = tokio::select! {
+                biased;
                 () = wait_for_stop(&mut stopping) => return,
                 outcome = self.apply(&order.plan, &order.effects, running, stop) => outcome,
             };
@@ -873,6 +874,8 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
             }
         };
         let _turn = running.turn.lock().await;
+        let mut drain = self.drain.subscribe();
+        let _ = drain.wait_for(|draining| !*draining).await;
         running.wanted.borrow_mut().clone_from(&pools);
         self.board.expect_image(image_name(plan));
         let spec = |name: &str| pools.iter().find(|pool| pool.name == name).cloned();
@@ -963,6 +966,7 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
             .listeners
             .borrow_mut()
             .retain(|_, listener| !*listener.ended.borrow());
+        let _ = drain.wait_for(|draining| !*draining).await;
         // the slots that leave were stopped under the pools they ran in
         self.backend.use_plan(plan);
         forget_macos_without_a_macos_pool(self.board, plan);
@@ -1045,6 +1049,7 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
         }
         let (admitted, waiting) = self.admit_pools(fresh).await;
         running.waiting.borrow_mut().extend(waiting);
+        let _ = drain.wait_for(|draining| !*draining).await;
         self.prepare_and_start(admitted, running, stop).await;
         if failures.is_empty() {
             Ok(())

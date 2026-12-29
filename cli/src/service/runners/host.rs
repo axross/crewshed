@@ -41,6 +41,7 @@ impl Service<'_> {
             let backend = FakeBackend::default();
             backend.state.borrow_mut().engine_log = Some(root.join("engine.log"));
             backend.state.borrow_mut().hold_runs = true;
+            backend.state.borrow_mut().hold_runs_by_name = true;
             self.serve(
                 &backend,
                 &FakeRegistrar::default(),
@@ -128,6 +129,8 @@ impl Service<'_> {
             recovery: RefCell::default(),
             listeners: watch::Sender::new(BTreeMap::new()),
             admitted: watch::Sender::new(false),
+            applied: watch::Sender::new(None),
+            down: RefCell::default(),
             #[cfg(debug_assertions)]
             test_root: self.test_root,
         };

@@ -13,7 +13,7 @@ description:
 [Epic #376](https://github.com/axross/crewshed/issues/376) build it:
 [#361](https://github.com/axross/crewshed/issues/361) (runners, tokens, output
 and confirmation), [#362](https://github.com/axross/crewshed/issues/362)
-(configuration), [#363](https://github.com/axross/crewshed/issues/363) (images
+(configuration and token verification), [#363](https://github.com/axross/crewshed/issues/363) (images
 and host checks), [#364](https://github.com/axross/crewshed/issues/364) (logs,
 diagnostics and GitHub status),
 [#365](https://github.com/axross/crewshed/issues/365) (login and replacement),
@@ -39,7 +39,7 @@ release holds. The development build supports these commands, each with
 | `runners`    | `start`, `stop`, `restart`, `status` with or without `--follow` |
 | `operations` | `list`, `show`, `follow`, `cancel`                              |
 | `config`     | `show`, `check`                                                 |
-| `tokens`     | `list`, `set`, `remove`                                         |
+| `tokens`     | `list`, `set`, `remove`, `verify`                               |
 
 `crewshed describe` prints the [output schemas](#output) without contacting a core.
 The development build uses the [exit codes](#exit-codes) for the errors it
@@ -348,6 +348,32 @@ that of the refusal.
 in the [current configuration file](./protocol-v3.md#tokens). It says on
 standard error that it cannot list other stored tokens. You can set or remove
 a token by name even when the file is missing or invalid.
+
+Run `crewshed tokens verify` to check each target in that file once. To
+check a stored token independently of the file, use
+`crewshed tokens verify --repository owner/name` or
+`crewshed tokens verify --organization login`. These commands need a running
+core. Without one they exit with code 3.
+
+The [verification result](./protocol-v3.md#tokens) reports what the core
+could read and how to resolve each failure. The core never requests
+registration credentials. A readable runner list leaves registration
+write access unverified. The optional workflow check cannot establish an
+Actions grant because public runs can be readable without one.
+
+The command prints all rows on standard output, even on failure. The
+runner checks determine the exit code.
+
+| Result                                                                    | Exit code |
+| ------------------------------------------------------------------------- | --------- |
+| A required credential is missing or unreadable, or GitHub rejected access | 12        |
+| Otherwise, at least one required check is inconclusive                    | 11        |
+| All runner lists were readable                                            | 0         |
+
+On failure the error on standard error summarizes the first credential
+failure or, for exit 11, reports `github_unreachable`. Read each row for the
+specific reason. An empty result displays an explicit empty selection. A
+file without pools fails configuration validation before any GitHub call.
 
 A token reaches the command line by these rules only:
 

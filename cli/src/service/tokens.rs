@@ -1,9 +1,12 @@
+mod probe;
+pub(super) mod verification;
+
 use std::path::Path;
 
 use crewshed_client::error::{ReasonCode, RpcError, StoreFault};
 use crewshed_client::loss::{Accept, Loss};
 use crewshed_client::params::{RemoveTokenParams, SetTokenParams};
-use crewshed_client::result::Tokens;
+use crewshed_client::result::{TokenVerification, Tokens};
 use crewshed_client::token::Owner;
 
 use crate::host_config::{FileStatus, JSON_FILE_NAME, Migration, MigrationFailure};
@@ -16,11 +19,13 @@ use super::{errors, store, view};
 
 pub(super) enum Request {
     List,
+    Verify(Option<Owner>),
     Set(SetTokenParams),
     Remove(RemoveTokenParams),
 }
 
 pub(super) enum Answer {
+    Verified(Result<TokenVerification, Box<RpcError>>),
     Listed(Result<Tokens, Box<RpcError>>),
     Preview(Loss),
     Changed {
@@ -43,12 +48,29 @@ impl Request {
     pub(super) fn read_only(&self) -> bool {
         matches!(
             self,
-            Self::List | Self::Remove(RemoveTokenParams { preview: true, .. })
+            Self::List | Self::Verify(_) | Self::Remove(RemoveTokenParams { preview: true, .. })
         )
     }
 
-    pub(super) fn execute(self, store: &dyn TokenStore, path: &Path, profile: Profile) -> Answer {
+    pub(super) fn execute(
+        self,
+        store: &dyn TokenStore,
+        path: &Path,
+        profile: Profile,
+        destination: verification::Destination,
+        connection: &tokio::sync::mpsc::UnboundedSender<crewshed_client::envelope::Response>,
+    ) -> Answer {
         let (owner, key, result) = match self {
+            Self::Verify(owner) => {
+                return Answer::Verified(verification::verify(
+                    owner,
+                    path,
+                    profile,
+                    store,
+                    destination,
+                    connection,
+                ));
+            }
             Self::List => return Answer::Listed(list(store, path, profile)),
             Self::Set(params) => {
                 let Some(key) = key_of(&params.owner) else {

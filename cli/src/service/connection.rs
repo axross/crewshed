@@ -21,7 +21,8 @@ use crewshed_client::error::RpcError;
 use crewshed_client::event::{self, Content, CoreEnding, Ended, Update};
 use crewshed_client::params::{
     CancelParams, ClientInfo, HelloParams, NoParams, OperationParams, Params, StartParams,
-    StateWaitParams, StopParams, SubscribeParams, Topic, UnsubscribeParams, decode,
+    StateWaitParams, StopParams, SubscribeParams, Topic, UnsubscribeParams, VerifyTokensParams,
+    decode,
 };
 use crewshed_client::result::{Empty, Hello, Subscribed};
 use crewshed_client::state::State;
@@ -596,6 +597,8 @@ impl Session {
         let ask = match method {
             "config.read" => read::<NoParams>(params).map(|_| Ask::Inspect(None)),
             "config.check" => read(params).map(|params| Ask::Inspect(Some(params))),
+            "tokens.verify" => read::<VerifyTokensParams>(params)
+                .map(|params| Ask::Tokens(TokenRequest::Verify(params.owner))),
             "tokens.list" => read::<NoParams>(params).map(|_| Ask::Tokens(TokenRequest::List)),
             "tokens.set" => read(params).map(TokenRequest::Set).map(Ask::Tokens),
             "tokens.remove" => read(params).map(TokenRequest::Remove).map(Ask::Tokens),

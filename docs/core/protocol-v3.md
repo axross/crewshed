@@ -314,7 +314,8 @@ known stored token as unreadable if repeated reads find no entry.
 The test core with a test root
 does not contact GitHub.
 
-Each row names a `repository` or `organization` and includes these fields.
+Each row names a `repository` or `organization`. The table describes the
+checks and registration requirements in that row.
 
 | Field                     | Meaning                                                                                                                                                                                        |
 | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -327,6 +328,7 @@ Each check gives a `state`, a `reason` and a `next_step`. A check reads one
 page with `per_page=1`, allowing 10 seconds to connect and 30 seconds in
 total per request. It follows no redirects. The accepted permissions
 header describes the endpoint and cannot establish a token's grants.
+The table lists the possible reasons for each check state.
 
 | State          | Reason                                                                                                                                                                                                       |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

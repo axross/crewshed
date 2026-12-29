@@ -362,7 +362,7 @@ write access unverified. The optional workflow check cannot establish an
 Actions grant because public runs can be readable without one.
 
 The command prints all rows on standard output, even on failure. The
-runner checks determine the exit code.
+runner checks determine the exit code as shown in the table.
 
 | Result                                                                    | Exit code |
 | ------------------------------------------------------------------------- | --------- |
@@ -371,11 +371,15 @@ runner checks determine the exit code.
 | All runner lists were readable                                            | 0         |
 
 For exits 11 and 12, standard error says whether a required check failed or
-was inconclusive. With `--json`, the error also gives the reason code for
-the first credential failure or `github_unreachable` for exit 11. Read the
-rows on standard output for each target's reason. An empty result displays
-an explicit empty selection. A file without pools fails configuration
-validation before any GitHub call.
+was inconclusive. With `--json`, exit 11 reports `github_unreachable`.
+For exit 12, the first credential failure determines the error code.
+Missing and unreadable tokens keep their reason codes. Both HTTP 401 and
+a denial with HTTP 403 map to `token_rejected`. To distinguish them, read
+the target's `runners.reason` on standard output. It gives `token_rejected`
+for 401 and `access_denied` for 403 unless GitHub reports a rate limit.
+
+An empty result displays an explicit empty selection. A file without
+pools fails configuration validation before any GitHub call.
 
 A token reaches the command line by these rules only:
 

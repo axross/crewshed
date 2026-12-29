@@ -18,11 +18,16 @@ use tokio::time::Instant;
 mod requests;
 use requests::{Checking, Restart, Waiting, busy};
 
+pub(in crate::service) enum CheckImage {
+    Changed(String),
+    Restart(Box<Plan>),
+}
+
 #[derive(Default)]
 pub(in crate::service) struct Fleet {
     pub active: bool,
     pub down: std::collections::BTreeSet<String>,
-    pub check_image: Option<String>,
+    pub check_image: Option<CheckImage>,
     pub checking_image: bool,
     pub order: Option<crate::agent::core::ApplyOrder>,
     pub applying: bool,
@@ -65,7 +70,7 @@ pub(in crate::service) struct Fleet {
 
 pub(in crate::service) enum Event {
     Refresh,
-    ImageChecked(Result<(), ReasonCode>),
+    ImageChecked(Result<Vec<crate::profile::Os>, ReasonCode>),
     Applied(Result<(), ReasonCode>),
     Checked(Result<Vec<RunnerRef>, ReasonCode>),
     Started,

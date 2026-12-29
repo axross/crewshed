@@ -201,6 +201,25 @@ mod loopback {
             );
             assert_eq!(stored["workflows"]["state"], "not_checked");
         }
+        let disk = peer.ask("config.read", json!({})).await;
+        let file = TWO_POOLS.replace("o/r", "o/new");
+        let released = peer
+            .ask(
+                "config.apply",
+                json!({"file":file, "revision":disk["result"]["revision"]}),
+            )
+            .await;
+        assert_eq!(
+            released["result"]["repositories_released"],
+            json!(["o/r"]),
+            "{released}"
+        );
+        store.script_reads(&key, &misses);
+        let answer = offline(&mut peer, &github, json!({"repository":"o/r"})).await;
+        assert_eq!(
+            answer["result"]["tokens"][0]["runners"]["reason"],
+            "token_unreadable"
+        );
         assert_eq!(store.keys(), [key]);
     }
 

@@ -493,6 +493,117 @@ async fn an_idle_slot_needs_confirmation_if_its_new_target_lacks_a_readable_toke
 }
 
 #[tokio::test]
+async fn a_missing_macos_golden_vm_does_not_hide_a_restartable_linux_pool() {
+    use crate::image::check::GoldenCheck;
+    use crate::runtime::fake::matching_labels;
+
+    let case = Case::new();
+    let config = configured_with(&case.folder, &*case.store, &case.log);
+    let mut plan = config.loaded.in_use.as_ref().unwrap().plan.clone();
+    plan.profile = Profile::Axmc;
+    plan.image_name = None;
+    plan.entries[0].os = Some(Os::Macos);
+    plan.entries[1].os = Some(Os::Linux);
+    case.backend.state.borrow_mut().image_answers.extend([
+        ImageCheck::Golden(GoldenCheck::Matching {
+            name: "linux".into(),
+            labels: matching_labels(),
+        }),
+        ImageCheck::Golden(GoldenCheck::Missing),
+    ]);
+    let checked = check_images(&case.backend, CheckImage::Restart(Box::new(plan)))
+        .await
+        .unwrap();
+    assert_eq!(checked.restartable, [Os::Linux]);
+    assert!(case.backend.state.borrow().image_answers.is_empty());
+}
+
+#[tokio::test]
+async fn an_idle_restart_needs_confirmation_when_the_image_cannot_be_verified() {
+    for (next, image) in [
+        (
+            format!("{TWO_POOLS}labels = [\"changed\"]\n"),
+            "actions-runner:local",
+        ),
+        (
+            TWO_POOLS.replace("actions-runner:local", "actions-runner:other"),
+            "actions-runner:other",
+        ),
+    ] {
+        let case = Case::new();
+        case.serve(&NoMonitor, async |shared, mut peer| {
+            start(&shared, &mut peer).await;
+            let names = case.backend.running_containers();
+            case.backend
+                .state
+                .borrow_mut()
+                .marks
+                .get_mut(&names[0])
+                .unwrap()
+                .job_started = false;
+            let disk = peer.ask("config.read", json!({})).await;
+            let params = json!({"file":next, "revision":disk["result"]["revision"]});
+            let mut preview = params.clone();
+            preview["preview"] = json!(true);
+            let before = peer.ask("config.apply", preview.clone()).await;
+            let accepted = &before["result"]["preview"];
+            assert_eq!(accepted["runners"], json!([]), "{before}");
+            let slot = json!([{"pool":"d","slot":1}]);
+            let mut apply = params.clone();
+            apply["accept"] = json!({"loss":accepted});
+            for (is_preview, request) in [(true, preview), (false, apply)] {
+                case.backend
+                    .state
+                    .borrow_mut()
+                    .image_answers
+                    .push_back(ImageCheck::Unavailable("no answer".into()));
+                let answer = peer.ask("config.apply", request).await;
+                let loss = if is_preview {
+                    &answer["result"]["preview"]
+                } else {
+                    assert_eq!(reason(&answer), "loss_not_accepted", "{answer}");
+                    &answer["error"]["data"]["preview"]
+                };
+                assert_eq!(loss["runners"], slot, "{answer}");
+                assert_eq!(loss["running_jobs"], json!([]));
+                assert_eq!(loss["unknown_jobs"], json!([]));
+                assert_eq!(
+                    case.backend
+                        .state
+                        .borrow()
+                        .image_checks
+                        .last()
+                        .map(String::as_str),
+                    Some(image)
+                );
+                assert_eq!(case.backend.running_containers(), names);
+                assert_eq!(case.registrar.seen.borrow().len(), 1);
+                assert_eq!(
+                    std::fs::read_to_string(case.folder.path().join("config.toml")).unwrap(),
+                    TWO_POOLS
+                );
+            }
+            let applied = peer.ask("config.apply", params).await;
+            let done = wait_for(&mut peer, &applied).await;
+            assert_eq!(done["state"], "succeeded", "{done}");
+            assert_eq!(done["result"]["failed_jobs"], json!([]));
+            shared
+                .state
+                .clone()
+                .wait_for(|s| s.runners.up == 1)
+                .await
+                .unwrap();
+            assert_eq!(case.registrar.seen.borrow().len(), 2);
+            assert_eq!(
+                std::fs::read_to_string(case.folder.path().join("config.toml")).unwrap(),
+                next
+            );
+        })
+        .await;
+    }
+}
+
+#[tokio::test]
 async fn a_missing_image_and_a_held_marshal_lock_each_refuse_the_write() {
     let case = Case::new();
     case.serve(&NoMonitor, async |shared, mut peer| {

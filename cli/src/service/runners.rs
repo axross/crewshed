@@ -13,7 +13,7 @@ use tokio::sync::{mpsc, watch};
 use tokio::time::{interval, timeout};
 
 use super::config::{Configured, TokenFact};
-use super::hub::runners::{Engine, Event, Fleet};
+use super::hub::runners::{CheckImage, Engine, Event, Fleet};
 use super::time::rfc3339;
 use crate::agent::config::Effect;
 use crate::agent::core::{AgentCore, ApplyOrder};
@@ -24,6 +24,7 @@ use crate::instance::lifecycle::{CatchPanic, Ending, Monitor, StopReason, StopTi
 use crate::instance::marshal::MarshalLock;
 use crate::instance::steps::{Steps, container_steps};
 use crate::lifecycle_settings::{Current, InEffect};
+use crate::profile::Os;
 use crate::runtime::backend::Backend;
 use crate::runtime::board::Board;
 use crate::runtime::clock::SystemClock;
@@ -63,12 +64,53 @@ struct Host<'a, B, R, M> {
 
 type Task<'a, T> = Pin<Box<dyn Future<Output = T> + 'a>>;
 
+struct CheckedImages {
+    changed: Option<(String, ImageCheck)>,
+    restartable: Vec<Os>,
+}
+
+async fn check_images(
+    backend: &impl Backend,
+    request: CheckImage,
+) -> Result<CheckedImages, ReasonCode> {
+    let mut restartable = Vec::new();
+    let mut changed = None;
+    match request {
+        CheckImage::Changed(image) => {
+            let found = backend.check_image(&image).await;
+            if found.refusal(&image).is_some() {
+                return Err(ReasonCode::ImageUnusable);
+            }
+            if !matches!(found, ImageCheck::Unavailable(_)) {
+                restartable.push(Os::Linux);
+            }
+            changed = Some((image, found));
+        }
+        CheckImage::Restart(mut plan) => {
+            let entries = std::mem::take(&mut plan.entries);
+            let (linux, macos) = entries
+                .into_iter()
+                .partition(|e| e.os.unwrap_or(Os::Linux) == Os::Linux);
+            for (os, entries) in [(Os::Linux, linux), (Os::Macos, macos)] {
+                plan.entries = entries;
+                if !plan.entries.is_empty() && backend.can_restart(&plan).await {
+                    restartable.push(os);
+                }
+            }
+        }
+    }
+    Ok(CheckedImages {
+        changed,
+        restartable,
+    })
+}
+
 struct Runtime<'a, B, R, M> {
     host: &'a Host<'a, B, R, M>,
     cycle: Option<Task<'a, Option<(ReasonCode, SystemTime)>>>,
     signal: Option<Task<'a, StopReason>>,
     check: Option<Task<'a, Result<Vec<RunnerRef>, ReasonCode>>>,
-    image: Option<Task<'a, (String, ImageCheck)>>,
+    image: Option<Task<'a, Result<CheckedImages, ReasonCode>>>,
     checked: Option<(String, ImageCheck)>,
     orders: Option<mpsc::UnboundedSender<ApplyOrder>>,
     completion: Option<Task<'a, Result<(), ReasonCode>>>,
@@ -244,8 +286,7 @@ impl<B: Backend, R: Registrar, M: Monitor> Engine for Runtime<'_, B, R, M> {
                         tokio::time::sleep(REFRESH).await;
                     }
                 }
-                let found = host.backend.check_image(&image).await;
-                (image, found)
+                check_images(host.backend, image).await
             }));
         }
         if !fleet.applying || fleet.stopping {
@@ -339,14 +380,12 @@ impl<B: Backend, R: Registrar, M: Monitor> Engine for Runtime<'_, B, R, M> {
                 self.check = None;
                 Event::Checked(returning)
             }
-            (image, found) = wait(&mut self.image) => {
+            result = wait(&mut self.image) => {
                 self.image = None;
-                if found.refusal(&image).is_some() {
-                    Event::ImageChecked(Err(ReasonCode::ImageUnusable))
-                } else {
-                    self.checked = Some((image, found));
-                    Event::ImageChecked(Ok(()))
-                }
+                Event::ImageChecked(result.map(|checked| {
+                    self.checked = checked.changed;
+                    checked.restartable
+                }))
             }
             result = wait(&mut self.completion) => {
                 self.completion = None;

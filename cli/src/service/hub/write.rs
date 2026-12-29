@@ -1,9 +1,11 @@
 //! one proposed write at a time, from the first read through runtime acknowledgement.
 
+use super::runners::CheckImage;
 use super::*;
 use crate::agent::config::{Change, Effect, effects, released};
 use crate::agent::core::ApplyOrder;
 use crate::instance::marshal::Remedy;
+use crate::profile::Os;
 use crate::service::{config, time::rfc3339};
 use crate::token_store::TokenKey;
 use crewshed_client::error::ReasonCode;
@@ -76,6 +78,7 @@ struct Pending {
 
 pub(super) struct Proposal {
     file: config::Prepared,
+    restartable: Vec<Os>,
     facts: BTreeMap<TokenKey, config::TokenFact>,
     effects: Vec<Effect>,
     released: Vec<String>,
@@ -150,6 +153,7 @@ impl Hub {
                     released: released(before, &file.plan),
                     file,
                     facts: BTreeMap::new(),
+                    restartable: Vec::new(),
                 })
             })
             .await
@@ -222,18 +226,32 @@ impl Hub {
             .in_use
             .as_ref()
             .and_then(|c| c.plan.image_name.as_ref());
-        let check = self.fleet.active
-            && proposal.file.plan.image_name.is_some()
-            && previous != proposal.file.plan.image_name.as_ref();
-        if check {
-            self.fleet
-                .check_image
-                .clone_from(&proposal.file.plan.image_name);
-            self.fleet.checking_image = true;
+        if self.fleet.active {
+            let plan = &proposal.file.plan;
+            if let Some(image) = &plan.image_name
+                && previous != Some(image)
+            {
+                self.fleet.check_image = Some(CheckImage::Changed(image.clone()));
+            } else {
+                let restarting: std::collections::BTreeSet<_> = proposal
+                    .effects
+                    .iter()
+                    .filter(|e| e.change == Change::Restarted)
+                    .map(|e| e.pool.as_str())
+                    .collect();
+                if !restarting.is_empty() {
+                    let mut candidate = plan.clone();
+                    candidate
+                        .entries
+                        .retain(|entry| restarting.contains(entry.name.as_str()));
+                    self.fleet.check_image = Some(CheckImage::Restart(Box::new(candidate)));
+                }
+            }
         }
+        self.fleet.checking_image = self.fleet.check_image.is_some();
         self.writes.checked = Some(proposal);
-        if !check {
-            self.image_checked(Ok(()));
+        if !self.fleet.checking_image {
+            self.image_checked(Ok(Vec::new()));
         }
     }
 
@@ -259,19 +277,25 @@ impl Hub {
         Ok(())
     }
 
-    pub(super) fn image_checked(&mut self, result: Result<(), ReasonCode>) {
+    pub(super) fn image_checked(&mut self, result: Result<Vec<Os>, ReasonCode>) {
         let Some(proposal) = self.writes.checked.as_ref() else {
             return;
         };
         if let Err(error) = self.check_marshal(proposal) {
             return self.abandon_write(error);
         }
-        if let Err(code) = result {
-            return self.abandon_write(Box::new(RpcError::of(
-                code,
-                "the proposed runner image cannot be used",
-                "Check the image and try again.",
-            )));
+        let restartable = match result {
+            Ok(ready) => ready,
+            Err(code) => {
+                return self.abandon_write(Box::new(RpcError::of(
+                    code,
+                    "the proposed runner image cannot be used",
+                    "Check the image and try again.",
+                )));
+            }
+        };
+        if let Some(proposal) = self.writes.checked.as_mut() {
+            proposal.restartable = restartable;
         }
         self.writes.need_tokens = true;
     }
@@ -325,14 +349,20 @@ impl Hub {
         let Proposal {
             file,
             mut facts,
+            restartable: _,
             effects,
             released,
         } = proposal;
         let revision = file.revision.clone();
         let mut configured = file.commit()?;
-        for (key, fact) in &mut facts {
-            if let Some(known) = self.configured.tokens.get(key) {
-                *fact = *known;
+        for (key, fact) in std::mem::take(&mut self.configured.tokens) {
+            if facts.contains_key(&key)
+                || matches!(
+                    fact,
+                    config::TokenFact::Stored | config::TokenFact::StoredButMissing
+                )
+            {
+                facts.insert(key, fact);
             }
         }
         configured.tokens = facts;
@@ -425,6 +455,11 @@ fn affected(proposal: &Proposal, current: &Loss, previous: Option<&crate::valida
         .plan
         .entries
         .iter()
+        .filter(|entry| {
+            proposal
+                .restartable
+                .contains(&entry.os.unwrap_or(Os::Linux))
+        })
         .filter(|entry| {
             proposal.facts.get(&TokenKey::for_pool(&entry.target))
                 == Some(&config::TokenFact::Stored)

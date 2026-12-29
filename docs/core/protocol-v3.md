@@ -232,7 +232,10 @@ These methods read, check and change the configuration:
   today, where the name of an unknown key is repeated: `path` names only the
   table that holds the key, and no field holds the key's text, which can be a
   token pasted by mistake. The same holds for an error about an unknown key in
-  `edits`.
+  `edits`. A routing collision can repeat a label inherited by many pools.
+  When the overlapping labels joined with a comma and space exceed 1,024 bytes, the
+  message replaces the list with `(left out)`. The problem still counts
+  and keeps its position, path and line.
 - `config.edit` changes named values, pools and volumes, and addresses a pool by
   its name. `config.apply` replaces the file with a complete one, `file`, the
   TOML text, or creates it when the caller says with `create` that none exists.
@@ -941,8 +944,7 @@ version 3 can change.
   and the limits of the parameters of the methods that keep their form, listed
   below, keep their values in every version. These include `organization` and
   `repository`, which `accept.loss` holds, so these keep one limit in every
-  method. Any other limit can be raised within version 3: of the table, those
-  today are `subscription` and `token`.
+  method. Any other text limit can be raised within version 3.
 
 These keep their form across versions:
 

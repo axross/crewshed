@@ -1545,6 +1545,45 @@ fn configuration_commands_warn_and_use_disk_when_a_core_never_answers() {
 }
 
 #[test]
+fn inherited_labels_cannot_push_the_first_hundred_problems_over_the_answer_limit() {
+    if !can_start() {
+        return;
+    }
+    let rig = Rig::new();
+    token_configuration(&rig);
+    let (host, disk) = if cfg!(target_os = "macos") {
+        (
+            "[budget]\ncpus = 64\nmemory_gb = 256\ndisk_gb = 2000",
+            "disk_gb = 40",
+        )
+    } else {
+        ("image_name = 'actions-runner:local'", "")
+    };
+    let label = "a".repeat(200_000);
+    let mut text = format!("schema_version = 1\nrouting_label = '{label}'\n{host}\n");
+    for index in 1..=15 {
+        text.push_str(&format!(
+            "[[pool]]\nname = 'p{index:02}'\nrepository = 'o/r'\nrunners = 1\n{disk}\n"
+        ));
+    }
+    let check = |online: bool| {
+        let result = piped(&rig, &["config", "check", "-"], &text);
+        assert_eq!(result.code, 9);
+        let document = result.document();
+        assert_eq!(document["effects"].is_array(), online);
+        assert_eq!(document["problems_omitted"], 5);
+        assert_eq!(document["problems"].as_array().unwrap().len(), 100);
+        assert!(!result.out.contains(&label));
+        document["problems"].clone()
+    };
+    let offline = check(false);
+    rig.started();
+    let online = check(true);
+    assert_eq!(offline, online);
+    assert_eq!(rig.run(&["core", "status"]).code, 0);
+}
+
+#[test]
 fn online_and_offline_checks_keep_the_same_collision_prefix_and_leave_the_host_alone() {
     if !can_start() {
         return;

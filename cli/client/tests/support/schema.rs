@@ -56,6 +56,7 @@ fn check(
                     "null" => value.is_null(),
                     "boolean" => value.is_boolean(),
                     "integer" => value.is_u64() || value.is_i64(),
+                    "number" => value.is_number(),
                     "string" => value.is_string(),
                     "array" => value.is_array(),
                     "object" => value.is_object(),
@@ -114,6 +115,11 @@ fn check(
             "const" => {
                 if rule != value {
                     return fail("not the constant");
+                }
+            }
+            "allOf" => {
+                for part in rule.as_array().unwrap() {
+                    check(root, part, value, declared)?;
                 }
             }
             "oneOf" | "anyOf" => {

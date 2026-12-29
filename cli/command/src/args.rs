@@ -4,6 +4,7 @@
 
 use std::ffi::OsString;
 use std::num::NonZeroU64;
+use std::path::PathBuf;
 
 use clap::error::ErrorKind;
 use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
@@ -20,9 +21,7 @@ const LATER: &[(&str, &[&str])] = &[
     (
         "config",
         &[
-            "show",
             "create",
-            "check",
             "set",
             "unset",
             "add-pool",
@@ -67,6 +66,8 @@ pub enum Verb {
         params: OperationParams,
         follow: bool,
     },
+    ShowConfig,
+    CheckConfig(Option<PathBuf>),
     ListTokens,
     SetToken(Owner),
     RemoveToken(crewshed_client::params::RemoveTokenParams),
@@ -301,7 +302,25 @@ fn command() -> Command {
         .subcommand(runners)
         .subcommand(operations)
         .subcommand(token_commands())
-        .subcommands(LATER.iter().map(|(name, verbs)| later(name, verbs)));
+        .subcommands(LATER.iter().map(|(name, verbs)| {
+            if *name != "config" {
+                return later(name, verbs);
+            }
+            Command::new("config")
+                .about("Inspects the host configuration without starting a core")
+                .subcommand_required(true)
+                .subcommand(Command::new("show").about("Shows config.toml and its revision"))
+                .subcommand(
+                    Command::new("check")
+                        .about("Checks config.toml or a replacement without saving it")
+                        .arg(
+                            Arg::new("file")
+                                .value_parser(value_parser!(PathBuf))
+                                .help("A TOML file or - for standard input"),
+                        ),
+                )
+                .subcommands(verbs.iter().map(|verb| later(verb, &[])))
+        }));
     #[cfg(debug_assertions)]
     let command = command.args(crate::core::test_args());
     command
@@ -343,6 +362,8 @@ fn verb(matches: &ArgMatches) -> Option<Verb> {
     let (subject, group) = matches.subcommand()?;
     let (name, args) = group.subcommand()?;
     Some(match (subject, name) {
+        ("config", "show") => Verb::ShowConfig,
+        ("config", "check") => Verb::CheckConfig(args.get_one::<PathBuf>("file").cloned()),
         ("operations", "cancel") => Verb::Cancel(crewshed_client::params::CancelParams {
             operation: args.get_one::<String>("id")?.clone(),
             preview: args.get_flag("preview"),

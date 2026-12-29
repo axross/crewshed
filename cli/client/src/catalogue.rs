@@ -11,12 +11,13 @@ use serde_json::Value;
 use crate::error::{Category, ErrorData, Reason, ReasonCode, Retry};
 use crate::event::Update;
 use crate::params::{
-    CancelParams, HelloParams, NoParams, OperationParams, Params, RemoveTokenParams,
-    SetTokenParams, StartParams, StateWaitParams, StopParams, SubscribeParams, UnsubscribeParams,
+    CancelParams, ConfigCheckParams, HelloParams, NoParams, OperationParams, Params,
+    RemoveTokenParams, SetTokenParams, StartParams, StateWaitParams, StopParams, SubscribeParams,
+    UnsubscribeParams,
 };
 use crate::result::{
-    CoreStarted, CoreStatus, CoreVersions, Empty, Hello, OneOperation, Operations, OrPreview,
-    StopWithoutAnswer, Subscribed, TokenChanged, Tokens,
+    ConfigCheck, ConfigRead, CoreStarted, CoreStatus, CoreVersions, Empty, Hello, OneOperation,
+    Operations, OrPreview, StopWithoutAnswer, Subscribed, TokenChanged, Tokens,
 };
 use crate::state::State;
 
@@ -66,6 +67,8 @@ pub fn command_line() -> CommandLine {
         ("operations show", written::<OneOperation>()),
         ("operations follow", written::<StopResult<OneOperation>>()),
         ("operations cancel", written::<OrPreview<OneOperation>>()),
+        ("config show", written::<ConfigRead>()),
+        ("config check", written::<ConfigCheck>()),
         ("tokens list", written::<Tokens>()),
         ("tokens set", written::<TokenChanged>()),
         ("tokens remove", written::<OrPreview<TokenChanged>>()),
@@ -82,7 +85,7 @@ pub fn command_line() -> CommandLine {
 }
 
 /// the methods of this version, in the order [`describe`] lists them.
-pub const METHODS: [&str; 19] = [
+pub const METHODS: [&str; 21] = [
     "core.hello",
     "core.ping",
     "core.status",
@@ -99,6 +102,8 @@ pub const METHODS: [&str; 19] = [
     "runners.start",
     "runners.stop",
     "runners.restart",
+    "config.read",
+    "config.check",
     "tokens.list",
     "tokens.set",
     "tokens.remove",
@@ -164,6 +169,8 @@ pub fn describe() -> Description {
             method::<StartParams, OneOperation>("runners.start"),
             method::<StopParams, OrPreview<OneOperation>>("runners.stop"),
             method::<StopParams, OrPreview<OneOperation>>("runners.restart"),
+            method::<NoParams, ConfigRead>("config.read"),
+            method::<ConfigCheckParams, ConfigCheck>("config.check"),
             method::<NoParams, Tokens>("tokens.list"),
             method::<SetTokenParams, TokenChanged>("tokens.set"),
             method::<RemoveTokenParams, OrPreview<TokenChanged>>("tokens.remove"),

@@ -1,5 +1,7 @@
 //! commands that connect to the user's core through the client library.
 
+mod config;
+mod offline;
 mod operations;
 mod runners;
 mod tokens;
@@ -198,6 +200,10 @@ pub async fn execute(
         Err(error) => return output.error(&error),
     };
     let ended = match &invocation.verb {
+        Verb::ShowConfig => config::show(&finder, invocation, output).await,
+        Verb::CheckConfig(file) => {
+            config::check(&finder, invocation, file.as_deref(), output).await
+        }
         Verb::Cancel(params) => {
             let cancel = operations::cancel(&finder, params.clone(), output, waited);
             if params.preview {

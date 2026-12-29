@@ -239,7 +239,7 @@ fn a_wrong_or_later_command_has_its_exit_code_and_starts_no_core() {
         ran.refused(2, "invalid_arguments");
         assert!(!ran.err.contains(PLANTED), "{ran:?}");
     }
-    for command in [&["tokens", "verify", PLANTED][..], &["config", "show"]] {
+    for command in [&["tokens", "verify", PLANTED][..], &["config", "create"]] {
         let ran = rig.run(command);
         ran.refused(15, "unknown_method");
         assert!(!ran.err.contains(PLANTED), "{ran:?}");
@@ -1447,4 +1447,179 @@ fn a_wait_can_be_cancelled_and_a_bounded_restart_returns_to_work() {
     run(&["tokens", "remove", "--repository", "o/r", "--yes"]);
     run(&["core", "stop"]);
     assert!(!rig.logs().contains(PLANTED));
+}
+
+#[test]
+fn offline_show_and_check_read_disk_file_and_stdin_without_starting_a_core() {
+    let rig = Rig::new();
+    let show = || rig.run(&["config", "show"]);
+    let check = || rig.run(&["config", "check"]);
+    let missing = show();
+    assert_eq!(missing.code, 0);
+    assert_eq!(missing.document()["status"], "missing");
+    valid("config show", &missing.document());
+    assert_eq!(check().code, 9);
+    let path = rig.root.join("config.toml");
+    assert!(!path.exists());
+    token_configuration(&rig);
+    let original = std::fs::read_to_string(&path).unwrap();
+    let shown = show();
+    assert_eq!(shown.code, 0, "{shown:?}");
+    let document = shown.document();
+    valid("config show", &document);
+    assert_eq!(document["status"], "valid");
+    assert!(document["revision"].is_string());
+    assert_eq!(document["pools"][0]["name"], "repo");
+    let proposal = rig.root.join("proposal.toml");
+    std::fs::write(&proposal, &original).unwrap();
+    for result in [
+        check(),
+        rig.run(&["config", "check", proposal.to_str().unwrap()]),
+        piped(&rig, &["config", "check", "-"], &original),
+    ] {
+        assert_eq!(result.code, 0, "{result:?}");
+        let document = result.document();
+        valid("config check", &document);
+        assert_eq!(document["valid"], true);
+        assert_eq!(document.get("effects"), Some(&Value::Null));
+        assert_eq!(document.get("repositories_released"), Some(&Value::Null));
+    }
+    let invalid = piped(&rig, &["config", "check", "-"], &format!("{PLANTED} = ["));
+    assert_eq!(invalid.code, 9);
+    assert_eq!(invalid.error()["reason"], "config_invalid");
+    assert_eq!(invalid.document()["valid"], false);
+    valid("config check", &invalid.document());
+    valid("error", &invalid.error());
+    let keys = (0..101)
+        .map(|i| format!("{PLANTED}{i} = 1\n"))
+        .collect::<String>();
+    let invalid = piped(
+        &rig,
+        &["config", "check", "-"],
+        &format!("{keys}{original}"),
+    );
+    assert_eq!(invalid.code, 9);
+    assert_eq!(
+        invalid.document()["problems"].as_array().unwrap().len(),
+        100
+    );
+    assert_eq!(invalid.document()["problems_omitted"], 1);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), original);
+    assert_eq!(std::fs::read_to_string(&proposal).unwrap(), original);
+    rig.launched_nothing();
+    rig.started_nothing();
+}
+
+#[cfg(unix)]
+#[test]
+fn configuration_commands_warn_and_use_disk_when_a_core_never_answers() {
+    for verb in ["show", "check"] {
+        let rig = Rig::new();
+        token_configuration(&rig);
+        let _silent = common::channel(&rig);
+        let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_crewshed"));
+        command
+            .arg("--test-root")
+            .arg(&rig.root)
+            .args(["config", verb])
+            .stdin(std::process::Stdio::null());
+        let result = common::ran(&mut command);
+        assert_eq!(result.code, 0, "{result:?}");
+        assert!(result.err.contains("offline"), "{result:?}");
+        if verb == "show" {
+            assert!(
+                result.out.contains("Revision") && result.out.contains("repo"),
+                "{result:?}"
+            );
+        } else {
+            assert!(
+                result.out.contains("Valid configuration.")
+                    && result
+                        .out
+                        .contains("Effects on running pools are unavailable."),
+                "{result:?}"
+            );
+        }
+        rig.launched_nothing();
+    }
+}
+
+#[test]
+fn online_and_offline_checks_keep_the_same_collision_prefix_and_leave_the_host_alone() {
+    if !can_start() {
+        return;
+    }
+    let rig = Rig::new();
+    token_configuration(&rig);
+    let path = rig.root.join("config.toml");
+    let original = std::fs::read_to_string(&path).unwrap();
+    let mut parts = original.split("[[pool]]");
+    let header = parts.next().unwrap();
+    let pool = parts.next().unwrap();
+    let count = 2_000;
+    let proposal = format!("{header}{}", format!("[[pool]]{pool}").repeat(count));
+    assert!(proposal.len() as u64 <= crewshed_config::MAX_CONFIG_BYTES);
+    let check = || piped(&rig, &["config", "check", "-"], &proposal);
+    let offline = check();
+    assert_eq!(offline.code, 9, "{offline:?}");
+    let first = offline.document();
+    assert_eq!(first["problems"].as_array().unwrap().len(), 100);
+    assert_eq!(first["problems"][0]["path"], "pool[1].name");
+    assert_eq!(first["problems"][1]["path"], "pool[1].labels");
+    let over_budget = if cfg!(target_os = "macos") { 3 } else { 0 };
+    assert_eq!(
+        first["problems_omitted"],
+        count * (count - 1) + over_budget - 100
+    );
+    let shown = rig.run(&["config", "show"]).document();
+    rig.started();
+    let status = || rig.run(&["runners", "status"]).document();
+    let before = status();
+    let online_show = rig.run(&["config", "show"]);
+    assert!(!online_show.err.contains("offline"));
+    assert_eq!(shown, online_show.document());
+    let valid_file = rig.run(&["config", "check"]);
+    assert_eq!(valid_file.code, 0, "{valid_file:?}");
+    assert!(valid_file.document()["effects"].is_array());
+    let online = check();
+    assert_eq!(online.code, 9, "{online:?}");
+    assert!(!online.err.contains("offline"), "{online:?}");
+    let second = online.document();
+    valid("config check", &second);
+    assert_eq!(first["problems"], second["problems"]);
+    assert_eq!(first["problems_omitted"], second["problems_omitted"]);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), original);
+    let after = status();
+    assert_eq!(before["run_id"], after["run_id"]);
+    assert_eq!(before["pools"], after["pools"]);
+}
+
+#[cfg(unix)]
+#[test]
+fn incompatible_core_gets_no_proposed_file() {
+    use std::io::{BufRead, BufReader, Write};
+    let rig = Rig::new();
+    token_configuration(&rig);
+    let listener = common::channel(&rig);
+    let server = std::thread::spawn(move || {
+        let (stream, _) = listener.accept().unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        let mut stream = BufReader::new(stream);
+        let mut line = String::new();
+        stream.read_line(&mut line).unwrap();
+        let hello: Value = serde_json::from_str(&line).unwrap();
+        let answer = json!({"jsonrpc":"2.0","id":hello["id"],"result":{
+            "version":5,"core_version":"0.0.0-dev","run_id":"a","methods":["config.check"],"topics":[]
+        }});
+        writeln!(stream.get_mut(), "{answer}").unwrap();
+        assert_eq!(stream.read_line(&mut line).unwrap(), 0);
+    });
+    let result = piped(&rig, &["config", "check", "-"], "x = [");
+    server.join().unwrap();
+    assert_eq!(result.code, 9, "{result:?}");
+    assert!(result.err.contains("offline"));
+    assert_eq!(result.document().get("effects"), Some(&Value::Null));
+    rig.launched_nothing();
 }

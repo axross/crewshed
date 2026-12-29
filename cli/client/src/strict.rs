@@ -4,9 +4,9 @@
 //! name, so none of them is kept.
 //!
 //! a place holds object keys as they stand in the request, so no parameter may be a
-//! map with keys of the caller's own. nor may a parameter type use `#[serde(flatten)]`,
-//! or be an enum that is untagged or has its tag among its fields: serde then keeps an
-//! unknown name to itself, and it is not refused here.
+//! map with keys of the caller's own. serde buffers flattened fields, untagged enums
+//! and enums whose tag is among their fields. for these, `Params::check_names` must
+//! refuse every unknown name before it reaches this reader.
 
 use std::fmt;
 

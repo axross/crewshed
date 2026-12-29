@@ -427,8 +427,10 @@ pub(super) async fn finish(
         Completion::Config(done) => &mut done.operation,
     };
     let is_core_stop = operation.method == "core.stop";
-    if !no_wait && operation.state == OperationState::Running {
+    if !no_wait {
         *waited.borrow_mut() = Some(operation.id.clone());
+    }
+    if !no_wait && operation.state == OperationState::Running {
         output.note(&format!("waiting for operation {}", operation.id));
         let params = OperationParams {
             operation: operation.id.clone(),

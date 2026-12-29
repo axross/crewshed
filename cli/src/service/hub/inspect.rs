@@ -59,7 +59,7 @@ impl Hub {
                 })
                 .await
                 .unwrap_or_else(|_| Err(errors::fault()));
-                reply.send(result);
+                reply.send_value(result);
             });
         }
     }

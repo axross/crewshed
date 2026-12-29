@@ -90,13 +90,23 @@ impl Reply {
         // a connection that has ended takes no answer
         let _ = self.to.send(response(Some(self.id), result));
     }
+
+    fn send_value(self, result: Result<serde_json::Value, Box<RpcError>>) {
+        let _ = self.to.send(value_response(Some(self.id), result));
+    }
 }
 
 /// the answer with `id`.
 pub(super) fn response<T: Serialize>(id: Option<Id>, result: Result<T, Box<RpcError>>) -> Response {
-    let outcome = match result.map(serde_json::to_value) {
-        Ok(Ok(value)) => Answer::Result(value),
-        Ok(Err(_)) => Answer::Error(errors::fault()),
+    value_response(
+        id,
+        result.and_then(|answer| serde_json::to_value(answer).map_err(|_| errors::fault())),
+    )
+}
+
+fn value_response(id: Option<Id>, result: Result<serde_json::Value, Box<RpcError>>) -> Response {
+    let outcome = match result {
+        Ok(value) => Answer::Result(value),
         Err(error) => Answer::Error(error),
     };
     Response {

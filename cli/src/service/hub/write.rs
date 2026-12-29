@@ -308,7 +308,8 @@ impl Hub {
         options: Options,
         origin: ClientInfo,
     ) -> Result<OrPreview<ConfigApplied>, Box<RpcError>> {
-        let loss = affected(&proposal, &self.fleet.loss);
+        let previous = self.configured.loaded.in_use.as_ref().map(|c| &c.plan);
+        let loss = affected(&proposal, &self.fleet.loss, previous);
         if options.preview {
             return Ok(OrPreview::Preview { preview: loss });
         }
@@ -359,7 +360,6 @@ impl Hub {
         } else {
             if !self.fleet.active {
                 self.fleet.pools.clear();
-                self.fleet.since = None;
             }
             self.finish_write(None, None);
         }
@@ -419,7 +419,7 @@ impl Hub {
     }
 }
 
-fn affected(proposal: &Proposal, current: &Loss) -> Loss {
+fn affected(proposal: &Proposal, current: &Loss, previous: Option<&crate::validate::Plan>) -> Loss {
     let returning: std::collections::BTreeSet<_> = proposal
         .file
         .plan
@@ -442,7 +442,32 @@ fn affected(proposal: &Proposal, current: &Loss) -> Loss {
             .get(r.pool.as_str())
             .is_some_and(|e| e.change == Change::Restarted || r.slot > e.runners_after)
     };
+    let prefixes: BTreeMap<_, _> = previous
+        .into_iter()
+        .flat_map(|plan| &plan.entries)
+        .map(|entry| {
+            (
+                entry.name.as_str(),
+                entry.scale_set.as_deref().unwrap_or(&entry.name),
+            )
+        })
+        .collect();
+    let leaving: std::collections::BTreeSet<_> = current
+        .runners
+        .iter()
+        .filter(ending)
+        .filter_map(|r| Some((*prefixes.get(r.pool.as_str())?, r.slot)))
+        .collect();
     Loss {
+        evidence: current
+            .evidence
+            .iter()
+            .filter(|item| {
+                crate::agent::core::container_slot(&item.name)
+                    .is_some_and(|slot| leaving.contains(&slot))
+            })
+            .cloned()
+            .collect(),
         runners: current
             .runners
             .iter()

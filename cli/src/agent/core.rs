@@ -162,8 +162,19 @@ fn holds_slots<K>(running: &Running<'_, K>, pool: &str) -> bool {
 
 /// whether `name` is a container of `pool`'s slot `slot`, as `<pool>-<slot>-<stamp>`.
 fn is_slot_container(name: &str, pool: &str, slot: u32) -> bool {
-    name.strip_prefix(&format!("{pool}-{slot}-"))
-        .is_some_and(|stamp| parse_stamp(stamp).is_some())
+    container_slot(name) == Some((pool, slot))
+}
+
+/// the runner prefix and slot that stopping a slot would match, including older second stamps.
+pub(crate) fn container_slot(name: &str) -> Option<(&str, u32)> {
+    let (head, stamp) = name.rsplit_once('-')?;
+    let (prefix, number) = head.rsplit_once('-')?;
+    let slot = number.parse::<u32>().ok()?;
+    if number.starts_with(['+', '0']) {
+        return None;
+    }
+    parse_stamp(stamp)?;
+    Some((prefix, slot))
 }
 
 impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
@@ -1351,5 +1362,12 @@ mod tests {
         assert!(!is_slot_container("ci-1-2-20261112091204118", "ci", 1));
         assert!(is_slot_container("ci-1-2-20261112091204118", "ci-1", 2));
         assert!(!is_slot_container("ci-1-probe", "ci", 1));
+        assert!(is_slot_container(
+            "axpc-old-2-20261112091204",
+            "axpc-old",
+            2
+        ));
+        assert!(!is_slot_container("ci-01-20261112091204", "ci", 1));
+        assert!(!is_slot_container("ci-+1-20261112091204", "ci", 1));
     }
 }

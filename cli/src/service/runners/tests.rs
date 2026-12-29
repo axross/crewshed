@@ -645,6 +645,15 @@ async fn windows_obeys_the_network_setting_and_the_mac_always_stops() {
     for enabled in [false, true] {
         for windows in [false, true] {
             let case = Case::new();
+            let stale = "d-1-20250101000000000";
+            case.backend
+                .state
+                .borrow_mut()
+                .containers
+                .push(FakeContainer {
+                    name: stale.into(),
+                    diagnostic: false,
+                });
             case.folder.write(
                 "config.toml",
                 &format!("{TWO_POOLS}\n[lifecycle]\nstop_on_network_change = {enabled}\n"),
@@ -668,6 +677,32 @@ async fn windows_obeys_the_network_setting_and_the_mac_always_stops() {
                     .await
                     .unwrap();
                 assert_eq!(state.borrow().runners.reason.as_ref().unwrap().code, reason);
+                let stopped = state.borrow().runners.reason.clone();
+                let removed = state.borrow().removed.clone().unwrap();
+                assert_eq!(removed.items[0].name, stale);
+                case.folder.write(
+                    "config.toml",
+                    &TWO_POOLS.replace("runners = 1", "runners = 2"),
+                );
+                let disk = peer.ask("config.read", json!({})).await;
+                let reload = peer
+                    .ask(
+                        "config.reload",
+                        json!({"revision":disk["result"]["revision"]}),
+                    )
+                    .await;
+                assert_eq!(wait_for(&mut peer, &reload).await["state"], "succeeded");
+                let current = state.borrow();
+                assert!(
+                    current
+                        .pools
+                        .iter()
+                        .any(|pool| pool.name == "d" && pool.slots == 2)
+                );
+                assert_eq!(current.runners.reason, stopped);
+                assert_eq!(current.removed.as_ref(), Some(&removed));
+                assert!(!current.runners.wanted);
+                assert_eq!(current.runners.up, 0);
             };
             if windows {
                 case.serve(

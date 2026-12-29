@@ -174,6 +174,68 @@ async fn a_vm_is_a_leftover_only_after_its_release_fails() {
 }
 
 #[tokio::test]
+async fn restarting_an_idle_slot_requires_acceptance_of_its_newly_held_evidence() {
+    let case = Case::new();
+    case.serve(&NoMonitor, async |shared, mut peer| {
+        start(&shared, &mut peer).await;
+        let names = case.backend.running_containers();
+        case.backend
+            .state
+            .borrow_mut()
+            .marks
+            .get_mut(&names[0])
+            .unwrap()
+            .job_started = false;
+        let retained = case.backend.retained();
+        let first = "d-1-20250101000000000";
+        let later = "d-1-20250101000000001";
+        let unaffected = "r-1-20250101000000000";
+        retained.adopt(first, &diagnostic());
+        retained.adopt(
+            unaffected,
+            &DiagnosticRecord {
+                pool: "r".into(),
+                ..diagnostic()
+            },
+        );
+        let next = format!("{TWO_POOLS}labels = [\"changed\"]\n");
+        let disk = peer.ask("config.read", json!({})).await;
+        let mut params = json!({"revision":disk["result"]["revision"],"file":next,"preview":true});
+        let before = peer.ask("config.apply", params.clone()).await;
+        let preview = &before["result"]["preview"];
+        assert_eq!(
+            preview["evidence"],
+            json!([{"pool":"d","name":first}]),
+            "{before}"
+        );
+        for field in ["running_jobs", "unknown_jobs", "runners"] {
+            assert_eq!(preview[field], json!([]), "{before}");
+        }
+        retained.adopt(later, &diagnostic());
+        params["preview"] = json!(false);
+        params["accept"] = json!({"loss":preview});
+        let refused = peer.ask("config.apply", params).await;
+        assert_eq!(reason(&refused), "loss_not_accepted", "{refused}");
+        let evidence = refused["error"]["data"]["preview"]["evidence"]
+            .as_array()
+            .unwrap();
+        assert_eq!(evidence.len(), 2);
+        for name in [first, later] {
+            assert!(evidence.contains(&json!({"pool":"d","name":name})));
+            assert!(retained.contains(name));
+        }
+        assert!(retained.contains(unaffected));
+        assert_eq!(case.backend.running_containers(), names);
+        assert_eq!(case.registrar.seen.borrow().len(), 1);
+        assert_eq!(
+            std::fs::read_to_string(case.folder.path().join("config.toml")).unwrap(),
+            TWO_POOLS
+        );
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn a_stop_requires_acceptance_of_newly_held_evidence_even_when_export_fails() {
     let case = Case::new();
     case.serve(&NoMonitor, async |shared, mut peer| {

@@ -74,18 +74,23 @@ impl Reader for TomlReader<'_> {
         path_text(&KeyPath::root().key(Key::Repositories).index(index))
     }
 
-    fn undefined_keys(&self, _node: &Object, path: &KeyPath) -> Vec<String> {
+    fn undefined_keys(&self, node: &Object, path: &KeyPath) -> Vec<String> {
+        let mut names = Vec::new();
+        self.visit_undefined_keys(node, path, &mut |name| names.push(name.to_string()));
+        names
+    }
+
+    fn visit_undefined_keys(&self, _node: &Object, path: &KeyPath, visit: &mut dyn FnMut(&str)) {
         let Some(table) = table_at(path) else {
-            return Vec::new();
+            return;
         };
         let (spot, found) = self.find(path.segments());
         if !found {
-            return Vec::new();
+            return;
         }
         spot.member_names()
             .filter(|name| table.defined(name, self.profile).is_none())
-            .map(str::to_string)
-            .collect()
+            .for_each(visit);
     }
 
     /// missing keys and cross-pool conflicts belong to the containing table header.

@@ -21,6 +21,8 @@ fn extends(name: &str, prefix: &str) -> bool {
 struct Keys<'a> {
     entry: &'a Entry,
     owner: String,
+    name: String,
+    scale_set: Option<String>,
     token_path: Option<String>,
     /// the labels that are not platform labels of this entry's own OS, each with its
     /// ASCII lowercase form; two entries' lists compare only when their OS is the
@@ -34,6 +36,8 @@ impl<'a> Keys<'a> {
         Self {
             entry,
             owner: entry.target.owner().to_ascii_lowercase(),
+            name: entry.name.to_ascii_lowercase(),
+            scale_set: entry.scale_set.as_deref().map(str::to_ascii_lowercase),
             token_path: entry.token_path.as_deref().map(fold::folded),
             routing_labels: entry
                 .labels
@@ -63,51 +67,73 @@ pub fn check_entries(
         .iter()
         .map(|entry| Keys::new(entry, profile))
         .collect();
+    let mut previous_count = None;
     for (later, b) in keys.iter().enumerate().skip(1) {
+        let counting = errors.full();
+        let before = errors.omitted;
+        let mut skip = 0;
+        // once only counts matter, consecutive identical pools have the same
+        // conflicts with all earlier pools. only their mutual pair is new.
+        if let Some(count) = previous_count
+            && let Some(a) = keys.get(later - 1)
+            && a.entry.name == b.entry.name
+            && a.entry.target == b.entry.target
+            && a.entry.scale_set == b.entry.scale_set
+            && a.entry.os == b.entry.os
+            && a.entry.labels == b.entry.labels
+            && a.token_path == b.token_path
+        {
+            errors.omitted += count;
+            skip = later - 1;
+        }
         let path = KeyPath::root().key(Key::Repositories).index(b.entry.index);
-        for a in keys.iter().take(later) {
+        for a in keys.iter().take(later).skip(skip) {
             let other = a.entry.index;
             let same_repository = a.entry.target.same_repository(&b.entry.target);
             for (own, peer) in [(b, a), (a, b)] {
-                if let Some(scale_set) = &own.entry.scale_set {
-                    let name = scale_set.to_ascii_lowercase();
-                    let collision =
-                        names_collide(&name, &peer.entry.name.to_ascii_lowercase())
-                            || peer.entry.scale_set.as_ref().is_some_and(|other| {
-                                names_collide(&name, &other.to_ascii_lowercase())
-                            })
-                            || (same_repository
-                                && peer
-                                    .entry
-                                    .labels
-                                    .iter()
-                                    .any(|label| fold::eq_ascii(scale_set, label)));
+                if let Some(name) = &own.scale_set {
+                    let collision = names_collide(name, &peer.name)
+                        || peer
+                            .scale_set
+                            .as_ref()
+                            .is_some_and(|other| names_collide(name, other))
+                        || (same_repository
+                            && peer
+                                .entry
+                                .labels
+                                .iter()
+                                .any(|label| fold::eq_ascii(name, label)));
                     if collision {
-                        errors.add(
-                            KeyPath::root()
-                                .key(Key::Repositories)
-                                .index(own.entry.index)
-                                .key(Key::ScaleSet),
-                            Kind::ScaleSetCollision {
-                                other: peer.entry.index,
-                            },
-                        );
+                        errors.add_with(|| {
+                            (
+                                KeyPath::root()
+                                    .key(Key::Repositories)
+                                    .index(own.entry.index)
+                                    .key(Key::ScaleSet),
+                                Kind::ScaleSetCollision {
+                                    other: peer.entry.index,
+                                },
+                            )
+                        });
                     }
                 }
             }
             if names_collide(&a.entry.name, &b.entry.name) {
-                errors.add(
-                    path.key(Key::Name),
-                    Kind::NameCollision {
-                        name: b.entry.name.clone(),
-                        other_name: a.entry.name.clone(),
-                        other,
-                    },
-                );
+                errors.add_with(|| {
+                    (
+                        path.key(Key::Name),
+                        Kind::NameCollision {
+                            name: b.entry.name.clone(),
+                            other_name: a.entry.name.clone(),
+                            other,
+                        },
+                    )
+                });
             }
             if same_repository {
                 if a.token_path != b.token_path {
-                    errors.add(path.key(Key::TokenPath), Kind::TokenFileDiffers { other });
+                    errors
+                        .add_with(|| (path.key(Key::TokenPath), Kind::TokenFileDiffers { other }));
                 }
             } else if let Some(token_path) = b
                 .entry
@@ -115,13 +141,15 @@ pub fn check_entries(
                 .as_ref()
                 .filter(|_| a.token_path == b.token_path)
             {
-                errors.add(
-                    path.key(Key::TokenPath),
-                    Kind::TokenFileReused {
-                        token_path: token_path.clone(),
-                        other,
-                    },
-                );
+                errors.add_with(|| {
+                    (
+                        path.key(Key::TokenPath),
+                        Kind::TokenFileReused {
+                            token_path: token_path.clone(),
+                            other,
+                        },
+                    )
+                });
             }
             let organization_overlap =
                 a.owner == b.owner && (is_organization(a) || is_organization(b));
@@ -130,42 +158,46 @@ pub fn check_entries(
             let on_demand = a.entry.scale_set.is_some() || b.entry.scale_set.is_some();
             if a.entry.os == b.entry.os && ((same_repository && !on_demand) || organization_overlap)
             {
-                let overlap: Vec<&str> = b
+                let mut overlap = b
                     .routing_labels
                     .iter()
                     .filter(|(_, label)| a.routing_labels.iter().any(|(_, known)| known == label))
                     .map(|(label, _)| *label)
-                    .collect();
-                if !overlap.is_empty() {
-                    let labels = overlap.join(", ");
-                    if !organization_overlap {
-                        errors.add(
-                            path.key(Key::Labels),
-                            Kind::AmbiguousRouting { labels, other },
-                        );
-                    } else if b.entry.scale_set.is_some() {
-                        // the later pool cannot carry `labels`, so the name is what to change.
-                        errors.add(
-                            path.key(Key::ScaleSet),
-                            Kind::ScaleSetOrganizationLabel { other },
-                        );
-                    } else {
-                        let routing_label_shared = routing_label.is_some_and(|routing_label| {
-                            overlap
-                                .iter()
-                                .any(|label| fold::eq_ascii(label, routing_label))
-                        });
-                        errors.add(
-                            path.key(Key::Labels),
-                            Kind::OrganizationRoutingOverlap {
-                                labels,
-                                other,
-                                routing_label_shared,
-                            },
-                        );
-                    }
+                    .peekable();
+                if overlap.peek().is_some() {
+                    errors.add_with(|| {
+                        let overlap: Vec<_> = overlap.collect();
+                        let labels = overlap.join(", ");
+                        if !organization_overlap {
+                            (
+                                path.key(Key::Labels),
+                                Kind::AmbiguousRouting { labels, other },
+                            )
+                        } else if b.entry.scale_set.is_some() {
+                            // the later pool cannot carry `labels`, so the name is what to change.
+                            (
+                                path.key(Key::ScaleSet),
+                                Kind::ScaleSetOrganizationLabel { other },
+                            )
+                        } else {
+                            let routing_label_shared = routing_label.is_some_and(|routing_label| {
+                                overlap
+                                    .iter()
+                                    .any(|label| fold::eq_ascii(label, routing_label))
+                            });
+                            (
+                                path.key(Key::Labels),
+                                Kind::OrganizationRoutingOverlap {
+                                    labels,
+                                    other,
+                                    routing_label_shared,
+                                },
+                            )
+                        }
+                    });
                 }
             }
         }
+        previous_count = counting.then_some(errors.omitted - before);
     }
 }

@@ -176,6 +176,21 @@ fn validate_tree(
     reader: &dyn Reader,
     rule: CheckoutRule<'_>,
 ) -> Validation {
+    let (plan, errors, checkout_rule_skipped) =
+        inspect_tree(root, profile, reader, rule, Errors::default());
+    Validation {
+        outcome: plan.ok_or_else(|| Failure::Invalid(errors.render(reader))),
+        checkout_rule_skipped,
+    }
+}
+
+fn inspect_tree(
+    root: &Value,
+    profile: Profile,
+    reader: &dyn Reader,
+    rule: CheckoutRule<'_>,
+    errors: Errors,
+) -> (Option<Plan>, Errors, bool) {
     let (checkout, at_sink) = match rule {
         CheckoutRule::Above(checkout) => (checkout, false),
         CheckoutRule::AboveAndAtSink(checkout) => (checkout, true),
@@ -185,18 +200,12 @@ fn validate_tree(
         reader,
         checkout,
         at_sink,
-        errors: Errors::default(),
+        errors,
         checkout_rule_skipped: false,
         routing_label_reported: false,
     };
-    let outcome = match read_root(root, &mut cx) {
-        Some(plan) => Ok(plan),
-        None => Err(Failure::Invalid(cx.errors.render(reader))),
-    };
-    Validation {
-        outcome,
-        checkout_rule_skipped: cx.checkout_rule_skipped,
-    }
+    let plan = read_root(root, &mut cx);
+    (plan, cx.errors, cx.checkout_rule_skipped)
 }
 
 fn read_root(root: &Value, cx: &mut Context) -> Option<Plan> {

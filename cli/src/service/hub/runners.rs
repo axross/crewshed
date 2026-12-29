@@ -298,6 +298,7 @@ impl Hub {
                 match &loaded.loaded.migration {
                     Migration::Failed(MigrationFailure::JsonRejected(_)) => {
                         loaded.problems = std::mem::take(&mut self.configured.problems);
+                        loaded.problems_omitted = self.configured.problems_omitted;
                     }
                     Migration::Failed(_) => {
                         loaded.loaded.in_use = self

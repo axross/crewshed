@@ -218,7 +218,8 @@ impl Hub {
         };
         match loaded.loaded.migration {
             Migration::Failed(MigrationFailure::JsonRejected(_)) => {
-                loaded.problems.clone_from(&self.configured.problems)
+                loaded.problems.clone_from(&self.configured.problems);
+                loaded.problems_omitted = self.configured.problems_omitted;
             }
             Migration::Failed(_) => {
                 loaded.loaded.in_use = self

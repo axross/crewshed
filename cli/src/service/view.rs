@@ -16,13 +16,11 @@ use crate::agent::migration_failure_text;
 use crate::host_config::{FileStatus, Migration, Origin};
 use crate::runtime::diagnostic::BUNDLE_QUOTA;
 use crate::token_store::TokenKey;
+use crate::validate::findings::Finding;
 use crate::validate::{Entry, PoolTarget};
 
 use super::config::{Configured, TokenFact};
 use super::time::rfc3339;
-
-/// the most problems of a configuration in one list.
-pub(super) const MAX_PROBLEMS: usize = 100;
 
 /// what does not change after the start of this run of the core.
 pub(super) struct Run {
@@ -101,19 +99,16 @@ fn stop_reason(configured: &Configured) -> StopReason {
     }
 }
 
+pub(super) fn problem(finding: &Finding) -> Problem {
+    Problem {
+        path: finding.path.clone(),
+        line: finding.line,
+        message: finding.message.clone(),
+    }
+}
+
 pub(super) fn configuration(configured: &Configured) -> Configuration {
     let loaded = &configured.loaded;
-    let problems = configured
-        .problems
-        .iter()
-        .take(MAX_PROBLEMS)
-        .map(|finding| Problem {
-            path: finding.path.clone(),
-            line: finding.line,
-            message: finding.message.clone(),
-        })
-        .collect();
-    let omitted = configured.problems.len().saturating_sub(MAX_PROBLEMS);
     Configuration {
         path: configured.path.display().to_string(),
         status: match loaded.file {
@@ -133,8 +128,8 @@ pub(super) fn configuration(configured: &Configured) -> Configuration {
             read_at: rfc3339(in_use.read_at),
         }),
         migration: migration(&loaded.migration),
-        problems,
-        problems_omitted: u32::try_from(omitted).unwrap_or(u32::MAX),
+        problems: configured.problems.iter().map(problem).collect(),
+        problems_omitted: configured.problems_omitted,
     }
 }
 

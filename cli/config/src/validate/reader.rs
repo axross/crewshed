@@ -68,6 +68,12 @@ pub trait Reader {
     /// define for its host, in document order.
     fn undefined_keys(&self, node: &Object, path: &KeyPath) -> Vec<String>;
 
+    fn visit_undefined_keys(&self, node: &Object, path: &KeyPath, visit: &mut dyn FnMut(&str)) {
+        for name in self.undefined_keys(node, path) {
+            visit(&name);
+        }
+    }
+
     /// where the file holds the key a problem is about, when the format has positions.
     fn locate(&self, path: &KeyPath, kind: &Kind) -> Option<Location>;
 

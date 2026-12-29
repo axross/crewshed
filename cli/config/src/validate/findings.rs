@@ -5,16 +5,15 @@
 //! table that holds it, and nothing of the key, so that a token pasted as a key goes
 //! nowhere.
 
-use std::cell::RefCell;
-
-use crate::json::{self, Object};
+use crate::json::{self, Value};
 use crate::profile::Profile;
 
+use super::fields::Errors;
 use super::json_reader::{JsonReader, path_text as json_path_text};
-use super::problem::{KeyPath, Kind, Location, Problem};
-use super::reader::{Format, Reader};
+use super::problem::{Kind, Problem};
+use super::reader::Reader;
 use super::toml_reader::{TomlReader, path_text as toml_path_text};
-use super::{CheckoutRule, toml_document, validate_tree};
+use super::{CheckoutRule, Failure, Validation, inspect_tree, toml_document};
 
 /// stands where a problem names a value, in the words for a log.
 const LEFT_OUT: &str = "(left out)";
@@ -31,65 +30,92 @@ pub struct Finding {
     pub logged: String,
 }
 
-/// keeps the problems that the rules find instead of wording them.
-struct Recorder<'a> {
-    inner: &'a dyn Reader,
-    found: RefCell<Vec<Problem>>,
+fn checked(
+    root: &Value,
+    profile: Profile,
+    reader: &dyn Reader,
+    rule: CheckoutRule<'_>,
+    errors: Errors,
+    finding: impl Fn(Problem) -> Finding,
+) -> (Validation, Vec<Finding>, u32) {
+    let (plan, errors, checkout_rule_skipped) = inspect_tree(root, profile, reader, rule, errors);
+    let omitted = errors.omitted;
+    let findings: Vec<_> = errors.located(reader).map(finding).collect();
+    let outcome = plan
+        .ok_or_else(|| Failure::Invalid(findings.iter().map(|item| item.logged.clone()).collect()));
+    (
+        Validation {
+            outcome,
+            checkout_rule_skipped,
+        },
+        findings,
+        omitted,
+    )
 }
 
-impl Reader for Recorder<'_> {
-    fn format(&self) -> Format<'_> {
-        self.inner.format()
-    }
-
-    fn entry_path(&self, index: usize) -> String {
-        self.inner.entry_path(index)
-    }
-
-    fn undefined_keys(&self, node: &Object, path: &KeyPath) -> Vec<String> {
-        self.inner.undefined_keys(node, path)
-    }
-
-    fn locate(&self, path: &KeyPath, kind: &Kind) -> Option<Location> {
-        self.inner.locate(path, kind)
-    }
-
-    fn render(&self, problem: &Problem) -> String {
-        self.found.borrow_mut().push(problem.clone());
-        String::new()
-    }
+fn unreadable(finding: Finding) -> (Validation, Vec<Finding>, u32) {
+    let validation = Validation {
+        outcome: Err(Failure::Unreadable(finding.logged.clone())),
+        checkout_rule_skipped: false,
+    };
+    (validation, vec![finding], 0)
 }
 
-/// the problems of `config.toml`; empty when it passes.
 pub fn of_toml(bytes: &[u8], profile: Profile, rule: CheckoutRule<'_>) -> Vec<Finding> {
+    toml(bytes, profile, rule, Errors::default()).1
+}
+
+pub fn check_toml(
+    bytes: &[u8],
+    profile: Profile,
+    rule: CheckoutRule<'_>,
+) -> (Validation, Vec<Finding>, u32) {
+    toml(bytes, profile, rule, Errors::bounded())
+}
+
+fn toml(
+    bytes: &[u8],
+    profile: Profile,
+    rule: CheckoutRule<'_>,
+    errors: Errors,
+) -> (Validation, Vec<Finding>, u32) {
     let document = match toml_document::read(bytes) {
         Ok(document) => document,
-        Err(text) => return vec![unread(&text)],
+        Err(text) => return unreadable(unread(&text)),
     };
     let reader = TomlReader::new(profile, &document);
-    let recorder = Recorder {
-        inner: &reader,
-        found: RefCell::default(),
-    };
-    validate_tree(&document.tree, profile, &recorder, rule);
-    recorder
-        .found
-        .into_inner()
-        .iter()
-        .map(|problem| {
-            let path = toml_path_text(&problem.path);
-            Finding {
-                path: (!path.is_empty()).then_some(path),
-                line: problem.location.and_then(|at| u32::try_from(at.line).ok()),
-                message: reader.message(&problem.kind),
-                logged: reader.message(&without_values(&problem.kind)),
-            }
-        })
-        .collect()
+    checked(&document.tree, profile, &reader, rule, errors, |problem| {
+        let path = toml_path_text(&problem.path);
+        Finding {
+            path: (!path.is_empty()).then_some(path),
+            line: problem.location.and_then(|at| u32::try_from(at.line).ok()),
+            message: reader.message(&problem.kind),
+            logged: reader.message(&without_values(&problem.kind)),
+        }
+    })
 }
 
-/// the problems of `config.json`; empty when it passes. JSON problems have no line.
 pub fn of_json(bytes: &[u8], profile: Profile, rule: CheckoutRule<'_>) -> Vec<Finding> {
+    json_findings(bytes, profile, rule, Errors::default()).1
+}
+
+pub fn check_json(
+    bytes: &[u8],
+    profile: Profile,
+    rule: CheckoutRule<'_>,
+) -> (Validation, Vec<Finding>, u32) {
+    if bytes.len() as u64 > crate::MAX_CONFIG_BYTES {
+        return unreadable(unread("the file is larger than 1 MiB"));
+    }
+    json_findings(bytes, profile, rule, Errors::bounded())
+}
+
+fn json_findings(
+    bytes: &[u8],
+    profile: Profile,
+    rule: CheckoutRule<'_>,
+    errors: Errors,
+) -> (Validation, Vec<Finding>, u32) {
     let root = match json::parse(bytes) {
         Ok(root) => root,
         Err(error) => {
@@ -99,46 +125,34 @@ pub fn of_json(bytes: &[u8], profile: Profile, rule: CheckoutRule<'_>) -> Vec<Fi
             } else {
                 error.message
             };
-            return vec![Finding {
+            return unreadable(Finding {
                 path: None,
                 line: u32::try_from(error.line).ok(),
                 logged: message.clone(),
                 message,
-            }];
+            });
         }
     };
     let reader = JsonReader::new(profile);
-    let recorder = Recorder {
-        inner: &reader,
-        found: RefCell::default(),
-    };
-    validate_tree(&root, profile, &recorder, rule);
-    recorder
-        .found
-        .into_inner()
-        .into_iter()
-        .map(|mut problem| {
-            let path = (!problem.path.segments().is_empty()).then(|| json_path_text(&problem.path));
-            // the reader words a problem as `path: message`, or for an unknown field
-            // as `path.name: unknown field`
-            let words = |problem: &Problem| {
-                if matches!(problem.kind, Kind::UnknownField(_)) {
-                    return "unknown field".to_string();
-                }
-                let text = reader.render(problem);
-                let prefix = format!("{}: ", json_path_text(&problem.path));
-                text.strip_prefix(&prefix).unwrap_or(&text).to_string()
-            };
-            let message = words(&problem);
-            problem.kind = without_values(&problem.kind);
-            Finding {
-                path,
-                line: None,
-                logged: words(&problem),
-                message,
+    checked(&root, profile, &reader, rule, errors, |mut problem| {
+        let path = (!problem.path.segments().is_empty()).then(|| json_path_text(&problem.path));
+        let words = |problem: &Problem| {
+            if matches!(problem.kind, Kind::UnknownField(_)) {
+                return "unknown field".to_string();
             }
-        })
-        .collect()
+            let text = reader.render(problem);
+            let prefix = format!("{}: ", json_path_text(&problem.path));
+            text.strip_prefix(&prefix).unwrap_or(&text).to_string()
+        };
+        let message = words(&problem);
+        problem.kind = without_values(&problem.kind);
+        Finding {
+            path,
+            line: None,
+            logged: words(&problem),
+            message,
+        }
+    })
 }
 
 /// a file that is not read at all: `line N: message` or `line N, column C: message`,

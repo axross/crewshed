@@ -6,13 +6,13 @@ use std::fmt;
 use std::path::Path;
 use std::time::{Duration, UNIX_EPOCH};
 
+use crate::host_config::{Checks, StandardChecks};
 use crate::json::{self, Object, Value};
 use crate::profile::{Os, Profile};
 use crate::runtime::clock::Clock;
 use crate::runtime::name::civil_from_days;
 use crate::validate::{
     CheckoutRule, Failure, Key, Plan, SCHEMA_VERSION, json_key_name, toml_key_name,
-    validate_toml_with, validate_with,
 };
 
 const SECONDS_PER_DAY: u64 = 86_400;
@@ -79,7 +79,17 @@ pub fn convert_to_toml(
     rule: CheckoutRule<'_>,
     clock: &impl Clock,
 ) -> Result<String, ConversionFailure> {
-    convert_with(json, host, source, rule, clock, body)
+    convert_with_checks(json, host, source, &StandardChecks { rule }, clock)
+}
+
+pub(crate) fn convert_with_checks(
+    json: &[u8],
+    host: Profile,
+    source: &Path,
+    checks: &impl Checks,
+    clock: &impl Clock,
+) -> Result<String, ConversionFailure> {
+    convert_with(json, host, source, checks, clock, body)
 }
 
 /// [`convert_to_toml`] with the document's body supplied, so a test can make the
@@ -88,11 +98,12 @@ fn convert_with(
     json: &[u8],
     host: Profile,
     source: &Path,
-    rule: CheckoutRule<'_>,
+    checks: &impl Checks,
     clock: &impl Clock,
     write_body: impl FnOnce(&Object, Profile) -> String,
 ) -> Result<String, ConversionFailure> {
-    let accepted = validate_with(json, host, rule)
+    let accepted = checks
+        .check_json(json, host)
         .outcome
         .map_err(ConversionFailure::SourceRejected)?;
     let Ok(Value::Object(root)) = json::parse(json) else {
@@ -107,7 +118,8 @@ fn convert_with(
     );
     let document = with_line_ending(&document, host);
 
-    let converted = validate_toml_with(document.as_bytes(), host, rule)
+    let converted = checks
+        .check_toml(document.as_bytes(), host)
         .outcome
         .map_err(ConversionFailure::DocumentRejected)?;
     match first_difference(&accepted, &converted) {
@@ -355,7 +367,7 @@ mod tests {
             WINDOWS_FILE.as_bytes(),
             Profile::Axpc,
             Path::new("config.json"),
-            CheckoutRule::default(),
+            &StandardChecks::default(),
             &FakeClock::at(0),
             write_body,
         )
@@ -440,7 +452,7 @@ mod tests {
             json.as_bytes(),
             Profile::Axpc,
             Path::new("config.json"),
-            CheckoutRule::default(),
+            &StandardChecks::default(),
             &FakeClock::at(0),
             body,
         )

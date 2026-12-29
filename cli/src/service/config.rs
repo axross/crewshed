@@ -28,7 +28,7 @@ pub(super) use crate::agent::tokens::TokenFact;
 pub(super) struct Configured {
     /// where `config.toml` is, or would be.
     pub path: PathBuf,
-    pub loaded: Loaded,
+    pub loaded: std::sync::Arc<Loaded>,
     /// what is wrong with `config.toml`, or with the `config.json` that was not
     /// converted.
     pub problems: Vec<Finding>,
@@ -144,13 +144,22 @@ pub(super) fn load(folder: &Path, profile: Profile, read: Read) -> Configured {
     }
     Configured {
         path,
-        loaded,
+        loaded: loaded.into(),
         problems,
         problems_omitted,
         tokens: BTreeMap::new(),
     }
 }
 impl Configured {
+    pub(super) fn keep_json(&mut self, previous: &Self) {
+        std::sync::Arc::make_mut(&mut self.loaded).in_use = previous
+            .loaded
+            .in_use
+            .as_ref()
+            .filter(|current| current.origin == crate::host_config::Origin::Json)
+            .cloned();
+    }
+
     pub(super) fn runner_read(&self) -> Read {
         Read::Again(match &self.loaded.migration {
             Migration::Failed(MigrationFailure::JsonRejected(_)) => {

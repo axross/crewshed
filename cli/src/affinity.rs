@@ -292,7 +292,7 @@ mod tests {
             scale_set: None,
             slots,
             token_path: None,
-            labels: Vec::new(),
+            labels: std::sync::Arc::default(),
             cpus,
             memory_gb: 8,
             volumes: Vec::new(),

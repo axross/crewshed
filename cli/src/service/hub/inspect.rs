@@ -36,10 +36,7 @@ impl Hub {
                 continue;
             }
             let path = self.configured.path.clone();
-            let before = params
-                .as_ref()
-                .and(self.configured.loaded.in_use.as_ref())
-                .map(|current| current.plan.clone());
+            let loaded = std::sync::Arc::clone(&self.configured.loaded);
             let runners = self.fleet.loss.runners.clone();
             self.inspections.spawn(async move {
                 let result = tokio::task::spawn_blocking(move || {
@@ -56,7 +53,8 @@ impl Hub {
                         .map_err(|_| errors::fault());
                     };
                     let proposed = proposal(params, &path, profile)?;
-                    let check = check(proposed, before.as_ref(), &runners);
+                    let before = loaded.in_use.as_ref().map(|current| &current.plan);
+                    let check = check(proposed, before, &runners);
                     serde_json::to_value(check).map_err(|_| errors::fault())
                 })
                 .await

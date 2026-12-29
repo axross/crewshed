@@ -520,7 +520,9 @@ mod tests {
             }),
             ("name", |plan| plan.entries[1].name.push('x')),
             ("runners", |plan| plan.entries[1].slots += 1),
-            ("labels", |plan| plan.entries[1].labels.push("x".into())),
+            ("labels", |plan| {
+                plan.entries[1].labels = ["x".into()].into()
+            }),
             ("cpus", |plan| plan.entries[1].cpus += 1.0),
             ("memory", |plan| plan.entries[1].memory_gb += 1),
             ("volumes", |plan| {

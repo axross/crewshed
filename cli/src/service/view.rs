@@ -235,7 +235,7 @@ fn pool(entry: &Entry, configured: &Configured, since: &str) -> Pool {
             })
             .collect(),
         // an on-demand pool registers under its scale set's name alone
-        labels: entry.scale_set.is_none().then(|| entry.labels.clone()),
+        labels: entry.scale_set.is_none().then(|| entry.labels.to_vec()),
         diagnostics: entry.diagnostics.then(|| Diagnostics {
             limit: BUNDLE_QUOTA,
             written: 0,

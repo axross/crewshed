@@ -680,7 +680,7 @@ fn a_scale_set_on_a_mac_linux_pool_is_written_beside_its_comments_and_can_be_rem
         .outcome
         .unwrap();
     assert_eq!(plan.entries[0].scale_set.as_deref(), Some("axmc-jobs"));
-    assert_eq!(plan.entries[0].labels, ["axmc-jobs"]);
+    assert_eq!(plan.entries[0].labels.as_ref(), ["axmc-jobs"]);
     edit_config(
         &config.path,
         Profile::Axmc,

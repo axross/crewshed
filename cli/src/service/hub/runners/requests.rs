@@ -222,13 +222,7 @@ impl Hub {
                 loaded.problems_omitted = self.configured.problems_omitted;
             }
             Migration::Failed(_) => {
-                loaded.loaded.in_use = self
-                    .configured
-                    .loaded
-                    .in_use
-                    .as_ref()
-                    .filter(|current| current.origin == Origin::Json)
-                    .cloned()
+                loaded.keep_json(&self.configured);
             }
             _ => {}
         }

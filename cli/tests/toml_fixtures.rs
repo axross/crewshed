@@ -692,7 +692,7 @@ fn on_demand_configuration_preserves_logical_identity_and_has_one_routing_label(
             .unwrap();
         assert_eq!(plan.entries[0].name, name);
         assert_eq!(plan.entries[0].scale_set.as_deref(), Some(scale_set));
-        assert_eq!(plan.entries[0].labels, [scale_set]);
+        assert_eq!(plan.entries[0].labels.as_ref(), [scale_set]);
         assert_eq!(plan.entries[0].slots, 3);
     }
     let base = format!("{header}[[pool]]\nname = \"logical\"\nrepository = \"o/r\"\nrunners = 1\n");
@@ -847,7 +847,7 @@ fn a_mac_linux_pool_can_be_on_demand_and_a_native_macos_pool_stays_always_on() {
     let plan = outcome.unwrap_or_else(|failure| panic!("{failure:?}"));
     let on_demand = &plan.entries[1];
     assert_eq!(on_demand.scale_set.as_deref(), Some("axmc-linux"));
-    assert_eq!(on_demand.labels, ["axmc-linux"]);
+    assert_eq!(on_demand.labels.as_ref(), ["axmc-linux"]);
     assert_eq!(plan.entries[0].scale_set, None);
 }
 

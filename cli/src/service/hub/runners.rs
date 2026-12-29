@@ -1,7 +1,7 @@
 use super::super::config::{self, TokenFact};
 use super::super::time::rfc3339;
 use super::*;
-use crate::host_config::{Migration, MigrationFailure, Origin};
+use crate::host_config::{Migration, MigrationFailure};
 use crate::instance::marshal::{MarshalLock, Remedy};
 use crate::instance::restart::{RestartPolicy, Verdict};
 use crate::token_store::TokenKey;
@@ -301,12 +301,7 @@ impl Hub {
                         loaded.problems_omitted = self.configured.problems_omitted;
                     }
                     Migration::Failed(_) => {
-                        loaded.loaded.in_use = self
-                            .configured
-                            .loaded
-                            .in_use
-                            .take()
-                            .filter(|current| current.origin == Origin::Json);
+                        loaded.keep_json(&self.configured);
                     }
                     _ => {}
                 }

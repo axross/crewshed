@@ -17,17 +17,19 @@ use crewshed_client::event::{Changes, Content, Removals, Update};
 use crewshed_client::loss::{Accept, Evidence, Loss, RunnerRef};
 use crewshed_client::operation::{CancelledBy, Operation, OperationState, Progress, Report};
 use crewshed_client::params::{
-    CancelParams, ClientInfo, ConfigCheckParams, Edit, HelloParams, NoParams, OperationParams,
-    ParamError, Params, RemoveTokenParams, SetTokenParams, StartForm, StartParams, StateWaitParams,
-    StopMode, StopParams, SubscribeParams, Topic, UnsubscribeParams, VerifyTokensParams, decode,
+    CancelParams, ClientInfo, ConfigApplyParams, ConfigCheckParams, ConfigReloadParams, Edit,
+    HelloParams, NoParams, OperationParams, ParamError, Params, RemoveTokenParams, SetTokenParams,
+    StartForm, StartParams, StateWaitParams, StopMode, StopParams, SubscribeParams, Topic,
+    UnsubscribeParams, VerifyTokensParams, decode,
 };
 use crewshed_client::result::{
-    ConfigCheck, ConfigRead, CoreStatus, Empty, Hello, OneOperation, Operations, OrPreview,
-    PoolEffect, Subscribed, TokenChanged, TokenVerification, Tokens,
+    ConfigApplied, ConfigCheck, ConfigRead, CoreStatus, Empty, Hello, OneOperation, Operations,
+    OrPreview, PoolEffect, Subscribed, TokenChanged, TokenVerification, Tokens,
 };
 use crewshed_client::state::{
-    Activity, Configuration, DiagnosticContainer, DiagnosticFinding, Diagnostics, InUse, Leftover,
-    Migration, OnDemand, PendingRegistration, Pool, Removed, Runner, Runners, State, StopReason,
+    Activity, Configuration, DiagnosticContainer, DiagnosticFinding, Diagnostics, InUse, LastApply,
+    Leftover, Migration, OnDemand, PendingRegistration, Pool, Removed, Runner, Runners, State,
+    StopReason,
 };
 use crewshed_client::token::{Owner, Token, TokenEntry, TokenError};
 use regex::Regex;
@@ -167,6 +169,8 @@ fn operation() -> Operation {
             message: "m".to_string(),
         }),
         result: Some(Report {
+            revision: None,
+            applied: None,
             removed: Some(vec![leftover()]),
             failed_jobs: Some(vec![runner_ref()]),
             leftovers: Some(vec![leftover()]),
@@ -291,6 +295,13 @@ fn pool() -> Pool {
 fn configuration() -> Configuration {
     Configuration {
         path: "/c/config.toml".to_string(),
+        revision: Some("r".into()),
+        last_apply: Some(LastApply {
+            revision: "r".into(),
+            at: "2026-01-02T03:04:05Z".into(),
+            outcome: "applied".into(),
+            reason: None,
+        }),
         status: "valid".to_string(),
         in_use: Some(InUse {
             source: "file".to_string(),
@@ -425,6 +436,26 @@ fn samples() -> BTreeMap<&'static str, (Vec<Value>, Vec<Value>)> {
         ]
     };
     let states = || vec![written(&state())];
+    let applied = |method: &str| {
+        vec![
+            written(&OrPreview::<ConfigApplied>::Preview { preview: loss() }),
+            written(&ConfigApplied {
+                revision: "r".into(),
+                effects: vec![],
+                repositories_released: vec![],
+                operation: Operation {
+                    method: method.into(),
+                    result: Some(Report {
+                        revision: Some("r".into()),
+                        applied: Some(false),
+                        failed_jobs: Some(vec![]),
+                        ..Report::default()
+                    }),
+                    ..operation()
+                },
+            }),
+        ]
+    };
     let status = CoreStatus {
         state_revision: 1,
         core_version: "1".to_string(),
@@ -574,6 +605,50 @@ fn samples() -> BTreeMap<&'static str, (Vec<Value>, Vec<Value>)> {
             ),
         ),
         (
+            "config.apply",
+            (
+                params(&[
+                    ConfigApplyParams {
+                        file: "abc".into(),
+                        revision: None,
+                        create: true,
+                        preview: false,
+                        accept: Accept::Any,
+                        request_key: None,
+                    },
+                    ConfigApplyParams {
+                        file: "abc".into(),
+                        revision: Some("r".into()),
+                        create: false,
+                        preview: true,
+                        accept: Accept::Loss(loss()),
+                        request_key: Some("k".into()),
+                    },
+                ]),
+                applied("config.apply"),
+            ),
+        ),
+        (
+            "config.reload",
+            (
+                params(&[
+                    ConfigReloadParams {
+                        revision: "r".into(),
+                        preview: false,
+                        accept: Accept::Any,
+                        request_key: None,
+                    },
+                    ConfigReloadParams {
+                        revision: "r".into(),
+                        preview: true,
+                        accept: Accept::Loss(loss()),
+                        request_key: Some("k".into()),
+                    },
+                ]),
+                applied("config.reload"),
+            ),
+        ),
+        (
             "tokens.list",
             (
                 none(),
@@ -674,6 +749,8 @@ fn the_catalogue_lists_exactly_the_methods_and_topics() {
             "runners.restart",
             "config.read",
             "config.check",
+            "config.apply",
+            "config.reload",
             "tokens.list",
             "tokens.set",
             "tokens.remove",
@@ -1056,6 +1133,8 @@ fn read(method: &str, params: &Value) -> Result<Value, ParamError> {
         "core.ping" | "core.status" | "core.describe" | "state.get" | "operations.list"
         | "tokens.list" | "config.read" => to::<NoParams>(params),
         "config.check" => to::<ConfigCheckParams>(params),
+        "config.apply" => to::<ConfigApplyParams>(params),
+        "config.reload" => to::<ConfigReloadParams>(params),
         "core.stop" | "runners.stop" | "runners.restart" => to::<StopParams>(params),
         "state.wait" => to::<StateWaitParams>(params),
         "events.subscribe" => to::<SubscribeParams>(params),
@@ -1583,8 +1662,9 @@ fn in_a_middle_item(params: &mut Value, at: &str) -> String {
 }
 
 /// the fields whose limit JSON Schema cannot express, each with a test of its own.
-const EXCEPTIONS: [(&str, &str); 2] = [
+const EXCEPTIONS: [(&str, &str); 3] = [
     ("config.check", "params.file"),
+    ("config.apply", "params.file"),
     ("tokens.set", "params.token"),
 ];
 
@@ -1786,6 +1866,52 @@ fn no_schema_of_a_result_a_topic_or_an_error_states_a_text_limit() {
         assert!(!limits(&topic.update), "{}", topic.name);
     }
     assert!(!limits(&description.errors.data));
+}
+
+#[test]
+fn configuration_writes_require_the_matching_precondition_and_bound_file_bytes() {
+    agree::<ConfigApplyParams>(
+        "config.apply",
+        &[
+            (json!({"file":"","create":true}), true),
+            (json!({"file":"","revision":"r"}), true),
+            (json!({"file":"","create":false,"revision":"r"}), true),
+            (json!({"file":"","create":true,"revision":"r"}), false),
+            (json!({"file":"","create":false}), false),
+            (json!({"file":""}), false),
+            (json!({"revision":"r"}), false),
+        ],
+    );
+    agree::<ConfigReloadParams>(
+        "config.reload",
+        &[
+            (json!({"revision":"r"}), true),
+            (json!({}), false),
+            (json!({"revision":"r","file":""}), false),
+        ],
+    );
+    let description = describe();
+    let apply = description
+        .methods
+        .iter()
+        .find(|m| m.name == "config.apply")
+        .unwrap();
+    let file = &apply.params["properties"]["file"];
+    let row = &page_rows()["file"];
+    assert!(row.sent_in.contains("`config.apply`"));
+    assert_eq!(file["maxLength"], row.max);
+    assert!(
+        file["description"]
+            .as_str()
+            .unwrap()
+            .contains("1,048,576 UTF-8 bytes")
+    );
+    let full = "é".repeat(524_288);
+    assert!(decode::<ConfigApplyParams>(Some(&json!({"file":full,"create":true}))).is_ok());
+    let over = json!({"file":format!("{full}a"),"revision":"r"});
+    let error = decode::<ConfigApplyParams>(Some(&over)).unwrap_err();
+    assert_eq!(error.place(), "params.file");
+    assert_eq!(error.reason(), ReasonCode::InvalidParameter);
 }
 
 #[test]

@@ -265,6 +265,8 @@ fn an_operation() {
         }),
         result: Some(Report {
             removed: None,
+            revision: None,
+            applied: None,
             failed_jobs: Some(vec![pool_ref(2)]),
             leftovers: Some(vec![Leftover {
                 kind: "container".to_string(),

@@ -21,15 +21,12 @@ const LATER: &[(&str, &[&str])] = &[
     (
         "config",
         &[
-            "create",
             "set",
             "unset",
             "add-pool",
             "remove-pool",
             "add-volume",
             "remove-volume",
-            "apply",
-            "reload",
         ],
     ),
     ("images", &["list", "build", "cancel"]),
@@ -68,10 +65,21 @@ pub enum Verb {
     },
     ShowConfig,
     CheckConfig(Option<PathBuf>),
+    WriteConfig(ConfigWrite),
     ListTokens,
     VerifyTokens(VerifyTokensParams),
     SetToken(Owner),
     RemoveToken(crewshed_client::params::RemoveTokenParams),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConfigWrite {
+    pub file: Option<PathBuf>,
+    pub revision: Option<String>,
+    pub preview: bool,
+    pub accept: Accept,
+    pub no_wait: bool,
+    pub request_key: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -307,18 +315,45 @@ fn command() -> Command {
             if *name != "config" {
                 return later(name, verbs);
             }
+            let file = || {
+                Arg::new("file")
+                    .value_parser(value_parser!(PathBuf))
+                    .help("A TOML file or - for standard input")
+            };
+            let revision = || {
+                value(
+                    "revision",
+                    "REVISION",
+                    "Requires this revision of config.toml",
+                )
+            };
+            let write = |name| Command::new(name).args(loss()).args(waiting());
             Command::new("config")
-                .about("Inspects the host configuration without starting a core")
+                .about("Inspects or changes the host configuration")
                 .subcommand_required(true)
                 .subcommand(Command::new("show").about("Shows config.toml and its revision"))
                 .subcommand(
                     Command::new("check")
                         .about("Checks config.toml or a replacement without saving it")
-                        .arg(
-                            Arg::new("file")
-                                .value_parser(value_parser!(PathBuf))
-                                .help("A TOML file or - for standard input"),
-                        ),
+                        .arg(file()),
+                )
+                .subcommand(
+                    write("create")
+                        .about("Creates config.toml only if it is absent")
+                        .arg(file().required(true)),
+                )
+                .subcommand(
+                    write("apply")
+                        .about("Replaces config.toml and applies it to running pools")
+                        .arg(file().required(true))
+                        .arg(revision().required(true)),
+                )
+                .subcommand(
+                    write("reload")
+                        .about(
+                            "Applies the hand-edited config.toml at the given or current revision",
+                        )
+                        .arg(revision()),
                 )
                 .subcommands(verbs.iter().map(|verb| later(verb, &[])))
         }));
@@ -371,6 +406,22 @@ fn verb(matches: &ArgMatches) -> Option<Verb> {
     Some(match (subject, name) {
         ("config", "show") => Verb::ShowConfig,
         ("config", "check") => Verb::CheckConfig(args.get_one::<PathBuf>("file").cloned()),
+        ("config", "create" | "apply" | "reload") => Verb::WriteConfig(ConfigWrite {
+            file: if name == "reload" {
+                None
+            } else {
+                Some(args.get_one::<PathBuf>("file")?.clone())
+            },
+            revision: if name == "create" {
+                None
+            } else {
+                args.get_one::<String>("revision").cloned()
+            },
+            preview: args.get_flag("preview"),
+            accept: accepted(args),
+            no_wait: args.get_flag("no-wait"),
+            request_key: args.get_one::<String>("request-key").cloned(),
+        }),
         ("operations", "cancel") => Verb::Cancel(crewshed_client::params::CancelParams {
             operation: args.get_one::<String>("id")?.clone(),
             preview: args.get_flag("preview"),
@@ -707,7 +758,7 @@ mod tests {
 
     #[test]
     fn the_help_of_a_later_command_says_that_it_is_not_built() {
-        for args in ["config create -h", "licenses --help"] {
+        for args in ["config set -h", "licenses --help"] {
             let Parsed::Help(help) = parsed(args) else {
                 panic!("{args} gives no help");
             };

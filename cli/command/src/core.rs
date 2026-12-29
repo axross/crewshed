@@ -201,6 +201,7 @@ pub async fn execute(
     };
     let ended = match &invocation.verb {
         Verb::ShowConfig => config::show(&finder, invocation, output).await,
+        Verb::WriteConfig(asked) => config::write(&finder, invocation, asked, output, waited).await,
         Verb::CheckConfig(file) => {
             config::check(&finder, invocation, file.as_deref(), output).await
         }

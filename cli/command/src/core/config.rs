@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::io::{self, Read};
 use std::path::Path;
 
@@ -5,16 +6,19 @@ use crewshed_client::VERSION;
 use crewshed_client::connection::CallError;
 use crewshed_client::error::{Problem, ReasonCode, RpcError};
 use crewshed_client::find::Finder;
-use crewshed_client::params::{ConfigCheckParams, NoParams};
-use crewshed_client::result::{ConfigCheck, ConfigRead};
+use crewshed_client::params::{ConfigApplyParams, ConfigCheckParams, ConfigReloadParams, NoParams};
+use crewshed_client::result::{ConfigApplied, ConfigCheck, ConfigRead, OrPreview, PoolEffect};
 use crewshed_config::MAX_CONFIG_BYTES;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use tokio::time::Instant;
 
-use super::{Failure, READ_WITHIN, offline, read_by, require, unanswered};
-use crate::args::Invocation;
-use crate::output::Output;
+use super::{
+    Failure, READ_WITHIN, core_program, ensure_started, no_core, offline, operations, read_by,
+    require, unanswered,
+};
+use crate::args::{ConfigWrite, Invocation};
+use crate::output::{Output, preview_words};
 
 async fn online<T: DeserializeOwned>(
     finder: &Finder,
@@ -144,6 +148,158 @@ pub(super) async fn check(
     report(result, output)
 }
 
+#[derive(Serialize)]
+#[serde(untagged)]
+enum Change {
+    Apply(ConfigApplyParams),
+    Reload(ConfigReloadParams),
+}
+
+pub(super) async fn write(
+    finder: &Finder,
+    invocation: &Invocation,
+    asked: &ConfigWrite,
+    output: &mut Output<'_>,
+    waited: &RefCell<Option<String>>,
+) -> Result<u8, Failure> {
+    let file = if let Some(path) = asked.file.clone() {
+        match tokio::task::spawn_blocking(move || read_file(&path)).await {
+            Ok(Ok(text)) => Some(text),
+            Ok(Err(message)) => {
+                return Err(Box::new(RpcError::of(
+                    ReasonCode::ConfigInvalid,
+                    message,
+                    "Provide a UTF-8 TOML file of at most 1 MiB.",
+                )));
+            }
+            Err(_) => return Ok(output.fault("the file reader stopped unexpectedly")),
+        }
+    } else {
+        None
+    };
+    let deadline = Instant::now() + READ_WITHIN;
+    let reached = if asked.preview {
+        read_by(deadline, async {
+            finder.find().await?.ok_or_else(|| Box::new(no_core()))
+        })
+        .await?
+    } else {
+        ensure_started(finder.clone(), core_program(invocation), output).await?
+    };
+    let method = if file.is_some() {
+        "config.apply"
+    } else {
+        "config.reload"
+    };
+    require(&reached, method, output)?;
+    let mut change = if let Some(file) = file {
+        Change::Apply(ConfigApplyParams {
+            file,
+            revision: asked.revision.clone(),
+            create: asked.revision.is_none(),
+            preview: asked.preview,
+            accept: asked.accept.clone(),
+            request_key: asked.request_key.clone(),
+        })
+    } else {
+        let revision = if let Some(revision) = &asked.revision {
+            revision.clone()
+        } else {
+            let current: ConfigRead = read_by(
+                if asked.preview {
+                    deadline
+                } else {
+                    Instant::now() + READ_WITHIN
+                },
+                async {
+                    reached
+                        .connection
+                        .call("config.read", &NoParams {})
+                        .await
+                        .map_err(unanswered)
+                },
+            )
+            .await?;
+            let Some(revision) = current.revision else {
+                let reason = match current.status.as_str() {
+                    "missing" => ReasonCode::NoConfiguration,
+                    "invalid" => ReasonCode::ConfigInvalid,
+                    _ => ReasonCode::ConfigUnusable,
+                };
+                let mut error = RpcError::of(
+                    reason,
+                    "cannot read a revision of config.toml",
+                    "Run `crewshed config show` and check the file.",
+                );
+                error.data.problems = Some(current.problems);
+                error.data.problems_omitted = Some(current.problems_omitted);
+                return Err(Box::new(error));
+            };
+            revision
+        };
+        Change::Reload(ConfigReloadParams {
+            revision,
+            preview: asked.preview,
+            accept: asked.accept.clone(),
+            request_key: asked.request_key.clone(),
+        })
+    };
+    let too_long = || {
+        Box::new(RpcError::of(
+            ReasonCode::MessageTooLong,
+            "the encoded request exceeds 4 MiB",
+            "Reduce the configuration size and try again.",
+        ))
+    };
+    if asked.preview {
+        let answer: OrPreview<ConfigApplied> = read_by(deadline, async {
+            reached
+                .connection
+                .call(method, &change)
+                .await
+                .map_err(|error| match error {
+                    CallError::TooLong => too_long(),
+                    other => unanswered(other),
+                })
+        })
+        .await?;
+        let OrPreview::Preview { preview } = &answer else {
+            return Err(unanswered(CallError::BadAnswer));
+        };
+        output.result(&answer, &preview_words(preview));
+        return Ok(output.done());
+    }
+    let mut answer = reached
+        .connection
+        .call::<_, ConfigApplied>(method, &change)
+        .await;
+    if let Err(error) = &answer
+        && let Some(accept) = operations::confirmation(error, &asked.accept, method, output).await?
+    {
+        match &mut change {
+            Change::Apply(params) => params.accept = accept,
+            Change::Reload(params) => params.accept = accept,
+        }
+        answer = reached.connection.call(method, &change).await;
+    }
+    let result = answer.map_err(|error| match error {
+        CallError::TooLong => too_long(),
+        other => operations::changed(other),
+    })?;
+    if result.operation.method != method {
+        return Err(operations::changed(CallError::BadAnswer));
+    }
+    operations::finish(
+        finder,
+        reached,
+        operations::Completion::Config(result),
+        asked.no_wait,
+        output,
+        waited,
+    )
+    .await
+}
+
 fn report(result: ConfigCheck, output: &mut Output<'_>) -> Result<u8, Failure> {
     let mut lines = vec![
         if result.valid {
@@ -154,26 +310,14 @@ fn report(result: ConfigCheck, output: &mut Output<'_>) -> Result<u8, Failure> {
         .to_string(),
     ];
     problems(&mut lines, &result.problems, result.problems_omitted);
-    if let Some(effects) = &result.effects {
-        if effects.is_empty() {
-            lines.push("No pool changes.".into());
-        }
-        for effect in effects {
-            let stop = if effect.stops_runners {
-                " (stops running runners)"
-            } else {
-                ""
-            };
-            lines.push(format!(
-                "{:?}  {}  {} to {} runners{stop}",
-                effect.pool, effect.change, effect.runners_before, effect.runners_after
-            ));
-        }
+    if let Some(changes) = &result.effects {
+        effects(
+            &mut lines,
+            changes,
+            result.repositories_released.as_deref().unwrap_or_default(),
+        );
     } else {
         lines.push("Effects on running pools are unavailable.".into());
-    }
-    for repository in result.repositories_released.iter().flatten() {
-        lines.push(format!("Released repository {repository:?}"));
     }
     output.result(&result, &lines.join("\n"));
     if !result.valid {
@@ -189,4 +333,24 @@ fn report(result: ConfigCheck, output: &mut Output<'_>) -> Result<u8, Failure> {
         return Err(Box::new(error));
     }
     Ok(output.done())
+}
+
+pub(super) fn effects(lines: &mut Vec<String>, changes: &[PoolEffect], released: &[String]) {
+    if changes.is_empty() {
+        lines.push("No pool changes.".into());
+    }
+    for effect in changes {
+        let stop = if effect.stops_runners {
+            " (stops active runners)"
+        } else {
+            ""
+        };
+        lines.push(format!(
+            "{:?}  {}  {} to {} runners{stop}",
+            effect.pool, effect.change, effect.runners_before, effect.runners_after
+        ));
+    }
+    for repository in released {
+        lines.push(format!("Released repository {repository:?}"));
+    }
 }

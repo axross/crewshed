@@ -157,6 +157,9 @@ impl<'a> Output<'a> {
                 }
                 let _ = writeln!(self.err, "{}", problem.message);
             }
+            if let Some(omitted) = error.data.problems_omitted.filter(|count| *count > 0) {
+                let _ = writeln!(self.err, "{omitted} more problems omitted.");
+            }
             if let Some(next) = &error.data.next_step {
                 let _ = writeln!(self.err, "{next}");
             }
@@ -211,6 +214,20 @@ mod tests {
         assert_eq!(printed["message"], "why");
         assert_eq!(printed["reason"], "no_core");
         assert_eq!(printed["category"], "core_not_running");
+    }
+
+    #[test]
+    fn an_invalid_configuration_reports_the_omitted_count_to_a_person() {
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let mut error = RpcError::of(ReasonCode::ConfigInvalid, "invalid", "Check config.toml.");
+        error.data.problems_omitted = Some(42);
+        assert_eq!(Output::new(false, &mut out, &mut err).error(&error), 9);
+        assert!(
+            String::from_utf8(err)
+                .unwrap()
+                .contains("42 more problems omitted.")
+        );
+        assert!(out.is_empty());
     }
 
     struct Broken;

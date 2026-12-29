@@ -116,6 +116,7 @@ reason_codes! {
     Busy: Busy, Later;
     RequestKeyReused: Conflict, AfterChange;
     ConfigChanged: Conflict, AfterChange;
+    FileExists: Conflict, AfterChange;
     UnknownOperation: NotFound, No;
     EarlierRun: NotFound, No;
     DockerUnreachable: Unavailable, Later;

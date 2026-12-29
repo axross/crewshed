@@ -103,6 +103,14 @@ pub struct ConfigCheck {
     pub repositories_released: Option<Vec<String>>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ConfigApplied {
+    pub revision: String,
+    pub effects: Vec<PoolEffect>,
+    pub repositories_released: Vec<String>,
+    pub operation: Operation,
+}
+
 /// the document of `core start`, which has no method of its own.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CoreStarted {

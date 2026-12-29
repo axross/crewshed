@@ -19,8 +19,11 @@ fn creation_checks_absence_both_before_and_after_a_preview() {
     let preview = propose(&current, Change::Create(TWO_POOLS.into()))
         .ok()
         .unwrap();
+    preview.check_precondition().unwrap();
     assert!(!current.path.exists());
     folder.write(CONFIG_FILE_NAME, "another file");
+    let conflict = preview.check_precondition().unwrap_err();
+    assert_eq!(conflict.data.reason, ReasonCode::FileExists.into());
     let taken = preview.commit().err().unwrap();
     assert_eq!(taken.data.reason, ReasonCode::FileExists.into());
     let refused = propose(&current, Change::Create(TWO_POOLS.into()))
@@ -102,7 +105,11 @@ fn a_competing_save_blocks_even_an_identical_apply_or_a_reload() {
     ] {
         folder.write(CONFIG_FILE_NAME, TWO_POOLS);
         let preview = propose(&current, change).ok().unwrap();
+        preview.check_precondition().unwrap();
+        assert_eq!(fs::read_to_string(&current.path).unwrap(), TWO_POOLS);
         folder.write(CONFIG_FILE_NAME, "another file");
+        let conflict = preview.check_precondition().unwrap_err();
+        assert_eq!(conflict.data.reason, ReasonCode::ConfigChanged.into());
         let error = preview.commit().err().unwrap();
         assert_eq!(error.data.reason, ReasonCode::ConfigChanged.into());
         assert_eq!(fs::read_to_string(&current.path).unwrap(), "another file");

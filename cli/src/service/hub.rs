@@ -208,7 +208,7 @@ impl Hub {
         );
         self.fleet.render(&mut next);
         next.configuration.last_apply.clone_from(&self.writes.last);
-        if next != *current {
+        if std::mem::take(&mut self.writes.publish_completion) || next != *current {
             self.published.send_replace(Arc::new(State {
                 state_revision: current.state_revision + 1,
                 ..next
@@ -238,6 +238,7 @@ impl Hub {
             }
             if !shutting_down
                 && !self.fleet.ending
+                && !self.writes.reading_tokens
                 && active.is_none()
                 && let Some((request, reply)) = self.token_calls.pop_front()
             {
@@ -252,6 +253,9 @@ impl Hub {
                 work.spawn_blocking(move || {
                     request.execute(store.as_ref(), &path, profile, destination, &connection)
                 });
+            }
+            if !matches!(active, Some((_, false))) {
+                self.read_write_tokens();
             }
             let deadline = self.fleet.deadline();
             let mut refresh_pools = false;

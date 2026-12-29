@@ -163,9 +163,14 @@ impl ConfigFile {
     }
 
     #[cfg(feature = "service")]
+    pub(crate) fn check_unchanged(&self) -> Result<(), EditError> {
+        replace::check_unchanged(&self.path, &self.bytes)
+    }
+
+    #[cfg(feature = "service")]
     pub(crate) fn commit_validated(&self, contents: &[u8]) -> Result<(), EditError> {
         if contents == self.bytes {
-            return replace::check_unchanged(&self.path, &self.bytes);
+            return self.check_unchanged();
         }
         replace::replace(&self.path, &self.bytes, &self.permissions, contents)
     }

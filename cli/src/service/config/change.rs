@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 use std::io::ErrorKind;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::SystemTime;
 
@@ -74,7 +74,22 @@ fn unavailable() -> Box<RpcError> {
     ))
 }
 
-fn existing(path: &std::path::Path, expected: &str) -> Result<ConfigFile, Box<RpcError>> {
+fn absent(path: &Path) -> Result<(), Box<RpcError>> {
+    match path.symlink_metadata() {
+        Ok(_) => Err(taken()),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
+        Err(_) => Err(unavailable()),
+    }
+}
+
+fn edit_error(error: EditError) -> Box<RpcError> {
+    match error {
+        EditError::Changed => changed(),
+        _ => unavailable(),
+    }
+}
+
+fn existing(path: &Path, expected: &str) -> Result<ConfigFile, Box<RpcError>> {
     let file = ConfigFile::read(path).map_err(|error| match error {
         EditError::Io {
             kind: ErrorKind::NotFound,
@@ -107,11 +122,7 @@ pub(in crate::service) fn prepare(
     let reload = matches!(change, Change::Reload(_));
     let (original, contents) = match change {
         Change::Create(file) => {
-            match path.symlink_metadata() {
-                Ok(_) => return Err(taken().into()),
-                Err(error) if error.kind() == ErrorKind::NotFound => {}
-                Err(_) => return Err(unavailable().into()),
-            }
+            absent(&path)?;
             (None, file.into_bytes())
         }
         Change::Apply { file, revision } => (Some(existing(&path, &revision)?), file.into_bytes()),
@@ -224,13 +235,16 @@ pub(in crate::service) fn prepare(
 }
 
 impl Prepared {
+    pub(in crate::service) fn check_precondition(&self) -> Result<(), Box<RpcError>> {
+        match &self.original {
+            Some(file) => file.check_unchanged().map_err(edit_error),
+            None => absent(&self.path),
+        }
+    }
+
     pub(in crate::service) fn commit(self) -> Result<Configured, Box<RpcError>> {
         if let Some(file) = self.original {
-            file.commit_validated(&self.contents)
-                .map_err(|error| match error {
-                    EditError::Changed => changed(),
-                    _ => unavailable(),
-                })?;
+            file.commit_validated(&self.contents).map_err(edit_error)?;
         } else {
             match create_new(&self.path, &self.contents) {
                 CreateOutcome::Written => {}

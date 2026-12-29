@@ -18,6 +18,8 @@ pub(super) const KEPT_FINISHED: usize = 100;
 /// how many request keys are kept.
 pub(super) const KEPT_KEYS: usize = 10_000;
 
+const MAX_COMPARISON_CHARS: usize = 256;
+
 /// what a request key was first used for.
 struct Keyed {
     method: &'static str,
@@ -68,7 +70,7 @@ impl Operations {
     }
 
     fn comparison(&self, params: &str) -> Comparison {
-        if params.chars().nth(256).is_none() {
+        if params.chars().nth(MAX_COMPARISON_CHARS).is_none() {
             Comparison::Text(params.into())
         } else {
             Comparison::Digest(

@@ -88,6 +88,9 @@ pub(super) struct Writes {
     pub(super) work: tokio::task::JoinSet<Option<Prepared>>,
     pub(super) store: Option<Arc<dyn TokenStore>>,
     pub(super) last: Option<LastApply>,
+    pub(super) publish_completion: bool,
+    pub(super) reading_tokens: bool,
+    need_tokens: bool,
     pending: Option<Pending>,
     checked: Option<Proposal>,
     failed_jobs: Vec<RunnerRef>,
@@ -125,13 +128,12 @@ impl Hub {
         if self.fleet.busy() {
             return reply.send(Err::<(), _>(busy()));
         }
-        let (Some(profile), Some(store)) = (self.fleet.profile, self.writes.store.clone()) else {
+        let Some(profile) = self.fleet.profile else {
             return reply.send(Err::<(), _>(errors::fault()));
         };
         let path = self.configured.path.clone();
         let current = self.configured.loaded.clone();
         let readers = self.fleet.readers();
-        let preview = options.preview;
         self.fleet.preparing_write = true;
         self.writes.pending = Some(Pending {
             options,
@@ -143,18 +145,11 @@ impl Hub {
             tokio::task::spawn_blocking(move || {
                 let _permit = permit;
                 let before = current.in_use.as_ref().map(|c| &c.plan);
-                config::prepare(path, profile, current.clone(), change).map(|file| {
-                    let facts = if preview {
-                        BTreeMap::new()
-                    } else {
-                        config::token_facts(&file.plan, store.as_ref())
-                    };
-                    Proposal {
-                        effects: effects(before, &file.plan),
-                        released: released(before, &file.plan),
-                        file,
-                        facts,
-                    }
+                config::prepare(path, profile, current.clone(), change).map(|file| Proposal {
+                    effects: effects(before, &file.plan),
+                    released: released(before, &file.plan),
+                    file,
+                    facts: BTreeMap::new(),
                 })
             })
             .await
@@ -179,6 +174,8 @@ impl Hub {
         self.fleet.preparing_write = false;
         self.writes.work = tokio::task::JoinSet::new();
         self.writes.checked = None;
+        self.writes.need_tokens = false;
+        self.writes.reading_tokens = false;
         self.writes.pending.take()
     }
 
@@ -210,6 +207,14 @@ impl Hub {
         };
         if let Err(error) = self.check_marshal(&proposal) {
             return self.abandon_write(error);
+        }
+        if self.writes.reading_tokens {
+            let Some(pending) = self.take_write() else {
+                return;
+            };
+            let answer = self.accept_write(proposal, pending.options, pending.origin);
+            pending.reply.send(answer);
+            return;
         }
         let previous = self
             .configured
@@ -255,32 +260,55 @@ impl Hub {
     }
 
     pub(super) fn image_checked(&mut self, result: Result<(), ReasonCode>) {
-        let Some(proposal) = self.writes.checked.take() else {
+        let Some(proposal) = self.writes.checked.as_ref() else {
             return;
         };
-        let Some(pending) = self.take_write() else {
+        if let Err(error) = self.check_marshal(proposal) {
+            return self.abandon_write(error);
+        }
+        if let Err(code) = result {
+            return self.abandon_write(Box::new(RpcError::of(
+                code,
+                "the proposed runner image cannot be used",
+                "Check the image and try again.",
+            )));
+        }
+        self.writes.need_tokens = true;
+    }
+
+    // After a slow image check, read the proposed targets with token writes
+    // excluded until the loss is checked. A concurrent stop can still interrupt.
+    pub(super) fn read_write_tokens(&mut self) {
+        if !std::mem::take(&mut self.writes.need_tokens) {
             return;
+        }
+        let (Some(mut proposal), Some(store)) =
+            (self.writes.checked.take(), self.writes.store.clone())
+        else {
+            return self.abandon_write(errors::fault());
         };
-        let answer = self.accept_write(proposal, result, pending.options, pending.origin);
-        pending.reply.send(answer);
+        let readers = self.fleet.readers();
+        self.writes.reading_tokens = true;
+        self.writes.work.spawn(async move {
+            let permit = readers.acquire_owned().await.ok()?;
+            tokio::task::spawn_blocking(move || {
+                let _permit = permit;
+                proposal.facts = config::token_facts(&proposal.file.plan, store.as_ref());
+                proposal.file.check_precondition()?;
+                Ok(proposal)
+            })
+            .await
+            .ok()
+        });
     }
 
     fn accept_write(
         &mut self,
         proposal: Proposal,
-        image: Result<(), ReasonCode>,
         options: Options,
         origin: ClientInfo,
     ) -> Result<OrPreview<ConfigApplied>, Box<RpcError>> {
-        self.check_marshal(&proposal)?;
-        image.map_err(|code| {
-            Box::new(RpcError::of(
-                code,
-                "the proposed runner image cannot be used",
-                "Check the image and try again.",
-            ))
-        })?;
-        let loss = affected(&proposal.effects, &self.fleet.loss);
+        let loss = affected(&proposal, &self.fleet.loss);
         if options.preview {
             return Ok(OrPreview::Preview { preview: loss });
         }
@@ -386,12 +414,25 @@ impl Hub {
             failed_jobs: Some(std::mem::take(&mut self.writes.failed_jobs)),
             ..Report::default()
         };
+        self.writes.publish_completion = true;
         self.complete(&id, report, failure, by, self.revision() + 1);
     }
 }
 
-fn affected(effects: &[Effect], current: &Loss) -> Loss {
-    let changes: BTreeMap<_, _> = effects
+fn affected(proposal: &Proposal, current: &Loss) -> Loss {
+    let returning: std::collections::BTreeSet<_> = proposal
+        .file
+        .plan
+        .entries
+        .iter()
+        .filter(|entry| {
+            proposal.facts.get(&TokenKey::for_pool(&entry.target))
+                == Some(&config::TokenFact::Stored)
+        })
+        .map(|entry| entry.name.as_str())
+        .collect();
+    let changes: BTreeMap<_, _> = proposal
+        .effects
         .iter()
         .filter(|e| e.stops_runners())
         .map(|e| (e.pool.as_str(), e))
@@ -406,9 +447,10 @@ fn affected(effects: &[Effect], current: &Loss) -> Loss {
             .runners
             .iter()
             .filter(|r| {
-                changes
-                    .get(r.pool.as_str())
-                    .is_some_and(|e| r.slot > e.runners_after)
+                changes.get(r.pool.as_str()).is_some_and(|e| {
+                    r.slot > e.runners_after
+                        || (e.change == Change::Restarted && !returning.contains(r.pool.as_str()))
+                })
             })
             .cloned()
             .collect(),

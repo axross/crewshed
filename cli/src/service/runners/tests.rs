@@ -440,6 +440,59 @@ async fn scaling_stops_only_the_highest_slot_and_keeps_the_first_job() {
 }
 
 #[tokio::test]
+async fn an_idle_slot_needs_confirmation_if_its_new_target_lacks_a_readable_token() {
+    for (target, remove_after_preview) in [("missing", false), ("r", false), ("new", true)] {
+        let case = Case::new();
+        let original = TWO_POOLS.replace("o/r", "o/other");
+        case.folder.write("config.toml", &original);
+        let key = TokenKey::of("o", target);
+        if remove_after_preview {
+            case.store
+                .set(&key, &Secret::new("planted".into()))
+                .unwrap();
+        }
+        case.serve(&NoMonitor, async |shared, mut peer| {
+            start(&shared, &mut peer).await;
+            let names = case.backend.running_containers();
+            case.backend
+                .state
+                .borrow_mut()
+                .marks
+                .get_mut(&names[0])
+                .unwrap()
+                .job_started = false;
+            let next = original.replace("o/d", &format!("o/{target}"));
+            let disk = peer.ask("config.read", json!({})).await;
+            let mut params = json!({"file":next, "revision":disk["result"]["revision"]});
+            let mut preview = params.clone();
+            preview["preview"] = json!(true);
+            let answer = peer.ask("config.apply", preview).await;
+            let loss = &answer["result"]["preview"];
+            let slot = json!([{"pool":"d","slot":1}]);
+            assert_eq!(loss["running_jobs"], json!([]), "{answer}");
+            assert_eq!(loss["unknown_jobs"], json!([]), "{answer}");
+            if remove_after_preview {
+                assert_eq!(loss["runners"], json!([]), "{answer}");
+                params["accept"] = json!({"loss":loss});
+                case.store.remove(&key).unwrap();
+            } else {
+                assert_eq!(loss["runners"], slot, "{answer}");
+            }
+            let refused = peer.ask("config.apply", params).await;
+            assert_eq!(reason(&refused), "loss_not_accepted", "{refused}");
+            assert_eq!(refused["error"]["data"]["preview"]["runners"], slot);
+            assert_eq!(case.backend.running_containers(), names);
+            assert_eq!(case.registrar.seen.borrow().len(), 1);
+            assert_eq!(
+                std::fs::read_to_string(case.folder.path().join("config.toml")).unwrap(),
+                original
+            );
+        })
+        .await;
+    }
+}
+
+#[tokio::test]
 async fn a_missing_image_and_a_held_marshal_lock_each_refuse_the_write() {
     let case = Case::new();
     case.serve(&NoMonitor, async |shared, mut peer| {
@@ -470,14 +523,18 @@ async fn a_missing_image_and_a_held_marshal_lock_each_refuse_the_write() {
 }
 
 #[tokio::test]
-async fn a_paused_image_check_rechecks_the_revision_and_marshal_before_saving() {
-    for marshal in [false, true] {
+async fn a_paused_image_check_rechecks_the_revision_and_marshal_for_preview_and_apply() {
+    for (marshal, preview) in [(false, false), (false, true), (true, false), (true, true)] {
         let case = Case::new();
         case.serve(&NoMonitor, async |shared, mut peer| {
             start(&shared, &mut peer).await;
             let originals = case.backend.running_containers();
             let next = TWO_POOLS.replace("actions-runner:local", "actions-runner:other");
-            let params = replacement(&mut peer, &next).await;
+            let mut params = replacement(&mut peer, &next).await;
+            if preview {
+                params.as_object_mut().unwrap().remove("accept");
+                params["preview"] = json!(true);
+            }
             case.folder.write("hold-image", "");
             peer.send("config.apply", params).await;
             tokio::select! {

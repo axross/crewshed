@@ -266,7 +266,7 @@ path; these are the properties it keeps.
   undefined key, and the conversion from JSON leaves `tokenPath` behind, so a file in
   this format cannot name a token's location. A test,
   `no_key_the_schema_defines_holds_a_credential` in
-  `cli/src/validate/toml_schema.rs`, fails when a key the schema defines is named for
+  `cli/config/src/validate/toml_schema.rs`, fails when a key the schema defines is named for
   a credential.
 - A syntax error and a wrong-type problem carry only the key path, the line, the
   column, and fixed text. The reader never uses the parser's display text, which

@@ -124,7 +124,7 @@ impl Table {
 /// reads a TOML key path such as `pool[1].labels` against the file's tables for
 /// `profile`: each key must be one its table defines there, and a position may follow
 /// only a key that holds an array of tables. `None` for anything else.
-pub(crate) fn parse_path(text: &str, profile: Profile) -> Option<KeyPath> {
+pub fn parse_path(text: &str, profile: Profile) -> Option<KeyPath> {
     let mut path = KeyPath::root();
     let mut table = Some(Table::Root);
     let mut array;
@@ -153,7 +153,7 @@ pub(crate) fn parse_path(text: &str, profile: Profile) -> Option<KeyPath> {
 }
 
 /// the key as the TOML file spells it; an owner is part of `repository`.
-pub(crate) fn key_name(key: Key) -> &'static str {
+pub fn key_name(key: Key) -> &'static str {
     match key {
         Key::ImageName => "image_name",
         Key::Repositories => "pool",

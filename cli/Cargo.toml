@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = [".", "client", "command", "service"]
+members = [".", "client", "command", "config", "service"]
 
 # one version for every package of the workspace, which each takes; the release build
 # writes it here (docs/core/release-artifacts.md).
@@ -23,11 +23,12 @@ dbg_macro = "deny"
 
 # what more than one package of the workspace depends on. `serde` is declared without
 # its default features: its derive runs procedural macros (`serde_derive`, `syn`,
-# `quote`, `proc-macro2`) at build time, and the validator's JSON reader is in
-# crewshed-core.
+# `quote`, `proc-macro2`) at build time.
 [workspace.dependencies]
+regex = { version = "1.13.1", default-features = false, features = ["std", "unicode-perl"] }
 serde = { version = "1.0.229", default-features = false, features = ["std", "derive"] }
 serde_json = { version = "1.0.154", default-features = false, features = ["std"] }
+toml_edit = { version = "0.25.18", default-features = false, features = ["parse", "display"] }
 
 [package]
 name = "crewshed-core"
@@ -95,7 +96,8 @@ doc = false
 
 [dependencies]
 clap = { version = "4.6.7", default-features = false, features = ["std", "help", "usage", "error-context"] }
-regex = { version = "1.13.1", default-features = false, features = ["std", "unicode-perl"] }
+crewshed-config = { path = "config" }
+regex.workspace = true
 serde.workspace = true
 tokio = { version = "1.54.1", default-features = false, features = ["rt", "time", "sync", "io-util", "process", "macros", "net", "signal"] }
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider"] }
@@ -103,8 +105,7 @@ rustls = { version = "0.23.46", default-features = false, features = ["ring", "s
 serde_json.workspace = true
 crewshed-client = { path = "client", optional = true }
 keyring-core = { version = "1.0.1", default-features = false }
-toml_edit = { version = "0.25.18", default-features = false, features = ["parse", "display"] }
-toml_parser = { version = "1.1.5", default-features = false, features = ["std"] }
+toml_edit.workspace = true
 
 # the instance lock and control channel are named pipes on Windows: interprocess
 # owns the pipe calls, winsafe reads the current user's SID, and win32job puts

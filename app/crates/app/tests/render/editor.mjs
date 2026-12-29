@@ -938,7 +938,7 @@ const contextLineStates = {
 const notReported = "not reported";
 const hostLabels = {
   axpc: ["self-hosted", "linux", "x64", "axpc"],
-  // a native macOS pool's and a Linux pool's, as cli/src/profile.rs registers them
+  // a native macOS pool's and a Linux pool's, as cli/config/src/profile.rs registers them
   macos: ["self-hosted", "macOS", "ARM64", "axmc"],
   linux: ["self-hosted", "linux", "ARM64", "axmc"],
 };

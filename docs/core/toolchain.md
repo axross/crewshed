@@ -12,14 +12,24 @@ The toolchain is one exact stable release in
 [`cli/rust-toolchain.toml`](../../cli/rust-toolchain.toml), the minimal profile with
 `rustfmt` and `clippy`, and [`cli/Cargo.lock`](../../cli/Cargo.lock) is committed
 and used with `--locked`. [Agent Sessions](../agent-work/session-setup.md) describes
-provisioning it. The workspace has four packages: `crewshed-core` at its root, the
-client library `crewshed-client` in [`cli/client/`](../../cli/client), which holds
-message types of [protocol version 3](./protocol-v3.md) and what finds, starts and
-reaches a core, `crewshed-service` in `cli/service/`, the
-[core executable](./entry-points.md#the-core-executable), and `crewshed` in
-`cli/command/`, the [command line](./entry-points.md#the-command-line-executable). `crewshed-core` depends on
-the client library only with its `service` feature, which `crewshed-service` turns
-on; the client library depends on neither. All forbid `unsafe` and deny `unwrap`,
+provisioning it.
+
+The `cli/` workspace has five packages. The root library, `crewshed-core`, uses
+the private `crewshed-config` crate in `cli/config/` to validate host configurations
+and select the fields the editor displays. Clients can use these functions
+without linking the pool runtime.
+
+The [command line](./entry-points.md#the-command-line-executable), `crewshed` in
+`cli/command/`, uses `crewshed-client` in [`cli/client/`](../../cli/client).
+The client library defines the messages of [protocol version 3](./protocol-v3.md)
+and handles core discovery, startup and connections.
+Neither the command line nor the client library depends on the pool runtime.
+
+The `crewshed-service` package in `cli/service/` builds the
+[core executable](./entry-points.md#the-core-executable). It enables the
+`service` feature of `crewshed-core`, which adds the client library as a dependency.
+
+All five packages forbid `unsafe` and deny `unwrap`,
 `expect`, `panic`, indexing, and the debug macros outside tests, because input paths
 must collect errors, not abort.
 

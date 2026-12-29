@@ -6,10 +6,9 @@ mod answer;
 mod edits;
 mod effects;
 mod problem;
-mod view;
 
 pub use answer::{ConfigChange, ConfigRead, PoolEffect};
+pub use crewshed_config::view::editable;
 pub use edits::{EditsError, read_edits};
 pub use effects::{Change, Effect, effects};
 pub use problem::{Problem, problem};
-pub use view::editable;

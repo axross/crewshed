@@ -21,7 +21,7 @@ const LEFT_OUT: &str = "(left out)";
 
 /// one problem of a configuration.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Finding {
+pub struct Finding {
     /// the key path in the file's own names, when the problem names one.
     pub path: Option<String>,
     /// counting from 1, where the file's form has lines.
@@ -61,7 +61,7 @@ impl Reader for Recorder<'_> {
 }
 
 /// the problems of `config.toml`; empty when it passes.
-pub(crate) fn of_toml(bytes: &[u8], profile: Profile, rule: CheckoutRule<'_>) -> Vec<Finding> {
+pub fn of_toml(bytes: &[u8], profile: Profile, rule: CheckoutRule<'_>) -> Vec<Finding> {
     let document = match toml_document::read(bytes) {
         Ok(document) => document,
         Err(text) => return vec![unread(&text)],
@@ -89,7 +89,7 @@ pub(crate) fn of_toml(bytes: &[u8], profile: Profile, rule: CheckoutRule<'_>) ->
 }
 
 /// the problems of `config.json`; empty when it passes. JSON problems have no line.
-pub(crate) fn of_json(bytes: &[u8], profile: Profile, rule: CheckoutRule<'_>) -> Vec<Finding> {
+pub fn of_json(bytes: &[u8], profile: Profile, rule: CheckoutRule<'_>) -> Vec<Finding> {
     let root = match json::parse(bytes) {
         Ok(root) => root,
         Err(error) => {

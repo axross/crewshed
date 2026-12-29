@@ -57,7 +57,7 @@ fn find<'a>(root: &'a Spot, segments: &[Segment]) -> (&'a Spot, bool) {
 
 /// the line, counted from 1, where the TOML bytes hold the key the path names; `None`
 /// when they are not a TOML document or do not hold it.
-pub(crate) fn key_line(bytes: &[u8], path: &KeyPath) -> Option<usize> {
+pub fn key_line(bytes: &[u8], path: &KeyPath) -> Option<usize> {
     let layout = super::toml_document::read(bytes).ok()?;
     match find(&layout.root, path.segments()) {
         (spot, true) => Some(spot.line),
@@ -194,6 +194,6 @@ fn table_at(path: &KeyPath) -> Option<Table> {
 }
 
 /// the path as `pool[0].labels`; the root has none.
-pub(crate) fn path_text(path: &KeyPath) -> String {
+pub fn path_text(path: &KeyPath) -> String {
     path.text(key_name)
 }

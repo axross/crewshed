@@ -81,12 +81,15 @@ Their dependencies in the lockfile are `zmij` and `byteorder`, and `serde_json` 
 brings `itoa` and `memchr`, which the table already lists. `byteorder` is accepted
 under its MIT alternative, like `memchr`.
 
-The validator's JSON parser is in the crate, not a dependency. The rules under
-Validation Rules need order-preserving objects, the last-position duplicate rule,
-case-conflict errors, and number literals kept as text. The crate owns that parser,
-and the fixtures pin it. `serde_json` is for the agent's protocol only: the messages
-of version 2 are serialised and parsed with it, with only its `std` feature, and the
-validator never uses it.
+The private `crewshed-config` crate is a path dependency of `crewshed-core`.
+Both crates use `regex` and `toml_edit`. Only `crewshed-config` depends directly
+on `toml_parser`. The editor view uses
+`serde_json` to represent editable fields. The agent also uses `serde_json`
+with only its `std` feature to read and write protocol version 2 messages.
+
+`crewshed-config` owns the validator's JSON parser. The parser preserves object
+order and applies the last-position duplicate rule. It reports case conflicts
+and keeps number literals as text. The fixtures pin these rules.
 
 The reader implements serde's `Deserializer`, so a type that derives `Deserialize`
 can be read from the parsed tree. A failed read is an error, never a panic, and

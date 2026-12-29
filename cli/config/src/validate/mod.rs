@@ -7,14 +7,13 @@
 mod budget;
 mod entry;
 mod fields;
-#[cfg(feature = "service")]
-pub(crate) mod findings;
+pub mod findings;
 mod json_reader;
 mod labels;
 mod limits;
 mod macos_pool;
 mod paths;
-pub(crate) mod patterns;
+pub mod patterns;
 mod plan;
 mod problem;
 mod reader;
@@ -34,7 +33,7 @@ use crate::profile::Profile;
 
 pub use budget::{MAX_MACOS_VMS, Usage, usage};
 pub use json_reader::JsonReader;
-pub(crate) use json_reader::key_name as json_key_name;
+pub use json_reader::key_name as json_key_name;
 pub use limits::{format_cpu_count, format_nanos};
 pub use paths::is_inside_checkout;
 pub use plan::{Budget, Entry, Lifecycle, Plan, PlannedVolume, PoolTarget, Settings};
@@ -42,10 +41,10 @@ pub use problem::{Key, KeyPath, Kind, Location, Problem, Segment};
 pub use reader::{Format, Reader};
 pub use settings::SCHEMA_VERSION;
 use toml_reader::TomlReader;
-pub(crate) use toml_reader::key_line as toml_key_line;
-pub(crate) use toml_reader::path_text as toml_path_text;
-pub(crate) use toml_schema::key_name as toml_key_name;
-pub(crate) use toml_schema::parse_path as parse_toml_path;
+pub use toml_reader::key_line as toml_key_line;
+pub use toml_reader::path_text as toml_path_text;
+pub use toml_schema::key_name as toml_key_name;
+pub use toml_schema::parse_path as parse_toml_path;
 
 use fields::{Errors, Field};
 

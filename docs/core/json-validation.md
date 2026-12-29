@@ -243,9 +243,9 @@ whose bytes MUST NOT be reformatted, or a test where the input is not a file.
 `lone-surrogate-escape.json` pin the strict-JSON row, `invalid-utf8.json` the UTF-8
 row, and `root-array.json` the root row. The other inputs in the strict-JSON row have
 no fixture. The case-folding rows are not files:
-`fold::tests::simple_folding_equates_the_declared_pairs` in `cli/src/fold.rs` pins
+`fold::tests::simple_folding_equates_the_declared_pairs` in `cli/config/src/fold.rs` pins
 them. The depth and size rows are tests, not fixtures:
-`the_depth_limit_is_128_levels_below_the_root` in `cli/src/json.rs` and the size
+`the_depth_limit_is_128_levels_below_the_root` in `cli/config/src/json.rs` and the size
 test named under [Running It](./entry-points.md#running-it).
 
 | Input                                                                                                                                                                                                                                                                       | Rule                                                               |

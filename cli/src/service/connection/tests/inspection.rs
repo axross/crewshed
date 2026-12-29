@@ -445,7 +445,11 @@ async fn replay_after_disconnect_and_state_events_identify_the_saved_change_even
         .await
         .unwrap();
         let config = &current["configuration"];
-        assert_eq!(&update["params"]["changed"]["configuration"], config);
+        let params_update = &update["params"];
+        let content = params_update
+            .get("snapshot")
+            .unwrap_or(&params_update["changed"]);
+        assert_eq!(&content["configuration"], config);
         assert_eq!(
             config["last_apply"]["outcome"],
             if active { "abandoned" } else { "applied" }

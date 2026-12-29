@@ -54,6 +54,9 @@ pub const LEAVING: &str = "the edit of the configuration stops it";
 pub struct ApplyOrder {
     pub plan: Plan,
     pub effects: Vec<Effect>,
+    pub cancelled: watch::Receiver<bool>,
+    #[cfg(test)]
+    pub test_root: Option<std::path::PathBuf>,
 }
 
 /// the pools of a plan on one backend, with their state on the agent's board.
@@ -625,7 +628,7 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
             () = wait_for_stop(&mut stopping) => return,
             ready = self.admit_waiting(running) => ready,
         };
-        self.prepare_and_start(ready, running, stop).await;
+        self.prepare_and_start(ready, running, stop, None).await;
     }
 
     fn publish_cleanup(&self, view: &ListenerView) {
@@ -719,7 +722,7 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
                 () = wait_for_stop(&mut stopping) => return,
                 ready = self.admit_waiting(running) => ready,
             };
-            self.prepare_and_start(ready, running, stop).await;
+            self.prepare_and_start(ready, running, stop, None).await;
         }
     }
 
@@ -730,6 +733,7 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
         pools: Vec<PoolSpec>,
         running: &Running<'a, K>,
         stop: &watch::Receiver<bool>,
+        cancelled: Option<&watch::Receiver<bool>>,
     ) {
         if pools.is_empty() {
             return;
@@ -737,6 +741,9 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
         if let Ok(Preparation { prepared, refused }) =
             prepare_admitted(self.backend, pools, self.marshal, self.log, self.board).await
         {
+            if cancelled.is_some_and(|flag| *flag.borrow()) {
+                return;
+            }
             for pool in &prepared {
                 self.start_slots(pool.slot_specs(), running, stop);
             }
@@ -856,7 +863,7 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
             let outcome = tokio::select! {
                 biased;
                 () = wait_for_stop(&mut stopping) => return,
-                outcome = self.apply(&order.plan, &order.effects, running, stop) => outcome,
+                outcome = self.apply(&order, running, stop) => outcome,
             };
             self.applied.send_replace(outcome.err());
         }
@@ -871,11 +878,12 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
     /// Start all, and the other pools take their effects all the same.
     async fn apply(
         &self,
-        plan: &Plan,
-        effects: &[Effect],
+        order: &ApplyOrder,
         running: &Running<'a, K>,
         stop: &watch::Receiver<bool>,
     ) -> Result<(), String> {
+        let plan = &order.plan;
+        let effects = &order.effects;
         let pools = match pools_from_plan(plan) {
             Ok(pools) => pools,
             Err(error) => {
@@ -887,6 +895,31 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
         let _turn = running.turn.lock().await;
         let mut drain = self.drain.subscribe();
         let _ = drain.wait_for(|draining| !*draining).await;
+        if *order.cancelled.borrow() {
+            return Ok(());
+        }
+        // a late slot or token must not revive a pool from an abandoned order.
+        let abandoned = || {
+            if !*order.cancelled.borrow() {
+                return false;
+            }
+            let changed: BTreeSet<_> = effects
+                .iter()
+                .filter(|effect| effect.change != Change::Unchanged)
+                .map(|effect| effect.pool.as_str())
+                .collect();
+            for pools in [
+                &running.wanted,
+                &running.deferred,
+                &running.waiting,
+                &running.held,
+            ] {
+                pools
+                    .borrow_mut()
+                    .retain(|pool| !changed.contains(pool.name.as_str()));
+            }
+            true
+        };
         running.wanted.borrow_mut().clone_from(&pools);
         self.board.expect_image(image_name(plan));
         let spec = |name: &str| pools.iter().find(|pool| pool.name == name).cloned();
@@ -978,6 +1011,18 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
             .borrow_mut()
             .retain(|_, listener| !*listener.ended.borrow());
         let _ = drain.wait_for(|draining| !*draining).await;
+        #[cfg(test)]
+        if let Some(root) = &order.test_root
+            && root.join("hold-apply-before-start").exists()
+        {
+            std::fs::write(root.join("apply-before-start"), []).unwrap();
+            while root.join("hold-apply-before-start").exists() {
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        }
+        if abandoned() {
+            return Ok(());
+        }
         // the slots that leave were stopped under the pools they ran in
         self.backend.use_plan(plan);
         forget_macos_without_a_macos_pool(self.board, plan);
@@ -1061,7 +1106,14 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
         let (admitted, waiting) = self.admit_pools(fresh).await;
         running.waiting.borrow_mut().extend(waiting);
         let _ = drain.wait_for(|draining| !*draining).await;
-        self.prepare_and_start(admitted, running, stop).await;
+        if abandoned() {
+            return Ok(());
+        }
+        self.prepare_and_start(admitted, running, stop, Some(&order.cancelled))
+            .await;
+        if abandoned() {
+            return Ok(());
+        }
         if failures.is_empty() {
             Ok(())
         } else {
@@ -1316,7 +1368,7 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
         let (ready, waits) = self.admit_pools(free).await;
         running.waiting.borrow_mut().extend(waits);
         if !ready.is_empty() {
-            self.prepare_and_start(ready, running, stop).await;
+            self.prepare_and_start(ready, running, stop, None).await;
         }
     }
 }

@@ -32,6 +32,7 @@ pub(in crate::service) struct Fleet {
     pub order: Option<crate::agent::core::ApplyOrder>,
     pub applying: bool,
     pub apply_id: Option<String>,
+    pub cancel_apply: Option<watch::Sender<bool>>,
     pub preparing_write: bool,
     pub starting: Option<String>,
     pub stopping: bool,

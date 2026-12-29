@@ -300,8 +300,8 @@ impl Hub {
         self.writes.need_tokens = true;
     }
 
-    // After a slow image check, read the proposed targets with token writes
-    // excluded until the loss is checked. A concurrent stop can still interrupt.
+    // after a slow image check, read the proposed targets with token writes
+    // excluded until the loss is checked. a concurrent stop can still interrupt.
     pub(super) fn read_write_tokens(&mut self) {
         if !std::mem::take(&mut self.writes.need_tokens) {
             return;
@@ -381,9 +381,14 @@ impl Hub {
         if self.fleet.active && effects.iter().any(|e| e.change != Change::Unchanged) {
             self.fleet.since = Some(now);
             self.fleet.applying = true;
+            let (cancel, cancelled) = watch::channel(false);
+            self.fleet.cancel_apply = Some(cancel);
             self.fleet.order = self.configured.loaded.in_use.as_ref().map(|c| ApplyOrder {
                 plan: c.plan.clone(),
                 effects,
+                cancelled,
+                #[cfg(test)]
+                test_root: self.configured.path.parent().map(std::path::Path::to_owned),
             });
             self.operations
                 .progress(&id, "Applying the configuration to running pools.");
@@ -416,6 +421,11 @@ impl Hub {
     }
 
     pub(super) fn finish_write(&mut self, failure: Option<ReasonCode>, by: Option<CancelledBy>) {
+        if let Some(cancel) = self.fleet.cancel_apply.take()
+            && by.is_some()
+        {
+            cancel.send_replace(true);
+        }
         let Some(id) = self.fleet.apply_id.take() else {
             return;
         };

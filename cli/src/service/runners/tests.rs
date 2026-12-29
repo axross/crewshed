@@ -685,6 +685,69 @@ async fn a_paused_image_check_rechecks_the_revision_and_marshal_for_preview_and_
 }
 
 #[tokio::test]
+async fn cancelling_a_waiting_stop_does_not_resume_an_abandoned_slot_addition() {
+    let case = Case::new();
+    case.serve(&NoMonitor, async |shared, mut peer| {
+        start(&shared, &mut peer).await;
+        let original = case.backend.running_containers();
+        let next = TWO_POOLS.replace("runners = 1", "runners = 2");
+        let params = replacement(&mut peer, &next).await;
+        case.folder.write("hold-apply-before-start", "");
+        let apply = peer.ask("config.apply", params).await;
+        assert_eq!(shared.state.borrow().activity.word, "applying", "{apply}");
+        while !case.folder.path().join("apply-before-start").exists() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let stop = peer
+            .ask("runners.stop", json!({"mode":"after_jobs","accept":"any"}))
+            .await;
+        assert_eq!(shared.state.borrow().activity.word, "waiting", "{stop}");
+        let abandoned = wait_for(&mut peer, &apply).await;
+        assert_eq!(abandoned["state"], "cancelled", "{abandoned}");
+        assert_eq!(abandoned["result"]["applied"], false);
+        let cancelled = peer
+            .ask(
+                "operations.cancel",
+                json!({"operation":stop["result"]["operation"]["id"]}),
+            )
+            .await;
+        assert_eq!(
+            cancelled["result"]["operation"]["state"], "cancelled",
+            "{cancelled}"
+        );
+        assert!(shared.state.borrow().runners.wanted);
+        std::fs::remove_file(case.folder.path().join("hold-apply-before-start")).unwrap();
+        loop {
+            let check = peer
+                .ask(
+                    "config.reload",
+                    json!({
+                        "revision":apply["result"]["revision"], "preview":true
+                    }),
+                )
+                .await;
+            if check["result"]["preview"].is_object() {
+                break;
+            }
+            assert_eq!(reason(&check), "busy", "{check}");
+            tokio::time::sleep(REFRESH).await;
+        }
+        assert_eq!(wait_for(&mut peer, &apply).await, abandoned);
+        let state = shared.state.borrow();
+        assert_eq!(
+            state.configuration.last_apply.as_ref().unwrap().outcome,
+            "abandoned"
+        );
+        assert_eq!(state.activity.word, "none");
+        assert!(state.runners.wanted && state.runners.running);
+        assert_eq!(state.runners.up, 1);
+        assert_eq!(case.backend.running_containers(), original);
+        assert_eq!(case.registrar.seen.borrow().len(), 1);
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn a_stop_cancels_the_apply_and_keeps_the_saved_configuration() {
     for mode in ["now", "after_jobs"] {
         let case = Case::new();

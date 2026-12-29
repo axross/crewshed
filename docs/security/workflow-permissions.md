@@ -68,6 +68,26 @@ An untrusted context value (a comment body, a pull request title, a branch name)
 is passed into a step through an `env:` variable and quoted, never expanded inside
 `run:`. The workflow `if:` expression is not a substitute for that.
 
+## Windows command-line installer tests
+
+`windows-cli-installer.yaml` tests the x64 MSI on a disposable GitHub-hosted
+Windows runner. This pull request workflow has only `contents: read`. It uses
+no secrets or Environment. Its unsigned test packages stay out of the release
+and the Marshal update feed.
+
+Only the test harness may set `DisableMSI` to 0 on that runner so a standard
+local account can run Windows Installer. The harness must restore the previous
+policy and remove the account even on failure. Use fixtures for Marshal files
+and registrations. Never operate an installed Marshal or run this test on a
+live host.
+
+The MSI must run silently without elevation or custom actions that execute
+code. It installs `crewshed.exe` and `crewshed-core.exe` alongside
+`THIRD-PARTY-NOTICES.txt` in `%LOCALAPPDATA%\Programs\crewshed-cli`.
+The MSI adds only that directory to the user's `PATH`, once, if absent.
+An upgrade must preserve ownership so uninstall removes only the entry the
+MSI added. A matching entry that predates installation belongs to the user.
+
 <a id="the-review-assignment-comes-from-the-default-branch"></a>
 
 ## Trusted review instructions
@@ -128,7 +148,7 @@ repositories, because a pull request from a fork can run arbitrary code on the
 runner, and a persistent runner then lets that code outlive the job. Every
 workflow in this repository therefore runs on a GitHub-hosted runner, its CI and
 its review alike: a hosted label such as `ubuntu-latest`, `ubuntu-24.04-arm`,
-`windows-latest`, or `macos-latest`. The CLI's tests run on three of those so each
+`windows-latest`, or `macos-latest`. The `cli/` workspace's tests run on three of those so each
 operating system a runner host can be is exercised. A `runs-on` naming
 `self-hosted` is a review finding. The review job's `runs-on` reads the
 repository variable `CLAUDE_REVIEW_RUNNER`, which stays unset here, so the job

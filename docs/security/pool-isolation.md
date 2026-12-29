@@ -83,10 +83,10 @@ later host:
   reads it is not a boundary. The agent reads the token from the operating system's
   store on every registration, one entry per repository, as
   the section The Agent Keeps Tokens in the Operating System's Store
-  records. Until W1's installer pull request the command line read it from a file
-  restricted to the host user; those token-file rules, and the command line that
-  applied them, are at the last command-line release's tag, identified in
-  The Last Command-Line Release section of [CLI](../core/release-artifacts.md#the-last-command-line-release).
+  records. Until W1's installer pull request `marshal` read it from a file
+  restricted to the host user; those token-file rules, and the `marshal` command that
+  applied them, are at the last `marshal` release's tag, identified in
+  [the last `marshal` release](../core/release-artifacts.md#the-last-command-line-release).
   No code path of the app reads a token file.
 - Multiple execution pools for one repository MUST use the same token, the
   repository's one store entry; pools of different repositories never share one.
@@ -122,9 +122,9 @@ later host:
   environment variable, set only in the process that starts the container and
   passed to `docker run` by name. It MUST NOT be placed on a command line, in a log
   line, or in an image layer.
-- The CLI's always-on registration request (see [CLI](../core/pool-runtime.md#registration)) is
+- The library's always-on registration request (see [Registration](../core/pool-runtime.md#registration)) is
   one HTTPS `POST` to `https://api.github.com`, and the agent's GitHub status reads
-  (see [CLI](../core/github-status.md#github-status)) are `GET`s there through the same
+  (see [GitHub status](../core/github-status.md#github-status)) are `GET`s there through the same
   client; neither follows a redirect, so a redirect cannot carry the token to
   another host, and a status read follows a next page only on the same origin and
   endpoint path, or GitHub's numeric-id form of it for the same repository or
@@ -185,7 +185,7 @@ own the operator procedure.
   routing label, platform labels or a pool's aliases would let generic workflows
   reach a scale set they did not name; it is not a routing fallback.
 - The scale-set name starts with the host's `routing_label` and a hyphen. The
-  conservative character, length and collision rules in the CLI schema keep
+  conservative character, length and collision rules in the library's schema keep
   ownership unambiguous across the host, even when logical pool names and
   scale-set aliases differ. The runner and job container use
   `<scale-set>-<slot>-<yyyyMMddHHmmssfff>`, with exactly 17 ASCII UTC timestamp

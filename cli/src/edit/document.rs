@@ -14,7 +14,7 @@ use super::{Edit, Value};
 const MARKER: &str = "crewshed-edit-removed-9f4c1e7a2b6d8035";
 
 /// why an edit did not produce a document.
-pub(super) enum Refusal {
+pub(crate) enum Refusal {
     /// the text is not a TOML document.
     Syntax,
     /// the document has no place for the edit; the text says which edit.
@@ -27,31 +27,40 @@ pub(super) enum Refusal {
 /// the text after the edits, each addressed against the document as the edits before
 /// it left it.
 pub(super) fn apply(text: &str, edits: &[Edit]) -> Result<String, Refusal> {
+    let mut document = parse(text)?;
+    for edit in edits {
+        change(&mut document, edit)?;
+    }
+    Ok(document.to_string())
+}
+
+pub(crate) fn parse(text: &str) -> Result<DocumentMut, Refusal> {
     if text.contains(MARKER) {
         return Err(Refusal::FileForm(
             "the file holds the text that marks a removal".to_string(),
         ));
     }
-    let mut document: DocumentMut = text.parse().map_err(|_| Refusal::Syntax)?;
-    for edit in edits {
-        let marked = apply_one(&mut document, edit).map_err(|reason| {
-            let form = reason == OVER_LINES;
-            let reason = format!("{}: {reason}", describe(edit));
-            if form {
-                Refusal::FileForm(reason)
-            } else {
-                Refusal::Inapplicable(reason)
-            }
-        })?;
-        if let Some(marked) = marked {
-            document = cut_marked(&document.to_string(), marked)
-                .and_then(|text| text.parse().ok())
-                .ok_or_else(|| {
-                    Refusal::Inapplicable(format!("{}: the removal found no line", describe(edit)))
-                })?;
+    text.parse().map_err(|_| Refusal::Syntax)
+}
+
+pub(crate) fn change(document: &mut DocumentMut, edit: &Edit) -> Result<(), Refusal> {
+    let marked = apply_one(document, edit).map_err(|reason| {
+        let form = reason == OVER_LINES;
+        let reason = format!("{}: {reason}", describe(edit));
+        if form {
+            Refusal::FileForm(reason)
+        } else {
+            Refusal::Inapplicable(reason)
         }
+    })?;
+    if let Some(marked) = marked {
+        *document = cut_marked(&document.to_string(), marked)
+            .and_then(|text| text.parse().ok())
+            .ok_or_else(|| {
+                Refusal::Inapplicable(format!("{}: the removal found no line", describe(edit)))
+            })?;
     }
-    Ok(document.to_string())
+    Ok(())
 }
 
 fn describe(edit: &Edit) -> String {

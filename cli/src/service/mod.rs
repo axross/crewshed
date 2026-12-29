@@ -1,7 +1,7 @@
 //! the core service: the resident process that protocol version 3 reaches, which is
 //! the whole of the `crewshed-core` executable. it takes the machine's lock and the
-//! channel, checks the token store, answers the protocol and stops. it runs no
-//! runners yet. `docs/core/core-service.md` says what it owns and
+//! channel, checks the token store, answers the protocol and runs the
+//! pools. `docs/core/core-service.md` says what it owns and
 //! `docs/core/protocol-v3.md` what it answers; `docs/core/entry-points.md` describes
 //! the module.
 //!
@@ -15,6 +15,7 @@ mod errors;
 mod hub;
 mod operations;
 mod run;
+mod runners;
 mod store;
 #[cfg(test)]
 mod testing;

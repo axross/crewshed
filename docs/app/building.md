@@ -8,9 +8,9 @@ description: "Which build, manifest and tool pin produce the app on each platfor
 
 ## Building the App
 
-The app's workspace is built with Cargo like the CLI, and the Tauri crate also needs
+The app's workspace is built with Cargo like the `cli/` workspace, and the Tauri crate also needs
 a platform web view, so the whole workspace builds only on Windows and, for
-[The Mac App](./mac-app.md#the-mac-app), on macOS. The CLI document
+[The Mac App](./mac-app.md#the-mac-app), on macOS. The Rust toolchain guide
 lists the gates that run without it under [The App Workspace](../core/toolchain.md#the-app-workspace).
 
 The release executable is built with `cargo tauri build --no-bundle` in

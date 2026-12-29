@@ -15,9 +15,7 @@ use crate::diagnostics::{EXPORT_COMMAND, ExportRequest};
 use crate::profile::Profile;
 use crate::validate::{CheckoutRule, Failure, Plan, validate_with};
 
-/// the largest configuration `validate` reads; it only stops a mistaken or hostile
-/// path from being read whole.
-pub const MAX_CONFIG_BYTES: u64 = 1024 * 1024;
+pub use crewshed_config::MAX_CONFIG_BYTES;
 
 pub const EXIT_OK: u8 = 0;
 pub const EXIT_FAILED: u8 = 1;

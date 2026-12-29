@@ -14,7 +14,7 @@ channel and exit codes below describe that foreground process. In the app,
 the [resident agent](./resident-agent.md#the-agent) keeps its lock and accepts a
 build request while runners are stopped. Windows operators can follow the
 [Build image menu procedure](../runner-hosts/windows-image.md#building-the-runner-image).
-For the command-line executable of the last command-line release, use the guide at that release's tag, as [The Last Command-Line Release](./release-artifacts.md#the-last-command-line-release) says.
+For the last released `marshal` executable, use the guide at that release's tag, as [the last `marshal` release](./release-artifacts.md#the-last-command-line-release) says.
 
 `build` builds the image the configuration names, from the definition embedded in
 the binary, and reads nothing from a checkout or the working directory. It does
@@ -65,7 +65,7 @@ halves.
 
 `stop`, SIGINT, SIGTERM, and SIGHUP on Unix, and Ctrl+C and Ctrl+Break on Windows
 abort a build within 30 s of the request. The build client is killed at once; the
-CLI has no graceful way to end it.
+library has no graceful way to end it.
 
 - **Before the retag.** The temporary tag is removed, by 26 s, and `build` exits 1.
   The configured name keeps its previous image. A failed removal names the tag.
@@ -114,7 +114,7 @@ does these in order:
    Tart, as it does not wait for Docker.
 2. **Leftovers.** Every local VM whose name is `crewshed-build-linux-<yyyyMMddHHmmssfff>`
    is stopped forcibly and deleted, within 15 s each. These are the build VMs of
-   a CLI that died: its [VM shim](./tart-backend.md#the-vm-shim) deletes its VM when the CLI is gone,
+   a host process that died: its [VM shim](./tart-backend.md#the-vm-shim) deletes its VM when the host process is gone,
    and this deletes any that the shim could not. A VM that cannot be deleted is a
    warning.
 3. **Pull and clone.** `tart pull` of the base image by its pinned digest
@@ -141,7 +141,7 @@ does these in order:
    `tart exec -i`, and follows the axpc flow as far as a new VM needs: the one
    `docker build` with exactly axpc's arguments under the temporary tag
    `<repository>:crewshed-build-<yyyyMMddHHmmssfff>` in UTC, a `docker image inspect` of
-   the labels that requires this CLI's image contract, a `docker tag` to the configured
+   the labels that requires the library's image contract, a `docker tag` to the configured
    `imageName`, and the removal of the temporary tag (a failure of the removal is a
    warning). It does not remove earlier temporary tags or prune dangling images,
    because the VM is new. The build's output is forwarded to the log line by line,
@@ -210,7 +210,7 @@ again, for the golden Linux VM and the golden macOS VM alike. Unless Marshal's l
 build VM is not renamed: it is deleted as after any failure, the earlier golden VM
 stays, and `build` exits 1 with the refusal.
 
-**A CLI that dies.** A build VM is held by a [VM shim](./tart-backend.md#the-vm-shim), so a CLI that is
+**A host process that dies.** A build VM is held by a [VM shim](./tart-backend.md#the-vm-shim), so a host process that is
 killed, or crashes, leaves its build VM to the shim, which stops and deletes it within
 15 s. A shim that is killed too leaves it to the next `build`, which deletes every build
 VM by name form.

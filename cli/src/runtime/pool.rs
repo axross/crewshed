@@ -153,7 +153,7 @@ fn pool_from_entry(
         target: entry.target.clone(),
         slots: entry.slots,
         token_path: entry.token_path.as_ref().map(PathBuf::from),
-        labels: entry.labels.clone(),
+        labels: entry.labels.to_vec(),
         cpus: format_cpu_count(entry.cpus),
         cpu_count: affinity_count(entry),
         cpu_offset: affinity_offset(&plan.entries, index),
@@ -179,7 +179,7 @@ fn vm_pool_from_entry(entry: &Entry, image: &str) -> Result<PoolSpec, PlanError>
         target: entry.target.clone(),
         slots: entry.slots,
         token_path: entry.token_path.as_ref().map(PathBuf::from),
-        labels: entry.labels.clone(),
+        labels: entry.labels.to_vec(),
         cpus: format_cpu_count(entry.cpus),
         cpu_count: affinity_count(entry),
         cpu_offset: 0,
@@ -319,7 +319,18 @@ pub fn admit_pool(
     log: &dyn Log,
     board: &Board,
 ) -> bool {
-    match tokens.admission_token(&pool.target, pool.token_path.as_deref(), log) {
+    let token = tokens.admission_token(&pool.target, pool.token_path.as_deref(), log);
+    admit_with_token(pool, engine, token, log, board)
+}
+
+pub(crate) fn admit_with_token(
+    pool: &PoolSpec,
+    engine: &'static str,
+    token: Result<super::secret::Secret, String>,
+    log: &dyn Log,
+    board: &Board,
+) -> bool {
+    match token {
         Err(error) => {
             skip(log, board, pool, &format!("{}: {error}.", pool.path));
             false
@@ -390,7 +401,7 @@ pub(crate) async fn prepare_one<B: Backend>(
     board: &Board,
 ) -> Outcome {
     board.set_pool(&pool.name, PoolState::Preparing);
-    let outcome = match clear_stale_containers(backend, pool, marshal, log).await {
+    let outcome = match clear_stale_containers(backend, pool, marshal, log, board).await {
         Ok(()) => backend
             .prepare_volumes(&pool.image, &pool.volumes)
             .await
@@ -480,6 +491,7 @@ async fn clear_stale_containers<B: Backend>(
     pool: &PoolSpec,
     marshal: &MarshalLock,
     log: &dyn Log,
+    board: &Board,
 ) -> Result<(), NotCleared> {
     let listing = list_leftovers(backend, pool).await;
     let look = || match marshal.state() {
@@ -490,6 +502,10 @@ async fn clear_stale_containers<B: Backend>(
     // waits for Marshal rather than for a Start all
     look()?;
     let listing = listing.map_err(NotCleared::Listing)?;
+    // a list of leftover hosts says nothing about the containers inside them.
+    if !backend.deletes_leftovers_unexported() {
+        board.reconcile_containers(&pool.name, pool.scale_set.as_deref(), &listing.names);
+    }
     // the per-job probe path looks for this CLI's label only, so a probe Marshal
     // left would keep holding its slot's name
     for name in listing
@@ -498,7 +514,7 @@ async fn clear_stale_containers<B: Backend>(
         .filter(|name| slot_of_probe_name(name).is_some_and(|(of, _)| of == pool.name))
     {
         look()?;
-        remove_leftover(backend, name, log).await;
+        remove_leftover(backend, name, log, board).await;
     }
     let mut left = Vec::new();
     let mut marshals = Vec::new();
@@ -519,6 +535,8 @@ async fn clear_stale_containers<B: Backend>(
             look()?;
             if !delete_leftover_host(backend, pool, name, log).await {
                 undeleted.push(name.clone());
+            } else {
+                board.removed("vm", name);
             }
             continue;
         }
@@ -529,7 +547,7 @@ async fn clear_stale_containers<B: Backend>(
             continue;
         }
         look()?;
-        remove_leftover(backend, name, log).await;
+        remove_leftover(backend, name, log, board).await;
     }
     if !undeleted.is_empty() {
         return Err(NotCleared::Pool(format!(
@@ -544,7 +562,7 @@ async fn clear_stale_containers<B: Backend>(
     }
     let own = match &pool.diagnostic {
         Some(record) => {
-            finalize_left(backend, log, record, &left).await;
+            finalize_left(backend, log, record, &left, board).await;
             backend.retained().set_unmanaged(&pool.name, Vec::new());
             Ok(())
         }
@@ -558,7 +576,7 @@ async fn clear_stale_containers<B: Backend>(
 }
 
 /// removes a leftover container that holds no evidence; a failure is only warned.
-async fn remove_leftover<B: Backend>(backend: &B, name: &str, log: &dyn Log) {
+async fn remove_leftover<B: Backend>(backend: &B, name: &str, log: &dyn Log, board: &Board) {
     log.warn(&format!(
         "Removing stale container '{name}' left over from an earlier run."
     ));
@@ -569,6 +587,8 @@ async fn remove_leftover<B: Backend>(backend: &B, name: &str, log: &dyn Log) {
         log.warn(&format!(
             "Failed to remove stale container '{name}': {error}"
         ));
+    } else {
+        board.removed("container", name);
     }
 }
 
@@ -622,6 +642,7 @@ async fn finalize_left<B: Backend>(
     log: &dyn Log,
     record: &DiagnosticRecord,
     left: &[String],
+    board: &Board,
 ) {
     if left.is_empty() {
         return;
@@ -636,6 +657,7 @@ async fn finalize_left<B: Backend>(
         .collect();
     for acted in finalize_claimed(backend, log, claims, StopClock::at(Instant::now())).await {
         let removed = if acted.finalized.removed {
+            board.removed("container", &acted.name);
             "removed"
         } else {
             "not removed"

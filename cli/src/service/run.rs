@@ -6,6 +6,7 @@
 
 use std::hash::{BuildHasher, RandomState};
 use std::path::Path;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
@@ -316,6 +317,7 @@ fn locked(roots: &Roots, places: &Places, options: &Options) -> Result<(), Failu
     #[cfg(debug_assertions)]
     options.test.crash();
     let log = AgentLog::open(roots.log_directory(), AgentLog::default_max_bytes())
+        .map(Rc::new)
         .map_err(|error| Failure::unlogged(error.to_string()))?;
     hide_panic_messages();
     #[cfg(windows)]
@@ -368,7 +370,7 @@ fn serve(
     roots: &Roots,
     lock: &InstanceLock,
     options: &Options,
-    log: &AgentLog,
+    log: &Rc<AgentLog>,
 ) -> Result<(), Failure> {
     let store = match options.store() {
         Some(store) => {
@@ -417,7 +419,7 @@ async fn service(
     profile: Profile,
     tokens: Arc<dyn TokenStore>,
     options: &Options,
-    log: &AgentLog,
+    log: &Rc<AgentLog>,
 ) -> Result<(), Failure> {
     // taken before the channel is there, so that a signal of the system that comes
     // once a client can reach the core stops it cleanly
@@ -448,7 +450,7 @@ async fn service(
         system.asked().await;
         return Ok(());
     }
-    let configured = config::read(folder, profile, tokens.as_ref(), REREAD_PAUSE, log);
+    let configured = config::read(folder, profile, tokens.as_ref(), REREAD_PAUSE, &**log);
     let run = Run {
         run_id: run_id(),
         core_version: options.version(),
@@ -457,7 +459,10 @@ async fn service(
     let (calls, requests) = mpsc::unbounded_channel();
     let (ending, ends) = watch::channel(None);
     let (run_id, core_version) = (run.run_id.clone(), run.core_version.clone());
-    let hub = Hub::new(run, configured);
+    let mut hub = Hub::new(run, configured);
+    if options.test_root().is_none() {
+        hub.enable_github();
+    }
     let shared = Arc::new(Shared {
         calls,
         state: hub.state(),
@@ -471,11 +476,22 @@ async fn service(
         "The core is running. Its channel is {}.",
         channel.address()
     ));
-    hub.run(requests, tokens, profile, async {
-        system.asked().await;
-        log.info("The system asks the core to end.");
-    })
-    .await;
+    let service = super::runners::Service {
+        hub,
+        calls: requests,
+        store: tokens,
+        profile,
+        roots,
+        log: log.clone(),
+        test_root: options.test_root(),
+    };
+    service
+        .run(async {
+            system.asked().await;
+            log.info("The system asks the core to end.");
+        })
+        .await
+        .map_err(Failure::ended)?;
     ending.send_replace(Some(STOPPED));
     channel.close(LAST_WORDS_WITHIN).await;
     log.info("The core has stopped.");

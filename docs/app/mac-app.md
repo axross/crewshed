@@ -17,7 +17,7 @@ owns the Keychain store.
 ### The Bundle and the Disk Image
 
 This is today's bundle. In the [core service](../core/core-service.md) design, of which
-only a part is built, the GUI and a [command line](../core/command-line.md) are clients of a
+only a part is built, the GUI and the [`crewshed` CLI](../core/command-line.md) are clients of a
 core that both packages carry. The core, not
 the app, [owns login start](../core/core-service.md#what-the-core-owns).
 
@@ -31,7 +31,7 @@ the app, [owns login start](../core/core-service.md#what-the-core-owns).
 | Minimum system       | `LSMinimumSystemVersion` is `26.0`; the executable is arm64 only                                                                                                                                                                                                                                               |
 | Menu bar app         | `LSUIElement` is `true`, so Crewshed starts with no Dock icon; it becomes a regular app while its main window is open, and an accessory again when it closes                                                                                                                                                   |
 | Resources            | `icon.icns`, and the macOS [licence notices](../core/file-locations.md#licence-notices) as `THIRD-PARTY-NOTICES.txt`                                                                                                                                                                                           |
-| Not in the bundle    | a command line, a helper, a launch agent, a framework, a plug-in, an installer package; the login item is the app itself, which [the session](./session.md#the-agent-and-the-apps-session) registers with `SMAppService`                                                                                       |
+| Not in the bundle    | a command-line executable, a helper, a launch agent, a framework, a plug-in, an installer package; the login item is the app itself, which [the session](./session.md#the-agent-and-the-apps-session) registers with `SMAppService`                                                                            |
 | Signature            | Since 0.3.0, the first release after M2's pull request 3: Developer ID Application, hardened runtime, secure timestamp, no entitlements, signed inside-out without `--deep`; the app has no stapled ticket of its own, since notarizing the disk image notarizes it                                            |
 
 While its main window is open, Crewshed shows its own menus in place of Tauri's
@@ -56,7 +56,7 @@ finds `softnet`, on it, as
 `--no-sign` at the release's `X.Y.Z`, or `0.0.0` in a dry run, and checks its layout.
 Before anything compiles it fails unless the compiler's host target is
 `aarch64-apple-darwin`, so a change of runner image cannot ship another architecture,
-and it writes the release version into the CLI's and the app's
+and it writes the release version into the `cli/` and `app/` workspaces'
 manifests and lockfiles with `set-release-version.sh`, as the Windows app's build does, so the
 executable's own product version is the release's and not the placeholder `0.0.0-dev`.
 It packs the app in a `ditto` archive, whose SHA-256 is the workflow's `app_sha256`

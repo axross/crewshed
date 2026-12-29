@@ -12,6 +12,9 @@ use crate::validate::PoolTarget;
 use super::log::Log;
 use super::secret::Secret;
 
+pub type RegistrationToken<'a> =
+    std::pin::Pin<Box<dyn Future<Output = Result<Secret, String>> + 'a>>;
+
 /// where a slot's registration reads its token: the commands read the pool's token
 /// file, and the agent reads the token store; both are asked at every registration,
 /// so a changed token applies to the next job.
@@ -21,6 +24,16 @@ pub trait TokenSource {
     /// `file` is the pool's token file, which a configuration the agent reads has none
     /// of.
     fn token(&self, target: &PoolTarget, file: Option<&Path>) -> Result<Secret, String>;
+
+    /// one fresh registration read. the service can wait for its store without
+    /// holding up the thread that handles a stop.
+    fn registration_token<'a>(
+        &'a self,
+        target: &'a PoolTarget,
+        file: Option<&'a Path>,
+    ) -> RegistrationToken<'a> {
+        Box::pin(async move { self.token(target, file) })
+    }
 
     /// the token for admitting the pool, which may read again where a single read
     /// could miss; a source that does not is read as for a registration.

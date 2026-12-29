@@ -12,7 +12,7 @@ A pool with `diagnostics` on runs each job in the diagnostic variant under
 [Backend](./docker-backend.md#backend): no `--rm`, the label `crewshed.diagnostic-lifecycle=1`, and the
 guard followed by the image's collector, in raw mode when `diagnosticRawRecords` is
 on. The rest of the run contract is unchanged. Docker keeps the container after it
-ends, and the CLI finalises it: it exports the container's evidence into a bundle in
+ends, and the library finalises it: it exports the container's evidence into a bundle in
 the pool's sink, `diagnosticDirectory`, and then removes the container with
 `docker rm -f`, whatever the export did. The image's
 [README](../../images/actions-runner/README.md) owns what the collector records, and
@@ -88,7 +88,7 @@ by 18 s; the export and removal windows keep their sizes, and the release keeps 
 in a double fault is deleted by its VM shim within 15 s after `start` exits, or by
 the next `start`.
 
-**Startup.** While a pool is prepared, the CLI looks at the labelled containers of
+**Startup.** While a pool is prepared, the library looks at the labelled containers of
 the pool that an earlier process left and the backend does not retain:
 
 - **Diagnostics on.** It retains them with the pool's current settings and
@@ -99,7 +99,7 @@ the pool that an earlier process left and the backend does not retain:
   12 s, warns for each, and refuses the pool. The reason names
   the manual recovery in
   [Windows Runner Host](../runner-hosts/windows-diagnostics.md#recover-before-disabling-diagnostics).
-  The CLI keeps their names until the next preparation of that pool, or until a
+  The library keeps their names until the next preparation of that pool, or until a
   configuration without that pool is applied, so `diagnostics` can report them.
 
 A container that carries Marshal 0.3.0's label, `runners.diagnostic-lifecycle=1`, is
@@ -136,7 +136,7 @@ report the loss with the same gap wording as an export gap, and a forced stop st
 exits `start` with 1, naming the containers whose evidence is lost. A crash reports
 the loss from the VM shim, on the standard error it shares with `start`.
 
-**The exporter.** Each export runs in a child process: the CLI run again as the
+**The exporter.** Each export runs in a child process: the host executable run again as the
 hidden
 `crewshed export --pool <pool> --directory <sink> [--container <name>] [--vm <name>] [--raw-records] [--checkout <path>] --deadline-ms <ms> -- <docker or tart>`.
 Without `--container` it only counts the pool's bundles. With `--vm` it reads the
@@ -202,7 +202,7 @@ it does to the `docker` clients.
   before the child starts.
 - **Bounded output.** The child prints only those two lines. On standard error it
   writes at most the one line a panic gives, which names only the code location.
-  The CLI never prints or logs the evidence: a warning names only the pool, the
+  The library never prints or logs the evidence: a warning names only the pool, the
   container, and the gap.
 
 **`diagnostics`.** The client asks the instance to finalise every diagnostic

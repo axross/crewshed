@@ -9,11 +9,11 @@ description:
 # The command line
 
 **This page describes a design of which only a part is built.**
-[What is built](#what-is-built) lists where they differ from it. These issues of
+[What is built](#what-is-built) lists the commands available today. These issues of
 [Epic #376](https://github.com/axross/crewshed/issues/376) build it:
 [#361](https://github.com/axross/crewshed/issues/361) (runners, tokens, output
 and confirmation), [#362](https://github.com/axross/crewshed/issues/362)
-(configuration), [#363](https://github.com/axross/crewshed/issues/363) (images
+(configuration and token verification), [#363](https://github.com/axross/crewshed/issues/363) (images
 and host checks), [#364](https://github.com/axross/crewshed/issues/364) (logs,
 diagnostics and GitHub status),
 [#365](https://github.com/axross/crewshed/issues/365) (login and replacement),
@@ -30,21 +30,29 @@ The command line is `crewshed`, a client of the
 
 The package `crewshed` in `cli/command/` builds the
 [`crewshed` executable](./entry-points.md#the-command-line-executable), which no
-release holds. It has `core start`, `core stop`, `core status`, `core version`,
-`tokens list`, `tokens set` and `tokens remove`,
-with `--json`, the [output rules](#output), and the [exit codes](#exit-codes) of
-the errors that exist. They differ from this page as follows:
+release holds. The development build supports these commands, each with
+`--json` and the [output rules](#output) below.
 
-- Every other command of the table below ends with exit code 15, and one that the
-  table does not list is a usage error.
+| Subject      | Available verbs                                                 |
+| ------------ | --------------------------------------------------------------- |
+| `core`       | `start`, `stop`, `status`, `version`                            |
+| `runners`    | `start`, `stop`, `restart`, `status` with or without `--follow` |
+| `operations` | `list`, `show`, `follow`, `cancel`                              |
+| `config`     | `show`, `check`                                                 |
+| `tokens`     | `list`, `set`, `remove`, `verify`                               |
+
+`crewshed describe` prints the [output schemas](#output) without contacting a core.
+The development build uses the [exit codes](#exit-codes) for the errors it
+can report. It has the following limits.
+
+- Other commands in the [design](#commands) exit with code 15.
+  An unknown command is a usage error.
 - `core start` replaces no older core. It uses the one that runs, says that it is
   older, and names `core stop` and `core start` as the way to run the newer one.
   So its `--after-jobs`, `--yes`, `--max-failed-jobs`, `--no-wait` and
   `--request-key` are taken and have no effect.
-- `tokens remove` can prompt for confirmation. No other built command needs
-  confirmation while the core runs no runners.
-- A stop without a core keeps nothing, since no core keeps whether runners are
-  wanted.
+- Without a core, either stop succeeds without starting one. The core keeps
+  no record on disk of whether runners are wanted.
 
 ## Commands
 
@@ -125,6 +133,19 @@ Every command also takes `--json`.
 
 ## Without a running core
 
+`crewshed config show` reads the current `config.toml` and prints the
+[`config.read` result](./protocol-v3.md#configuration).
+`crewshed config check` checks the same file. To check a replacement, pass its
+path or use `crewshed config check -` with TOML on standard input. A proposal
+uses the checkout rules at the host's configuration path, wherever the input
+came from. Neither command saves changes or converts a legacy file.
+
+If the core is unavailable, the command warns on standard error and uses the
+same validator locally. No core executable or credentials are needed. Only
+the core can compare a proposal with the pools in use. An offline check
+reports that comparison as unavailable. A check that finds an invalid
+configuration prints the problems and exits with code 9.
+
 The rule is under
 [What starts the core and the runners](./core-service.md#what-starts-the-core-and-the-runners).
 This table applies it to each command.
@@ -134,7 +155,7 @@ This table applies it to each command.
 | `core start`, `runners start`, `runners restart`, `images build`, the configuration commands that write, `tokens set`, `tokens remove`, `settings set`, `settings unset`, `diagnostics collect` | The core starts, after any confirmation                                                                                                                                                            |
 | `runners stop`, `core stop`, while a return of the runners is due or waits to resume                                                                                                            | They need the confirmation and end the return. `--preview` works and shows it                                                                                                                      |
 | `runners stop`, `core stop`, otherwise; `images cancel`                                                                                                                                         | Nothing to do; the command and its `--preview` say so and succeed. After a crash a stop also says that [some containers or virtual machines may remain](./protocol-v3.md#losses-without-a-preview) |
-| `config show`, `config check`, the `logs` commands, `diagnostics path`, `licenses`, `describe`, `core version`, `update check`                                                                  | They work. `config show` and the `logs` commands then read the files themselves, and [#362](https://github.com/axross/crewshed/issues/362) decides where `config check` checks                     |
+| `config show`, `config check`, the `logs` commands, `diagnostics path`, `licenses`, `describe`, `core version`, `update check`                                                                  | They work. The configuration and log commands read files locally. A configuration check cannot report effects on running pools.                                                                    |
 | `update install`                                                                                                                                                                                | It installs, and starts no core. Its `--preview` succeeds and shows that nothing would be lost                                                                                                     |
 | `core start --preview`                                                                                                                                                                          | It succeeds, shows that nothing would be lost, and starts no core                                                                                                                                  |
 | Every other command, and every other `--preview`                                                                                                                                                | Exit code 3, with `core start` as the next step                                                                                                                                                    |
@@ -223,6 +244,13 @@ Commands wait and follow by these rules:
 
 ## Output
 
+`crewshed describe` prints one JSON document even without `--json`. Its
+`commands` object maps each command name, such as `runners restart`, to the
+JSON Schema for its result. Use the separate `runners status --follow`
+entry for each line of that stream. The `error` schema covers the error
+document on standard error. The remaining fields describe the
+[protocol](./protocol-v3.md#self-description) this client supports.
+
 Every command prints by these rules:
 
 - Results go to standard output, and messages and errors to standard error.
@@ -252,6 +280,16 @@ Every command prints by these rules:
 `runners stop`, `runners restart` and `core stop` take `--after-jobs` or
 `--if-idle`, and `--wait-limit` with the first. Without them they stop now.
 [Stop modes](./protocol-v3.md#stop-modes) says what each does.
+
+`crewshed runners restart --after-jobs --no-wait` prints the operation
+as soon as the core accepts it. Use its ID with
+`crewshed operations follow <id>` to wait for the result. To keep the
+runners going, use `crewshed operations cancel <id>` while the core still
+waits. Interrupting the command alone leaves the operation running.
+
+A restart checks the configuration before stopping any runner.
+It uses that same configuration after the wait, even if the file changes.
+If a runner would stay stopped, the restart needs [confirmation](#confirmation).
 
 ## Confirmation
 
@@ -310,6 +348,38 @@ that of the refusal.
 in the [current configuration file](./protocol-v3.md#tokens). It says on
 standard error that it cannot list other stored tokens. You can set or remove
 a token by name even when the file is missing or invalid.
+
+Run `crewshed tokens verify` to check each target in that file once. To
+check a stored token independently of the file, use
+`crewshed tokens verify --repository owner/name` or
+`crewshed tokens verify --organization login`. These commands need a running
+core. Without one they exit with code 3.
+
+The [verification result](./protocol-v3.md#tokens) reports what the core
+could read and how to resolve each failure. The core never requests
+registration credentials. A readable runner list leaves registration
+write access unverified. The optional workflow check cannot establish an
+Actions grant because public runs can be readable without one.
+
+The command prints all rows on standard output, even on failure. The
+runner checks determine the exit code as shown in the table.
+
+| Result                                                                    | Exit code |
+| ------------------------------------------------------------------------- | --------- |
+| A required credential is missing or unreadable, or GitHub rejected access | 12        |
+| Otherwise, at least one required check is inconclusive                    | 11        |
+| All runner lists were readable                                            | 0         |
+
+For exits 11 and 12, standard error says whether a required check failed or
+was inconclusive. With `--json`, exit 11 reports `github_unreachable`.
+For exit 12, the first credential failure determines the error code.
+Missing and unreadable tokens keep their reason codes. Both HTTP 401 and
+a denial with HTTP 403 map to `token_rejected`. To distinguish them, read
+the target's `runners.reason` on standard output. It gives `token_rejected`
+for 401 and `access_denied` for 403 unless GitHub reports a rate limit.
+
+An empty result displays an explicit empty selection. A file without
+pools fails configuration validation before any GitHub call.
 
 A token reaches the command line by these rules only:
 

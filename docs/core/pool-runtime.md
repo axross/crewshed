@@ -252,7 +252,7 @@ is never stopped, removed or adopted, and the pool is refused, with the pool's
 diagnostics on or off. A CPU probe container that Marshal left, of any slot of the
 pool, holds no evidence and is removed here, where Marshal's lock was just found
 free. The removal before and after a probe
-looks for this CLI's label only, so it never takes one of Marshal's.
+looks for the library's label only, so it never takes one of Marshal's.
 
 ### What the Tests Cover
 

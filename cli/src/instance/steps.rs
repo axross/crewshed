@@ -86,15 +86,36 @@ pub async fn some_container_steps<B: Backend>(
     );
 }
 
-/// stops the containers in one call, and removes whatever remains in another; a
-/// forced removal abandons the stop or skips it, and a failed removal is remembered
-/// until the process ends.
+struct PendingRemoval<'a> {
+    names: Vec<String>,
+    left: Option<&'a RefCell<Vec<String>>>,
+    removed: bool,
+}
+
+impl Drop for PendingRemoval<'_> {
+    fn drop(&mut self) {
+        // the exit deadline can drop the stop future during either backend call.
+        if let Some(left) = self.left {
+            let mut left = left.borrow_mut();
+            left.retain(|name| !self.names.contains(name));
+            if !self.removed {
+                left.append(&mut self.names);
+            }
+        }
+    }
+}
+
 async fn ordinary_steps<B: Backend>(steps: &Steps<'_, B>, containers: Vec<String>) {
     if containers.is_empty() {
         return;
     }
+    let mut pending = PendingRemoval {
+        names: containers,
+        left: steps.left,
+        removed: false,
+    };
     let request = StopRequest {
-        names: containers.clone(),
+        names: pending.names.clone(),
         grace: steps.times.grace,
         budget: steps.times.stop_budget,
     };
@@ -113,15 +134,14 @@ async fn ordinary_steps<B: Backend>(steps: &Steps<'_, B>, containers: Vec<String
     }
     if let Err(error) = steps
         .backend
-        .remove_containers(&containers, steps.times.remove_budget)
+        .remove_containers(&pending.names, steps.times.remove_budget)
         .await
     {
         steps
             .log
             .warn(&format!("Removing the containers failed: {error}"));
         steps.containers_removed.set(false);
-        if let Some(left) = steps.left {
-            left.borrow_mut().extend(containers);
-        }
+    } else {
+        pending.removed = true;
     }
 }

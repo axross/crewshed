@@ -21,15 +21,15 @@ document such a change corrects. Repository tooling, such as `docs/`, `tests/`,
 
 ## Technologies
 
-| Area                        | Technology                                                                                                        | Owner                                                                               |
-| --------------------------- | ----------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| Library and app             | Rust, with the toolchain pinned in `cli/rust-toolchain.toml`                                                      | [CLI](../core/index.md) and [Development Setup](../operations/development-setup.md) |
-| App window and bundle       | Tauri                                                                                                             | [App](../app/index.md)                                                              |
-| Runner image                | Docker, on GitHub's runner image                                                                                  | [Windows Runner Host](../runner-hosts/index.md#windows-with-docker-desktop)         |
-| axmc VMs                    | Tart and Softnet                                                                                                  | [macOS Runner Host](../runner-hosts/index.md#macos-with-tart)                       |
-| Releases                    | semantic-release                                                                                                  | [Release publication](../releases/publish.md)                                       |
-| Editor rendering gate       | `playwright-core` and a checksum-pinned Chromium, on Linux x64, under `app/crates/app/tests/render/`              | [Testing](./testing.md) and [App](../app/index.md)                                  |
-| Toolchain, format, and lint | mise, Prettier, markdownlint, shellcheck, hadolint, actionlint, PSScriptAnalyzer, rustfmt, clippy, and cargo-deny | [Development Setup](../operations/development-setup.md) and [Testing](./testing.md) |
+| Area                        | Technology                                                                                                        | Owner                                                                                                         |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Library and app             | Rust, with the toolchain pinned in `cli/rust-toolchain.toml`                                                      | [Rust toolchain and workspaces](../core/index.md) and [Development Setup](../operations/development-setup.md) |
+| App window and bundle       | Tauri                                                                                                             | [App](../app/index.md)                                                                                        |
+| Runner image                | Docker, on GitHub's runner image                                                                                  | [Windows Runner Host](../runner-hosts/index.md#windows-with-docker-desktop)                                   |
+| axmc VMs                    | Tart and Softnet                                                                                                  | [macOS Runner Host](../runner-hosts/index.md#macos-with-tart)                                                 |
+| Releases                    | semantic-release                                                                                                  | [Release publication](../releases/publish.md)                                                                 |
+| Editor rendering gate       | `playwright-core` and a checksum-pinned Chromium, on Linux x64, under `app/crates/app/tests/render/`              | [Testing](./testing.md) and [App](../app/index.md)                                                            |
+| Toolchain, format, and lint | mise, Prettier, markdownlint, shellcheck, hadolint, actionlint, PSScriptAnalyzer, rustfmt, clippy, and cargo-deny | [Development Setup](../operations/development-setup.md) and [Testing](./testing.md)                           |
 
 ## The Layout
 
@@ -40,6 +40,7 @@ document such a change corrects. Repository tooling, such as `docs/`, `tests/`,
 | `cli/`                          | A Cargo workspace. Its root package is the `crewshed-core` library: reading a host configuration, building the runner image, running a host's pools, and the resident agent | Present |
 | `cli/client/`                   | The `crewshed-client` library: message types of [protocol version 3](../core/protocol-v3.md), their schemas, and finding, starting and reaching a core                      | Present |
 | `cli/command/`                  | The `crewshed` package: the [`crewshed` command line](../core/entry-points.md#the-command-line-executable), a client of the core service                                    | Present |
+| `cli/config/`                   | The private `crewshed-config` library for host configuration validation and the fields the editor displays                                                                  | Present |
 | `cli/service/`                  | The `crewshed-service` package: the [`crewshed-core` executable](../core/entry-points.md#the-core-executable), whose code is in the library                                 | Present |
 | `app/`                          | The Crewshed desktop app and its resident agent, including the Windows notification-area icon and the Mac bundle; [Crewshed](../app/index.md) owns it                       | Present |
 | `release/`                      | The pinned semantic-release tooling that `release.yaml` runs to tag and publish the app's releases                                                                          | Present |

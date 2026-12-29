@@ -16,13 +16,11 @@ use crate::agent::migration_failure_text;
 use crate::host_config::{FileStatus, Migration, Origin};
 use crate::runtime::diagnostic::BUNDLE_QUOTA;
 use crate::token_store::TokenKey;
+use crate::validate::findings::Finding;
 use crate::validate::{Entry, PoolTarget};
 
 use super::config::{Configured, TokenFact};
 use super::time::rfc3339;
-
-/// the most problems of a configuration in one list.
-pub(super) const MAX_PROBLEMS: usize = 100;
 
 /// what does not change after the start of this run of the core.
 pub(super) struct Run {
@@ -101,19 +99,16 @@ fn stop_reason(configured: &Configured) -> StopReason {
     }
 }
 
+pub(super) fn problem(finding: &Finding) -> Problem {
+    Problem {
+        path: finding.path.clone(),
+        line: finding.line,
+        message: finding.message.clone(),
+    }
+}
+
 pub(super) fn configuration(configured: &Configured) -> Configuration {
     let loaded = &configured.loaded;
-    let problems = configured
-        .problems
-        .iter()
-        .take(MAX_PROBLEMS)
-        .map(|finding| Problem {
-            path: finding.path.clone(),
-            line: finding.line,
-            message: finding.message.clone(),
-        })
-        .collect();
-    let omitted = configured.problems.len().saturating_sub(MAX_PROBLEMS);
     Configuration {
         path: configured.path.display().to_string(),
         status: match loaded.file {
@@ -133,8 +128,8 @@ pub(super) fn configuration(configured: &Configured) -> Configuration {
             read_at: rfc3339(in_use.read_at),
         }),
         migration: migration(&loaded.migration),
-        problems,
-        problems_omitted: u32::try_from(omitted).unwrap_or(u32::MAX),
+        problems: configured.problems.iter().map(problem).collect(),
+        problems_omitted: configured.problems_omitted,
     }
 }
 
@@ -158,6 +153,13 @@ fn fact(configured: &Configured, key: &TokenKey) -> TokenFact {
         .get(key)
         .copied()
         .unwrap_or(TokenFact::Missing)
+}
+
+pub(super) fn unreadable_token() -> TokenError {
+    TokenError {
+        reason: ReasonCode::TokenUnreadable.into(),
+        next_step: "Store the token again with tokens set.".to_string(),
+    }
 }
 
 /// the repositories and organizations that the pools name, each with what the store
@@ -185,10 +187,11 @@ pub(super) fn token_entries(
             TokenEntry {
                 owner,
                 has_token: fact != TokenFact::Missing,
-                token_error: matches!(fact, TokenFact::Unreadable { .. }).then(|| TokenError {
-                    reason: ReasonCode::TokenUnreadable.into(),
-                    next_step: "Store the token again with tokens set.".to_string(),
-                }),
+                token_error: matches!(
+                    fact,
+                    TokenFact::Unreadable { .. } | TokenFact::StoredButMissing
+                )
+                .then(unreadable_token),
                 pools,
             }
         })
@@ -208,7 +211,7 @@ fn pool(entry: &Entry, configured: &Configured, since: &str) -> Pool {
     let fact = fact(configured, &key);
     let (store_error_kind, store_error_code) = match fact {
         TokenFact::Unreadable { kind, code } => (Some(kind.word().to_string()), code),
-        TokenFact::Stored | TokenFact::Missing => (None, None),
+        TokenFact::Stored | TokenFact::StoredButMissing | TokenFact::Missing => (None, None),
     };
     Pool {
         name: entry.name.clone(),
@@ -232,7 +235,7 @@ fn pool(entry: &Entry, configured: &Configured, since: &str) -> Pool {
             })
             .collect(),
         // an on-demand pool registers under its scale set's name alone
-        labels: entry.scale_set.is_none().then(|| entry.labels.clone()),
+        labels: entry.scale_set.is_none().then(|| entry.labels.to_vec()),
         diagnostics: entry.diagnostics.then(|| Diagnostics {
             limit: BUNDLE_QUOTA,
             written: 0,

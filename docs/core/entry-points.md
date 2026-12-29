@@ -16,8 +16,8 @@ user-facing command is dispatched there, so the executable never serves protocol
 version 1.
 
 This is today's app, in which one executable is both the app and the agent. In the
-[core service](./core-service.md) design, the core is no part of a client: a
-[command line](./command-line.md) and the GUI both connect to it, and it outlives
+[core service](./core-service.md) design, the core is no part of a client: the
+[`crewshed` CLI](./command-line.md) and the GUI both connect to it, and it outlives
 them. Only a part of that
 design [is built](./core-service.md).
 
@@ -31,9 +31,9 @@ the library's `service` module, `cli/src/service/`, behind the cargo feature
 links none of it. The package cannot be named `crewshed-core`, which is the
 library's name.
 
-Run without arguments, it does the following and then serves
-[protocol version 3](./protocol-v3.md) until a client sends `core.stop`, or, on
-macOS and Linux, until it receives `SIGTERM`, `SIGINT` or `SIGHUP`:
+The core serves [protocol version 3](./protocol-v3.md) until a successful
+`core.stop`. On macOS and Linux it also stops on `SIGTERM`, `SIGINT` or
+`SIGHUP`. When started without arguments, it prepares to serve as follows.
 
 1. It checks that it does not run inside a
    [sandbox](./core-service.md#starting-a-core), and on Windows that it has no
@@ -78,8 +78,9 @@ its own executable again.
 
 A debug build alone takes arguments for the tests, each of which needs
 `--test-root <folder>`. That one moves the locks, the channel, the log and the
-configuration under the folder and stands a token store in memory in for the
-system's. With `--test-store unusable` the store fails its startup check.
+configuration under the folder. With `--test-root`, the core runs pools
+with stand-ins for the engines and GitHub. It keeps tokens in memory by default.
+With `--test-store unusable` the store fails its startup check.
 With `--test-store unreadable` it cannot read the token for `o/r` until the
 test sets or removes it. On macOS only, `--test-keychain <nonce>` instead uses
 the real Keychain under `app.axross.crewshed.test.<nonce>`. Use a fresh
@@ -102,9 +103,12 @@ build that is run without `--test-root` is the real core of this computer.
 ## The Command Line Executable
 
 The package `crewshed` in `cli/command/` builds `crewshed`, the
-[command line](./command-line.md). No release holds it. It depends on the client
-library and not on `crewshed-core`, and starts the `crewshed-core` executable that
+[command line](./command-line.md). No release holds it. It uses the client
+library and `crewshed-config` for offline checks. It starts the `crewshed-core` executable that
 lies beside it, so a build of the whole workspace puts the two in one folder.
+The [available commands](./command-line.md#what-is-built) include
+`crewshed describe`, which prints the client library's schemas even when
+the core executable is absent.
 
 A debug build takes `--test-root <folder>`, which it also passes to a core that it
 starts, and with it arguments that stand in for the system's answers: whether it
@@ -114,8 +118,8 @@ screen (`--test-signed-in`), and whether it has administrator rights on Windows
 in the caller's job, for tests that cargo runs in a job that lets nothing leave.
 `--test-account-unread` and `--test-place-unread` make the account, and the command's
 own place, ones that cannot be read. `--test-core-arg` passes an argument on to the
-core, and `--test-gate` waits for a byte on standard input before the command does
-anything. A release build refuses them all.
+core, and `--test-gate` waits for a byte on standard input before a command
+looks for a core. A release build refuses them all.
 
 ## The Test Helper
 
@@ -150,7 +154,7 @@ the header and has the single error `configuration: must be an object`.
 A configuration larger than 1 MiB (1048576 bytes) is refused before it is parsed:
 `Host configuration cannot be read: <path>: the file is larger than 1048576 bytes (1 MiB)`,
 exit 1. Real configurations are a few kilobytes, so the limit only stops a mistaken
-path from being read whole. It is a rule of the CLI, pinned by
+path from being read whole. It is a rule of the library, pinned by
 `a_file_over_the_size_limit_is_rejected_without_being_parsed` in
 `cli/tests/command.rs`, which also checks a file of exactly 1 MiB is read.
 

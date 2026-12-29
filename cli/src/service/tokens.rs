@@ -1,12 +1,15 @@
+mod probe;
+pub(super) mod verification;
+
 use std::path::Path;
 
 use crewshed_client::error::{ReasonCode, RpcError, StoreFault};
 use crewshed_client::loss::{Accept, Loss};
 use crewshed_client::params::{RemoveTokenParams, SetTokenParams};
-use crewshed_client::result::Tokens;
+use crewshed_client::result::{TokenVerification, Tokens};
 use crewshed_client::token::Owner;
 
-use crate::host_config::FileStatus;
+use crate::host_config::{FileStatus, JSON_FILE_NAME, Migration, MigrationFailure};
 use crate::profile::Profile;
 use crate::runtime::secret::Secret;
 use crate::token_store::{REREAD_PAUSE, REREADS, StoreError, TokenKey, TokenStore};
@@ -16,11 +19,13 @@ use super::{errors, store, view};
 
 pub(super) enum Request {
     List,
+    Verify(Option<Owner>),
     Set(SetTokenParams),
     Remove(RemoveTokenParams),
 }
 
 pub(super) enum Answer {
+    Verified(Result<TokenVerification, Box<RpcError>>),
     Listed(Result<Tokens, Box<RpcError>>),
     Preview(Loss),
     Changed {
@@ -43,12 +48,29 @@ impl Request {
     pub(super) fn read_only(&self) -> bool {
         matches!(
             self,
-            Self::List | Self::Remove(RemoveTokenParams { preview: true, .. })
+            Self::List | Self::Verify(_) | Self::Remove(RemoveTokenParams { preview: true, .. })
         )
     }
 
-    pub(super) fn execute(self, store: &dyn TokenStore, path: &Path, profile: Profile) -> Answer {
+    pub(super) fn execute(
+        self,
+        store: &dyn TokenStore,
+        path: &Path,
+        profile: Profile,
+        destination: verification::Destination,
+        connection: &tokio::sync::mpsc::UnboundedSender<crewshed_client::envelope::Response>,
+    ) -> Answer {
         let (owner, key, result) = match self {
+            Self::Verify(owner) => {
+                return Answer::Verified(verification::verify(
+                    owner,
+                    path,
+                    profile,
+                    store,
+                    destination,
+                    connection,
+                ));
+            }
             Self::List => return Answer::Listed(list(store, path, profile)),
             Self::Set(params) => {
                 let Some(key) = key_of(&params.owner) else {
@@ -157,7 +179,57 @@ fn list(store: &dyn TokenStore, path: &Path, profile: Profile) -> Result<Tokens,
     let folder = path.parent().ok_or_else(errors::fault)?;
     let configured = config::for_list(folder, profile, store);
     let Some(current) = &configured.loaded.in_use else {
-        let configuration = view::configuration(&configured);
+        return Err(configuration_error(&configured));
+    };
+    let (mut tokens, organizations) = view::token_entries(&configured, &current.plan.entries);
+    tokens.extend(organizations);
+    Ok(Tokens { tokens })
+}
+
+/// a repeated miss alone cannot establish that a token known stored was removed.
+fn known_stored(owner: &Owner, configured: &config::Configured) -> bool {
+    matches!(
+        key_of(owner).and_then(|key| configured.tokens.get(&key)),
+        Some(TokenFact::Stored | TokenFact::StoredButMissing)
+    )
+}
+
+pub(super) fn reconcile(list: &mut Tokens, configured: &config::Configured) {
+    for entry in &mut list.tokens {
+        if !entry.has_token && known_stored(&entry.owner, configured) {
+            entry.has_token = true;
+            entry.token_error = Some(view::unreadable_token());
+        }
+    }
+}
+
+pub(super) fn reconcile_verification(
+    result: &mut TokenVerification,
+    configured: &config::Configured,
+) {
+    for entry in &mut result.tokens {
+        if entry.runners.reason == "token_missing" && known_stored(&entry.owner, configured) {
+            entry.runners.reason = "token_unreadable".into();
+            entry.runners.next_step = view::unreadable_token().next_step;
+        }
+    }
+}
+
+pub(super) fn configuration_error(configured: &config::Configured) -> Box<RpcError> {
+    let configuration = view::configuration(configured);
+    let mut error = if matches!(
+        configured.loaded.migration,
+        Migration::Failed(MigrationFailure::JsonRejected(_))
+    ) {
+        RpcError::of(
+            ReasonCode::ConfigInvalid,
+            format!(
+                "the configuration is invalid at {}",
+                configured.path.with_file_name(JSON_FILE_NAME).display()
+            ),
+            "Fix config.json and restart the core, or provide a valid config.toml.",
+        )
+    } else {
         let (reason, why) = match configured.loaded.file {
             FileStatus::Missing => (ReasonCode::NoConfiguration, "there is no configuration"),
             FileStatus::Unreadable => (
@@ -166,18 +238,15 @@ fn list(store: &dyn TokenStore, path: &Path, profile: Profile) -> Result<Tokens,
             ),
             _ => (ReasonCode::ConfigInvalid, "the configuration is invalid"),
         };
-        let mut error = RpcError::of(
+        RpcError::of(
             reason,
             format!("{why} at {}", configuration.path),
             "Check config.toml and try again.",
-        );
-        if reason != ReasonCode::NoConfiguration {
-            error.data.problems = Some(configuration.problems);
-            error.data.problems_omitted = Some(configuration.problems_omitted);
-        }
-        return Err(Box::new(error));
+        )
     };
-    let (mut tokens, organizations) = view::token_entries(&configured, &current.plan.entries);
-    tokens.extend(organizations);
-    Ok(Tokens { tokens })
+    if error.data.reason != ReasonCode::NoConfiguration.into() {
+        error.data.problems = Some(configuration.problems);
+        error.data.problems_omitted = Some(configuration.problems_omitted);
+    }
+    Box::new(error)
 }

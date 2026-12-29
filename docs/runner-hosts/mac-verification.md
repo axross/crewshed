@@ -28,9 +28,9 @@ the run goes in this order:
 1. Confirm that no Docker Desktop is installed, and record the macOS version, the
    literal output of `tart --version` and `softnet --version`, and Softnet's SUID bit
    as [Setting Up Softnet](./mac-setup.md#setting-up-softnet) lists it.
-2. Install the last command-line release's macOS binary with the macOS procedure at
+2. Install the last `marshal` release's macOS binary with the macOS procedure at
    its tag, since no later build carries one. Open that guide as
-   [The Last Command-Line Release](../core/release-artifacts.md#the-last-command-line-release)
+   [The last `marshal` release](../core/release-artifacts.md#the-last-command-line-release)
    says. Record its version, the commit of its tag and the
    program commit it was built from.
 3. Build the golden VM, then start the pools, with that release's `build` and
@@ -105,7 +105,7 @@ Neither establishes the cause of the incident of 2026-11-14 on axmc that
 [#124](https://github.com/axross/crewshed/issues/124) was opened for: no one examined
 that VM's container.
 
-**What is checked without a Mac.** The CLI's tests run against fake `tart`, `docker`,
+**What is checked without a Mac.** The library's tests run against fake `tart`, `docker`,
 `softnet`, `caffeinate`, `route` and `arp` programs and a scripted signal source:
 
 - the version parsing and sorting of both programs, and the judgment of Softnet's
@@ -149,7 +149,7 @@ of an Apple tool as the source prints it, and not on a run:
 - `tart delete` removes a cache entry pulled by digest, which is how `build` removes a
   retired base pin. The retired list is empty today, so no run has needed it.
 - `route -n get default` under a VPN that takes the default route prints a
-  `gateway: link#<index>` or no `gateway:` line, which the CLI reads as an interface
+  `gateway: link#<index>` or no `gateway:` line, which the library reads as an interface
   without a router; and `arp -n <router>` prints the form it reads.
 - A sleep is detected: `Instant` stops across a sleep on the pinned toolchain, a short
   lid close of about 15 s and a long one of about 60 s each stop every slot within 10 s

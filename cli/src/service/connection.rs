@@ -20,8 +20,9 @@ use crewshed_client::envelope::{Id, JsonRpc, Notification, Request, Response, Un
 use crewshed_client::error::RpcError;
 use crewshed_client::event::{self, Content, CoreEnding, Ended, Update};
 use crewshed_client::params::{
-    CancelParams, ClientInfo, HelloParams, NoParams, OperationParams, Params, StateWaitParams,
-    StopParams, SubscribeParams, Topic, UnsubscribeParams, decode,
+    CancelParams, ClientInfo, HelloParams, NoParams, OperationParams, Params, StartParams,
+    StateWaitParams, StopParams, SubscribeParams, Topic, UnsubscribeParams, VerifyTokensParams,
+    decode,
 };
 use crewshed_client::result::{Empty, Hello, Subscribed};
 use crewshed_client::state::State;
@@ -39,35 +40,19 @@ use super::errors;
 use super::hub::{Ask, Call, Reply, ToHub, WaitPlace, Waits, response};
 use super::tokens::Request as TokenRequest;
 
-/// the methods the core serves, which the handshake lists.
-pub(super) const METHODS: [&str; 15] = [
-    "core.hello",
-    "core.ping",
-    "core.status",
-    "core.stop",
-    "state.get",
-    "state.wait",
-    "events.subscribe",
-    "events.unsubscribe",
-    "operations.list",
-    "operations.get",
-    "operations.wait",
-    "operations.cancel",
-    "tokens.list",
-    "tokens.set",
-    "tokens.remove",
-];
+pub(super) use crewshed_client::catalogue::METHODS;
 
 /// the topics the core serves.
 pub(super) const TOPICS: [&str; 1] = ["state"];
 
 /// what a client of no common version may still ask: the methods that keep their form
 /// across versions.
-const ALL_VERSIONS: [&str; 7] = [
+const ALL_VERSIONS: [&str; 8] = [
     "core.hello",
     "core.ping",
     "core.status",
     "core.stop",
+    "runners.stop",
     "operations.get",
     "operations.wait",
     "operations.cancel",
@@ -567,6 +552,13 @@ impl Session {
                 let answer = read::<NoParams>(params).map(|_| Empty {});
                 self.result(id, answer).await
             }
+            "core.describe" => {
+                static CATALOGUE: std::sync::OnceLock<crewshed_client::catalogue::Description> =
+                    std::sync::OnceLock::new();
+                let answer = read::<NoParams>(params)
+                    .map(|_| CATALOGUE.get_or_init(crewshed_client::catalogue::describe));
+                self.result(id, answer).await
+            }
             "state.get" => {
                 let current = self.current();
                 let answer = read::<NoParams>(params).map(|_| &*current);
@@ -603,10 +595,17 @@ impl Session {
     /// hands a request that the hub answers to it.
     async fn ask(&mut self, id: Id, method: &str, params: Option<&Value>) -> Goes {
         let ask = match method {
+            "config.read" => read::<NoParams>(params).map(|_| Ask::Inspect(None)),
+            "config.check" => read(params).map(|params| Ask::Inspect(Some(params))),
+            "tokens.verify" => read::<VerifyTokensParams>(params)
+                .map(|params| Ask::Tokens(TokenRequest::Verify(params.owner))),
             "tokens.list" => read::<NoParams>(params).map(|_| Ask::Tokens(TokenRequest::List)),
             "tokens.set" => read(params).map(TokenRequest::Set).map(Ask::Tokens),
             "tokens.remove" => read(params).map(TokenRequest::Remove).map(Ask::Tokens),
             "core.status" => read::<NoParams>(params).map(|_| Ask::Status),
+            "runners.start" => read::<StartParams>(params).map(Ask::Start),
+            "runners.restart" => read::<StopParams>(params).map(Ask::Restart),
+            "runners.stop" => read::<StopParams>(params).map(Ask::StopRunners),
             "core.stop" => read::<StopParams>(params).map(Ask::Stop),
             "operations.list" => read::<NoParams>(params).map(|_| Ask::List),
             "operations.get" => {
@@ -643,6 +642,14 @@ impl Session {
     }
 
     async fn hello(&mut self, id: Id, params: Option<&Value>) -> Goes {
+        // a waiting core stop still accepts new clients so they can cancel it.
+        let state = self.current();
+        if self.client.is_none()
+            && state.activity.word != "waiting"
+            && state.operations.iter().any(|op| op.method == "core.stop")
+        {
+            return self.close_with(errors::core_stopping()).await;
+        }
         let wanted = match read::<HelloParams>(params) {
             Ok(wanted) => wanted,
             Err(error) => return self.result::<Value>(id, Err(error)).await,
@@ -748,7 +755,7 @@ impl Session {
         // and gets the whole state rather than a part of it
         let behind = now.duration_since(due) >= limits.coalesce;
         let content = match &subscription.sent {
-            Some(sent) if !behind => {
+            Some(sent) if !behind && (sent.removed.is_none() || state.removed.is_some()) => {
                 if sent.state_revision == state.state_revision {
                     return;
                 }

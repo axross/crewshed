@@ -12,7 +12,7 @@ This section describes the library's foreground instance, its `build` and its ve
 1 clients. Since W1's installer pull request no released executable built from main's source runs them: the
 app's agent runs a host instead, as [the resident agent](./resident-agent.md#the-agent) describes, with the
 runtime layer, the image check, the log and containment that this section shares
-with it. The tests run them through `commands-helper`, and the last command-line
+with it. The tests run them through `commands-helper`, and the last `marshal`
 release's tag documents them as commands.
 
 `start` runs the host's pools in the foreground through the instance layer and the
@@ -50,8 +50,10 @@ A fresh `start` does these in order:
    [The Image Contract](./runner-images.md#the-image-contract) describes, prepares the pools
    as [Names and the Slot Loop](./pool-runtime.md#names-and-the-slot-loop) describes, and then runs
    every slot's loop until a stop. When the image cannot run jobs, the instance
-   ends, and `start` exits 1, saying to run the command-line release's
-   `build --config <path>`, then `start --config <path>`. When no pool can start, `start` exits 1. On axmc
+   ends, and `start` exits 1. The `commands-helper` log gives the reason and says
+   to run `crewshed build --config <path>`, then `crewshed start --config <path>`.
+   The development CLI does not support these commands. When no pool can start,
+   `start` exits 1. On axmc
    the instance also holds off idle sleep and watches the Mac's sleep and primary
    network, as [Signal Source](./mac-signals.md#signal-source) describes, and a slot clones no VM
    until a primary network is recorded.
@@ -235,7 +237,7 @@ failure.
   ([#56](https://github.com/axross/runners/issues/56#issuecomment-6511420845)): the
   hard-kill check was not run there, by the maintainer's decision.
 - **Unix.** Each job container's `docker run` client is started by the shim, the
-  CLI run again as the hidden
+  host executable run again as the hidden
   `crewshed shim --name <container> -- <docker> <arguments>`. The shim starts the
   client in a process group of its own, with the client's standard error joined to
   its standard output, which `start` reads and masks. Its standard input is the
@@ -248,7 +250,7 @@ failure.
   the shim then ends its container with `docker kill` within 5 s and keeps it. The
   shim shares `start`'s standard error, and its own warnings there name containers
   only.
-- **VM shim.** A job VM's `tart run` is held by the VM shim, the CLI run again as
+- **VM shim.** A job VM's `tart run` is held by the VM shim, the host executable run again as
   `crewshed vm-shim`, with a liveness pipe of its own, as [The VM Shim](./tart-backend.md#the-vm-shim)
   describes. It stops and deletes its VM within 15 s when the pipe closes, reporting
   the lost evidence of a diagnostics-enabled pool's VM on the standard error it shares
@@ -361,7 +363,7 @@ call and the image build, each within the stop sequence; a stop after the rename
 leftover build VMs deleted before the pull; the other golden VMs and only the retired
 pins deleted after the commit; `TART_NO_AUTO_PRUNE` and `PATH` on every call; and, as a
 real process under the VM shim, a missing `tart` or `softnet` exiting 1 before any VM
-boots, the default and the configured image name, SIGINT within 30 s, and a killed CLI
+boots, the default and the configured image name, SIGINT within 30 s, and a killed host process
 whose build VM the shim deletes. `real_docker_build.rs` runs `build` through a real Docker daemon on Linux, with the
 test definition in `cli/tests/build-definition/`, the runner image's digest-pinned
 base and its declared labels, and fails unless the result carries all five labels,

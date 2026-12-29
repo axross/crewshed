@@ -11,23 +11,32 @@ use crewshed_client::envelope::{Id, JsonRpc, Outcome as Answer, Response};
 use crewshed_client::error::RpcError;
 use crewshed_client::loss::{Accept, Loss};
 use crewshed_client::operation::{CancelledBy, Operation, OperationState, Report};
+use crewshed_client::params::ConfigCheckParams;
 use crewshed_client::params::{CancelParams, ClientInfo, StopMode, StopParams};
 use crewshed_client::result::{CoreStatus, OneOperation, OrPreview};
 use crewshed_client::state::State;
 use serde::Serialize;
 use tokio::sync::{mpsc, watch};
 
+mod inspect;
+pub(super) mod runners;
+
 use super::config::Configured;
 use super::errors;
 use super::operations::{Operations, Outcome};
 use super::tokens;
+use super::tokens::verification::Destination;
 use super::view::{self, Run};
 use crate::profile::Profile;
 use crate::token_store::TokenStore;
 
 /// a request that the hub answers, its parameters already read.
 pub(super) enum Ask {
+    Start(crewshed_client::params::StartParams),
+    StopRunners(StopParams),
+    Restart(StopParams),
     Tokens(tokens::Request),
+    Inspect(Option<ConfigCheckParams>),
     Status,
     Stop(StopParams),
     List,
@@ -82,13 +91,23 @@ impl Reply {
         // a connection that has ended takes no answer
         let _ = self.to.send(response(Some(self.id), result));
     }
+
+    fn send_value(self, result: Result<serde_json::Value, Box<RpcError>>) {
+        let _ = self.to.send(value_response(Some(self.id), result));
+    }
 }
 
 /// the answer with `id`.
 pub(super) fn response<T: Serialize>(id: Option<Id>, result: Result<T, Box<RpcError>>) -> Response {
-    let outcome = match result.map(serde_json::to_value) {
-        Ok(Ok(value)) => Answer::Result(value),
-        Ok(Err(_)) => Answer::Error(errors::fault()),
+    value_response(
+        id,
+        result.and_then(|answer| serde_json::to_value(answer).map_err(|_| errors::fault())),
+    )
+}
+
+fn value_response(id: Option<Id>, result: Result<serde_json::Value, Box<RpcError>>) -> Response {
+    let outcome = match result {
+        Ok(value) => Answer::Result(value),
         Err(error) => Answer::Error(error),
     };
     Response {
@@ -124,11 +143,15 @@ pub(super) enum Flow {
 pub(super) const STOPPED: &str = "stopped";
 
 pub(super) struct Hub {
+    pub(super) fleet: runners::Fleet,
     run: Run,
     configured: Configured,
     pub(super) operations: Operations,
     published: watch::Sender<Arc<State>>,
+    destination: Destination,
     token_calls: VecDeque<(tokens::Request, Reply)>,
+    inspections: tokio::task::JoinSet<()>,
+    inspection_calls: VecDeque<(Option<ConfigCheckParams>, Reply)>,
     /// the `operations.wait` requests that wait, each for its operation.
     waiting: Vec<(String, Reply, WaitPlace)>,
 }
@@ -140,11 +163,24 @@ impl Hub {
         Self {
             run,
             configured,
+            fleet: runners::Fleet::default(),
             operations,
             published: watch::Sender::new(Arc::new(first)),
+            destination: Destination::Offline,
             token_calls: VecDeque::new(),
+            inspections: tokio::task::JoinSet::new(),
+            inspection_calls: VecDeque::new(),
             waiting: Vec::new(),
         }
+    }
+
+    pub(super) fn enable_github(&mut self) {
+        self.destination = Destination::Github;
+    }
+
+    #[cfg(all(test, debug_assertions))]
+    pub(super) fn verification_base(&mut self, base: String) {
+        self.destination = Destination::Loopback(base);
     }
 
     /// the state as the connections read it.
@@ -159,12 +195,13 @@ impl Hub {
     /// publishes the state under the next revision, when anything in it changed.
     pub(super) fn publish(&mut self) {
         let current = Arc::clone(&self.published.borrow());
-        let next = view::state(
+        let mut next = view::state(
             &self.run,
             &self.configured,
             current.state_revision,
             self.operations.running(),
         );
+        self.fleet.render(&mut next);
         if next != *current {
             self.published.send_replace(Arc::new(State {
                 state_revision: current.state_revision + 1,
@@ -181,12 +218,20 @@ impl Hub {
         store: Arc<dyn TokenStore>,
         profile: Profile,
         shutdown: impl Future<Output = ()>,
+        mut engine: impl runners::Engine,
     ) {
         tokio::pin!(shutdown);
         let mut work = tokio::task::JoinSet::new();
         let mut active = None;
+        let mut shutting_down = false;
+        self.fleet.profile = Some(profile);
         loop {
-            if active.is_none()
+            if !shutting_down && !self.fleet.ending {
+                self.start_inspections(profile);
+            }
+            if !shutting_down
+                && !self.fleet.ending
+                && active.is_none()
                 && let Some((request, reply)) = self.token_calls.pop_front()
             {
                 if request.read_only() && reply.to.is_closed() {
@@ -194,24 +239,89 @@ impl Hub {
                 }
                 let store = Arc::clone(&store);
                 let path = self.configured.path.clone();
+                let destination = self.destination.clone();
+                let connection = reply.to.clone();
                 active = Some((reply, request.read_only()));
-                work.spawn_blocking(move || request.execute(store.as_ref(), &path, profile));
+                work.spawn_blocking(move || {
+                    request.execute(store.as_ref(), &path, profile, destination, &connection)
+                });
             }
+            let deadline = self.fleet.deadline();
+            let mut refresh_pools = false;
             tokio::select! {
-                () = &mut shutdown => break,
+                Some(_) = self.inspections.join_next(), if !self.inspections.is_empty() => continue,
+                () = &mut shutdown, if !shutting_down => {
+                    if !self.fleet.active { break; }
+                    shutting_down = true;
+                    calls.close();
+                    engine.inspect(&mut self.fleet, &mut self.configured);
+                    self.shutdown();
+                }
+                Some(loaded) = self.fleet.reading.join_next(), if !self.fleet.reading.is_empty() => {
+                    self.loaded(loaded);
+                    refresh_pools = true;
+                }
+                event = engine.next() => {
+                    // a store write can already have changed a key before its
+                    // answer reaches us. that answer starts a fresh check.
+                    if matches!(event, runners::Event::Checked(_)) && matches!(active, Some((_, false))) {
+                        continue;
+                    }
+                    if !matches!(event, runners::Event::Refresh) {
+                        // the board is already empty when the runtime ends.
+                        // preserve the jobs the wait was still following.
+                        let jobs = (matches!(event, runners::Event::Ended(_)) && self.fleet.draining)
+                            .then(|| std::mem::take(&mut self.fleet.loss.running_jobs));
+                        engine.inspect(&mut self.fleet, &mut self.configured);
+                        if let Some(jobs) = jobs {
+                            self.fleet.loss.running_jobs = jobs;
+                        }
+                    }
+                    let flow = self.event(event);
+                    if self.fleet.launch {
+                        refresh_pools = true;
+                    } else {
+                        engine.inspect(&mut self.fleet, &mut self.configured);
+                        self.publish();
+                    }
+                    if flow == Flow::End { break; }
+                }
+                () = runners::deadline(deadline) => {
+                    engine.inspect(&mut self.fleet, &mut self.configured);
+                    self.expired();
+                },
                 Some(done) = work.join_next(), if active.is_some() => {
-                    if let Some((reply, _)) = active.take() {
-                        self.answer_token(done, reply);
+                    if let Some((reply, read_only)) = active.take() {
+                        if !read_only {
+                            self.recheck_tokens();
+                        }
+                        self.answer_token(done, reply,&mut engine);
                     }
                 }
-                told = calls.recv() => {
-                    let Some(told) = told else { break };
+                told = calls.recv(), if !shutting_down => {
+                    let Some(told) = told else {
+                        if !self.fleet.active { break; }
+                        shutting_down = true;
+                        self.shutdown();
+                        engine.apply(&mut self.fleet, &self.configured);
+                        continue;
+                    };
+                    engine.inspect(&mut self.fleet, &mut self.configured);
                     let flow = self.take(told);
                     self.publish();
                     if flow == Flow::End { break }
                 }
             }
+            self.finish_drain();
+            engine.apply(&mut self.fleet, &self.configured);
+            if refresh_pools {
+                // a status request during the read may have restored the old pool rows.
+                engine.inspect(&mut self.fleet, &mut self.configured);
+            }
+            self.publish();
         }
+        self.abandon_check(errors::core_stopping());
+        self.fleet.ending = true;
         // closing admission tells new connections to refuse the handshake while a
         // replacement finishes. the ending notice waits for the writer's answer.
         calls.close();
@@ -221,18 +331,26 @@ impl Hub {
         for (_, reply) in self.token_calls.drain(..) {
             reply.send(Err::<(), _>(errors::core_stopping()));
         }
+        for (_, reply) in self.inspection_calls.drain(..) {
+            reply.send(Err::<(), _>(errors::core_stopping()));
+        }
         if let Some((reply, read_only)) = active {
             // a read can be stuck in the filesystem or the store indefinitely.
             // only a mutation needs to finish before we release the lock.
             if read_only {
                 reply.send(Err::<(), _>(errors::core_stopping()));
             } else if let Some(done) = work.join_next().await {
-                self.answer_token(done, reply);
+                self.answer_token(done, reply, &mut engine);
             }
         }
     }
 
-    fn answer_token(&mut self, done: Result<tokens::Answer, tokio::task::JoinError>, reply: Reply) {
+    fn answer_token(
+        &mut self,
+        done: Result<tokens::Answer, tokio::task::JoinError>,
+        reply: Reply,
+        engine: &mut impl runners::Engine,
+    ) {
         match done {
             Ok(tokens::Answer::Changed {
                 key,
@@ -240,9 +358,10 @@ impl Hub {
                 fact,
                 result,
             }) => {
-                if let Some(entry) = self.configured.tokens.get_mut(&key) {
-                    *entry = fact;
-                }
+                self.configured.tokens.insert(key.clone(), fact);
+                self.fleet.changed = Some((key, fact));
+                engine.apply(&mut self.fleet, &self.configured);
+                engine.inspect(&mut self.fleet, &mut self.configured);
                 self.publish();
                 reply.send(result.map(|()| crewshed_client::result::TokenChanged {
                     owner,
@@ -254,7 +373,18 @@ impl Hub {
                     OrPreview::<crewshed_client::result::TokenChanged>::Preview { preview },
                 ))
             }
-            Ok(tokens::Answer::Listed(list)) => reply.send(list),
+            Ok(tokens::Answer::Verified(mut result)) => {
+                if let Ok(tokens) = &mut result {
+                    tokens::reconcile_verification(tokens, &self.configured);
+                }
+                reply.send(result);
+            }
+            Ok(tokens::Answer::Listed(mut list)) => {
+                if let Ok(tokens) = &mut list {
+                    tokens::reconcile(tokens, &self.configured);
+                }
+                reply.send(list);
+            }
             Ok(tokens::Answer::Refused(error)) => reply.send(Err::<(), _>(error)),
             Err(_) => reply.send(Err::<(), _>(errors::fault())),
         }
@@ -264,9 +394,12 @@ impl Hub {
         match told {
             ToHub::Call(call) => self.handle(*call),
             ToHub::Left => {
+                self.drop_abandoned_preview();
                 self.waiting.retain(|(_, reply, _)| !reply.to.is_closed());
                 self.token_calls
                     .retain(|(request, reply)| !request.read_only() || !reply.to.is_closed());
+                self.inspection_calls
+                    .retain(|(_, reply)| !reply.to.is_closed());
                 Flow::Continue
             }
         }
@@ -276,6 +409,10 @@ impl Hub {
     pub(super) fn handle(&mut self, call: Call) -> Flow {
         let Call { origin, ask, reply } = call;
         match ask {
+            Ask::Tokens(_) | Ask::Inspect(_) if self.fleet.ending => {
+                reply.send(Err::<(), _>(errors::core_stopping()))
+            }
+            Ask::Inspect(params) => self.inspect_config(params, reply),
             Ask::Tokens(request) => {
                 const MAX_QUEUED: usize = 32;
                 if self.token_calls.len() >= MAX_QUEUED {
@@ -288,8 +425,19 @@ impl Hub {
                     self.token_calls.push_back((request, reply));
                 }
             }
-            Ask::Status => reply.send(Ok(self.status())),
-            Ask::Stop(params) => return self.stop(origin, params, reply),
+            Ask::Status => {
+                self.publish();
+                reply.send(Ok(self.status()));
+            }
+            Ask::Start(_) | Ask::Restart(_) | Ask::StopRunners(_)
+                if self.fleet.ending && !self.fleet.active =>
+            {
+                reply.send(Err::<(), _>(errors::core_stopping()))
+            }
+            Ask::Start(params) => self.start(origin, params, reply),
+            Ask::Restart(params) => self.restart(origin, params, reply),
+            Ask::StopRunners(params) => return self.stop(false, origin, params, reply),
+            Ask::Stop(params) => return self.stop(true, origin, params, reply),
             Ask::List => reply.send(Ok(crewshed_client::result::Operations {
                 operations: self.operations.listed(),
             })),
@@ -303,11 +451,7 @@ impl Hub {
                 }
                 _ => reply.send(self.found(&id)),
             },
-            // no operation of this slice waits for anything, so none can be ended
-            Ask::Cancel(params) => reply.send(
-                self.found(&params.operation)
-                    .and_then(|_| Err::<OneOperation, _>(errors::not_cancellable())),
-            ),
+            Ask::Cancel(params) => self.cancel(origin, params, reply),
         }
         Flow::Continue
     }
@@ -328,80 +472,10 @@ impl Hub {
             activity: state.activity.clone(),
             runners: state.runners.clone(),
             build_running: false,
-            held_evidence: 0,
+            held_evidence: self.fleet.held,
             leftovers: state.leftovers.clone(),
             operations: self.operations.running(),
         }
-    }
-
-    /// `core.stop` of a core that runs no runners and no build: nothing is lost and
-    /// nothing is waited for, so each mode succeeds at once.
-    fn stop(&mut self, origin: ClientInfo, params: StopParams, reply: Reply) -> Flow {
-        let preview = params.preview;
-        let key = params.request_key.clone();
-        // what a repeat of a request key is compared with
-        let compared = serde_json::to_string(&StopParams {
-            preview: false,
-            accept: Accept::Nothing,
-            request_key: None,
-            ..params.clone()
-        })
-        .unwrap_or_default();
-        let repeated = match &key {
-            Some(key) => self.operations.repeated(key, "core.stop", &compared),
-            None => Ok(None),
-        };
-        let repeated = match repeated {
-            Ok(repeated) => repeated,
-            Err(code) => {
-                reply.send(Err::<OneOperation, _>(errors::operation(code)));
-                return Flow::Continue;
-            }
-        };
-        if preview {
-            reply.send(Ok(OrPreview::<OneOperation>::Preview {
-                preview: Loss::default(),
-            }));
-            return Flow::Continue;
-        }
-        if let Some(operation) = repeated {
-            reply.send(Ok(OneOperation { operation }));
-            return Flow::Continue;
-        }
-        let mode = match params.mode {
-            StopMode::Now => "now",
-            StopMode::AfterJobs => "after_jobs",
-            StopMode::IfIdle => "if_idle",
-        };
-        let now = SystemTime::now();
-        let id = self
-            .operations
-            .start("core.stop", origin.clone(), Some(mode.to_string()), now);
-        if let Some(key) = key {
-            self.operations
-                .remember(key, "core.stop", compared, id.clone());
-        }
-        let outcome = Outcome {
-            state: OperationState::Succeeded,
-            result: Some(Report {
-                removed: None,
-                failed_jobs: Some(Vec::new()),
-                leftovers: Some(Vec::new()),
-            }),
-            cancelled_by: None,
-            state_revision: self.revision(),
-        };
-        let finished = self.operations.finish(&id, outcome, now);
-        self.settle(finished.as_ref());
-        self.end(&CancelledBy {
-            method: "core.stop".to_string(),
-            origin,
-        });
-        match finished {
-            Some(operation) => reply.send(Ok(OneOperation { operation })),
-            None => reply.send(Err::<OneOperation, _>(errors::fault())),
-        }
-        Flow::End
     }
 
     /// answers every request that waits for `operation`, which has finished.
@@ -426,6 +500,7 @@ impl Hub {
         for operation in self.operations.running() {
             let outcome = Outcome {
                 state: OperationState::Cancelled,
+                error: None,
                 result: None,
                 cancelled_by: Some(by.clone()),
                 state_revision: self.revision(),

@@ -538,7 +538,7 @@ fn log_error(log: &dyn Log, error: &dyn std::fmt::Display) -> u8 {
 /// the Windows signals, holding the keep-awake request the executable supplied on a
 /// thread of its own; a thread that cannot start leaves the request untaken.
 #[cfg(windows)]
-fn windows_monitor<'a>(
+pub(crate) fn windows_monitor<'a>(
     request: Option<crate::windows_host::keep_awake::Request>,
     in_effect: &'a Current,
     log: &'a dyn Log,

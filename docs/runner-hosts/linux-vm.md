@@ -26,7 +26,7 @@ defines it, in `runtime::tart`, `golden` and `build::golden`.
     job VMs of configured pools by this exact form, so it never matches a golden VM,
     a build VM, a VM of a pool that is no longer configured, or a VM the runtime does
     not own.
-- **The golden VM version** is a number in the CLI (`runtime::tart::names`),
+- **The golden VM version** is a number in the library (`runtime::tart::names`),
   starting at 1. It goes up whenever the base digest, the provisioning steps, the
   launcher or the Docker Engine versions change. It is 4, raised from 3 when
   Docker's default bridge got its fixed address. The golden VM's image contract
@@ -37,7 +37,7 @@ defines it, in `runtime::tart`, `golden` and `build::golden`.
 - **Reading it.** The golden VM's name records its golden VM version, its image
   contract version, its runner version and its build time, so `start`, `restart`,
   each job launch and `status` read them from `tart list` without booting it. The
-  newest golden VM by build time is the one used. It must carry the CLI's golden VM
+  newest golden VM by build time is the one used. It must carry the library's golden VM
   version and image contract version, or the runtime refuses it as a mismatched image
   is refused, naming the golden VM; a runner version that differs is not a mismatch.
   A missing golden VM is refused the same way, and the build time drives the
@@ -48,7 +48,7 @@ defines it, in `runtime::tart`, `golden` and `build::golden`.
   the guest agent, and no Docker. The golden VM keeps that disk size, so a pool's
   `diskGb` is at least 20. `build` pulls it by digest, so a tag that moves changes
   nothing, and removes from Tart's cache only the digests of the retired base pins
-  that the CLI lists. A change of the pin raises the golden VM version and adds the
+  that the library lists. A change of the pin raises the golden VM version and adds the
   old pin to that list.
 - **What the build installs.**
   - The Ubuntu packages are upgraded.
@@ -64,7 +64,7 @@ defines it, in `runtime::tart`, `golden` and `build::golden`.
     `admin`/`admin` login cannot be used. The guest agent does not use SSH.
   - The runner image is built inside the VM under the configured `imageName`, which
     is `actions-runner:local` when the configuration gives none, and carries this
-    CLI's image contract.
+    library's image contract.
 - **The Docker socket.** The Docker Engine in a job VM listens on
   `/var/run/docker.sock`, owned by the `docker` group. The job's runner container
   mounts that socket, so a job step can run `docker` against the VM's own engine. The
@@ -86,7 +86,7 @@ defines it, in `runtime::tart`, `golden` and `build::golden`.
   configuration on standard input only. The launcher reads it, up to 64 KiB, into
   the environment of the `docker` client it then starts, so it appears in no argument
   list. It refuses an empty input or a longer one with exit code 64.
-- **A slot's cycle.** The [Tart Backend](../core/tart-backend.md#tart-backend) in the CLI document
+- **A slot's cycle.** The [Tart Backend](../core/tart-backend.md#tart-backend) in the library documentation
   has the budgets and texts. For each job, a slot:
   1. checks the golden VM and the host prerequisites, and waits until the Mac has a
      primary network;
@@ -106,7 +106,7 @@ defines it, in `runtime::tart`, `golden` and `build::golden`.
   6. when the job ends, exports diagnostics for a diagnostics-enabled pool, stops the
      VM and deletes it, so no job VM outlives its job.
 - **Who deletes what.** A job VM is deleted by its slot, on every path out of the
-  cycle; by the stop sequence; by its shim when the CLI dies, within 15 s; and by the
+  cycle; by the stop sequence; by its shim when the host process dies, within 15 s; and by the
   next `start`, which deletes a configured pool's leftovers without exporting their
   diagnostic evidence and reports the loss in the log. A build makes its VM under the
   build name, renames it to the golden name only when it is complete, and deletes

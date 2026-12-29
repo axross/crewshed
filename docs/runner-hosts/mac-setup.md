@@ -9,23 +9,23 @@ description: "Prepare Tart, Softnet and a signed-in session on Apple silicon for
 On the maintainer's Apple silicon Mac (`axmc`), the `crewshed-core` runtime runs each job in a fresh Tart VM cloned from a golden Ubuntu or macOS image. Softnet provides networking. The host does not need Docker Desktop. Prepare the tools and session here, then [build the golden VM](./golden-build.md#building-the-golden-vm) and [start the pools](./mac-pools.md#starting-watching-and-stopping). The operator procedures are tracked in [#74](https://github.com/axross/runners/issues/74).
 The titles for installing Tart and Softnet, setting up Softnet and the signed-in
 session are fixed, because the library's messages name them; a title changes only
-with the code that names it. [CLI](../core/index.md) owns how the runtime works, and the trust
+with the code that names it. [crewshed-core](../core/index.md) owns how the runtime works, and the trust
 rules the host is reviewed against are in [Security](../security/index.md). The
 Windows equivalent is [Windows Runner Host](./index.md#windows-with-docker-desktop).
 
 **Since 0.3.0, the Mac app is the way axmc runs its runners.** No `marshal` command line has been built from main since W1's installer
-pull request. Of a [new command line](../core/command-line.md), `crewshed`, only a
-part is built, and no release holds it. The app's signed, notarized disk image
+pull request. Only part of the [new `crewshed` command line](../core/command-line.md)
+is built, and no release holds it. The app's signed, notarized disk image
 shipped with 0.3.0, the first release after M2's pull request 3, and
 [Crewshed on macOS](../app/mac-app.md#the-mac-app) describes it. Running it on a
 real Mac has not been verified yet; see
 [Verification Status](./mac-verification.md#verification-status) and
 [Crewshed availability and verification](../app/availability.md#what-exists).
 Since W1's installer pull request, the only release before 0.3.0 with a macOS file, the
-last command-line release, came from a temporary recovery route, not from a command line
+last `marshal` release, came from a temporary recovery route, not from a `marshal` command line
 maintained beside the app.
-A Mac that runs the last command-line release keeps it;
-[The Last Command-Line Release](../core/release-artifacts.md#the-last-command-line-release)
+A Mac that runs the last `marshal` release keeps it;
+[The last `marshal` release](../core/release-artifacts.md#the-last-command-line-release)
 identifies that release. It is built from the program tree at W1's first parent, which
 includes M1, so its `start` and `build` run axmc's pools in Tart VMs; `v0.1.0`
 predates M1 and refuses `--profile axmc`. That release's tag holds the procedures for
@@ -50,7 +50,7 @@ finds Tart and Softnet only when Homebrew installed them in `/opt/homebrew/bin`.
 Both programs need
 an Apple silicon Mac, and Softnet 0.25.0 needs macOS 26.
 
-The tested versions are recorded in the CLI (`macos::version`):
+The tested versions are recorded in the library (`macos::version`):
 
 | Program | Tested version | `--version` prints              |
 | ------- | -------------- | ------------------------------- |
@@ -84,7 +84,7 @@ The runtime reads both versions with `--version`, each within 5 s, at `start` an
 Homebrew installs the current release of each program. This document does not yet
 record a way to hold a version back, so when Homebrew's current version is another
 minor version than the tested one, the runtime refuses it until the tested versions
-are updated in the CLI.
+are updated in the library.
 
 ## Setting Up Softnet
 
@@ -162,7 +162,7 @@ reasoning, and the accepted surface that remains.
 ## The Signed-In Session
 
 `start` and `build` on the Mac need the signed-in graphical session of the user who
-owns the runners; the last command-line release ran them from a terminal in it. Locking the screen
+owns the runners; the last `marshal` release ran them from a terminal in it. Locking the screen
 afterwards does not stop the runners. SSH and headless use are out of scope.
 
 Since macOS 15, Apple's Virtualization framework starts a VM only while the user's

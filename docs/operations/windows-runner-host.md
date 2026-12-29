@@ -36,9 +36,11 @@ description: "Find the current procedure or contract for a published Windows Run
 
 [Adding Actions: read for Job Names](../runner-hosts/registration.md#adding-actions-read-for-job-names)
 
-### Token Files of the Command Line
+<a id="token-files-of-the-command-line"></a>
 
-[Token Files of the Command Line](../runner-hosts/registration.md#token-files-of-the-command-line)
+### Token files for `marshal`
+
+[Token files for `marshal`](../runner-hosts/registration.md#token-files-of-the-command-line)
 
 ## The Host Configuration
 

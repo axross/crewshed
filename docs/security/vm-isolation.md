@@ -19,9 +19,9 @@ five after it are the constraints the VM runtime of
 [the Tart backend](../core/tart-backend.md) the runtime.
 
 - A job VM MUST be a fresh clone of the golden VM, and MUST be deleted when its job
-  ends, on every failure path, at a stop, and by the next `start` if the CLI died.
-  A shim per VM holds its Tart process and deletes the VM when the CLI's liveness
-  pipe closes, so a hard-killed CLI leaves no VM behind. Cleanup at `start` matches
+  ends, on every failure path, at a stop, and by the next `start` if the host process died.
+  A shim per VM holds its Tart process and deletes the VM when the host process's liveness
+  pipe closes, so a hard-killed host process leaves no VM behind. Cleanup at `start` matches
   only the job VMs of configured pools by their name form, so it never deletes a
   golden VM, a build VM, a VM of an unconfigured pool, or a VM Crewshed does not
   own.
@@ -127,7 +127,7 @@ request to axmc ends it and needs a new decision.
 - **Softnet**, a SUID-root component that every axmc pool depends on. A flaw in it
   is a flaw in the Mac's root boundary, which is why it is pinned and checked.
 - **Tart**, a pinned external program that Crewshed calls and never bundles.
-- **Guest-agent output**, which the CLI bounds and treats as data.
+- **Guest-agent output**, which the library bounds and treats as data.
 - **Host disk use by a root job**, limited by the per-VM disk cap.
 - **Root in the VM, held by any job**, since the VM-local Docker socket gives it with
   one `docker run --privileged`. The job can send raw frames and rewrite the guest's
@@ -199,7 +199,7 @@ macOS VM for that job and deleted after it. The constraints of
 [A Linux Job on axmc Runs in a Per-Job VM](#a-linux-job-on-axmc-runs-in-a-per-job-vm)
 hold for it: the clone and deletion, the shim, the settings that share and attach
 nothing, `TART_NO_AUTO_PRUNE`, the bounded guest output, and the fixed vCPUs, memory
-and disk. [CLI](../core/macos-pools.md#macos-vm-pools) owns the runtime and
+and disk. [macOS VM pools](../core/macos-pools.md#macos-vm-pools) owns the runtime and
 [macOS Runner Host](../runner-hosts/macos-vm.md#the-golden-macos-vm-and-macos-pools)
 the procedure. The differences are these:
 
@@ -230,7 +230,7 @@ the procedure. The differences are these:
   software development, testing during development, macOS Server, or personal
   non-commercial use, and excludes service-bureau, time-sharing and similar
   services. The runtime counts the macOS VMs before every clone, as
-  [CLI](../core/macos-pools.md#the-two-vm-count) states, over-counting when it cannot
+  [The two-VM count](../core/macos-pools.md#the-two-vm-count) states, over-counting when it cannot
   read a VM's OS.
   The allowance assumes the Mac's macOS is licensed under §2B, as macOS installed or
   updated by download is; a copy licensed only under §2A carries no right to virtual
@@ -247,7 +247,7 @@ installs both with Homebrew, and Crewshed calls them as external programs. What
 they and the golden VM are built from is pinned, so that a rebuild changes only
 what a reviewed change changes.
 
-- Tart and Softnet are each pinned to one tested version, recorded in the CLI and
+- Tart and Softnet are each pinned to one tested version, recorded in the library and
   in [macOS Runner Host](../runner-hosts/mac-setup.md#installing-tart-and-softnet).
   The tested version runs. A newer patch of the tested minor version runs with a
   warning that names the tested version. Any other version, and any output other
@@ -263,7 +263,7 @@ what a reviewed change changes.
   `192.168.128.0/24`, for a patch release too. The runtime runs a newer patch
   without checking its ranges.
 - The golden VM's base image, `ghcr.io/cirruslabs/ubuntu:24.04`, MUST be pinned by
-  digest. A change of the pin adds the old digest to the CLI's list of retired
+  digest. A change of the pin adds the old digest to the library's list of retired
   pins, and `build` removes from Tart's cache only the digests on that list, never
   the current pin.
 - Docker Engine in the golden VM MUST come from Docker's apt repository at pinned
@@ -284,4 +284,4 @@ what a reviewed change changes.
 - The macOS base, `ghcr.io/cirruslabs/macos-tahoe-base`, MUST be pinned by digest in
   `MACOS_BASE`, with its macOS version and publication day, and its retired digests
   follow the same rule as the Ubuntu base's.
-- The VM runtime adds no crate to the CLI.
+- The VM runtime adds no crate to the `cli/` workspace.

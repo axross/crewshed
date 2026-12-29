@@ -402,9 +402,10 @@ impl<'a, T: TokenSource, K: Clock> Coordinator<'a, T, K> {
     }
 
     /// the source already limits store errors to its public kind/code description.
-    fn token(&self, fatal: bool) -> Result<crate::runtime::secret::Secret, String> {
+    async fn token(&self, fatal: bool) -> Result<crate::runtime::secret::Secret, String> {
         self.tokens
-            .token(&self.pool.target(), None)
+            .registration_token(&self.pool.target(), None)
+            .await
             .inspect_err(|reason| {
                 let mut state = self.state.borrow_mut();
                 state.view.store_error(reason.clone());

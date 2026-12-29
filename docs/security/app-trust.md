@@ -133,12 +133,12 @@ copy still stops the core at once, so running jobs fail.
 - **The debug-only test variables are ignored in a release build.** A debug build's
   agent and app read `CREWSHED_TEST_ROOT`, `CREWSHED_TEST_DOCKER` and
   `CREWSHED_TEST_GITHUB_API`, so a test can run the executable against a scratch host;
-  on axmc the agent also reads the CLI's debug-only `tart` and signal variables, and
+  on axmc the agent also reads the library's debug-only `tart` and signal variables, and
   on the Mac the app reads `CREWSHED_TEST_ANY_LOCATION`, which lifts the rule that
   only a copy in Applications controls an agent. A release build ignores all of them,
   so no environment can move the lock, channel, log, configuration, `docker` or
   `tart` program or GitHub address of an installed Crewshed, or let a copy outside
-  Applications start an agent, as for the CLI under
+  Applications start an agent, as for the library under
   [One Instance per Machine](./local-agent.md#one-instance-per-machine-reached-only-by-its-user). The
   `app-macos` job of `release-build.yaml` tests the location rule in the release profile with the variable
   set.

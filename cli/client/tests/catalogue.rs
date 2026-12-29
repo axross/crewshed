@@ -17,12 +17,13 @@ use crewshed_client::event::{Changes, Content, Removals, Update};
 use crewshed_client::loss::{Accept, Evidence, Loss, RunnerRef};
 use crewshed_client::operation::{CancelledBy, Operation, OperationState, Progress, Report};
 use crewshed_client::params::{
-    CancelParams, ClientInfo, HelloParams, NoParams, OperationParams, ParamError, Params,
-    RemoveTokenParams, SetTokenParams, StartForm, StartParams, StateWaitParams, StopMode,
-    StopParams, SubscribeParams, Topic, UnsubscribeParams, decode,
+    CancelParams, ClientInfo, ConfigCheckParams, Edit, HelloParams, NoParams, OperationParams,
+    ParamError, Params, RemoveTokenParams, SetTokenParams, StartForm, StartParams, StateWaitParams,
+    StopMode, StopParams, SubscribeParams, Topic, UnsubscribeParams, VerifyTokensParams, decode,
 };
 use crewshed_client::result::{
-    CoreStatus, Empty, Hello, OneOperation, Operations, OrPreview, Subscribed, TokenChanged, Tokens,
+    ConfigCheck, ConfigRead, CoreStatus, Empty, Hello, OneOperation, Operations, OrPreview,
+    PoolEffect, Subscribed, TokenChanged, TokenVerification, Tokens,
 };
 use crewshed_client::state::{
     Activity, Configuration, DiagnosticContainer, DiagnosticFinding, Diagnostics, InUse, Leftover,
@@ -33,161 +34,12 @@ use regex::Regex;
 use serde::Serialize;
 use serde_json::{Value, json};
 
-/// what is wrong with `value` under `schema`, whose references are in `root`. it
-/// knows the keywords the catalogue uses and fails on any other, and it takes no
-/// property that a schema with properties does not declare.
-fn wrong(root: &Value, schema: &Value, value: &Value) -> Result<(), String> {
-    let mut declared = Vec::new();
-    check(root, schema, value, &mut declared)?;
-    let Some(object) = value.as_object() else {
-        return Ok(());
-    };
-    // a schema that says nothing takes anything, such as a schema within `describe`.
-    let says_nothing = match schema {
-        Value::Object(rules) => rules.keys().all(|keyword| keyword == "description"),
-        _ => schema == &Value::Bool(true),
-    };
-    match object.keys().find(|key| !declared.contains(*key)) {
-        Some(key) if !says_nothing => Err(format!("{key} is not declared")),
-        _ => Ok(()),
-    }
-}
+#[path = "support/schema.rs"]
+mod schema;
+use schema::wrong;
 
-/// checks `value` and collects the property names `schema` and its parts declare.
-fn check(
-    root: &Value,
-    schema: &Value,
-    value: &Value,
-    declared: &mut Vec<String>,
-) -> Result<(), String> {
-    let Some(rules) = schema.as_object() else {
-        return match schema {
-            Value::Bool(true) => Ok(()),
-            _ => Err(format!("{value} is refused")),
-        };
-    };
-    let fail = |why: &str| Err(format!("{why}: {value}"));
-    for (keyword, rule) in rules {
-        match keyword.as_str() {
-            "$schema" | "$defs" | "title" | "description" | "format" | "default" | "writeOnly"
-            | "then" => {}
-            "if" => {
-                if check(root, rule, value, &mut Vec::new()).is_ok() {
-                    check(root, &rules["then"], value, declared)?;
-                }
-            }
-            "$ref" => {
-                let name = rule.as_str().unwrap().strip_prefix("#/$defs/").unwrap();
-                check(root, &root["$defs"][name], value, declared)?;
-            }
-            "type" => {
-                let names: Vec<&str> = match rule {
-                    Value::Array(names) => names.iter().filter_map(Value::as_str).collect(),
-                    name => vec![name.as_str().unwrap()],
-                };
-                let is = |name: &str| match name {
-                    "null" => value.is_null(),
-                    "boolean" => value.is_boolean(),
-                    "integer" => value.is_u64() || value.is_i64(),
-                    "string" => value.is_string(),
-                    "array" => value.is_array(),
-                    "object" => value.is_object(),
-                    other => panic!("unknown type {other}"),
-                };
-                if !names.into_iter().any(is) {
-                    return fail("wrong type");
-                }
-            }
-            "properties" => {
-                for (name, rule) in rule.as_object().unwrap() {
-                    declared.push(name.clone());
-                    if let Some(value) = value.get(name) {
-                        wrong(root, rule, value).map_err(|why| format!("{name}: {why}"))?;
-                    }
-                }
-            }
-            "required" => {
-                if value.is_object()
-                    && let Some(name) = rule
-                        .as_array()
-                        .unwrap()
-                        .iter()
-                        .find(|name| value.get(name.as_str().unwrap()).is_none())
-                {
-                    return fail(&format!("no {name}"));
-                }
-            }
-            "additionalProperties" => {
-                assert_eq!(rule, &Value::Bool(false));
-                let known = rules.get("properties").and_then(Value::as_object);
-                if let Some(object) = value.as_object()
-                    && object
-                        .keys()
-                        .any(|key| known.is_none_or(|known| !known.contains_key(key)))
-                {
-                    return fail("an additional property");
-                }
-            }
-            "items" => {
-                for item in value.as_array().into_iter().flatten() {
-                    wrong(root, rule, item)?;
-                }
-            }
-            "enum" => {
-                if !rule.as_array().unwrap().contains(value) {
-                    return fail("not in the enum");
-                }
-            }
-            "const" => {
-                if rule != value {
-                    return fail("not the constant");
-                }
-            }
-            "oneOf" | "anyOf" => {
-                let mut matched = 0;
-                for part in rule.as_array().unwrap() {
-                    let mut names = Vec::new();
-                    if check(root, part, value, &mut names).is_ok() {
-                        matched += 1;
-                        declared.extend(names);
-                    }
-                }
-                if matched == 0 || (keyword == "oneOf" && matched > 1) {
-                    return fail(&format!("{matched} of {keyword}"));
-                }
-            }
-            "minimum" => {
-                if value.as_i64().is_some_and(|n| n < rule.as_i64().unwrap()) {
-                    return fail("below the minimum");
-                }
-            }
-            "maximum" => {
-                if value.as_u64().is_some_and(|n| n > rule.as_u64().unwrap()) {
-                    return fail("above the maximum");
-                }
-            }
-            "minLength" => {
-                let least = usize::try_from(rule.as_u64().unwrap()).unwrap();
-                if value.as_str().is_some_and(|s| s.chars().count() < least) {
-                    return fail("too short");
-                }
-            }
-            "maxLength" => {
-                let most = usize::try_from(rule.as_u64().unwrap()).unwrap();
-                if value.as_str().is_some_and(|s| s.chars().count() > most) {
-                    return fail("too long");
-                }
-            }
-            "pattern" => {
-                let pattern = Regex::new(rule.as_str().unwrap()).unwrap();
-                if value.as_str().is_some_and(|s| !pattern.is_match(s)) {
-                    return fail("not of the pattern");
-                }
-            }
-            other => panic!("the validator does not know {other}"),
-        }
-    }
-    Ok(())
+fn matches_pattern(pattern: &str, s: &str) -> bool {
+    Regex::new(pattern).unwrap().is_match(s)
 }
 
 fn written<T: Serialize>(value: &T) -> Value {
@@ -487,6 +339,49 @@ fn update(content: Content) -> Value {
     })
 }
 
+fn config_check_samples() -> Vec<Value> {
+    let pool = json!({
+        "name":"p", "repository":"o/r", "organization":"o", "runner_group":"g",
+        "labels":["x"], "os":"linux", "diagnostic_directory":"d", "scale_set":"s"
+    });
+    let volume = json!({"suffix":"s","mount_path":"/cache"});
+    params(&[
+        ConfigCheckParams::Disk {},
+        ConfigCheckParams::File { file: "abc".into() },
+        ConfigCheckParams::Edits {
+            revision: "r".into(),
+            edits: vec![
+                Edit::Set {
+                    pool: None,
+                    key: "routing_label".into(),
+                    value: json!("label"),
+                },
+                Edit::Set {
+                    pool: Some("p".into()),
+                    key: "labels".into(),
+                    value: json!(["label"]),
+                },
+                Edit::Unset {
+                    pool: Some("p".into()),
+                    key: "labels".into(),
+                },
+                Edit::AddPool {
+                    values: pool.as_object().unwrap().clone(),
+                },
+                Edit::RemovePool { pool: "p".into() },
+                Edit::AddVolume {
+                    pool: "p".into(),
+                    values: volume.as_object().unwrap().clone(),
+                },
+                Edit::RemoveVolume {
+                    pool: "p".into(),
+                    suffix: "s".into(),
+                },
+            ],
+        },
+    ])
+}
+
 /// each method's parameters and results.
 fn samples() -> BTreeMap<&'static str, (Vec<Value>, Vec<Value>)> {
     let none = || params(&[NoParams {}]);
@@ -646,6 +541,39 @@ fn samples() -> BTreeMap<&'static str, (Vec<Value>, Vec<Value>)> {
         ("runners.stop", (stop(), destructive())),
         ("runners.restart", (stop(), destructive())),
         (
+            "config.read",
+            (
+                none(),
+                vec![written(&ConfigRead {
+                    revision: Some("r".into()),
+                    status: "valid".into(),
+                    settings: serde_json::Map::new(),
+                    pools: vec![json!({"name":"p"})],
+                    problems: vec![],
+                    problems_omitted: 0,
+                })],
+            ),
+        ),
+        (
+            "config.check",
+            (
+                config_check_samples(),
+                vec![written(&ConfigCheck {
+                    valid: true,
+                    problems: vec![],
+                    problems_omitted: 0,
+                    effects: Some(vec![PoolEffect {
+                        pool: "p".into(),
+                        change: "added".into(),
+                        runners_before: 0,
+                        runners_after: 1,
+                        stops_runners: false,
+                    }]),
+                    repositories_released: Some(vec!["o/r".into()]),
+                })],
+            ),
+        ),
+        (
             "tokens.list",
             (
                 none(),
@@ -699,6 +627,21 @@ fn samples() -> BTreeMap<&'static str, (Vec<Value>, Vec<Value>)> {
                 ],
             ),
         ),
+        (
+            "tokens.verify",
+            (
+                params(&[
+                    VerifyTokensParams { owner: None },
+                    VerifyTokensParams {
+                        owner: Some(Owner::Repository("o/r".into())),
+                    },
+                    VerifyTokensParams {
+                        owner: Some(Owner::Organization("o".into())),
+                    },
+                ]),
+                vec![written(&TokenVerification { tokens: vec![] })],
+            ),
+        ),
     ])
 }
 
@@ -729,9 +672,12 @@ fn the_catalogue_lists_exactly_the_methods_and_topics() {
             "runners.start",
             "runners.stop",
             "runners.restart",
+            "config.read",
+            "config.check",
             "tokens.list",
             "tokens.set",
             "tokens.remove",
+            "tokens.verify",
         ]
     );
     let topics: Vec<&str> = description
@@ -1081,6 +1027,25 @@ fn only_the_token_of_tokens_set_is_write_only() {
     }
 }
 
+#[test]
+fn verification_accepts_at_most_one_target_with_the_same_limits_as_storage() {
+    let repo = format!("{}/{}", "a".repeat(100), "b".repeat(100));
+    agree::<VerifyTokensParams>(
+        "tokens.verify",
+        &[
+            (json!({}), true),
+            (json!({"repository":null, "organization":null}), true),
+            (json!({"repository":repo, "organization":null}), true),
+            (json!({"repository":format!("{repo}a")}), false),
+            (json!({"repository":"o/.."}), false),
+            (json!({"organization":"a".repeat(100)}), true),
+            (json!({"organization":"a".repeat(101)}), false),
+            (json!({"organization":"a", "repository":"o/r"}), false),
+            (json!({"token":"t"}), false),
+        ],
+    );
+}
+
 /// decodes a method's parameters as the core does, and gives them as they were taken.
 fn read(method: &str, params: &Value) -> Result<Value, ParamError> {
     fn to<P: Params>(params: &Value) -> Result<Value, ParamError> {
@@ -1089,7 +1054,8 @@ fn read(method: &str, params: &Value) -> Result<Value, ParamError> {
     match method {
         "core.hello" => to::<HelloParams>(params),
         "core.ping" | "core.status" | "core.describe" | "state.get" | "operations.list"
-        | "tokens.list" => to::<NoParams>(params),
+        | "tokens.list" | "config.read" => to::<NoParams>(params),
+        "config.check" => to::<ConfigCheckParams>(params),
         "core.stop" | "runners.stop" | "runners.restart" => to::<StopParams>(params),
         "state.wait" => to::<StateWaitParams>(params),
         "events.subscribe" => to::<SubscribeParams>(params),
@@ -1099,6 +1065,7 @@ fn read(method: &str, params: &Value) -> Result<Value, ParamError> {
         "runners.start" => to::<StartParams>(params),
         "tokens.set" => to::<SetTokenParams>(params),
         "tokens.remove" => to::<RemoveTokenParams>(params),
+        "tokens.verify" => to::<VerifyTokensParams>(params),
         other => panic!("no parameter type is known for {other}"),
     }
 }
@@ -1436,9 +1403,12 @@ fn known(rules: &serde_json::Map<String, Value>, place: &str) {
                 "required",
                 "additionalProperties",
                 "items",
+                "minItems",
+                "maxItems",
                 "enum",
                 "const",
                 "oneOf",
+                "allOf",
                 "anyOf",
                 "minimum",
                 "maximum",
@@ -1613,7 +1583,10 @@ fn in_a_middle_item(params: &mut Value, at: &str) -> String {
 }
 
 /// the fields whose limit JSON Schema cannot express, each with a test of its own.
-const EXCEPTIONS: [(&str, &str); 1] = [("tokens.set", "params.token")];
+const EXCEPTIONS: [(&str, &str); 2] = [
+    ("config.check", "params.file"),
+    ("tokens.set", "params.token"),
+];
 
 /// guards the parameters that are added later.
 #[test]
@@ -1699,7 +1672,19 @@ fn every_text_of_a_parameter_has_a_limit_that_the_check_and_the_page_share() {
 
             let (field, list) = match place.strip_prefix("params.accept.loss.") {
                 Some(inner) => (inner.rsplit('.').next().unwrap(), inner.split('[').next()),
-                None => (place.strip_prefix("params.").unwrap(), None),
+                None => {
+                    let field = place
+                        .strip_prefix("params.edits[].")
+                        .or_else(|| place.strip_prefix("params."))
+                        .unwrap();
+                    let field = match field {
+                        "values.repository" => "repository",
+                        "values.organization" => "organization",
+                        "values.suffix" => "suffix",
+                        other => other,
+                    };
+                    (field, None)
+                }
             };
             let row = rows
                 .get(field)
@@ -1801,4 +1786,85 @@ fn no_schema_of_a_result_a_topic_or_an_error_states_a_text_limit() {
         assert!(!limits(&topic.update), "{}", topic.name);
     }
     assert!(!limits(&description.errors.data));
+}
+
+#[test]
+fn config_checks_take_one_through_a_hundred_edits() {
+    for (count, taken) in [(0, false), (1, true), (100, true), (101, false)] {
+        let edits = vec![json!({"op":"remove_pool","pool":"p"}); count];
+        agree::<ConfigCheckParams>(
+            "config.check",
+            &[(json!({"revision":"r","edits":edits}), taken)],
+        );
+    }
+}
+
+#[test]
+fn configuration_files_count_utf8_bytes_and_edits_apply_each_keys_bounds() {
+    let description = describe();
+    let schema = &description
+        .methods
+        .iter()
+        .find(|m| m.name == "config.check")
+        .unwrap()
+        .params;
+    let row = &page_rows()["file"];
+    let file = &schema["properties"]["file"];
+    assert_eq!((row.min, row.max), (0, 1_048_576));
+    assert!(row.sent_in.contains("`config.check`"));
+    assert_eq!(file["maxLength"], row.max);
+    assert!(
+        file["description"]
+            .as_str()
+            .unwrap()
+            .contains("1,048,576 UTF-8 bytes")
+    );
+    let full = "é".repeat(524_288);
+    let over = json!({"file":format!("{full}a")});
+    assert!(decode::<ConfigCheckParams>(Some(&json!({"file":full}))).is_ok());
+    let refused = decode::<ConfigCheckParams>(Some(&over)).unwrap_err();
+    assert_eq!(refused.place(), "params.file");
+    assert_eq!(refused.reason(), ReasonCode::InvalidParameter);
+    let set = |key: &str, value: &str| json!({"revision":"r","edits":[{"op":"set","key":key,"value":value}]});
+    for (key, maximum) in [
+        ("name", "é".repeat(64)),
+        ("scale_set", "a".repeat(45)),
+        ("organization", "a".repeat(100)),
+        (
+            "repository",
+            format!("{}/{}", "a".repeat(100), "b".repeat(100)),
+        ),
+    ] {
+        for (value, taken) in [(maximum.clone(), true), (format!("{maximum}x"), false)] {
+            agree::<ConfigCheckParams>(
+                "config.check",
+                &[
+                    (set(key, &value), taken),
+                    (
+                        json!({"revision":"r","edits":[{"op":"add_pool","values":{(key):value}}]}),
+                        taken,
+                    ),
+                ],
+            );
+        }
+    }
+    agree::<ConfigCheckParams>(
+        "config.check",
+        &[
+            (json!({"revision":"r"}), false),
+            (json!({"edits":[{"op":"remove_pool","pool":"p"}]}), false),
+            (
+                json!({"file":"","edits":[{"op":"remove_pool","pool":"p"}],"revision":"r"}),
+                false,
+            ),
+            (
+                json!({"revision":"r","edits":[{"op":"set","key":"labels","value":[["hidden"]]}]}),
+                false,
+            ),
+            (
+                json!({"revision":"r","edits":[{"op":"add_volume","pool":"p","values":{"suffix":1,"mount_path":"/"}}]}),
+                false,
+            ),
+        ],
+    );
 }

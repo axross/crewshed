@@ -18,11 +18,19 @@ use crate::loss::Accept;
 use crate::strict::{self, Strict};
 use crate::token::{NotOneOwner, Owner, Token, one_owner};
 
+mod config;
+pub use config::{ConfigCheckParams, Edit};
+
 /// the most characters, as Unicode scalar values, of a `request_key`.
 pub const MAX_REQUEST_KEY_CHARS: usize = 200;
 
 /// the parameters of one method or several.
 pub trait Params: DeserializeOwned + Serialize + JsonSchema {
+    /// check names that serde buffers before calling the strict reader.
+    fn check_names(_params: &Value) -> Result<(), ParamError> {
+        Ok(())
+    }
+
     /// the rules that the shape of the parameters does not express.
     ///
     /// # Errors
@@ -40,7 +48,9 @@ pub trait Params: DeserializeOwned + Serialize + JsonSchema {
 /// a name or a word that the method does not know, or a value that is wrong.
 pub fn decode<P: Params>(params: Option<&Value>) -> Result<P, ParamError> {
     let none = Value::Object(Map::new());
-    let decoded = P::deserialize(Strict(params.unwrap_or(&none))).map_err(ParamError::from)?;
+    let value = params.unwrap_or(&none);
+    P::check_names(value)?;
+    let decoded = P::deserialize(Strict(value)).map_err(ParamError::from)?;
     decoded.check()?;
     Ok(decoded)
 }
@@ -222,8 +232,6 @@ pub enum Topic {
     State,
 }
 
-/// `core.ping`, `core.status`, `core.describe`, `state.get`, `operations.list` and
-/// `tokens.list` take none.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct NoParams {}
 
@@ -369,6 +377,57 @@ impl Params for CancelParams {
     fn check(&self) -> Result<(), ParamError> {
         check_operation(&self.operation)?;
         check_accept(&self.accept)
+    }
+}
+
+/// `tokens.verify` checks every configured target when the owner is absent.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(try_from = "VerifyFields", into = "VerifyFields")]
+pub struct VerifyTokensParams {
+    pub owner: Option<Owner>,
+}
+
+impl Params for VerifyTokensParams {
+    fn check(&self) -> Result<(), ParamError> {
+        self.owner
+            .as_ref()
+            .map_or(Ok(()), |owner| check_owner(owner, "params"))
+    }
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(extend("anyOf" = serde_json::json!([
+    {"properties": {"repository": {"type": "null"}}},
+    {"properties": {"organization": {"type": "null"}}}
+])))]
+struct VerifyFields {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-limit" = limits::REPOSITORY.keywords()))]
+    repository: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-limit" = limits::ORGANIZATION.keywords()))]
+    organization: Option<String>,
+}
+
+impl TryFrom<VerifyFields> for VerifyTokensParams {
+    type Error = NotOneOwner;
+
+    fn try_from(fields: VerifyFields) -> Result<Self, NotOneOwner> {
+        let owner = match (fields.repository, fields.organization) {
+            (None, None) => None,
+            (repo, org) => Some(Owner::from_fields(repo, org)?),
+        };
+        Ok(Self { owner })
+    }
+}
+
+impl From<VerifyTokensParams> for VerifyFields {
+    fn from(params: VerifyTokensParams) -> Self {
+        let (repository, organization) = params.owner.map_or((None, None), Owner::into_fields);
+        Self {
+            repository,
+            organization,
+        }
     }
 }
 

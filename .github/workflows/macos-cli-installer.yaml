@@ -1,0 +1,32 @@
+name: Mac CLI Installer
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/macos-cli-installer.yaml
+      - .github/scripts/build-macos-cli-pkg.sh
+      - .github/scripts/installer-version.sh
+      - .github/scripts/macos-cli-installation.sh
+      - .github/scripts/tests/test-macos-cli-pkg.sh
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  installer:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Test The Home Package With Harmless Fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          .github/scripts/tests/test-macos-cli-pkg.sh --install-on-hosted-mac

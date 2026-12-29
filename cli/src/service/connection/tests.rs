@@ -26,6 +26,9 @@ use super::super::operations::{KEPT_FINISHED, Outcome};
 use super::super::testing::{Core, Driven, Peer, RUN_ID, TWO_POOLS, reason, state_of};
 use super::*;
 
+mod inspection;
+mod verification;
+
 fn core() -> Core {
     Core::start(Limits::default())
 }
@@ -67,6 +70,7 @@ async fn the_handshake_lists_what_is_served_and_no_more() {
             "core.hello",
             "core.ping",
             "core.status",
+            "core.describe",
             "core.stop",
             "state.get",
             "state.wait",
@@ -76,22 +80,19 @@ async fn the_handshake_lists_what_is_served_and_no_more() {
             "operations.get",
             "operations.wait",
             "operations.cancel",
+            "runners.start",
+            "runners.stop",
+            "runners.restart",
+            "config.read",
+            "config.check",
             "tokens.list",
             "tokens.set",
             "tokens.remove",
+            "tokens.verify",
         ])
     );
-    // each listed method is served, and every other one of the protocol is not
-    for method in crewshed_client::catalogue::describe().methods {
-        let method = method.name.as_str();
-        if METHODS.contains(&method) {
-            continue;
-        }
-        let answer = peer.ask(method, json!({})).await;
-        assert_eq!(reason(&answer), "unknown_method", "{method}");
-        assert_eq!(answer["error"]["code"], -32601);
-        assert_eq!(answer["error"]["data"]["category"], "unsupported");
-    }
+    let answer = peer.ask("core.describe", json!({})).await;
+    assert_eq!(answer["result"], json!(describe()));
 }
 
 #[tokio::test(start_paused = true)]
@@ -266,6 +267,46 @@ async fn a_subscription_begins_with_the_state_and_joins_the_changes_of_250_ms() 
         json!({}),
         "nothing more follows an ended subscription"
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn clearing_the_previous_starts_removals_sends_a_fresh_snapshot() {
+    use crewshed_client::state::{Leftover, Removed};
+
+    let driven = Driven::new(Limits::default());
+    let mut peer = Peer::connect(&driven.shared, 64 * 1024);
+    peer.hello().await;
+    peer.ask("events.subscribe", json!({"topic": "state"}))
+        .await;
+    let first = peer.read().await;
+    assert_eq!(first["params"]["state_revision"], 1);
+    driven.change(|state| {
+        state.removed = Some(Removed {
+            at: "2026-01-01T00:00:00Z".into(),
+            items: vec![Leftover {
+                kind: "container".into(),
+                name: "old".into(),
+            }],
+        });
+    });
+    let delta = peer.read().await;
+    assert_eq!(
+        delta["params"]["changed"]["removed"]["items"][0]["name"],
+        "old"
+    );
+    driven.change(|state| {
+        state.removed = None;
+        state.configuration.status = "invalid".into();
+    });
+    let cleared = peer.read().await;
+    let params = &cleared["params"];
+    assert_eq!(params["snapshot"]["state_revision"], 3);
+    assert_eq!(params["snapshot"]["configuration"]["status"], "invalid");
+    assert!(params["snapshot"].get("removed").is_none());
+    assert!(params.get("previous_state_revision").is_none());
+    driven.change(|state| state.runners.up = 1);
+    let resumed = peer.read().await;
+    assert_eq!(resumed["params"]["previous_state_revision"], 3);
 }
 
 #[tokio::test(start_paused = true)]
@@ -529,14 +570,25 @@ async fn a_client_of_no_common_version_may_only_use_what_keeps_its_form() {
     let mut peer = Peer::connect(&core.shared, 64 * 1024);
     let hello = peer.hello_with(&[4, 5]).await;
     assert_eq!(hello["result"]["version"], 3);
-    for method in ["state.get", "events.subscribe", "operations.list"] {
+    for method in [
+        "state.get",
+        "events.subscribe",
+        "operations.list",
+        "runners.start",
+        "runners.restart",
+        "core.describe",
+    ] {
         let answer = peer.ask(method, json!({})).await;
         assert_eq!(reason(&answer), "no_common_version", "{method}");
     }
     assert!(peer.ask("core.ping", json!({})).await["result"].is_object());
     assert!(peer.ask("core.status", json!({})).await["result"].is_object());
-    let unknown = peer.ask("operations.get", json!({"operation": "x"})).await;
-    assert_eq!(reason(&unknown), "unknown_operation");
+    let runners = peer.ask("runners.stop", json!({})).await;
+    assert_eq!(runners["result"]["operation"]["state"], "succeeded");
+    for method in ["operations.get", "operations.cancel"] {
+        let unknown = peer.ask(method, json!({"operation": "x"})).await;
+        assert_eq!(reason(&unknown), "unknown_operation");
+    }
     let stopped = peer.ask("core.stop", json!({})).await;
     assert_eq!(stopped["result"]["operation"]["state"], "succeeded");
     assert_eq!(peer.read().await["method"], "core.ending");
@@ -653,6 +705,7 @@ async fn the_list_holds_every_operation_with_the_longest_texts_of_its_clients() 
                 .operations
                 .start("runners.stop", origin.clone(), None, now);
             let outcome = Outcome {
+                error: None,
                 state: OperationState::Cancelled,
                 result: None,
                 cancelled_by: Some(CancelledBy {
@@ -1284,7 +1337,7 @@ async fn a_stop_refuses_new_clients_and_dispatches_while_finishing_a_token_write
         peer.write.shutdown().await.unwrap();
         assert_eq!(peer.next().await, None);
     }
-    for method in ["core.status", "tokens.list"] {
+    for method in ["core.status", "tokens.list", "tokens.verify"] {
         let answer = other.ask(method, json!({})).await;
         assert_eq!(reason(&answer), "core_stopping");
     }
@@ -1302,6 +1355,7 @@ async fn a_stop_refuses_new_clients_and_dispatches_while_finishing_a_token_write
 async fn a_stop_ends_the_core_even_when_a_token_read_has_not_returned() {
     for (method, params) in [
         ("tokens.list", json!({})),
+        ("tokens.verify", json!({"repository":"o/r"})),
         ("tokens.remove", json!({"repository":"o/r","preview":true})),
     ] {
         let (store, reading, release) = held_store();
@@ -1337,12 +1391,15 @@ async fn a_client_that_leaves_only_cancels_queued_token_reads() {
     writing.await.unwrap();
     leaving.send("tokens.list", json!({})).await;
     leaving
+        .send("tokens.verify", json!({"repository":"o/d"}))
+        .await;
+    leaving
         .send("tokens.remove", json!({"repository":"o/d","preview":true}))
         .await;
     leaving
         .send("tokens.remove", json!({"repository":"o/r","accept":"any"}))
         .await;
-    // the status answer puts all three requests at the core before disconnect
+    // the status answer puts every request at the core before disconnect
     assert!(leaving.ask("core.status", json!({})).await["result"].is_object());
     leaving.write.shutdown().await.unwrap();
     leaving.served.await.unwrap();
@@ -1385,6 +1442,9 @@ async fn the_core_runs_one_token_request_and_queues_32_across_clients() {
     let rejected = writer.ask("tokens.remove", preview.clone()).await;
     assert_eq!(reason(&rejected), "busy");
     assert_eq!(rejected["error"]["data"]["retry"], "later");
+    let verification = writer.ask("tokens.verify", json!({})).await;
+    assert_eq!(reason(&verification), "busy");
+    assert_eq!(verification["error"]["data"]["retry"], "later");
 
     release.send(()).unwrap();
     let written = writer.read().await;

@@ -35,8 +35,24 @@ pub const STORED_UNREADABLE: &str = "the token is stored but could not be read";
 enum Learned {
     /// this process saved it, or an earlier read found it.
     Stored,
+    #[cfg(feature = "service")]
+    StoredButMissing,
     /// a read and its re-reads found it missing, or it was removed.
     Absent,
+}
+
+/// a service observation never includes a token. a known key can miss every
+/// read without the platform reporting a store error.
+#[cfg(feature = "service")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TokenFact {
+    Stored,
+    Missing,
+    StoredButMissing,
+    Unreadable {
+        kind: crate::token_store::StoreErrorKind,
+        code: Option<i64>,
+    },
 }
 
 /// what a read that re-reads a miss came to.
@@ -48,8 +64,17 @@ enum Settled {
     Failed(StoreError),
 }
 
+#[cfg(feature = "service")]
+struct ServiceReads {
+    slots: Arc<tokio::sync::Semaphore>,
+    // a write drops the sender so pending readers of that key retry.
+    pending: RefCell<BTreeMap<TokenKey, watch::Sender<()>>>,
+}
+
 /// the agent's view of the token store.
 pub struct StoreTokens {
+    #[cfg(feature = "service")]
+    service: Option<ServiceReads>,
     store: Option<Arc<dyn TokenStore>>,
     /// which keys had a token when the store was last asked.
     known: RefCell<BTreeMap<TokenKey, bool>>,
@@ -67,6 +92,8 @@ impl StoreTokens {
     #[must_use]
     pub fn new(store: Option<Arc<dyn TokenStore>>, reread_pause: Duration) -> Self {
         Self {
+            #[cfg(feature = "service")]
+            service: None,
             store,
             known: RefCell::new(BTreeMap::new()),
             errors: RefCell::new(BTreeMap::new()),
@@ -75,6 +102,69 @@ impl StoreTokens {
             wait: Box::new(std::thread::sleep),
             changed: watch::Sender::new(0),
         }
+    }
+
+    #[cfg(feature = "service")]
+    pub(crate) fn for_service(store: Arc<dyn TokenStore>, reread_pause: Duration) -> Self {
+        Self {
+            service: Some(ServiceReads {
+                slots: Arc::new(tokio::sync::Semaphore::new(4)),
+                pending: RefCell::default(),
+            }),
+            ..Self::new(Some(store), reread_pause)
+        }
+    }
+
+    #[cfg(feature = "service")]
+    pub(crate) fn changed_by_service(&self, key: &TokenKey, fact: TokenFact) {
+        if let Some(service) = &self.service {
+            service.pending.borrow_mut().remove(key);
+        }
+        let learned = match fact {
+            TokenFact::Stored => Learned::Stored,
+            TokenFact::Missing => Learned::Absent,
+            TokenFact::StoredButMissing => Learned::StoredButMissing,
+            TokenFact::Unreadable { kind, code } => {
+                let error = StoreError::with(
+                    kind,
+                    code,
+                    "The token could not be read. Run tokens set again.",
+                );
+                self.errors.borrow_mut().insert(key.clone(), error);
+                return;
+            }
+        };
+        self.errors.borrow_mut().remove(key);
+        self.known
+            .borrow_mut()
+            .insert(key.clone(), learned != Learned::Absent);
+        self.learn(key, learned);
+        if learned == Learned::Stored {
+            self.changed.send_modify(|count| *count += 1);
+        }
+    }
+
+    #[cfg(feature = "service")]
+    pub(crate) fn observed(&self, key: &TokenKey) -> Option<TokenFact> {
+        if let Some(error) = self.error(key) {
+            return Some(TokenFact::Unreadable {
+                kind: error.kind(),
+                code: error.code(),
+            });
+        }
+        self.learned.borrow().get(key).map(|what| match what {
+            Learned::Stored => TokenFact::Stored,
+            Learned::StoredButMissing => TokenFact::StoredButMissing,
+            Learned::Absent => TokenFact::Missing,
+        })
+    }
+
+    #[cfg(feature = "service")]
+    pub(crate) fn initially_stored(&self, key: &TokenKey) {
+        self.learned
+            .borrow_mut()
+            .entry(key.clone())
+            .or_insert(Learned::Stored);
     }
 
     /// fires when a token was set, so a pool skipped for want of one may start.
@@ -137,7 +227,15 @@ impl StoreTokens {
         let Some(store) = &self.store else {
             return Err(NO_TOKEN_STORE.to_string());
         };
-        match store.get(key) {
+        self.registration_result(key, store.get(key))
+    }
+
+    fn registration_result(
+        &self,
+        key: &TokenKey,
+        read: Result<Option<Secret>, StoreError>,
+    ) -> Result<Secret, String> {
+        match read {
             Ok(token) => {
                 self.errors.borrow_mut().remove(key);
                 token.ok_or_else(|| NO_TOKEN.to_string())
@@ -154,6 +252,10 @@ impl StoreTokens {
             return Err(NO_TOKEN_STORE.to_string());
         };
         let settled = self.read_settled(store.as_ref(), key, log);
+        self.admission_result(key, settled)
+    }
+
+    fn admission_result(&self, key: &TokenKey, settled: Settled) -> Result<Secret, String> {
         if !matches!(settled, Settled::Failed(_)) {
             self.errors.borrow_mut().remove(key);
         }
@@ -178,41 +280,131 @@ impl StoreTokens {
     /// What the process has learned changes only by a read that ends in an answer.
     fn read_settled(&self, store: &dyn TokenStore, key: &TokenKey, log: &dyn Log) -> Settled {
         let before = self.learned.borrow().get(key).copied();
-        match store.get(key) {
-            Ok(Some(token)) => return self.found(key, token),
-            Ok(None) if before == Some(Learned::Absent) => return Settled::Missing,
-            Ok(None) => {}
-            Err(error) => return Settled::Failed(error),
-        }
-        for attempt in 1..=REREADS {
+        let mut attempt = 0;
+        loop {
+            if let Some(settled) = self.settle(key, before, attempt, store.get(key), log) {
+                return settled;
+            }
+            attempt += 1;
             if !self.reread_pause.is_zero() {
                 (self.wait)(self.reread_pause);
             }
-            match store.get(key) {
-                Ok(Some(token)) => {
+        }
+    }
+
+    fn settle(
+        &self,
+        key: &TokenKey,
+        before: Option<Learned>,
+        attempt: u32,
+        read: Result<Option<Secret>, StoreError>,
+        log: &dyn Log,
+    ) -> Option<Settled> {
+        Some(match read {
+            Ok(Some(token)) => {
+                if attempt > 0 {
                     log.info(&format!(
                         "the first read of the token for {key} missed; re-read {attempt} of \
                          {REREADS} found it."
                     ));
-                    return self.found(key, token);
                 }
-                Ok(None) => {}
-                Err(error) => return Settled::Failed(error),
+                self.learn(key, Learned::Stored);
+                Settled::Found(token)
             }
-        }
-        log.info(&format!(
-            "the token for {key} was still missing after {REREADS} re-reads."
-        ));
-        if before == Some(Learned::Stored) {
-            return Settled::StoredButMissing;
-        }
-        self.learn(key, Learned::Absent);
-        Settled::Missing
+            Err(error) => Settled::Failed(error),
+            Ok(None) if before == Some(Learned::Absent) => Settled::Missing,
+            Ok(None) if attempt < REREADS => return None,
+            Ok(None) => {
+                log.info(&format!(
+                    "the token for {key} was still missing after {REREADS} re-reads."
+                ));
+                if before.is_some() {
+                    Settled::StoredButMissing
+                } else {
+                    self.learn(key, Learned::Absent);
+                    Settled::Missing
+                }
+            }
+        })
     }
 
-    fn found(&self, key: &TokenKey, token: Secret) -> Settled {
-        self.learn(key, Learned::Stored);
-        Settled::Found(token)
+    pub(crate) async fn admission(
+        &self,
+        target: &PoolTarget,
+        log: &dyn Log,
+    ) -> Result<Secret, String> {
+        let key = TokenKey::for_pool(target);
+        #[cfg(feature = "service")]
+        if let Some(service) = &self.service {
+            return self.service_token(service, &key, Some(log)).await;
+        }
+        self.read_for_admission(&key, log)
+    }
+
+    /// a restart preview shares the limit on system reads with registration.
+    /// it must not change what the running pools know about a token.
+    #[cfg(feature = "service")]
+    pub(crate) async fn can_read(&self, key: &TokenKey) -> bool {
+        let (Some(service), Some(store)) = (&self.service, &self.store) else {
+            return false;
+        };
+        let is_absent = self.learned.borrow().get(key) == Some(&Learned::Absent);
+        for attempt in 0..=REREADS {
+            match service.read(store, key).await {
+                Ok(Some(_)) => return true,
+                Ok(None) if !is_absent && attempt < REREADS => {
+                    tokio::time::sleep(self.reread_pause).await;
+                }
+                _ => return false,
+            }
+        }
+        false
+    }
+
+    #[cfg(feature = "service")]
+    async fn service_token(
+        &self,
+        service: &ServiceReads,
+        key: &TokenKey,
+        admission: Option<&dyn Log>,
+    ) -> Result<Secret, String> {
+        let store = self
+            .store
+            .as_ref()
+            .ok_or_else(|| NO_TOKEN_STORE.to_string())?;
+        'fresh: loop {
+            let mut changed = service
+                .pending
+                .borrow_mut()
+                .entry(key.clone())
+                .or_insert_with(|| watch::Sender::new(()))
+                .subscribe();
+            let before = self.learned.borrow().get(key).copied();
+            let mut attempt = 0;
+            loop {
+                let read = tokio::select! {
+                    biased;
+                    _ = changed.changed() => continue 'fresh,
+                    read = service.read(store, key) => read,
+                };
+                let Some(log) = admission else {
+                    return self.registration_result(key, read);
+                };
+                if let Some(settled) = self.settle(key, before, attempt, read, log) {
+                    if matches!(settled, Settled::StoredButMissing) {
+                        self.learn(key, Learned::StoredButMissing);
+                    }
+                    return self.admission_result(key, settled);
+                }
+                attempt += 1;
+                if !self.reread_pause.is_zero() {
+                    tokio::select! {
+                        _ = changed.changed() => continue 'fresh,
+                        () = tokio::time::sleep(self.reread_pause) => {}
+                    }
+                }
+            }
+        }
     }
 
     /// the record changes only by a read that ends in an answer, or by the agent's own
@@ -227,6 +419,33 @@ impl StoreTokens {
     }
 }
 
+#[cfg(feature = "service")]
+impl ServiceReads {
+    async fn read(
+        &self,
+        store: &Arc<dyn TokenStore>,
+        key: &TokenKey,
+    ) -> Result<Option<Secret>, StoreError> {
+        let failed = || StoreError::new("the token store read could not finish");
+        let slot = self
+            .slots
+            .clone()
+            .acquire_owned()
+            .await
+            .map_err(|_| failed())?;
+        let store = store.clone();
+        let key = key.clone();
+        tokio::task::spawn_blocking(move || {
+            // dropping a cancelled wait cannot stop a system call already in
+            // progress. its slot stays occupied until the call returns.
+            let _slot = slot;
+            store.get(&key)
+        })
+        .await
+        .map_err(|_| failed())?
+    }
+}
+
 fn no_store() -> StoreError {
     StoreError::new(NO_TOKEN_STORE)
 }
@@ -234,6 +453,22 @@ fn no_store() -> StoreError {
 impl TokenSource for StoreTokens {
     fn token(&self, target: &PoolTarget, _file: Option<&Path>) -> Result<Secret, String> {
         self.read(&TokenKey::for_pool(target))
+    }
+
+    #[cfg(feature = "service")]
+    fn registration_token<'a>(
+        &'a self,
+        target: &'a PoolTarget,
+        file: Option<&'a Path>,
+    ) -> crate::runtime::token::RegistrationToken<'a> {
+        Box::pin(async move {
+            if let Some(service) = &self.service {
+                self.service_token(service, &TokenKey::for_pool(target), None)
+                    .await
+            } else {
+                self.token(target, file)
+            }
+        })
     }
 
     fn admission_token(

@@ -16,7 +16,7 @@ This page describes `main`. For an installed Marshal `v0.3.0`, use
 [`hosts/macos/runner-host.example.json`](../../hosts/macos/runner-host.example.json)
 is the configuration to copy. It holds placeholders only: replace the owners,
 repositories, names and token paths, and keep the files outside any checkout. It is
-the JSON form the last command-line release reads.
+the JSON form the last `marshal` release reads.
 [`hosts/macos/config.example.toml`](../../hosts/macos/config.example.toml) is the
 same configuration in the TOML form the resident agent reads from
 `~/Library/Application Support/crewshed/config.toml`, as
@@ -32,7 +32,7 @@ entry is a pool of `slots` runners for one repository:
   `macOS`, `ARM64` and the routing label, for `runs-on: [axmc, macOS]`.
 - `imageName`, when present, names the runner image inside the golden VM; without it
   the image is `actions-runner:local`.
-- `tokenPath` names a file that holds one repository's token, for the command line;
+- `tokenPath` names a file that holds one repository's token, for `marshal`;
   the TOML form has none, since the Mac app's agent keeps each token in the login
   keychain, entered in the main window's Tokens tab; see
   [Tokens and a Locked Keychain](../app/mac-app.md#tokens-and-a-locked-keychain). Create the token as
@@ -46,14 +46,14 @@ entry is a pool of `slots` runners for one repository:
   of 4 vCPUs, 8 GB and 40 GB and its macOS pool with only the required fields, one
   slot of 4 vCPUs, 8 GB and 50 GB, fit its budget of 12 CPUs, 24 GB and 270 GB
   exactly.
-  [CLI](../core/json-validation.md#profiles) has every rule, its message, and the migration from the
+  [JSON validation](../core/json-validation.md#profiles) has every rule, its message, and the migration from the
   earlier rules.
 
 For an organisation-owned repository, the token's resource owner is the
 organisation, as [The Fine-Grained Token](./registration.md#the-fine-grained-token) describes. [The Token Store](../core/token-store.md#the-token-store) names the token's Keychain item. Unlocking the keychain does not
 resolve a refusal from GitHub; check [the token on GitHub](./registration.md#the-fine-grained-token).
 
-The last command-line release's `validate --profile axmc` checks a JSON file on any
+In the last `marshal` release, `marshal validate --profile axmc` checks a JSON file on any
 machine.
 
 The VMs run beside the macOS system, and Apple's licence allows two macOS guests at
@@ -70,8 +70,8 @@ job instead of idle between jobs. A native macOS pool cannot: the agent's
 configuration check rejects `scale_set` on an `os = "macos"` pool and reports it at
 `pool[<i>].scale_set`. On-demand pools run in the resident agent
 of a build that contains them, from its TOML configuration. No published release
-does yet: the last command-line release's program tree predates on-demand pools
-([The Last Command-Line Release](../core/release-artifacts.md#the-last-command-line-release)),
+does yet: the last `marshal` release's program tree predates on-demand pools
+([The last `marshal` release](../core/release-artifacts.md#the-last-command-line-release)),
 and it reads only the JSON form, so these pools need a release that
 includes them.
 
@@ -156,8 +156,11 @@ place of `axmc` when `labels` replaces it. A job that names neither, such as one
 names only `self-hosted`, can land on axmc. Search each repository's workflows for
 `runs-on` and check every hit.
 
-With the last command-line release, the golden VM is built once and the pools are
-started from a terminal of the signed-in session, using the [build and start commands in its program tree](https://github.com/axross/runners/blob/dc8e1ebcc0722997206487f3dcca2ae7e519cf02/docs/operations/macos-runner-host.md#starting-watching-and-stopping). `start` validates the configuration, opens its log under
+With the last `marshal` release, the golden VM is built once and the pools are
+started from a terminal of the signed-in session, using the [`marshal build` and `marshal start` commands in that release's program tree](https://github.com/axross/runners/blob/dc8e1ebcc0722997206487f3dcca2ae7e519cf02/docs/operations/macos-runner-host.md#starting-watching-and-stopping). `marshal start` opens its log under `~/Library/Logs/marshal/`.
+
+In the current build, the test helper `commands-helper` runs the library's foreground `start`.
+It validates the configuration, opens its log under
 `~/Library/Logs/crewshed/`, checks Tart and Softnet, checks the golden VM of each
 configured OS, prepares every pool, and runs every slot until it is stopped. It also holds off idle
 sleep and watches for a sleep or a network change; see
@@ -169,7 +172,7 @@ Its clients `status`, `restart`, `stop` and `diagnostics` report the state, each
 and slot, the golden VM and its age, any warning and a stop reason; stop every job,
 delete its VM and read the configuration again; stop the instance within 30 s and end
 every VM; and finalise the diagnostic VMs still retained.
-[CLI](../core/foreground-commands.md#running-a-host) gives each one's fields and waits. In the status, a
+[Foreground host entry points](../core/foreground-commands.md#running-a-host) gives each one's fields and waits. In the status, a
 slot is `registering` while its VM is cloned, booted and probed,
 `running container <name>` while it holds a job (`running VM <name>` for a macOS
 slot, whose job runs in its VM with no container), `backing off` after a failure, and
@@ -206,13 +209,17 @@ says what it can remove.
   pools' `slots` runners, **Idle** while no job is queued, with the labels
   `self-hosted`, `linux`, `ARM64` and the routing label.
 - **The instance:** the status shows `state: running`, a `pool:` line for every
-  entry, `image-contract:` as the CLI's number rather than `mismatch` or `missing`, and
+  entry, `image-contract:` as the running build's contract version rather than `mismatch` or `missing`, and
   `golden-vm:` with the golden VM's name. A `warning:` line is a freshness warning, a
   newer patch of Tart or Softnet, or a keep-awake hold that is lost.
 - **The machine:** `tart list --source local` shows the golden VM and, for each slot,
-  one running `crewshed-job-<pool>-<slot>-<time>` VM, which is an idle runner or one
+  one running job VM, which is an idle runner or one
   with a job. A VM left after a stop is a leftover.
-- **The log:** `~/Library/Logs/crewshed/crewshed-<time>-<pid>.log` keeps the newest ten
+  `marshal start` uses `marshal-job-<pool>-<slot>-<time>`. The current build uses
+  `crewshed-job-<pool>-<slot>-<time>`.
+- **The log:** With `marshal start`, check `~/Library/Logs/marshal/marshal-<time>-<pid>.log`.
+  With the current build, check `~/Library/Logs/crewshed/crewshed-<time>-<pid>.log`.
+  Each keeps the newest ten
   runs. `Using Tart <v> and Softnet <v>.` records the versions in use.
 
 ### Adding Actions: read for Job Names
@@ -229,7 +236,7 @@ A pool's scale set is not a VM. Removing an on-demand pool, or changing its
 `scale_set`, leaves the set on GitHub; [Removing an Unwanted Scale Set](./windows-pools.md#removing-an-unwanted-scale-set)
 gives the steps in the repository's settings, which are the same on both hosts.
 
-The runtime deletes leftover job VMs only for pools that are configured, so a VM of a
+The current build's runtime deletes leftover job VMs only for pools that are configured, so a VM of a
 pool that was removed from the configuration stays. Cleanup at `start` matches a job
 VM by the exact name form `crewshed-job-<pool>-<slot>-<yyyyMMddHHmmssfff>` and a
 configured pool's name, and it never touches a golden VM, a build VM or any other VM.

@@ -8,67 +8,51 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::checkout;
-use crate::convert::ConversionFailure;
+use crate::convert::{ConversionFailure, convert_with_checks};
 use crate::edit::CONFIG_FILE_NAME;
 use crate::host_config::{
-    Checks, FileStatus, Loaded, Migration, MigrationFailure, StandardChecks, load_at_start,
-    load_at_start_all,
+    Checks, FileStatus, Loaded, Migration, MigrationFailure, load_at_start, load_at_start_all,
 };
 use crate::profile::Profile;
 use crate::runtime::clock::{Clock, SystemClock};
 use crate::runtime::log::Log;
-use crate::token_store::{StoreErrorKind, TokenKey, TokenStore};
+use crate::token_store::{TokenKey, TokenStore};
 use crate::validate::findings::{self, Finding};
 use crate::validate::{CheckoutRule, Validation};
 
 use super::store;
 
-/// what the store holds for one repository or organization.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum TokenFact {
-    Stored,
-    Missing,
-    /// the store holds something for it, or cannot say, and gives no token.
-    Unreadable {
-        kind: StoreErrorKind,
-        code: Option<i64>,
-    },
-}
+pub(super) use crate::agent::tokens::TokenFact;
 
 /// the configuration as the core holds it.
 pub(super) struct Configured {
     /// where `config.toml` is, or would be.
     pub path: PathBuf,
-    pub loaded: Loaded,
+    pub loaded: std::sync::Arc<Loaded>,
     /// what is wrong with `config.toml`, or with the `config.json` that was not
     /// converted.
     pub problems: Vec<Finding>,
+    pub problems_omitted: u32,
     pub tokens: BTreeMap<TokenKey, TokenFact>,
 }
 
 /// the library's checks, which also keep the parts of each problem of a file that
 /// they refuse.
 struct Keeping<'a> {
-    inner: StandardChecks<'a>,
-    found: RefCell<Vec<Finding>>,
+    rule: CheckoutRule<'a>,
+    found: RefCell<(Vec<Finding>, u32)>,
 }
 
 impl Checks for Keeping<'_> {
     fn check_toml(&self, bytes: &[u8], profile: Profile) -> Validation {
-        let validation = self.inner.check_toml(bytes, profile);
-        if validation.outcome.is_err() {
-            self.found
-                .replace(findings::of_toml(bytes, profile, self.inner.rule));
-        }
+        let (validation, findings, omitted) = findings::check_toml(bytes, profile, self.rule);
+        self.found.replace((findings, omitted));
         validation
     }
 
     fn check_json(&self, bytes: &[u8], profile: Profile) -> Validation {
-        let validation = self.inner.check_json(bytes, profile);
-        if validation.outcome.is_err() {
-            self.found
-                .replace(findings::of_json(bytes, profile, self.inner.rule));
-        }
+        let (validation, findings, omitted) = findings::check_json(bytes, profile, self.rule);
+        self.found.replace((findings, omitted));
         validation
     }
 
@@ -79,7 +63,11 @@ impl Checks for Keeping<'_> {
         source: &Path,
         clock: &C,
     ) -> Result<String, ConversionFailure> {
-        self.inner.convert(json, profile, source, clock)
+        let conversion = Keeping {
+            rule: self.rule,
+            found: RefCell::default(),
+        };
+        convert_with_checks(json, profile, source, &conversion, clock)
     }
 }
 
@@ -91,7 +79,7 @@ pub(super) fn read(
     reread_pause: Duration,
     log: &dyn Log,
 ) -> Configured {
-    let mut configured = load(folder, profile, true);
+    let mut configured = load(folder, profile, Read::Launch);
     report(
         &configured.loaded,
         &configured.problems,
@@ -103,35 +91,40 @@ pub(super) fn read(
 }
 
 pub(super) fn for_list(folder: &Path, profile: Profile, tokens: &dyn TokenStore) -> Configured {
-    let mut configured = load(folder, profile, false);
+    let mut configured = load(folder, profile, Read::Again(Migration::None));
     configured.read_tokens(tokens, Duration::ZERO, None);
     configured
 }
 
-fn load(folder: &Path, profile: Profile, at_start: bool) -> Configured {
+pub(super) enum Read {
+    Launch,
+    Again(Migration),
+}
+
+pub(super) fn load(folder: &Path, profile: Profile, read: Read) -> Configured {
     let path = folder.join(CONFIG_FILE_NAME);
     // the configuration lives outside any checkout, so the rule is applied from each
     // diagnostic directory's own place too
     let above = checkout::find(&path);
     let checks = Keeping {
-        inner: StandardChecks {
-            rule: CheckoutRule::AboveAndAtSink(above.as_deref()),
-        },
+        rule: CheckoutRule::AboveAndAtSink(above.as_deref()),
         found: RefCell::default(),
     };
-    let loaded = if at_start {
-        load_at_start(folder, profile, &SystemClock, &checks)
-    } else {
-        // listing must neither migrate JSON nor fall back to a previously valid file
-        let empty = Loaded {
-            file: FileStatus::Missing,
-            in_use: None,
-            migration: Migration::None,
-            problems: Vec::new(),
-        };
-        load_at_start_all(folder, profile, &SystemClock, &checks, &empty)
+    let loaded = match read {
+        Read::Launch => load_at_start(folder, profile, &SystemClock, &checks),
+        Read::Again(migration) => {
+            // only launch migrates JSON. a runner start remembers the outcome
+            // but never uses an old TOML plan in place of a broken or missing file.
+            let previous = Loaded {
+                file: FileStatus::Missing,
+                in_use: None,
+                migration,
+                problems: Vec::new(),
+            };
+            load_at_start_all(folder, profile, &SystemClock, &checks, &previous)
+        }
     };
-    let mut problems = checks.found.into_inner();
+    let (mut problems, problems_omitted) = checks.found.into_inner();
     if problems.is_empty() {
         // a file that the system could not read, or that is too large to check, was
         // never given to the rules; these words are the loader's own
@@ -151,12 +144,31 @@ fn load(folder: &Path, profile: Profile, at_start: bool) -> Configured {
     }
     Configured {
         path,
-        loaded,
+        loaded: loaded.into(),
         problems,
+        problems_omitted,
         tokens: BTreeMap::new(),
     }
 }
 impl Configured {
+    pub(super) fn keep_json(&mut self, previous: &Self) {
+        std::sync::Arc::make_mut(&mut self.loaded).in_use = previous
+            .loaded
+            .in_use
+            .as_ref()
+            .filter(|current| current.origin == crate::host_config::Origin::Json)
+            .cloned();
+    }
+
+    pub(super) fn runner_read(&self) -> Read {
+        Read::Again(match &self.loaded.migration {
+            Migration::Failed(MigrationFailure::JsonRejected(_)) => {
+                Migration::Failed(MigrationFailure::JsonRejected(Vec::new()))
+            }
+            migration => migration.clone(),
+        })
+    }
+
     fn read_tokens(
         &mut self,
         tokens: &dyn TokenStore,

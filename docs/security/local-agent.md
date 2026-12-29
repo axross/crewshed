@@ -12,8 +12,8 @@ The resident agent holds the lock, handles credentials and runs jobs. The app an
 [protocol version 2](../core/agent-protocol.md#protocol-version-2).** In the
 [core service](../core/core-service.md) design, of which only a part is built,
 the core takes the
-agent's place and serves [protocol version 3](../core/protocol-v3.md) to a
-[command line](../core/command-line.md) and the GUI.
+agent's place and serves [protocol version 3](../core/protocol-v3.md) to the
+[`crewshed` CLI](../core/command-line.md) and the GUI.
 
 ## One Instance per Machine, Reached Only by Its User
 
@@ -38,9 +38,9 @@ neither the caller's limits nor its settings:
 - The reason that a refused core leaves is in a file that only the user can read,
   and a client reads only the one of its own attempt.
 
-The CLI's single-instance lock and control channel decide who can start, stop, or
+The library's single-instance lock and control channel decide who can start, stop, or
 query the process that holds every pool's token, so who can reach them is a
-security rule. [CLI](../core/foreground-instance.md#the-instance-layer) owns how each is
+security rule. [The instance layer](../core/foreground-instance.md#the-instance-layer) owns how each is
 built: its names, modes, and checks.
 
 - The lock is machine-wide and no child process inherits it. Every local user can
@@ -97,12 +97,12 @@ built: its names, modes, and checks.
 
 ## The Agent Keeps Tokens in the Operating System's Store
 
-The app asks its agent to write tokens. The command line
+The app asks its agent to write tokens. The `crewshed` CLI
 [asks the core](../core/core-service.md#what-the-core-owns), which uses the same
 keys. [`tokens.set`](../core/protocol-v3.md#secrets) is the one request that
-carries a token, and the command line
+carries a token, and the CLI
 [reads one only from standard input or a hidden prompt](../core/command-line.md#secrets).
-Both packages, the GUI's and the command line's,
+Both packages, the GUI's and the CLI's,
 [sign the core with one identifier and team](../core/core-service.md#where-a-core-runs).
 [Another Build's Item on
 macOS](../core/token-store.md#another-builds-item-on-macos) says how the core is
@@ -114,7 +114,7 @@ whether one is stored.
 
 The resident agent reads each token from the operating system's
 credential store, not from a file, and it receives a token from a client over its
-control channel. [CLI](../core/token-store.md#the-token-store) owns how the store is
+control channel. [The token store](../core/token-store.md#the-token-store) owns how the store is
 named and used.
 
 - On Windows a token is a generic credential in the user's Credential Manager,
@@ -215,7 +215,7 @@ Residual risks, accepted on a single-user host:
 ## Tokens Stay Out of the Log, and Job Clients End With `start`
 
 `start` holds every pool's token and each slot's JIT configuration for as long as it
-runs, and it writes a log that lives after it. [CLI](../core/foreground-commands.md#running-a-host)
+runs, and it writes a log that lives after it. [Foreground host commands](../core/foreground-commands.md#running-a-host)
 owns how the log is written and masked and how its children are contained.
 
 - No token or JIT configuration reaches a log line, the terminal, a debug form, an
@@ -266,7 +266,7 @@ path; these are the properties it keeps.
   undefined key, and the conversion from JSON leaves `tokenPath` behind, so a file in
   this format cannot name a token's location. A test,
   `no_key_the_schema_defines_holds_a_credential` in
-  `cli/src/validate/toml_schema.rs`, fails when a key the schema defines is named for
+  `cli/config/src/validate/toml_schema.rs`, fails when a key the schema defines is named for
   a credential.
 - A syntax error and a wrong-type problem carry only the key path, the line, the
   column, and fixed text. The reader never uses the parser's display text, which
@@ -309,7 +309,7 @@ The agent's `config_read`, `config_edit` and `config_reload` methods change the
 configuration, which decides the repositories runners register to, their labels and
 the folder diagnostics are exported to, and an applied edit or reload also puts the
 file's `[lifecycle]` settings in effect, such as the Run key value and keep-awake.
-[CLI](../core/config-protocol.md#editing-the-configuration)
+[Editing the configuration](../core/config-protocol.md#editing-the-configuration)
 owns the methods; these are the properties they keep.
 
 - Only the agent's own user reaches the channel, under
@@ -356,14 +356,14 @@ Residual risks, accepted on a single-user host:
 ## Diagnostic Evidence Stays Private
 
 A diagnostic container's bundle holds what the collector observed during a job, and
-the job ran code from the repository. [CLI](../core/diagnostics.md#diagnostics) owns
+the job ran code from the repository. [Diagnostics](../core/diagnostics.md#diagnostics) owns
 how a bundle is written.
 
 - The sink is a directory the operator created, outside the checkout and private
-  to the user who runs the CLI, so the evidence reaches no other user and none of
-  the repository's files. The CLI refuses a sink that fails its checks and never
+  to the user running the host process, so the evidence reaches no other user and none of
+  the repository's files. The library refuses a sink that fails its checks and never
   creates, repairs, or relaxes one; the checks and the modes a bundle is written
-  with are under Sink checks in [CLI](../core/diagnostics.md#diagnostics).
+  with are under Sink checks in [Diagnostics](../core/diagnostics.md#diagnostics).
 - For `start` the checkout is the one above the configuration file; the agent's
   configuration lives outside any checkout, so the agent finds the checkout from
   the sink itself, the first directory at or above it that holds both `.git` and
@@ -371,11 +371,11 @@ how a bundle is written.
   link-free comparison and the per-profile case rule ([The Checkout
   Rule](../core/json-validation.md#the-checkout-rule)). A sink the agent could not look at
   from its own place, such as a path of another host, is not compared.
-- On Windows the CLI does not check the sink's owner or access rules, because no
+- On Windows the library does not check the sink's owner or access rules, because no
   safe call reads them; a bundle inherits the sink's rules. The operator's ACL step
   in
   [Windows Runner Host](../runner-hosts/windows-diagnostics.md#collecting-private-diagnostics)
-  is the only protection on a host that runs the CLI. A sink whose rules admit
+  is the only protection on a host that runs the library. A sink whose rules admit
   another user would expose the evidence to that user. This is accepted on a
   single-user host, with the ACL step kept in the procedure.
 - The sink is never mounted into a job. The container's evidence leaves it only
@@ -383,14 +383,14 @@ how a bundle is written.
   reader that accepts only the collector's regular files, by name, within fixed
   sizes, so a job cannot write a link, a path outside its bundle, or more than
   40 MiB.
-- A bundle is untrusted evidence. The CLI never prints or logs its contents, and a
+- A bundle is untrusted evidence. The library never prints or logs its contents, and a
   warning names only the pool, the container, and the gap.
 - A labelled container is removed only by a finalisation or by the manual
   recovery, so a later `start` with the pool's diagnostics off does not destroy its
-  evidence. [CLI](../core/diagnostics.md#diagnostics) owns when a finalisation
+  evidence. [Diagnostics](../core/diagnostics.md#diagnostics) owns when a finalisation
   exports, and the cases where it removes a container without an export.
 - A container with the diagnostics label of Marshal 0.3.0 is never stopped,
-  exported or removed by the CLI, only by
+  exported or removed by the library, only by
   [its manual recovery](../runner-hosts/windows-diagnostics.md#recover-a-diagnostic-container-that-marshal-left).
   That recovery is an exception to the archive reader above: the operator copies the
   collector's directory with `docker cp`, which does not restrict names, links or
@@ -402,17 +402,17 @@ how a bundle is written.
   deletes it, and a leftover at the next `start`. Each reports a diagnostic gap that
   names only the pool, the VM or container, and the gap. The paragraph "Evidence a
   VM loses" in the [Tart backend](../core/tart-backend.md#tart-backend) section of the
-  CLI document owns the cases.
+  library documentation owns the cases.
 
 ## `build` Builds Only What the Binary Embeds
 
-The runner image every job runs in is built by `build` from the definition the CLI
+The runner image every job runs in is built by `build` from the definition the library
 embeds when it is compiled, so what a host builds is what was reviewed and merged.
-[CLI](../core/build-images.md#build) owns the steps.
+[The build procedure](../core/build-images.md#build) owns the steps.
 
 - `build` reads nothing from a checkout, the working directory, or the
   environment for its context: the embedded Dockerfile and the files it copies,
-  streamed as an archive the CLI writes, are the whole context. A unit test fails
+  streamed as an archive the library writes, are the whole context. A unit test fails
   when the embedded set is not exactly the Dockerfile and every file it copies.
 - Only a debug build can name another definition, for the real-Docker test, and a
   release build ignores the request, as it ignores the other test overrides; a CI

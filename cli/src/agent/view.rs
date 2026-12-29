@@ -167,6 +167,63 @@ pub fn migration_failure_text(failure: &MigrationFailure) -> String {
 }
 
 impl View<'_> {
+    /// each pool keeps the key of the target it displays. cleanup may still
+    /// belong to a repository that the configuration no longer names.
+    pub(crate) fn pools(&self, entries: &[Entry], leaving: &[Entry]) -> Vec<(TokenKey, PoolInfo)> {
+        let pools = self.board.pool_rows();
+        let slots = self.board.slot_rows();
+        let (pools, slots) = (by_name(&pools), by_name(&slots));
+        let mut rows: Vec<_> = entries
+            .iter()
+            .map(|entry| self.pool(entry, &pools, &slots))
+            .collect();
+        // keep removed pools visible until their slots stop. a name that
+        // returns to the file already has a configured row.
+        for entry in leaving
+            .iter()
+            .filter(|entry| !entries.iter().any(|named| named.name == entry.name))
+        {
+            let (key, mut pool) = self.pool(entry, &pools, &slots);
+            pool.runners
+                .retain(|runner| runner.reason.as_deref() == Some(LEAVING));
+            if !pool.runners.is_empty()
+                || pool
+                    .on_demand
+                    .as_ref()
+                    .is_some_and(|info| info.cleanup_incomplete)
+            {
+                pool.state = "stopped".to_string();
+                pool.reason = Some(LEAVING.to_string());
+                pool.slots = 0;
+                rows.push((key, pool));
+            }
+        }
+        for listener in self
+            .listeners
+            .values()
+            .filter(|view| view.has_pending_cleanup())
+        {
+            if rows
+                .iter()
+                .any(|(_, pool)| pool.name == listener.logical_name)
+            {
+                continue;
+            }
+            let key = TokenKey::for_pool(&listener.target());
+            let pool = PoolInfo {
+                name: listener.logical_name.clone(),
+                repository: key.to_string(),
+                state: "stopped".to_string(),
+                reason: Some(LEAVING.to_string()),
+                has_token: self.tokens.has_token(&key),
+                on_demand: self.on_demand(&listener.logical_name, None, &key),
+                ..PoolInfo::default()
+            };
+            rows.push((key, pool));
+        }
+        rows
+    }
+
     /// the snapshot, not yet fitted to the message limit.
     #[must_use]
     pub fn snapshot(&self) -> Snapshot {
@@ -206,64 +263,15 @@ impl View<'_> {
             images: self.image().into_iter().chain(self.macos_image()).collect(),
             ..Snapshot::default()
         };
-        if let Some(plan) = inner.plan() {
+        let plan = inner.plan();
+        if let Some(plan) = plan {
             self.token_rows(&plan.entries, &mut snapshot);
-            if inner.restart_due.is_none() {
-                let pool_rows = self.board.pool_rows();
-                let slot_rows = self.board.slot_rows();
-                let (pools, slots) = (by_name(&pool_rows), by_name(&slot_rows));
-                snapshot.pools = plan
-                    .entries
-                    .iter()
-                    .map(|entry| self.pool(entry, &pools, &slots))
-                    .collect();
-                // a pool an apply removes is listed until its slots have stopped, the
-                // apply's end included; one the file names again is listed as that
-                let removed = inner
-                    .leaving
-                    .iter()
-                    .filter(|entry| !plan.entries.iter().any(|named| named.name == entry.name));
-                for entry in removed {
-                    let mut pool = self.pool(entry, &pools, &slots);
-                    pool.runners
-                        .retain(|runner| runner.reason.as_deref() == Some(LEAVING));
-                    if !pool.runners.is_empty()
-                        || pool
-                            .on_demand
-                            .as_ref()
-                            .is_some_and(|info| info.cleanup_incomplete)
-                    {
-                        pool.state = "stopped".to_string();
-                        pool.reason = Some(LEAVING.to_string());
-                        pool.slots = 0;
-                        snapshot.pools.push(pool);
-                    }
-                }
-            }
         }
-        for listener in self
-            .listeners
-            .values()
-            .filter(|view| view.has_pending_cleanup())
-        {
-            if snapshot
-                .pools
-                .iter()
-                .any(|pool| pool.name == listener.logical_name)
-            {
-                continue;
-            }
-            let key = TokenKey::for_pool(&listener.target());
-            snapshot.pools.push(PoolInfo {
-                name: listener.logical_name.clone(),
-                repository: key.to_string(),
-                state: "stopped".to_string(),
-                reason: Some(LEAVING.to_string()),
-                has_token: self.tokens.has_token(&key),
-                on_demand: self.on_demand(&listener.logical_name, None, &key),
-                ..PoolInfo::default()
-            });
-        }
+        let rows = match plan {
+            Some(plan) if inner.restart_due.is_none() => self.pools(&plan.entries, &inner.leaving),
+            _ => self.pools(&[], &[]),
+        };
+        snapshot.pools = rows.into_iter().map(|(_, pool)| pool).collect();
         snapshot.runners_up = snapshot.pools.iter().map(|pool| pool.runners_up).sum();
         snapshot.runners_wanted = snapshot.pools.iter().map(|pool| pool.slots).sum();
         snapshot
@@ -306,7 +314,7 @@ impl View<'_> {
         entry: &Entry,
         pools: &RowsByName<'_, PoolState>,
         slots: &RowsByName<'_, SlotState>,
-    ) -> PoolInfo {
+    ) -> (TokenKey, PoolInfo) {
         let listener_key = self
             .listeners
             .get(&entry.name)
@@ -403,7 +411,7 @@ impl View<'_> {
                 Some(runner_group.clone()),
             ),
         };
-        PoolInfo {
+        let pool = PoolInfo {
             name: entry.name.clone(),
             repository,
             organization,
@@ -420,14 +428,15 @@ impl View<'_> {
             slots: entry.slots,
             runners,
             // an on-demand pool registers under its scale set's name alone
-            labels: entry.scale_set.is_none().then(|| entry.labels.clone()),
+            labels: entry.scale_set.is_none().then(|| entry.labels.to_vec()),
             diagnostics: self.diagnostics(entry),
             on_demand: self.on_demand(
                 &entry.name,
                 entry.scale_set.as_ref(),
                 listener_key.as_ref().unwrap_or(&key),
             ),
-        }
+        };
+        (key, pool)
     }
 
     /// the live listener remains authoritative while an edit waits for its cleanup.
@@ -648,7 +657,7 @@ mod tests {
             scale_set: None,
             slots: 2,
             token_path: None,
-            labels: Vec::new(),
+            labels: std::sync::Arc::default(),
             cpus: 1.0,
             memory_gb: 8,
             volumes: Vec::new(),
@@ -815,7 +824,7 @@ mod tests {
     fn an_always_on_entry_keeps_its_labels_while_its_old_listeners_cleanup_is_pending() {
         let labels = platform_and_routing_labels();
         let mut edited = entry();
-        edited.labels.clone_from(&labels);
+        edited.labels = labels.as_slice().into();
         let listeners = BTreeMap::from([("pool".to_string(), listener_of("owner", "repository"))]);
         let tokens = StoreTokens::new(None, Duration::ZERO);
         let snapshot = snapshot_with(&Board::default(), None, edited, &listeners, &tokens);
@@ -1161,7 +1170,7 @@ mod tests {
     fn an_always_on_pool_reports_its_labels_in_every_state_it_is_listed_in() {
         let labels = platform_and_routing_labels();
         let mut always_on = entry();
-        always_on.labels.clone_from(&labels);
+        always_on.labels = labels.as_slice().into();
         let states = [
             ("running", Some(PoolState::Running)),
             ("preparing", Some(PoolState::Preparing)),
@@ -1248,7 +1257,7 @@ disk_gb = 40
     fn an_on_demand_pool_and_a_listeners_cleanup_alone_report_no_labels() {
         let mut on_demand = entry();
         on_demand.scale_set = Some("axmc-pool".to_string());
-        on_demand.labels = vec!["axmc-pool".to_string()];
+        on_demand.labels = ["axmc-pool".to_string()].into();
         let tokens = StoreTokens::new(None, Duration::ZERO);
         let snapshot = snapshot_with(
             &Board::default(),
@@ -1278,7 +1287,7 @@ disk_gb = 40
     fn a_pool_an_apply_removes_still_reports_its_labels_while_it_is_listed() {
         let labels = platform_and_routing_labels();
         let mut leaving = entry();
-        leaving.labels.clone_from(&labels);
+        leaving.labels = labels.as_slice().into();
         let mut inner = running_with(Vec::new());
         inner.leaving.push(leaving);
         let board = Board::default();

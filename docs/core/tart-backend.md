@@ -32,7 +32,7 @@ VM's contents. A golden VM's name,
 `crewshed-golden-linux-g<golden VM version>-c<image contract version>-r<runner version>-<yyyyMMddHHmmss>`,
 records what the image's labels record, so nothing boots. The newest golden VM by its
 build second decides, whatever its versions. It matches when its golden VM version
-and image contract version are this CLI's, and a runner version that differs is not a
+and image contract version are the library's, and a runner version that differs is not a
 mismatch, as for an image. It feeds the image check's outcomes, so the texts and
 refusals are today's, naming the golden VM instead of an image: no golden VM is
 missing, and one built for another golden VM version or contract version is
@@ -187,9 +187,9 @@ backend's reserve out of its container steps. The Tart backend reserves 10 s
 removal takes 6 s more, and the release the remaining 10 s, which ends at 28 s, the
 exit deadline; a diagnostic container's stop, export and removal end 6 s earlier for the
 same reason. The container backend reserves nothing, so its steps are unchanged.
-The 10 s is the CLI's: 5 s graceful, 2 s forced, 2 s deletion and 1 s listing. A VM
-the CLI could not delete within it is deleted by its [VM shim](#the-vm-shim), which
-has its own 15 s once the CLI has dropped the liveness pipe, even after the CLI has
+The library has 10 s: 5 s graceful, 2 s forced, 2 s deletion and 1 s listing. A VM
+the library could not delete within it is deleted by its [VM shim](#the-vm-shim), which
+has its own 15 s once the host process has dropped the liveness pipe, even after the process has
 exited. The worst path is 12 s + 6 s + 10 s = 28 s, with no slack, so a double fault,
 a `tart` call that hangs to its bound, can leave a VM for its shim, which deletes it
 within 15 s after `start` exits, or for the next `start`. A VM that neither deleted
@@ -230,7 +230,7 @@ today's.
 cases: a second SIGINT, which skips the export and deletes the VM where a container
 would be killed and kept; a `start` that ends while it still holds the VM, whose
 [VM shim](#the-vm-shim) deletes it when the liveness pipe closes; and the next
-`start`, which deletes a leftover. The shim also deletes a VM that the CLI's release
+`start`, which deletes a leftover. The shim also deletes a VM that the library's release step
 could not delete before `start` exited; for a diagnostic VM the export was attempted
 in the stop sequence before that release, so this is not a fourth case, but the shim
 cannot tell that the export succeeded, so its gap line can name evidence that stands
@@ -244,7 +244,7 @@ line names only evidence that was lost. The forced stop's warning says the VM
 "will be deleted" when the hosts are released, because the deletion can still fail.
 
 Every VM of a diagnostics-enabled pool that is deleted in these cases is reported as
-a diagnostic gap, whether or not a job ran in it, because the CLI cannot tell a VM
+a diagnostic gap, whether or not a job ran in it, because the library cannot tell a VM
 that holds evidence from an idle one without booting it. The next `start` reports a
 leftover before it deletes it (`delete_leftover_host`), so a leftover whose deletion
 then fails is still reported, and the VM shim reports a VM only once it has deleted
@@ -282,31 +282,31 @@ same backend. `axmc_signals.rs` tests the last row with a busy runner.
 
 ## The VM Shim
 
-The VM shim is the CLI run again as the hidden `crewshed vm-shim --name <vm> -- <tart>`
+The VM shim is the host executable run again as the hidden `crewshed vm-shim --name <vm> -- <tart>`
 on Unix. It starts `tart run` for the VM, with the arguments of `tart::args`, in a
 process group of its own. Its standard input is the read end of a liveness pipe whose
-write end only the CLI holds. It holds no lock: the instance lock is never passed to
+write end only the host process holds. It holds no lock: the instance lock is never passed to
 it, and a test shows the lock free while a shim lives.
 
 - When `tart run` ends while the pipe is open, the shim relays what Tart printed, its
   standard error and then its standard output, to its own standard output, and exits
   with Tart's code, or 128 plus the signal number when a signal ended it. It deletes
-  nothing, because the CLI is still there and deletes the VM itself: a job VM when its
+  nothing, because the host process is still there and deletes the VM itself: a job VM when its
   slot releases it, and a build VM when the build fails (one that stopped after a
-  successful build is renamed to the golden name instead). A VM the CLI could not delete is left to the next
+  successful build is renamed to the golden name instead). A VM the library could not delete is left to the next
   `start`, for a job VM, or the next `build`, for a build VM.
 - When the pipe closes, the shim stops the VM (`stop --timeout 5` within 8 s, then
   `stop --timeout 0` within 3 s when that fails), deletes it within 4 s, and exits 0.
   It exits 1 when the deletion fails or the 15 s run out. A shim started for a
   diagnostics-enabled pool's VM (`--diagnostic-pool <pool>`) also writes
   `WARNING: Diagnostic gap in pool <pool>, job VM <vm>: <text>` to its standard
-  error, which it shares with the CLI, once the VM is deleted. It cannot tell a VM
+  error, which it shares with the host process, once the VM is deleted. It cannot tell a VM
   holding evidence from an idle one, so it reports each VM it deletes, and none that
   was already gone. None of its `tart` calls
   prunes, which `TART_NO_AUTO_PRUNE=1` sets.
 
 The shim takes any VM name, so the build command can hold a build VM the same way.
-`HeldVm` is the CLI's end: it starts the shim, keeps the write end of the pipe, and
+`HeldVm` is the host process's end: it starts the shim, keeps the write end of the pipe, and
 closes it when it is dropped.
 
 ## Host Prerequisites

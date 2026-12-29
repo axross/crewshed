@@ -31,6 +31,11 @@ pub(crate) const REPOSITORY: Limit = Limit::new(
 );
 /// as long as the configuration lets a pool's name be.
 pub(crate) const POOL: Limit = Limit::new(1, 64, Characters::Any);
+pub(crate) const CONFIG_KEY: Limit = Limit::new(1, 64, Characters::Any);
+pub(crate) const REVISION: Limit = Limit::new(1, 64, Characters::Any);
+pub(crate) const SCALE_SET: Limit = Limit::new(1, 45, Characters::Any);
+pub(crate) const CONFIG_BYTES: usize = 1024 * 1024;
+pub(crate) const CONFIG_TEXT: Limit = Limit::new(0, CONFIG_BYTES, Characters::Any);
 pub(crate) const EVIDENCE_NAME: Limit = Limit::new(1, 200, Characters::Any);
 
 /// the length of a text, in Unicode scalar values, and the characters it takes.

@@ -3,8 +3,9 @@
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 
-use crate::error::ErrorData;
+use crate::error::{ErrorData, Problem};
 use crate::loss::Loss;
 use crate::operation::Operation;
 use crate::state::{Activity, Leftover, Runners};
@@ -71,6 +72,37 @@ pub struct Subscribed {
     pub subscription: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ConfigRead {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revision: Option<String>,
+    pub status: String,
+    pub settings: Map<String, Value>,
+    pub pools: Vec<Value>,
+    pub problems: Vec<Problem>,
+    pub problems_omitted: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PoolEffect {
+    pub pool: String,
+    pub change: String,
+    pub runners_before: u32,
+    pub runners_after: u32,
+    pub stops_runners: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ConfigCheck {
+    pub valid: bool,
+    pub problems: Vec<Problem>,
+    pub problems_omitted: u32,
+    /// null when the command checked the file offline.
+    pub effects: Option<Vec<PoolEffect>>,
+    /// null when the command checked the file offline.
+    pub repositories_released: Option<Vec<String>>,
+}
+
 /// the document of `core start`, which has no method of its own.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CoreStarted {
@@ -107,6 +139,31 @@ pub struct StopWithoutAnswer {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Tokens {
     pub tokens: Vec<TokenEntry>,
+}
+
+/// the result of `tokens.verify`, including unsuccessful checks.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct TokenVerification {
+    pub tokens: Vec<VerifiedToken>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct VerifiedToken {
+    #[serde(flatten)]
+    pub owner: Owner,
+    pub runners: AccessCheck,
+    /// only repositories have a workflow check.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workflows: Option<AccessCheck>,
+    pub registration_permission: String,
+    pub registration_write: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct AccessCheck {
+    pub state: String,
+    pub reason: String,
+    pub next_step: String,
 }
 
 /// the result of `tokens.set` and `tokens.remove`.

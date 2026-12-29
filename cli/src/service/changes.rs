@@ -55,9 +55,7 @@ pub(super) fn between(old: &State, new: &State) -> (Changes, Removals) {
         organizations,
         pools,
         leftovers: whole(&old.leftovers, &new.leftovers),
-        // an update cannot say that this went away, and it never does: it is what the
-        // last start removed, so once a start has set it only a later start replaces
-        // it, with no items where that start removed nothing.
+        // omission means unchanged. the connection sends a snapshot to clear this field.
         removed: whole(&old.removed, &new.removed).flatten(),
         operations,
     };

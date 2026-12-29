@@ -1,0 +1,34 @@
+name: Windows CLI Installer
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/windows-cli-installer.yaml
+      - .github/scripts/build-cli-msi.ps1
+      - .github/scripts/crewshed-cli.wxs
+      - .github/scripts/fetch-wix.sh
+      - .github/scripts/tests/test-cli-msi.ps1
+      - .github/scripts/tests/test-cli-msi-user.ps1
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Fetch Pinned WiX
+        shell: bash
+        run: bash .github/scripts/fetch-wix.sh "$RUNNER_TEMP/wix"
+      - name: Test The CLI Installer As A Standard User
+        shell: powershell
+        run: .\.github\scripts\tests\test-cli-msi.ps1 -WixDirectory "$env:RUNNER_TEMP\wix"

@@ -143,7 +143,7 @@ for the case variant.
 
 ## Validation Rules
 
-The CLI and its fixtures alone define the rules. A change to a rule changes the
+The library and its fixtures alone define the rules. A change to a rule changes the
 fixtures and their expectations in the same change; [Fixtures and
 Tests](./configuration-fixtures.md#fixtures-and-tests) says how they are read. `validate` is a pure function
 from the file's bytes and a profile to a plan or an ordered list of errors, and it
@@ -235,7 +235,7 @@ configuration prints its summary on standard output, with lines ending in `\n`:
 
 ### Inputs the Fixtures Pin
 
-Each input below is a rule of the CLI. Each is either a fixture under
+Each input below is a rule of the library. Each is either a fixture under
 [`tests/host-configuration/rust/raw/`](../../tests/host-configuration/rust/raw),
 whose bytes MUST NOT be reformatted, or a test where the input is not a file.
 `comment.json`, `trailing-comma.json`, `leading-zero-integer.json`,
@@ -243,18 +243,18 @@ whose bytes MUST NOT be reformatted, or a test where the input is not a file.
 `lone-surrogate-escape.json` pin the strict-JSON row, `invalid-utf8.json` the UTF-8
 row, and `root-array.json` the root row. The other inputs in the strict-JSON row have
 no fixture. The case-folding rows are not files:
-`fold::tests::simple_folding_equates_the_declared_pairs` in `cli/src/fold.rs` pins
+`fold::tests::simple_folding_equates_the_declared_pairs` in `cli/config/src/fold.rs` pins
 them. The depth and size rows are tests, not fixtures:
-`the_depth_limit_is_128_levels_below_the_root` in `cli/src/json.rs` and the size
+`the_depth_limit_is_128_levels_below_the_root` in `cli/config/src/json.rs` and the size
 test named under [Running It](./entry-points.md#running-it).
 
 | Input                                                                                                                                                                                                                                                                       | Rule                                                               |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| A missing file, truncated or otherwise invalid JSON, two keys that differ only in case, an empty key                                                                                                                                                                        | Rejected with the CLI's own wording                                |
+| A missing file, truncated or otherwise invalid JSON, two keys that differ only in case, an empty key                                                                                                                                                                        | Rejected with the library's own wording                            |
 | A value more than 128 levels below the root, a file over 1 MiB                                                                                                                                                                                                              | Rejected                                                           |
 | Invalid UTF-8                                                                                                                                                                                                                                                               | Rejected                                                           |
 | A non-object root                                                                                                                                                                                                                                                           | Rejected, keeping the path in the header; a root array is rejected |
-| Anything outside RFC 8259 (strict JSON): comments, trailing commas, single-quoted strings, unquoted property names, leading zeros (`01`), `.5`, `0x2`, `NaN`, no-break space or form-feed whitespace, a trailing NUL, U+2028 after the document, and lone surrogate escapes | Rejected with the CLI's own wording                                |
+| Anything outside RFC 8259 (strict JSON): comments, trailing commas, single-quoted strings, unquoted property names, leading zeros (`01`), `.5`, `0x2`, `NaN`, no-break space or form-feed whitespace, a trailing NUL, U+2028 after the document, and lone surrogate escapes | Rejected with the library's own wording                            |
 | Token paths that differ in a way simple case folding does not equate, such as canonically equivalent forms or an ignorable character                                                                                                                                        | Different paths                                                    |
 | A `null` entry in `repositories`                                                                                                                                                                                                                                            | Rejected: `repositories[0]: must be an object`                     |
 | The checkout rule                                                                                                                                                                                                                                                           | Applied on both profiles                                           |

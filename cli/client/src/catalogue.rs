@@ -11,16 +11,82 @@ use serde_json::Value;
 use crate::error::{Category, ErrorData, Reason, ReasonCode, Retry};
 use crate::event::Update;
 use crate::params::{
-    CancelParams, HelloParams, NoParams, OperationParams, Params, RemoveTokenParams,
-    SetTokenParams, StartParams, StateWaitParams, StopParams, SubscribeParams, UnsubscribeParams,
+    CancelParams, ConfigCheckParams, HelloParams, NoParams, OperationParams, Params,
+    RemoveTokenParams, SetTokenParams, StartParams, StateWaitParams, StopParams, SubscribeParams,
+    UnsubscribeParams, VerifyTokensParams,
 };
 use crate::result::{
-    CoreStatus, Empty, Hello, OneOperation, Operations, OrPreview, Subscribed, TokenChanged, Tokens,
+    ConfigCheck, ConfigRead, CoreStarted, CoreStatus, CoreVersions, Empty, Hello, OneOperation,
+    Operations, OrPreview, StopWithoutAnswer, Subscribed, TokenChanged, TokenVerification, Tokens,
 };
 use crate::state::State;
 
+/// the document that the command line prints, including the results that
+/// have no method, and the error it writes to standard error.
+#[derive(Serialize, JsonSchema)]
+pub struct CommandLine {
+    #[serde(flatten)]
+    pub protocol: Description,
+    pub commands: std::collections::BTreeMap<String, Value>,
+    pub error: Value,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct CommandError<'a> {
+    #[serde(flatten)]
+    pub data: &'a ErrorData,
+    pub message: &'a str,
+}
+
+#[derive(JsonSchema, Serialize)]
+#[serde(untagged)]
+pub enum StopResult<T> {
+    Answer(Box<T>),
+    NoAnswer(StopWithoutAnswer),
+}
+
+#[must_use]
+pub fn command_line() -> CommandLine {
+    let commands = [
+        ("core start", written::<OrPreview<CoreStarted>>()),
+        (
+            "core stop",
+            written::<StopResult<OrPreview<OneOperation>>>(),
+        ),
+        ("core version", written::<CoreVersions>()),
+        ("core status", written::<CoreStatus>()),
+        ("runners start", written::<OneOperation>()),
+        (
+            "runners stop",
+            written::<StopResult<OrPreview<OneOperation>>>(),
+        ),
+        ("runners restart", written::<OrPreview<OneOperation>>()),
+        ("runners status", written::<State>()),
+        ("runners status --follow", written::<Update>()),
+        ("operations list", written::<Operations>()),
+        ("operations show", written::<OneOperation>()),
+        ("operations follow", written::<StopResult<OneOperation>>()),
+        ("operations cancel", written::<OrPreview<OneOperation>>()),
+        ("config show", written::<ConfigRead>()),
+        ("config check", written::<ConfigCheck>()),
+        ("tokens list", written::<Tokens>()),
+        ("tokens set", written::<TokenChanged>()),
+        ("tokens remove", written::<OrPreview<TokenChanged>>()),
+        ("tokens verify", written::<TokenVerification>()),
+        ("describe", written::<CommandLine>()),
+    ]
+    .into_iter()
+    .map(|(name, schema)| (name.to_string(), schema))
+    .collect();
+    CommandLine {
+        protocol: describe(),
+        commands,
+        error: written::<CommandError<'_>>(),
+    }
+}
+
 /// the methods of this version, in the order [`describe`] lists them.
-pub(crate) const METHODS: [&str; 19] = [
+pub const METHODS: [&str; 22] = [
     "core.hello",
     "core.ping",
     "core.status",
@@ -37,9 +103,12 @@ pub(crate) const METHODS: [&str; 19] = [
     "runners.start",
     "runners.stop",
     "runners.restart",
+    "config.read",
+    "config.check",
     "tokens.list",
     "tokens.set",
     "tokens.remove",
+    "tokens.verify",
 ];
 
 /// the result of `core.describe`.
@@ -102,9 +171,12 @@ pub fn describe() -> Description {
             method::<StartParams, OneOperation>("runners.start"),
             method::<StopParams, OrPreview<OneOperation>>("runners.stop"),
             method::<StopParams, OrPreview<OneOperation>>("runners.restart"),
+            method::<NoParams, ConfigRead>("config.read"),
+            method::<ConfigCheckParams, ConfigCheck>("config.check"),
             method::<NoParams, Tokens>("tokens.list"),
             method::<SetTokenParams, TokenChanged>("tokens.set"),
             method::<RemoveTokenParams, OrPreview<TokenChanged>>("tokens.remove"),
+            method::<VerifyTokensParams, TokenVerification>("tokens.verify"),
         ],
         topics: vec![TopicDescription {
             name: "state".to_string(),

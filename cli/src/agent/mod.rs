@@ -8,7 +8,7 @@ pub mod api;
 pub mod builder;
 pub mod channel;
 pub mod config;
-mod core;
+pub(crate) mod core;
 pub mod executable;
 pub mod log;
 pub mod machine;
@@ -16,9 +16,9 @@ pub(crate) mod on_demand;
 pub mod run;
 pub mod server;
 pub mod snapshot;
-mod state;
+pub(crate) mod state;
 pub mod tokens;
-mod view;
+pub(crate) mod view;
 pub mod wire;
 
 /// the agent's own version, which it gives in `welcome`: this library's package version,

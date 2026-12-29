@@ -783,6 +783,7 @@ impl<'a, B: Backend, K: Clock, R: Registrar, D: ImageBuilder, M: Monitor> Agent<
             log: self.log,
             board: &self.board,
             admitted: &self.admitted,
+            wait_for_recovery: false,
             drain: &self.drain,
             times: self.settings.times,
             steps: self.steps(),

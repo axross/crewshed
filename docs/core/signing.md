@@ -1,7 +1,7 @@
 ---
 type: Specification
 title: "Release signing identities"
-description: "Which signatures and identities bind the CLI, package and app artifacts?"
+description: "Which signatures and identities bind the marshal binary, package and app artifacts?"
 ---
 
 # Release signing identities
@@ -327,9 +327,9 @@ tool the scripts call.
 
 Apart from the CLI recovery release, `v0.2.0`, no file of a release was signed until
 M2's disk-image pull request 3: the first release after it, 0.3.0, carries a signed
-disk image. The commands that read the command line's signed macOS
-package are in this section of this document at the last command-line release's tag.
-[The Last Command-Line Release](./release-artifacts.md#the-last-command-line-release)
+disk image. The commands that read the `marshal` command's signed macOS
+package are in this section of this document at the last `marshal` release's tag.
+[The last `marshal` release](./release-artifacts.md#the-last-command-line-release)
 names that release and its tag and says how to open the file there. The commands for the
 Mac app's files are below.
 
@@ -337,8 +337,8 @@ Mac app's files are below.
 
 These commands show what a release's Mac files carry now that the signing jobs are
 wired into the release, in pull request 3; a release before the first one after it
-carries no disk image, and the command line's package is read at the last
-command-line release's tag. They
+carries no disk image, and the `marshal` package is read at the last
+`marshal` release's tag. They
 are information, not steps of the install procedure, and the answers below are what
 the documentation leads to expect. Release run 47263443910 measured the `spctl` answers
 for the disk image and the app on a hosted macOS runner, and no run on a Mac that has
@@ -372,5 +372,5 @@ spctl --assess --type execute -vv /Applications/Marshal.app
   `Marshal.app` it unpacks to is expected to pass with the app's identifier and the
   team of the disk image's app.
 
-The command line's signed macOS package is read with the commands in the
-Reading a Signature section of this document at the last command-line release's tag.
+The `marshal` command's signed macOS package is read with the commands in the
+Reading a Signature section of this document at the last `marshal` release's tag.

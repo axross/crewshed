@@ -253,6 +253,17 @@ pub trait Backend {
     /// never a mismatch.
     fn check_image(&self, image: &str) -> impl Future<Output = ImageCheck>;
 
+    /// a restart can count on the image only when the engine answers.
+    /// check the candidate plan without replacing the running one.
+    #[cfg(feature = "service")]
+    fn can_restart(&self, plan: &Plan) -> impl Future<Output = bool> {
+        async {
+            let image = super::pool::image_name(plan);
+            let check = self.check_image(image).await;
+            !matches!(check, ImageCheck::Unavailable(_)) && check.refusal(image).is_none()
+        }
+    }
+
     /// takes the pools of the plan a run is about to check or run, so a restart or a
     /// resume that read an edited configuration uses its pools.
     fn use_plan(&self, _plan: &Plan) {}
@@ -343,6 +354,19 @@ pub trait Backend {
     /// as a macOS job does.
     fn job_vm(&self, _host: &JobHost) -> Option<String> {
         None
+    }
+
+    /// job VMs still held after cleanup, except those retained for diagnostics.
+    #[cfg(feature = "service")]
+    fn remaining_vms(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    /// a failed batch gives no answer for an individual container unless its
+    /// backend can confirm removal, for example through release of its VM.
+    #[cfg(feature = "service")]
+    fn container_may_remain(&self, _name: &str) -> bool {
+        true
     }
 
     /// what the preparation of `host` waits for now, if anything.

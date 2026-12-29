@@ -1,0 +1,184 @@
+use super::*;
+use crewshed_client::loss::RunnerRef;
+
+fn running() -> Core {
+    Core::start_with(Limits::default(), |hub| {
+        hub.fleet.active = true;
+        hub.fleet.since = Some(std::time::SystemTime::now());
+        hub.fleet.loss.runners = vec![RunnerRef {
+            pool: "r".into(),
+            slot: 2,
+        }];
+        hub.publish();
+    })
+}
+
+#[tokio::test]
+async fn edits_use_the_current_revision_and_report_changes_against_the_running_pools() {
+    let core = running();
+    let mut peer = core.peer().await;
+    let before = peer.ask("state.get", json!({})).await["result"].clone();
+    assert_eq!(before["runners"]["running"], true);
+    let path = before["configuration"]["path"].as_str().unwrap();
+    let read = peer.ask("config.read", json!({})).await;
+    let revision = &read["result"]["revision"];
+    assert!(revision.is_string());
+    assert_eq!(read["result"]["settings"]["routing_label"], "axpc");
+    assert_eq!(read["result"]["pools"][0]["runners"], 2);
+    let edits = json!([
+        {"op":"remove_pool","pool":"d"},
+        {"op":"set","pool":"r","key":"runners","value":1},
+        {"op":"add_pool","values":{"name":"extra","repository":"o/new","runners":1}},
+        {"op":"set","pool":"extra","key":"labels","value":["another"]},
+        {"op":"unset","pool":"extra","key":"labels"},
+        {"op":"add_volume","pool":"extra","values":{"suffix":"cache","mount_path":"/cache"}},
+        {"op":"remove_volume","pool":"extra","suffix":"cache"}
+    ]);
+    let params = json!({"revision":revision,"edits":edits});
+    let checked = peer.ask("config.check", params.clone()).await;
+    assert_eq!(
+        checked["result"],
+        json!({
+            "valid":true,"problems":[],"problems_omitted":0,
+            "repositories_released":["o/d"],
+            "effects":[
+                {"pool":"r","change":"runners_removed","runners_before":2,"runners_after":1,"stops_runners":true},
+                {"pool":"extra","change":"added","runners_before":0,"runners_after":1,"stops_runners":false},
+                {"pool":"d","change":"removed","runners_before":1,"runners_after":0,"stops_runners":false}
+            ]
+        }),
+        "{checked}"
+    );
+    assert_eq!(std::fs::read_to_string(path).unwrap(), TWO_POOLS);
+    let changed = TWO_POOLS.replace("o/r", "o/new");
+    std::fs::write(path, &changed).unwrap();
+    let stale = peer.ask("config.check", params).await;
+    assert_eq!(reason(&stale), "config_changed");
+    let disk = peer.ask("config.check", json!({})).await;
+    assert_eq!(disk["result"]["repositories_released"], json!(["o/r"]));
+    assert_eq!(disk["result"]["effects"][0]["change"], "restarted");
+    assert_eq!(std::fs::read_to_string(path).unwrap(), changed);
+    assert_eq!(peer.ask("state.get", json!({})).await["result"], before);
+}
+
+#[tokio::test]
+async fn checking_invalid_and_reserved_edits_never_echoes_an_unknown_key() {
+    let core = core();
+    let mut peer = core.peer().await;
+    let disk = peer.ask("config.read", json!({})).await;
+    let planted = "ghp_plantedplantedplantedplanted";
+    for (edit, expected) in [
+        (
+            json!({"op":"set","key":"schema_version","value":2}),
+            "fixed_key",
+        ),
+        (
+            json!({"op":"unset","key":"lifecycle.keep_awake"}),
+            "use_settings",
+        ),
+        (json!({"op":"unset","key":planted}), "invalid_parameter"),
+        (
+            json!({"op":"unset","key":"pool[0].runners"}),
+            "invalid_parameter",
+        ),
+        (
+            json!({"op":"add_pool","values":{planted:"wrong"}}),
+            "unknown_parameter",
+        ),
+        (
+            json!({"op":"set","pool":"r","key":"repository","value":format!("o/{}", "x".repeat(101))}),
+            "invalid_parameter",
+        ),
+    ] {
+        let answer = peer
+            .ask(
+                "config.check",
+                json!({"revision":disk["result"]["revision"],"edits":[edit]}),
+            )
+            .await;
+        assert_eq!(reason(&answer), expected, "{answer}");
+        assert!(!answer.to_string().contains(planted));
+    }
+    let invalid = peer.ask("config.check",json!({"revision":disk["result"]["revision"],"edits":[{"op":"unset","key":"runners","pool":"r"}]})).await;
+    assert_eq!(invalid["result"]["valid"], false, "{invalid}");
+    assert!(!invalid["result"]["problems"].as_array().unwrap().is_empty());
+    let planted_file = format!("{planted} = 'secret'\n{TWO_POOLS}");
+    let checked = peer.ask("config.check", json!({"file":planted_file})).await;
+    assert_eq!(checked["result"]["valid"], false);
+    assert!(!checked.to_string().contains(planted));
+    assert_eq!(
+        peer.ask("config.read", json!({})).await["result"],
+        disk["result"]
+    );
+}
+
+#[tokio::test]
+async fn a_missing_file_is_not_migrated_on_a_read_or_check() {
+    let core = core();
+    let mut peer = core.peer().await;
+    let state = peer.ask("state.get", json!({})).await;
+    let path = std::path::Path::new(state["result"]["configuration"]["path"].as_str().unwrap());
+    std::fs::remove_file(path).unwrap();
+    let json_path = path.with_file_name("config.json");
+    std::fs::write(&json_path, "{}").unwrap();
+    let read = peer.ask("config.read", json!({})).await;
+    assert_eq!(read["result"]["status"], "missing");
+    assert!(read["result"].get("revision").is_none());
+    let checked = peer.ask("config.check", json!({})).await;
+    assert_eq!(checked["result"]["valid"], false);
+    assert_eq!(
+        checked["result"]["problems"][0]["message"],
+        "config.toml is missing"
+    );
+    assert!(!path.exists());
+    assert_eq!(std::fs::read_to_string(json_path).unwrap(), "{}");
+}
+
+#[tokio::test]
+async fn collisions_have_the_same_bounded_prefix_on_start_listing_and_live_checks() {
+    let count = 4_000;
+    let header = TWO_POOLS.split_once("[[pool]]").unwrap().0;
+    let file = format!(
+        "{header}{}",
+        "[[pool]]\nname='r'\nrepository='o/r'\nrunners=1\n".repeat(count)
+    );
+    assert!(file.len() < 1024 * 1024);
+    let core = Core::with_config(
+        Limits::default(),
+        |_| {},
+        Arc::new(MemoryTokenStore::default()),
+        &file,
+    );
+    let mut peer = core.peer().await;
+    let state = peer.ask("state.get", json!({})).await;
+    let config = &state["result"]["configuration"];
+    let problems = &config["problems"];
+    assert_eq!(problems.as_array().unwrap().len(), 100);
+    assert_eq!(problems[0]["path"], "pool[1].name");
+    assert_eq!(problems[1]["path"], "pool[1].labels");
+    let omitted = count * (count - 1) - 100;
+    assert_eq!(config["problems_omitted"], omitted);
+    for method in ["tokens.list", "config.read", "config.check"] {
+        let answer = peer.ask(method, json!({})).await;
+        let report = if method == "tokens.list" {
+            assert_eq!(reason(&answer), "config_invalid");
+            &answer["error"]["data"]
+        } else {
+            &answer["result"]
+        };
+        assert_eq!(&report["problems"], problems);
+        assert_eq!(report["problems_omitted"], omitted);
+    }
+    assert!(peer.ask("core.status", json!({})).await["result"].is_object());
+    let live = running();
+    let mut client = live.peer().await;
+    let before = client.ask("state.get", json!({})).await;
+    let checked = client.ask("config.check", json!({"file":file})).await;
+    assert_eq!(checked["result"]["valid"], false);
+    assert_eq!(&checked["result"]["problems"], problems);
+    assert_eq!(checked["result"]["problems_omitted"], omitted);
+    assert_eq!(
+        client.ask("state.get", json!({})).await["result"],
+        before["result"]
+    );
+}

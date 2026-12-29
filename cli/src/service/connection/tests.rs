@@ -26,6 +26,8 @@ use super::super::operations::{KEPT_FINISHED, Outcome};
 use super::super::testing::{Core, Driven, Peer, RUN_ID, TWO_POOLS, reason, state_of};
 use super::*;
 
+mod inspection;
+
 fn core() -> Core {
     Core::start(Limits::default())
 }
@@ -80,6 +82,8 @@ async fn the_handshake_lists_what_is_served_and_no_more() {
             "runners.start",
             "runners.stop",
             "runners.restart",
+            "config.read",
+            "config.check",
             "tokens.list",
             "tokens.set",
             "tokens.remove",

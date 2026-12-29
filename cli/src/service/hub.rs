@@ -11,12 +11,14 @@ use crewshed_client::envelope::{Id, JsonRpc, Outcome as Answer, Response};
 use crewshed_client::error::RpcError;
 use crewshed_client::loss::{Accept, Loss};
 use crewshed_client::operation::{CancelledBy, Operation, OperationState, Report};
+use crewshed_client::params::ConfigCheckParams;
 use crewshed_client::params::{CancelParams, ClientInfo, StopMode, StopParams};
 use crewshed_client::result::{CoreStatus, OneOperation, OrPreview};
 use crewshed_client::state::State;
 use serde::Serialize;
 use tokio::sync::{mpsc, watch};
 
+mod inspect;
 pub(super) mod runners;
 
 use super::config::Configured;
@@ -33,6 +35,7 @@ pub(super) enum Ask {
     StopRunners(StopParams),
     Restart(StopParams),
     Tokens(tokens::Request),
+    Inspect(Option<ConfigCheckParams>),
     Status,
     Stop(StopParams),
     List,
@@ -135,6 +138,8 @@ pub(super) struct Hub {
     pub(super) operations: Operations,
     published: watch::Sender<Arc<State>>,
     token_calls: VecDeque<(tokens::Request, Reply)>,
+    inspections: tokio::task::JoinSet<()>,
+    inspection_calls: VecDeque<(Option<ConfigCheckParams>, Reply)>,
     /// the `operations.wait` requests that wait, each for its operation.
     waiting: Vec<(String, Reply, WaitPlace)>,
 }
@@ -150,6 +155,8 @@ impl Hub {
             operations,
             published: watch::Sender::new(Arc::new(first)),
             token_calls: VecDeque::new(),
+            inspections: tokio::task::JoinSet::new(),
+            inspection_calls: VecDeque::new(),
             waiting: Vec::new(),
         }
     }
@@ -197,6 +204,9 @@ impl Hub {
         let mut shutting_down = false;
         self.fleet.profile = Some(profile);
         loop {
+            if !shutting_down && !self.fleet.ending {
+                self.start_inspections(profile);
+            }
             if !shutting_down
                 && !self.fleet.ending
                 && active.is_none()
@@ -213,6 +223,7 @@ impl Hub {
             let deadline = self.fleet.deadline();
             let mut refresh_pools = false;
             tokio::select! {
+                Some(_) = self.inspections.join_next(), if !self.inspections.is_empty() => continue,
                 () = &mut shutdown, if !shutting_down => {
                     if !self.fleet.active { break; }
                     shutting_down = true;
@@ -294,6 +305,9 @@ impl Hub {
         for (_, reply) in self.token_calls.drain(..) {
             reply.send(Err::<(), _>(errors::core_stopping()));
         }
+        for (_, reply) in self.inspection_calls.drain(..) {
+            reply.send(Err::<(), _>(errors::core_stopping()));
+        }
         if let Some((reply, read_only)) = active {
             // a read can be stuck in the filesystem or the store indefinitely.
             // only a mutation needs to finish before we release the lock.
@@ -352,6 +366,8 @@ impl Hub {
                 self.waiting.retain(|(_, reply, _)| !reply.to.is_closed());
                 self.token_calls
                     .retain(|(request, reply)| !request.read_only() || !reply.to.is_closed());
+                self.inspection_calls
+                    .retain(|(_, reply)| !reply.to.is_closed());
                 Flow::Continue
             }
         }
@@ -361,9 +377,10 @@ impl Hub {
     pub(super) fn handle(&mut self, call: Call) -> Flow {
         let Call { origin, ask, reply } = call;
         match ask {
-            Ask::Tokens(_) if self.fleet.ending => {
+            Ask::Tokens(_) | Ask::Inspect(_) if self.fleet.ending => {
                 reply.send(Err::<(), _>(errors::core_stopping()))
             }
+            Ask::Inspect(params) => self.inspect_config(params, reply),
             Ask::Tokens(request) => {
                 const MAX_QUEUED: usize = 32;
                 if self.token_calls.len() >= MAX_QUEUED {

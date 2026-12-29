@@ -11,7 +11,7 @@ use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
 use crewshed_client::error::{ReasonCode, RpcError};
 use crewshed_client::loss::Accept;
 use crewshed_client::params::{
-    MAX_REQUEST_KEY_CHARS, OperationParams, Params, StopMode, StopParams,
+    MAX_REQUEST_KEY_CHARS, OperationParams, Params, StopMode, StopParams, VerifyTokensParams,
 };
 use crewshed_client::token::Owner;
 
@@ -69,6 +69,7 @@ pub enum Verb {
     ShowConfig,
     CheckConfig(Option<PathBuf>),
     ListTokens,
+    VerifyTokens(VerifyTokensParams),
     SetToken(Owner),
     RemoveToken(crewshed_client::params::RemoveTokenParams),
 }
@@ -233,7 +234,7 @@ fn token_commands() -> Command {
         Command::new(verb)
             .arg(value("repository", "OWNER/NAME", "A repository").group("target"))
             .arg(value("organization", "LOGIN", "An organization").group("target"))
-            .group(clap::ArgGroup::new("target").required(true))
+            .group(clap::ArgGroup::new("target").required(verb != "verify"))
     };
     Command::new("tokens")
         .about("Manages GitHub tokens in this user's credential store")
@@ -244,7 +245,7 @@ fn token_commands() -> Command {
         )
         .subcommand(target("set").about("Reads a token from standard input and stores it"))
         .subcommand(target("remove").about("Removes a token").args(loss()))
-        .subcommand(later("verify", &[]))
+        .subcommand(target("verify").about("Checks GitHub read access for one target or all configured targets without registering runners"))
 }
 
 fn command() -> Command {
@@ -342,13 +343,19 @@ fn verb(matches: &ArgMatches) -> Option<Verb> {
         if name == "list" {
             return Some(Verb::ListTokens);
         }
+        let owner = args
+            .get_one::<String>("repository")
+            .cloned()
+            .map(Owner::Repository)
+            .or_else(|| {
+                args.get_one::<String>("organization")
+                    .cloned()
+                    .map(Owner::Organization)
+            });
         if name == "verify" {
-            return None;
+            return Some(Verb::VerifyTokens(VerifyTokensParams { owner }));
         }
-        let owner = match args.get_one::<String>("repository") {
-            Some(name) => Owner::Repository(name.clone()),
-            None => Owner::Organization(args.get_one::<String>("organization")?.clone()),
-        };
+        let owner = owner?;
         return Some(if name == "set" {
             Verb::SetToken(owner)
         } else {
@@ -483,12 +490,11 @@ pub fn parse(args: Vec<OsString>) -> Parsed {
         )));
     };
     if let Verb::SetToken(owner)
+    | Verb::VerifyTokens(VerifyTokensParams { owner: Some(owner) })
     | Verb::RemoveToken(crewshed_client::params::RemoveTokenParams { owner, .. }) = &verb
     {
-        let target = crewshed_client::params::RemoveTokenParams {
-            owner: owner.clone(),
-            preview: false,
-            accept: Accept::Nothing,
+        let target = VerifyTokensParams {
+            owner: Some(owner.clone()),
         };
         if target.check().is_err() {
             return Parsed::Refused(Box::new(RpcError::of(
@@ -678,6 +684,7 @@ mod tests {
             format!("tokens set {PLANTED}"),
             format!("tokens set --token={PLANTED}"),
             format!("tokens set --repository {PLANTED}"),
+            format!("tokens verify --organization {PLANTED}"),
             format!("tokens remove --organization {PLANTED}"),
         ] {
             let Parsed::Refused(error) = parsed(&args) else {
@@ -689,8 +696,18 @@ mod tests {
     }
 
     #[test]
+    fn verification_help_lists_both_target_options_and_the_default() {
+        let Parsed::Help(help) = parsed("tokens verify -h") else {
+            panic!("tokens verify gives no help");
+        };
+        for text in ["--repository", "--organization", "all configured targets"] {
+            assert!(help.contains(text), "{help}");
+        }
+    }
+
+    #[test]
     fn the_help_of_a_later_command_says_that_it_is_not_built() {
-        for args in ["tokens verify -h", "licenses --help"] {
+        for args in ["config create -h", "licenses --help"] {
             let Parsed::Help(help) = parsed(args) else {
                 panic!("{args} gives no help");
             };

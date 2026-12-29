@@ -141,6 +141,31 @@ pub struct Tokens {
     pub tokens: Vec<TokenEntry>,
 }
 
+/// the result of `tokens.verify`, including unsuccessful checks.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct TokenVerification {
+    pub tokens: Vec<VerifiedToken>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct VerifiedToken {
+    #[serde(flatten)]
+    pub owner: Owner,
+    pub runners: AccessCheck,
+    /// only repositories have a workflow check.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workflows: Option<AccessCheck>,
+    pub registration_permission: String,
+    pub registration_write: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct AccessCheck {
+    pub state: String,
+    pub reason: String,
+    pub next_step: String,
+}
+
 /// the result of `tokens.set` and `tokens.remove`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct TokenChanged {

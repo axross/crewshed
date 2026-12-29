@@ -13,11 +13,11 @@ use crate::event::Update;
 use crate::params::{
     CancelParams, ConfigCheckParams, HelloParams, NoParams, OperationParams, Params,
     RemoveTokenParams, SetTokenParams, StartParams, StateWaitParams, StopParams, SubscribeParams,
-    UnsubscribeParams,
+    UnsubscribeParams, VerifyTokensParams,
 };
 use crate::result::{
     ConfigCheck, ConfigRead, CoreStarted, CoreStatus, CoreVersions, Empty, Hello, OneOperation,
-    Operations, OrPreview, StopWithoutAnswer, Subscribed, TokenChanged, Tokens,
+    Operations, OrPreview, StopWithoutAnswer, Subscribed, TokenChanged, TokenVerification, Tokens,
 };
 use crate::state::State;
 
@@ -72,6 +72,7 @@ pub fn command_line() -> CommandLine {
         ("tokens list", written::<Tokens>()),
         ("tokens set", written::<TokenChanged>()),
         ("tokens remove", written::<OrPreview<TokenChanged>>()),
+        ("tokens verify", written::<TokenVerification>()),
         ("describe", written::<CommandLine>()),
     ]
     .into_iter()
@@ -85,7 +86,7 @@ pub fn command_line() -> CommandLine {
 }
 
 /// the methods of this version, in the order [`describe`] lists them.
-pub const METHODS: [&str; 21] = [
+pub const METHODS: [&str; 22] = [
     "core.hello",
     "core.ping",
     "core.status",
@@ -107,6 +108,7 @@ pub const METHODS: [&str; 21] = [
     "tokens.list",
     "tokens.set",
     "tokens.remove",
+    "tokens.verify",
 ];
 
 /// the result of `core.describe`.
@@ -174,6 +176,7 @@ pub fn describe() -> Description {
             method::<NoParams, Tokens>("tokens.list"),
             method::<SetTokenParams, TokenChanged>("tokens.set"),
             method::<RemoveTokenParams, OrPreview<TokenChanged>>("tokens.remove"),
+            method::<VerifyTokensParams, TokenVerification>("tokens.verify"),
         ],
         topics: vec![TopicDescription {
             name: "state".to_string(),

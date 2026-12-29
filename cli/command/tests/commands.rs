@@ -228,6 +228,7 @@ fn a_wrong_or_later_command_has_its_exit_code_and_starts_no_core() {
     for command in [
         &["core", "nothing"][..],
         &["tokens", "set", PLANTED],
+        &["tokens", "verify", PLANTED],
         &["runners", "start", PLANTED],
         &["runners", "stop", "--max-failed-jobs", PLANTED],
         &["core", "stop", "--wait-limit", "1m"],
@@ -239,7 +240,7 @@ fn a_wrong_or_later_command_has_its_exit_code_and_starts_no_core() {
         ran.refused(2, "invalid_arguments");
         assert!(!ran.err.contains(PLANTED), "{ran:?}");
     }
-    for command in [&["tokens", "verify", PLANTED][..], &["config", "create"]] {
+    for command in [&["images", "build", PLANTED][..], &["config", "create"]] {
         let ran = rig.run(command);
         ran.refused(15, "unknown_method");
         assert!(!ran.err.contains(PLANTED), "{ran:?}");
@@ -960,6 +961,9 @@ labels = ["org-only"]
 fn token_commands_that_cannot_change_anything_start_nothing() {
     let rig = Rig::new();
     rig.run(&["tokens", "list"]).refused(3, "no_core");
+    rig.run(&["tokens", "verify"]).refused(3, "no_core");
+    rig.run(&["tokens", "verify", "--repository", "o/r"])
+        .refused(3, "no_core");
     rig.run(&[
         "tokens",
         "remove",
@@ -984,6 +988,16 @@ fn token_commands_that_cannot_change_anything_start_nothing() {
             "o/r",
         ],
         &["tokens", "set", "--organization", "o", "--token", PLANTED],
+        &[
+            "tokens",
+            "verify",
+            "--organization",
+            "o",
+            "--repository",
+            "o/r",
+        ],
+        &["tokens", "verify", "--repository", "o/.."],
+        &["tokens", "verify", "--token", PLANTED],
         &["tokens", "remove", "--yes"],
     ] {
         let ran = rig.run(invalid);
@@ -995,6 +1009,58 @@ fn token_commands_that_cannot_change_anything_start_nothing() {
     }
     rig.launched_nothing();
     rig.started_nothing();
+}
+
+#[test]
+fn verification_returns_all_checks_and_keeps_stored_tokens_private() {
+    if !can_start() {
+        return;
+    }
+    let rig = Rig::new();
+    rig.started();
+    let verify = || rig.run(&["tokens", "verify"]);
+    verify().refused(9, "no_configuration");
+    let outside = rig.run(&["tokens", "verify", "--organization", "outside"]);
+    assert_eq!(outside.code, 12);
+    assert_eq!(outside.document()["tokens"][0]["organization"], "outside");
+    assert_eq!(outside.error()["reason"], "token_missing");
+    token_configuration(&rig);
+    let missing = verify();
+    assert_eq!(missing.code, 12, "{missing:?}");
+    assert_eq!(missing.error()["reason"], "token_missing");
+    valid("error", &missing.error());
+    let document = missing.document();
+    valid("tokens verify", &document);
+    let rows = document["tokens"].as_array().unwrap();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0]["repository"], "o/r");
+    assert_eq!(rows[1]["organization"], "o");
+    assert!(rows[1].get("workflows").is_none());
+    for row in rows {
+        assert_eq!(row["runners"]["reason"], "token_missing");
+        assert_eq!(row["registration_write"], "unverified");
+    }
+    let set = piped(&rig, &["tokens", "set", "--repository", "o/r"], PLANTED);
+    assert_eq!(set.code, 0);
+    let named = rig.run(&["tokens", "verify", "--repository", "o/r"]);
+    assert_eq!(named.code, 11, "{named:?}");
+    assert_eq!(named.error()["reason"], "github_unreachable");
+    assert_eq!(
+        named.document()["tokens"][0]["workflows"]["state"],
+        "not_checked"
+    );
+    let mixed = verify();
+    assert_eq!(mixed.code, 12, "{mixed:?}");
+    assert_eq!(mixed.error()["reason"], "token_missing");
+    assert_eq!(
+        mixed.document()["tokens"][0]["runners"]["state"],
+        "inconclusive"
+    );
+    assert_eq!(mixed.document()["tokens"][1]["runners"]["state"], "failed");
+    for ran in [set, named, mixed] {
+        assert!(!ran.out.contains(PLANTED) && !ran.err.contains(PLANTED));
+    }
+    assert!(!rig.logs().contains(PLANTED));
 }
 
 #[test]
@@ -1076,6 +1142,12 @@ fn token_removal_with_consent_starts_a_core_and_an_unreadable_token_can_be_repai
     assert!(start.err.contains("started a core"));
     let status = || rig.run(&["core", "status"]).document();
     let before = status();
+    let verified = rig.run(&["tokens", "verify", "--repository", "o/r"]);
+    assert_eq!(verified.code, 12, "{verified:?}");
+    assert_eq!(verified.error()["reason"], "token_unreadable");
+    let check = &verified.document()["tokens"][0]["runners"];
+    assert_eq!(check["reason"], "token_unreadable");
+    assert!(check["next_step"].as_str().unwrap().contains("tokens set"));
     let repo = || rig.run(&["tokens", "list"]).document()["tokens"][0].clone();
     let entry = repo();
     assert_eq!(entry["has_token"], true);

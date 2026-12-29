@@ -2,12 +2,6 @@
 param([Parameter(Mandatory = $true)][string]$ExpectedSid)
 
 $ErrorActionPreference = 'Stop'
-$identity = [Security.Principal.WindowsIdentity]::GetCurrent()
-if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:GITHUB_ACTIONS -ne 'true' -or
-    $identity.User.Value -ne $ExpectedSid -or $identity.Name -ne "$env:COMPUTERNAME\crewshedmsitest" -or
-    $identity.Groups.Value -contains 'S-1-5-32-544' -or $identity.Groups.Value -notcontains 'S-1-5-4') {
-    throw 'Expected an interactive standard test user on hosted Windows.'
-}
 $log = Join-Path $PSScriptRoot 'result.log'
 $family = '{4BA3609D-F349-4583-9183-2D65C6B5B9E3}'
 $marker = 'HKCU:\Software\axross\crewshed-cli'
@@ -106,12 +100,29 @@ function Invoke-Installer {
 }
 
 try {
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    if ($identity.User.Value -ne $ExpectedSid) { throw 'Secondary logon SID differs from the new test account.' }
+    if ($identity.Name -ne "$([Environment]::MachineName)\crewshedmsitest") {
+        throw 'Secondary logon did not use the local crewshedmsitest account.'
+    }
+    $groups = @($identity.Groups | ForEach-Object { $_.Value })
+    $principal = [Security.Principal.WindowsPrincipal]::new($identity)
+    if ($groups -contains 'S-1-5-32-544' -or $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+        throw 'The test account has an administrator token.'
+    }
+    if ($groups -notcontains 'S-1-5-32-545') { throw 'The test token lacks the local Users group.' }
+    if ($groups -notcontains 'S-1-5-4') { throw 'Secondary logon did not issue an interactive token.' }
+
     $env:USERPROFILE = (Get-Item "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\$ExpectedSid").GetValue('ProfileImagePath')
+    if (-not $env:USERPROFILE -or [Environment]::GetFolderPath('UserProfile') -ne $env:USERPROFILE) {
+        throw 'The loaded user profile differs from the test account profile.'
+    }
     $env:LOCALAPPDATA = [Environment]::GetFolderPath('LocalApplicationData')
     $env:APPDATA = [Environment]::GetFolderPath('ApplicationData')
     if (-not $env:LOCALAPPDATA.StartsWith("$env:USERPROFILE\", [StringComparison]::OrdinalIgnoreCase)) {
-        throw 'Secondary logon did not load the test profile.'
+        throw 'Local AppData is outside the test account profile.'
     }
+    Add-Content -LiteralPath $log -Value 'Verified the interactive standard account, SID and profile.'
     $env:TEMP = Join-Path $env:LOCALAPPDATA 'Temp'
     $env:TMP = $env:TEMP
     $null = New-Item -ItemType Directory -Path $env:TEMP -Force

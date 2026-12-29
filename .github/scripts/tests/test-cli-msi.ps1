@@ -66,7 +66,11 @@ try {
                 }
                 throw 'The standard user test timed out and was terminated.'
             }
-            $log = @(Get-Content -LiteralPath (Join-Path $stage 'result.log'))
+            $logPath = Join-Path $stage 'result.log'
+            if (-not (Test-Path -LiteralPath $logPath -PathType Leaf)) {
+                throw "The standard user process exited $($process.ExitCode) without writing result.log."
+            }
+            $log = @(Get-Content -LiteralPath $logPath)
             Write-Output $log
             if ($process.ExitCode -ne 0 -or $log[-1] -cne 'Passed') {
                 throw "The standard user test failed (exit $($process.ExitCode))."

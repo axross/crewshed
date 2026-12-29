@@ -206,3 +206,109 @@ async fn collisions_have_the_same_bounded_prefix_on_start_listing_and_live_check
         before["result"]
     );
 }
+
+#[test]
+fn four_pending_inspections_and_thirty_two_queued_leave_room_for_status() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .max_blocking_threads(1)
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        let core = core();
+        let mut client = core.peer().await;
+        // occupy the only blocking thread so no inspection can finish before status.
+        let (entered, waiting) = oneshot::channel();
+        let (release, resume) = std::sync::mpsc::channel();
+        let held = tokio::task::spawn_blocking(move || {
+            entered.send(()).unwrap();
+            resume.recv_timeout(Duration::from_secs(10)).unwrap();
+        });
+        waiting.await.unwrap();
+        let mut ids = std::collections::BTreeSet::new();
+        for _ in 0..36 {
+            ids.insert(client.send("config.check", json!({})).await);
+        }
+        timeout(Duration::from_secs(5), async {
+            let refused = client.ask("config.read", json!({})).await;
+            assert_eq!(reason(&refused), "busy");
+            assert_eq!(refused["error"]["data"]["retry"], "later");
+            assert!(client.ask("core.status", json!({})).await["result"].is_object());
+        })
+        .await
+        .unwrap();
+        release.send(()).unwrap();
+        held.await.unwrap();
+        while !ids.is_empty() {
+            let answer = client.read().await;
+            assert!(ids.remove(&answer["id"].as_u64().unwrap()));
+            assert_eq!(answer["result"]["valid"], true);
+        }
+    });
+}
+
+#[tokio::test]
+async fn a_large_shared_label_keeps_the_first_hundred_collisions_in_every_answer() {
+    use std::fmt::Write;
+
+    let mut file = format!(
+        "schema_version=1\nrouting_label='{}'\nimage_name='runner:local'\n",
+        "a".repeat(200_000)
+    );
+    for index in 1..=15 {
+        writeln!(
+            file,
+            "[[pool]]\nname='p{index:02}'\nrepository='o/r'\nrunners=1"
+        )
+        .unwrap();
+    }
+    assert!(file.len() < 1024 * 1024);
+    let core = Core::with_config(
+        Limits::default(),
+        |_| {},
+        Arc::new(MemoryTokenStore::default()),
+        &file,
+    );
+    let mut peer = core.peer().await;
+    let state = peer.ask("state.get", json!({})).await;
+    let config = &state["result"]["configuration"];
+    assert_eq!(config["status"], "invalid");
+    assert_eq!(config["problems_omitted"], 5);
+    let problems = config["problems"].as_array().unwrap();
+    assert_eq!(problems.len(), 100);
+    let pairs = (1..15).flat_map(|later| (0..later).map(move |earlier| (later, earlier)));
+    for (problem, (later, earlier)) in problems.iter().zip(pairs) {
+        assert_eq!(problem["path"], format!("pool[{later}].labels"));
+        assert!(
+            problem["message"]
+                .as_str()
+                .unwrap()
+                .ends_with(&format!("pool[{earlier}]"))
+        );
+    }
+    for (method, params) in [
+        ("tokens.list", json!({})),
+        ("config.read", json!({})),
+        ("config.check", json!({})),
+        ("config.check", json!({"file":file})),
+    ] {
+        let answer = peer.ask(method, params).await;
+        let report = match method {
+            "tokens.list" => {
+                assert_eq!(reason(&answer), "config_invalid");
+                &answer["error"]["data"]
+            }
+            "config.read" => {
+                assert_eq!(answer["result"]["status"], "invalid");
+                &answer["result"]
+            }
+            _ => {
+                assert_eq!(answer["result"]["valid"], false);
+                &answer["result"]
+            }
+        };
+        assert_eq!(report["problems"], config["problems"], "{method}");
+        assert_eq!(report["problems_omitted"], 5, "{method}");
+    }
+    assert!(peer.ask("core.status", json!({})).await["result"].is_object());
+}

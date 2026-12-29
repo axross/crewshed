@@ -650,7 +650,7 @@ async fn only_a_runtime_failure_advances_a_waiting_restart_to_its_start() {
 }
 
 #[tokio::test]
-async fn four_active_inspections_and_thirty_two_queued_leave_room_for_status() {
+async fn only_four_inspections_start_before_the_others_queue() {
     let mut rig = Rig::new();
     for _ in 0..36 {
         rig.send(Ask::Inspect(None));
@@ -658,9 +658,4 @@ async fn four_active_inspections_and_thirty_two_queued_leave_room_for_status() {
     }
     assert_eq!(rig.hub.inspections.len(), 4);
     assert_eq!(rig.hub.inspection_calls.len(), 32);
-    assert_eq!(
-        reason(&rig.ask(Ask::Inspect(Some(ConfigCheckParams::Disk {})))),
-        "busy"
-    );
-    assert!(rig.ask(Ask::Status)["result"].is_object());
 }

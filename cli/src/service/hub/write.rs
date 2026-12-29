@@ -231,10 +231,8 @@ impl Hub {
             .and_then(|plan| plan.image_name.as_ref());
         if self.fleet.active {
             let plan = &proposal.file.plan;
-            if let Some(image) = &plan.image_name
-                && previous != Some(image)
-            {
-                self.fleet.check_image = Some(CheckImage::Changed(image.clone()));
+            if previous != plan.image_name.as_ref() {
+                self.fleet.check_image = Some(CheckImage::Changed(Box::new(plan.clone())));
             } else {
                 let restarting: std::collections::BTreeSet<_> = proposal
                     .effects

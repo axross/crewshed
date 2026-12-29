@@ -76,14 +76,13 @@ async fn check_images(
     let mut restartable = Vec::new();
     let mut changed = None;
     match request {
-        CheckImage::Changed(image) => {
-            let found = backend.check_image(&image).await;
+        CheckImage::Changed(plan) => {
+            let image = crate::runtime::pool::image_name(&plan).to_owned();
+            let (found, ready) = backend.candidate_images(&plan).await;
             if found.refusal(&image).is_some() {
                 return Err(ReasonCode::ImageUnusable);
             }
-            if !matches!(found, ImageCheck::Unavailable(_)) {
-                restartable.push(Os::Linux);
-            }
+            restartable = ready;
             changed = Some((image, found));
         }
         CheckImage::Restart(mut plan) => {
@@ -177,7 +176,7 @@ impl<'a, B: Backend, R: Registrar, M: Monitor> Runtime<'a, B, R, M> {
     fn submit(&mut self, order: ApplyOrder) {
         let host = self.host;
         if let Some((image, found)) = self.checked.take()
-            && order.plan.image_name.as_ref() == Some(&image)
+            && crate::runtime::pool::image_name(&order.plan) == image
         {
             host.board.record_image(&image, &found);
         }

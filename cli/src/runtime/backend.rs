@@ -253,6 +253,27 @@ pub trait Backend {
     /// never a mismatch.
     fn check_image(&self, image: &str) -> impl Future<Output = ImageCheck>;
 
+    /// checks a proposed image without changing the running plan or its image observations.
+    #[cfg(feature = "service")]
+    fn candidate_images(
+        &self,
+        plan: &Plan,
+    ) -> impl Future<Output = (ImageCheck, Vec<crate::profile::Os>)> {
+        async {
+            let found = self.check_image(super::pool::image_name(plan)).await;
+            let ready = if matches!(
+                found,
+                ImageCheck::Matching(_)
+                    | ImageCheck::Golden(crate::image::check::GoldenCheck::Matching { .. })
+            ) {
+                vec![crate::profile::Os::Linux]
+            } else {
+                Vec::new()
+            };
+            (found, ready)
+        }
+    }
+
     /// a restart can count on the image only when the engine answers.
     /// check the candidate plan without replacing the running one.
     #[cfg(feature = "service")]

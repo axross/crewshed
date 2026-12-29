@@ -19,7 +19,7 @@ mod requests;
 use requests::{Checking, Restart, Waiting, busy};
 
 pub(in crate::service) enum CheckImage {
-    Changed(String),
+    Changed(Box<Plan>),
     Restart(Box<Plan>),
 }
 

@@ -3,6 +3,7 @@
 pub mod checkout;
 pub mod de;
 pub mod fold;
+pub mod inspect;
 pub mod json;
 pub mod profile;
 pub mod validate;

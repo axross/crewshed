@@ -38,6 +38,7 @@ release holds. The development build supports these commands, each with
 | `core`       | `start`, `stop`, `status`, `version`                            |
 | `runners`    | `start`, `stop`, `restart`, `status` with or without `--follow` |
 | `operations` | `list`, `show`, `follow`, `cancel`                              |
+| `config`     | `show`, `check`                                                 |
 | `tokens`     | `list`, `set`, `remove`                                         |
 
 `crewshed describe` prints the [output schemas](#output) without contacting a core.
@@ -132,6 +133,19 @@ Every command also takes `--json`.
 
 ## Without a running core
 
+`crewshed config show` reads the current `config.toml` and prints the
+[`config.read` result](./protocol-v3.md#configuration).
+`crewshed config check` checks the same file. To check a replacement, pass its
+path or use `crewshed config check -` with TOML on standard input. A proposal
+uses the checkout rules at the host's configuration path, wherever the input
+came from. Neither command saves changes or converts a legacy file.
+
+If the core is unavailable, the command warns on standard error and uses the
+same validator locally. No core executable or credentials are needed. Only
+the core can compare a proposal with the pools in use. An offline check
+reports that comparison as unavailable. A check that finds an invalid
+configuration prints the problems and exits with code 9.
+
 The rule is under
 [What starts the core and the runners](./core-service.md#what-starts-the-core-and-the-runners).
 This table applies it to each command.
@@ -141,7 +155,7 @@ This table applies it to each command.
 | `core start`, `runners start`, `runners restart`, `images build`, the configuration commands that write, `tokens set`, `tokens remove`, `settings set`, `settings unset`, `diagnostics collect` | The core starts, after any confirmation                                                                                                                                                            |
 | `runners stop`, `core stop`, while a return of the runners is due or waits to resume                                                                                                            | They need the confirmation and end the return. `--preview` works and shows it                                                                                                                      |
 | `runners stop`, `core stop`, otherwise; `images cancel`                                                                                                                                         | Nothing to do; the command and its `--preview` say so and succeed. After a crash a stop also says that [some containers or virtual machines may remain](./protocol-v3.md#losses-without-a-preview) |
-| `config show`, `config check`, the `logs` commands, `diagnostics path`, `licenses`, `describe`, `core version`, `update check`                                                                  | They work. `config show` and the `logs` commands then read the files themselves, and [#362](https://github.com/axross/crewshed/issues/362) decides where `config check` checks                     |
+| `config show`, `config check`, the `logs` commands, `diagnostics path`, `licenses`, `describe`, `core version`, `update check`                                                                  | They work. The configuration and log commands read files locally. A configuration check cannot report effects on running pools.                                                                    |
 | `update install`                                                                                                                                                                                | It installs, and starts no core. Its `--preview` succeeds and shows that nothing would be lost                                                                                                     |
 | `core start --preview`                                                                                                                                                                          | It succeeds, shows that nothing would be lost, and starts no core                                                                                                                                  |
 | Every other command, and every other `--preview`                                                                                                                                                | Exit code 3, with `core start` as the next step                                                                                                                                                    |

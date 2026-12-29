@@ -428,7 +428,7 @@ impl View<'_> {
             slots: entry.slots,
             runners,
             // an on-demand pool registers under its scale set's name alone
-            labels: entry.scale_set.is_none().then(|| entry.labels.clone()),
+            labels: entry.scale_set.is_none().then(|| entry.labels.to_vec()),
             diagnostics: self.diagnostics(entry),
             on_demand: self.on_demand(
                 &entry.name,
@@ -657,7 +657,7 @@ mod tests {
             scale_set: None,
             slots: 2,
             token_path: None,
-            labels: Vec::new(),
+            labels: std::sync::Arc::default(),
             cpus: 1.0,
             memory_gb: 8,
             volumes: Vec::new(),
@@ -824,7 +824,7 @@ mod tests {
     fn an_always_on_entry_keeps_its_labels_while_its_old_listeners_cleanup_is_pending() {
         let labels = platform_and_routing_labels();
         let mut edited = entry();
-        edited.labels.clone_from(&labels);
+        edited.labels = labels.as_slice().into();
         let listeners = BTreeMap::from([("pool".to_string(), listener_of("owner", "repository"))]);
         let tokens = StoreTokens::new(None, Duration::ZERO);
         let snapshot = snapshot_with(&Board::default(), None, edited, &listeners, &tokens);
@@ -1170,7 +1170,7 @@ mod tests {
     fn an_always_on_pool_reports_its_labels_in_every_state_it_is_listed_in() {
         let labels = platform_and_routing_labels();
         let mut always_on = entry();
-        always_on.labels.clone_from(&labels);
+        always_on.labels = labels.as_slice().into();
         let states = [
             ("running", Some(PoolState::Running)),
             ("preparing", Some(PoolState::Preparing)),
@@ -1257,7 +1257,7 @@ disk_gb = 40
     fn an_on_demand_pool_and_a_listeners_cleanup_alone_report_no_labels() {
         let mut on_demand = entry();
         on_demand.scale_set = Some("axmc-pool".to_string());
-        on_demand.labels = vec!["axmc-pool".to_string()];
+        on_demand.labels = ["axmc-pool".to_string()].into();
         let tokens = StoreTokens::new(None, Duration::ZERO);
         let snapshot = snapshot_with(
             &Board::default(),
@@ -1287,7 +1287,7 @@ disk_gb = 40
     fn a_pool_an_apply_removes_still_reports_its_labels_while_it_is_listed() {
         let labels = platform_and_routing_labels();
         let mut leaving = entry();
-        leaving.labels.clone_from(&labels);
+        leaving.labels = labels.as_slice().into();
         let mut inner = running_with(Vec::new());
         inner.leaving.push(leaving);
         let board = Board::default();

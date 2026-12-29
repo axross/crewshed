@@ -97,7 +97,7 @@ fn a_failed_migration_write_keeps_its_json_plan_only_while_toml_is_absent() {
     let mut hub = Hub::new(run(), configured(&folder));
     std::fs::remove_file(folder.path().join("config.toml")).unwrap();
     folder.write("config.json", "{}");
-    let previous = &mut hub.configured.loaded;
+    let previous = Arc::make_mut(&mut hub.configured.loaded);
     previous.file = FileStatus::Missing;
     previous.in_use.as_mut().unwrap().origin = Origin::Json;
     previous.migration = Migration::Failed(MigrationFailure::WriteFailed("read only".into()));
@@ -409,7 +409,7 @@ async fn a_start_keeps_the_validated_json_when_its_conversion_could_not_be_writt
     rig.hub.configured = configured(&folder);
     // model a failed write without changing filesystem permissions.
     std::fs::remove_file(folder.path().join("config.toml")).unwrap();
-    let original = &mut rig.hub.configured.loaded;
+    let original = Arc::make_mut(&mut rig.hub.configured.loaded);
     original.file = FileStatus::Missing;
     original.in_use.as_mut().unwrap().origin = Origin::Json;
     original.migration = Migration::Failed(MigrationFailure::WriteFailed("read-only".into()));
@@ -419,7 +419,7 @@ async fn a_start_keeps_the_validated_json_when_its_conversion_could_not_be_writt
     let result = rig.hub.fleet.reading.join_next().await.unwrap();
     rig.hub.loaded(result);
     assert!(rig.hub.fleet.launch);
-    assert_eq!(rig.hub.configured.loaded, held);
+    assert_eq!(*rig.hub.configured.loaded, held);
     assert!(!folder.path().join("config.toml").exists());
 }
 
@@ -647,4 +647,15 @@ async fn only_a_runtime_failure_advances_a_waiting_restart_to_its_start() {
             assert_eq!(op["result"]["failed_jobs"], json!([slot]), "{op}");
         }
     }
+}
+
+#[tokio::test]
+async fn only_four_inspections_start_before_the_others_queue() {
+    let mut rig = Rig::new();
+    for _ in 0..36 {
+        rig.send(Ask::Inspect(None));
+        rig.hub.start_inspections(Profile::Axpc);
+    }
+    assert_eq!(rig.hub.inspections.len(), 4);
+    assert_eq!(rig.hub.inspection_calls.len(), 32);
 }

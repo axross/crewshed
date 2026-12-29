@@ -18,11 +18,19 @@ use crate::loss::Accept;
 use crate::strict::{self, Strict};
 use crate::token::{NotOneOwner, Owner, Token, one_owner};
 
+mod config;
+pub use config::{ConfigCheckParams, Edit};
+
 /// the most characters, as Unicode scalar values, of a `request_key`.
 pub const MAX_REQUEST_KEY_CHARS: usize = 200;
 
 /// the parameters of one method or several.
 pub trait Params: DeserializeOwned + Serialize + JsonSchema {
+    /// check names that serde buffers before calling the strict reader.
+    fn check_names(_params: &Value) -> Result<(), ParamError> {
+        Ok(())
+    }
+
     /// the rules that the shape of the parameters does not express.
     ///
     /// # Errors
@@ -40,7 +48,9 @@ pub trait Params: DeserializeOwned + Serialize + JsonSchema {
 /// a name or a word that the method does not know, or a value that is wrong.
 pub fn decode<P: Params>(params: Option<&Value>) -> Result<P, ParamError> {
     let none = Value::Object(Map::new());
-    let decoded = P::deserialize(Strict(params.unwrap_or(&none))).map_err(ParamError::from)?;
+    let value = params.unwrap_or(&none);
+    P::check_names(value)?;
+    let decoded = P::deserialize(Strict(value)).map_err(ParamError::from)?;
     decoded.check()?;
     Ok(decoded)
 }
@@ -222,8 +232,6 @@ pub enum Topic {
     State,
 }
 
-/// `core.ping`, `core.status`, `core.describe`, `state.get`, `operations.list` and
-/// `tokens.list` take none.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct NoParams {}
 

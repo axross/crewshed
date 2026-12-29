@@ -108,6 +108,7 @@ struct Context<'a> {
     checkout: Option<&'a Path>,
     at_sink: bool,
     errors: Errors,
+    inherited: labels::InheritedLabels,
     checkout_rule_skipped: bool,
     /// the root's `routing_label` was already reported as unusable for on-demand
     /// pools, which one problem covers however many pools set `scale_set`.
@@ -176,6 +177,21 @@ fn validate_tree(
     reader: &dyn Reader,
     rule: CheckoutRule<'_>,
 ) -> Validation {
+    let (plan, errors, checkout_rule_skipped) =
+        inspect_tree(root, profile, reader, rule, Errors::default());
+    Validation {
+        outcome: plan.ok_or_else(|| Failure::Invalid(errors.render(reader))),
+        checkout_rule_skipped,
+    }
+}
+
+fn inspect_tree(
+    root: &Value,
+    profile: Profile,
+    reader: &dyn Reader,
+    rule: CheckoutRule<'_>,
+    errors: Errors,
+) -> (Option<Plan>, Errors, bool) {
     let (checkout, at_sink) = match rule {
         CheckoutRule::Above(checkout) => (checkout, false),
         CheckoutRule::AboveAndAtSink(checkout) => (checkout, true),
@@ -185,18 +201,13 @@ fn validate_tree(
         reader,
         checkout,
         at_sink,
-        errors: Errors::default(),
+        errors,
+        inherited: Default::default(),
         checkout_rule_skipped: false,
         routing_label_reported: false,
     };
-    let outcome = match read_root(root, &mut cx) {
-        Some(plan) => Ok(plan),
-        None => Err(Failure::Invalid(cx.errors.render(reader))),
-    };
-    Validation {
-        outcome,
-        checkout_rule_skipped: cx.checkout_rule_skipped,
-    }
+    let plan = read_root(root, &mut cx);
+    (plan, cx.errors, cx.checkout_rule_skipped)
 }
 
 fn read_root(root: &Value, cx: &mut Context) -> Option<Plan> {
@@ -296,7 +307,13 @@ fn read_repositories(
         }
     }
     if entries.len() > 1 {
-        uniqueness::check_entries(&entries, cx.profile, routing_label, &mut cx.errors);
+        uniqueness::check_entries(
+            &entries,
+            cx.profile,
+            routing_label,
+            &cx.inherited,
+            &mut cx.errors,
+        );
     }
     entries
 }

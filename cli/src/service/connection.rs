@@ -594,6 +594,8 @@ impl Session {
     /// hands a request that the hub answers to it.
     async fn ask(&mut self, id: Id, method: &str, params: Option<&Value>) -> Goes {
         let ask = match method {
+            "config.read" => read::<NoParams>(params).map(|_| Ask::Inspect(None)),
+            "config.check" => read(params).map(|params| Ask::Inspect(Some(params))),
             "tokens.list" => read::<NoParams>(params).map(|_| Ask::Tokens(TokenRequest::List)),
             "tokens.set" => read(params).map(TokenRequest::Set).map(Ask::Tokens),
             "tokens.remove" => read(params).map(TokenRequest::Remove).map(Ask::Tokens),

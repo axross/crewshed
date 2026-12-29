@@ -1,36 +1,40 @@
 //! a pool's registration labels.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use crate::fold;
 use crate::json::Value;
 use crate::profile::{Os, Profile};
 
-use super::fields::{Errors, Field};
+use super::Context;
+use super::fields::Field;
 use super::patterns;
 use super::problem::{Key, KeyPath, Kind};
 
-/// returns the registration labels: the platform labels followed by the entry's own,
-/// or the platform labels and the routing label when the field is absent or empty;
-/// `None` after recording why a present list is unusable. a file whose routing label
-/// is unusable gives none, so its pools carry only the platform labels.
-pub fn registration_labels(
+/// one potentially large routing label per platform in this configuration.
+pub(super) type InheritedLabels = HashMap<&'static [&'static str], Arc<[String]>>;
+
+pub(super) fn registration_labels(
     field: &Field,
     entry_path: &KeyPath,
     routing_label: Option<&str>,
-    profile: Profile,
     os: Option<Os>,
-    errors: &mut Errors,
-) -> Option<Vec<String>> {
+    cx: &mut Context,
+) -> Option<Arc<[String]>> {
+    let profile = cx.profile;
+    let errors = &mut cx.errors;
     let path = entry_path.key(Key::Labels);
     let platform = profile.platform_labels(os);
-    let defaults = || -> Vec<String> {
-        platform
-            .iter()
-            .copied()
-            .chain(routing_label)
-            .map(str::to_string)
-            .collect()
+    let mut defaults = || {
+        Arc::clone(cx.inherited.entry(platform).or_insert_with(|| {
+            platform
+                .iter()
+                .copied()
+                .chain(routing_label)
+                .map(str::to_string)
+                .collect()
+        }))
     };
     let Some(value) = field.get() else {
         return Some(defaults());

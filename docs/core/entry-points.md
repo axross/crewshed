@@ -103,8 +103,8 @@ build that is run without `--test-root` is the real core of this computer.
 ## The Command Line Executable
 
 The package `crewshed` in `cli/command/` builds `crewshed`, the
-[command line](./command-line.md). No release holds it. It depends on the client
-library and not on `crewshed-core`, and starts the `crewshed-core` executable that
+[command line](./command-line.md). No release holds it. It uses the client
+library and `crewshed-config` for offline checks. It starts the `crewshed-core` executable that
 lies beside it, so a build of the whole workspace puts the two in one folder.
 The [available commands](./command-line.md#what-is-built) include
 `crewshed describe`, which prints the client library's schemas even when

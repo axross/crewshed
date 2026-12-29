@@ -66,10 +66,38 @@ impl<'de> Visitor<'de> for FieldVisitor {
 #[derive(Debug, Default)]
 pub struct Errors {
     items: Vec<Problem>,
+    limit: Option<usize>,
+    pub(super) omitted: u32,
 }
 
 impl Errors {
+    const MAX_PROBLEMS: usize = 100;
+
+    pub(super) fn bounded() -> Self {
+        Self {
+            limit: Some(Self::MAX_PROBLEMS),
+            ..Self::default()
+        }
+    }
+
     pub fn add(&mut self, path: KeyPath, kind: Kind) {
+        self.add_with(|| (path, kind));
+    }
+
+    pub(super) fn full(&self) -> bool {
+        self.limit == Some(self.items.len())
+    }
+
+    pub(super) fn is_bounded(&self) -> bool {
+        self.limit.is_some()
+    }
+
+    pub fn add_with(&mut self, problem: impl FnOnce() -> (KeyPath, Kind)) {
+        if self.full() {
+            self.omitted += 1;
+            return;
+        }
+        let (path, kind) = problem();
         self.items.push(Problem {
             path,
             kind,
@@ -85,13 +113,16 @@ impl Errors {
     /// places each problem with the reader and renders it as one line.
     #[must_use]
     pub fn render(self, reader: &dyn Reader) -> Vec<String> {
-        self.items
-            .into_iter()
-            .map(|mut problem| {
-                problem.location = reader.locate(&problem.path, &problem.kind);
-                reader.render(&problem)
-            })
+        self.located(reader)
+            .map(|problem| reader.render(&problem))
             .collect()
+    }
+
+    pub(super) fn located(self, reader: &dyn Reader) -> impl Iterator<Item = Problem> {
+        self.items.into_iter().map(|mut problem| {
+            problem.location = reader.locate(&problem.path, &problem.kind);
+            problem
+        })
     }
 }
 
@@ -152,14 +183,32 @@ pub fn read_object<T: DeserializeOwned>(
         errors.add(path.clone(), Kind::MustBe("an object"));
         return None;
     };
-    for name in reader.undefined_keys(object, path) {
-        errors.add(path.clone(), Kind::UnknownField(name));
-    }
+    reader.visit_undefined_keys(object, path, &mut |name| {
+        errors.add_with(|| (path.clone(), Kind::UnknownField(name.to_string())));
+    });
     match T::deserialize(Deserializer::new(value).ignoring_field_case()) {
         Ok(fields) => Some(fields),
         Err(error) => {
             errors.add(path.clone(), Kind::Unreadable(error.to_string()));
             None
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bounded_errors_only_build_the_first_hundred_problems() {
+        let mut errors = Errors::bounded();
+        for _ in 0..100 {
+            errors.add(KeyPath::root(), Kind::Missing);
+        }
+        assert_eq!(errors.items.len(), 100);
+        assert_eq!(errors.omitted, 0);
+        errors.add_with(|| panic!("built an omitted collision"));
+        assert_eq!(errors.items.len(), 100);
+        assert_eq!(errors.omitted, 1);
     }
 }

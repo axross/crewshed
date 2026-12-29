@@ -6,8 +6,8 @@
 //! yet is created in the same way, but only where no file of that name exists.
 
 mod create;
-mod document;
-mod frame;
+pub(crate) mod document;
+pub(crate) mod frame;
 mod replace;
 
 use std::fmt;

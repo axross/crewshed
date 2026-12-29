@@ -1,6 +1,7 @@
 //! what a valid configuration plans.
 
 use std::fmt;
+use std::sync::Arc;
 
 use crate::profile::{Os, Profile};
 
@@ -116,7 +117,7 @@ pub struct Entry {
     pub slots: u32,
     /// the token file's path, for a format that has one.
     pub token_path: Option<String>,
-    pub labels: Vec<String>,
+    pub labels: Arc<[String]>,
     pub cpus: f64,
     pub memory_gb: u32,
     pub volumes: Vec<PlannedVolume>,

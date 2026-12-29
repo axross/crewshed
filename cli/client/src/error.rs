@@ -105,6 +105,9 @@ reason_codes! {
     TooSlow: Refused, Later;
     HandshakeRequired: Refused, AfterChange;
     MarshalRunning: Refused, AfterChange;
+    UseSettings: Refused, AfterChange;
+    FixedKey: Refused, AfterChange;
+    ConfigFileForm: Refused, AfterChange;
     ImageUnusable: Refused, AfterChange;
     HostUnsupported: Refused, AfterChange;
     SubscriptionLimit: Refused, AfterChange;
@@ -112,6 +115,7 @@ reason_codes! {
     NotCancellable: Refused, No;
     Busy: Busy, Later;
     RequestKeyReused: Conflict, AfterChange;
+    ConfigChanged: Conflict, AfterChange;
     UnknownOperation: NotFound, No;
     EarlierRun: NotFound, No;
     DockerUnreachable: Unavailable, Later;

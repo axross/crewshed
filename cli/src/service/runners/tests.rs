@@ -681,15 +681,18 @@ async fn rejected_json_keeps_its_safe_problems_until_toml_replaces_it() {
     let case = Case::new();
     let path = case.folder.path().join("config.toml");
     std::fs::remove_file(&path).unwrap();
+    let keys: String = (0..101).map(|i| format!(r#""planted{i}":1,"#)).collect();
     case.folder.write(
         "config.json",
-        r#"{"imageName":"i","repositories":[{"planted":1}]}"#,
+        &format!(r#"{{"imageName":"i","repositories":[{{{keys}"planted":1}}]}}"#),
     );
     let trial = case.serve(&NoMonitor, async |shared, mut peer| {
         let initial = peer.ask("state.get", json!({})).await;
         let configuration = &initial["result"]["configuration"];
         assert_eq!(configuration["migration"]["state"], "failed");
-        assert!(!configuration["problems"].as_array().unwrap().is_empty());
+        assert_eq!(configuration["problems"].as_array().unwrap().len(), 100);
+        let omitted = configuration["problems_omitted"].as_u64().unwrap();
+        assert!(omitted >= 2);
         assert!(!initial.to_string().contains("planted"));
         for _ in 0..2 {
             let first = peer.ask("runners.start", json!({})).await;
@@ -702,6 +705,7 @@ async fn rejected_json_keeps_its_safe_problems_until_toml_replaces_it() {
                     .contains("config.json")
             );
             assert_eq!(op["error"]["problems"], configuration["problems"]);
+            assert_eq!(op["error"]["problems_omitted"], omitted);
             assert!(!op.to_string().contains("planted"));
             let state = peer.ask("state.get", json!({})).await;
             assert_eq!(state["result"]["configuration"], *configuration);

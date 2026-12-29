@@ -98,16 +98,9 @@ pub fn read_entry(
                     Kind::MustBe("absent or an empty array for an on-demand pool"),
                 ),
             }
-            Some(vec![name.clone()])
+            Some([name.clone()].into())
         }
-        None => registration_labels(
-            &node.labels,
-            &path,
-            routing_label,
-            profile,
-            os,
-            &mut cx.errors,
-        ),
+        None => registration_labels(&node.labels, &path, routing_label, os, cx),
     };
     let volumes = read_volumes(&node, &path, cx);
     let macos = os == Some(Os::Macos);

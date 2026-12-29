@@ -239,7 +239,7 @@ fn a_wrong_or_later_command_has_its_exit_code_and_starts_no_core() {
         ran.refused(2, "invalid_arguments");
         assert!(!ran.err.contains(PLANTED), "{ran:?}");
     }
-    for command in [&["tokens", "verify", PLANTED][..], &["config", "show"]] {
+    for command in [&["tokens", "verify", PLANTED][..], &["config", "create"]] {
         let ran = rig.run(command);
         ran.refused(15, "unknown_method");
         assert!(!ran.err.contains(PLANTED), "{ran:?}");
@@ -306,26 +306,76 @@ fn nothing_keeps_a_token_that_was_given_by_mistake() {
 }
 
 #[cfg(unix)]
+struct Reap<'a>(&'a mut std::process::Child);
+
+#[cfg(unix)]
+impl Drop for Reap<'_> {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+#[cfg(unix)]
 fn interrupted(rig: &Rig, args: &[&str], ready: &dyn Fn() -> bool) -> common::Ran {
     use std::process::{Command, Stdio};
 
     use common::Ran;
 
-    let child = rig
+    let mut child = rig
         .command(args)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
+    let guard = Reap(&mut child);
     until(Duration::from_secs(20), "the wait", ready);
     // the command takes the signal once its runtime runs, a moment after its start
     std::thread::sleep(Duration::from_millis(500));
     let kill = Command::new("/bin/kill")
-        .args(["-INT", &child.id().to_string()])
+        .args(["-INT", &guard.0.id().to_string()])
         .status()
         .unwrap();
     assert!(kill.success());
+    until(Duration::from_secs(5), "exit after SIGINT", || {
+        guard.0.try_wait().unwrap().is_some()
+    });
+    drop(guard);
     Ran::of(&child.wait_with_output().unwrap(), Duration::ZERO)
+}
+
+#[cfg(unix)]
+#[test]
+fn an_interrupt_ends_offline_show_and_check_while_the_file_stalls() {
+    use std::process::{Command, Stdio};
+
+    for verb in ["show", "check"] {
+        let rig = Rig::new();
+        let fifo = rig.root.join("config.toml");
+        let opened = rig.root.join("opened");
+        assert!(
+            Command::new("mkfifo")
+                .arg(&fifo)
+                .status()
+                .unwrap()
+                .success()
+        );
+        // opening the writer confirms the command reached the FIFO. keep it open
+        // without sending bytes or EOF until the command has exited.
+        let mut writer = Command::new("/bin/sh")
+            .args(["-ec", r#"exec 3>"$1"; : >"$2"; read -r hold"#, "writer"])
+            .arg(&fifo)
+            .arg(&opened)
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let _writer = Reap(&mut writer);
+        let ran = interrupted(&rig, &["config", verb], &|| opened.exists());
+        assert_eq!(ran.code, 130, "{verb}: {ran:?}");
+        assert!(ran.err.contains("interrupted"), "{verb}: {ran:?}");
+        assert!(ran.out.is_empty(), "{verb}: {ran:?}");
+        rig.launched_nothing();
+    }
 }
 
 #[cfg(unix)]
@@ -1447,4 +1497,242 @@ fn a_wait_can_be_cancelled_and_a_bounded_restart_returns_to_work() {
     run(&["tokens", "remove", "--repository", "o/r", "--yes"]);
     run(&["core", "stop"]);
     assert!(!rig.logs().contains(PLANTED));
+}
+
+#[track_caller]
+fn invalid_check(result: &common::Ran) -> Value {
+    assert_eq!(result.code, 9, "{result:?}");
+    let document = result.document();
+    let error = result.error();
+    assert_eq!(document["valid"], false);
+    assert_eq!(error["reason"], "config_invalid");
+    assert_eq!(error["problems"], document["problems"]);
+    assert_eq!(error["problems_omitted"], document["problems_omitted"]);
+    valid("config check", &document);
+    valid("error", &error);
+    document
+}
+
+#[test]
+fn offline_show_and_check_read_disk_file_and_stdin_without_starting_a_core() {
+    let rig = Rig::new();
+    let show = || rig.run(&["config", "show"]);
+    let check = || rig.run(&["config", "check"]);
+    let missing = show();
+    assert_eq!(missing.code, 0);
+    assert_eq!(missing.document()["status"], "missing");
+    valid("config show", &missing.document());
+    assert_eq!(check().code, 9);
+    let path = rig.root.join("config.toml");
+    assert!(!path.exists());
+    token_configuration(&rig);
+    let original = std::fs::read_to_string(&path).unwrap();
+    let shown = show();
+    assert_eq!(shown.code, 0, "{shown:?}");
+    let document = shown.document();
+    valid("config show", &document);
+    assert_eq!(document["status"], "valid");
+    assert!(document["revision"].is_string());
+    assert_eq!(document["pools"][0]["name"], "repo");
+    let proposal = rig.root.join("proposal.toml");
+    std::fs::write(&proposal, &original).unwrap();
+    for result in [
+        check(),
+        rig.run(&["config", "check", proposal.to_str().unwrap()]),
+        piped(&rig, &["config", "check", "-"], &original),
+    ] {
+        assert_eq!(result.code, 0, "{result:?}");
+        let document = result.document();
+        valid("config check", &document);
+        assert_eq!(document["valid"], true);
+        assert_eq!(document.get("effects"), Some(&Value::Null));
+        assert_eq!(document.get("repositories_released"), Some(&Value::Null));
+    }
+    let invalid = piped(&rig, &["config", "check", "-"], &format!("{PLANTED} = ["));
+    invalid_check(&invalid);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), original);
+    assert_eq!(std::fs::read_to_string(&proposal).unwrap(), original);
+    rig.launched_nothing();
+    rig.started_nothing();
+}
+
+#[test]
+fn error_and_result_keep_the_same_hundred_of_101_problems_online_and_offline() {
+    let rig = Rig::new();
+    token_configuration(&rig);
+    let original = std::fs::read_to_string(rig.root.join("config.toml")).unwrap();
+    let keys = (0..101)
+        .map(|i| format!("{PLANTED}{i} = 1\n"))
+        .collect::<String>();
+    let text = format!("{keys}{original}");
+    let check = || {
+        let result = piped(&rig, &["config", "check", "-"], &text);
+        let document = invalid_check(&result);
+        assert_eq!(document["problems"].as_array().unwrap().len(), 100);
+        assert_eq!(document["problems_omitted"], 1);
+        assert_eq!(
+            std::fs::read_to_string(rig.root.join("config.toml")).unwrap(),
+            original
+        );
+        document
+    };
+    let offline = check();
+    assert!(offline["effects"].is_null());
+    rig.launched_nothing();
+    rig.started_nothing();
+    if can_start() {
+        rig.started();
+        let online = check();
+        assert!(online["effects"].is_array());
+        assert_eq!(offline["problems"], online["problems"]);
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn configuration_commands_warn_and_use_disk_when_a_core_never_answers() {
+    for verb in ["show", "check"] {
+        let rig = Rig::new();
+        token_configuration(&rig);
+        let _silent = common::channel(&rig);
+        let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_crewshed"));
+        command
+            .arg("--test-root")
+            .arg(&rig.root)
+            .args(["config", verb])
+            .stdin(std::process::Stdio::null());
+        let result = common::ran(&mut command);
+        assert_eq!(result.code, 0, "{result:?}");
+        assert!(result.err.contains("offline"), "{result:?}");
+        if verb == "show" {
+            assert!(
+                result.out.contains("Revision") && result.out.contains("repo"),
+                "{result:?}"
+            );
+        } else {
+            assert!(
+                result.out.contains("Valid configuration.")
+                    && result
+                        .out
+                        .contains("Effects on running pools are unavailable."),
+                "{result:?}"
+            );
+        }
+        rig.launched_nothing();
+    }
+}
+
+#[test]
+fn inherited_labels_cannot_push_the_first_hundred_problems_over_the_answer_limit() {
+    if !can_start() {
+        return;
+    }
+    let rig = Rig::new();
+    token_configuration(&rig);
+    let (host, disk) = if cfg!(target_os = "macos") {
+        (
+            "[budget]\ncpus = 64\nmemory_gb = 256\ndisk_gb = 2000",
+            "disk_gb = 40",
+        )
+    } else {
+        ("image_name = 'actions-runner:local'", "")
+    };
+    let label = "a".repeat(200_000);
+    let mut text = format!("schema_version = 1\nrouting_label = '{label}'\n{host}\n");
+    for index in 1..=15 {
+        text.push_str(&format!(
+            "[[pool]]\nname = 'p{index:02}'\nrepository = 'o/r'\nrunners = 1\n{disk}\n"
+        ));
+    }
+    let check = |online: bool| {
+        let result = piped(&rig, &["config", "check", "-"], &text);
+        let document = invalid_check(&result);
+        assert_eq!(document["effects"].is_array(), online);
+        assert_eq!(document["problems_omitted"], 5);
+        assert_eq!(document["problems"].as_array().unwrap().len(), 100);
+        assert!(!result.out.contains(&label));
+        document["problems"].clone()
+    };
+    let offline = check(false);
+    rig.started();
+    let online = check(true);
+    assert_eq!(offline, online);
+    assert_eq!(rig.run(&["core", "status"]).code, 0);
+}
+
+#[test]
+fn online_and_offline_checks_keep_the_same_collision_prefix_and_leave_the_host_alone() {
+    if !can_start() {
+        return;
+    }
+    let rig = Rig::new();
+    token_configuration(&rig);
+    let path = rig.root.join("config.toml");
+    let original = std::fs::read_to_string(&path).unwrap();
+    let mut parts = original.split("[[pool]]");
+    let header = parts.next().unwrap();
+    let pool = parts.next().unwrap();
+    let count = 2_000;
+    let proposal = format!("{header}{}", format!("[[pool]]{pool}").repeat(count));
+    assert!(proposal.len() as u64 <= crewshed_config::MAX_CONFIG_BYTES);
+    let check = || piped(&rig, &["config", "check", "-"], &proposal);
+    let offline = check();
+    let first = invalid_check(&offline);
+    assert_eq!(first["problems"].as_array().unwrap().len(), 100);
+    assert_eq!(first["problems"][0]["path"], "pool[1].name");
+    assert_eq!(first["problems"][1]["path"], "pool[1].labels");
+    let over_budget = if cfg!(target_os = "macos") { 3 } else { 0 };
+    assert_eq!(
+        first["problems_omitted"],
+        count * (count - 1) + over_budget - 100
+    );
+    let shown = rig.run(&["config", "show"]).document();
+    rig.started();
+    let status = || rig.run(&["runners", "status"]).document();
+    let before = status();
+    let online_show = rig.run(&["config", "show"]);
+    assert!(!online_show.err.contains("offline"));
+    assert_eq!(shown, online_show.document());
+    let valid_file = rig.run(&["config", "check"]);
+    assert_eq!(valid_file.code, 0, "{valid_file:?}");
+    assert!(valid_file.document()["effects"].is_array());
+    let online = check();
+    assert!(!online.err.contains("offline"), "{online:?}");
+    let second = invalid_check(&online);
+    assert_eq!(first["problems"], second["problems"]);
+    assert_eq!(first["problems_omitted"], second["problems_omitted"]);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), original);
+    let after = status();
+    assert_eq!(before["run_id"], after["run_id"]);
+    assert_eq!(before["pools"], after["pools"]);
+}
+
+#[cfg(unix)]
+#[test]
+fn incompatible_core_gets_no_proposed_file() {
+    use std::io::{BufRead, BufReader, Write};
+    let rig = Rig::new();
+    token_configuration(&rig);
+    let listener = common::channel(&rig);
+    let server = std::thread::spawn(move || {
+        let (stream, _) = listener.accept().unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        let mut stream = BufReader::new(stream);
+        let mut line = String::new();
+        stream.read_line(&mut line).unwrap();
+        let hello: Value = serde_json::from_str(&line).unwrap();
+        let answer = json!({"jsonrpc":"2.0","id":hello["id"],"result":{
+            "version":5,"core_version":"0.0.0-dev","run_id":"a","methods":["config.check"],"topics":[]
+        }});
+        writeln!(stream.get_mut(), "{answer}").unwrap();
+        assert_eq!(stream.read_line(&mut line).unwrap(), 0);
+    });
+    let result = piped(&rig, &["config", "check", "-"], "x = [");
+    server.join().unwrap();
+    assert_eq!(result.code, 9, "{result:?}");
+    assert!(result.err.contains("offline"));
+    assert_eq!(result.document().get("effects"), Some(&Value::Null));
+    rig.launched_nothing();
 }

@@ -54,12 +54,17 @@ impl Reader for JsonReader {
     }
 
     fn undefined_keys(&self, node: &Object, path: &KeyPath) -> Vec<String> {
+        let mut names = Vec::new();
+        self.visit_undefined_keys(node, path, &mut |name| names.push(name.to_string()));
+        names
+    }
+
+    fn visit_undefined_keys(&self, node: &Object, path: &KeyPath, visit: &mut dyn FnMut(&str)) {
         let allowed = self.defined_keys(path);
         node.iter()
             .map(|(name, _)| name)
             .filter(|name| !allowed.contains(name))
-            .map(str::to_string)
-            .collect()
+            .for_each(visit);
     }
 
     fn locate(&self, _path: &KeyPath, _kind: &Kind) -> Option<Location> {

@@ -135,6 +135,7 @@ version = "0.0.0-dev"
 dependencies = [
  "clap",
  "crewshed-client",
+ "crewshed-config",
  "interprocess",
  "rustix",
  "serde",

@@ -4,9 +4,28 @@
 //! pool, of the image or of the budget restarts it. a pool that lists no labels
 //! carries the routing label, so a new routing label restarts those pools only.
 
+use std::collections::BTreeSet;
+
 use serde::Serialize;
 
-use crate::validate::{Entry, Plan};
+use crate::token_store::TokenKey;
+use crate::validate::{Entry, Plan, PoolTarget};
+
+pub(crate) fn released(in_use: Option<&Plan>, next: &Plan) -> Vec<String> {
+    let named = |plan: &Plan| -> BTreeSet<TokenKey> {
+        plan.entries
+            .iter()
+            .filter(|entry| matches!(entry.target, PoolTarget::Repository { .. }))
+            .map(|entry| TokenKey::for_pool(&entry.target))
+            .collect()
+    };
+    in_use.map_or_else(Vec::new, |in_use| {
+        named(in_use)
+            .difference(&named(next))
+            .map(|key| key.as_str().to_string())
+            .collect()
+    })
+}
 
 /// what happens to one pool.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

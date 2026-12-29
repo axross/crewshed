@@ -373,7 +373,12 @@ impl Hub {
                     OrPreview::<crewshed_client::result::TokenChanged>::Preview { preview },
                 ))
             }
-            Ok(tokens::Answer::Verified(result)) => reply.send(result),
+            Ok(tokens::Answer::Verified(mut result)) => {
+                if let Ok(tokens) = &mut result {
+                    tokens::reconcile_verification(tokens, &self.configured);
+                }
+                reply.send(result);
+            }
             Ok(tokens::Answer::Listed(mut list)) => {
                 if let Ok(tokens) = &mut list {
                     tokens::reconcile(tokens, &self.configured);

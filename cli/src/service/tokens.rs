@@ -186,19 +186,31 @@ fn list(store: &dyn TokenStore, path: &Path, profile: Profile) -> Result<Tokens,
     Ok(Tokens { tokens })
 }
 
-/// keep the fresh file's names and freshly readable tokens. a repeated miss
-/// alone cannot establish that a token known stored was removed.
+/// a repeated miss alone cannot establish that a token known stored was removed.
+fn known_stored(owner: &Owner, configured: &config::Configured) -> bool {
+    matches!(
+        key_of(owner).and_then(|key| configured.tokens.get(&key)),
+        Some(TokenFact::Stored | TokenFact::StoredButMissing)
+    )
+}
+
 pub(super) fn reconcile(list: &mut Tokens, configured: &config::Configured) {
     for entry in &mut list.tokens {
-        if !entry.has_token
-            && let Some(key) = key_of(&entry.owner)
-            && matches!(
-                configured.tokens.get(&key),
-                Some(TokenFact::Stored | TokenFact::StoredButMissing)
-            )
-        {
+        if !entry.has_token && known_stored(&entry.owner, configured) {
             entry.has_token = true;
             entry.token_error = Some(view::unreadable_token());
+        }
+    }
+}
+
+pub(super) fn reconcile_verification(
+    result: &mut TokenVerification,
+    configured: &config::Configured,
+) {
+    for entry in &mut result.tokens {
+        if entry.runners.reason == "token_missing" && known_stored(&entry.owner, configured) {
+            entry.runners.reason = "token_unreadable".into();
+            entry.runners.next_step = view::unreadable_token().next_step;
         }
     }
 }

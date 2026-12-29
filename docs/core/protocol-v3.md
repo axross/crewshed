@@ -309,7 +309,9 @@ With no name, `tokens.verify` reads the same file as `tokens.list` and
 checks each distinct target once. With one name it ignores the file,
 even if that target no longer has a pool. Only the core reads the
 Crewshed credential. It checks targets in sequence and makes no request
-for a missing or unreadable token. The test core with a test root
+for a missing or unreadable token. Like `tokens.list`, it reports a
+known stored token as unreadable if repeated reads find no entry.
+The test core with a test root
 does not contact GitHub.
 
 Each row names a `repository` or `organization` and includes these fields.

@@ -92,7 +92,7 @@ mod loopback {
         }
     }
 
-    async fn start(store: Arc<Credentials>) -> (Core, TcpListener) {
+    async fn start(store: Arc<dyn TokenStore>) -> (Core, TcpListener) {
         let github = TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0))
             .await
             .unwrap();
@@ -107,6 +107,51 @@ mod loopback {
             _ = github.accept() => panic!("unexpected GitHub request"),
             answer = peer.ask("tokens.verify", params) => answer,
         }
+    }
+
+    #[tokio::test]
+    async fn repeated_misses_after_a_successful_save_mean_unreadable_in_named_and_bulk_checks() {
+        use crate::token_store::{MISS, REREADS};
+
+        let store = Arc::new(MemoryTokenStore::default());
+        let (core, github) = start(store.clone()).await;
+        let mut peer = core.peer().await;
+        let saved = peer
+            .ask(
+                "tokens.set",
+                json!({"repository":"o/r","token":"planted-value"}),
+            )
+            .await;
+        assert_eq!(saved["result"]["repository"], "o/r");
+        let key = TokenKey::of("o", "r");
+        let misses = vec![MISS; usize::try_from(1 + REREADS).unwrap()];
+        for params in [json!({"repository":"o/r"}), json!({})] {
+            let reads = store.reads_of(&key);
+            store.script_reads(&key, &misses);
+            let answer = offline(&mut peer, &github, params.clone()).await;
+            assert_eq!(store.reads_of(&key) - reads, 1 + REREADS);
+            assert!(!answer.to_string().contains("planted-value"));
+            let rows = answer["result"]["tokens"].as_array().unwrap();
+            if params == json!({}) {
+                assert_eq!(rows.len(), 2);
+                assert_eq!(rows[0]["repository"], "o/d");
+                assert_eq!(rows[0]["runners"]["reason"], "token_missing");
+            } else {
+                assert_eq!(rows.len(), 1);
+            }
+            let stored = rows.last().unwrap();
+            assert_eq!(stored["repository"], "o/r");
+            assert_eq!(stored["runners"]["state"], "failed");
+            assert_eq!(stored["runners"]["reason"], "token_unreadable");
+            assert!(
+                stored["runners"]["next_step"]
+                    .as_str()
+                    .unwrap()
+                    .contains("tokens set")
+            );
+            assert_eq!(stored["workflows"]["state"], "not_checked");
+        }
+        assert_eq!(store.keys(), [key]);
     }
 
     #[tokio::test]

@@ -306,26 +306,76 @@ fn nothing_keeps_a_token_that_was_given_by_mistake() {
 }
 
 #[cfg(unix)]
+struct Reap<'a>(&'a mut std::process::Child);
+
+#[cfg(unix)]
+impl Drop for Reap<'_> {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+#[cfg(unix)]
 fn interrupted(rig: &Rig, args: &[&str], ready: &dyn Fn() -> bool) -> common::Ran {
     use std::process::{Command, Stdio};
 
     use common::Ran;
 
-    let child = rig
+    let mut child = rig
         .command(args)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
+    let guard = Reap(&mut child);
     until(Duration::from_secs(20), "the wait", ready);
     // the command takes the signal once its runtime runs, a moment after its start
     std::thread::sleep(Duration::from_millis(500));
     let kill = Command::new("/bin/kill")
-        .args(["-INT", &child.id().to_string()])
+        .args(["-INT", &guard.0.id().to_string()])
         .status()
         .unwrap();
     assert!(kill.success());
+    until(Duration::from_secs(5), "exit after SIGINT", || {
+        guard.0.try_wait().unwrap().is_some()
+    });
+    drop(guard);
     Ran::of(&child.wait_with_output().unwrap(), Duration::ZERO)
+}
+
+#[cfg(unix)]
+#[test]
+fn an_interrupt_ends_offline_show_and_check_while_the_file_stalls() {
+    use std::process::{Command, Stdio};
+
+    for verb in ["show", "check"] {
+        let rig = Rig::new();
+        let fifo = rig.root.join("config.toml");
+        let opened = rig.root.join("opened");
+        assert!(
+            Command::new("mkfifo")
+                .arg(&fifo)
+                .status()
+                .unwrap()
+                .success()
+        );
+        // opening the writer confirms the command reached the FIFO. keep it open
+        // without sending bytes or EOF until the command has exited.
+        let mut writer = Command::new("/bin/sh")
+            .args(["-ec", r#"exec 3>"$1"; : >"$2"; read -r hold"#, "writer"])
+            .arg(&fifo)
+            .arg(&opened)
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let _writer = Reap(&mut writer);
+        let ran = interrupted(&rig, &["config", verb], &|| opened.exists());
+        assert_eq!(ran.code, 130, "{verb}: {ran:?}");
+        assert!(ran.err.contains("interrupted"), "{verb}: {ran:?}");
+        assert!(ran.out.is_empty(), "{verb}: {ran:?}");
+        rig.launched_nothing();
+    }
 }
 
 #[cfg(unix)]
@@ -1449,6 +1499,20 @@ fn a_wait_can_be_cancelled_and_a_bounded_restart_returns_to_work() {
     assert!(!rig.logs().contains(PLANTED));
 }
 
+#[track_caller]
+fn invalid_check(result: &common::Ran) -> Value {
+    assert_eq!(result.code, 9, "{result:?}");
+    let document = result.document();
+    let error = result.error();
+    assert_eq!(document["valid"], false);
+    assert_eq!(error["reason"], "config_invalid");
+    assert_eq!(error["problems"], document["problems"]);
+    assert_eq!(error["problems_omitted"], document["problems_omitted"]);
+    valid("config check", &document);
+    valid("error", &error);
+    document
+}
+
 #[test]
 fn offline_show_and_check_read_disk_file_and_stdin_without_starting_a_core() {
     let rig = Rig::new();
@@ -1485,29 +1549,43 @@ fn offline_show_and_check_read_disk_file_and_stdin_without_starting_a_core() {
         assert_eq!(document.get("repositories_released"), Some(&Value::Null));
     }
     let invalid = piped(&rig, &["config", "check", "-"], &format!("{PLANTED} = ["));
-    assert_eq!(invalid.code, 9);
-    assert_eq!(invalid.error()["reason"], "config_invalid");
-    assert_eq!(invalid.document()["valid"], false);
-    valid("config check", &invalid.document());
-    valid("error", &invalid.error());
-    let keys = (0..101)
-        .map(|i| format!("{PLANTED}{i} = 1\n"))
-        .collect::<String>();
-    let invalid = piped(
-        &rig,
-        &["config", "check", "-"],
-        &format!("{keys}{original}"),
-    );
-    assert_eq!(invalid.code, 9);
-    assert_eq!(
-        invalid.document()["problems"].as_array().unwrap().len(),
-        100
-    );
-    assert_eq!(invalid.document()["problems_omitted"], 1);
+    invalid_check(&invalid);
     assert_eq!(std::fs::read_to_string(&path).unwrap(), original);
     assert_eq!(std::fs::read_to_string(&proposal).unwrap(), original);
     rig.launched_nothing();
     rig.started_nothing();
+}
+
+#[test]
+fn error_and_result_keep_the_same_hundred_of_101_problems_online_and_offline() {
+    let rig = Rig::new();
+    token_configuration(&rig);
+    let original = std::fs::read_to_string(rig.root.join("config.toml")).unwrap();
+    let keys = (0..101)
+        .map(|i| format!("{PLANTED}{i} = 1\n"))
+        .collect::<String>();
+    let text = format!("{keys}{original}");
+    let check = || {
+        let result = piped(&rig, &["config", "check", "-"], &text);
+        let document = invalid_check(&result);
+        assert_eq!(document["problems"].as_array().unwrap().len(), 100);
+        assert_eq!(document["problems_omitted"], 1);
+        assert_eq!(
+            std::fs::read_to_string(rig.root.join("config.toml")).unwrap(),
+            original
+        );
+        document
+    };
+    let offline = check();
+    assert!(offline["effects"].is_null());
+    rig.launched_nothing();
+    rig.started_nothing();
+    if can_start() {
+        rig.started();
+        let online = check();
+        assert!(online["effects"].is_array());
+        assert_eq!(offline["problems"], online["problems"]);
+    }
 }
 
 #[cfg(unix)]
@@ -1568,8 +1646,7 @@ fn inherited_labels_cannot_push_the_first_hundred_problems_over_the_answer_limit
     }
     let check = |online: bool| {
         let result = piped(&rig, &["config", "check", "-"], &text);
-        assert_eq!(result.code, 9);
-        let document = result.document();
+        let document = invalid_check(&result);
         assert_eq!(document["effects"].is_array(), online);
         assert_eq!(document["problems_omitted"], 5);
         assert_eq!(document["problems"].as_array().unwrap().len(), 100);
@@ -1600,8 +1677,7 @@ fn online_and_offline_checks_keep_the_same_collision_prefix_and_leave_the_host_a
     assert!(proposal.len() as u64 <= crewshed_config::MAX_CONFIG_BYTES);
     let check = || piped(&rig, &["config", "check", "-"], &proposal);
     let offline = check();
-    assert_eq!(offline.code, 9, "{offline:?}");
-    let first = offline.document();
+    let first = invalid_check(&offline);
     assert_eq!(first["problems"].as_array().unwrap().len(), 100);
     assert_eq!(first["problems"][0]["path"], "pool[1].name");
     assert_eq!(first["problems"][1]["path"], "pool[1].labels");
@@ -1621,10 +1697,8 @@ fn online_and_offline_checks_keep_the_same_collision_prefix_and_leave_the_host_a
     assert_eq!(valid_file.code, 0, "{valid_file:?}");
     assert!(valid_file.document()["effects"].is_array());
     let online = check();
-    assert_eq!(online.code, 9, "{online:?}");
     assert!(!online.err.contains("offline"), "{online:?}");
-    let second = online.document();
-    valid("config check", &second);
+    let second = invalid_check(&online);
     assert_eq!(first["problems"], second["problems"]);
     assert_eq!(first["problems_omitted"], second["problems_omitted"]);
     assert_eq!(std::fs::read_to_string(&path).unwrap(), original);

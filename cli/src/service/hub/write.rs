@@ -367,16 +367,14 @@ impl Hub {
             None
         };
         self.fleet.interrupted = None;
-        for (key, fact) in std::mem::take(&mut self.configured.tokens) {
-            if facts.contains_key(&key)
-                || matches!(
-                    fact,
-                    config::TokenFact::Stored | config::TokenFact::StoredButMissing
-                )
-            {
-                facts.insert(key, fact);
+        for (key, previous) in std::mem::take(&mut self.configured.tokens) {
+            if let Some(fact) = facts.get_mut(&key) {
+                *fact = fact.after_read(previous);
+            } else if previous.known_stored() {
+                facts.insert(key, previous);
             }
         }
+        self.fleet.refresh_tokens = true;
         configured.tokens = facts;
         self.configured = configured;
         let now = SystemTime::now();

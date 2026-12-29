@@ -255,6 +255,13 @@ impl<B: Backend, R: Registrar, M: Monitor> Engine for Runtime<'_, B, R, M> {
     }
 
     fn apply(&mut self, fleet: &mut Fleet, configured: &Configured) {
+        if std::mem::take(&mut fleet.refresh_tokens) {
+            for (key, &fact) in &configured.tokens {
+                if self.host.tokens.observed(key) != Some(fact) {
+                    self.host.tokens.refresh_observation(key, fact);
+                }
+            }
+        }
         if let Some((key, fact)) = fleet.changed.take() {
             self.host.tokens.changed_by_service(&key, fact);
         }

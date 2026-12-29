@@ -129,6 +129,7 @@ impl Request {
                     Ok(Some(_)) => TokenFact::Stored,
                     Ok(None) => TokenFact::Missing,
                     Err(unreadable) => TokenFact::Unreadable {
+                        stored: false,
                         kind: unreadable.kind(),
                         code: unreadable.code(),
                     },
@@ -188,10 +189,9 @@ fn list(store: &dyn TokenStore, path: &Path, profile: Profile) -> Result<Tokens,
 
 /// a repeated miss alone cannot establish that a token known stored was removed.
 fn known_stored(owner: &Owner, configured: &config::Configured) -> bool {
-    matches!(
-        key_of(owner).and_then(|key| configured.tokens.get(&key)),
-        Some(TokenFact::Stored | TokenFact::StoredButMissing)
-    )
+    key_of(owner)
+        .and_then(|key| configured.tokens.get(&key))
+        .is_some_and(|fact| fact.known_stored())
 }
 
 pub(super) fn reconcile(list: &mut Tokens, configured: &config::Configured) {

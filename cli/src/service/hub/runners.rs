@@ -60,6 +60,7 @@ pub(in crate::service) struct Fleet {
     pub readers: Option<Arc<Semaphore>>,
     pub preparing: bool,
     pub changed: Option<(TokenKey, TokenFact)>,
+    pub refresh_tokens: bool,
     pub since: Option<SystemTime>,
     stops: Vec<String>,
     failed_jobs: Vec<RunnerRef>,

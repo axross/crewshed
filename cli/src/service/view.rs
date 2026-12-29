@@ -212,7 +212,7 @@ fn pool(entry: &Entry, configured: &Configured, since: &str) -> Pool {
     };
     let fact = fact(configured, &key);
     let (store_error_kind, store_error_code) = match fact {
-        TokenFact::Unreadable { kind, code } => (Some(kind.word().to_string()), code),
+        TokenFact::Unreadable { kind, code, .. } => (Some(kind.word().to_string()), code),
         TokenFact::Stored | TokenFact::StoredButMissing | TokenFact::Missing => (None, None),
     };
     Pool {

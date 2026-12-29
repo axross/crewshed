@@ -1088,6 +1088,62 @@ async fn a_token_seen_at_launch_that_later_misses_skips_only_its_pool() {
 }
 
 #[tokio::test]
+async fn reloading_an_unchanged_pool_refreshes_token_errors_even_after_runtime_inspection() {
+    use crate::token_store::{MISS, REREADS};
+
+    for running in [false, true] {
+        let case = Case::new();
+        let only_d = TWO_POOLS.replace(
+            "[[pool]]\nname = \"r\"\nrepository = \"o/r\"\nrunners = 2\n",
+            "",
+        );
+        case.folder.write("config.toml", &only_d);
+        case.serve(&NoMonitor, async |shared, mut peer| {
+            if running {
+                start(&shared, &mut peer).await;
+            }
+            let original = case.backend.running_containers();
+            let key = TokenKey::of("o", "d");
+            let memory = &case.store.memory;
+            let disk = peer.ask("config.read", json!({})).await;
+            let params = json!({"revision":disk["result"]["revision"]});
+            let mut preview = params.clone();
+            preview["preview"] = json!(true);
+            assert!(shared.state.borrow().repositories[0].has_token);
+            assert!(shared.state.borrow().repositories[0].token_error.is_none());
+            memory.fail_with(Some("private store failure"));
+            let before = shared.state.borrow().repositories.clone();
+            let checked = peer.ask("config.reload", preview).await;
+            assert!(checked["result"]["preview"].is_object(), "{checked}");
+            assert_eq!(shared.state.borrow().repositories, before);
+            for observation in ["unreadable", "missing", "stored"] {
+                if observation == "missing" {
+                    memory.fail_with(None);
+                    memory.script_reads(&key, &[MISS; 2 * (1 + REREADS as usize)]);
+                }
+                let reload = peer.ask("config.reload", params.clone()).await;
+                assert_eq!(wait_for(&mut peer, &reload).await["state"], "succeeded");
+                tokio::time::sleep(REFRESH * 2).await;
+                let state = peer.ask("state.get", json!({})).await;
+                let row = &state["result"]["repositories"][0];
+                assert_eq!(row["repository"], "o/d");
+                assert_eq!(row["has_token"], true);
+                if observation == "stored" {
+                    assert!(row.get("token_error").is_none(), "{row}");
+                } else {
+                    assert_eq!(row["token_error"]["reason"], "token_unreadable", "{row}");
+                }
+                let list = peer.ask("tokens.list", json!({})).await;
+                assert_eq!(&list["result"]["tokens"][0], row);
+                assert_eq!(json!(shared.state.borrow().repositories[0]), *row);
+                assert_eq!(case.backend.running_containers(), original);
+            }
+        })
+        .await;
+    }
+}
+
+#[tokio::test]
 async fn a_stored_token_that_keeps_missing_is_unreadable_until_repaired() {
     use crate::token_store::{MISS, REREADS};
 

@@ -212,6 +212,7 @@ fn read_facts(
                             ));
                         }
                         TokenFact::Unreadable {
+                            stored: false,
                             kind: error.kind(),
                             code: error.code(),
                         }

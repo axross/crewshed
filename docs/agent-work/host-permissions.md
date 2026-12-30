@@ -68,18 +68,17 @@ guidance, such as
 
 ## Direct review permissions
 
-Apply [the direct review authority checks](./direct-review.md) before dispatch
-and before any action that could trigger automatic review. Check the
-[selected route](./independent-review.md#the-post-push-review) against the
-trusted merge target. A proposed policy or reviewer definition cannot authorize
-its own use.
+These checks govern direct review, qualification trials and the migration
+pull request. Other providers keep their existing authorization rules.
 
-The driver MUST record the maintainer's explicit acceptance of the shared
-operator and marker and the posting grant for the repository, pull request,
-head and round. A new head or round needs its own coverage. Record fresh
-approval for each trial separately from ordinary delivery. For migration,
-record the exception and switch approvals separately. A host prohibition or
-unverified active role blocks use even with a grant.
+Before any action that could trigger automatic review, the driver MUST confirm
+that effective automatic reviews are off, including inherited preferences.
+Hold the action if any setting is enabled or unknown. This check applies even
+before the draft exists and requires no pull request number.
+
+Once the draft exists, [establish posting authority](./direct-review.md#establish-authority)
+before dispatching the reviewer. Record the grant under
+[Operation grants](#operation-grants).
 
 ## Amp Delivery Authorization
 

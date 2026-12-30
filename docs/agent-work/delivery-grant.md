@@ -86,11 +86,13 @@ grant to flip its pull request to ready.
 
 **Guidelines:**
 
-- MUST apply the [direct review permissions](./host-permissions.md#direct-review-permissions)
-  before relying on this grant for migration or direct review delivery.
-  The standing grant excludes [direct review](./direct-review.md),
-  qualification trials and the migration exception. It gives no authority to
-  request a legacy review on a migration pull request.
+- MUST [check automatic review settings](./host-permissions.md#direct-review-permissions)
+  before a covered action that could trigger automatic review, including draft
+  creation. For direct review, [establish posting authority](./direct-review.md#establish-authority)
+  after the draft opens and before dispatch.
+- The standing grant excludes direct review, qualification trials and the
+  migration exception. It gives no authority to request a legacy review on a
+  migration pull request.
 - MUST perform a covered effect without asking the human for permission, before
   or after plan approval, and MUST NOT report a run as authorization-waiting on
   a covered effect. Meeting a host's own condition on such an effect, as the

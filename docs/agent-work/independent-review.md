@@ -43,10 +43,9 @@ open the draft and drive review. The session uses its own host for every round.
 
 Until adoption, ordinary delivery retains existing authority and recovery.
 Use direct review before adoption only for a separately authorized trial or
-the approved migration exception. Never request a CI or App review for the
-migration pull request. A proposed policy grants no authority. Check
-[direct review permissions](./host-permissions.md#direct-review-permissions)
-before any action that could trigger automatic review.
+the approved migration exception. Follow the
+[automatic review check](./host-permissions.md#direct-review-permissions)
+before opening the draft.
 
 Before the first request, record the authoring host and selected provider in
 [run state](./run-state.md#save-and-resume-run-state). For a manual change,
@@ -64,10 +63,8 @@ alone does not replace a pending request or invalidate a verified result.
 
 ### Reviewer independence
 
-Direct review requires a fresh same-host reviewer and explicit
-acceptance of the shared operator and marker. Only the designated implementing
-or opening session may launch the reviewer. A successor cannot start a trial
-or a direct review round.
+For direct review, follow the [assignment procedure](./direct-review.md#assign-one-reviewer)
+and [posting authority checks](./direct-review.md#establish-authority).
 
 Amp starts one fresh child thread per round to post its own review. The thread
 receives none of the author's conversation.
@@ -162,8 +159,8 @@ for any of these blockers:
 
 Acceptance replaces only the further round for those fixes. The one-retry rule
 for reachable unchecked required scope MUST still apply after an extension.
-Direct review and qualification trials stop at four rounds, including failures.
-The limit decision cannot replace missing evidence or authorize a fifth round.
+For direct review and trials, a retry must fit within the
+[round limit](./change-delivery.md#when-review-reaches-its-limit).
 
 Record the specific blocker and resume the applicable recovery or address
 phase; return a decision to the maintainer when that phase cannot resolve it.
@@ -289,8 +286,8 @@ target within the round limit. Acceptance at the limit cannot replace this
 comparison or supply missing evidence.
 
 For the migration pull request, also verify [the conditions before Ready](./direct-review.md#switch-and-verify-after-merge).
-Confirm effective automatic reviews are off before any action that could start
-one, including the ready transition.
+Apply the [automatic review check](./host-permissions.md#direct-review-permissions)
+before the ready transition.
 
 A gap in pre-push review leaves only the maintainer able to mark the pull request
 ready, under

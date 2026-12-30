@@ -16,9 +16,23 @@ function read(path) {
   return path.endsWith(".md") ? visibleMarkdown(text) : text;
 }
 
-function checkRules(text, rules) {
+function checkRules(content, rules) {
   for (const rule of rules) {
-    assert.ok(text.includes(rule), `Missing rule: ${rule}`);
+    assert.ok(content.includes(rule), `Missing rule: ${rule}`);
+  }
+}
+
+function checkHeader(header, settings) {
+  const lines = header.split("\n");
+  checkRules(lines, settings);
+  for (const setting of settings) {
+    const deleted = lines.filter((line) => line !== setting);
+    const commented = lines.map((line) =>
+      line === setting ? `# ${line}` : line,
+    );
+    const error = { message: `Missing rule: ${setting}` };
+    assert.throws(() => checkRules(deleted, settings), error);
+    assert.throws(() => checkRules(commented, settings), error);
   }
 }
 
@@ -102,7 +116,7 @@ const description =
 test("Claude Code reviewer instructions preserve the review contract", () => {
   const definition = read(".claude/agents/reviewer.md");
   const [header, body] = definition.split("\n---\n");
-  checkContract(header, [
+  checkHeader(header, [
     "name: reviewer",
     `description: ${description}`,
     "disallowedTools: Edit, Write, NotebookEdit, Agent",
@@ -121,7 +135,7 @@ test("Claude Code reviewer instructions preserve the review contract", () => {
 test("Codex reviewer instructions preserve the review contract", () => {
   const definition = read(".codex/agents/reviewer.toml");
   const [header, body] = definition.split("developer_instructions = '''\n");
-  checkContract(header, [
+  checkHeader(header, [
     'name = "reviewer"',
     `description = "${description}"`,
     'sandbox_mode = "read-only"',

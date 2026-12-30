@@ -120,9 +120,7 @@ Keep the draft pending on a mismatch or incomplete evidence. Apply
 [finding disposition](./independent-review.md#address-posted-findings).
 Delegate fixes to the implementer. Start a fresh reviewer when required.
 
-Only the [Ready gate](./independent-review.md#ready-gate) allows the
-maintainer's explicit acceptance at the post-push review limit to replace
-a further round on disclosed fixes.
+For a decision at the post-push review limit, apply the [Ready gate](./independent-review.md#ready-gate).
 
 ## Recover an interrupted round
 

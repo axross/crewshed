@@ -113,7 +113,8 @@ test("Only the main agent publishes the change and starts the reviewer", () => {
     "Record the attempt before launch in [run state](./run-state.md#save-and-resume-run-state).",
     "Assign only that reviewer to submit the review.",
     "Exclude the author's conversation and earlier verdicts.",
-    "Never fork, resume or reuse a reviewer.",
+    "Never fork or resume a reviewer.",
+    "Never reuse a reviewer.",
   ]);
   checkGuide("independent-review", [
     "For a manual pull request under direct review, the maintainer designates a Claude Code or Codex session as the main agent.",
@@ -130,9 +131,11 @@ test("A declined delegation still limits review after a private review gap", () 
 
 test("The reviewer receives the current PR criteria and works in isolation", () => {
   checkGuide("direct-review", [
-    "Supply the diff and the **Acceptance criteria** section of the current PR body.",
+    "The repository and PR.",
+    "The current head and diff.",
+    "The **Acceptance criteria** section of the current PR body.",
     "If the section is missing, tell the reviewer.",
-    "Supply the trusted review rules separately.",
+    "The trusted review rules, separate from the PR criteria.",
     "Report a missing **Acceptance criteria** section as a finding under `REVIEW.md`.",
     "Verify isolation and the permitted posting mechanism.",
     "On Claude Code use a separate worktree.",
@@ -160,12 +163,23 @@ test("Only the authorized reviewer posts an advisory review", () => {
     "nor a proposed rule grants posting authority.",
     "Verify the active reviewer definition and host restrictions before dispatch.",
     "If either conflicts with this procedure, block dispatch",
-    "Missing authority, uncertain isolation, an incompatible active definition or a changed target blocks posting.",
+    "Each of these conditions blocks posting:",
+    "- Missing authority.",
+    "- Uncertain isolation.",
+    "- An incompatible active definition.",
+    "- A changed target.",
     "authority and the assigned target before accepting and again before posting.",
-    "Return privately on missing access, an unresolved decision or a pending outcome.",
+    "Return privately if any of these conditions holds:",
+    "- Required access is missing.",
+    "- A decision remains unresolved.",
+    "- An outcome is pending.",
     "Never request CI review or use a comment trigger, including on the migration PR.",
     "The reviewer submits one advisory `COMMENT` review itself on the assigned PR.",
-    "Never approve, request changes, merge or post through a proxy.",
+    "The reviewer must never take these actions:",
+    "- Approve the PR.",
+    "- Request changes.",
+    "- Merge the PR.",
+    "- Post through a proxy.",
     "Begin the summary and every inline body with `<!-- ai-agent -->`.",
     "Post findings inline where possible.",
     "The summary identifies the reviewed commit and any coverage gaps.",
@@ -178,12 +192,22 @@ test("Only the authorized reviewer posts an advisory review", () => {
 test("The main agent verifies the actual review and reconciles uncertain delivery", () => {
   checkGuide("direct-review", [
     "The main agent opens the submitted review by URL on the actual PR.",
-    "Match the author, reviewed commit and content to the assignment.",
-    "Confirm the reviewed commit matches the current PR head.",
-    "Check the `COMMENTED` state, markers and any duplicate submissions.",
+    "Match the author to the assignment.",
+    "Match the reviewed commit to the assignment and current PR head.",
+    "Match the content to the assignment.",
+    "Confirm the `COMMENTED` state.",
+    "Check the summary and inline markers.",
+    "Check for duplicate submissions.",
     "Verify the summary and inline findings against the PR diff and acceptance criteria.",
     "Check reported coverage against the required scope, even for a clean review.",
+    "Record these details in run state:",
+    "- The outcome.",
+    "- The review URL.",
+    "- The reviewed commit.",
+    "- The verification result.",
     "Keep the draft pending on a mismatch or incomplete evidence.",
+    "Delegate fixes to the implementer.",
+    "Start a fresh reviewer when required.",
     "Check GitHub before any retry.",
     "verify it against the recorded attempt.",
     "An unknown outcome stays pending without reposting.",
@@ -192,6 +216,17 @@ test("The main agent verifies the actual review and reconciles uncertain deliver
   checkGuide("independent-review", [
     "For direct review, require [the submitted review](./direct-review.md#verify-the-submitted-review).",
     "An incomplete or ambiguous result stays pending.",
+  ]);
+});
+
+test("The direct review Ready check applies only to that route", () => {
+  const guide = visibleMarkdown(read("docs/agent-work/independent-review.md"));
+  const ready = guide
+    .split("## Ready Gate")[1]
+    .split("## Waiting and Watching")[0];
+  checkProse(ready, [
+    "For direct review, check before Ready that the [verified direct review](./direct-review.md#verify-the-submitted-review) still covers the current pull request, including after a base update.",
+    "Apply the [review limit decision](./change-delivery.md#when-review-reaches-its-limit) only to the disclosed fixes.",
   ]);
 });
 

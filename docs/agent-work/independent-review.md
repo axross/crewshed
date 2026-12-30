@@ -274,9 +274,10 @@ A change is ready only when all of these hold:
   [branch policy](./branches.md#branches-and-merging).
 - The required assignees, replies and thread resolutions are read back.
 
-Before Ready, check that the [verified direct review](./direct-review.md#verify-the-submitted-review)
-still covers the current pull request, including after a base update. Apply
-the [review limit decision](./change-delivery.md#when-review-reaches-its-limit)
+For direct review, check before Ready that the [verified direct review](./direct-review.md#verify-the-submitted-review)
+still covers the current pull request, including after a base update.
+
+Apply the [review limit decision](./change-delivery.md#when-review-reaches-its-limit)
 only to the disclosed fixes.
 
 For the migration pull request, also verify [the conditions before Ready](./direct-review.md#switch-and-verify-after-merge).

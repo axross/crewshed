@@ -26,8 +26,14 @@ Neither that acceptance nor a proposed rule grants posting authority.
 
 Verify the active reviewer definition and host restrictions before dispatch.
 If either conflicts with this procedure, block dispatch and report the conflict
-to the migration lead. Missing authority, uncertain isolation, an incompatible
-active definition or a changed target blocks posting.
+to the migration lead.
+
+Each of these conditions blocks posting:
+
+- Missing authority.
+- Uncertain isolation.
+- An incompatible active definition.
+- A changed target.
 
 ## Assign one reviewer
 
@@ -43,12 +49,17 @@ Reconcile pending attempts. Use the [project review budget](./change-delivery.md
 and explicit extensions. Record the attempt before launch in
 [run state](./run-state.md#save-and-resume-run-state).
 
-Give the reviewer a [neutral brief](./delegate.md#assign-a-reviewer) naming
-the repository, PR and current head. Supply the diff and the **Acceptance
-criteria** section of the current PR body. If the section is missing, tell the
-reviewer. Supply the trusted review rules separately. Assign only that
-reviewer to submit the review. Exclude the author's conversation and earlier
-verdicts. Never fork, resume or reuse a reviewer.
+Give the reviewer a [neutral brief](./delegate.md#assign-a-reviewer) with these inputs:
+
+- The repository and PR.
+- The current head and diff.
+- The **Acceptance criteria** section of the current PR body. If the section
+  is missing, tell the reviewer.
+- The trusted review rules, separate from the PR criteria.
+
+Assign only that reviewer to submit the review. Exclude the author's
+conversation and earlier verdicts. Never fork or resume a reviewer.
+Never reuse a reviewer.
 
 Verify isolation and the permitted posting mechanism. On Claude Code use a
 separate worktree. On Codex inspect immutable PR material without writing to
@@ -58,11 +69,22 @@ the checkout. A sandbox request alone proves no restriction.
 
 The reviewer checks the current change against trusted project rules. Verify
 authority and the assigned target before accepting and again before posting.
-Return privately on missing access, an unresolved decision or a pending outcome.
 Report a missing **Acceptance criteria** section as a finding under `REVIEW.md`.
 
+Return privately if any of these conditions holds:
+
+- Required access is missing.
+- A decision remains unresolved.
+- An outcome is pending.
+
 The reviewer submits one advisory `COMMENT` review itself on the assigned PR.
-Never approve, request changes, merge or post through a proxy.
+The reviewer must never take these actions:
+
+- Approve the PR.
+- Request changes.
+- Merge the PR.
+- Post through a proxy.
+
 Begin the summary and every inline body with `<!-- ai-agent -->`.
 Post findings inline where possible. Label each finding Important or Nit.
 The summary identifies the reviewed commit and any coverage gaps. Explain
@@ -72,18 +94,30 @@ the main agent.
 
 ## Verify the submitted review
 
-The main agent opens the submitted review by URL on the actual PR. Match
-the author, reviewed commit and content to the assignment. Confirm the
-reviewed commit matches the current PR head. Check the `COMMENTED` state,
-markers and any duplicate submissions. Verify the summary and inline findings
-against the PR diff and acceptance criteria. Check reported coverage against
-the required scope, even for a clean review.
+The main agent opens the submitted review by URL on the actual PR.
+The main agent verifies the review as follows:
 
-Record the outcome, URL, reviewed commit and verification in run state.
+- Match the author to the assignment.
+- Match the reviewed commit to the assignment and current PR head.
+- Match the content to the assignment.
+- Confirm the `COMMENTED` state.
+- Check the summary and inline markers.
+- Check for duplicate submissions.
+- Verify the summary and inline findings against the PR diff and acceptance
+  criteria.
+- Check reported coverage against the required scope, even for a clean review.
+
+Record these details in run state:
+
+- The outcome.
+- The review URL.
+- The reviewed commit.
+- The verification result.
+
 Keep the draft pending on a mismatch or incomplete evidence. Apply
 [unchecked items](./independent-review.md#unchecked-items) and
 [finding disposition](./independent-review.md#address-posted-findings).
-Delegate fixes to the implementer and start a fresh reviewer when required.
+Delegate fixes to the implementer. Start a fresh reviewer when required.
 
 ## Recover an interrupted round
 
@@ -106,16 +140,27 @@ destination of post-merge verification. Link the dedicated follow-up issue
 from the PR and tracking issue. Apply the
 [Ready gate](./independent-review.md#ready-gate).
 
-Keep ordinary coverage until the approved switch. Before switching, obtain
-the migration lead's prerequisite confirmation and the maintainer's decisions
-on holds and coverage, including blocked work. Keep frozen work separate.
-Each host's main agent verifies authorized inline and clean rounds, isolation,
-recovery and cleanup. Compare effective branch protections and required checks
-with baseline. Record sanitized evidence and independent verification on the
-tracking issue. Require separate maintainer approval for the switch.
+Keep ordinary coverage until the approved switch. Keep frozen work separate.
+Before switching, obtain the migration lead's prerequisite confirmation and
+the maintainer's decisions on holds and coverage, including blocked work.
+
+Each host's main agent verifies the following:
+
+- An authorized round with inline findings.
+- An authorized clean round.
+- Reviewer isolation.
+- Recovery.
+- Cleanup.
+
+Compare effective branch protections and required checks with baseline.
+Record sanitized evidence and independent verification on the tracking issue.
+Require separate maintainer approval for the switch.
 
 After the maintainer reports integration, recheck the pair and protections on
 `main`. Each host's main agent links a verified review from its next
 authorized PR on the follow-up issue. Keep legacy workflows, credentials and
-settings available until migration is complete, independent verification
-passes and the maintainer separately approves retirement.
+settings available until all of these conditions hold:
+
+- Migration is complete.
+- Independent verification passes.
+- The maintainer separately approves retirement.

@@ -100,19 +100,44 @@ function checkGuide(name, rules) {
 test("Only the main agent publishes the change and starts the reviewer", () => {
   checkGuide("delegate", [
     "For direct review, follow the [role assignments](./direct-review.md#assign-one-reviewer).",
-    "The driver delegates implementation and fixes to an implementer.",
+    "MUST keep plan and pre-push reviews private.",
   ]);
   checkGuide("direct-review", [
     "The main agent delegates implementation, tests and fixes to an implementer.",
     "The implementer returns local changes and never publishes.",
     "The main agent pushes and opens the draft when authorized.",
     "Only the main agent starts one fresh independent reviewer on the same host for each round.",
+    "The implementer and reviewer are peers. Neither starts the other.",
+    "Reconcile pending attempts.",
+    "Use the [project review budget](./change-delivery.md#when-review-reaches-its-limit) and explicit extensions.",
+    "Record the attempt before launch in [run state](./run-state.md#save-and-resume-run-state).",
     "Assign only that reviewer to submit the review.",
     "Exclude the author's conversation and earlier verdicts.",
-    "Plan and pre-push reviews stay private.",
+    "Never fork, resume or reuse a reviewer.",
   ]);
   checkGuide("independent-review", [
     "For a manual pull request under direct review, the maintainer designates a Claude Code or Codex session as the main agent.",
+  ]);
+});
+
+test("A declined delegation still limits review after a private review gap", () => {
+  checkGuide("host-permissions", [
+    "**Delegation declined.** For direct review, hold work that requires an implementer or reviewer.",
+    "Request the mapped review on the draft only if the route and assignment remain authorized.",
+    "Otherwise, record the post-push review gate as unmet.",
+  ]);
+});
+
+test("The reviewer receives the current PR criteria and works in isolation", () => {
+  checkGuide("direct-review", [
+    "Supply the diff and the **Acceptance criteria** section of the current PR body.",
+    "If the section is missing, tell the reviewer.",
+    "Supply the trusted review rules separately.",
+    "Report a missing **Acceptance criteria** section as a finding under `REVIEW.md`.",
+    "Verify isolation and the permitted posting mechanism.",
+    "On Claude Code use a separate worktree.",
+    "On Codex inspect immutable PR material without writing to the checkout.",
+    "A sandbox request alone proves no restriction.",
   ]);
 });
 
@@ -129,12 +154,15 @@ test("Automatic review must be off before any triggering action", () => {
 
 test("Only the authorized reviewer posts an advisory review", () => {
   checkGuide("direct-review", [
+    "Require a separately approved exception for the migration PR.",
+    "Trials need separate maintainer approval.",
     "Before dispatch, verify the recorded route and posting authority for the assigned PR under trusted default-branch policy.",
     "nor a proposed rule grants posting authority.",
     "Verify the active reviewer definition and host restrictions before dispatch.",
     "If either conflicts with this procedure, block dispatch",
     "Missing authority, uncertain isolation, an incompatible active definition or a changed target blocks posting.",
     "authority and the assigned target before accepting and again before posting.",
+    "Return privately on missing access, an unresolved decision or a pending outcome.",
     "Never request CI review or use a comment trigger, including on the migration PR.",
     "The reviewer submits one advisory `COMMENT` review itself on the assigned PR.",
     "Never approve, request changes, merge or post through a proxy.",
@@ -153,13 +181,13 @@ test("The main agent verifies the actual review and reconciles uncertain deliver
     "Match the author, reviewed commit and content to the assignment.",
     "Confirm the reviewed commit matches the current PR head.",
     "Check the `COMMENTED` state, markers and any duplicate submissions.",
+    "Verify the summary and inline findings against the PR diff and acceptance criteria.",
     "Check reported coverage against the required scope, even for a clean review.",
     "Keep the draft pending on a mismatch or incomplete evidence.",
     "Check GitHub before any retry.",
     "verify it against the recorded attempt.",
     "An unknown outcome stays pending without reposting.",
     "After a confirmed failure, use a fresh reviewer",
-    "Use the [project review budget](./change-delivery.md#when-review-reaches-its-limit) and explicit extensions.",
   ]);
   checkGuide("independent-review", [
     "For direct review, require [the submitted review](./direct-review.md#verify-the-submitted-review).",

@@ -211,8 +211,9 @@ the effects that need it.
   and fixes.
   Qualify private review independently. If no reader qualifies, disclose
   the gap and follow the [unavailable pre-push review exception](./change-delivery.md#deliver-a-draft-when-pre-push-review-is-unavailable)
-  only for authorized delivery. In that case, request the mapped review
-  on the draft and leave the ready transition to the maintainer.
+  only for authorized delivery. Request the mapped review on the draft only
+  if the route and assignment remain authorized. Otherwise, record the
+  post-push review gate as unmet. Leave the ready transition to the maintainer.
 - **Watching.** Apply [Waiting and Watching](./independent-review.md#waiting-and-watching)
   separately. A pull request or delegation request gives no watch consent.
 

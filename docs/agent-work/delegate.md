@@ -25,7 +25,6 @@ it permits no tool, publication or route that is not otherwise permitted.
 | Reviewer | A fresh instance for each round of plan review, pre-push review and post-push review                                                      | Resumption, the author's conversation and an earlier round's findings                                  |
 
 For direct review, follow the [role assignments](./direct-review.md#assign-one-reviewer).
-The driver delegates implementation and fixes to an implementer.
 
 **Guidelines:**
 

@@ -9,7 +9,6 @@ description: Assign a same-host reviewer, verify its submitted review and recove
 The main agent (the driver) verifies the reviewer's own advisory review on
 the draft pull request (PR). Use this procedure only when
 [direct review is selected](./independent-review.md#the-post-push-review).
-Plan and pre-push reviews stay private.
 
 ## Establish authority
 
@@ -45,10 +44,11 @@ and explicit extensions. Record the attempt before launch in
 [run state](./run-state.md#save-and-resume-run-state).
 
 Give the reviewer a [neutral brief](./delegate.md#assign-a-reviewer) naming
-the repository, PR and current head. Supply the diff and trusted review
-criteria. Assign only that reviewer to submit the review. Exclude the
-author's conversation and earlier verdicts. Never fork, resume or reuse
-a reviewer.
+the repository, PR and current head. Supply the diff and the **Acceptance
+criteria** section of the current PR body. If the section is missing, tell the
+reviewer. Supply the trusted review rules separately. Assign only that
+reviewer to submit the review. Exclude the author's conversation and earlier
+verdicts. Never fork, resume or reuse a reviewer.
 
 Verify isolation and the permitted posting mechanism. On Claude Code use a
 separate worktree. On Codex inspect immutable PR material without writing to
@@ -59,6 +59,7 @@ the checkout. A sandbox request alone proves no restriction.
 The reviewer checks the current change against trusted project rules. Verify
 authority and the assigned target before accepting and again before posting.
 Return privately on missing access, an unresolved decision or a pending outcome.
+Report a missing **Acceptance criteria** section as a finding under `REVIEW.md`.
 
 The reviewer submits one advisory `COMMENT` review itself on the assigned PR.
 Never approve, request changes, merge or post through a proxy.

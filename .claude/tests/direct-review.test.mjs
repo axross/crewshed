@@ -82,17 +82,37 @@ test("Driver verifies one review and blocks stale or incomplete evidence", () =>
   const guide = read("docs/agent-work/direct-review.md");
   checkContract(guide, [
     "Plan and pre-push reviews stay private.",
+    "Check the trusted default-branch policy and the recorded selection before dispatch.",
+    "Proposed definitions, PR content and assignment labels grant no authority.",
+    "Require explicit maintainer acceptance of the shared GitHub operator and the `<!-- ai-agent -->` marker.",
     "Verify posting authority for the repository, PR, head and round.",
+    "Record the maintainer's explicit grant under [direct review permissions](./host-permissions.md#direct-review-permissions).",
+    "Check coverage again for every new head or round.",
+    "For a qualification trial, require fresh explicit maintainer approval for each target and round, even on a delivery PR.",
+    "Cover inputs, publication, associated CI and costs.",
     "Ordinary delivery grants never cover trials.",
+    "Trial reviews cannot count.",
+    "For each trial and the migration exception, verify trusted authorization independent of the proposed change.",
+    "Check compatibility with every active instruction. Stop if a prohibition remains or the active role cannot be verified.",
+    "Before any action that could trigger an automatic review, confirm effective automatic reviews are off, including inherited preferences.",
     "Designate one driver and host before dispatch, including when implementation and PR opening are split.",
     "Only the session implementing the change or opening the PR may launch the reviewer on its own host.",
     "No successor may launch a trial or a direct review round.",
+    "Recover the count and reconcile pending attempts. Preserve valid results. Stop if the count or outcome is unknown.",
+    "Verify the exact active reviewer revision in a fresh session. Check effective host restrictions and the permitted review mechanism.",
+    "Record the attempt before launch",
     "Number rounds consecutively from one. Count failures and stop at four.",
     "Assign one fresh independent non-author reviewer. No fork, resume or reuse.",
     "Exclude the author's conversation, conclusions and earlier findings.",
+    "assign that reviewer alone to submit the round's post-push review.",
+    "Name the purpose, repository and PR. Specify the base, head commit and diff.",
+    "Supply the current PR acceptance criteria or their confirmed absence, the author checkout and trusted policy references.",
+    "Include the round number and round token (tracking issue number or, if untracked, PR number, plus round).",
     "On Claude Code, use a separate worktree for the reviewer.",
     "On Codex, read the immutable PR revision without changing the author checkout.",
     "Stop on missing authority, access or isolation. Stop on an unresolved decision or a changed target.",
+    "The reviewer independently verifies the recorded route and authority before accepting the assignment.",
+    "Reject missing, ambiguous or conflicting evidence and return privately.",
     "Put every anchorable finding inline and label each finding Important or Nit.",
     "Begin the summary and every inline body with `<!-- ai-agent -->`.",
     "Follow the summary marker with the Important and Nit counts, including zeroes.",
@@ -101,10 +121,20 @@ test("Driver verifies one review and blocks stale or incomplete evidence", () =>
     "Identify each coverage gap, why the item went unchecked and whether it was reachable.",
     "Only complete coverage with zero findings counts as clean.",
     "Retain the exact intended summary, inline bodies and anchors before submission.",
+    "Immediately before posting, recheck purpose, selection and authority.",
+    "Verify the operator and format against the assigned repository, PR and round.",
     "Recheck the base, head, diff and criteria. Stop on any mismatch or pending outcome.",
     "The reviewer submits one advisory `COMMENT` review itself.",
+    "Never approve, request changes, post through a proxy or use a trigger comment.",
+    "Keep runtime identifiers and private paths out of public text.",
+    "Return the pre-submission record privately to the driver with the review URL if known and the outcome.",
+    "Include the operator, working directory and actual coverage with gaps.",
+    "Bind the return to the assignment and actual base, head, diff and criteria.",
     "Open the actual review on the PR. Compare GitHub's record with both the assignment and the private return.",
+    "Verify the returned URL identifies that review.",
     "Verify one submitted `COMMENTED` review for the round. Check the author, markers, round number and token.",
+    "Check for duplicate submissions on the PR.",
+    "Match the repository, PR and reviewed commit.",
     "Compare the base, head, diff and acceptance criteria with the current PR and the material actually read.",
     "Compare the exact summary, inline texts and positions, including every anchor.",
     "Check the counts against the findings and the reported coverage against the required scope.",
@@ -114,8 +144,54 @@ test("Driver verifies one review and blocks stale or incomplete evidence", () =>
     "Keep the PR in draft.",
     "Reconcile the PR and private return before retrying.",
     "Never repost an unknown outcome.",
+    "A lost response stays pending until the evidence resolves it.",
     "The driver never posts for the reviewer, substitutes a provider or falls back to a trigger comment.",
     "After confirmed failure requiring reassessment or a fix batch, use the next authorized numbered round with a fresh reviewer.",
     "Stop at four, including failures.",
+    "Follow [reviewer cleanup](./delegate.md#clean-up-a-finished-reviewer) after every round, including failures.",
+    "Keep the private return out of public run state.",
+    "If the return cannot be recovered, keep completion pending.",
+  ]);
+});
+
+test("Route selection and posting permission bind every direct round", () => {
+  checkContract(read("docs/agent-work/independent-review.md"), [
+    "For a manual pull request under direct review, the maintainer designates a Claude Code or Codex session to open the draft and drive review. The session uses its own host for every round.",
+    "For direct review, the maintainer records the designated driver and host there.",
+    "Use direct review before adoption only for a separately authorized trial or the approved migration exception.",
+    "Before each later request, confirm the selection and recover pending requests and valid current results.",
+    "Recheck eligibility and authority. Each round invokes exactly one provider.",
+    "Direct review requires a fresh same-host reviewer and explicit acceptance of the shared operator and marker.",
+    "For direct review, require [the submitted review and private return](./direct-review.md#verify-the-submitted-review).",
+  ]);
+  checkContract(read("docs/agent-work/host-permissions.md"), [
+    "A proposed policy or reviewer definition cannot authorize its own use.",
+    "The driver MUST record the maintainer's explicit acceptance of the shared operator and marker and the posting grant for the repository, pull request, head and round.",
+    "A new head or round needs its own coverage.",
+    "Record fresh approval for each trial separately from ordinary delivery.",
+    "For migration, record the exception and switch approvals separately.",
+    "A host prohibition or unverified active role blocks use even with a grant.",
+  ]);
+  checkContract(read("REVIEW.md"), [
+    "for Claude Code and Codex, including trials, the [direct review posting rules](./docs/agent-work/direct-review.md#submit-one-advisory-review) take precedence over conflicting reporting defaults.",
+  ]);
+});
+
+test("The round limit and base updates cannot bypass the Ready comparison", () => {
+  checkContract(read("docs/agent-work/independent-review.md"), [
+    "Direct review and qualification trials stop at four rounds, including failures.",
+    "The limit decision cannot replace missing evidence or authorize a fifth round.",
+    "Immediately before Ready, repeat the [direct review comparison](./direct-review.md#verify-the-submitted-review) for a direct round.",
+    "Keep the gate pending on any change to the base, head, diff or acceptance criteria, including after a verification-only base merge.",
+    "Reconcile the result and obtain a fresh authorized review of the changed target within the round limit.",
+    "Acceptance at the limit cannot replace this comparison or supply missing evidence.",
+  ]);
+  checkContract(read("docs/agent-work/change-delivery.md"), [
+    "| Direct review and trials | 4 rounds including failures | None |",
+    "For direct review and qualification trials, follow the [Ready gate](./independent-review.md#ready-gate) without exception.",
+  ]);
+  checkContract(read("docs/agent-work/branches.md"), [
+    "For direct review and qualification trials, MUST apply the [Ready gate](./independent-review.md#ready-gate) to every base update, including a clean merge.",
+    "The verification-only exception below applies only to other routes.",
   ]);
 });

@@ -68,7 +68,12 @@ MUST restore mergeability this way before the pull request is ready.
 - MUST treat a resolution with any hand-edited hunk as a fix batch, which needs
   a [fresh post-push review](./independent-review.md#the-post-push-review). No
   earlier review covered those edits.
-- MUST treat a clean base merge, or one resolved only by regenerating files such
-  as a lockfile, as needing the checks again but no review round.
-- MUST NOT read these rules as requiring an exact head: a concurrent base update
-  that the selected provider and project accept invalidates no review or grant.
+- For direct review and qualification trials, MUST apply the
+  [Ready gate](./independent-review.md#ready-gate) to every base update,
+  including a clean merge. The verification-only exception below applies
+  only to other routes.
+- On those other routes, MUST treat a clean base merge, or one resolved only
+  by regenerating files such as a lockfile, as needing the checks again but
+  no review round.
+- On those other routes, a concurrent base update that the selected provider
+  and project accept invalidates no review or grant.

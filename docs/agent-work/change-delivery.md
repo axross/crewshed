@@ -322,8 +322,11 @@ only its own action:
   request](./independent-review.md#unchecked-items) for unchecked required scope
   still applies within the round limit.
 - MUST limit acceptance to ending further review of the disclosed revision,
-  including its listed corrections. Changed material invalidates it, except
-  after a [verification-only base merge](./branches.md#branches-and-merging)
+  including its listed corrections. Changed material invalidates acceptance.
+  For direct review and qualification trials, follow the
+  [Ready gate](./independent-review.md#ready-gate) without exception.
+  On other routes, acceptance survives a
+  [verification-only base merge](./branches.md#branches-and-merging)
   that passes verification after push.
 - MUST keep the actual verdicts, incomplete coverage and dispositions. MUST NOT
   report a clean review, or waive missing required review evidence,

@@ -281,6 +281,13 @@ A change is ready only when all of these hold:
   [branch policy](./branches.md#branches-and-merging).
 - The required assignees, replies and thread resolutions are read back.
 
+Immediately before Ready, repeat the [direct review comparison](./direct-review.md#verify-the-submitted-review)
+for a direct round. Keep the gate pending on any change to the base, head,
+diff or acceptance criteria, including after a verification-only base merge.
+Reconcile the result and obtain a fresh authorized review of the changed
+target within the round limit. Acceptance at the limit cannot replace this
+comparison or supply missing evidence.
+
 For the migration pull request, also verify [the conditions before Ready](./direct-review.md#switch-and-verify-after-merge).
 Confirm effective automatic reviews are off before any action that could start
 one, including the ready transition.

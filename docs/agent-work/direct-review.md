@@ -30,6 +30,7 @@ and the `<!-- ai-agent -->` marker. Verify posting authority for the repository,
 PR, head and round. Record the maintainer's acceptance and explicit grant in
 [run state](./run-state.md#save-and-resume-run-state).
 Check coverage again for every new head or round.
+Apply the requirement for the assigned purpose:
 
 - For ordinary delivery, follow [provider selection](./independent-review.md#the-post-push-review).
 - For a qualification trial, require fresh explicit maintainer approval for
@@ -49,6 +50,7 @@ Designate one driver and host before dispatch, including when implementation
 and PR opening are split. Only the session implementing the change or opening
 the PR may launch the reviewer on its own host. No successor may launch a
 trial or a direct review round.
+Prepare each assignment in this order:
 
 1. Recover the count and reconcile pending attempts. Preserve valid results.
    Stop if the count or outcome is unknown.
@@ -89,22 +91,28 @@ went unchecked and whether it was reachable. Only complete coverage with zero
 findings counts as clean.
 
 Retain the exact intended summary, inline bodies and anchors before submission.
-Immediately before posting, recheck purpose, selection and authority. Verify
-the operator and format against the assigned repository, PR and round. Recheck
-the base, head, diff and criteria. Stop on any mismatch or pending outcome.
+Immediately before posting, complete all three checks:
+
+- Recheck purpose, selection and authority.
+- Verify the operator and format against the assigned repository, PR and round.
+- Recheck the base, head, diff and criteria. Stop on any mismatch or pending outcome.
+
 The reviewer submits one advisory `COMMENT` review itself. Never approve,
 request changes, post through a proxy or use a trigger comment. Keep runtime
 identifiers and private paths out of public text.
 
 Return the pre-submission record privately to the driver with the review URL
-if known and the outcome. Include the operator, working directory and actual
-coverage with gaps. Bind the return to the assignment and actual base, head,
-diff and criteria. Report effective restrictions and remaining write paths.
+if known and the outcome. Provide the following evidence:
+
+- Include the operator, working directory and actual coverage with gaps.
+- Bind the return to the assignment and actual base, head, diff and criteria.
+- Report effective restrictions and remaining write paths.
 
 ## Verify the submitted review
 
 Open the actual review on the PR. Compare GitHub's record with both the
 assignment and the private return. Verify the returned URL identifies that review.
+Complete all of the following comparisons:
 
 - Verify one submitted `COMMENTED` review for the round. Check the author,
   markers, round number and token. Check for duplicate submissions on the PR.
@@ -114,9 +122,14 @@ assignment and the private return. Verify the returned URL identifies that revie
   anchor. Check the counts against the findings and the reported coverage
   against the required scope.
 
-Keep completion pending on any mismatch or unverifiable result. A changed
-base, diff or criteria at the same head blocks completion. A wrong inline
-position, a missing private return or duplicate reviews also block completion.
+Keep completion pending on any mismatch or unverifiable result. Check for
+each of these blockers:
+
+- A changed base, diff or criteria at the same head
+- A wrong inline position
+- A missing private return
+- Duplicate reviews
+
 Keep the PR in draft. Apply [unchecked items](./independent-review.md#unchecked-items)
 and [finding disposition](./independent-review.md#address-posted-findings)
 before assessing [Ready](./independent-review.md#ready-gate).
@@ -140,6 +153,7 @@ run state. If the return cannot be recovered, keep completion pending.
 
 The migration driver records sanitized evidence on the tracking issue. Keep
 private sources and runtime identifiers out of public records.
+Complete the following steps before switching:
 
 1. Compare both reviewer definitions with the single accepted immutable pair.
    Check `.claude/agents/reviewer.md` and `.codex/agents/reviewer.toml` verbatim.
@@ -203,8 +217,15 @@ merged revision and actual reviews and the driver records the result there.
 Keep existing workflows, credentials and settings available pending separate
 authorization after verification. Retire Claude review on Actions only after
 migration across all seven repositories. Preserve unrelated CI and protections.
-Reconcile pending work and record the last intact checks and revisions. Verify
-replacements, shared dependencies, automatic reviews and a documented rollback
-procedure. Obtain approval for replacement criteria before retirement. After
-retirement, check settings, `main`, surviving workflows, locks, guidance and
-tests for gaps and duplicate reviews.
+Complete these checks before retirement:
+
+- Reconcile pending work and record the last intact checks and revisions.
+- Verify replacements and shared dependencies.
+- Check automatic reviews and verify the documented rollback procedure.
+- Obtain approval for replacement criteria before retirement.
+
+After retirement, check each surface for gaps and duplicate reviews:
+
+- Repository settings and the state of `main`
+- Surviving workflows and action locks
+- Guidance and regression tests

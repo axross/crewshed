@@ -69,7 +69,8 @@ guidance, such as
 ## Direct review permissions
 
 These checks govern direct review, qualification trials and the migration
-pull request. Other providers keep their existing authorization rules.
+pull request. Ordinary Amp delivery and legacy reviews keep their existing
+authorization rules.
 
 Before any action that could trigger automatic review, the driver MUST confirm
 that effective automatic reviews are off, including inherited preferences.

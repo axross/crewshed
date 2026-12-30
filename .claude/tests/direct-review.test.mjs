@@ -2,11 +2,18 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
+function visibleMarkdown(text) {
+  return text.replace(/`<!-- ai-agent -->`|<!--[\s\S]*?-->/g, (match) =>
+    match.startsWith("`") ? match : " ",
+  );
+}
+
 function read(path) {
-  return readFileSync(
+  const text = readFileSync(
     new URL(`../../${path}`, import.meta.url),
     "utf8",
   ).replace(/\r\n/g, "\n");
+  return path.endsWith(".md") ? visibleMarkdown(text) : text;
 }
 
 function checkRules(text, rules) {
@@ -129,6 +136,15 @@ test("Codex reviewer instructions preserve the review contract", () => {
   ]);
 });
 
+test("A rule hidden in an HTML comment does not satisfy the contract", () => {
+  const guide = read("docs/agent-work/direct-review.md");
+  const rule = "Never repost an unknown outcome.";
+  const hidden = guide.replace(rule, `<!--\n${rule}\n-->`);
+  assert.throws(() => checkRules(visibleMarkdown(hidden), [rule]), {
+    message: `Missing rule: ${rule}`,
+  });
+});
+
 test("Driver verifies one review and blocks stale or incomplete evidence", () => {
   const guide = read("docs/agent-work/direct-review.md");
   checkContract(guide, [
@@ -141,6 +157,7 @@ test("Driver verifies one review and blocks stale or incomplete evidence", () =>
     "Verify posting authority for the repository, PR, head and round.",
     "Record the maintainer's acceptance and explicit grant in [run state](./run-state.md#save-and-resume-run-state).",
     "Check coverage again for every new head or round.",
+    "Apply the requirement for the assigned purpose:",
     "For ordinary delivery, follow [provider selection](./independent-review.md#the-post-push-review).",
     "For a qualification trial, require fresh explicit maintainer approval for each target and round, even on a delivery PR.",
     "Cover inputs, publication, associated CI and costs.",
@@ -153,6 +170,7 @@ test("Driver verifies one review and blocks stale or incomplete evidence", () =>
     "Designate one driver and host before dispatch, including when implementation and PR opening are split.",
     "Only the session implementing the change or opening the PR may launch the reviewer on its own host.",
     "No successor may launch a trial or a direct review round.",
+    "Prepare each assignment in this order:",
     "Recover the count and reconcile pending attempts. Preserve valid results. Stop if the count or outcome is unknown.",
     "Verify the exact active reviewer revision in a fresh session. Check effective host restrictions and the permitted review mechanism.",
     "Record enforced limits, instruction-only limits and remaining write paths.",
@@ -181,18 +199,21 @@ test("Driver verifies one review and blocks stale or incomplete evidence", () =>
     "Identify each coverage gap, why the item went unchecked and whether it was reachable.",
     "Only complete coverage with zero findings counts as clean.",
     "Retain the exact intended summary, inline bodies and anchors before submission.",
-    "Immediately before posting, recheck purpose, selection and authority.",
+    "Immediately before posting, complete all three checks:",
+    "Recheck purpose, selection and authority.",
     "Verify the operator and format against the assigned repository, PR and round.",
     "Recheck the base, head, diff and criteria. Stop on any mismatch or pending outcome.",
     "The reviewer submits one advisory `COMMENT` review itself.",
     "Never approve, request changes, post through a proxy or use a trigger comment.",
     "Keep runtime identifiers and private paths out of public text.",
     "Return the pre-submission record privately to the driver with the review URL if known and the outcome.",
+    "Provide the following evidence:",
     "Include the operator, working directory and actual coverage with gaps.",
     "Bind the return to the assignment and actual base, head, diff and criteria.",
     "Report effective restrictions and remaining write paths.",
     "Open the actual review on the PR. Compare GitHub's record with both the assignment and the private return.",
     "Verify the returned URL identifies that review.",
+    "Complete all of the following comparisons:",
     "Verify one submitted `COMMENTED` review for the round. Check the author, markers, round number and token.",
     "Check for duplicate submissions on the PR.",
     "Match the repository, PR and reviewed commit.",
@@ -200,8 +221,11 @@ test("Driver verifies one review and blocks stale or incomplete evidence", () =>
     "Compare the exact summary, inline texts and positions, including every anchor.",
     "Check the counts against the findings and the reported coverage against the required scope.",
     "Keep completion pending on any mismatch or unverifiable result.",
-    "A changed base, diff or criteria at the same head blocks completion.",
-    "A wrong inline position, a missing private return or duplicate reviews also block completion.",
+    "Check for each of these blockers:",
+    "- A changed base, diff or criteria at the same head",
+    "- A wrong inline position",
+    "- A missing private return",
+    "- Duplicate reviews",
     "Keep the PR in draft.",
     "Apply [unchecked items](./independent-review.md#unchecked-items) and [finding disposition](./independent-review.md#address-posted-findings) before assessing [Ready](./independent-review.md#ready-gate).",
     "Reconcile the PR and private return before retrying.",
@@ -221,6 +245,7 @@ test("Route selection and posting permission bind every direct round", () => {
   checkContract(read("docs/agent-work/independent-review.md"), [
     "MUST give the first round the whole change, every commit pushed before the pull request opened included.",
     "For a manual pull request under direct review, the maintainer designates a Claude Code or Codex session to open the draft and drive review. The session uses its own host for every round.",
+    "Select the provider for the current stage of adoption:",
     "| Authoring host | Before adoption | After the approved switch and merge |",
     "| Claude Code | [Claude CI review](./claude-ci-review.md#claude-ci-review-from-claude-code) | [Direct review](./direct-review.md) on Claude Code |",
     "| Codex | [Codex review](./codex-review.md#codex-review-from-codex-or-a-manual-change) | [Direct review](./direct-review.md) on Codex |",
@@ -230,6 +255,7 @@ test("Route selection and posting permission bind every direct round", () => {
     "For a manual change, record the selection on the pull request before requesting review.",
     "For direct review, the maintainer records the designated driver and host there.",
     "Use direct review before adoption only for a separately authorized trial or the approved migration exception.",
+    "For direct review, trials and the migration pull request, follow the [automatic review check](./host-permissions.md#direct-review-permissions) before opening the draft.",
     "Before each later request, confirm the selection and recover pending requests and valid current results.",
     "Recheck eligibility and authority. Each round invokes exactly one provider.",
     "A failed, silent or unavailable route blocks the gate.",
@@ -242,13 +268,14 @@ test("Route selection and posting permission bind every direct round", () => {
   ]);
   checkContract(read("docs/agent-work/host-permissions.md"), [
     "These checks govern direct review, qualification trials and the migration pull request.",
+    "Ordinary Amp delivery and legacy reviews keep their existing authorization rules.",
     "Before any action that could trigger automatic review, the driver MUST confirm that effective automatic reviews are off, including inherited preferences.",
     "Hold the action if any setting is enabled or unknown.",
     "This check applies even before the draft exists and requires no pull request number.",
     "Once the draft exists, [establish posting authority](./direct-review.md#establish-authority) before dispatching the reviewer.",
   ]);
   checkContract(read("docs/agent-work/delivery-grant.md"), [
-    "MUST [check automatic review settings](./host-permissions.md#direct-review-permissions) before a covered action that could trigger automatic review, including draft creation.",
+    "For direct review, qualification trials and the migration pull request, MUST [check automatic review settings](./host-permissions.md#direct-review-permissions) before a covered action that could trigger automatic review, including draft creation.",
     "For direct review, [establish posting authority](./direct-review.md#establish-authority) after the draft opens and before dispatch.",
     "The standing grant excludes direct review, qualification trials and the migration exception. It gives no authority to request a legacy review on a migration pull request.",
   ]);
@@ -265,9 +292,10 @@ test("The round limit and base updates cannot bypass the Ready comparison", () =
     "Reconcile the result and obtain a fresh authorized review of the changed target within the round limit.",
     "Acceptance at the limit cannot replace this comparison or supply missing evidence.",
     "For the migration pull request, also verify [the conditions before Ready](./direct-review.md#switch-and-verify-after-merge).",
-    "Apply the [automatic review check](./host-permissions.md#direct-review-permissions) before the ready transition.",
+    "For direct review, trials and the migration pull request, apply the [automatic review check](./host-permissions.md#direct-review-permissions) before the ready transition.",
   ]);
   checkContract(read("docs/agent-work/change-delivery.md"), [
+    "The following limits apply within the change loop:",
     "| Direct review and trials | 4 rounds including failures | None |",
     "For direct review and qualification trials, follow the [Ready gate](./independent-review.md#ready-gate) without exception.",
   ]);
@@ -280,6 +308,7 @@ test("The round limit and base updates cannot bypass the Ready comparison", () =
 test("Migration and retirement require independent verification and separate approval", () => {
   checkContract(read("docs/agent-work/direct-review.md"), [
     "The migration driver records sanitized evidence on the tracking issue. Keep private sources and runtime identifiers out of public records.",
+    "Complete the following steps before switching:",
     "Compare both reviewer definitions with the single accepted immutable pair.",
     "Check `.claude/agents/reviewer.md` and `.codex/agents/reviewer.toml` verbatim.",
     "Check Git blobs and checkout SHA-256 values independently at every proposed head, including every pushed revision. Stop on drift.",
@@ -326,9 +355,14 @@ test("Migration and retirement require independent verification and separate app
     "Keep existing workflows, credentials and settings available pending separate authorization after verification.",
     "Retire Claude review on Actions only after migration across all seven repositories.",
     "Preserve unrelated CI and protections.",
+    "Complete these checks before retirement:",
     "Reconcile pending work and record the last intact checks and revisions.",
-    "Verify replacements, shared dependencies, automatic reviews and a documented rollback procedure.",
+    "Verify replacements and shared dependencies.",
+    "Check automatic reviews and verify the documented rollback procedure.",
     "Obtain approval for replacement criteria before retirement.",
-    "After retirement, check settings, `main`, surviving workflows, locks, guidance and tests for gaps and duplicate reviews.",
+    "After retirement, check each surface for gaps and duplicate reviews:",
+    "- Repository settings and the state of `main`",
+    "- Surviving workflows and action locks",
+    "- Guidance and regression tests",
   ]);
 });

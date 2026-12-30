@@ -244,7 +244,7 @@ are shared by every session on the machine.
 ### When review reaches its limit
 
 Each review counts its rounds separately. A round is one request for a fresh
-assessment.
+assessment. The following limits apply within the change loop:
 
 | Review                   | Initial limit                 | Extension                                            |
 | ------------------------ | ----------------------------- | ---------------------------------------------------- |

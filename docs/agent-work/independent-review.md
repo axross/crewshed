@@ -33,6 +33,7 @@ selected route before [Ready](#ready-gate).
 The authoring host determines the provider. For a manual pull request under
 direct review, the maintainer designates a Claude Code or Codex session to
 open the draft and drive review. The session uses its own host for every round.
+Select the provider for the current stage of adoption:
 
 | Authoring host         | Before adoption                                                              | After the approved switch and merge                                         |
 | ---------------------- | ---------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
@@ -43,7 +44,8 @@ open the draft and drive review. The session uses its own host for every round.
 
 Until adoption, ordinary delivery retains existing authority and recovery.
 Use direct review before adoption only for a separately authorized trial or
-the approved migration exception. Follow the
+the approved migration exception. For direct review, trials and the migration
+pull request, follow the
 [automatic review check](./host-permissions.md#direct-review-permissions)
 before opening the draft.
 
@@ -286,7 +288,8 @@ target within the round limit. Acceptance at the limit cannot replace this
 comparison or supply missing evidence.
 
 For the migration pull request, also verify [the conditions before Ready](./direct-review.md#switch-and-verify-after-merge).
-Apply the [automatic review check](./host-permissions.md#direct-review-permissions)
+For direct review, trials and the migration pull request, apply the
+[automatic review check](./host-permissions.md#direct-review-permissions)
 before the ready transition.
 
 A gap in pre-push review leaves only the maintainer able to mark the pull request

@@ -138,14 +138,14 @@ Choose guidance from the actual session and the changed surface:
   [review choices](./docs/agent-work/independent-review.md#the-post-push-review),
   [branch governance](./docs/agent-work/branches.md#branches-and-merging), and
   [delivery grant](./docs/agent-work/delivery-grant.md#authorizing-delivery-operations).
-- **Post-push review override, Claude Code sessions:** use the review trigger
-  phrase `@claude review`, posted as one top-level comment on the pull request,
-  for the post-push review. The workflow matches the phrase anywhere in a body,
-  so write it nowhere else. See
-  [The Post-Push Review](./docs/agent-work/independent-review.md#the-post-push-review).
-- **Post-push review override, Codex sessions, and changes made without an
-  agent:** use the Codex review for the post-push review. See
-  [The Post-Push Review](./docs/agent-work/independent-review.md#the-post-push-review).
+- **Post-push review, Claude Code, Codex and manual changes:** follow
+  [provider selection](./docs/agent-work/independent-review.md#the-post-push-review).
+  Until adoption, ordinary delivery uses its existing routes and recovery rules.
+  After the approved switch and merge, use [direct review](./docs/agent-work/direct-review.md)
+  on the driver's host. For a manual pull request the maintainer designates a
+  Claude Code or Codex session and records the selection on the pull request.
+  The migration pull request requires a separate exception. Never use a legacy
+  trigger on it.
 - **Post-push review override, Amp sessions:** start a fresh Amp review child
   thread for each round and ask it to review the pull request and publish its
   review directly there. See

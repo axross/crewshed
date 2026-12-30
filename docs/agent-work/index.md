@@ -17,11 +17,12 @@ to choose the actor and hand off its work.
 ## Review
 
 - [Reviews, private findings and dismissal](./review-gates.md) — Run plan review and pre-push review with a fresh reviewer, and decide who may dismiss or defer a finding.
-- [Select and verify a post-push review](./independent-review.md) — Select the post-push review provider, decide whether its result meets the gate, and find which skill copies no review has to read.
+- [Select and verify a post-push review](./independent-review.md) — Choose the provider under the adopted policy and decide whether the result meets the gate.
+- [Direct review](./direct-review.md) — Assign a same-host reviewer, verify its submitted review, recover interrupted rounds and qualify both hosts before switching.
 - [Wait for checks or a review result](./independent-review.md#waiting-and-watching) — Determine when the run can wait for a notification, resume with an approved check-in, or hand off to the maintainer.
-- [Request the Codex review](./codex-review.md) — Request the review for a Codex or manual change and qualify the outcome of the external service.
+- [Request the Codex review](./codex-review.md) — Use the external App for a Codex or manual change while that route applies.
 - [Run an Amp review round](./amp-review.md) — Start a fresh child thread, verify its review and end the thread under the host conditions.
-- [Request a Claude CI review](./claude-ci-review.md) — Start the mapped review for Claude Code and verify the workflow and its posted result.
+- [Request a Claude CI review](./claude-ci-review.md) — Verify the workflow and posted result while the legacy Claude Code route applies.
 - [Interpret a historical Claude subagent review](./claude-subagent-review.md) — Identify the procedure used before Claude CI became the project’s review route for Claude Code.
 - [Receive review and CI results on each host](./wait-for-checks.md) — Identify the host mechanism that delivers a check or review result and verify what arrived.
 

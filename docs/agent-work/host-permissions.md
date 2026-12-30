@@ -66,6 +66,21 @@ guidance, such as
 - MUST NOT treat any grant as overriding a host permission prompt or a tool's
   usage condition. A standing grant never replaces plan approval.
 
+## Direct review permissions
+
+Apply [the direct review authority checks](./direct-review.md) before dispatch
+and before any action that could trigger automatic review. Check the
+[selected route](./independent-review.md#the-post-push-review) against the
+trusted merge target. A proposed policy or reviewer definition cannot authorize
+its own use.
+
+The driver MUST record the maintainer's explicit acceptance of the shared
+operator and marker and the posting grant for the repository, pull request,
+head and round. A new head or round needs its own coverage. Record fresh
+approval for each trial separately from ordinary delivery. For migration,
+record the exception and switch approvals separately. A host prohibition or
+unverified active role blocks use even with a grant.
+
 ## Amp Delivery Authorization
 
 Amp can frame a task before reading [`AGENTS.md`](../../AGENTS.md), which is
@@ -169,8 +184,11 @@ ordinary approval exchange use up to three questions in one
    [Waiting and Watching](./independent-review.md#waiting-and-watching)
    on resume even when you omit the question.
 
-[Claude CI review](./claude-ci-review.md#claude-ci-review-from-claude-code)
-needs no question for requests covered by the standing grant.
+For [direct review](./direct-review.md), check the current conversation for
+any required request to start the post-push reviewer. The plan confirmation
+does not replace [direct review permissions](#direct-review-permissions).
+Requests for [Claude CI review](./claude-ci-review.md#claude-ci-review-from-claude-code)
+covered by the standing grant need no question.
 
 ### What each answer means
 

@@ -1,7 +1,7 @@
 ---
 type: Procedure
 title: Select and verify a post-push review
-description: Select the post-push review provider, decide whether its result meets the gate, and find which skill copies no review has to read.
+description: Select the post-push review provider, recover a pending round and decide whether its result meets the gate.
 ---
 
 # Select and verify a post-push review
@@ -10,9 +10,9 @@ description: Select the post-push review provider, decide whether its result mee
 
 ## The Post-Push Review
 
-Post-push review is review of the pull request after it is opened. The reviewer
-or the review service posts its own result on the pull request, and that post is
-the completion evidence. The review gates [Ready](#ready-gate).
+Post-push review starts after the draft pull request opens. The reviewer or
+service posts its own result on the pull request. Verify the result under the
+selected route before [Ready](#ready-gate).
 
 **Guidelines:**
 
@@ -30,86 +30,90 @@ the completion evidence. The review gates [Ready](#ready-gate).
 - MUST check, before a request, that the route can reach the required material
   and policy and can publish, and that the request is authorized.
 
-The Codex
-route and the Claude CI route run under a separate reviewer identity, except for
-a session that itself posts as `claude[bot]`. A comment
-by `claude[bot]`, the Claude CI reviewer's identity,
-[starts no round](../security/workflow-permissions.md#the-review-gate-admits-requesters-by-association),
-so a session that can comment only under that identity
-[asks the maintainer to post the request](./claude-ci-review.md#request-one-round),
-which is then the run's own request. The Amp route runs under no separate
-identity: its reviewer, an Amp review child thread, may post under the same
-GitHub operator account and runs on the same infrastructure as its author. The
-maintainer accepts context independence for that route, a fresh Amp thread that carries
-none of the author's conversation, as the
-[post-push child assignment](./delegate.md#assign-a-reviewer)
-allows. The mapped provider's review, a Claude CI review, a Codex review, or on
-Amp a fresh review child thread, is the post-push review for its route when
-the run requests or starts it after the draft pull request exists and it posts
-its own review. A run MUST NOT count any other review as satisfying or
-substituting for it: not a resumed or reused instance or thread of any use, and
-not a review session started by another session unless the maintainer instructs
-it for the run. The review is reachable only through
-the run's draft pull request, so a run that has not opened it has not reached
-this gate and is not complete.
+The authoring host determines the provider. For a manual pull request under
+direct review, the maintainer designates a Claude Code or Codex session to
+open the draft and drive review. The session uses its own host for every round.
 
-A review session that another session starts for a run is not a route: it adds a
-second actor between the author and the review, and the grant's targets name only
-the mapped provider and the Amp review child threads the run creates. A review
-session the maintainer instructs for a run counts as that run's post-push
-review only when it can read the required material and publish on the pull
-request, and receives [the neutral reviewer brief](./delegate.md#assign-a-reviewer)
-without claimed verdicts. The run records the maintainer's instruction, with its
-locator, in run state. A decision another session relays without that
-instruction is not one. Reviews already completed that way are unaffected.
+| Authoring host         | Before adoption                                                              | After the approved switch and merge                                         |
+| ---------------------- | ---------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Claude Code            | [Claude CI review](./claude-ci-review.md#claude-ci-review-from-claude-code)  | [Direct review](./direct-review.md) on Claude Code                          |
+| Codex                  | [Codex review](./codex-review.md#codex-review-from-codex-or-a-manual-change) | [Direct review](./direct-review.md) on Codex                                |
+| Manual (no agent host) | [Codex review](./codex-review.md#codex-review-from-codex-or-a-manual-change) | [Direct review](./direct-review.md) on the designated host                  |
+| Amp                    | [Amp review child thread](./amp-review.md#amp-review-child-thread-from-amp)  | [Amp review child thread](./amp-review.md#amp-review-child-thread-from-amp) |
 
-The authoring host determines the provider and request route:
+Until adoption, ordinary delivery retains existing authority and recovery.
+Use direct review before adoption only for a separately authorized trial or
+the approved migration exception. Never request a CI or App review for the
+migration pull request. A proposed policy grants no authority. Check
+[direct review permissions](./host-permissions.md#direct-review-permissions)
+before any action that could trigger automatic review.
 
-| Authoring host         | Review provider                                                              | Request                                                                                                    |
-| ---------------------- | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Claude Code            | [Claude CI review](./claude-ci-review.md#claude-ci-review-from-claude-code)  | Post the Claude review trigger phrase as a top-level pull request comment under the Claude CI round rules. |
-| Codex                  | [Codex review](./codex-review.md#codex-review-from-codex-or-a-manual-change) | Post `@codex review` as a top-level pull request comment.                                                  |
-| Amp                    | [Amp review child thread](./amp-review.md#amp-review-child-thread-from-amp)  | Start a fresh Amp thread that posts its review on the pull request.                                        |
-| Manual (no agent host) | [Codex review](./codex-review.md#codex-review-from-codex-or-a-manual-change) | Post `@codex review` as a top-level pull request comment.                                                  |
+Before the first request, record the authoring host and selected provider in
+[run state](./run-state.md#save-and-resume-run-state). For a manual change,
+record the selection on the pull request before requesting review. Under the
+legacy route, the author records "manual" and "Codex review" in the description.
+For direct review, the maintainer records the designated driver and host there.
+Keep the record current across rounds.
 
-Claude Code uses the Claude CI review, an in-repository workflow. Codex uses the
-external Codex App. Amp uses a fresh review child thread, [described in the Amp review procedure](./amp-review.md#amp-review-child-thread-from-amp), and
-requests no comment-triggered review. Manual changes have no agent host, so they
-use Codex rather than claiming a Claude Code route. A comment-triggered route
-starts no review child: the request is one comment, and the driver reads the
-service's posted result.
+Before each later request, confirm the selection and recover pending requests
+and valid current results. Record any explicit maintainer change of provider
+before acting. Recheck eligibility and authority. Each round invokes exactly
+one provider. A failed, silent or unavailable route blocks the gate.
+Keep existing assignments under their recorded recovery rules. The switch
+alone does not replace a pending request or invalidate a verified result.
 
-Before the first request, an agent run MUST record its authoring host and the
-selected provider in recoverable run state, through
-[Save and resume run state](./run-state.md#save-and-resume-run-state). For a manually
-authored pull request, the author MUST record "manual" and "Codex review" in the
-pull request description before requesting review and keep that record current
-across rounds. Before each later request, confirm that the recorded host and
-provider remain unchanged; if the maintainer explicitly changes the provider,
-append that decision to the run state or pull request description and update the
-selection first. Before requesting a new round, recover any pending request or
-valid current result, and recheck that the route still qualifies.
-Each round invokes exactly one provider. A failed, silent, or
-unavailable selected route blocks the review gate; it never causes an automatic
-request to another provider.
+### Reviewer independence
 
-The literals above and in [Claude CI review from Claude Code](./claude-ci-review.md#claude-ci-review-from-claude-code) are reference
-documentation, not requests. In each review
-round of a comment-triggered route, write the trigger literal in exactly one
-GitHub comment, that round's intentional top-level request. Do not copy it into
-a plan or pull request body, recoverable state, summary, progress comment, or
-reply. Everywhere else, refer to the applicable phrase by name. This prevents a
-comment-triggered integration from starting a duplicate review while permitting
-a fresh request after a fix batch. The review has a
-[round limit](./change-delivery.md#when-review-reaches-its-limit).
+Direct review requires a fresh same-host reviewer and explicit
+acceptance of the shared operator and marker. Only the designated implementing
+or opening session may launch the reviewer. A successor cannot start a trial
+or a direct review round.
+
+Amp starts one fresh child thread per round to post its own review. The thread
+receives none of the author's conversation.
+The maintainer accepts context independence for Amp even when the reviewer
+shares the author's GitHub account and infrastructure. Follow
+[the post-push child assignment](./delegate.md#assign-a-reviewer).
+
+### Legacy requests and recovery
+
+For an existing Claude CI or Codex App assignment, use the selected provider's
+procedure to recover the result. Keep the original request and count. A
+comment-triggered round uses one intentional top-level request. Keep trigger
+literals out of plans, pull request bodies and run state. Refer to the phrase
+by name in summaries, progress comments and replies.
+
+Use the Claude review trigger phrase for Claude CI and `@codex review` for the
+Codex App. These references are documentation. The service posts its own
+result after the run requests it on the draft.
+
+The legacy services use separate reviewer identities. A comment by
+`claude[bot]` [starts no round](../security/workflow-permissions.md#the-review-gate-admits-requesters-by-association).
+When the session can comment only under that identity,
+[ask the maintainer to post the request](./claude-ci-review.md#request-one-round).
+That request counts as the run's own.
+
+Under the existing recovery rules, a review session the maintainer instructs
+for the run counts only with access to required material and permission to
+publish on the pull request. Give it [the neutral reviewer brief](./delegate.md#assign-a-reviewer)
+without claimed verdicts. Record the maintainer's instruction and locator in
+run state. A relay from another session grants no authority. Completed reviews
+under that rule retain their status. A session started by another session
+without that instruction cannot count. This recovery rule grants no exception
+for direct review or trials.
 
 ### Review coverage evidence
+
+For direct review, require [the submitted review and private return](./direct-review.md#verify-the-submitted-review).
+An incomplete or ambiguous result stays pending. The driver must verify the
+reviewer's actual coverage even for a zero tally. Apply the native service
+arrangements only to the services they name.
 
 A posted result, not a service's status label, establishes that a review is
 complete. It must match the reviewed material and satisfy the adopted
 [review arrangement](../../REVIEW.md#adopted-review-arrangements).
 
-For every round, the author MUST compare the reviewer-origin result with
+For every round, the driver MUST compare the reviewer-origin result with
 [`REVIEW.md`](../../REVIEW.md)'s Reporting section. In recoverable run state,
 saved through [Save and resume run state](./run-state.md#save-and-resume-run-state), record
 the correlation of the result with the reviewer, the request, the reviewed
@@ -131,7 +135,8 @@ material and the pull request's acceptance criteria.
 - MUST accept the items that a completed, identifiable review does not mention as
   satisfied for this gate, without affirmative per-check statements. MUST NOT
   request a round only to get them. This accepts the risk of an omission the
-  reviewer did not report. It does not prove that a check ran.
+  reviewer did not report. It does not prove that a check ran. For direct
+  review, first establish complete coverage from the private return.
 - MUST treat missing required review material as an incomplete review, never as
   a clean one.
 - MUST NOT add a presentation or reporting-scope requirement that the adopted
@@ -143,7 +148,7 @@ against the trusted merge target's policy. Native posts can establish
 completion without a tally. Even one failed or unconfirmed inline
 submission blocks the round.
 
-The author MUST keep the review gate unresolved and the pull request in draft
+The driver MUST keep the review gate unresolved and the pull request in draft
 for any of these blockers:
 
 - No posted post-push review identifiable against the reviewed material.
@@ -157,6 +162,8 @@ for any of these blockers:
 
 Acceptance replaces only the further round for those fixes. The one-retry rule
 for reachable unchecked required scope MUST still apply after an extension.
+Direct review and qualification trials stop at four rounds, including failures.
+The limit decision cannot replace missing evidence or authorize a fifth round.
 
 Record the specific blocker and resume the applicable recovery or address
 phase; return a decision to the maintainer when that phase cannot resolve it.
@@ -273,6 +280,10 @@ A change is ready only when all of these hold:
 - The pull request is mergeable under
   [branch policy](./branches.md#branches-and-merging).
 - The required assignees, replies and thread resolutions are read back.
+
+For the migration pull request, also verify [the conditions before Ready](./direct-review.md#switch-and-verify-after-merge).
+Confirm effective automatic reviews are off before any action that could start
+one, including the ready transition.
 
 A gap in pre-push review leaves only the maintainer able to mark the pull request
 ready, under
@@ -408,8 +419,9 @@ permitted check-in, within the waiting bound above:
   and the run already permit. A subscription the session offers but the run may
   not use still bars a check-in, so its check results are human waits; only
   when the session offers none may the human permit a scheduled check-in.
-- **Codex** has no subscription route that this repository identifies, so its
-  check results and its Codex review result are human waits unless the human
+- **Codex** receives direct reviewer completion as a delegated worker result.
+  It has no subscription route that this repository identifies, so its
+  check results and legacy Codex App result are human waits unless the human
   explicitly permitted a scheduled check-in in the run's session.
   [Codex review from Codex or a manual change](./codex-review.md#codex-review-from-codex-or-a-manual-change) states what the run reads on resume and when it confirms the
   repository setup.

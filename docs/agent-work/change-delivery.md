@@ -173,6 +173,12 @@ work after completing the eligible steps.
 
 Carry out the following steps as soon as their conditions hold.
 
+For the review migration, follow [the switch procedure](./direct-review.md)
+before delivery. Keep the change local until its prerequisites and separate
+approvals hold. For direct review, check
+[posting authority](./host-permissions.md#direct-review-permissions)
+before dispatch.
+
 1. Verify locally with the commands in [Testing](../conventions/testing.md),
    and check your own diff.
    Complete [private pre-push review](./review-gates.md#pre-push-review)
@@ -240,11 +246,12 @@ are shared by every session on the machine.
 Each review counts its rounds separately. A round is one request for a fresh
 assessment.
 
-| Review           | Initial limit                 | Extension                                            |
-| ---------------- | ----------------------------- | ---------------------------------------------------- |
-| Plan review      | 3 rounds for each deliverable | Up to 2 more at a time, by the maintainer's decision |
-| Pre-push review  | 3 rounds                      | Up to 2 more at a time, by the maintainer's decision |
-| Post-push review | 4 rounds                      | Up to 2 more at a time, by the maintainer's decision |
+| Review                   | Initial limit                 | Extension                                            |
+| ------------------------ | ----------------------------- | ---------------------------------------------------- |
+| Plan review              | 3 rounds for each deliverable | Up to 2 more at a time, by the maintainer's decision |
+| Pre-push review          | 3 rounds                      | Up to 2 more at a time, by the maintainer's decision |
+| Direct review and trials | 4 rounds including failures   | None                                                 |
+| Other post-push review   | 4 rounds                      | Up to 2 more at a time, by the maintainer's decision |
 
 A review [outside the change loop](./review-gates.md#review-outside-the-change-loop)
 has three rounds and no extension.
@@ -271,9 +278,9 @@ decision](./maintainer-decisions.md#asking-the-maintainer).
 - MUST state the stage, the rounds used and authorized, the reviewed and the
   current material, the outstanding findings, coverage gaps and unreviewed
   corrections, the consequence of each choice and any other blocker.
-- MUST offer up to two more fresh rounds for that stage. The option includes any
-  missing request or permission for the route, the usage cost, publication and
-  any required watch renewal.
+- MUST offer up to two more fresh rounds for that stage when the route allows
+  extensions. The option includes any missing request or permission for the
+  route, the usage cost, publication and any required watch renewal.
 - MUST offer to end review and proceed with the stage's action below. It names
   each risk, each affected finding's ID, severity, citation and proposed
   disposition with its reason, and the conditions that would still block the
@@ -313,7 +320,7 @@ only its own action:
   disclosed fixes: it supplies no missing scope, settles no outstanding finding
   and waives no unmet criterion. The [one repeat
   request](./independent-review.md#unchecked-items) for unchecked required scope
-  still applies.
+  still applies within the round limit.
 - MUST limit acceptance to ending further review of the disclosed revision,
   including its listed corrections. Changed material invalidates it, except
   after a [verification-only base merge](./branches.md#branches-and-merging)
@@ -343,9 +350,10 @@ waive any other approval, verification, evidence, or readiness requirement.
 
 If a missing or refused Claude Code `reviewer` subagent leaves no qualifying
 reader at a checkpoint, this exception covers pre-push review only. Unmet
-plan review takes the [non-complete handoff](./review-gates.md#plan-review). The post-push
-review is [the Claude CI review](./claude-ci-review.md#claude-ci-review-from-claude-code), which no subagent of the run serves, so the `reviewer`'s
-absence does not affect that gate. Under this exception, the run discloses
+plan review takes the [non-complete handoff](./review-gates.md#plan-review).
+Qualify [the selected post-push route](./independent-review.md#the-post-push-review)
+separately. If direct review lacks an eligible reviewer, the gate stays unmet.
+Under this exception, the run discloses
 the unavailable pre-push review in the draft pull request's risks. The pull
 request stays draft; only the maintainer can mark it ready.
 
@@ -518,7 +526,9 @@ default branch through another part's branch.
 
 Working without an agent does not lower the bar: branch, implement, run the
 [check commands](../conventions/testing.md#check-commands), open a pull request following the
-template, and obtain review before merge. Agents likewise MUST use a branch
+template, and obtain review before merge. Follow
+[provider selection for manual changes](./independent-review.md#the-post-push-review)
+before opening the draft. Agents likewise MUST use a branch
 outside the default branch, preserve pushed history, and leave merging to the
 human.
 

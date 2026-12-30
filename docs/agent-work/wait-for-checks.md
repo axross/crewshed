@@ -17,8 +17,13 @@ The [standing delivery grant](./delivery-grant.md#authorizing-delivery-operation
 For initial and renewed watch consent in Claude Code, follow
 [Waiting and Watching](./independent-review.md#waiting-and-watching).
 
-For a Codex-authored pull request, the awaited results are its required GitHub
-checks and the [Codex post-push review](./codex-review.md).
+For [direct review](./direct-review.md), wait for the assigned subagent through
+the host's worker completion mechanism. Reconcile the private return with the
+submitted review on GitHub. A notification alone cannot complete the round.
+Required GitHub checks still follow the host's waiting rules.
+
+For an existing [Codex App assignment](./codex-review.md), wait for the App
+result and the required GitHub checks.
 Qualify the session's tools under [GitHub Operation](../../.claude/skills/github-operation/SKILL.md).
 
 For an Amp-authored pull request, the awaited results are its required GitHub
@@ -27,8 +32,8 @@ checks and the review its Amp review child thread posts. The
 procedure covers how to wait for the child, read back its posted review, and
 verify the result.
 
-For a Claude Code-authored pull request, the awaited results are its required
-GitHub checks and the [Claude CI review](./claude-ci-review.md#claude-ci-review-from-claude-code). Claude Code's
+For an existing [Claude CI assignment](./claude-ci-review.md#claude-ci-review-from-claude-code),
+wait for the workflow review and required GitHub checks. Claude Code's
 [subagent documentation](https://code.claude.com/docs/en/sub-agents) says
 subagents run in the background by default and that, while fork mode is on, an
 interactive session cannot block on one, so a worker's completion arrives as a

@@ -549,6 +549,66 @@ async fn staging_a_replacement_leaves_ping_responsive_and_rechecks_the_file() {
 }
 
 #[tokio::test]
+async fn a_stalled_commit_serializes_writes_but_allows_queries_and_stops() {
+    for stop in [false, true] {
+        let host = core();
+        let mut writer = host.peer().await;
+        let mut other = host.peer().await;
+        let state = writer.ask("state.get", json!({})).await;
+        let config = &state["result"]["configuration"];
+        let path = std::path::Path::new(config["path"].as_str().unwrap());
+        let hold = path.with_file_name("hold-commit");
+        let committing = path.with_file_name("committing");
+        std::fs::write(&hold, []).unwrap();
+        let file = TWO_POOLS.replace("runners = 2", "runners = 1");
+        let params = json!({"revision":config["revision"], "file":file});
+        writer.send("config.apply", params.clone()).await;
+        timeout(Duration::from_secs(3), async {
+            while !committing.exists() {
+                sleep(Duration::from_millis(10)).await;
+            }
+            assert_eq!(other.ask("core.ping", json!({})).await["result"], json!({}));
+            if stop {
+                let stopped = other.ask("runners.stop", json!({"mode":"now"})).await;
+                assert_eq!(stopped["result"]["operation"]["state"], "succeeded");
+            }
+            let refused = other.ask("config.apply", params).await;
+            assert_eq!(reason(&refused), "busy");
+            assert_eq!(std::fs::read_to_string(path).unwrap(), TWO_POOLS);
+        })
+        .await
+        .unwrap();
+        if !stop {
+            std::fs::write(path, "competing save").unwrap();
+        }
+        std::fs::remove_file(hold).unwrap();
+        let answer = timeout(Duration::from_secs(3), writer.read())
+            .await
+            .unwrap();
+        if !stop {
+            assert_eq!(reason(&answer), "config_changed");
+            assert_eq!(std::fs::read_to_string(path).unwrap(), "competing save");
+            continue;
+        }
+        assert_eq!(std::fs::read_to_string(path).unwrap(), file);
+        let saved = crewshed_config::inspect::revision(file.as_bytes());
+        let op = &answer["result"]["operation"];
+        assert_eq!(op["state"], "cancelled", "{answer}");
+        assert_eq!(op["cancelled_by"]["method"], "runners.stop");
+        assert_eq!(op["result"]["applied"], false);
+        assert_eq!(op["result"]["revision"], saved);
+        let fresh = other.ask("state.get", json!({})).await;
+        let current = &fresh["result"];
+        assert_eq!(current["runners"]["running"], false);
+        assert_eq!(current["configuration"]["revision"], saved);
+        assert_eq!(
+            current["configuration"]["last_apply"]["outcome"],
+            "abandoned"
+        );
+    }
+}
+
+#[tokio::test]
 async fn writes_validate_text_limits_before_consulting_the_disk() {
     let host = core();
     let mut peer = host.peer().await;

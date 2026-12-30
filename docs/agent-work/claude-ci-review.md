@@ -14,9 +14,8 @@ description: Request one Claude CI review round and verify its workflow, reviewe
 
 ## Claude CI review from Claude Code
 
-Use this procedure only for a run that still has an authorized Claude CI
-assignment. Never invoke it for the migration pull request, a qualification
-trial or a [direct review](./direct-review.md).
+Use this procedure only when Claude CI is the authorized provider. Never
+invoke it for the migration pull request, a trial or a [direct review](./direct-review.md).
 
 A Claude CI round needs a completed review posted by `claude[bot]` on the
 requested pull request. Check [the selected provider](./independent-review.md#the-post-push-review)

@@ -77,7 +77,7 @@ Its covered effects, each performed without asking, are:
 
 The grant is standing: it holds across runs, sessions, and executors until the
 maintainer amends or removes this section, and no run's own end expires it.
-For covered providers that allow rounds beyond the fourth, obtain [explicit authority](./change-delivery.md#when-review-reaches-its-limit)
+For rounds beyond the fourth, obtain [explicit authority](./change-delivery.md#when-review-reaches-its-limit)
 for the exact number of additional rounds, including the provider's usage
 charges and publication. The authorization covers only those rounds.
 The ready transition is not a grant-gated effect: it follows
@@ -89,11 +89,11 @@ grant to flip its pull request to ready.
 - For direct review, qualification trials and the migration pull request,
   MUST [check automatic review settings](./host-permissions.md#direct-review-permissions)
   before a covered action that could trigger automatic review, including draft
-  creation. For direct review, [establish posting authority](./direct-review.md#establish-authority)
-  after the draft opens and before dispatch.
-- The standing grant excludes direct review, qualification trials and the
-  migration exception. It gives no authority to request a legacy review on a
-  migration pull request.
+  creation.
+- The grant covers the listed delivery effects within their scope.
+  [Direct review](./direct-review.md#establish-authority) requires applicable
+  posting authority. This grant authorizes neither posting the review nor
+  conducting a trial or invoking the migration exception.
 - MUST perform a covered effect without asking the human for permission, before
   or after plan approval, and MUST NOT report a run as authorization-waiting on
   a covered effect. Meeting a host's own condition on such an effect, as the

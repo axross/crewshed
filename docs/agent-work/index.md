@@ -18,7 +18,7 @@ to choose the actor and hand off its work.
 
 - [Reviews, private findings and dismissal](./review-gates.md) — Run plan review and pre-push review with a fresh reviewer, and decide who may dismiss or defer a finding.
 - [Select and verify a post-push review](./independent-review.md) — Choose the provider under the adopted policy and decide whether the result meets the gate.
-- [Direct review](./direct-review.md) — Assign a same-host reviewer, verify its submitted review, recover interrupted rounds and qualify both hosts before switching.
+- [Direct review](./direct-review.md) — Assign a reviewer on the main agent's host, verify the posted review and recover an interrupted round.
 - [Wait for checks or a review result](./independent-review.md#waiting-and-watching) — Determine when the run can wait for a notification, resume with an approved check-in, or hand off to the maintainer.
 - [Request the Codex review](./codex-review.md) — Use the external App for a Codex or manual change while that route applies.
 - [Run an Amp review round](./amp-review.md) — Start a fresh child thread, verify its review and end the thread under the host conditions.

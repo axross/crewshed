@@ -31,8 +31,9 @@ selected route before [Ready](#ready-gate).
   and policy and can publish, and that the request is authorized.
 
 The authoring host determines the provider. For a manual pull request under
-direct review, the maintainer designates a Claude Code or Codex session to
-open the draft and drive review. The session uses its own host for every round.
+direct review, the maintainer designates a Claude Code or Codex session as
+the main agent. That session opens the draft and uses its own host for every
+round.
 Select the provider for the current stage of adoption:
 
 | Authoring host         | Before adoption                                                              | After the approved switch and merge                                         |
@@ -43,18 +44,16 @@ Select the provider for the current stage of adoption:
 | Amp                    | [Amp review child thread](./amp-review.md#amp-review-child-thread-from-amp)  | [Amp review child thread](./amp-review.md#amp-review-child-thread-from-amp) |
 
 Until adoption, ordinary delivery retains existing authority and recovery.
-Use direct review before adoption only for a separately authorized trial or
-the approved migration exception. For direct review, trials and the migration
-pull request, follow the
-[automatic review check](./host-permissions.md#direct-review-permissions)
-before opening the draft.
+Before adoption, use [direct review](./direct-review.md#establish-authority)
+only for a separately authorized trial or the approved migration exception.
+Never request a legacy review on the migration pull request.
 
 Before the first request, record the authoring host and selected provider in
 [run state](./run-state.md#save-and-resume-run-state). For a manual change,
 record the selection on the pull request before requesting review. Under the
 legacy route, the author records "manual" and "Codex review" in the description.
-For direct review, the maintainer records the designated driver and host there.
-Keep the record current across rounds.
+For direct review, the maintainer records the designated main agent and host
+there. Keep the record current across rounds.
 
 Before each later request, confirm the selection and recover pending requests
 and valid current results. Record any explicit maintainer change of provider
@@ -103,10 +102,8 @@ for direct review or trials.
 
 ### Review coverage evidence
 
-For direct review, require [the submitted review and private return](./direct-review.md#verify-the-submitted-review).
-An incomplete or ambiguous result stays pending. The driver must verify the
-reviewer's actual coverage even for a zero tally. Apply the native service
-arrangements only to the services they name.
+For direct review, require [the submitted review](./direct-review.md#verify-the-submitted-review).
+An incomplete or ambiguous result stays pending.
 
 A posted result, not a service's status label, establishes that a review is
 complete. It must match the reviewed material and satisfy the adopted
@@ -134,8 +131,7 @@ material and the pull request's acceptance criteria.
 - MUST accept the items that a completed, identifiable review does not mention as
   satisfied for this gate, without affirmative per-check statements. MUST NOT
   request a round only to get them. This accepts the risk of an omission the
-  reviewer did not report. It does not prove that a check ran. For direct
-  review, first establish complete coverage from the private return.
+  reviewer did not report. It does not prove that a check ran.
 - MUST treat missing required review material as an incomplete review, never as
   a clean one.
 - MUST NOT add a presentation or reporting-scope requirement that the adopted
@@ -161,8 +157,6 @@ for any of these blockers:
 
 Acceptance replaces only the further round for those fixes. The one-retry rule
 for reachable unchecked required scope MUST still apply after an extension.
-For direct review and trials, a retry must fit within the
-[round limit](./change-delivery.md#when-review-reaches-its-limit).
 
 Record the specific blocker and resume the applicable recovery or address
 phase; return a decision to the maintainer when that phase cannot resolve it.
@@ -280,12 +274,10 @@ A change is ready only when all of these hold:
   [branch policy](./branches.md#branches-and-merging).
 - The required assignees, replies and thread resolutions are read back.
 
-Immediately before Ready, repeat the [direct review comparison](./direct-review.md#verify-the-submitted-review)
-for a direct round. Keep the gate pending on any change to the base, head,
-diff or acceptance criteria, including after a verification-only base merge.
-Reconcile the result and obtain a fresh authorized review of the changed
-target within the round limit. Acceptance at the limit cannot replace this
-comparison or supply missing evidence.
+Before Ready, check that the [verified direct review](./direct-review.md#verify-the-submitted-review)
+still covers the current pull request, including after a base update. Apply
+the [review limit decision](./change-delivery.md#when-review-reaches-its-limit)
+only to the disclosed fixes.
 
 For the migration pull request, also verify [the conditions before Ready](./direct-review.md#switch-and-verify-after-merge).
 For direct review, trials and the migration pull request, apply the

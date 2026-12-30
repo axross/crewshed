@@ -147,7 +147,7 @@ explains how contributors choose new terms.
 
 **Amp Review Child Thread** — A fresh Amp thread for one post-push review round. It posts directly on the pull request. Archiving depends on the plan-gate archive confirmation. [Amp review](./agent-work/amp-review.md#amp-review-child-thread-from-amp).
 
-**Direct Review** — A fresh reviewer on the designated Claude Code or Codex host posts one advisory review on the pull request. The driver verifies the submission against the reviewer's private return. [Direct review procedure](./agent-work/direct-review.md).
+**Direct Review** — A fresh reviewer on the main agent's Claude Code or Codex host posts one advisory review on the pull request. The main agent verifies the submitted review on GitHub. [Direct review procedure](./agent-work/direct-review.md).
 
 **Claude CI Review** — The workflow review a Claude Code run with an existing CI assignment requests in one top-level pull request comment, which the maintainer posts at the run’s asking when the session can comment only as `claude[bot]`. The GitHub-hosted workflow runs Anthropic’s official code-review plugin. The driver checks the result against the request and verifies that `claude[bot]` posted it. [Requesting and verifying Claude CI review](./agent-work/claude-ci-review.md#claude-ci-review-from-claude-code).
 

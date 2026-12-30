@@ -18,9 +18,11 @@ For initial and renewed watch consent in Claude Code, follow
 [Waiting and Watching](./independent-review.md#waiting-and-watching).
 
 For [direct review](./direct-review.md), wait for the assigned subagent through
-the host's worker completion mechanism. Reconcile the private return with the
-submitted review on GitHub. A notification alone cannot complete the round.
-Required GitHub checks still follow the host's waiting rules.
+the host's worker completion mechanism. The main agent
+[verifies the submitted review](./direct-review.md#verify-the-submitted-review)
+on GitHub. If the result is uncertain,
+[recover the round](./direct-review.md#recover-an-interrupted-round) before
+retrying. Required GitHub checks still follow the host's waiting rules.
 
 For an existing [Codex App assignment](./codex-review.md), wait for the App
 result and the required GitHub checks.

@@ -24,7 +24,8 @@ it permits no tool, publication or route that is not otherwise permitted.
 | Writer   | Implementation after approval, running the checks, self-check and local commits                                                           | An edit whose brief would be longer than the diff, pushing and the driver's integration check          |
 | Reviewer | A fresh instance for each round of plan review, pre-push review and post-push review                                                      | Resumption, the author's conversation and an earlier round's findings                                  |
 
-A post-push reviewer posts its own review.
+For direct review, follow the [role assignments](./direct-review.md#assign-one-reviewer).
+The driver delegates implementation and fixes to an implementer.
 
 **Guidelines:**
 
@@ -57,7 +58,8 @@ A post-push reviewer posts its own review.
 - MUST follow applicable host guidance. Without it, MUST give implementation to
   an eligible subagent, and implement directly only when delegation is
   unavailable or disallowed, or when the brief would be longer than the diff. A
-  review always needs a fresh reader other than the author.
+  review always needs a fresh reader other than the author. The direct
+  review assignments above take precedence.
 - MUST qualify implementation, plan review and pre-push review each at its own
   checkpoint. Direct implementation, or an earlier role's availability or
   unavailability, neither skips nor qualifies another checkpoint and weakens no
@@ -68,9 +70,8 @@ A post-push reviewer posts its own review.
 
 Codex defines three roles in `.codex/agents/`. The `investigator` returns a
 conclusion with sources. The `implementer` carries out approved local work.
-The `reviewer` returns its findings privately. Check
-[provider selection](./independent-review.md#the-post-push-review) before
-assigning post-push work.
+The `reviewer` returns private findings except on an authorized
+[direct review assignment](./direct-review.md#assign-one-reviewer).
 
 The parent session controls
 [effective permissions](https://learn.chatgpt.com/docs/agent-configuration/subagents#approvals-and-sandbox-controls).
@@ -81,7 +82,7 @@ allow them.
 - Editing or creating files
 - Delegating to another agent
 - Publishing results, except for the reviewer's own authorized direct review
-  under [direct review permissions](./host-permissions.md#direct-review-permissions)
+  under [the posting rules](./direct-review.md#submit-one-advisory-review)
 
 Apply the [reporting rules for effective permissions](#report-effective-permissions).
 
@@ -127,8 +128,7 @@ cannot reach one of those does not fail to start; it returns a report short by
 exactly those checks, and an under-equipped review reads exactly like a clean
 one. The denial covers editing tools and nested spawning, not every possible
 shell write. For a posted assignment, check
-[the selected route](./independent-review.md#the-post-push-review) and
-[direct review permissions](./host-permissions.md#direct-review-permissions).
+[the selected route](./independent-review.md#the-post-push-review).
 An instance used for private review never serves a posted round.
 
 The limits on a `reviewer` instance are of two kinds. Its definition declares, and Claude Code
@@ -143,8 +143,7 @@ instructions:
 - no GitHub write except the authorized review itself
 - no starting or messaging of other actors through a route other than the Agent
   tool, such as a session-starting or messaging tool
-- no posting without the exact assignment and authority required by the
-  [direct review procedure](./direct-review.md)
+- no posting without the selected route's assignment and authority
 
 The definition leaves GitHub write tools and session-starting and messaging tools
 undenied, because a deny-list naming some connectors' tools would not cover the
@@ -187,8 +186,8 @@ states.
 In this project's Claude Code
 sessions, an eligible writer takes the edit even when the brief would be longer
 than the diff. If the implementer is unavailable, qualify a generic writer.
-The driver may implement directly only when delegation is unavailable or
-disallowed.
+Outside direct review, the driver may implement directly only when delegation
+is unavailable or disallowed.
 Neither driver implementation nor an unavailable role, such as one whose
 definition was deleted, weakens a gate, verification and the post-push review
 included. If no qualifying reviewer is available at the pre-push checkpoint, the
@@ -339,10 +338,11 @@ Use a fresh reviewer for each round, never a fork or a resumed one.
 - MUST follow
   [Proven skill copies](./independent-review.md#proven-skill-copies) before a
   private reviewer leaves an installed skill copy unread.
-- MUST keep plan and pre-push reviews private. For a direct round, use the
-  [direct review assignment and verification procedure](./direct-review.md)
-  alongside this neutral brief.
-- MUST give a reviewer that the run creates after the pull request opens a
+- MUST keep plan and pre-push reviews private. For a direct round, follow the
+  [direct review procedure](./direct-review.md) for assignment, submission
+  and verification.
+- For other posted reviews, MUST give a reviewer that the run creates after
+  the pull request opens a
   neutral assignment: the source, the pull request, the reviewed revisions, the
   required artifacts and the review policy. It inspects the actual change and
   its acceptance criteria, judges the author's claims against that material,

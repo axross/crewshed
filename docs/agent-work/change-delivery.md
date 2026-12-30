@@ -173,11 +173,9 @@ work after completing the eligible steps.
 
 Carry out the following steps as soon as their conditions hold.
 
-For the review migration, follow [the switch procedure](./direct-review.md)
-before delivery. Keep the change local until its prerequisites and separate
-approvals hold. For direct review, check
-[posting authority](./host-permissions.md#direct-review-permissions)
-before dispatch.
+For the review migration, follow [the switch procedure](./direct-review.md#switch-and-verify-after-merge).
+Before delivery, apply [direct review permissions](./host-permissions.md#direct-review-permissions)
+for direct review, trials and the migration pull request.
 
 1. Verify locally with the commands in [Testing](../conventions/testing.md),
    and check your own diff.
@@ -244,14 +242,13 @@ are shared by every session on the machine.
 ### When review reaches its limit
 
 Each review counts its rounds separately. A round is one request for a fresh
-assessment. The following limits apply within the change loop:
+assessment.
 
-| Review                   | Initial limit                 | Extension                                            |
-| ------------------------ | ----------------------------- | ---------------------------------------------------- |
-| Plan review              | 3 rounds for each deliverable | Up to 2 more at a time, by the maintainer's decision |
-| Pre-push review          | 3 rounds                      | Up to 2 more at a time, by the maintainer's decision |
-| Direct review and trials | 4 rounds including failures   | None                                                 |
-| Other post-push review   | 4 rounds                      | Up to 2 more at a time, by the maintainer's decision |
+| Review           | Initial limit                 | Extension                                            |
+| ---------------- | ----------------------------- | ---------------------------------------------------- |
+| Plan review      | 3 rounds for each deliverable | Up to 2 more at a time, by the maintainer's decision |
+| Pre-push review  | 3 rounds                      | Up to 2 more at a time, by the maintainer's decision |
+| Post-push review | 4 rounds                      | Up to 2 more at a time, by the maintainer's decision |
 
 A review [outside the change loop](./review-gates.md#review-outside-the-change-loop)
 has three rounds and no extension.
@@ -278,9 +275,9 @@ decision](./maintainer-decisions.md#asking-the-maintainer).
 - MUST state the stage, the rounds used and authorized, the reviewed and the
   current material, the outstanding findings, coverage gaps and unreviewed
   corrections, the consequence of each choice and any other blocker.
-- MUST offer up to two more fresh rounds for that stage when the route allows
-  extensions. The option includes any missing request or permission for the
-  route, the usage cost, publication and any required watch renewal.
+- MUST offer up to two more fresh rounds for that stage. The option includes any
+  missing request or permission for the route, the usage cost, publication and
+  any required watch renewal.
 - MUST offer to end review and proceed with the stage's action below. It names
   each risk, each affected finding's ID, severity, citation and proposed
   disposition with its reason, and the conditions that would still block the
@@ -320,12 +317,12 @@ only its own action:
   disclosed fixes: it supplies no missing scope, settles no outstanding finding
   and waives no unmet criterion. The [one repeat
   request](./independent-review.md#unchecked-items) for unchecked required scope
-  still applies within the round limit.
+  still applies.
 - MUST limit acceptance to ending further review of the disclosed revision,
   including its listed corrections. Changed material invalidates acceptance.
-  For direct review and qualification trials, follow the
-  [Ready gate](./independent-review.md#ready-gate) without exception.
-  On other routes, acceptance survives a
+  For direct review, verify the current target under the
+  [Ready gate](./independent-review.md#ready-gate). On other routes,
+  acceptance survives a
   [verification-only base merge](./branches.md#branches-and-merging)
   that passes verification after push.
 - MUST keep the actual verdicts, incomplete coverage and dispositions. MUST NOT

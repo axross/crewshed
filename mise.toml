@@ -404,7 +404,7 @@ description = "Run the Amp quality-hooks plugin's smoke test with Node's test ru
 run = "node --test .amp/tests/quality-hooks.test.ts"
 
 [tasks."check:claude"]
-description = "Check Claude startup and stop hooks, example command quoting and both hosts' direct review rules"
+description = "Check Claude hooks, example command quoting and direct review safeguards on both hosts"
 run = "node --test .claude/tests/session-start.test.mjs .claude/tests/check-hook.test.mjs .claude/tests/direct-review.test.mjs"
 
 [tasks."check:skills"]

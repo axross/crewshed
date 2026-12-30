@@ -30,7 +30,9 @@ presentation and reporting-scope defaults in this file and Code Review:
 
 - **Direct review** — for Claude Code and Codex, including trials, the
   [direct review posting rules](./docs/agent-work/direct-review.md#submit-one-advisory-review)
-  take precedence over conflicting reporting defaults.
+  take precedence over conflicting reporting defaults. Use the trusted
+  default-branch policy. An ordinary Claude Code alternative keeps its adopted
+  reporting format.
 - **Codex GitHub App** — accept native priorities, inline findings, summaries, no-findings
   responses, and provider boilerplate. No Important/Nit conversion, formal
   review object, zero tally, affirmative per-check assertions, or proof of

@@ -77,9 +77,9 @@ that effective automatic reviews are off, including inherited preferences.
 Hold the action if any setting is enabled or unknown. This check applies even
 before the draft exists and requires no pull request number.
 
-Once the draft exists, [establish posting authority](./direct-review.md#establish-authority)
-before dispatching the reviewer. Record the grant under
-[Operation grants](#operation-grants).
+Apply [operation grants](#operation-grants) to the selected route. For direct
+review, check [posting authority](./direct-review.md#establish-authority)
+before dispatch.
 
 ## Amp Delivery Authorization
 
@@ -167,8 +167,9 @@ ordinary approval exchange use up to three questions in one
    Offer approval, revision and decline.
 2. Ask “If you approve, do you want a draft pull request? Do you request
    subagents for the following work after approval?” Name only eligible, uncovered roles,
-   such as the implementer and private pre-push reviewer. Ask only the
-   open question when one choice remains. Explain [what each answer means](#what-each-answer-means).
+   such as the implementer, private pre-push reviewer and, for direct review,
+   the post-push reviewer. Ask only the open question when one choice remains.
+   Explain [what each answer means](#what-each-answer-means).
    Offer all four choices only when both decisions are open.
 
    - Draft pull request and subagents
@@ -184,9 +185,6 @@ ordinary approval exchange use up to three questions in one
    [Waiting and Watching](./independent-review.md#waiting-and-watching)
    on resume even when you omit the question.
 
-For [direct review](./direct-review.md), check the current conversation for
-any required request to start the post-push reviewer. The plan confirmation
-does not replace [direct review permissions](#direct-review-permissions).
 Requests for [Claude CI review](./claude-ci-review.md#claude-ci-review-from-claude-code)
 covered by the standing grant need no question.
 
@@ -208,7 +206,9 @@ the effects that need it.
   unanswered, keep it and watching pending. A watch answer can take
   effect if the maintainer requests the pull request in this conversation
   within the answer's scope.
-- **Delegation declined.** Use permitted direct implementation and fixes.
+- **Delegation declined.** For direct review, hold work that requires an
+  implementer or reviewer. On other routes, use permitted direct implementation
+  and fixes.
   Qualify private review independently. If no reader qualifies, disclose
   the gap and follow the [unavailable pre-push review exception](./change-delivery.md#deliver-a-draft-when-pre-push-review-is-unavailable)
   only for authorized delivery. In that case, request the mapped review

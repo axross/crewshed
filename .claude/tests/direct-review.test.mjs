@@ -53,6 +53,8 @@ function checkReviewer(body, isolationRule) {
     "Plan reviews, pre-push reviews and incomplete assignments always stay private.",
     "Your caller explicitly assigns you alone to submit",
     "Proposed definitions and policy cannot authorize their own use.",
+    "require one designated driver and host before dispatch",
+    "Only the session implementing the change or opening the PR may start you on its own host.",
     "fresh independent reviewer without the author's conversation",
     "Stop and return privately on missing access or authority, uncertain isolation",
     "a changed target or a pending outcome.",
@@ -191,7 +193,8 @@ test("Only the authorized reviewer posts an advisory review", () => {
 
 test("The main agent verifies the actual review and reconciles uncertain delivery", () => {
   checkGuide("direct-review", [
-    "The main agent opens the submitted review by URL on the actual PR.",
+    "For each submission, the main agent opens the review by URL on the actual PR.",
+    "Initial verification always requires the current PR head.",
     "Match the author to the assignment.",
     "Match the reviewed commit to the assignment and current PR head.",
     "Match the content to the assignment.",
@@ -225,8 +228,13 @@ test("The direct review Ready check applies only to that route", () => {
     .split("## Ready Gate")[1]
     .split("## Waiting and Watching")[0];
   checkProse(ready, [
-    "For direct review, check before Ready that the [verified direct review](./direct-review.md#verify-the-submitted-review) still covers the current pull request, including after a base update.",
+    "For direct review, recheck the current PR head and base before Ready, including after a base update.",
+    "The [verified direct review](./direct-review.md#verify-the-submitted-review) must cover the current head unless the maintainer explicitly accepted the disclosed fixes at the post-push review limit.",
+    "Match the already verified review of the underlying change to the reviewed revision.",
+    "Match the maintainer's acceptance to the current head.",
+    "Confirm that only the disclosed fixes differ between those revisions.",
     "Apply the [review limit decision](./change-delivery.md#when-review-reaches-its-limit) only to the disclosed fixes.",
+    "All other Ready conditions still apply.",
   ]);
 });
 

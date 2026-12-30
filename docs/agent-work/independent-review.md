@@ -274,11 +274,20 @@ A change is ready only when all of these hold:
   [branch policy](./branches.md#branches-and-merging).
 - The required assignees, replies and thread resolutions are read back.
 
-For direct review, check before Ready that the [verified direct review](./direct-review.md#verify-the-submitted-review)
-still covers the current pull request, including after a base update.
+For direct review, recheck the current PR head and base before Ready,
+including after a base update. The [verified direct review](./direct-review.md#verify-the-submitted-review)
+must cover the current head unless the maintainer explicitly accepted
+the disclosed fixes at the post-push review limit.
+
+For that acceptance, verify all of the following:
+
+- Match the already verified review of the underlying change to the reviewed
+  revision.
+- Match the maintainer's acceptance to the current head.
+- Confirm that only the disclosed fixes differ between those revisions.
 
 Apply the [review limit decision](./change-delivery.md#when-review-reaches-its-limit)
-only to the disclosed fixes.
+only to the disclosed fixes. All other Ready conditions still apply.
 
 For the migration pull request, also verify [the conditions before Ready](./direct-review.md#switch-and-verify-after-merge).
 For direct review, trials and the migration pull request, apply the
@@ -301,6 +310,8 @@ ready, under
   criterion or a new plan approval.
 - MUST review again after a substantive change to delivered material, including
   decision content in the issue or pull request when the commit is unchanged.
+  The only exception is the maintainer's explicit acceptance of disclosed
+  fixes at the post-push review limit.
   Where the route cannot cover that change, record the unmet gate.
 - MUST NOT require a round only to record an authorized disposition or its
   verified evidence.

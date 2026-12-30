@@ -94,7 +94,8 @@ the main agent.
 
 ## Verify the submitted review
 
-The main agent opens the submitted review by URL on the actual PR.
+For each submission, the main agent opens the review by URL on the actual PR.
+Initial verification always requires the current PR head.
 The main agent verifies the review as follows:
 
 - Match the author to the assignment.
@@ -118,6 +119,10 @@ Keep the draft pending on a mismatch or incomplete evidence. Apply
 [unchecked items](./independent-review.md#unchecked-items) and
 [finding disposition](./independent-review.md#address-posted-findings).
 Delegate fixes to the implementer. Start a fresh reviewer when required.
+
+Only the [Ready gate](./independent-review.md#ready-gate) allows the
+maintainer's explicit acceptance at the post-push review limit to replace
+a further round on disclosed fixes.
 
 ## Recover an interrupted round
 

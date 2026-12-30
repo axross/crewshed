@@ -15,7 +15,7 @@ use super::list::{VmEntry, VmSource};
 
 /// the number the golden VM's name records; it goes up whenever the base digest,
 /// the provisioning steps, the launcher or the Docker Engine versions change.
-pub const GOLDEN_VM_VERSION: u32 = 3;
+pub const GOLDEN_VM_VERSION: u32 = 4;
 
 const JOB_PREFIX: &str = "crewshed-job-";
 const GOLDEN_PREFIX: &str = "crewshed-golden-linux-";

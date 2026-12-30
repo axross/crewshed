@@ -320,7 +320,10 @@ the resume of a stopped instance call it before anything is started, and
 0.25.0, and the host document records them in
 [Installing Tart and Softnet](../runner-hosts/mac-setup.md#installing-tart-and-softnet);
 a change of either is a change of the constant, the document, and the fake programs'
-default output.
+default output. A change of Softnet's version, a patch included, also needs the
+ranges in Softnet's `lib/subnet_finder/mod.rs` compared with
+[the Docker bridge's](../runner-hosts/linux-vm.md#the-docker-bridge) and recorded
+again, as [Golden VM Provisioning](#golden-vm-provisioning) says.
 
 | Check             | How                                                                                                                                                                                                              |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -404,9 +407,11 @@ golden VM; [The Golden VM Build](./build-images.md#the-golden-vm-build) sequence
 digest (`ghcr.io/cirruslabs/ubuntu`, tag `24.04`, arm64), the list of retired base
 pins, Docker's apt repository and signing-key fingerprint, the four Docker Engine
 packages at their pinned versions (Compose is not installed), the id of the `docker`
-group (`DOCKER_GROUP_ID`, 123), and the launcher's path in the VM,
+group (`DOCKER_GROUP_ID`, 123), the path of Docker's configuration,
+[the default bridge's address](../runner-hosts/linux-vm.md#the-docker-bridge)
+(`DOCKER_BRIDGE_ADDRESS`), and the launcher's path in the VM,
 `/usr/local/bin/crewshed-launch`. A change to the base digest, the
-provisioning scripts, the launcher or the Docker Engine versions raises
+provisioning scripts, the bridge's address, the launcher or the Docker Engine versions raises
 `GOLDEN_VM_VERSION`, and a change of the base digest also adds the old one to the
 retired list. A test asserts the current base is a digest reference and is not on
 that list.
@@ -418,8 +423,9 @@ input it takes, from scripts embedded in the binary. The calls run in this order
 2. download Docker's key to `/etc/apt/keyrings/docker.asc`;
 3. list the key with `gpg --show-keys --with-colons`;
 4. install the apt source, create the `docker` group with the id `DOCKER_GROUP_ID` and
-   refuse a group that has another, install the four packages at their pinned versions, hold
-   them, and add `admin` to the group (`install-docker.sh`);
+   refuse a group that has another, write `/etc/docker/daemon.json` with the default
+   bridge's address, install the four packages at their pinned versions, hold them, and add
+   `admin` to the group (`install-docker.sh`);
 5. install the launcher, owned by root, mode 0755;
 6. lock the `admin` password and mask `ssh.service` and `ssh.socket`.
 
@@ -428,6 +434,12 @@ accepts only one primary key, listed with its fingerprint record, and refuses a
 mismatch, a second primary key and anything it does not recognise. Its result is
 the argument the call for step 4 requires, so nothing from Docker's repository is
 installed before the comparison passes.
+
+A unit test in `golden::pins` holds the bridge's address to a host address whose
+network overlaps none of the Softnet ranges that the test records. It also holds
+the Softnet version that those ranges were read from to `TESTED_SOFTNET`, so a
+change of the tested version fails until the ranges are compared and recorded
+again.
 
 The launcher reads the JIT configuration from standard input to its end, sets
 `ACTIONS_RUNNER_INPUT_JITCONFIG` in the environment of the `docker` client it

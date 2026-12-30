@@ -87,6 +87,12 @@ async fn the_calls_run_in_order_with_the_launcher_and_the_source_on_standard_inp
     assert_eq!(stdin[2], None);
     assert_eq!(stdin[3].as_deref(), Some(b"Types: deb\nURIs: https://download.docker.com/linux/ubuntu\nSuites: noble\nComponents: stable\nArchitectures: arm64\nSigned-By: /etc/apt/keyrings/docker.asc\n".as_slice()));
     assert_eq!(stdin[4].as_deref(), Some(LAUNCHER.as_bytes()));
+    assert!(
+        calls[3]
+            .arguments
+            .windows(2)
+            .any(|pair| pair == ["/etc/docker/daemon.json", "192.168.128.1/24"])
+    );
     assert_eq!(
         calls[4].arguments.last().unwrap(),
         "/usr/local/bin/crewshed-launch"

@@ -561,7 +561,8 @@ async fn a_stalled_commit_serializes_writes_but_allows_queries_and_stops() {
         let committing = path.with_file_name("committing");
         std::fs::write(&hold, []).unwrap();
         let file = TWO_POOLS.replace("runners = 2", "runners = 1");
-        let params = json!({"revision":config["revision"], "file":file});
+        let params =
+            json!({"revision":config["revision"], "file":file, "request_key":"publishing"});
         writer.send("config.apply", params.clone()).await;
         timeout(Duration::from_secs(3), async {
             while !committing.exists() {
@@ -569,6 +570,13 @@ async fn a_stalled_commit_serializes_writes_but_allows_queries_and_stops() {
             }
             assert_eq!(other.ask("core.ping", json!({})).await["result"], json!({}));
             if stop {
+                let collision = other
+                    .ask(
+                        "runners.stop",
+                        json!({"mode":"now", "request_key":"publishing"}),
+                    )
+                    .await;
+                assert_eq!(reason(&collision), "busy");
                 let stopped = other.ask("runners.stop", json!({"mode":"now"})).await;
                 assert_eq!(stopped["result"]["operation"]["state"], "succeeded");
             }

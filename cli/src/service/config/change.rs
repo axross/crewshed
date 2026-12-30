@@ -259,6 +259,16 @@ impl Prepared {
     }
 
     pub(in crate::service) fn commit(self) -> Result<Configured, Box<RpcError>> {
+        #[cfg(test)]
+        if self.path.with_file_name("hold-commit").exists() {
+            std::fs::write(self.path.with_file_name("committing"), []).unwrap();
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+            while self.path.with_file_name("hold-commit").exists()
+                && std::time::Instant::now() < deadline
+            {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+        }
         self.check_precondition()?;
         let replace = self.original.is_some();
         if let Some(staged) = self.staged {

@@ -268,6 +268,11 @@ impl Hub {
                     engine.inspect(&mut self.fleet, &mut self.configured);
                     self.shutdown();
                 }
+                Some(result) = self.writes.commits.join_next(), if !self.writes.commits.is_empty() => {
+                    engine.inspect(&mut self.fleet, &mut self.configured);
+                    self.committed(result);
+                    refresh_pools = true;
+                }
                 Some(prepared) = self.writes.work.join_next(), if !self.writes.work.is_empty() => {
                     engine.inspect(&mut self.fleet, &mut self.configured);
                     self.prepared(prepared);
@@ -350,6 +355,11 @@ impl Hub {
         }
         for (_, reply) in self.inspection_calls.drain(..) {
             reply.send(Err::<(), _>(errors::core_stopping()));
+        }
+        if let Some(result) = self.writes.commits.join_next().await {
+            self.interrupt_publication(Err(crewshed_client::error::ReasonCode::OperationFailed));
+            self.committed(result);
+            self.publish();
         }
         if let Some((reply, read_only)) = active {
             // a read can be stuck in the filesystem or the store indefinitely.

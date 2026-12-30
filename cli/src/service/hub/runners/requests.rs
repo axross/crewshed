@@ -156,6 +156,10 @@ impl Hub {
         let Some(key) = &params.request_key else {
             return Some(reply);
         };
+        if self.publishing_with_key(key) {
+            reply.send(Err::<(), _>(busy()));
+            return None;
+        }
         match self
             .operations
             .repeated(key, action.method(), &comparison(params))
@@ -396,6 +400,7 @@ impl Hub {
             method: method.into(),
             origin,
         };
+        self.interrupt_publication(Ok(by.clone()));
         self.abandon_write(busy());
         self.finish_write(None, Some(by.clone()));
         self.cancel_wait(by.clone());

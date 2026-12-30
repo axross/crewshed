@@ -87,8 +87,21 @@ pub(super) struct Proposal {
 
 type Prepared = Result<Proposal, config::Rejected>;
 
+struct Publishing {
+    revision: String,
+    facts: BTreeMap<TokenKey, config::TokenFact>,
+    reservation: Option<tokio::sync::OwnedMutexGuard<()>>,
+    effects: Vec<Effect>,
+    released: Vec<String>,
+    interrupted: Option<Result<CancelledBy, ReasonCode>>,
+}
+
+type Saved = Result<Configured, Box<RpcError>>;
+
 #[derive(Default)]
 pub(super) struct Writes {
+    pub(super) commits: tokio::task::JoinSet<Saved>,
+    publishing: Option<Publishing>,
     pub(super) work: tokio::task::JoinSet<Option<Prepared>>,
     pub(super) store: Option<Arc<dyn TokenStore>>,
     pub(super) last: Option<LastApply>,
@@ -187,6 +200,9 @@ impl Hub {
     }
 
     pub(super) fn abandon_write(&mut self, error: Box<RpcError>) {
+        if self.writes.publishing.is_some() {
+            return;
+        }
         if let Some(pending) = self.take_write() {
             pending.reply.send(Err::<(), _>(error));
         }
@@ -216,11 +232,7 @@ impl Hub {
             return self.abandon_write(error);
         }
         if self.writes.reading_tokens {
-            let Some(pending) = self.take_write() else {
-                return;
-            };
-            let answer = self.accept_write(proposal, pending.options, pending.origin);
-            pending.reply.send(answer);
+            self.accept_write(proposal);
             return;
         }
         let previous = self
@@ -353,12 +365,11 @@ impl Hub {
         });
     }
 
-    fn accept_write(
-        &mut self,
-        proposal: Proposal,
-        options: Options,
-        origin: ClientInfo,
-    ) -> Result<OrPreview<ConfigApplied>, Box<RpcError>> {
+    fn accept_write(&mut self, proposal: Proposal) {
+        let Some(pending) = &self.writes.pending else {
+            return;
+        };
+        let options = &pending.options;
         let previous = self
             .fleet
             .interrupted
@@ -366,7 +377,12 @@ impl Hub {
             .or_else(|| self.configured.loaded.in_use.as_ref().map(|c| &c.plan));
         let loss = affected(&proposal, &self.fleet.loss, previous);
         if options.preview {
-            return Ok(OrPreview::Preview { preview: loss });
+            if let Some(pending) = self.take_write() {
+                pending
+                    .reply
+                    .send(Ok(OrPreview::<ConfigApplied>::Preview { preview: loss }));
+            }
+            return;
         }
         if !runners::accepts(&options.accept, &loss) {
             let mut error = RpcError::of(
@@ -375,25 +391,90 @@ impl Hub {
                 "Preview the request and accept the loss.",
             );
             error.data.preview = Some(Box::new(loss));
-            return Err(Box::new(error));
+            return self.abandon_write(Box::new(error));
         }
         let Proposal {
             file,
-            mut facts,
-            restartable: _,
+            facts,
             reservation,
             effects,
             released,
+            ..
         } = proposal;
-        let revision = file.revision.clone();
-        let mut configured = file.commit()?;
+        self.writes.publishing = Some(Publishing {
+            revision: file.revision.clone(),
+            facts,
+            reservation,
+            effects,
+            released,
+            interrupted: None,
+        });
+        self.writes.commits.spawn_blocking(move || file.commit());
+    }
+
+    pub(super) fn publishing_with_key(&self, key: &str) -> bool {
+        self.writes.publishing.is_some()
+            && self
+                .writes
+                .pending
+                .as_ref()
+                .and_then(|p| p.options.key.as_deref())
+                == Some(key)
+    }
+
+    // once publication starts, stopping can cancel runtime application but
+    // cannot retract the rename. keep the writer until its result is known.
+    pub(super) fn interrupt_publication(&mut self, cause: Result<CancelledBy, ReasonCode>) {
+        if let Some(save) = &mut self.writes.publishing {
+            save.interrupted.get_or_insert(cause);
+            save.reservation = None;
+        }
+    }
+
+    pub(super) fn committed(&mut self, result: Result<Saved, tokio::task::JoinError>) {
+        let Some(save) = self.writes.publishing.take() else {
+            return self.abandon_write(errors::fault());
+        };
+        let Some(pending) = self.take_write() else {
+            return;
+        };
+        let answer = result
+            .map_err(|_| errors::fault())
+            .and_then(|saved| self.apply_saved(saved?, save, pending.options, pending.origin));
+        pending.reply.send(answer);
+    }
+
+    fn apply_saved(
+        &mut self,
+        mut configured: Configured,
+        save: Publishing,
+        options: Options,
+        origin: ClientInfo,
+    ) -> Result<OrPreview<ConfigApplied>, Box<RpcError>> {
+        let Publishing {
+            revision,
+            mut facts,
+            reservation,
+            effects,
+            released,
+            interrupted,
+        } = save;
+        let previous = self
+            .fleet
+            .interrupted
+            .as_deref()
+            .or_else(|| self.configured.loaded.in_use.as_ref().map(|c| &c.plan));
         let dispatch = self.fleet.active && effects.iter().any(|e| e.change != Change::Unchanged);
         let prior = if dispatch {
             previous.cloned().map(Arc::new)
         } else {
             None
         };
-        self.fleet.interrupted = None;
+        if interrupted.is_none() {
+            self.fleet.interrupted = None;
+        } else if dispatch {
+            self.fleet.interrupted = prior.clone();
+        }
         for (key, previous) in std::mem::take(&mut self.configured.tokens) {
             if let Some(fact) = facts.get_mut(&key) {
                 *fact = fact.after_read(previous);
@@ -414,7 +495,12 @@ impl Hub {
             outcome: "applying".into(),
             reason: None,
         });
-        if dispatch {
+        if let Some(cause) = interrupted {
+            match cause {
+                Ok(by) => self.finish_write(None, Some(by)),
+                Err(code) => self.finish_write(Some(code), None),
+            }
+        } else if dispatch {
             let (stopped_jobs, jobs) = watch::channel(Vec::new());
             self.writes.stopped_jobs = Some(jobs);
             self.fleet.since = Some(now);
@@ -457,6 +543,7 @@ impl Hub {
     }
 
     pub(super) fn fail_write(&mut self) {
+        self.interrupt_publication(Err(ReasonCode::OperationFailed));
         self.abandon_write(busy());
         self.fleet.applying = false;
         self.fleet.order = None;

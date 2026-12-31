@@ -128,7 +128,7 @@ test("Codex requests read-only access and forbids checkout writes", () => {
 function guideProse(guide) {
   const lines = [];
   let fence;
-  let inParagraph = false;
+  let isInParagraph = false;
   for (const line of guide.split("\n")) {
     const marker = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
     if (fence) {
@@ -137,10 +137,11 @@ function guideProse(guide) {
       }
     } else if (marker) {
       fence = marker[1];
-      inParagraph = false;
-    } else if (inParagraph || !/^(?: {4}| {0,3}\t)/.test(line)) {
+      isInParagraph = false;
+    } else if (isInParagraph || !/^(?: {4}| {0,3}\t)/.test(line)) {
       lines.push(line);
-      inParagraph = Boolean(line.trim()) && !/^ {0,3}#{1,6} /.test(line);
+      isInParagraph =
+        Boolean(line.trim()) && !/^ {0,3}#{1,6}(?:[ \t]|$)/.test(line);
     }
   }
   return visibleMarkdown(lines.join("\n"));
@@ -148,7 +149,7 @@ function guideProse(guide) {
 
 function sectionProse(guide, heading) {
   const section = guideProse(guide)
-    .split(/^## /m)
+    .split(/^ {0,3}#{1,2}(?:[ \t]+|$)/m)
     .find((part) => part.startsWith(heading + "\n"));
   assert.ok(section, `Missing section: ${heading}`);
   return section;
@@ -241,8 +242,9 @@ test("The reviewer receives the current PR criteria and works in isolation", () 
     "The repository and PR.",
     "The current head and diff.",
     "The **Acceptance criteria** section of the current PR body.",
-    "If the section is missing, tell the reviewer.",
+    "If the **Acceptance criteria** section is missing, tell the reviewer.",
     "The trusted review rules, separate from the PR criteria.",
+    "- The author's checkout path for Claude Code reviews.",
     "On Claude Code, give the reviewer the author's checkout path privately so the reviewer can verify that its worktree is separate.",
     "Report a missing **Acceptance criteria** section as a finding under `REVIEW.md`.",
     "Verify isolation and the permitted posting mechanism.",
@@ -295,6 +297,10 @@ test("Only the direct permissions prose can require holding an action", () => {
         "## Direct review permissions\n    " + rule,
       ),
     guide.replace(rule, "") + "\n## Other permissions\n\n" + rule,
+    guide.replace(rule, "") + "\n ## Other permissions\n\n" + rule,
+    guide.replace(rule, "") + "\n  ## Other permissions\n\n" + rule,
+    guide.replace(rule, "") + "\n   ##\tOther permissions\n\n" + rule,
+    guide.replace(rule, "") + "\n# Other permissions\n\n" + rule,
   ]) {
     assert.throws(() => checkDirectPermissions(example), {
       message: `Missing rule: ${rule}`,

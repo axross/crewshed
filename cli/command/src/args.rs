@@ -25,7 +25,6 @@ pub use config::ConfigSource;
 const LATER: &[(&str, &[&str])] = &[
     ("images", &["list", "build", "cancel"]),
     ("github", &["status"]),
-    ("logs", &["path", "list", "show"]),
     ("diagnostics", &["path", "list", "collect"]),
     ("host", &["check"]),
     ("update", &["check", "install"]),
@@ -57,6 +56,9 @@ pub enum Verb {
         follow: bool,
     },
     ShowConfig,
+    LogPath,
+    ListLogs,
+    ShowLog(crewshed_client::params::LogParams),
     CheckConfig(Option<PathBuf>),
     WriteConfig(ConfigWrite),
     ListSettings,
@@ -251,6 +253,20 @@ fn token_commands() -> Command {
         .subcommand(target("verify").about("Checks GitHub read access for one target or all configured targets without registering runners"))
 }
 
+fn log_commands() -> Command {
+    Command::new("logs")
+        .about("Reads masked core logs even when the core has stopped")
+        .subcommand_required(true)
+        .subcommand(Command::new("path").about("Prints the core log folder"))
+        .subcommand(Command::new("list").about("Lists core log names, newest first"))
+        .subcommand(
+            Command::new("show")
+                .about("Prints the active log or the latest log when stopped")
+                .arg(Arg::new("log").help("A name from `crewshed logs list`"))
+                .arg(flag("follow", "").hide(true)),
+        )
+}
+
 fn settings_commands() -> Command {
     use crewshed_client::settings::SettingKey;
     let name = Arg::new("name")
@@ -333,6 +349,7 @@ fn command() -> Command {
         .subcommand(operations)
         .subcommand(token_commands())
         .subcommand(settings_commands())
+        .subcommand(log_commands())
         .subcommand(config::command())
         .subcommands(LATER.iter().map(|(name, verbs)| later(name, verbs)));
     #[cfg(debug_assertions)]
@@ -382,6 +399,13 @@ fn verb(matches: &ArgMatches) -> Option<Verb> {
     let (subject, group) = matches.subcommand()?;
     let (name, args) = group.subcommand()?;
     Some(match (subject, name) {
+        ("logs", "path") => Verb::LogPath,
+        ("logs", "list") => Verb::ListLogs,
+        ("logs", "show") if !args.get_flag("follow") => {
+            Verb::ShowLog(crewshed_client::params::LogParams {
+                log: args.get_one::<String>("log").cloned(),
+            })
+        }
         ("settings", "list") => Verb::ListSettings,
         ("settings", "set" | "unset") => Verb::ChangeSetting(SettingsParams {
             key: args.get_one::<String>("name")?.parse().ok()?,
@@ -528,6 +552,11 @@ pub fn parse(args: Vec<OsString>) -> Parsed {
             "Run `crewshed --help` for the commands that it has.",
         )));
     };
+    if let Verb::ShowLog(params) = &verb
+        && let Err(error) = params.check()
+    {
+        return Parsed::Refused(Box::new(error.into()));
+    }
     if let Verb::SetToken(owner)
     | Verb::VerifyTokens(VerifyTokensParams { owner: Some(owner) })
     | Verb::RemoveToken(crewshed_client::params::RemoveTokenParams { owner, .. }) = &verb

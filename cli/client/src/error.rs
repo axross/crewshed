@@ -120,6 +120,7 @@ reason_codes! {
     UnknownOperation: NotFound, No;
     UnknownPool: NotFound, No;
     UnknownVolume: NotFound, No;
+    UnknownLog: NotFound, No;
     EarlierRun: NotFound, No;
     DockerUnreachable: Unavailable, Later;
     TartUnreachable: Unavailable, Later;

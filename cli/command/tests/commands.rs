@@ -71,6 +71,143 @@ fn core_is_gone(rig: &Rig) -> bool {
     !lock::is_held(&rig.places, Lock::Core).unwrap_or(true)
 }
 
+const LOG: &str = "crewshed-99991231235959999-1.log";
+
+fn private_log(rig: &Rig, name: &str, text: &str) {
+    let folder = rig.places.log_directory();
+    std::fs::create_dir_all(folder).unwrap();
+    std::fs::write(folder.join(name), text).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o700)).unwrap();
+        std::fs::set_permissions(folder.join(name), std::fs::Permissions::from_mode(0o600))
+            .unwrap();
+    }
+}
+
+#[test]
+fn offline_logs_are_private_and_keep_the_line_breaks_in_both_formats() {
+    let rig = Rig::new();
+    let human = |args: &[&str]| {
+        let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_crewshed"));
+        command
+            .arg("--test-root")
+            .arg(&rig.root)
+            .arg("logs")
+            .args(args);
+        let ran = common::ran(&mut command);
+        assert_eq!(ran.code, 0, "{ran:?}");
+        ran.out
+    };
+    let path = rig.run(&["logs", "path"]);
+    valid("logs path", &path.document());
+    assert_eq!(path.document()["path"], json!(rig.places.log_directory()));
+    assert_eq!(
+        human(&["path"]),
+        format!("{}\n", rig.places.log_directory().display())
+    );
+    assert!(human(&["list"]).is_empty());
+    assert!(human(&["show"]).is_empty());
+    assert_eq!(
+        rig.run(&["logs", "show"]).document(),
+        json!({"log":null,"lines":""})
+    );
+    assert!(!rig.places.log_directory().exists());
+    let refusal = rig.run(&["logs", "show", PLANTED]);
+    assert!(!refusal.err.contains(PLANTED));
+    assert_eq!(
+        refusal.refused(9, "invalid_parameter")["place"],
+        "params.log"
+    );
+    valid(
+        "error",
+        &rig.run(&["logs", "show", LOG]).refused(10, "unknown_log"),
+    );
+    private_log(&rig, LOG, &format!("{PLANTED}\x1b[0m\n\nsecond\n"));
+    private_log(&rig, "app-99991231235959999-1.log", "app\n");
+    let expected = "<masked>�[0m\n\nsecond\n";
+    let listed = rig.run(&["logs", "list"]);
+    valid("logs list", &listed.document());
+    assert_eq!(listed.document(), json!({"logs":[LOG]}));
+    assert_eq!(human(&["list"]), format!("{LOG}\n"));
+    let read = rig.run(&["logs", "show"]);
+    valid("logs show", &read.document());
+    assert_eq!(read.document(), json!({"log":LOG,"lines":expected}));
+    assert!(read.err.contains("offline"));
+    assert_eq!(human(&["show", LOG]), expected);
+    std::fs::hard_link(
+        rig.places.log_directory().join(LOG),
+        rig.root.join("outside"),
+    )
+    .unwrap();
+    rig.run(&["logs", "show", LOG]).refused(10, "unknown_log");
+    rig.launched_nothing();
+}
+
+#[test]
+fn the_active_log_wins_until_the_core_stops() {
+    if !can_start() {
+        return;
+    }
+    let rig = Rig::new();
+    let started = rig.started();
+    let before = rig.run(&["runners", "status"]).document();
+    private_log(&rig, LOG, "later\n");
+    let active = rig.run(&["logs", "show"]);
+    assert_eq!(active.code, 0, "{active:?}");
+    assert!(!active.err.contains("offline"));
+    assert!(
+        active.document()["lines"]
+            .as_str()
+            .unwrap()
+            .contains("Logging to ")
+    );
+    let listed = rig.run(&["logs", "list"]);
+    assert_eq!(
+        listed.document()["logs"],
+        json!([LOG, active.document()["log"]])
+    );
+    let named = rig.run(&["logs", "show", LOG]);
+    assert_eq!(named.document(), json!({"log":LOG,"lines":"later\n"}));
+    let after = rig.run(&["runners", "status"]).document();
+    assert_eq!(after["run_id"], started["run_id"]);
+    assert_eq!(before["runners"], after["runners"]);
+    assert_eq!(rig.run(&["core", "stop"]).code, 0);
+    until(Duration::from_secs(5), "core to stop", || {
+        core_is_gone(&rig)
+    });
+    assert_eq!(rig.run(&["logs", "show"]).document(), named.document());
+    assert!(core_is_gone(&rig));
+}
+
+#[test]
+fn the_log_fits_but_its_response_envelope_does_not() {
+    let rig = Rig::new();
+    private_log(&rig, LOG, &"\\".repeat(8 * 1024 * 1024 - 1));
+    let result = rig.run(&["logs", "show"]);
+    let error = result.refused(13, "answer_too_large");
+    assert!(
+        error["next_step"]
+            .as_str()
+            .unwrap()
+            .contains("crewshed logs path")
+    );
+    rig.launched_nothing();
+}
+
+#[cfg(unix)]
+#[test]
+fn a_silent_core_leaves_the_log_available_offline() {
+    let rig = Rig::new();
+    private_log(&rig, LOG, "available\n");
+    let _silent = common::channel(&rig);
+    let result = rig.run(&["logs", "show", LOG]);
+    assert!(result.err.contains("offline"));
+    assert_eq!(result.document()["lines"], "available\n");
+    rig.launched_nothing();
+}
+
 #[test]
 fn without_a_core_only_a_start_starts_one() {
     let rig = Rig::new();
@@ -252,7 +389,10 @@ fn a_wrong_or_later_command_has_its_exit_code_and_starts_no_core() {
         ran.refused(2, "invalid_arguments");
         assert!(!ran.err.contains(PLANTED), "{ran:?}");
     }
-    for command in [&["images", "build", PLANTED][..], &["logs", "show"]] {
+    for command in [
+        &["images", "build", PLANTED][..],
+        &["logs", "show", "--follow"],
+    ] {
         let ran = rig.run(command);
         ran.refused(15, "unknown_method");
         assert!(!ran.err.contains(PLANTED), "{ran:?}");

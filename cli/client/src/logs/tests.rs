@@ -2,11 +2,8 @@ use std::fs;
 use std::io;
 use std::path::PathBuf;
 
-use crewshed_client::{attempt, connection};
-
-#[path = "../src/logs/files.rs"]
-mod files;
-use files::{Directory, LogError, is_log_name};
+use super::files::{Directory, LogError, is_log_name};
+use crate::{attempt, connection};
 
 const FIRST: &str = "crewshed-20261227235959999-1.log";
 const LAST: &str = "crewshed-20261228000000000-1234567890.log";
@@ -129,13 +126,42 @@ fn masked_text_and_line_breaks_survive_but_controls_and_token_shapes_do_not() ->
     let token = format!("ghp_{}", "a".repeat(16));
     fixture.write(
         FIRST,
-        &format!("日本語 <masked>\n\n{token}\x1b[31m\r\u{009b}!"),
+        &format!("日本語 <masked>\n\n{token}\x1b[31m\r\u{009b}\u{202e}!"),
     )?;
     let log = fixture.logs().read(None, None).ok().flatten();
     assert_eq!(
         log.as_ref().map(|log| log.text.as_str()),
-        Some("日本語 <masked>\n\n<masked>�[31m��!")
+        Some("日本語 <masked>\n\n<masked>�[31m���!")
     );
+    Ok(())
+}
+
+#[test]
+fn escaped_text_and_the_request_id_count_towards_the_last_byte() -> io::Result<()> {
+    use crate::envelope::{Id, JsonRpc, Outcome, Response};
+    use serde_json::json;
+
+    let fixture = Fixture::new()?;
+    fixture.write(FIRST, "a\n\"b\"\\\x1b")?;
+    let Some(log) = fixture.logs().read(None, None).ok().flatten() else {
+        return Err(io::Error::other("missing fixture log"));
+    };
+    let id = Id::Text("a\\b".into());
+    let frame = Response {
+        jsonrpc: JsonRpc::V2,
+        id: Some(id.clone()),
+        outcome: Outcome::Result(json!({"log":FIRST, "lines":log.text})),
+    };
+    let room = connection::MAX_MESSAGE_BYTES - serde_json::to_vec(&frame)?.len() - 1;
+    let check = |extra| {
+        super::check_size(
+            Some(&id),
+            json!({"log":FIRST,"lines":""}),
+            log.encoded_content + extra,
+        )
+    };
+    assert!(check(room).is_ok());
+    assert!(check(room + 1).is_err());
     Ok(())
 }
 

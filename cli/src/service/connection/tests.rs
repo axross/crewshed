@@ -35,6 +35,45 @@ fn core() -> Core {
     Core::start(Limits::default())
 }
 
+#[tokio::test]
+async fn the_core_reads_the_active_file_after_rotation_and_rejects_bad_selectors() {
+    use crate::agent::log::AgentLog;
+    use crate::runtime::log::Log;
+    use crate::service::testing::Folder;
+
+    let folder = Folder::new();
+    let log = AgentLog::open(&folder.path().join("logs"), 512).unwrap();
+    let core = Core::start_with(Limits::default(), |hub| hub.log = Some(log.active_path()));
+    let mut peer = core.peer().await;
+    let before = peer.ask("state.get", json!({})).await;
+    let first = peer.ask("logs.read", json!({})).await["result"].clone();
+    assert!(first["lines"].as_str().unwrap().contains("Logging to "));
+    log.info(&"a".repeat(500));
+    let current = peer.ask("logs.read", json!({"log":null})).await;
+    let name = current["result"]["log"].as_str().unwrap();
+    assert_eq!(Some(name), log.path().file_name().and_then(|n| n.to_str()));
+    assert_ne!(name, first["log"]);
+    let listed = peer.ask("logs.list", json!({})).await;
+    assert_eq!(listed["result"]["logs"], json!([name, first["log"]]));
+    let named = peer.ask("logs.read", json!({"log":first["log"]})).await;
+    assert_eq!(named["result"], first);
+    for bad in ["../Planted", "crewshed-20261227000000000-12345678901.log"] {
+        let refused = peer.ask("logs.read", json!({"log":bad})).await;
+        assert_eq!(reason(&refused), "invalid_parameter");
+        assert_eq!(refused["error"]["data"]["place"], "params.log");
+        assert!(!refused.to_string().contains(bad));
+    }
+    let missing = peer
+        .ask(
+            "logs.read",
+            json!({"log":"crewshed-20261227000000000-1.log"}),
+        )
+        .await;
+    assert_eq!(reason(&missing), "unknown_log");
+    let after = peer.ask("state.get", json!({})).await;
+    assert_eq!(before["result"], after["result"]);
+}
+
 /// lets every task that can go on do so, without moving the clock.
 async fn settle() {
     for _ in 0..50 {
@@ -96,6 +135,8 @@ async fn the_handshake_lists_what_is_served_and_no_more() {
             "tokens.verify",
             "settings.get",
             "settings.set",
+            "logs.list",
+            "logs.read",
         ])
     );
     let answer = peer.ask("core.describe", json!({})).await;

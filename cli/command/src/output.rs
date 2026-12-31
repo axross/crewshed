@@ -126,6 +126,14 @@ impl<'a> Output<'a> {
         let _ = writeln!(self.err, "crewshed: {message}");
     }
 
+    pub fn verbatim(&mut self, document: &impl Serialize, text: &str) {
+        if self.json {
+            self.result(document, "");
+        } else {
+            self.lost |= self.out.write_all(text.as_bytes()).is_err();
+        }
+    }
+
     /// never accept a confirmation unless the preview reached the terminal.
     pub fn ask(&mut self, message: &str) -> bool {
         writeln!(self.err, "crewshed: {message}")

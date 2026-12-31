@@ -30,6 +30,7 @@ impl From<io::Error> for LogError {
 pub(super) struct Log {
     pub name: String,
     pub text: String,
+    pub encoded_content: usize,
 }
 
 pub(super) fn is_log_name(name: &str) -> bool {
@@ -70,25 +71,27 @@ impl Directory<'_> {
         requested: Option<&str>,
         active: Option<&str>,
     ) -> Result<Option<Log>, LogError> {
-        let target = requested.or(active);
-        if target.is_some_and(|name| !is_log_name(name)) {
+        if requested.is_some_and(|name| !is_log_name(name)) {
             return Err(LogError::InvalidParameter);
         }
         let mut selected: Option<(String, OpenLog)> = None;
-        self.visit(target, |name, file| {
-            if selected.as_ref().is_none_or(|(latest, _)| name > *latest) {
+        self.visit(requested, |name, file| {
+            let priority = |name: &str| Some(name) == active;
+            if selected
+                .as_ref()
+                .is_none_or(|(latest, _)| (priority(&name), &name) > (priority(latest), latest))
+            {
                 selected = Some((name, file));
             }
             Ok(())
         })?;
         let Some((name, file)) = selected else {
-            return if target.is_some() {
+            return if requested.is_some() {
                 Err(LogError::UnknownLog)
             } else {
                 Ok(None)
             };
         };
-        // the encoded answer, including its envelope, has a separate size check.
         let mut bytes = Vec::new();
         file.take(MAX_MESSAGE_BYTES as u64 + 1)
             .read_to_end(&mut bytes)?;
@@ -96,9 +99,11 @@ impl Directory<'_> {
             return Err(LogError::TooLarge);
         }
         let text = std::str::from_utf8(&bytes).map_err(|_| LogError::Unreadable)?;
+        let (text, encoded_content) = display_text(text)?;
         Ok(Some(Log {
             name,
-            text: display_text(text)?,
+            text,
+            encoded_content,
         }))
     }
 
@@ -147,13 +152,13 @@ impl Directory<'_> {
     }
 }
 
-fn display_text(text: &str) -> Result<String, LogError> {
+pub(super) fn display_text(text: &str) -> Result<(String, usize), LogError> {
     const TOKEN_PREFIXES: [&str; 6] = ["github_pat_", "ghp_", "gho_", "ghu_", "ghs_", "ghr_"];
     const MIN_TOKEN_BODY: usize = 16;
     let separator = |c: char| !c.is_ascii_alphanumeric() && c != '_';
     let mut out = String::with_capacity(text.len());
     // after sanitizing, only quotes, backslashes and newlines need JSON escapes.
-    let mut json_overhead = 2;
+    let mut escapes = 0;
     for part in text.split_inclusive(separator) {
         let word = part.trim_end_matches(separator);
         if word.len() >= MIN_TOKEN_BODY
@@ -168,19 +173,21 @@ fn display_text(text: &str) -> Result<String, LogError> {
         }
         if let Some(c) = part.chars().next_back().filter(|&c| separator(c)) {
             if matches!(c, '"' | '\\' | '\n') {
-                json_overhead += 1;
+                escapes += 1;
             }
-            out.push(if c.is_control() && c != '\n' {
+            let bidi = matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
+            out.push(if bidi || (c.is_control() && c != '\n') {
                 '�'
             } else {
                 c
             });
         }
-        if out.len() + json_overhead > MAX_MESSAGE_BYTES {
+        if out.len() + escapes + 2 > MAX_MESSAGE_BYTES {
             return Err(LogError::TooLarge);
         }
     }
-    Ok(out)
+    let encoded_content = out.len() + escapes;
+    Ok((out, encoded_content))
 }
 
 #[cfg(unix)]

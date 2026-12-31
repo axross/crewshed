@@ -240,6 +240,29 @@ pub struct NoParams {}
 
 impl Params for NoParams {}
 
+/// `logs.read`.
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct LogParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-limit" = limits::LOG.keywords()))]
+    pub log: Option<String>,
+}
+
+impl fmt::Debug for LogParams {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("LogParams").finish_non_exhaustive()
+    }
+}
+
+impl Params for LogParams {
+    fn check(&self) -> Result<(), ParamError> {
+        if let Some(name) = &self.log {
+            within(limits::LOG, name, || "params.log".to_string())?;
+        }
+        Ok(())
+    }
+}
+
 /// `core.hello`, the first request of a connection.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct HelloParams {

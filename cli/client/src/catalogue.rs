@@ -10,6 +10,8 @@ use serde_json::Value;
 
 use crate::error::{Category, ErrorData, Reason, ReasonCode, Retry};
 use crate::event::Update;
+use crate::logs::{LogList, LogPath, LogRead};
+use crate::params::LogParams;
 use crate::params::{
     CancelParams, ConfigApplyParams, ConfigCheckParams, ConfigEditParams, ConfigReloadParams,
     HelloParams, NoParams, OperationParams, Params, RemoveTokenParams, SetTokenParams,
@@ -91,6 +93,9 @@ pub fn command_line() -> CommandLine {
         ("settings list", written::<SettingsView>()),
         ("settings set", written::<OrPreview<SettingsChanged>>()),
         ("settings unset", written::<OrPreview<SettingsChanged>>()),
+        ("logs path", written::<LogPath>()),
+        ("logs list", written::<LogList>()),
+        ("logs show", written::<LogRead>()),
         ("describe", written::<CommandLine>()),
     ]
     .into_iter()
@@ -104,7 +109,7 @@ pub fn command_line() -> CommandLine {
 }
 
 /// the methods of this version, in the order [`describe`] lists them.
-pub const METHODS: [&str; 27] = [
+pub const METHODS: [&str; 29] = [
     "core.hello",
     "core.ping",
     "core.status",
@@ -132,6 +137,8 @@ pub const METHODS: [&str; 27] = [
     "tokens.verify",
     "settings.get",
     "settings.set",
+    "logs.list",
+    "logs.read",
 ];
 
 /// the result of `core.describe`.
@@ -205,6 +212,8 @@ pub fn describe() -> Description {
             method::<VerifyTokensParams, TokenVerification>("tokens.verify"),
             method::<NoParams, SettingsView>("settings.get"),
             method::<SettingsParams, OrPreview<SettingsChanged>>("settings.set"),
+            method::<NoParams, LogList>("logs.list"),
+            method::<LogParams, LogRead>("logs.read"),
         ],
         topics: vec![TopicDescription {
             name: "state".to_string(),

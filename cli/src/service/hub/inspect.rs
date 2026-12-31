@@ -14,6 +14,43 @@ use crate::validate::Plan;
 pub(super) const MAX_INSPECTIONS: usize = 4;
 
 impl Hub {
+    pub(super) fn inspect_logs(
+        &mut self,
+        params: Option<crewshed_client::params::LogParams>,
+        reply: Reply,
+    ) {
+        use crewshed_client::logs;
+
+        let Some(log) = &self.log else {
+            return reply.send(Err::<(), _>(errors::fault()));
+        };
+        if self.inspections.len() >= MAX_INSPECTIONS {
+            return reply.send(Err::<(), _>(Box::new(RpcError::of(
+                ReasonCode::Busy,
+                "the core is already reading several files",
+                "Wait for a read to finish and try again.",
+            ))));
+        }
+        let current = log.borrow().clone();
+        self.inspections.spawn_blocking(move || {
+            if reply.to.is_closed() {
+                return;
+            }
+            let Some(folder) = current.parent() else {
+                return reply.send(Err::<(), _>(errors::fault()));
+            };
+            let id = Some(&reply.id);
+            if let Some(params) = params {
+                let active = current.file_name().and_then(|name| name.to_str());
+                let result = logs::read(folder, &params, active, id);
+                reply.send(result);
+            } else {
+                let result = logs::list(folder, id);
+                reply.send(result);
+            }
+        });
+    }
+
     pub(super) fn inspect_config(&mut self, params: Option<ConfigCheckParams>, reply: Reply) {
         const MAX_QUEUED: usize = 32;
         if self.inspection_calls.len() >= MAX_QUEUED {

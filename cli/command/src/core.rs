@@ -1,6 +1,7 @@
 //! commands that connect to the user's core through the client library.
 
 mod config;
+mod logs;
 mod offline;
 mod operations;
 mod runners;
@@ -42,6 +43,41 @@ async fn read_by<T>(
             "Wait a moment and try the query again.",
         ))
     })?
+}
+
+async fn online<T: serde::de::DeserializeOwned>(
+    finder: &Finder,
+    method: &str,
+    params: &impl serde::Serialize,
+    output: &mut Output<'_>,
+) -> Result<Option<T>, Failure> {
+    let query = async {
+        let Ok(Some(reached)) = finder.find().await else {
+            return Ok(None);
+        };
+        if reached.connection.hello().version != VERSION {
+            return Ok(None);
+        }
+        require(&reached, method, output)?;
+        match reached.connection.call(method, params).await {
+            Ok(answer) => Ok(Some(answer)),
+            Err(CallError::Silent | CallError::Closed | CallError::TooLong) => Ok(None),
+            Err(error) => Err(unanswered(error)),
+        }
+    };
+    let answer = read_by(Instant::now() + READ_WITHIN, query).await;
+    match answer {
+        Err(error) if error.data.reason != ReasonCode::CoreSilent.into() => Err(error),
+        Ok(Some(result)) => Ok(Some(result)),
+        _ => {
+            output.note(if method.starts_with("logs.") {
+                "the core could not be used. Reading the logs offline."
+            } else {
+                "the core could not be used. Reading the configuration offline."
+            });
+            Ok(None)
+        }
+    }
 }
 
 fn require(reached: &Reached, method: &str, output: &mut Output<'_>) -> Result<(), Failure> {
@@ -201,6 +237,9 @@ pub async fn execute(
         Err(error) => return output.error(&error),
     };
     let ended = match &invocation.verb {
+        Verb::LogPath => logs::path(&finder, output),
+        Verb::ListLogs => logs::list(&finder, output).await,
+        Verb::ShowLog(params) => logs::show(&finder, params, output).await,
         Verb::ShowConfig => config::show(&finder, invocation, output).await,
         Verb::WriteConfig(asked) => config::write(&finder, invocation, asked, output, waited).await,
         Verb::CheckConfig(file) => {

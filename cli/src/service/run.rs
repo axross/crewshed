@@ -460,6 +460,7 @@ async fn service(
     let (ending, ends) = watch::channel(None);
     let (run_id, core_version) = (run.run_id.clone(), run.core_version.clone());
     let mut hub = Hub::new(run, configured);
+    hub.log = Some(log.active_path());
     if options.test_root().is_none() {
         hub.enable_github();
     }

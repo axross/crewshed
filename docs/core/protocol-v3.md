@@ -32,7 +32,8 @@ Two parts of the design exist. The client library,
   `events.unsubscribe`, `operations.list`, `operations.get`, `operations.wait`,
   `operations.cancel`, `runners.start`, `runners.stop`, `runners.restart`,
   `config.read`, `config.check`, `config.edit`, `config.apply`, `config.reload`,
-  `tokens.list`, `tokens.set`, `tokens.remove` and `tokens.verify`;
+  `tokens.list`, `tokens.set`, `tokens.remove`, `tokens.verify`, `settings.get`
+  and `settings.set`;
 - the `state` topic and its `events.update`.
 
 It also holds the types of `events.ended` and `core.ending`, which have no
@@ -41,7 +42,7 @@ schema, a connection to a core, and what
 that these need today, so of what this page gives them they lack:
 
 - in the state, and so in its updates: `images`, `build`, `leftovers_possible`,
-  `settings`, `login_entry`, `keep_awake`, and the `resume` and `return_due` of `runners`;
+  `keep_awake`, and the `resume` and `return_due` of `runners`;
 - in the core status: `leftovers_possible`;
 - in the result of an operation: `leftovers_possible`, `images` and
   `handed_over`;
@@ -392,11 +393,21 @@ These methods read and change the lifecycle settings:
 effects of the last three, are
 [today's](./agent-lifecycle.md#the-agents-signals).
 [What starts the core and the runners](./core-service.md#what-starts-the-core-and-the-runners)
-says what `start_at_login` does. `login_entry` has a `state` (`registered`,
-`not_registered`, `turned_off`, `requires_approval` or `failed`), an `error?`,
-and a `next_step?` that names the system's screen. `settings.set` writes the
-configuration file and, as today, is a `conflict` when the file changed since
-the core last read or wrote it.
+says what `start_at_login` will do. Until
+[#365](https://github.com/axross/crewshed/issues/365) connects the core to
+the operating system, `login_entry.state` is `unverified`. The core saves
+the preference without checking or changing login registration. The planned
+states are `registered`, `not_registered`, `turned_off`, `requires_approval`
+and `failed`, with an optional `error` and a `next_step` where applicable.
+
+`settings.get` reports the configuration in use, with defaults if there is
+none. `settings.set` requires a valid configuration and an explicit `value`.
+It compares the file with the revision the core last adopted or saved.
+A change on disk causes a `conflict` (`config_changed`), even for a preview.
+Reading the file, checking it and listing tokens leave that comparison
+unchanged. The [same final check](#configuration) applies to these writes.
+A successful save publishes the settings and login entry at the returned
+state revision. It leaves the last configuration application result intact.
 
 ### Logs, diagnostics and host checks
 

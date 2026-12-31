@@ -154,7 +154,7 @@ pub(super) struct Writes {
     stopped_jobs: Option<watch::Receiver<Vec<(String, u32)>>>,
 }
 
-fn busy() -> Box<RpcError> {
+pub(super) fn busy() -> Box<RpcError> {
     Box::new(RpcError::of(
         ReasonCode::Busy,
         "the core is changing the configuration or runners",
@@ -183,7 +183,7 @@ impl Hub {
                 _ => {}
             }
         }
-        if self.fleet.busy() {
+        if self.fleet.busy() || self.setting.is_some() {
             return reply.send(Err::<(), _>(busy()));
         }
         let Some(profile) = self.fleet.profile else {

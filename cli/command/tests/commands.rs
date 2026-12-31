@@ -1318,10 +1318,16 @@ fn token_removal_with_consent_starts_a_core_and_an_unreadable_token_can_be_repai
 
 #[cfg(unix)]
 #[test]
-fn token_reads_share_one_deadline_with_discovery_and_writes_keep_waiting() {
+fn reads_share_one_deadline_with_discovery_and_writes_keep_waiting() {
     use std::io::{BufRead, BufReader, Write};
     for (args, method, preview) in [
         (&["tokens", "list"][..], "tokens.list", false),
+        (&["settings", "list"], "settings.get", false),
+        (
+            &["settings", "unset", "keep_awake", "--preview"],
+            "settings.set",
+            true,
+        ),
         (
             &["tokens", "remove", "--organization", "o", "--preview"],
             "tokens.remove",
@@ -1364,7 +1370,7 @@ fn token_reads_share_one_deadline_with_discovery_and_writes_keep_waiting() {
         });
         let ran = rig.run(args);
         serving.join().unwrap();
-        if preview || method == "tokens.list" {
+        if preview || method != "tokens.remove" {
             let error = ran.refused(11, "core_silent");
             assert_eq!(error["retry"], "later");
             assert!(ran.took < Duration::from_secs(2), "{ran:?}");

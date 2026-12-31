@@ -28,6 +28,7 @@ use super::*;
 
 mod editing;
 mod inspection;
+mod settings;
 mod verification;
 
 fn core() -> Core {
@@ -93,6 +94,8 @@ async fn the_handshake_lists_what_is_served_and_no_more() {
             "tokens.set",
             "tokens.remove",
             "tokens.verify",
+            "settings.get",
+            "settings.set",
         ])
     );
     let answer = peer.ask("core.describe", json!({})).await;

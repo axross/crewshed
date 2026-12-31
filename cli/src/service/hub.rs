@@ -20,6 +20,7 @@ use tokio::sync::{mpsc, watch};
 
 mod inspect;
 pub(super) mod runners;
+mod settings;
 mod write;
 
 use super::config::Configured;
@@ -41,6 +42,7 @@ pub(super) enum Ask {
     Edit(crewshed_client::params::ConfigEditParams),
     Apply(crewshed_client::params::ConfigApplyParams),
     Reload(crewshed_client::params::ConfigReloadParams),
+    Setting(crewshed_client::params::SettingsParams),
     Status,
     Stop(StopParams),
     List,
@@ -153,6 +155,7 @@ pub(super) struct Hub {
     pub(super) operations: Operations,
     published: watch::Sender<Arc<State>>,
     writes: write::Writes,
+    setting: Option<settings::Pending>,
     destination: Destination,
     token_calls: VecDeque<(tokens::Request, Reply)>,
     inspections: tokio::task::JoinSet<()>,
@@ -172,6 +175,7 @@ impl Hub {
             operations,
             published: watch::Sender::new(Arc::new(first)),
             writes: write::Writes::default(),
+            setting: None,
             destination: Destination::Offline,
             token_calls: VecDeque::new(),
             inspections: tokio::task::JoinSet::new(),
@@ -283,7 +287,10 @@ impl Hub {
                     self.prepared(prepared);
                     refresh_pools = true;
                 }
-                Some(loaded) = self.fleet.reading.join_next(), if !self.fleet.reading.is_empty() => {
+                result = settings::finished(&mut self.setting) => {
+                    self.setting_finished(result);
+                }
+                Some(loaded) = self.fleet.reading.join_next(), if !self.fleet.reading.is_empty() && self.setting.is_none() => {
                     self.loaded(loaded);
                     refresh_pools = true;
                 }
@@ -363,6 +370,10 @@ impl Hub {
         }
         // a worker awaiting consent cannot publish after admission closes.
         self.writes.confirmation = None;
+        if self.setting.is_some() {
+            let result = settings::finished(&mut self.setting).await;
+            self.setting_finished(result);
+        }
         if let Some(result) = self.writes.commits.join_next().await {
             self.interrupt_publication(Err(crewshed_client::error::ReasonCode::OperationFailed));
             self.committed(result);
@@ -444,12 +455,18 @@ impl Hub {
     pub(super) fn handle(&mut self, call: Call) -> Flow {
         let Call { origin, ask, reply } = call;
         match ask {
-            Ask::Edit(_) | Ask::Apply(_) | Ask::Reload(_) | Ask::Tokens(_) | Ask::Inspect(_)
+            Ask::Edit(_)
+            | Ask::Apply(_)
+            | Ask::Reload(_)
+            | Ask::Tokens(_)
+            | Ask::Inspect(_)
+            | Ask::Setting(_)
                 if self.fleet.ending =>
             {
                 reply.send(Err::<(), _>(errors::core_stopping()))
             }
             Ask::Edit(params) => self.write_config(origin, params.into(), reply),
+            Ask::Setting(params) => self.set_preference(params, reply),
             Ask::Apply(params) => self.write_config(origin, params.into(), reply),
             Ask::Reload(params) => self.write_config(origin, params.into(), reply),
             Ask::Inspect(params) => self.inspect_config(params, reply),

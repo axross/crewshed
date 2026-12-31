@@ -11,6 +11,8 @@ use crate::profile::Profile;
 use crate::service::config::edits;
 use crate::validate::Plan;
 
+pub(super) const MAX_INSPECTIONS: usize = 4;
+
 impl Hub {
     pub(super) fn inspect_config(&mut self, params: Option<ConfigCheckParams>, reply: Reply) {
         const MAX_QUEUED: usize = 32;
@@ -26,7 +28,6 @@ impl Hub {
 
     pub(super) fn start_inspections(&mut self, profile: Profile) {
         // a stalled filesystem must leave the hub free to serve status and stop.
-        const MAX_INSPECTIONS: usize = 4;
         while self.inspections.len() < MAX_INSPECTIONS {
             let Some((params, reply)) = self.inspection_calls.pop_front() else {
                 break;

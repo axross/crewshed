@@ -692,3 +692,67 @@ fn an_immediate_reload_publishes_its_revision_even_with_identical_rendered_times
         assert_eq!(hub.revision(), before + 1);
     }
 }
+
+#[tokio::test]
+async fn a_save_survives_every_stage_of_a_delayed_restart() {
+    use crewshed_client::loss::RunnerRef;
+    use runners::Event;
+
+    for stage in ["reading", "checking", "waiting", "launching"] {
+        let folder = Folder::new();
+        folder.write("config.toml", TWO_POOLS);
+        let mut rig = Rig::new();
+        rig.hub.configured = configured(&folder);
+        let fleet = &mut rig.hub.fleet;
+        fleet.active = true;
+        fleet.since = Some(SystemTime::now());
+        fleet.profile = Some(Profile::Axpc);
+        let slot = RunnerRef {
+            pool: "d".into(),
+            slot: 1,
+        };
+        fleet.loss.runners.push(slot.clone());
+        fleet.loss.running_jobs.push(slot.clone());
+        rig.send(Ask::Restart(StopParams {
+            mode: StopMode::AfterJobs,
+            accept: Accept::Any,
+            ..StopParams::default()
+        }));
+        if stage != "reading" {
+            let result = rig.hub.fleet.reading.join_next().await.unwrap();
+            rig.hub.loaded(result);
+        }
+        if matches!(stage, "waiting" | "launching") {
+            rig.hub.event(Event::Checked(Ok(vec![slot.clone()])));
+            assert!(rig.hub.fleet.draining);
+        }
+        rig.send(Ask::Setting(
+            serde_json::from_value(json!({"key":"keep_awake","value":false})).unwrap(),
+        ));
+        assert!(rig.hub.setting.is_some(), "{stage}");
+        if stage == "launching" {
+            rig.hub.event(Event::Ended(None));
+        }
+        let result = settings::finished(&mut rig.hub.setting).await;
+        rig.hub.setting_finished(result);
+        let saved = configured(&folder);
+        assert_ne!(
+            saved.revision,
+            Some(crewshed_config::inspect::revision(TWO_POOLS.as_bytes()))
+        );
+        if stage == "reading" {
+            let result = rig.hub.fleet.reading.join_next().await.unwrap();
+            rig.hub.loaded(result);
+        }
+        if matches!(stage, "reading" | "checking") {
+            rig.hub.event(Event::Checked(Ok(vec![slot])));
+        }
+        if stage != "launching" {
+            rig.hub.event(Event::Ended(None));
+        }
+        assert!(rig.hub.fleet.launch, "{stage}");
+        rig.hub.publish();
+        assert_eq!(rig.hub.configured.revision, saved.revision, "{stage}");
+        assert!(!rig.hub.state().borrow().settings.keep_awake.on, "{stage}");
+    }
+}

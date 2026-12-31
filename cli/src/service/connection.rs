@@ -559,6 +559,15 @@ impl Session {
                     .map(|_| CATALOGUE.get_or_init(crewshed_client::catalogue::describe));
                 self.result(id, answer).await
             }
+            "settings.get" => {
+                let current = self.current();
+                let answer =
+                    read::<NoParams>(params).map(|_| crewshed_client::settings::SettingsView {
+                        settings: current.settings,
+                        login_entry: current.login_entry.clone(),
+                    });
+                self.result(id, answer).await
+            }
             "state.get" => {
                 let current = self.current();
                 let answer = read::<NoParams>(params).map(|_| &*current);
@@ -600,6 +609,7 @@ impl Session {
             "config.edit" => read(params).map(Ask::Edit),
             "config.apply" => read(params).map(Ask::Apply),
             "config.reload" => read(params).map(Ask::Reload),
+            "settings.set" => read(params).map(Ask::Setting),
             "tokens.verify" => read::<VerifyTokensParams>(params)
                 .map(|params| Ask::Tokens(TokenRequest::Verify(params.owner))),
             "tokens.list" => read::<NoParams>(params).map(|_| Ask::Tokens(TokenRequest::List)),

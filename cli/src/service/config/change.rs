@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use crewshed_client::error::{ReasonCode, RpcError};
+use crewshed_client::params::Edit;
 use crewshed_config::inspect::revision;
 
 use super::Configured;
@@ -24,6 +25,7 @@ mod tests;
 pub(in crate::service) enum Change {
     Create(String),
     Apply { file: String, revision: String },
+    Edit { edits: Vec<Edit>, revision: String },
     Reload(String),
 }
 
@@ -127,6 +129,11 @@ pub(in crate::service) fn prepare(
             (None, file.into_bytes())
         }
         Change::Apply { file, revision } => (Some(existing(&path, &revision)?), file.into_bytes()),
+        Change::Edit { edits, revision } => {
+            let file = existing(&path, &revision)?;
+            let contents = super::edits::render(file.bytes(), edits, profile)?;
+            (Some(file), contents)
+        }
         Change::Reload(revision) => {
             let file = existing(&path, &revision)?;
             let contents = file.bytes().to_vec();

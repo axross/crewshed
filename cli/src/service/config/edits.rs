@@ -10,7 +10,7 @@ use crate::edit::{
 };
 use crate::profile::Profile;
 
-pub(super) fn preview(
+pub(in crate::service) fn render(
     bytes: &[u8],
     edits: Vec<Edit>,
     profile: Profile,

@@ -88,13 +88,21 @@ fn a_replacement_can_repair_unreadable_toml_only_at_its_current_revision() {
 }
 
 #[test]
-fn a_competing_save_blocks_even_an_identical_apply_or_a_reload() {
+fn a_competing_save_blocks_edits_and_even_an_identical_apply_or_a_reload() {
     let folder = Folder::new();
     folder.write(CONFIG_FILE_NAME, TWO_POOLS);
     let current = configured(&folder);
     let revision = revision(TWO_POOLS.as_bytes());
     assert_eq!(current.revision.as_ref(), Some(&revision));
     for change in [
+        Change::Edit {
+            revision: revision.clone(),
+            edits: vec![Edit::Set {
+                pool: Some("r".into()),
+                key: "runners".into(),
+                value: 3.into(),
+            }],
+        },
         Change::Apply {
             file: format!("# replacement\n{TWO_POOLS}"),
             revision: revision.clone(),
@@ -119,7 +127,7 @@ fn a_competing_save_blocks_even_an_identical_apply_or_a_reload() {
 }
 
 #[test]
-fn reload_and_identical_apply_preserve_the_file_and_adopt_the_exact_bytes() {
+fn reload_and_identical_writes_preserve_the_file_and_adopt_the_exact_bytes() {
     let folder = Folder::new();
     let current = configured(&folder);
     let file = TWO_POOLS.replace('\n', "\r\n");
@@ -137,6 +145,14 @@ fn reload_and_identical_apply_preserve_the_file_and_adopt_the_exact_bytes() {
     fs::hard_link(&created.path, &link).unwrap();
     for change in [
         Change::Reload(expected.clone()),
+        Change::Edit {
+            revision: expected.clone(),
+            edits: vec![Edit::Set {
+                pool: Some("r".into()),
+                key: "runners".into(),
+                value: 2.into(),
+            }],
+        },
         Change::Apply {
             file: edited.clone(),
             revision: expected.clone(),
@@ -148,6 +164,34 @@ fn reload_and_identical_apply_preserve_the_file_and_adopt_the_exact_bytes() {
     }
     fs::write(link, "linked").unwrap();
     assert_eq!(fs::read_to_string(&created.path).unwrap(), "linked");
+}
+
+#[test]
+fn the_size_limit_applies_to_the_edited_file_including_untouched_comments() {
+    let folder = Folder::new();
+    let limit = crewshed_config::MAX_CONFIG_BYTES as usize;
+    let padding = "x".repeat(limit - TWO_POOLS.len() - 3);
+    let file = format!("#{padding}\n{TWO_POOLS}");
+    assert_eq!(file.len(), limit - 1);
+    folder.write(CONFIG_FILE_NAME, &file);
+    let current = configured(&folder);
+    let edit = |label: &str| Change::Edit {
+        revision: revision(file.as_bytes()),
+        edits: vec![Edit::Set {
+            pool: None,
+            key: "routing_label".into(),
+            value: label.into(),
+        }],
+    };
+    let refused = propose(&current, edit("axpcaa")).err().unwrap();
+    assert_eq!(refused.error.data.reason, ReasonCode::ConfigUnusable.into());
+    assert_eq!(fs::read(&current.path).unwrap(), file.as_bytes());
+    let prepared = propose(&current, edit("axpca")).ok().unwrap();
+    assert_eq!(prepared.contents.len(), limit);
+    let saved = prepared.commit().unwrap();
+    let expected = file.replace("axpc", "axpca");
+    assert_eq!(fs::read(&saved.path).unwrap(), expected.as_bytes());
+    assert_eq!(saved.revision, Some(revision(expected.as_bytes())));
 }
 
 #[test]

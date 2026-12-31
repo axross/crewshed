@@ -10,7 +10,7 @@ use crate::service::{config, time::rfc3339};
 use crate::token_store::TokenKey;
 use crewshed_client::error::ReasonCode;
 use crewshed_client::loss::RunnerRef;
-use crewshed_client::params::{ConfigApplyParams, ConfigReloadParams};
+use crewshed_client::params::{ConfigApplyParams, ConfigEditParams, ConfigReloadParams};
 use crewshed_client::result::ConfigApplied;
 use crewshed_client::state::LastApply;
 use std::collections::{BTreeMap, BTreeSet};
@@ -27,6 +27,29 @@ struct Options {
     compared: String,
     preview: bool,
     accept: Accept,
+}
+
+impl From<ConfigEditParams> for Request {
+    fn from(params: ConfigEditParams) -> Self {
+        let compared = if params.request_key.is_some() {
+            serde_json::to_string(&(&params.revision, &params.edits)).unwrap_or_default()
+        } else {
+            String::new()
+        };
+        Self {
+            change: config::Change::Edit {
+                edits: params.edits,
+                revision: params.revision,
+            },
+            options: Options {
+                method: "config.edit",
+                key: params.request_key,
+                compared,
+                preview: params.preview,
+                accept: params.accept,
+            },
+        }
+    }
 }
 
 impl From<ConfigApplyParams> for Request {

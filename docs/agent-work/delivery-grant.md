@@ -86,10 +86,9 @@ grant to flip its pull request to ready.
 
 **Guidelines:**
 
-- For direct review, qualification trials and the migration pull request,
-  MUST [check automatic review settings](./host-permissions.md#direct-review-permissions)
-  before a covered action that could trigger automatic review, including draft
-  creation.
+- MUST follow [direct review permissions](./host-permissions.md#direct-review-permissions)
+  for every case listed there. Check automatic review settings before a covered
+  action that could trigger automatic review, including draft creation.
 - The grant covers the listed delivery effects within their scope.
   [Direct review](./direct-review.md#establish-authority) requires applicable
   posting authority. This grant authorizes neither posting the review nor

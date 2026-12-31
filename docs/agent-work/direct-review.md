@@ -37,7 +37,12 @@ Each of these conditions blocks posting:
 
 ## Assign one reviewer
 
-The main agent delegates implementation, tests and fixes to an implementer.
+The main agent delegates these tasks to an implementer:
+
+- Implementation.
+- Tests.
+- Fixes.
+
 The implementer returns local changes and never publishes.
 The main agent pushes and opens the draft when authorized.
 
@@ -168,8 +173,15 @@ Require separate maintainer approval for the switch.
 
 After the maintainer reports integration, recheck the pair and protections on
 `main`. Each host's main agent links a verified review from its next
-authorized PR on the follow-up issue. Keep legacy workflows, credentials and
-settings available until all of these conditions hold:
+authorized PR on the follow-up issue.
+
+Keep the following available pending retirement:
+
+- Legacy review workflows.
+- Their credentials.
+- Their settings.
+
+Retirement requires all of these conditions:
 
 - Migration is complete.
 - Independent verification passes.

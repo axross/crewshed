@@ -140,10 +140,10 @@ Choose guidance from the actual session and the changed surface:
   [delivery grant](./docs/agent-work/delivery-grant.md#authorizing-delivery-operations).
 - **Post-push review, Claude Code, Codex and manual changes:** follow
   [provider selection](./docs/agent-work/independent-review.md#the-post-push-review).
-  For [direct review](./docs/agent-work/direct-review.md), only the main agent
-  starts the reviewer. The migration pull request requires the
-  [authorized exception](./docs/agent-work/direct-review.md#establish-authority).
-  Never request CI review or use a comment trigger on the migration pull request.
+  For direct review, follow the
+  [assignment rules](./docs/agent-work/direct-review.md#assign-one-reviewer).
+  For the migration pull request, follow the
+  [authority and review restrictions](./docs/agent-work/direct-review.md#establish-authority).
 - **Post-push review override, Amp sessions:** start a fresh Amp review child
   thread for each round and ask it to review the pull request and publish its
   review directly there. See

@@ -92,6 +92,9 @@ impl Directory<'_> {
                 Ok(None)
             };
         };
+        if requested.is_none() && active.is_some_and(|active| active != name) {
+            return Err(LogError::Unreadable);
+        }
         let mut bytes = Vec::new();
         file.take(MAX_MESSAGE_BYTES as u64 + 1)
             .read_to_end(&mut bytes)?;

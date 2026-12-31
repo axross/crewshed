@@ -121,6 +121,30 @@ fn a_named_file_wins_over_the_active_log_which_wins_over_the_newest() -> io::Res
 }
 
 #[test]
+fn an_unavailable_active_log_never_defaults_to_an_older_file() -> io::Result<()> {
+    let fixture = Fixture::new()?;
+    fixture.write(FIRST, "older")?;
+    let logs = fixture.logs();
+    assert!(matches!(
+        logs.read(None, Some(LAST)),
+        Err(LogError::Unreadable)
+    ));
+    fixture.write(LAST, "active")?;
+    fs::hard_link(fixture.path.join(LAST), fixture.root.join("outside"))?;
+    assert!(matches!(
+        logs.read(None, Some(LAST)),
+        Err(LogError::Unreadable)
+    ));
+    for (requested, active) in [(Some(FIRST), Some(LAST)), (None, None)] {
+        let log = logs.read(requested, active).ok().flatten();
+        assert!(log.is_some_and(|log| log.name == FIRST && log.text == "older"));
+    }
+    fs::remove_file(fixture.path.join(FIRST))?;
+    assert!(matches!(logs.read(None, Some(LAST)), Ok(None)));
+    Ok(())
+}
+
+#[test]
 fn masked_text_and_line_breaks_survive_but_controls_and_token_shapes_do_not() -> io::Result<()> {
     let fixture = Fixture::new()?;
     let token = format!("ghp_{}", "a".repeat(16));

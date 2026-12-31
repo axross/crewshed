@@ -433,8 +433,10 @@ These methods read logs, handle diagnostics and check the host:
 | `host.check`          | none                                       | `passed`, `checks`: `check`, `name?`, `outcome`, `message`, `next_step?` |
 
 `logs.read` defaults to the active file. The offline reader uses the newest
-file by name. When no log exists and the caller omits the name, both return
-`log: null` and an empty string for `lines`. The reader preserves line feeds
+file by name. When no eligible log exists and the caller omits the name, both
+return `log: null` and an empty string for `lines`. If only other logs are
+eligible, the core returns `operation_failed` for an unnamed read. The caller
+can still request a listed file by name. The reader preserves line feeds
 and replaces other control characters and bidirectional text controls
 with the Unicode replacement character.
 

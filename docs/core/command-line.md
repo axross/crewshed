@@ -51,7 +51,9 @@ stop. With no files, it prints nothing and succeeds. The log commands never
 start a core. See [log results](./protocol-v3.md#logs-diagnostics-and-host-checks)
 for the JSON fields and file checks.
 
-If the encoded answer exceeds 16 MiB, the command exits with code 13.
+If the command cannot read the log or finds invalid UTF-8, it exits with
+code 13 (`operation_failed`) and prints no partial text.
+If the encoded answer exceeds 16 MiB, the command also exits with code 13.
 Use `crewshed logs path` to find the file and read it directly.
 
 `crewshed describe` prints the [output schemas](#output) without contacting a core.

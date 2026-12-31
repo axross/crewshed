@@ -112,23 +112,27 @@ impl Directory<'_> {
         target: Option<&str>,
         mut accept: impl FnMut(String, OpenLog) -> Result<(), LogError>,
     ) -> Result<(), LogError> {
-        let folder = match fs::symlink_metadata(self.path) {
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
-            result => result?,
-        };
-        if !folder.is_dir()
-            || self
-                .path
-                .ancestors()
-                .filter(|p| !p.as_os_str().is_empty())
-                .any(|p| fs::symlink_metadata(p).map_or(true, |meta| is_link(&meta)))
-        {
-            return Err(LogError::Unreadable);
-        }
         #[cfg(unix)]
-        if !private(&folder, self.uid, 0o700) {
-            return Err(LogError::Unreadable);
+        {
+            let folder = match fs::symlink_metadata(self.path) {
+                Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+                result => result?,
+            };
+            if !folder.is_dir()
+                || !private(&folder, self.uid, 0o700)
+                || self
+                    .path
+                    .ancestors()
+                    .filter(|p| !p.as_os_str().is_empty())
+                    .any(|p| fs::symlink_metadata(p).map_or(true, |meta| is_link(&meta)))
+            {
+                return Err(LogError::Unreadable);
+            }
         }
+        #[cfg(windows)]
+        let Some(_handles) = pin_directories(self.path)? else {
+            return Ok(());
+        };
         for entry in fs::read_dir(self.path)? {
             let entry = entry?;
             let Ok(name) = entry.file_name().into_string() else {
@@ -163,8 +167,8 @@ pub(super) fn display_text(text: &str) -> Result<(String, usize), LogError> {
         let word = part.trim_end_matches(separator);
         if word.len() >= MIN_TOKEN_BODY
             && TOKEN_PREFIXES.iter().any(|prefix| {
-                word.strip_prefix(prefix)
-                    .is_some_and(|body| body.len() >= MIN_TOKEN_BODY)
+                word.split_once(prefix)
+                    .is_some_and(|(_, body)| body.len() >= MIN_TOKEN_BODY)
             })
         {
             out.push_str("<masked>");
@@ -237,10 +241,56 @@ impl Directory<'_> {
 }
 
 #[cfg(windows)]
+// OPEN_REPARSE_POINT protects only the last component. keep each parent
+// open without write or delete sharing until the last file has been opened.
+fn pin_directories(path: &Path) -> io::Result<Option<Vec<fs::File>>> {
+    use std::os::windows::fs::OpenOptionsExt;
+    use winsafe::co;
+
+    if !path.is_absolute() {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    let mut handles = Vec::new();
+    for directory in path.ancestors().collect::<Vec<_>>().into_iter().rev() {
+        let handle = match fs::OpenOptions::new()
+            .read(true)
+            .share_mode(co::FILE_SHARE::READ.raw())
+            .custom_flags(
+                (co::FILE_FLAG::BACKUP_SEMANTICS | co::FILE_FLAG::OPEN_REPARSE_POINT).raw(),
+            )
+            .open(directory)
+        {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+            result => result?,
+        };
+        let meta = handle.metadata()?;
+        if !meta.is_dir() || is_link(&meta) {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        handles.push(handle);
+    }
+    Ok(Some(handles))
+}
+
+#[cfg(windows)]
 fn is_link(meta: &fs::Metadata) -> bool {
     use std::os::windows::fs::MetadataExt;
-    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
-    meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
+    meta.file_attributes() & winsafe::co::FILE_ATTRIBUTE::REPARSE_POINT.raw() != 0
+}
+
+#[cfg(all(test, windows))]
+impl Directory<'_> {
+    pub(super) fn try_replacing_ancestor(&self, parent: &Path, moved: &Path) -> io::Result<()> {
+        let mut attempted = false;
+        self.visit(None, |_, _| {
+            attempted = true;
+            assert!(fs::rename(parent, moved).is_err());
+            Ok(())
+        })
+        .map_err(|_| io::Error::other("could not visit the test log"))?;
+        assert!(attempted);
+        Ok(())
+    }
 }
 
 #[cfg(windows)]

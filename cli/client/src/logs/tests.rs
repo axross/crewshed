@@ -242,6 +242,18 @@ fn a_symlink_above_the_log_directory_blocks_listing_and_reading() -> io::Result<
     Ok(())
 }
 
+#[cfg(windows)]
+#[test]
+fn a_parent_cannot_be_replaced_with_a_junction_during_a_visit() -> io::Result<()> {
+    let mut fixture = Fixture::new()?;
+    let parent = fixture.root.join("parent");
+    let moved = fixture.root.join("moved");
+    fixture.path = parent.join("logs");
+    fixture.write(FIRST, "private")?;
+    fixture.logs().try_replacing_ancestor(&parent, &moved)?;
+    fs::rename(parent, moved)
+}
+
 #[cfg(unix)]
 #[test]
 fn links_and_open_permissions_never_turn_into_readable_logs() -> io::Result<()> {

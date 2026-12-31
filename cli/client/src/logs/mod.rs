@@ -63,9 +63,9 @@ impl From<LogError> for Failure {
                 READ_DIRECTLY,
             ),
             LogError::Unreadable => RpcError::of(
-                ReasonCode::AccessDenied,
+                ReasonCode::OperationFailed,
                 "cannot read the private core logs",
-                "Check the files and permissions in the folder shown by `crewshed logs path`.",
+                "Check UTF-8 encoding and permissions in the folder shown by `crewshed logs path`.",
             ),
         })
     }

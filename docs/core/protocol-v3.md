@@ -442,7 +442,9 @@ Both readers accept only regular core files in the log folder.
 They exclude links and Windows reparse points. On Unix the current user
 must own the folder (mode `0700`) and file (mode `0600`).
 A malformed name gives `invalid_parameter`. A valid name outside the list
-gives `unknown_log`. If the full reply exceeds 16 MiB, `answer_too_large`
+gives `unknown_log`. A read failure, including invalid UTF-8, gives
+`operation_failed` (category `failed`, retry `after_change`) without any
+partial text. If the full reply exceeds 16 MiB, `answer_too_large`
 directs the operator to `crewshed logs path`.
 
 `diagnostics.collect` finalises the evidence that is still held, by
@@ -777,7 +779,8 @@ Each limit below has a value and a consequence:
 | Subscriptions                                                   | 16 for each connection                          | The next one is refused                                                       |
 | Requests that wait, `state.wait` and `operations.wait` together | 100 for each connection                         | The next one is refused                                                       |
 | Requests waiting for the token store                            | 32 across all connections                       | The next one gets `busy` with `retry` set to `later`                          |
-| Configuration reads and checks                                  | 4 running and 32 waiting across all connections | The next one gets `busy` with `retry` set to `later`                          |
+| Configuration reads and checks, log lists and reads             | 4 concurrent requests shared by all connections | A log request gets `busy` immediately. A configuration request waits          |
+| Configuration reads and checks waiting                          | 32 across all connections                       | The next one gets `busy` with `retry` set to `later`                          |
 | From connecting to `core.hello`                                 | 5 seconds                                       | The connection gets an error and is closed                                    |
 | Writing one message                                             | 10 seconds                                      | The connection is closed, with an error where it still takes one              |
 | Silence from a client                                           | 90 seconds                                      | The connection is closed, and its subscriptions end                           |

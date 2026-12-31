@@ -98,6 +98,7 @@ fn offline_logs_are_private_and_keep_the_line_breaks_in_both_formats() {
             .args(args);
         let ran = common::ran(&mut command);
         assert_eq!(ran.code, 0, "{ran:?}");
+        assert!(!ran.err.contains(PLANTED));
         ran.out
     };
     let path = rig.run(&["logs", "path"]);
@@ -124,7 +125,7 @@ fn offline_logs_are_private_and_keep_the_line_breaks_in_both_formats() {
         "error",
         &rig.run(&["logs", "show", LOG]).refused(10, "unknown_log"),
     );
-    private_log(&rig, LOG, &format!("{PLANTED}\x1b[0m\n\nsecond\n"));
+    private_log(&rig, LOG, &format!("label_{PLANTED}\x1b[0m\n\nsecond\n"));
     private_log(&rig, "app-99991231235959999-1.log", "app\n");
     let expected = "<masked>�[0m\n\nsecond\n";
     let listed = rig.run(&["logs", "list"]);
@@ -132,6 +133,7 @@ fn offline_logs_are_private_and_keep_the_line_breaks_in_both_formats() {
     assert_eq!(listed.document(), json!({"logs":[LOG]}));
     assert_eq!(human(&["list"]), format!("{LOG}\n"));
     let read = rig.run(&["logs", "show"]);
+    assert!(!read.err.contains(PLANTED));
     valid("logs show", &read.document());
     assert_eq!(read.document(), json!({"log":LOG,"lines":expected}));
     assert!(read.err.contains("offline"));
@@ -143,6 +145,34 @@ fn offline_logs_are_private_and_keep_the_line_breaks_in_both_formats() {
     .unwrap();
     rig.run(&["logs", "show", LOG]).refused(10, "unknown_log");
     rig.launched_nothing();
+}
+
+#[test]
+fn invalid_log_text_fails_without_returning_a_prefix_online_or_offline() {
+    let rig = Rig::new();
+    private_log(&rig, LOG, "");
+    std::fs::write(rig.places.log_directory().join(LOG), b"partial-secret\xff").unwrap();
+    let check = |offline| {
+        let result = rig.run(&["logs", "show", LOG]);
+        let error = result.refused(13, "operation_failed");
+        valid("error", &error);
+        assert_eq!(error["category"], "failed");
+        assert_eq!(error["retry"], "after_change");
+        assert!(
+            error["next_step"]
+                .as_str()
+                .unwrap()
+                .contains("crewshed logs path")
+        );
+        assert_eq!(result.err.contains("offline"), offline);
+        assert!(!result.err.contains("partial-secret"));
+    };
+    check(true);
+    rig.launched_nothing();
+    if can_start() {
+        rig.started();
+        check(false);
+    }
 }
 
 #[test]

@@ -12,9 +12,9 @@ use crewshed_client::envelope::{Id, JsonRpc, Outcome, Request, Response, Unreada
 use crewshed_client::error::{Category, RpcError};
 use crewshed_client::loss::{Accept, Loss, RunnerRef};
 use crewshed_client::params::{
-    CancelParams, HelloParams, NoParams, OperationParams, ParamError, Params, RemoveTokenParams,
-    SetTokenParams, StartForm, StartParams, StateWaitParams, StopMode, StopParams, SubscribeParams,
-    UnsubscribeParams, decode,
+    CancelParams, ConfigCheckParams, ConfigEditParams, HelloParams, NoParams, OperationParams,
+    ParamError, Params, RemoveTokenParams, SetTokenParams, StartForm, StartParams, StateWaitParams,
+    StopMode, StopParams, SubscribeParams, UnsubscribeParams, decode,
 };
 use crewshed_client::token::Owner;
 use serde_json::{Value, json};
@@ -482,12 +482,14 @@ fn the_debug_form_of_a_request_shows_no_text_of_the_request_but_a_known_method()
 }
 
 #[test]
-fn config_checks_refuse_unknown_names_before_counting_edits() {
-    use crewshed_client::params::ConfigCheckParams;
-
+fn configuration_checks_and_writes_refuse_unknown_names_before_counting_edits() {
     let mut edits = vec![json!({"op":"remove_pool","pool":"a"}); 101];
     for batch in [&edits[..0], &edits[..]] {
         let params = json!({"revision":"r","edits":batch});
+        assert_eq!(
+            refusal::<ConfigEditParams>(&params),
+            refusal::<ConfigCheckParams>(&params)
+        );
         assert_eq!(
             refusal::<ConfigCheckParams>(&params),
             ("invalid_parameter", "params.edits".to_string())
@@ -496,14 +498,17 @@ fn config_checks_refuse_unknown_names_before_counting_edits() {
     edits[100][PLANTED] = json!(true);
     let params = json!({"revision":"r","edits":edits});
     assert_eq!(
+        refusal::<ConfigEditParams>(&params),
+        refusal::<ConfigCheckParams>(&params)
+    );
+    assert_eq!(
         refusal::<ConfigCheckParams>(&params),
         ("unknown_parameter", "params.edits[100]".to_string())
     );
 }
 
 #[test]
-fn config_checks_do_not_repeat_buffered_names_words_or_text() {
-    use crewshed_client::params::ConfigCheckParams;
+fn configuration_checks_and_writes_do_not_repeat_buffered_names_words_or_text() {
     for (edit, reason, path) in [
         (json!({"op":PLANTED}), "unknown_word", "params.edits[0].op"),
         (
@@ -524,10 +529,17 @@ fn config_checks_do_not_repeat_buffered_names_words_or_text() {
     ] {
         let params = json!({"revision":"r","edits":[edit]});
         assert_eq!(
+            refusal::<ConfigEditParams>(&params),
+            refusal::<ConfigCheckParams>(&params)
+        );
+        assert_eq!(
             refusal::<ConfigCheckParams>(&params),
             (reason, path.to_string())
         );
     }
     let params = decode::<ConfigCheckParams>(Some(&json!({"file":PLANTED}))).unwrap();
+    assert!(!format!("{params:?}").contains(PLANTED));
+    let edit = json!({"op":"set","key":"routing_label","value":PLANTED});
+    let params = decode::<ConfigEditParams>(Some(&json!({"revision":"r","edits":[edit]}))).unwrap();
     assert!(!format!("{params:?}").contains(PLANTED));
 }

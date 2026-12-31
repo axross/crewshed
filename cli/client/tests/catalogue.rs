@@ -17,10 +17,10 @@ use crewshed_client::event::{Changes, Content, Removals, Update};
 use crewshed_client::loss::{Accept, Evidence, Loss, RunnerRef};
 use crewshed_client::operation::{CancelledBy, Operation, OperationState, Progress, Report};
 use crewshed_client::params::{
-    CancelParams, ClientInfo, ConfigApplyParams, ConfigCheckParams, ConfigReloadParams, Edit,
-    HelloParams, NoParams, OperationParams, ParamError, Params, RemoveTokenParams, SetTokenParams,
-    StartForm, StartParams, StateWaitParams, StopMode, StopParams, SubscribeParams, Topic,
-    UnsubscribeParams, VerifyTokensParams, decode,
+    CancelParams, ClientInfo, ConfigApplyParams, ConfigCheckParams, ConfigEditParams,
+    ConfigReloadParams, Edit, HelloParams, NoParams, OperationParams, ParamError, Params,
+    RemoveTokenParams, SetTokenParams, StartForm, StartParams, StateWaitParams, StopMode,
+    StopParams, SubscribeParams, Topic, UnsubscribeParams, VerifyTokensParams, decode,
 };
 use crewshed_client::result::{
     ConfigApplied, ConfigCheck, ConfigRead, CoreStatus, Empty, Hello, OneOperation, Operations,
@@ -350,47 +350,40 @@ fn update(content: Content) -> Value {
     })
 }
 
-fn config_check_samples() -> Vec<Value> {
+fn edit_samples() -> Vec<Edit> {
     let pool = json!({
         "name":"p", "repository":"o/r", "organization":"o", "runner_group":"g",
         "labels":["x"], "os":"linux", "diagnostic_directory":"d", "scale_set":"s"
     });
     let volume = json!({"suffix":"s","mount_path":"/cache"});
-    params(&[
-        ConfigCheckParams::Disk {},
-        ConfigCheckParams::File { file: "abc".into() },
-        ConfigCheckParams::Edits {
-            revision: "r".into(),
-            edits: vec![
-                Edit::Set {
-                    pool: None,
-                    key: "routing_label".into(),
-                    value: json!("label"),
-                },
-                Edit::Set {
-                    pool: Some("p".into()),
-                    key: "labels".into(),
-                    value: json!(["label"]),
-                },
-                Edit::Unset {
-                    pool: Some("p".into()),
-                    key: "labels".into(),
-                },
-                Edit::AddPool {
-                    values: pool.as_object().unwrap().clone(),
-                },
-                Edit::RemovePool { pool: "p".into() },
-                Edit::AddVolume {
-                    pool: "p".into(),
-                    values: volume.as_object().unwrap().clone(),
-                },
-                Edit::RemoveVolume {
-                    pool: "p".into(),
-                    suffix: "s".into(),
-                },
-            ],
+    vec![
+        Edit::Set {
+            pool: None,
+            key: "routing_label".into(),
+            value: json!("label"),
         },
-    ])
+        Edit::Set {
+            pool: Some("p".into()),
+            key: "labels".into(),
+            value: json!(["label"]),
+        },
+        Edit::Unset {
+            pool: Some("p".into()),
+            key: "labels".into(),
+        },
+        Edit::AddPool {
+            values: pool.as_object().unwrap().clone(),
+        },
+        Edit::RemovePool { pool: "p".into() },
+        Edit::AddVolume {
+            pool: "p".into(),
+            values: volume.as_object().unwrap().clone(),
+        },
+        Edit::RemoveVolume {
+            pool: "p".into(),
+            suffix: "s".into(),
+        },
+    ]
 }
 
 /// each method's parameters and results.
@@ -588,7 +581,14 @@ fn samples() -> BTreeMap<&'static str, (Vec<Value>, Vec<Value>)> {
         (
             "config.check",
             (
-                config_check_samples(),
+                params(&[
+                    ConfigCheckParams::Disk {},
+                    ConfigCheckParams::File { file: "abc".into() },
+                    ConfigCheckParams::Edits {
+                        revision: "r".into(),
+                        edits: edit_samples(),
+                    },
+                ]),
                 vec![written(&ConfigCheck {
                     valid: true,
                     problems: vec![],
@@ -602,6 +602,28 @@ fn samples() -> BTreeMap<&'static str, (Vec<Value>, Vec<Value>)> {
                     }]),
                     repositories_released: Some(vec!["o/r".into()]),
                 })],
+            ),
+        ),
+        (
+            "config.edit",
+            (
+                params(&[
+                    ConfigEditParams {
+                        revision: "r".into(),
+                        edits: edit_samples(),
+                        preview: false,
+                        accept: Accept::Any,
+                        request_key: None,
+                    },
+                    ConfigEditParams {
+                        revision: "r".into(),
+                        edits: edit_samples(),
+                        preview: true,
+                        accept: Accept::Loss(loss()),
+                        request_key: Some("k".into()),
+                    },
+                ]),
+                applied("config.edit"),
             ),
         ),
         (
@@ -749,6 +771,7 @@ fn the_catalogue_lists_exactly_the_methods_and_topics() {
             "runners.restart",
             "config.read",
             "config.check",
+            "config.edit",
             "config.apply",
             "config.reload",
             "tokens.list",
@@ -1133,6 +1156,7 @@ fn read(method: &str, params: &Value) -> Result<Value, ParamError> {
         "core.ping" | "core.status" | "core.describe" | "state.get" | "operations.list"
         | "tokens.list" | "config.read" => to::<NoParams>(params),
         "config.check" => to::<ConfigCheckParams>(params),
+        "config.edit" => to::<ConfigEditParams>(params),
         "config.apply" => to::<ConfigApplyParams>(params),
         "config.reload" => to::<ConfigReloadParams>(params),
         "core.stop" | "runners.stop" | "runners.restart" => to::<StopParams>(params),
@@ -1914,14 +1938,16 @@ fn configuration_writes_require_the_matching_precondition_and_bound_file_bytes()
     assert_eq!(error.reason(), ReasonCode::InvalidParameter);
 }
 
+fn agree_on_edits(cases: &[(Value, bool)]) {
+    agree::<ConfigCheckParams>("config.check", cases);
+    agree::<ConfigEditParams>("config.edit", cases);
+}
+
 #[test]
-fn config_checks_take_one_through_a_hundred_edits() {
+fn configuration_checks_and_writes_take_one_through_a_hundred_edits() {
     for (count, taken) in [(0, false), (1, true), (100, true), (101, false)] {
         let edits = vec![json!({"op":"remove_pool","pool":"p"}); count];
-        agree::<ConfigCheckParams>(
-            "config.check",
-            &[(json!({"revision":"r","edits":edits}), taken)],
-        );
+        agree_on_edits(&[(json!({"revision":"r","edits":edits}), taken)]);
     }
 }
 
@@ -1962,35 +1988,29 @@ fn configuration_files_count_utf8_bytes_and_edits_apply_each_keys_bounds() {
         ),
     ] {
         for (value, taken) in [(maximum.clone(), true), (format!("{maximum}x"), false)] {
-            agree::<ConfigCheckParams>(
-                "config.check",
-                &[
-                    (set(key, &value), taken),
-                    (
-                        json!({"revision":"r","edits":[{"op":"add_pool","values":{(key):value}}]}),
-                        taken,
-                    ),
-                ],
-            );
+            agree_on_edits(&[
+                (set(key, &value), taken),
+                (
+                    json!({"revision":"r","edits":[{"op":"add_pool","values":{(key):value}}]}),
+                    taken,
+                ),
+            ]);
         }
     }
-    agree::<ConfigCheckParams>(
-        "config.check",
-        &[
-            (json!({"revision":"r"}), false),
-            (json!({"edits":[{"op":"remove_pool","pool":"p"}]}), false),
-            (
-                json!({"file":"","edits":[{"op":"remove_pool","pool":"p"}],"revision":"r"}),
-                false,
-            ),
-            (
-                json!({"revision":"r","edits":[{"op":"set","key":"labels","value":[["hidden"]]}]}),
-                false,
-            ),
-            (
-                json!({"revision":"r","edits":[{"op":"add_volume","pool":"p","values":{"suffix":1,"mount_path":"/"}}]}),
-                false,
-            ),
-        ],
-    );
+    agree_on_edits(&[
+        (json!({"revision":"r"}), false),
+        (json!({"edits":[{"op":"remove_pool","pool":"p"}]}), false),
+        (
+            json!({"file":"","edits":[{"op":"remove_pool","pool":"p"}],"revision":"r"}),
+            false,
+        ),
+        (
+            json!({"revision":"r","edits":[{"op":"set","key":"labels","value":[["hidden"]]}]}),
+            false,
+        ),
+        (
+            json!({"revision":"r","edits":[{"op":"add_volume","pool":"p","values":{"suffix":1,"mount_path":"/"}}]}),
+            false,
+        ),
+    ]);
 }

@@ -4,6 +4,7 @@ mod config;
 mod offline;
 mod operations;
 mod runners;
+mod settings;
 mod tokens;
 
 use std::cell::RefCell;
@@ -250,6 +251,15 @@ pub async fn execute(
             operations::inspect(&finder, params, *follow, deadline, output, waited).await
         }
         Verb::Status | Verb::Version => status(&finder, output).await,
+        Verb::ListSettings => read_by(deadline, settings::list(&finder, output)).await,
+        Verb::ChangeSetting(params) => {
+            let change = settings::change(finder, invocation, params.clone(), output);
+            if params.preview {
+                read_by(deadline, change).await
+            } else {
+                change.await
+            }
+        }
         Verb::ListTokens => read_by(deadline, tokens::list(&finder, output)).await,
         Verb::VerifyTokens(params) => tokens::verify(&finder, params, output).await,
         Verb::RemoveToken(params) if params.preview => {

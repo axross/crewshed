@@ -229,6 +229,10 @@ fn a_wrong_or_later_command_has_its_exit_code_and_starts_no_core() {
         &["core", "nothing"][..],
         &["tokens", "set", PLANTED],
         &["tokens", "verify", PLANTED],
+        &["settings", "set"],
+        &["settings", "set", PLANTED, "on"],
+        &["settings", "set", "keep_awake", PLANTED],
+        &["settings", "unset", PLANTED],
         &["config", "create"],
         &["config", "create", "-", "--revision", PLANTED],
         &["config", "apply", PLANTED],
@@ -248,7 +252,7 @@ fn a_wrong_or_later_command_has_its_exit_code_and_starts_no_core() {
         ran.refused(2, "invalid_arguments");
         assert!(!ran.err.contains(PLANTED), "{ran:?}");
     }
-    for command in [&["images", "build", PLANTED][..], &["settings", "set"]] {
+    for command in [&["images", "build", PLANTED][..], &["logs", "show"]] {
         let ran = rig.run(command);
         ran.refused(15, "unknown_method");
         assert!(!ran.err.contains(PLANTED), "{ran:?}");
@@ -963,6 +967,139 @@ labels = ["org-only"]
 "#
     );
     std::fs::write(rig.root.join("config.toml"), config).unwrap();
+}
+
+#[test]
+fn listing_or_previewing_preferences_starts_nothing() {
+    let rig = Rig::new();
+    for args in [
+        &["settings", "list"][..],
+        &["settings", "set", "keep_awake", "off", "--preview"],
+        &["settings", "unset", "keep_awake", "--preview"],
+    ] {
+        rig.run(args).refused(3, "no_core");
+    }
+    rig.started_nothing();
+}
+
+#[test]
+fn settings_round_trip_explicit_values_and_defaults_without_starting_runners() {
+    if !can_start() {
+        return;
+    }
+    let rig = Rig::new();
+    token_configuration(&rig);
+    let path = rig.root.join("config.toml");
+    let config = std::fs::read_to_string(&path).unwrap();
+    std::fs::write(
+        &path,
+        format!("{config}\n[lifecycle]\nstart_runners_on_launch = true\n"),
+    )
+    .unwrap();
+    for (key, default) in [
+        ("start_at_login", false),
+        ("keep_awake", true),
+        ("stop_on_network_change", true),
+        ("resume_after_stop", false),
+    ] {
+        for (value, on) in [(Some("on"), true), (Some("off"), false), (None, default)] {
+            let (command, ran) = match value {
+                Some(word) => ("settings set", rig.run(&["settings", "set", key, word])),
+                None => ("settings unset", rig.run(&["settings", "unset", key])),
+            };
+            assert_eq!(ran.code, 0, "{ran:?}");
+            if key == "start_at_login" && value == Some("on") {
+                assert!(ran.err.contains("started a core"), "{ran:?}");
+            }
+            let changed = ran.document();
+            valid(command, &changed);
+            assert_eq!(
+                changed["settings"][key],
+                json!({"on":on,"defaulted":value.is_none()})
+            );
+            assert_eq!(changed["login_entry"]["state"], "unverified");
+            let listed = rig.run(&["settings", "list"]);
+            assert_eq!(listed.code, 0, "{listed:?}");
+            let view = listed.document();
+            valid("settings list", &view);
+            let state = rig.run(&["runners", "status"]).document();
+            assert_eq!(state["runners"]["running"], false);
+            assert_eq!(state["state_revision"], changed["state_revision"]);
+            for field in ["settings", "login_entry"] {
+                assert_eq!(view[field], changed[field]);
+                assert_eq!(state[field], changed[field]);
+            }
+            let saved = std::fs::read_to_string(&path).unwrap();
+            assert!(saved.contains("start_runners_on_launch = true"));
+            match value {
+                Some(_) => assert!(saved.contains(&format!("{key} = {on}")), "{saved}"),
+                None => assert!(!saved.contains(key), "{saved}"),
+            }
+        }
+    }
+    let mut terminal = std::process::Command::new(env!("CARGO_BIN_EXE_crewshed"));
+    terminal
+        .arg("--test-root")
+        .arg(&rig.root)
+        .args(["--test-elevated", "no", "settings", "list"]);
+    let result = common::ran(&mut terminal);
+    assert_eq!(result.code, 0, "{result:?}");
+    for phrase in ["keep_awake: on (default)", "unverified", "has not checked"] {
+        assert!(result.out.contains(phrase), "{result:?}");
+    }
+}
+
+#[test]
+fn settings_writes_wait_for_reload_even_after_reading_the_competing_file() {
+    if !can_start() {
+        return;
+    }
+    let rig = Rig::new();
+    token_configuration(&rig);
+    let path = rig.root.join("config.toml");
+    let original = std::fs::read_to_string(&path).unwrap();
+    let started = rig.run(&["settings", "unset", "keep_awake"]);
+    assert_eq!(started.code, 0, "{started:?}");
+    assert!(started.err.contains("started a core"));
+    let before = std::fs::read_to_string(&path).unwrap();
+    let preview = ["settings", "set", "keep_awake", "off", "--preview"];
+    let predicted = rig.run(&preview);
+    assert_eq!(predicted.code, 0, "{predicted:?}");
+    valid("settings set", &predicted.document());
+    assert!(predicted.document()["preview"].is_object());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), before);
+    let competing = format!("{original}\n[lifecycle]\nkeep_awake = false\n");
+    std::fs::write(&path, &competing).unwrap();
+    let set = ["settings", "set", "keep_awake", "on", "--yes"];
+    for read in [
+        ["config", "show"],
+        ["config", "check"],
+        ["tokens", "list"],
+        ["settings", "list"],
+    ] {
+        let result = rig.run(&read);
+        assert_eq!(result.code, 0, "{result:?}");
+        if read == ["settings", "list"] {
+            assert_eq!(result.document()["settings"]["keep_awake"]["on"], true);
+        }
+        rig.run(&set).refused(8, "config_changed");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), competing);
+    }
+    rig.run(&preview).refused(8, "config_changed");
+    rig.run(&["settings", "unset", "keep_awake"])
+        .refused(8, "config_changed");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), competing);
+    assert_eq!(rig.run(&["config", "reload"]).code, 0);
+    assert_eq!(
+        rig.run(&["settings", "list"]).document()["settings"]["keep_awake"]["on"],
+        false
+    );
+    assert_eq!(rig.run(&set).code, 0);
+    assert!(
+        std::fs::read_to_string(&path)
+            .unwrap()
+            .contains("keep_awake = true")
+    );
 }
 
 #[test]

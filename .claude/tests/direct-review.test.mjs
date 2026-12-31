@@ -125,12 +125,38 @@ test("Codex requests read-only access and forbids checkout writes", () => {
   ]);
 });
 
+function guideProse(guide) {
+  const lines = [];
+  let fence;
+  for (const line of guide.split("\n")) {
+    const marker = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
+    if (fence) {
+      if (marker && marker[1].startsWith(fence) && !marker[2].trim()) {
+        fence = undefined;
+      }
+    } else if (marker) {
+      fence = marker[1];
+    } else {
+      lines.push(line);
+    }
+  }
+  return visibleMarkdown(lines.join("\n"));
+}
+
+function sectionProse(guide, heading) {
+  const section = guideProse(guide)
+    .split(/^## /m)
+    .find((part) => part.startsWith(heading + "\n"));
+  assert.ok(section, `Missing section: ${heading}`);
+  return section;
+}
+
 function checkGuide(name, rules) {
-  checkProse(visibleMarkdown(read(`docs/agent-work/${name}.md`)), rules);
+  checkProse(guideProse(read(`docs/agent-work/${name}.md`)), rules);
 }
 
 test("Only the ordinary Claude Code alternative uses its local posting rules", () => {
-  const guide = visibleMarkdown(read("docs/agent-work/independent-review.md"));
+  const guide = guideProse(read("docs/agent-work/independent-review.md"));
   const alternative = guide
     .split("### Ordinary Claude Code alternative")[1]
     .split("### Review coverage evidence")[0];
@@ -167,7 +193,7 @@ test("Only the ordinary Claude Code alternative uses its local posting rules", (
     "- The limits the host enforced.",
     "- The limits followed by instruction alone.",
   ]);
-  checkProse(visibleMarkdown(read("REVIEW.md")), [
+  checkProse(guideProse(read("REVIEW.md")), [
     "[local assignment and reporting rules](./docs/agent-work/independent-review.md#ordinary-claude-code-alternative)",
   ]);
 });
@@ -214,6 +240,7 @@ test("The reviewer receives the current PR criteria and works in isolation", () 
     "The **Acceptance criteria** section of the current PR body.",
     "If the section is missing, tell the reviewer.",
     "The trusted review rules, separate from the PR criteria.",
+    "On Claude Code, give the reviewer the author's checkout path privately so the reviewer can verify that its worktree is separate.",
     "Report a missing **Acceptance criteria** section as a finding under `REVIEW.md`.",
     "Verify isolation and the permitted posting mechanism.",
     "On Claude Code use a separate worktree.",
@@ -222,8 +249,8 @@ test("The reviewer receives the current PR criteria and works in isolation", () 
   ]);
 });
 
-test("Automatic review must be off before any triggering action", () => {
-  checkGuide("host-permissions", [
+function checkDirectPermissions(guide) {
+  checkProse(sectionProse(guide, "Direct review permissions"), [
     "These checks apply to the following cases:",
     "- Direct review.",
     "- Qualification trials.",
@@ -233,6 +260,10 @@ test("Automatic review must be off before any triggering action", () => {
     "Hold the action if any setting is enabled or unknown.",
     "This check applies even before the draft exists",
   ]);
+}
+
+test("Automatic review must be off before any triggering action", () => {
+  checkDirectPermissions(read("docs/agent-work/host-permissions.md"));
   checkGuide("delivery-grant", [
     "MUST follow [direct review permissions](./host-permissions.md#direct-review-permissions) for every case listed there.",
     "[Direct review](./direct-review.md#establish-authority) requires applicable posting authority.",
@@ -241,6 +272,20 @@ test("Automatic review must be off before any triggering action", () => {
   checkGuide("direct-review", [
     "Before any action that could trigger automatic review, apply the [automatic review check](./host-permissions.md#direct-review-permissions).",
   ]);
+});
+
+test("Only the direct permissions prose can require holding an action", () => {
+  const rule = "Hold the action if any setting is enabled or unknown.";
+  const guide = read("docs/agent-work/host-permissions.md");
+  for (const example of [
+    guide.replace(rule, "\n```text\n" + rule + "\n````\n"),
+    guide.replace(rule, "\n~~~text\n" + rule + "\n~~~~\n"),
+    guide.replace(rule, "") + "\n## Other permissions\n\n" + rule,
+  ]) {
+    assert.throws(() => checkDirectPermissions(example), {
+      message: `Missing rule: ${rule}`,
+    });
+  }
 });
 
 test("Only the authorized reviewer posts an advisory review", () => {
@@ -278,18 +323,14 @@ test("Only the authorized reviewer posts an advisory review", () => {
     "The outcome, including any failure or uncertainty.",
     "The coverage and any gaps.",
   ]);
-  checkProse(visibleMarkdown(read("AGENTS.md")), [
+  checkProse(guideProse(read("AGENTS.md")), [
     "For direct review, follow the [assignment rules](./docs/agent-work/direct-review.md#assign-one-reviewer).",
     "For the migration pull request, follow the [authority and review restrictions](./docs/agent-work/direct-review.md#establish-authority).",
   ]);
 });
 
 function recoveryProse(guide) {
-  const prose = visibleMarkdown(guide).replace(
-    /^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?^ {0,3}\1[ \t]*$/gm,
-    " ",
-  );
-  return prose.split(/^## Recover an interrupted round$/m)[1].split(/^## /m)[0];
+  return sectionProse(guide, "Recover an interrupted round");
 }
 
 test("The main agent verifies the actual review and reconciles uncertain delivery", () => {
@@ -326,10 +367,10 @@ test("The main agent verifies the actual review and reconciles uncertain deliver
 });
 
 test("The direct review Ready check applies only to that route", () => {
-  const guide = visibleMarkdown(read("docs/agent-work/independent-review.md"));
-  const ready = guide
-    .split("## Ready Gate")[1]
-    .split("## Waiting and Watching")[0];
+  const ready = sectionProse(
+    read("docs/agent-work/independent-review.md"),
+    "Ready Gate",
+  );
   checkProse(ready, [
     "For direct review, recheck the current PR head and base before Ready, including after a base update.",
     "The [verified direct review](./direct-review.md#verify-the-submitted-review) must cover the current head unless the maintainer explicitly accepted the disclosed fixes at the post-push review limit.",

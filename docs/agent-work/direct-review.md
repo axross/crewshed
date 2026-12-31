@@ -72,6 +72,8 @@ Give the reviewer a [neutral brief](./delegate.md#assign-a-reviewer) with these 
 - The **Acceptance criteria** section of the current PR body. If the section
   is missing, tell the reviewer.
 - The trusted review rules, separate from the PR criteria.
+- On Claude Code, give the reviewer the author's checkout path privately
+  so the reviewer can verify that its worktree is separate.
 
 Assign only that reviewer to submit the review. Exclude the author's
 conversation and earlier verdicts. Never fork or resume a reviewer.

@@ -74,27 +74,45 @@ async fn an_invalid_last_edit_keeps_the_file_and_running_plan() {
     let before = peer.ask("state.get", json!({})).await;
     let config = &before["result"]["configuration"];
     let path = config["path"].as_str().unwrap();
-    for (last, expected) in [
+    let remove = json!({"op":"remove_pool","pool":"d"});
+    for (first, last, expected) in [
         (
+            remove.clone(),
             json!({"op":"unset","pool":"r","key":"runners"}),
             "config_invalid",
         ),
         (
-            json!({"op":"remove_pool","pool":"absent"}),
+            remove.clone(),
+            json!({"op":"remove_pool","pool":"d"}),
+            "unknown_pool",
+        ),
+        (
+            remove.clone(),
+            json!({"op":"remove_volume","pool":"r","suffix":"absent"}),
+            "unknown_volume",
+        ),
+        (
+            json!({"op":"set","pool":"d","key":"name","value":"r"}),
+            json!({"op":"remove_pool","pool":"r"}),
             "invalid_parameter",
         ),
         (
+            remove.clone(),
             json!({"op":"set","key":"schema_version","value":1}),
             "fixed_key",
         ),
         (
+            remove.clone(),
             json!({"op":"unset","key":"lifecycle.keep_awake"}),
             "use_settings",
         ),
     ] {
-        let params = json!({"revision":config["revision"],"edits":[
-            {"op":"remove_pool","pool":"d"},last
-        ]});
+        let params = json!({"revision":config["revision"],"edits":[first,last]});
+        if matches!(expected, "unknown_pool" | "unknown_volume") {
+            let checked = peer.ask("config.check", params.clone()).await;
+            assert_eq!(reason(&checked), expected, "{checked}");
+            assert_eq!(checked["error"]["data"]["place"], "params.edits[1]");
+        }
         let answer = peer.ask("config.edit", params).await;
         assert_eq!(reason(&answer), expected, "{answer}");
         assert_eq!(fs::read_to_string(path).unwrap(), TWO_POOLS);

@@ -494,6 +494,23 @@ fn configuration_checks_and_writes_refuse_unknown_names_before_counting_edits() 
             refusal::<ConfigCheckParams>(&params),
             ("invalid_parameter", "params.edits".to_string())
         );
+        let mut unknown = params.clone();
+        unknown[PLANTED] = json!(true);
+        assert_eq!(
+            refusal::<ConfigEditParams>(&unknown),
+            is("unknown_parameter", "params")
+        );
+        let mut nested = params;
+        nested["accept"] = json!({"loss":{(PLANTED):true}});
+        assert_eq!(
+            refusal::<ConfigEditParams>(&nested),
+            is("unknown_parameter", "params.accept.loss")
+        );
+        nested["accept"] = json!(PLANTED);
+        assert_eq!(
+            refusal::<ConfigEditParams>(&nested),
+            is("unknown_word", "params.accept")
+        );
     }
     edits[100][PLANTED] = json!(true);
     let params = json!({"revision":"r","edits":edits});

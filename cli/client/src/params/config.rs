@@ -339,7 +339,6 @@ fn check_edit_names(params: &Value) -> Result<(), ParamError> {
         for (index, edit) in edits.iter().enumerate() {
             edit_names(edit, &format!("params.edits[{index}]"))?;
         }
-        check_count(edits.len())?;
     }
     Ok(())
 }
@@ -360,7 +359,11 @@ pub fn check_edits(edits: &[Edit]) -> Result<(), ParamError> {
 impl Params for ConfigCheckParams {
     fn check_names(params: &Value) -> Result<(), ParamError> {
         known_names(params, &["file", "revision", "edits"], "params")?;
-        check_edit_names(params)
+        check_edit_names(params)?;
+        if let Some(edits) = params.get("edits").and_then(Value::as_array) {
+            check_count(edits.len())?;
+        }
+        Ok(())
     }
 
     fn check(&self) -> Result<(), ParamError> {

@@ -131,48 +131,6 @@ fn assignment(text: &str) -> Option<(&str, Value)> {
     Some((key, value))
 }
 
-fn keys(args: &ArgMatches, set: bool) -> Option<Vec<Edit>> {
-    let pool = args.get_one::<String>("pool").cloned();
-    // check the name alone before copying it into every edit of an unchecked batch.
-    if let Some(name) = &pool {
-        check_edits(&[Edit::RemovePool { pool: name.clone() }]).ok()?;
-    }
-    let mut seen = BTreeSet::new();
-    let mut edits = Vec::new();
-    let mut rename = None;
-    if set {
-        for text in args.get_many::<String>("assignments")? {
-            let (key, value) = assignment(text)?;
-            if !seen.insert(key) {
-                return None;
-            }
-            let edit = Edit::Set {
-                key: key.into(),
-                value,
-                pool: pool.clone(),
-            };
-            if key == "name" {
-                rename = Some(edit);
-            } else {
-                edits.push(edit);
-            }
-        }
-    }
-    let remove = if set { "unset" } else { "keys" };
-    for key in args.get_many::<String>(remove).into_iter().flatten() {
-        if !seen.insert(key.as_str()) {
-            return None;
-        }
-        edits.push(Edit::Unset {
-            key: key.clone(),
-            pool: pool.clone(),
-        });
-    }
-    // the core looks up the original pool name again for each edit.
-    edits.extend(rename);
-    Some(edits)
-}
-
 pub(super) fn source(name: &str, args: &ArgMatches) -> Option<ConfigSource> {
     let text = |id| args.get_one::<String>(id).cloned();
     let edits = match name {
@@ -180,7 +138,47 @@ pub(super) fn source(name: &str, args: &ArgMatches) -> Option<ConfigSource> {
             return Some(ConfigSource::File(args.get_one::<PathBuf>("file")?.clone()));
         }
         "reload" => return Some(ConfigSource::Reload),
-        "set" | "unset" => keys(args, name == "set")?,
+        "set" | "unset" => {
+            let pool = text("pool");
+            // check the name alone before copying it into every edit of an unchecked batch.
+            if let Some(name) = &pool {
+                check_edits(&[Edit::RemovePool { pool: name.clone() }]).ok()?;
+            }
+            let mut seen = BTreeSet::new();
+            let mut edits = Vec::new();
+            let mut rename = None;
+            if name == "set" {
+                for text in args.get_many::<String>("assignments")? {
+                    let (key, value) = assignment(text)?;
+                    if !seen.insert(key) {
+                        return None;
+                    }
+                    let edit = Edit::Set {
+                        key: key.into(),
+                        value,
+                        pool: pool.clone(),
+                    };
+                    if key == "name" {
+                        rename = Some(edit);
+                    } else {
+                        edits.push(edit);
+                    }
+                }
+            }
+            let remove = if name == "set" { "unset" } else { "keys" };
+            for key in args.get_many::<String>(remove).into_iter().flatten() {
+                if !seen.insert(key.as_str()) {
+                    return None;
+                }
+                edits.push(Edit::Unset {
+                    key: key.clone(),
+                    pool: pool.clone(),
+                });
+            }
+            // the core looks up the original pool name again for each edit.
+            edits.extend(rename);
+            edits
+        }
         "add-pool" => {
             let mut values = Map::new();
             values.insert("name".into(), Value::String(text("name")?));

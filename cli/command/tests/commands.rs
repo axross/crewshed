@@ -1854,9 +1854,13 @@ fn pool_and_volume_commands_use_names_and_report_the_saved_change() {
         "{terminal:?}"
     );
     assert!(terminal.out.contains("Revision"), "{terminal:?}");
+    let missing = rig.run(&["config", "remove-volume", "extra", "cache"]);
+    valid("error", &missing.refused(10, "unknown_volume"));
     let removed = rig.run(&["config", "remove-pool", "extra"]);
     assert_eq!(removed.code, 0, "{removed:?}");
     valid("config remove-pool", &removed.document());
+    let missing = rig.run(&["config", "remove-pool", "extra"]);
+    valid("error", &missing.refused(10, "unknown_pool"));
     assert_eq!(read().as_array().unwrap().len(), 2);
 }
 

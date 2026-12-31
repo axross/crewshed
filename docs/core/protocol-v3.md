@@ -281,8 +281,11 @@ before saving anything. An empty or longer batch gets `invalid_parameter`
 at `params.edits`. For larger changes, send the complete TOML text in
 `file` to `config.check` or `config.apply`.
 
-An edit keeps unrelated comments and the original line endings. An edit
-that leaves the bytes unchanged keeps the file and its revision. If the
+An absent pool or volume gets `unknown_pool` or `unknown_volume` at
+`params.edits[i]`, where `i` is the zero-based operation index.
+An edit keeps unrelated comments and follows the
+[file's line ending rules](./toml-configuration.md#changing-the-file).
+An edit that leaves the bytes unchanged keeps the file and its revision. If the
 file is in a form the editor cannot change, use a complete file instead.
 
 Each operation in `edits` has one of these forms:

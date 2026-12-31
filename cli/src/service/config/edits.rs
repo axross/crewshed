@@ -18,21 +18,12 @@ pub(in crate::service) fn render(
     let (frame, text) = Frame::split(bytes).ok_or_else(file_form)?;
     let mut document = document::parse(&text).map_err(|_| file_form())?;
     for (index, edit) in edits.into_iter().enumerate() {
-        let invalid = || {
-            let mut error = RpcError::of(
-                ReasonCode::InvalidParameter,
-                "the edit does not name a unique entry and an editable key of this host",
-                "Read the configuration and check the edit.",
-            );
-            error.code = code::INVALID_PARAMS;
-            error.data.place = Some(format!("params.edits[{index}]"));
-            Box::new(error)
-        };
-        let operation = resolve(&document, edit)?.ok_or_else(invalid)?;
-        let changes = read_edits(Value::Array(vec![operation]), profile).map_err(|_| invalid())?;
+        let operation = resolve(&document, edit, index)?;
+        let changes =
+            read_edits(Value::Array(vec![operation]), profile).map_err(|_| invalid(index))?;
         for change in changes {
             document::change(&mut document, &change).map_err(|why| match why {
-                Refusal::Inapplicable(_) => invalid(),
+                Refusal::Inapplicable(_) => invalid(index),
                 Refusal::FileForm(_) | Refusal::Syntax => file_form(),
             })?;
         }
@@ -53,33 +44,68 @@ fn file_form() -> Box<RpcError> {
     ))
 }
 
-fn named(array: Option<&Item>, key: &str, name: &str) -> Option<usize> {
-    let array = array?;
+fn edit_error(index: usize, reason: ReasonCode, message: &str) -> Box<RpcError> {
+    let mut error = RpcError::of(
+        reason,
+        message,
+        "Read the configuration and check the edit.",
+    );
+    error.data.place = Some(format!("params.edits[{index}]"));
+    Box::new(error)
+}
+
+fn invalid(index: usize) -> Box<RpcError> {
+    let mut error = edit_error(
+        index,
+        ReasonCode::InvalidParameter,
+        "the edit does not name a unique entry and an editable key of this host",
+    );
+    error.code = code::INVALID_PARAMS;
+    error
+}
+
+fn named(
+    array: Option<&Item>,
+    key: &str,
+    name: &str,
+    index: usize,
+    missing: impl Fn() -> Box<RpcError>,
+) -> Result<usize, Box<RpcError>> {
+    let array = array.ok_or_else(&missing)?;
     let count = array
         .as_array_of_tables()
         .map(|tables| tables.len())
-        .or_else(|| array.as_array().map(|values| values.len()))?;
-    let mut matches = (0..count).filter(|&i| {
-        array
+        .or_else(|| array.as_array().map(|values| values.len()))
+        .ok_or_else(|| invalid(index))?;
+    let mut found = None;
+    for i in 0..count {
+        let candidate = array
             .get(i)
             .and_then(|entry| entry.get(key))
             .and_then(Item::as_str)
-            == Some(name)
-    });
-    let found = matches.next()?;
-    matches.next().is_none().then_some(found)
+            .ok_or_else(|| invalid(index))?;
+        if candidate == name && found.replace(i).is_some() {
+            return Err(invalid(index));
+        }
+    }
+    found.ok_or_else(missing)
 }
 
 // resolve names on the document left by earlier edits, including renames and removals.
-fn resolve(document: &DocumentMut, edit: Edit) -> Result<Option<Value>, Box<RpcError>> {
+fn resolve(document: &DocumentMut, edit: Edit, index: usize) -> Result<Value, Box<RpcError>> {
     let pools = document.get("pool");
-    let pool_index = |pool: &str| named(pools, "name", pool);
-    let path = |key: &str, pool: Option<String>| -> Result<Option<String>, Box<RpcError>> {
+    let pool_index = |pool: &str| {
+        named(pools, "name", pool, index, || {
+            edit_error(index, ReasonCode::UnknownPool, "the pool does not exist")
+        })
+    };
+    let path = |key: &str, pool: Option<String>| -> Result<String, Box<RpcError>> {
         if key.contains(['[', ']']) || matches!(key, "pool" | "volumes" | "budget") {
-            return Ok(None);
+            return Err(invalid(index));
         }
         if let Some(pool) = pool {
-            return Ok(pool_index(&pool).map(|index| format!("pool[{index}].{key}")));
+            let i = pool_index(&pool)?;
+            return Ok(format!("pool[{i}].{key}"));
         }
         if key == "schema_version" {
             return Err(Box::new(RpcError::of(
@@ -95,26 +121,37 @@ fn resolve(document: &DocumentMut, edit: Edit) -> Result<Option<Value>, Box<RpcE
                 "Check a complete file to include lifecycle settings.",
             )));
         }
-        Ok(Some(key.to_string()))
+        Ok(key.to_string())
     };
     Ok(match edit {
         Edit::Set { key, value, pool } => {
-            path(&key, pool)?.map(|path| json!({"op":"set","path":path,"value":value}))
+            json!({"op":"set","path":path(&key, pool)?,"value":value})
         }
         Edit::Unset { key, pool } => {
-            path(&key, pool)?.map(|path| json!({"op":"remove","path":path}))
+            json!({"op":"remove","path":path(&key, pool)?})
         }
-        Edit::AddPool { values } => Some(json!({"op":"add_entry","array":"pool","values":values})),
+        Edit::AddPool { values } => json!({"op":"add_entry","array":"pool","values":values}),
         Edit::RemovePool { pool } => {
-            pool_index(&pool).map(|i| json!({"op":"remove_entry","path":format!("pool[{i}]")}))
+            let i = pool_index(&pool)?;
+            json!({"op":"remove_entry","path":format!("pool[{i}]")})
         }
-        Edit::AddVolume { pool, values } => pool_index(&pool).map(
-            |i| json!({"op":"add_entry","array":format!("pool[{i}].volumes"),"values":values}),
-        ),
-        Edit::RemoveVolume { pool, suffix } => pool_index(&pool).and_then(|i| {
-            let volumes = pools?.get(i)?.get("volumes");
-            let j = named(volumes, "suffix", &suffix)?;
-            Some(json!({"op":"remove_entry","path":format!("pool[{i}].volumes[{j}]")}))
-        }),
+        Edit::AddVolume { pool, values } => {
+            let i = pool_index(&pool)?;
+            json!({"op":"add_entry","array":format!("pool[{i}].volumes"),"values":values})
+        }
+        Edit::RemoveVolume { pool, suffix } => {
+            let i = pool_index(&pool)?;
+            let volumes = pools
+                .and_then(|array| array.get(i))
+                .and_then(|pool| pool.get("volumes"));
+            let j = named(volumes, "suffix", &suffix, index, || {
+                edit_error(
+                    index,
+                    ReasonCode::UnknownVolume,
+                    "the volume does not exist",
+                )
+            })?;
+            json!({"op":"remove_entry","path":format!("pool[{i}].volumes[{j}]")})
+        }
     })
 }

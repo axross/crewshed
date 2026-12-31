@@ -118,6 +118,8 @@ reason_codes! {
     ConfigChanged: Conflict, AfterChange;
     FileExists: Conflict, AfterChange;
     UnknownOperation: NotFound, No;
+    UnknownPool: NotFound, No;
+    UnknownVolume: NotFound, No;
     EarlierRun: NotFound, No;
     DockerUnreachable: Unavailable, Later;
     TartUnreachable: Unavailable, Later;

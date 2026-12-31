@@ -71,12 +71,18 @@ async fn an_edit_check_accepts_one_to_one_hundred_operations() {
     for count in [0, 1, 100, 101] {
         let edits = vec![edit.clone(); count];
         let params = json!({"revision":revision,"edits":edits});
-        let answer = peer.ask("config.check", params).await;
+        let checked = peer.ask("config.check", params.clone()).await;
+        let mut preview = params;
+        preview["preview"] = json!(true);
+        let edited = peer.ask("config.edit", preview).await;
         if matches!(count, 1 | 100) {
-            assert_eq!(answer["result"]["valid"], true, "{answer}");
+            assert_eq!(checked["result"]["valid"], true, "{checked}");
+            assert!(edited["result"]["preview"].is_object(), "{edited}");
         } else {
-            assert_eq!(reason(&answer), "invalid_parameter");
-            assert_eq!(answer["error"]["data"]["place"], "params.edits");
+            for answer in [checked, edited] {
+                assert_eq!(reason(&answer), "invalid_parameter");
+                assert_eq!(answer["error"]["data"]["place"], "params.edits");
+            }
         }
     }
     assert_eq!(
@@ -114,14 +120,12 @@ async fn checking_invalid_and_reserved_edits_never_echoes_an_unknown_key() {
             "invalid_parameter",
         ),
     ] {
-        let answer = peer
-            .ask(
-                "config.check",
-                json!({"revision":disk["result"]["revision"],"edits":[edit]}),
-            )
-            .await;
-        assert_eq!(reason(&answer), expected, "{answer}");
-        assert!(!answer.to_string().contains(planted));
+        for method in ["config.check", "config.edit"] {
+            let params = json!({"revision":disk["result"]["revision"],"edits":[edit]});
+            let answer = peer.ask(method, params).await;
+            assert_eq!(reason(&answer), expected, "{answer}");
+            assert!(!answer.to_string().contains(planted));
+        }
     }
     let invalid = peer.ask("config.check",json!({"revision":disk["result"]["revision"],"edits":[{"op":"unset","key":"runners","pool":"r"}]})).await;
     assert_eq!(invalid["result"]["valid"], false, "{invalid}");

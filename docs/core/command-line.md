@@ -33,13 +33,13 @@ The package `crewshed` in `cli/command/` builds the
 release holds. The development build supports these commands, each with
 `--json` and the [output rules](#output) below.
 
-| Subject      | Available verbs                                                 |
-| ------------ | --------------------------------------------------------------- |
-| `core`       | `start`, `stop`, `status`, `version`                            |
-| `runners`    | `start`, `stop`, `restart`, `status` with or without `--follow` |
-| `operations` | `list`, `show`, `follow`, `cancel`                              |
-| `config`     | `show`, `check`, `create`, `apply`, `reload`                    |
-| `tokens`     | `list`, `set`, `remove`, `verify`                               |
+| Subject      | Available verbs                                                                                                        |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| `core`       | `start`, `stop`, `status`, `version`                                                                                   |
+| `runners`    | `start`, `stop`, `restart`, `status` with or without `--follow`                                                        |
+| `operations` | `list`, `show`, `follow`, `cancel`                                                                                     |
+| `config`     | `show`, `check`, `create`, `apply`, `reload`, `set`, `unset`, `add-pool`, `remove-pool`, `add-volume`, `remove-volume` |
+| `tokens`     | `list`, `set`, `remove`, `verify`                                                                                      |
 
 `crewshed describe` prints the [output schemas](#output) without contacting a core.
 The development build uses the [exit codes](#exit-codes) for the errors it
@@ -130,6 +130,38 @@ Every command also takes `--json`.
 - A settings `<name>` is `start_at_login`, `keep_awake`,
   `stop_on_network_change` or `resume_after_stop`.
 - A `<duration>` is a number with `s`, `m` or `h`, such as `30m`.
+
+## Editing individual values
+
+Use a host key on its own, such as `routing_label` or `budget.cpus`. For a pool
+key, give the pool's name with `--pool`. For example, to move a pool named
+`build` from a repository to an organization, select the runner group and
+remove the old target in the same command:
+
+```sh
+crewshed config set --pool build organization=example runner_group=Default --unset repository
+```
+
+The core checks the resulting configuration as a whole. If the change is
+invalid, it saves nothing. A batch can contain up to 100 edits, counting
+each key set or unset. Give each key only once. If you rename a pool,
+use its original name with `--pool`. The command sends the rename last.
+For larger changes, use `config check` and
+`config apply` with a complete file.
+
+To add a pool and attach a volume on a Windows host, use its name in both
+commands. Remove the volume by its suffix before removing the pool:
+
+```sh
+crewshed config add-pool tests repository=example/tests runners=1 labels=tests,fast
+crewshed config add-volume tests cache /cache
+crewshed config remove-volume tests cache
+crewshed config remove-pool tests
+```
+
+Without `--revision`, these commands read the current file revision before
+submitting the change. To edit a version you already inspected, pass its
+revision explicitly. A conflicting change requires a fresh read.
 
 ## Without a running core
 

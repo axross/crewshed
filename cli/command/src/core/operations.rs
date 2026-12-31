@@ -7,7 +7,9 @@ use crewshed_client::find::{Finder, Reached};
 use crewshed_client::loss::Accept;
 use crewshed_client::operation::{Operation, OperationState};
 use crewshed_client::params::{CancelParams, NoParams, OperationParams, StartParams, StopParams};
-use crewshed_client::result::{OneOperation, Operations, OrPreview, StopWithoutAnswer};
+use crewshed_client::result::{
+    ConfigApplied, OneOperation, Operations, OrPreview, StopWithoutAnswer,
+};
 use crewshed_client::stop;
 use tokio::time::Instant;
 
@@ -31,6 +33,16 @@ fn described(operation: &Operation) -> String {
         words.push_str(&format!(" {}", progress.message));
     }
     if let Some(report) = &operation.result {
+        if let Some(revision) = &report.revision {
+            words.push_str(&format!(" Revision {revision}."));
+        }
+        if let Some(applied) = report.applied {
+            words.push_str(if applied {
+                " Configuration applied."
+            } else {
+                " Configuration not applied."
+            });
+        }
         for job in report.failed_jobs.iter().flatten() {
             words.push_str(&format!("\nFailed job: {} slot {}", job.pool, job.slot));
         }
@@ -124,7 +136,15 @@ pub(super) async fn inspect(
         Ok((reached, result))
     })
     .await?;
-    finish(finder, reached, result, !follow, output, waited).await
+    finish(
+        finder,
+        reached,
+        Completion::One(result),
+        !follow,
+        output,
+        waited,
+    )
+    .await
 }
 
 pub(super) async fn start(
@@ -146,21 +166,29 @@ pub(super) async fn start(
         .call("runners.start", &params)
         .await
         .map_err(changed)?;
-    finish(&finder, reached, result, no_wait, output, waited).await
+    finish(
+        &finder,
+        reached,
+        Completion::One(result),
+        no_wait,
+        output,
+        waited,
+    )
+    .await
 }
 
-fn changed(error: CallError) -> Failure {
+pub(super) fn changed(error: CallError) -> Failure {
     match error {
         CallError::Closed | CallError::Silent | CallError::BadAnswer => Box::new(RpcError::of(
             ReasonCode::AnswerLost,
-            "the core's answer was lost and the runners may have changed",
+            "the core's answer was lost and the request may have taken effect",
             "Run `crewshed operations list` before trying again.",
         )),
         other => unanswered(other),
     }
 }
 
-async fn confirmation(
+pub(super) async fn confirmation(
     error: &CallError,
     accepted: &Accept,
     method: &str,
@@ -305,7 +333,15 @@ pub(super) async fn stop(
         }
         Err(error) => return Err(changed(error)),
     };
-    finish(finder, reached, result, asked.no_wait, output, waited).await
+    finish(
+        finder,
+        reached,
+        Completion::One(result),
+        asked.no_wait,
+        output,
+        waited,
+    )
+    .await
 }
 
 async fn wait(
@@ -373,26 +409,33 @@ async fn with_progress<R: serde::de::DeserializeOwned>(
     }
 }
 
-async fn finish(
+pub(super) enum Completion {
+    One(OneOperation),
+    Config(ConfigApplied),
+}
+
+pub(super) async fn finish(
     finder: &Finder,
     mut reached: Reached,
-    mut result: OneOperation,
+    mut result: Completion,
     no_wait: bool,
     output: &mut Output<'_>,
     waited: &RefCell<Option<String>>,
 ) -> Result<u8, Failure> {
-    if no_wait {
-        output.result(&result, &described(&result.operation));
-        return Ok(output.done());
+    let operation = match &mut result {
+        Completion::One(done) => &mut done.operation,
+        Completion::Config(done) => &mut done.operation,
+    };
+    let is_core_stop = operation.method == "core.stop";
+    if !no_wait {
+        *waited.borrow_mut() = Some(operation.id.clone());
     }
-    let is_core_stop = result.operation.method == "core.stop";
-    *waited.borrow_mut() = Some(result.operation.id.clone());
-    if result.operation.state == OperationState::Running {
-        output.note(&format!("waiting for operation {}", result.operation.id));
+    if !no_wait && operation.state == OperationState::Running {
+        output.note(&format!("waiting for operation {}", operation.id));
         let params = OperationParams {
-            operation: result.operation.id,
+            operation: operation.id.clone(),
         };
-        result = match wait(&mut reached, &params, output, waited).await {
+        let done = match wait(&mut reached, &params, output, waited).await {
             Ok(done) => done,
             Err(CallError::Closed | CallError::Silent) if is_core_stop => {
                 return ended_without_an_answer(finder, &mut reached, output).await;
@@ -412,9 +455,12 @@ async fn finish(
             }
             Err(error) => return Err(changed(error)),
         };
+        if done.operation.id != params.operation || done.operation.method != operation.method {
+            return Err(changed(CallError::BadAnswer));
+        }
+        *operation = done.operation;
     }
-    let operation = &result.operation;
-    if is_core_stop && operation.state == OperationState::Succeeded {
+    if !no_wait && is_core_stop && operation.state == OperationState::Succeeded {
         stop::gone(
             &finder.places,
             &finder.client,
@@ -424,7 +470,29 @@ async fn finish(
         )
         .await?;
     }
-    output.result(&result, &described(operation));
+    let operation = match result {
+        Completion::One(done) => {
+            output.result(&done, &described(&done.operation));
+            done.operation
+        }
+        Completion::Config(done) => {
+            let mut lines = vec![described(&done.operation)];
+            if done
+                .operation
+                .result
+                .as_ref()
+                .is_none_or(|report| report.revision.is_none())
+            {
+                lines.push(format!("Revision  {}", done.revision));
+            }
+            super::config::effects(&mut lines, &done.effects, &done.repositories_released);
+            output.result(&done, &lines.join("\n"));
+            done.operation
+        }
+    };
+    if no_wait {
+        return Ok(output.done());
+    }
     match operation.state {
         OperationState::Succeeded => Ok(output.done()),
         OperationState::Cancelled => Err(Box::new(RpcError::of(
@@ -435,8 +503,7 @@ async fn finish(
         OperationState::Failed => Err(Box::new(RpcError {
             code: crewshed_client::error::code::SERVER_ERROR,
             message: "the operation failed".to_string(),
-            data: result
-                .operation
+            data: operation
                 .error
                 .map_or_else(|| ErrorData::new(ReasonCode::OperationFailed), |data| *data),
         })),

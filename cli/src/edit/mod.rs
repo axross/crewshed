@@ -9,6 +9,8 @@ mod create;
 pub(crate) mod document;
 pub(crate) mod frame;
 mod replace;
+#[cfg(feature = "service")]
+pub(crate) use replace::Temporary as Staged;
 
 use std::fmt;
 use std::fs;
@@ -160,6 +162,11 @@ impl ConfigFile {
     #[must_use]
     pub fn bytes(&self) -> &[u8] {
         &self.bytes
+    }
+
+    #[cfg(feature = "service")]
+    pub(crate) fn check_unchanged(&self) -> Result<(), EditError> {
+        replace::check_unchanged(&self.path, &self.bytes)
     }
 
     /// applies `edits` to the bytes that were read, in order, each against the document

@@ -59,19 +59,34 @@ pub fn clone_source(entries: &[VmEntry]) -> Option<&str> {
     runs_here(&name).then_some(entry.name.as_str())
 }
 
-/// start checks all required golden VMs together, before starting any slot.
+/// a candidate uses only its own operating systems, even when the host currently runs others.
 #[cfg(feature = "service")]
-pub(super) fn restart_sources(
+pub(super) fn candidate_images(
     entries: &[VmEntry],
-    mut systems: impl Iterator<Item = crate::profile::Os>,
-) -> bool {
+    systems: impl Iterator<Item = crate::profile::Os>,
+) -> (ImageCheck, Vec<crate::profile::Os>) {
     use crate::profile::Os;
-    let linux = clone_source(entries).is_some();
-    let macos = super::macos::macos_clone_source(entries).is_ok();
-    systems.all(|os| match os {
-        Os::Linux => linux,
-        Os::Macos => macos,
-    })
+    let mut linux = false;
+    let mut macos = false;
+    for system in systems {
+        match system {
+            Os::Linux => linux = true,
+            Os::Macos => macos = true,
+        }
+    }
+    let mut ready = Vec::new();
+    let image = if linux {
+        if clone_source(entries).is_some() {
+            ready.push(Os::Linux);
+        }
+        check_golden(entries)
+    } else {
+        ImageCheck::NoLinuxPool
+    };
+    if macos && super::macos::macos_clone_source(entries).is_ok() {
+        ready.push(Os::Macos);
+    }
+    (image, ready)
 }
 
 #[cfg(test)]
@@ -120,11 +135,21 @@ mod tests {
             entry(&golden(GOLDEN_VM_VERSION, CONTRACT_VERSION, 1_000)),
         ];
         let both = [Linux, Macos];
-        assert!(restart_sources(&entries, both.into_iter()));
-        assert!(!restart_sources(&entries[..1], both.into_iter()));
-        assert!(!restart_sources(&entries[1..], both.into_iter()));
-        assert!(restart_sources(&entries[..1], [Macos].into_iter()));
-        assert!(restart_sources(&entries[1..], [Linux].into_iter()));
+        assert_eq!(candidate_images(&entries[..1], both.into_iter()).1, [Macos]);
+        assert_eq!(candidate_images(&entries[1..], both.into_iter()).1, [Linux]);
+        assert_eq!(
+            candidate_images(&entries[1..], [Linux].into_iter()).1,
+            [Linux]
+        );
+        let mac_only = &entries[..1];
+        let (image, ready) = candidate_images(mac_only, [Linux].into_iter());
+        assert!(matches!(image, ImageCheck::Golden(GoldenCheck::Missing)));
+        assert!(ready.is_empty());
+        let (image, ready) = candidate_images(mac_only, [Macos].into_iter());
+        assert_eq!(image, ImageCheck::NoLinuxPool);
+        assert_eq!(ready, [Macos]);
+        let (_, ready) = candidate_images(&entries, both.into_iter());
+        assert_eq!(ready, both);
     }
 
     #[test]

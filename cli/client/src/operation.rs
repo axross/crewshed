@@ -18,7 +18,7 @@ pub enum OperationState {
     Cancelled,
 }
 
-/// a start, a stop, a restart or a core stop. times are RFC 3339 strings in UTC.
+/// times are RFC 3339 strings in UTC.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Operation {
     /// names this operation and this run of the core.
@@ -60,10 +60,12 @@ pub struct Progress {
     pub message: String,
 }
 
-/// the `result` of an operation; a start, a stop and a restart each fill their own
-/// fields.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Report {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revision: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub applied: Option<bool>,
     /// what a start removed of what an earlier core left.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub removed: Option<Vec<Leftover>>,

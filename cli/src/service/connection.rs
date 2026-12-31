@@ -597,6 +597,8 @@ impl Session {
         let ask = match method {
             "config.read" => read::<NoParams>(params).map(|_| Ask::Inspect(None)),
             "config.check" => read(params).map(|params| Ask::Inspect(Some(params))),
+            "config.apply" => read(params).map(Ask::Apply),
+            "config.reload" => read(params).map(Ask::Reload),
             "tokens.verify" => read::<VerifyTokensParams>(params)
                 .map(|params| Ask::Tokens(TokenRequest::Verify(params.owner))),
             "tokens.list" => read::<NoParams>(params).map(|_| Ask::Tokens(TokenRequest::List)),

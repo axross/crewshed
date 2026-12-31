@@ -7,12 +7,86 @@ use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use super::{ParamError, Params, within};
+use super::{ParamError, Params, check_accept, check_request_key, is_default, within};
 use crate::error::ReasonCode;
 use crate::limits::{self, Limit};
+use crate::loss::Accept;
 
 const MIN_EDITS: usize = 1;
 const MAX_EDITS: usize = 100;
+
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(extend("oneOf" = [
+    {"required":["create"],"properties":{"create":{"const":true},"revision":{"type":"null"}}},
+    {"required":["revision"],"properties":{"revision":{"type":"string"},"create":{"const":false}}}
+]))]
+pub struct ConfigApplyParams {
+    #[schemars(description = "At most 1,048,576 UTF-8 bytes.", extend("x-limit" = limits::CONFIG_TEXT.keywords()))]
+    pub file: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-limit" = limits::REVISION.keywords()))]
+    pub revision: Option<String>,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub create: bool,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub preview: bool,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub accept: Accept,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-limit" = limits::REQUEST_KEY.keywords()))]
+    pub request_key: Option<String>,
+}
+
+impl std::fmt::Debug for ConfigApplyParams {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ConfigApplyParams").finish_non_exhaustive()
+    }
+}
+
+impl Params for ConfigApplyParams {
+    fn check(&self) -> Result<(), ParamError> {
+        check_file(&self.file)?;
+        match (self.create, &self.revision) {
+            (true, None) => (),
+            (false, Some(revision)) => check_revision(revision)?,
+            _ => return Err(ParamError::invalid("params.revision")),
+        }
+        check_accept(&self.accept)?;
+        check_request_key(self.request_key.as_ref())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ConfigReloadParams {
+    #[schemars(extend("x-limit" = limits::REVISION.keywords()))]
+    pub revision: String,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub preview: bool,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub accept: Accept,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-limit" = limits::REQUEST_KEY.keywords()))]
+    pub request_key: Option<String>,
+}
+
+impl Params for ConfigReloadParams {
+    fn check(&self) -> Result<(), ParamError> {
+        check_revision(&self.revision)?;
+        check_accept(&self.accept)?;
+        check_request_key(self.request_key.as_ref())
+    }
+}
+
+fn check_revision(revision: &str) -> Result<(), ParamError> {
+    within(limits::REVISION, revision, || "params.revision".into())
+}
+
+fn check_file(file: &str) -> Result<(), ParamError> {
+    if file.len() > limits::CONFIG_BYTES {
+        return Err(ParamError::invalid("params.file"));
+    }
+    Ok(())
+}
 
 fn check_count(count: usize) -> Result<(), ParamError> {
     if (MIN_EDITS..=MAX_EDITS).contains(&count) {
@@ -241,14 +315,10 @@ impl Params for ConfigCheckParams {
     fn check(&self) -> Result<(), ParamError> {
         match self {
             Self::Disk {} => (),
-            Self::File { file } => {
-                if file.len() > limits::CONFIG_BYTES {
-                    return Err(ParamError::invalid("params.file"));
-                }
-            }
+            Self::File { file } => check_file(file)?,
             Self::Edits { revision, edits } => {
                 check_count(edits.len())?;
-                within(limits::REVISION, revision, || "params.revision".into())?;
+                check_revision(revision)?;
                 for (index, edit) in edits.iter().enumerate() {
                     edit.check(&format!("params.edits[{index}]"))?;
                 }

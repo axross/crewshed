@@ -597,6 +597,13 @@ impl<B: Backend, K: Clock, R: Registrar, D: ImageBuilder, M: Monitor> Agent<'_, 
             let _ = orders.send(ApplyOrder {
                 plan: prepared.plan,
                 effects: prepared.effects,
+                cancelled: tokio::sync::watch::channel(false).1,
+                reservation: None,
+                check_jobs: None,
+                stopped_jobs: tokio::sync::watch::Sender::new(Vec::new()),
+                remaining: tokio::sync::watch::Sender::new(None),
+                #[cfg(test)]
+                test_root: None,
             });
         }
         inner.last_apply = Some(info);

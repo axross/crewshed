@@ -103,8 +103,10 @@ fn limit(params: &StopParams) -> Result<Option<(Instant, SystemTime)>, Box<RpcEr
 }
 
 impl Fleet {
-    pub(super) fn busy(&self) -> bool {
-        self.stopping
+    pub(in crate::service::hub) fn busy(&self) -> bool {
+        self.preparing_write
+            || self.applying
+            || self.stopping
             || self.starting.is_some()
             || self.retry.is_some()
             || self.booting
@@ -154,6 +156,10 @@ impl Hub {
         let Some(key) = &params.request_key else {
             return Some(reply);
         };
+        if self.publishing_with_key(key) {
+            reply.send(Err::<(), _>(busy()));
+            return None;
+        }
         match self
             .operations
             .repeated(key, action.method(), &comparison(params))
@@ -394,6 +400,9 @@ impl Hub {
             method: method.into(),
             origin,
         };
+        self.interrupt_publication(Ok(by.clone()));
+        self.abandon_write(busy());
+        self.finish_write(None, Some(by.clone()));
         self.cancel_wait(by.clone());
         let interrupt_restart = self.fleet.restart.is_some();
         if let Some((configured, _)) = restart {
@@ -435,6 +444,7 @@ impl Hub {
             failed_jobs: Some(Vec::new()),
             leftovers: Some(self.fleet.left.clone()),
             removed: None,
+            ..Report::default()
         };
         self.complete(&id, report, None, None, self.revision());
         if core {
@@ -493,6 +503,7 @@ impl Hub {
                 failed_jobs: Some(Vec::new()),
                 leftovers: Some(Vec::new()),
                 removed: (wait.action == Action::Restart).then(Vec::new),
+                ..Report::default()
             },
             None,
             Some(by),

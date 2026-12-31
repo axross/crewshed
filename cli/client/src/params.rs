@@ -19,7 +19,7 @@ use crate::strict::{self, Strict};
 use crate::token::{NotOneOwner, Owner, Token, one_owner};
 
 mod config;
-pub use config::{ConfigCheckParams, Edit};
+pub use config::{ConfigApplyParams, ConfigCheckParams, ConfigReloadParams, Edit};
 
 /// the most characters, as Unicode scalar values, of a `request_key`.
 pub const MAX_REQUEST_KEY_CHARS: usize = 200;

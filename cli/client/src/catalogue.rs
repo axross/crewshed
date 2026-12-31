@@ -11,13 +11,14 @@ use serde_json::Value;
 use crate::error::{Category, ErrorData, Reason, ReasonCode, Retry};
 use crate::event::Update;
 use crate::params::{
-    CancelParams, ConfigCheckParams, HelloParams, NoParams, OperationParams, Params,
-    RemoveTokenParams, SetTokenParams, StartParams, StateWaitParams, StopParams, SubscribeParams,
-    UnsubscribeParams, VerifyTokensParams,
+    CancelParams, ConfigApplyParams, ConfigCheckParams, ConfigReloadParams, HelloParams, NoParams,
+    OperationParams, Params, RemoveTokenParams, SetTokenParams, StartParams, StateWaitParams,
+    StopParams, SubscribeParams, UnsubscribeParams, VerifyTokensParams,
 };
 use crate::result::{
-    ConfigCheck, ConfigRead, CoreStarted, CoreStatus, CoreVersions, Empty, Hello, OneOperation,
-    Operations, OrPreview, StopWithoutAnswer, Subscribed, TokenChanged, TokenVerification, Tokens,
+    ConfigApplied, ConfigCheck, ConfigRead, CoreStarted, CoreStatus, CoreVersions, Empty, Hello,
+    OneOperation, Operations, OrPreview, StopWithoutAnswer, Subscribed, TokenChanged,
+    TokenVerification, Tokens,
 };
 use crate::state::State;
 
@@ -69,6 +70,9 @@ pub fn command_line() -> CommandLine {
         ("operations cancel", written::<OrPreview<OneOperation>>()),
         ("config show", written::<ConfigRead>()),
         ("config check", written::<ConfigCheck>()),
+        ("config create", written::<OrPreview<ConfigApplied>>()),
+        ("config apply", written::<OrPreview<ConfigApplied>>()),
+        ("config reload", written::<OrPreview<ConfigApplied>>()),
         ("tokens list", written::<Tokens>()),
         ("tokens set", written::<TokenChanged>()),
         ("tokens remove", written::<OrPreview<TokenChanged>>()),
@@ -86,7 +90,7 @@ pub fn command_line() -> CommandLine {
 }
 
 /// the methods of this version, in the order [`describe`] lists them.
-pub const METHODS: [&str; 22] = [
+pub const METHODS: [&str; 24] = [
     "core.hello",
     "core.ping",
     "core.status",
@@ -105,6 +109,8 @@ pub const METHODS: [&str; 22] = [
     "runners.restart",
     "config.read",
     "config.check",
+    "config.apply",
+    "config.reload",
     "tokens.list",
     "tokens.set",
     "tokens.remove",
@@ -173,6 +179,8 @@ pub fn describe() -> Description {
             method::<StopParams, OrPreview<OneOperation>>("runners.restart"),
             method::<NoParams, ConfigRead>("config.read"),
             method::<ConfigCheckParams, ConfigCheck>("config.check"),
+            method::<ConfigApplyParams, OrPreview<ConfigApplied>>("config.apply"),
+            method::<ConfigReloadParams, OrPreview<ConfigApplied>>("config.reload"),
             method::<NoParams, Tokens>("tokens.list"),
             method::<SetTokenParams, TokenChanged>("tokens.set"),
             method::<RemoveTokenParams, OrPreview<TokenChanged>>("tokens.remove"),

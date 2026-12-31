@@ -659,3 +659,36 @@ async fn only_four_inspections_start_before_the_others_queue() {
     assert_eq!(rig.hub.inspections.len(), 4);
     assert_eq!(rig.hub.inspection_calls.len(), 32);
 }
+
+#[test]
+fn an_immediate_reload_publishes_its_revision_even_with_identical_rendered_times() {
+    use crewshed_client::state::LastApply;
+    let mut rig = Rig::new();
+    let hub = &mut rig.hub;
+    let last = LastApply {
+        revision: hub.configured.revision.clone().unwrap(),
+        at: "2026-01-01T00:00:00.000Z".into(),
+        outcome: "applied".into(),
+        reason: None,
+    };
+    hub.writes.last = Some(last.clone());
+    hub.publish();
+    for _ in 0..2 {
+        let before = hub.revision();
+        let id = hub
+            .operations
+            .start("config.reload", client("test"), None, SystemTime::now());
+        hub.fleet.apply_id = Some(id.clone());
+        hub.finish_write(None, None);
+        // force the same millisecond in both snapshots.
+        hub.writes.last = Some(last.clone());
+        hub.publish();
+        assert_eq!(hub.revision(), before + 1);
+        assert_eq!(
+            hub.operations.find(&id).unwrap().state_revision,
+            Some(hub.revision())
+        );
+        hub.publish();
+        assert_eq!(hub.revision(), before + 1);
+    }
+}

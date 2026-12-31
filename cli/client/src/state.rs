@@ -74,6 +74,10 @@ pub struct StopReason {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Configuration {
     pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revision: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_apply: Option<LastApply>,
     /// what the latest read of the file found: `valid`, `invalid`, `missing` or
     /// `unreadable`; empty before the first read.
     pub status: String,
@@ -87,6 +91,15 @@ pub struct Configuration {
     pub problems: Vec<Problem>,
     /// how many the list leaves out.
     pub problems_omitted: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct LastApply {
+    pub revision: String,
+    pub at: String,
+    pub outcome: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
 }
 
 /// where the configuration in use came from.

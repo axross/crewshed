@@ -229,6 +229,11 @@ fn a_wrong_or_later_command_has_its_exit_code_and_starts_no_core() {
         &["core", "nothing"][..],
         &["tokens", "set", PLANTED],
         &["tokens", "verify", PLANTED],
+        &["config", "create"],
+        &["config", "create", "-", "--revision", PLANTED],
+        &["config", "apply", PLANTED],
+        &["config", "reload", PLANTED],
+        &["config", "reload", "--request-key", ""],
         &["runners", "start", PLANTED],
         &["runners", "stop", "--max-failed-jobs", PLANTED],
         &["core", "stop", "--wait-limit", "1m"],
@@ -240,7 +245,7 @@ fn a_wrong_or_later_command_has_its_exit_code_and_starts_no_core() {
         ran.refused(2, "invalid_arguments");
         assert!(!ran.err.contains(PLANTED), "{ran:?}");
     }
-    for command in [&["images", "build", PLANTED][..], &["config", "create"]] {
+    for command in [&["images", "build", PLANTED][..], &["config", "set"]] {
         let ran = rig.run(command);
         ran.refused(15, "unknown_method");
         assert!(!ran.err.contains(PLANTED), "{ran:?}");
@@ -1583,6 +1588,204 @@ fn invalid_check(result: &common::Ran) -> Value {
     valid("config check", &document);
     valid("error", &error);
     document
+}
+
+#[test]
+#[cfg(unix)]
+fn waiting_for_a_cancelled_reload_keeps_the_saved_revision_and_pool_effects() {
+    use std::io::{BufRead, BufReader, Write};
+
+    for json in [true, false] {
+        let rig = Rig::new();
+        let listener = common::channel(&rig);
+        let server = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            let mut stream = BufReader::new(stream);
+            let mut answer = |method: &str, result: Value| {
+                let mut line = String::new();
+                stream.read_line(&mut line).unwrap();
+                let asked: Value = serde_json::from_str(&line).unwrap();
+                assert_eq!(asked["method"], method);
+                let reply = json!({"jsonrpc":"2.0","id":asked["id"],"result":result});
+                writeln!(stream.get_mut(), "{reply}").unwrap();
+                asked["params"].clone()
+            };
+            answer(
+                "core.hello",
+                json!({
+                    "version":3, "core_version":"0.0.0-dev", "run_id":"0",
+                    "methods":["config.reload","operations.wait"],"topics":[]
+                }),
+            );
+            let mut operation = json!({
+                "id":"0-1","method":"config.reload","state":"running",
+                "origin":{"kind":"command_line","name":"crewshed","version":"0.0.0-dev"},
+                "started_at":"2026-01-01T00:00:00Z"
+            });
+            let params = answer(
+                "config.reload",
+                json!({
+                    "revision":"rev","operation":operation,"repositories_released":["o/r"],
+                    "effects":[{"pool":"web","change":"removed","runners_before":1,"runners_after":0,"stops_runners":true}]
+                }),
+            );
+            assert_eq!(
+                params,
+                json!({"revision":"rev","request_key":"k","accept":{"max_failed_jobs":1}})
+            );
+            operation["state"] = json!("cancelled");
+            operation["result"] =
+                json!({"applied":false,"revision":"rev","failed_jobs":[{"pool":"web","slot":1}]});
+            assert_eq!(
+                answer("operations.wait", json!({"operation":operation})),
+                json!({"operation":"0-1"})
+            );
+        });
+        let args = [
+            "config",
+            "reload",
+            "--revision",
+            "rev",
+            "--yes",
+            "--max-failed-jobs",
+            "1",
+            "--request-key",
+            "k",
+        ];
+        let ran = if json {
+            rig.run(&args)
+        } else {
+            let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_crewshed"));
+            command.arg("--test-root").arg(&rig.root).args(args);
+            common::ran(&mut command)
+        };
+        server.join().unwrap();
+        assert_eq!(ran.code, 14, "{ran:?}");
+        if json {
+            let result = ran.document();
+            valid("config reload", &result);
+            valid("error", &ran.error());
+            assert_eq!(ran.error()["reason"], "cancelled");
+            assert_eq!(result["revision"], "rev");
+            assert_eq!(result["operation"]["state"], "cancelled");
+            assert_eq!(result["operation"]["result"]["applied"], false);
+            assert_eq!(result["effects"][0]["pool"], "web");
+            assert_eq!(result["repositories_released"], json!(["o/r"]));
+        } else {
+            for words in [
+                "was cancelled",
+                "Revision rev",
+                "not applied",
+                "web slot 1",
+                "1 to 0 runners",
+                "o/r",
+            ] {
+                assert!(ran.out.contains(words), "{words}: {ran:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn configuration_previews_and_unreadable_input_start_nothing() {
+    let rig = Rig::new();
+    rig.run(&["config", "reload", "--preview"])
+        .refused(3, "no_core");
+    piped(&rig, &["config", "create", "-", "--preview"], "").refused(3, "no_core");
+    let huge = "é".repeat(524_288) + "x";
+    piped(&rig, &["config", "apply", "-", "--revision", "r"], &huge).refused(9, "config_invalid");
+    let missing = rig.root.join(PLANTED);
+    let refused = rig.run(&["config", "create", missing.to_str().unwrap()]);
+    refused.refused(9, "config_invalid");
+    assert!(!refused.err.contains(PLANTED));
+    rig.launched_nothing();
+    rig.started_nothing();
+}
+
+#[test]
+fn a_first_configuration_can_be_replaced_and_reloaded_without_starting_runners() {
+    if !can_start() {
+        return;
+    }
+    let rig = Rig::new();
+    token_configuration(&rig);
+    let path = rig.root.join("config.toml");
+    let proposal = rig.root.join("proposal.toml");
+    std::fs::rename(&path, &proposal).unwrap();
+    let original = std::fs::read_to_string(&proposal).unwrap();
+    let create = || rig.run(&["config", "create", proposal.to_str().unwrap()]);
+    let created = create();
+    assert_eq!(created.code, 0, "{created:?}");
+    assert!(created.err.contains("started a core"));
+    let document = created.document();
+    valid("config create", &document);
+    assert_eq!(document["operation"]["state"], "succeeded");
+    assert_eq!(document["operation"]["result"]["applied"], true);
+    let revision = document["revision"].as_str().unwrap();
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), original);
+    create().refused(8, "file_exists");
+    let replacement = original.replace("O/R", "O/New");
+    let apply = ["config", "apply", "-", "--revision", revision];
+    let mut preview = apply.to_vec();
+    preview.push("--preview");
+    let predicted = piped(&rig, &preview, &replacement);
+    assert_eq!(predicted.code, 0, "{predicted:?}");
+    valid("config apply", &predicted.document());
+    assert!(predicted.document()["preview"].is_object());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), original);
+    let mut keyed = apply.to_vec();
+    keyed.extend(["--request-key", "update", "--no-wait"]);
+    let saved = piped(&rig, &keyed, &replacement);
+    assert_eq!(saved.code, 0, "{saved:?}");
+    let applied = saved.document();
+    valid("config apply", &applied);
+    assert_ne!(applied["revision"], revision);
+    assert_eq!(
+        applied["operation"]["result"]["revision"],
+        applied["revision"]
+    );
+    assert_eq!(
+        applied["repositories_released"].as_array().unwrap().len(),
+        1
+    );
+    assert!(!applied["effects"].as_array().unwrap().is_empty());
+    assert_eq!(piped(&rig, &keyed, &replacement).document(), applied);
+    piped(&rig, &keyed, &original).refused(8, "request_key_reused");
+    piped(&rig, &apply, &original).refused(8, "config_changed");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), replacement);
+    std::fs::write(&path, &original).unwrap();
+    rig.run(&[
+        "config",
+        "reload",
+        "--revision",
+        applied["revision"].as_str().unwrap(),
+    ])
+    .refused(8, "config_changed");
+    let reloaded = rig.run(&["config", "reload"]);
+    assert_eq!(reloaded.code, 0, "{reloaded:?}");
+    let result = reloaded.document();
+    valid("config reload", &result);
+    assert_eq!(result["revision"], revision);
+    assert_eq!(result["operation"]["result"]["applied"], true);
+    let state = rig.run(&["runners", "status"]).document();
+    assert_eq!(state["runners"]["running"], false);
+    assert_eq!(state["configuration"]["revision"], revision);
+    assert_eq!(state["configuration"]["last_apply"]["outcome"], "applied");
+    let invalid = format!("{PLANTED} = 1\n{original}");
+    std::fs::write(&path, &invalid).unwrap();
+    let refused = rig.run(&["config", "reload"]);
+    let error = refused.refused(9, "config_invalid");
+    assert!(!error["problems"].as_array().unwrap().is_empty());
+    assert!(!refused.err.contains(PLANTED));
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), invalid);
+    assert_eq!(
+        rig.run(&["runners", "status"]).document()["configuration"]["revision"],
+        revision
+    );
+    assert!(!rig.logs().contains(PLANTED));
 }
 
 #[test]

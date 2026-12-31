@@ -50,9 +50,32 @@ pub(crate) enum TokenFact {
     Missing,
     StoredButMissing,
     Unreadable {
+        stored: bool,
         kind: crate::token_store::StoreErrorKind,
         code: Option<i64>,
     },
+}
+
+#[cfg(feature = "service")]
+impl TokenFact {
+    pub(crate) fn known_stored(self) -> bool {
+        matches!(
+            self,
+            Self::Stored | Self::StoredButMissing | Self::Unreadable { stored: true, .. }
+        )
+    }
+
+    pub(crate) fn after_read(self, previous: Self) -> Self {
+        match self {
+            Self::Missing if previous.known_stored() => Self::StoredButMissing,
+            Self::Unreadable { kind, code, .. } if previous.known_stored() => Self::Unreadable {
+                kind,
+                code,
+                stored: true,
+            },
+            _ => self,
+        }
+    }
 }
 
 /// what a read that re-reads a miss came to.
@@ -117,6 +140,14 @@ impl StoreTokens {
 
     #[cfg(feature = "service")]
     pub(crate) fn changed_by_service(&self, key: &TokenKey, fact: TokenFact) {
+        self.refresh_observation(key, fact);
+        if fact == TokenFact::Stored {
+            self.changed.send_modify(|count| *count += 1);
+        }
+    }
+
+    #[cfg(feature = "service")]
+    pub(crate) fn refresh_observation(&self, key: &TokenKey, fact: TokenFact) {
         if let Some(service) = &self.service {
             service.pending.borrow_mut().remove(key);
         }
@@ -124,7 +155,10 @@ impl StoreTokens {
             TokenFact::Stored => Learned::Stored,
             TokenFact::Missing => Learned::Absent,
             TokenFact::StoredButMissing => Learned::StoredButMissing,
-            TokenFact::Unreadable { kind, code } => {
+            TokenFact::Unreadable { kind, code, stored } => {
+                if stored {
+                    self.learn(key, Learned::Stored);
+                }
                 let error = StoreError::with(
                     kind,
                     code,
@@ -139,15 +173,16 @@ impl StoreTokens {
             .borrow_mut()
             .insert(key.clone(), learned != Learned::Absent);
         self.learn(key, learned);
-        if learned == Learned::Stored {
-            self.changed.send_modify(|count| *count += 1);
-        }
     }
 
     #[cfg(feature = "service")]
     pub(crate) fn observed(&self, key: &TokenKey) -> Option<TokenFact> {
         if let Some(error) = self.error(key) {
             return Some(TokenFact::Unreadable {
+                stored: matches!(
+                    self.learned.borrow().get(key),
+                    Some(Learned::Stored | Learned::StoredButMissing)
+                ),
                 kind: error.kind(),
                 code: error.code(),
             });

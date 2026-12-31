@@ -110,6 +110,8 @@ pub(super) fn problem(finding: &Finding) -> Problem {
 pub(super) fn configuration(configured: &Configured) -> Configuration {
     let loaded = &configured.loaded;
     Configuration {
+        revision: configured.revision.clone(),
+        last_apply: None,
         path: configured.path.display().to_string(),
         status: match loaded.file {
             FileStatus::Valid => "valid",
@@ -210,7 +212,7 @@ fn pool(entry: &Entry, configured: &Configured, since: &str) -> Pool {
     };
     let fact = fact(configured, &key);
     let (store_error_kind, store_error_code) = match fact {
-        TokenFact::Unreadable { kind, code } => (Some(kind.word().to_string()), code),
+        TokenFact::Unreadable { kind, code, .. } => (Some(kind.word().to_string()), code),
         TokenFact::Stored | TokenFact::StoredButMissing | TokenFact::Missing => (None, None),
     };
     Pool {

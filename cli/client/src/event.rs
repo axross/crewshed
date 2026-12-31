@@ -5,6 +5,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::operation::Operation;
+use crate::settings::{LoginEntry, Settings};
 use crate::state::{Activity, Configuration, Leftover, Pool, Removed, Runners, State};
 use crate::token::TokenEntry;
 
@@ -60,6 +61,10 @@ pub struct Changes {
     pub runners: Option<Runners>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub configuration: Option<Configuration>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settings: Option<Settings>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub login_entry: Option<LoginEntry>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub repositories: Vec<TokenEntry>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::Problem;
 use crate::operation::Operation;
+use crate::settings::{LoginEntry, Settings};
 use crate::token::TokenEntry;
 
 /// what the core is doing and how this host's runners stand.
@@ -19,6 +20,8 @@ pub struct State {
     pub activity: Activity,
     pub runners: Runners,
     pub configuration: Configuration,
+    pub settings: Settings,
+    pub login_entry: LoginEntry,
     pub repositories: Vec<TokenEntry>,
     pub organizations: Vec<TokenEntry>,
     pub pools: Vec<Pool>,

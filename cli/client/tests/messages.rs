@@ -461,6 +461,13 @@ fn a_snapshot_update_is_read_as_one() {
             "core_version": "1",
             "activity": {"word": "none", "since": "2026-01-02T03:04:05Z"},
             "runners": {"running": false, "wanted": false, "up": 0, "slots": 0},
+            "settings": {
+                "start_at_login": {"on": false, "defaulted": true},
+                "keep_awake": {"on": true, "defaulted": false},
+                "stop_on_network_change": {"on": true, "defaulted": true},
+                "resume_after_stop": {"on": false, "defaulted": false}
+            },
+            "login_entry": {"state": "unverified"},
             "configuration": {
                 "path": "/c/config.toml",
                 "status": "missing",

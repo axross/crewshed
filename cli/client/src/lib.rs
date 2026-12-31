@@ -31,6 +31,7 @@ pub mod places;
 pub mod result;
 pub mod rights;
 pub mod sandbox;
+pub mod settings;
 pub mod start;
 pub mod state;
 pub mod stop;

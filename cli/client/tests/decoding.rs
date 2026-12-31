@@ -13,8 +13,8 @@ use crewshed_client::error::{Category, RpcError};
 use crewshed_client::loss::{Accept, Loss, RunnerRef};
 use crewshed_client::params::{
     CancelParams, ConfigCheckParams, ConfigEditParams, HelloParams, NoParams, OperationParams,
-    ParamError, Params, RemoveTokenParams, SetTokenParams, StartForm, StartParams, StateWaitParams,
-    StopMode, StopParams, SubscribeParams, UnsubscribeParams, decode,
+    ParamError, Params, RemoveTokenParams, SetTokenParams, SettingsParams, StartForm, StartParams,
+    StateWaitParams, StopMode, StopParams, SubscribeParams, UnsubscribeParams, decode,
 };
 use crewshed_client::token::Owner;
 use serde_json::{Value, json};
@@ -290,6 +290,33 @@ fn what_is_unknown_is_refused_before_any_limit_counts() {
             "client": {"kind": "", "name": "", "version": "", SORTS_LAST: 1}
         })),
         is("unknown_parameter", "params.client")
+    );
+}
+
+#[test]
+fn settings_refuse_unknown_names_and_words_before_loss_limits_without_echoing_input() {
+    let accept = json!({"loss":{"runners":[{"pool":PLANTED.repeat(5), "slot":1}]}});
+    assert_eq!(
+        refusal::<SettingsParams>(&json!({"key":PLANTED, "value":null, "accept":accept})),
+        is("unknown_word", "params.key")
+    );
+    assert_eq!(
+        refusal::<SettingsParams>(
+            &json!({"key":"keep_awake", "value":null, "accept":accept, PLANTED:true})
+        ),
+        is("unknown_parameter", "params")
+    );
+    assert_eq!(
+        refusal::<SettingsParams>(&json!({"key":"keep_awake", "value":null, "accept":accept})),
+        is("invalid_parameter", "params.accept.loss.runners[0].pool")
+    );
+    assert_eq!(
+        refusal::<SettingsParams>(&json!({"key":"keep_awake", "value":PLANTED})),
+        is("invalid_parameter", "params.value")
+    );
+    assert_eq!(
+        refusal::<SettingsParams>(&json!({"key":"keep_awake"})),
+        is("invalid_parameter", "params.value")
     );
 }
 

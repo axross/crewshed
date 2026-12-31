@@ -8,12 +8,14 @@ description: Request the review for a Codex or manual change and qualify the out
 
 ## Codex review from Codex or a manual change
 
-Use this procedure only when the Codex GitHub App is the authorized provider.
-Never request an App review for the migration pull request, a trial or a
-[direct review](./direct-review.md). For those cases, follow
-[the automatic review check](./host-permissions.md#direct-review-permissions).
+Use this procedure only when [provider selection](./independent-review.md#the-post-push-review)
+identifies the Codex GitHub App as the authorized provider.
+Apply the [automatic review check](./host-permissions.md#direct-review-permissions)
+for every case listed there.
 
-Start from [the provider selection and review gate](./independent-review.md#the-post-push-review). For an agent-authored change, verify that [the standing grant or specific additional authority](./delivery-grant.md#authorizing-delivery-operations) covers the request and that the host permits the write. For a manual change, record the authoring route in the pull request description.
+For an agent-authored change, verify that [the standing grant or specific additional authority](./delivery-grant.md#authorizing-delivery-operations)
+covers the request. Confirm that the host permits the write.
+For a manual change, record the authoring route in the pull request description.
 
 The Codex route is the external Codex GitHub App, not an in-repository workflow.
 The root [`AGENTS.md`](../../AGENTS.md) `Code Review Rules` section instructs

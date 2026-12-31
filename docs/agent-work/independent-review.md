@@ -77,9 +77,8 @@ shares the author's GitHub account and infrastructure. Follow
 
 For an existing Claude CI or Codex App assignment, use the selected provider's
 procedure to recover the result. Keep the original request and count. A
-comment-triggered round uses one intentional top-level request. Keep trigger
-literals out of plans, pull request bodies and run state. Refer to the phrase
-by name in summaries, progress comments and replies.
+comment-triggered round uses one intentional top-level request. Refer to the
+trigger phrase by name everywhere else.
 
 Use the Claude review trigger phrase for Claude CI and `@codex review` for the
 Codex App. These references are documentation. The service posts its own
@@ -335,9 +334,8 @@ Apply the [review limit decision](./change-delivery.md#when-review-reaches-its-l
 only to the disclosed fixes. All other Ready conditions still apply.
 
 For the migration pull request, also verify [the conditions before Ready](./direct-review.md#check-the-migration-before-ready-and-after-merge).
-For direct review, trials and the migration pull request, apply the
-[automatic review check](./host-permissions.md#direct-review-permissions)
-before the ready transition.
+Before the ready transition, apply the [automatic review check](./host-permissions.md#direct-review-permissions)
+for every case listed there.
 
 A gap in pre-push review leaves only the maintainer able to mark the pull request
 ready, under

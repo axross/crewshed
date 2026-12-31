@@ -337,9 +337,8 @@ Use a fresh reviewer for each round, never a fork or a resumed one.
 - MUST follow
   [Proven skill copies](./independent-review.md#proven-skill-copies) before a
   private reviewer leaves an installed skill copy unread.
-- MUST keep plan and pre-push reviews private. For a direct round, follow the
-  [direct review procedure](./direct-review.md) for assignment, submission
-  and verification.
+- MUST keep plan and pre-push reviews private.
+- For a direct round, follow the [direct review procedure](./direct-review.md).
 - For other posted reviews, MUST give a reviewer that the run creates after
   the pull request opens a
   neutral assignment: the source, the pull request, the reviewed revisions, the

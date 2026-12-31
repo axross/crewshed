@@ -90,8 +90,12 @@ grant to flip its pull request to ready.
   for every case listed there.
 - The grant covers the listed delivery effects within their scope.
   [Direct review](./direct-review.md#establish-authority) requires applicable
-  posting authority. This grant authorizes neither posting the review nor
-  conducting a trial or invoking the migration exception.
+  posting authority. This grant excludes the following operations:
+
+  - Posting the direct review.
+  - Conducting a trial.
+  - Invoking the migration exception.
+
 - MUST perform a covered effect without asking the human for permission, before
   or after plan approval, and MUST NOT report a run as authorization-waiting on
   a covered effect. Meeting a host's own condition on such an effect, as the

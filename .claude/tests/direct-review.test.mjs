@@ -128,6 +128,7 @@ test("Codex requests read-only access and forbids checkout writes", () => {
 function guideProse(guide) {
   const lines = [];
   let fence;
+  let inParagraph = false;
   for (const line of guide.split("\n")) {
     const marker = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
     if (fence) {
@@ -136,8 +137,10 @@ function guideProse(guide) {
       }
     } else if (marker) {
       fence = marker[1];
-    } else {
+      inParagraph = false;
+    } else if (inParagraph || !/^(?: {4}| {0,3}\t)/.test(line)) {
       lines.push(line);
+      inParagraph = Boolean(line.trim()) && !/^ {0,3}#{1,6} /.test(line);
     }
   }
   return visibleMarkdown(lines.join("\n"));
@@ -267,7 +270,10 @@ test("Automatic review must be off before any triggering action", () => {
   checkGuide("delivery-grant", [
     "MUST follow [direct review permissions](./host-permissions.md#direct-review-permissions) for every case listed there.",
     "[Direct review](./direct-review.md#establish-authority) requires applicable posting authority.",
-    "This grant authorizes neither posting the review nor conducting a trial or invoking the migration exception.",
+    "This grant excludes the following operations:",
+    "- Posting the direct review.",
+    "- Conducting a trial.",
+    "- Invoking the migration exception.",
   ]);
   checkGuide("direct-review", [
     "Before any action that could trigger automatic review, apply the [automatic review check](./host-permissions.md#direct-review-permissions).",
@@ -280,12 +286,27 @@ test("Only the direct permissions prose can require holding an action", () => {
   for (const example of [
     guide.replace(rule, "\n```text\n" + rule + "\n````\n"),
     guide.replace(rule, "\n~~~text\n" + rule + "\n~~~~\n"),
+    guide.replace(rule, "\n    " + rule + "\n"),
+    guide.replace(rule, "\n\t" + rule + "\n"),
+    guide
+      .replace(rule, "")
+      .replace(
+        "## Direct review permissions",
+        "## Direct review permissions\n    " + rule,
+      ),
     guide.replace(rule, "") + "\n## Other permissions\n\n" + rule,
   ]) {
     assert.throws(() => checkDirectPermissions(example), {
       message: `Missing rule: ${rule}`,
     });
   }
+});
+
+test("Wrapped list items remain part of guide prose", () => {
+  const guide = "- Hold the action if any setting\n    is enabled or unknown.";
+  checkProse(guideProse(guide), [
+    "- Hold the action if any setting is enabled or unknown.",
+  ]);
 });
 
 test("Only the authorized reviewer posts an advisory review", () => {

@@ -175,7 +175,7 @@ Carry out the following steps as soon as their conditions hold.
 
 For the review migration, follow [the migration checks](./direct-review.md#check-the-migration-before-ready-and-after-merge).
 Before delivery, apply [direct review permissions](./host-permissions.md#direct-review-permissions)
-for direct review, trials and the migration pull request.
+for every case listed there.
 
 1. Verify locally with the commands in [Testing](../conventions/testing.md),
    and check your own diff.

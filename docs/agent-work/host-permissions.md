@@ -170,9 +170,14 @@ ordinary approval exchange use up to three questions in one
 1. Ask “Do you approve this reviewed plan revision for implementation?”
    Offer approval, revision and decline.
 2. Ask “If you approve, do you want a draft pull request? Do you request
-   subagents for the following work after approval?” Name only eligible, uncovered roles,
-   such as the implementer, private pre-push reviewer and, for direct review,
-   the post-push reviewer. Ask only the open question when one choice remains.
+   subagents for the following work after approval?” Name only eligible roles
+   that still need a request. Examples include the following roles:
+
+   - The implementer.
+   - The private pre-push reviewer.
+   - The post-push reviewer for direct review.
+
+   Ask only the open question when one choice remains.
    Explain [what each answer means](#what-each-answer-means).
    Offer all four choices only when both decisions are open.
 

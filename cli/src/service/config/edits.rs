@@ -29,7 +29,10 @@ pub(in crate::service) fn render(
         }
     }
     let edited = document.to_string();
-    Ok(if text == edited {
+    // the serializer ends the last line even when the original file did not.
+    let unchanged = text == edited
+        || (!text.ends_with('\n') && edited.strip_suffix('\n') == Some(text.as_str()));
+    Ok(if unchanged {
         bytes.to_vec()
     } else {
         frame.join(&edited)

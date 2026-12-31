@@ -137,22 +137,23 @@ fn reload_and_identical_writes_preserve_the_file_and_adopt_the_exact_bytes() {
         .commit()
         .unwrap();
     assert_eq!(created.revision, configured(&folder).revision);
-    let edited = format!("\u{feff}# edited\r\n{file}");
+    let edited = format!("\u{feff}# edited\r\n{}", TWO_POOLS.trim_end());
     folder.write(CONFIG_FILE_NAME, &edited);
     let expected = revision(edited.as_bytes());
     assert_ne!(created.revision.as_ref(), Some(&expected));
     let link = folder.path().join("linked");
     fs::hard_link(&created.path, &link).unwrap();
+    let set_runners = |count: u32| Change::Edit {
+        revision: expected.clone(),
+        edits: vec![Edit::Set {
+            pool: Some("r".into()),
+            key: "runners".into(),
+            value: count.into(),
+        }],
+    };
     for change in [
         Change::Reload(expected.clone()),
-        Change::Edit {
-            revision: expected.clone(),
-            edits: vec![Edit::Set {
-                pool: Some("r".into()),
-                key: "runners".into(),
-                value: 2.into(),
-            }],
-        },
+        set_runners(2),
         Change::Apply {
             file: edited.clone(),
             revision: expected.clone(),
@@ -162,8 +163,20 @@ fn reload_and_identical_writes_preserve_the_file_and_adopt_the_exact_bytes() {
         assert_eq!(adopted.revision.as_ref(), Some(&expected));
         assert_eq!(fs::read(&adopted.path).unwrap(), edited.as_bytes());
     }
-    fs::write(link, "linked").unwrap();
+    fs::write(&link, "linked").unwrap();
     assert_eq!(fs::read_to_string(&created.path).unwrap(), "linked");
+    fs::write(&link, &edited).unwrap();
+    let saved = propose(&created, set_runners(3))
+        .ok()
+        .unwrap()
+        .commit()
+        .unwrap();
+    assert_ne!(saved.revision.as_ref(), Some(&expected));
+    let updated = edited
+        .replace("\r\n", "\n")
+        .replace("runners = 2", "runners = 3");
+    assert_eq!(fs::read_to_string(&saved.path).unwrap(), updated);
+    assert_eq!(fs::read_to_string(link).unwrap(), edited);
 }
 
 #[test]

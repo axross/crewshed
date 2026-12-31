@@ -48,7 +48,7 @@ that these need today, so of what this page gives them they lack:
 - in a loss: `return`, `images_to_build` and `export_room`; and
 - in the data of an error: `cause`.
 
-The [core service](./core-service.md) in `cli/src/service/` serves all 24
+The [core service](./core-service.md) in `cli/src/service/` serves all the
 methods listed above. Its handshake names those methods and the `state`
 topic. [`core.describe`](#self-description) returns their schemas.
 Every other method is `unsupported`.

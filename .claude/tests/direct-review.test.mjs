@@ -207,10 +207,10 @@ test("Only the main agent publishes the change and starts the reviewer", () => {
     "MUST keep plan and pre-push reviews private.",
   ]);
   checkGuide("direct-review", [
-    "The main agent delegates these tasks to an implementer:",
-    "- Implementation.",
-    "- Tests.",
-    "- Fixes.",
+    "For an agent-authored change, the main agent delegates implementation and tests to an implementer.",
+    "For a [manual change](./change-delivery.md#working-without-an-agent), the author implements the change and runs the checks.",
+    "The maintainer designates the main agent for the handoff before the draft opens.",
+    "On either route, the main agent delegates fixes to an implementer.",
     "The implementer returns local changes and never publishes.",
     "The main agent pushes and opens the draft when authorized.",
     "Only the main agent starts one fresh independent reviewer on the same host for each round.",

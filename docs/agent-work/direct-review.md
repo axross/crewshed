@@ -32,7 +32,10 @@ including on the migration PR.
 
 Before dispatch, verify the recorded route and posting authority for the
 assigned PR under trusted default-branch policy. Apply existing grants
-within their scope. The maintainer accepts the shared operator and marker.
+within their scope.
+
+The maintainer accepts that agents can use the same authenticated GitHub
+operator account. The maintainer also accepts the [agent marker](../../.claude/skills/github-operation/references/identity-and-targets.md#attribute-comments-without-inventing-a-bot).
 Neither that acceptance nor a proposed rule grants posting authority.
 
 Verify the active reviewer definition and host restrictions before dispatch.
@@ -48,12 +51,12 @@ Each of these conditions blocks posting:
 
 ## Assign one reviewer
 
-The main agent delegates these tasks to an implementer:
+For an agent-authored change, the main agent delegates implementation and
+tests to an implementer. For a [manual change](./change-delivery.md#working-without-an-agent),
+the author implements the change and runs the checks. The maintainer
+designates the main agent for the handoff before the draft opens.
 
-- Implementation.
-- Tests.
-- Fixes.
-
+On either route, the main agent delegates fixes to an implementer.
 The implementer returns local changes and never publishes.
 The main agent pushes and opens the draft when authorized.
 
@@ -119,6 +122,10 @@ Return these details privately to the main agent:
 
 ## Verify the submitted review
 
+The marker identifies agent output. Neither the marker nor the shared account
+identifies the assigned reviewer. The main agent therefore checks the posted
+review against the independent reviewer's assignment.
+
 For each submission, the main agent opens the review by URL on the actual PR.
 Initial verification always requires the current PR head.
 The main agent verifies the review as follows:
@@ -170,9 +177,16 @@ destination of post-merge verification. Link the dedicated follow-up issue
 from the PR and tracking issue. Apply the
 [Ready gate](./independent-review.md#ready-gate).
 
-Keep ordinary coverage until the approved switch. Keep frozen work separate.
-Before switching, obtain the migration lead's prerequisite confirmation and
-the maintainer's decisions on holds and coverage, including blocked work.
+Keep ordinary coverage until the approved switch. The [approved migration plan](https://github.com/axross/crewshed/issues/434)
+sets the scope of the switch. Frozen work means tasks placed on hold for the
+migration. Leave those tasks with their current owners. Preserve their
+resources and evidence.
+
+Before switching, the main agent obtains the migration lead's confirmation
+that the plan's prerequisites are met. The main agent checks that confirmation
+against the evidence on the tracking issue. The main agent also verifies the
+maintainer's decisions on holds and coverage, including blocked work.
+Hold the switch if any prerequisite or decision is unknown.
 
 Each host's main agent verifies the following:
 

@@ -258,20 +258,33 @@ impl Prepared {
         Ok(())
     }
 
-    pub(in crate::service) fn commit(self) -> Result<Configured, Box<RpcError>> {
-        #[cfg(test)]
-        if self.path.with_file_name("hold-commit").exists() {
-            std::fs::write(self.path.with_file_name("committing"), []).unwrap();
+    #[cfg(test)]
+    fn pause(&self, hold: &str, entered: &str) {
+        let latch = self.path.with_file_name(hold);
+        if latch.exists() {
+            std::fs::write(self.path.with_file_name(entered), []).unwrap();
             let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-            while self.path.with_file_name("hold-commit").exists()
-                && std::time::Instant::now() < deadline
-            {
+            while latch.exists() && std::time::Instant::now() < deadline {
                 std::thread::sleep(std::time::Duration::from_millis(10));
             }
         }
+    }
+
+    #[cfg(test)]
+    pub(in crate::service) fn commit(self) -> Result<Configured, Box<RpcError>> {
+        self.commit_if(|| Ok(()))
+    }
+
+    pub(in crate::service) fn commit_if(
+        mut self,
+        confirm: impl FnOnce() -> Result<(), Box<RpcError>>,
+    ) -> Result<Configured, Box<RpcError>> {
+        #[cfg(test)]
+        self.pause("hold-commit", "committing");
+        confirm()?;
         self.check_precondition()?;
         let replace = self.original.is_some();
-        if let Some(staged) = self.staged {
+        if let Some(staged) = self.staged.take() {
             staged.publish(&self.path, replace).map_err(|error| {
                 if !replace && error.kind() == ErrorKind::AlreadyExists {
                     taken()
@@ -286,6 +299,8 @@ impl Prepared {
         {
             return Err(unavailable());
         }
+        #[cfg(test)]
+        self.pause("hold-published", "published");
         Ok(Configured {
             path: self.path,
             revision: Some(self.revision),

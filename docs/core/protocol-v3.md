@@ -265,7 +265,11 @@ replacement keeps the original file and revision.
 A saved change becomes the configuration in use immediately. While the
 runtime applies it, `configuration.last_apply` reports `applying`. Its
 final outcome is `applied`, `failed` or `abandoned`. A stop abandons the
-operation and keeps the file. A rejected reload reports the file problems
+operation and keeps the file. If a job starts during the save and stopping
+it would exceed the accepted loss, the core leaves the job running. Once
+the file is saved, the operation fails with `applied` false. Preview
+`config.reload` with the saved revision to check what still needs to change.
+A rejected reload reports the file problems
 and keeps the previous plan and its revision in use. Read the disk revision
 with `config.read` before retrying.
 

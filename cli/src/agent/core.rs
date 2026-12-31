@@ -50,6 +50,9 @@ type SlotKey = (String, u32);
 /// why a slot that an edit stops is leaving, as its runner shows it.
 pub const LEAVING: &str = "the edit of the configuration stops it";
 
+pub(crate) type JobCheck =
+    Box<dyn Fn(&[(SlotKey, crate::runtime::job_marks::Activity)]) -> bool + Send + Sync>;
+
 /// an edit for the running core to apply: the new configuration, already written
 /// and in use, and its effect on each pool.
 pub struct ApplyOrder {
@@ -57,6 +60,7 @@ pub struct ApplyOrder {
     pub effects: Vec<Effect>,
     pub cancelled: watch::Receiver<bool>,
     pub reservation: Option<tokio::sync::OwnedMutexGuard<()>>,
+    pub(crate) check_jobs: Option<JobCheck>,
     pub stopped_jobs: watch::Sender<Vec<(String, u32)>>,
     /// the previous plan until work begins, then the surviving pools on interruption.
     pub remaining: watch::Sender<Option<std::sync::Arc<Plan>>>,
@@ -867,9 +871,6 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
                 () = wait_for_stop(&mut stopping) => return,
                 outcome = self.apply(&order, running, stop) => outcome,
             };
-            if !*order.cancelled.borrow() {
-                order.remaining.send_replace(None);
-            }
             self.applied.send_replace(outcome.err());
         }
     }
@@ -909,6 +910,18 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
         }
         if *order.cancelled.borrow() {
             return Ok(());
+        }
+        #[cfg(test)]
+        if let Some(root) = &order.test_root
+            && root.join("hold-before-stop").exists()
+        {
+            std::fs::write(root.join("before-stop"), []).unwrap();
+            while root.join("hold-before-stop").exists() {
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+            if *order.cancelled.borrow() {
+                return Ok(());
+            }
         }
         // a late slot or token must not revive a pool from an abandoned order.
         let abandoned = || {
@@ -955,33 +968,12 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
             }
             true
         };
-        running.wanted.borrow_mut().clone_from(&pools);
-        self.board.expect_image(image_name(plan));
         let spec = |name: &str| pools.iter().find(|pool| pool.name == name).cloned();
         let steps: Vec<(&str, Step)> = effects
             .iter()
             .map(|effect| (effect.pool.as_str(), self.step(effect, running)))
             .collect();
 
-        let deadline = Instant::now() + self.times.exit_deadline;
-        let mut ending_listeners = Vec::new();
-        for (pool, step) in &steps {
-            if let Some(listener) = running.listeners.borrow().get(*pool) {
-                match step {
-                    Step::Remove | Step::Restart => {
-                        listener.coordinator.stop(deadline);
-                        listener.stop.send_replace(true);
-                        ending_listeners.push((*pool, listener.ended.clone()));
-                    }
-                    Step::StartNew | Step::StopAbove(_) => {
-                        if let Some(new) = spec(pool) {
-                            listener.capacity.send_replace(new.slots);
-                        }
-                    }
-                    Step::Nothing | Step::Rewait => {}
-                }
-            }
-        }
         let mut leaving = Vec::new();
         for (pool, step) in &steps {
             let keep = match step {
@@ -1001,6 +993,50 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
                     .map(|(key, _)| key.clone()),
             );
         }
+        if let Some(check) = &order.check_jobs {
+            use crate::runtime::job_marks::Activity;
+            let rows = self.board.slot_rows();
+            let names: BTreeMap<_, _> = rows
+                .iter()
+                .filter_map(|row| Some((row.name.as_str(), row.state.registered_name()?)))
+                .collect();
+            let jobs: Vec<_> = leaving
+                .iter()
+                .filter_map(|(pool, number)| {
+                    let name = names.get(format!("{pool} slot {number}").as_str())?;
+                    Some(((pool.clone(), *number), self.backend.job_activity(name)))
+                })
+                .collect();
+            if !check(&jobs) {
+                return Err("a job on a runner to be stopped needs confirmation".into());
+            }
+            order.stopped_jobs.send_replace(
+                jobs.into_iter()
+                    .filter_map(|(key, activity)| (activity == Activity::Busy).then_some(key))
+                    .collect(),
+            );
+        }
+        running.wanted.borrow_mut().clone_from(&pools);
+        self.board.expect_image(image_name(plan));
+        let deadline = Instant::now() + self.times.exit_deadline;
+        let mut ending_listeners = Vec::new();
+        for (pool, step) in &steps {
+            if let Some(listener) = running.listeners.borrow().get(*pool) {
+                match step {
+                    Step::Remove | Step::Restart => {
+                        listener.coordinator.stop(deadline);
+                        listener.stop.send_replace(true);
+                        ending_listeners.push((*pool, listener.ended.clone()));
+                    }
+                    Step::StartNew | Step::StopAbove(_) => {
+                        if let Some(new) = spec(pool) {
+                            listener.capacity.send_replace(new.slots);
+                        }
+                    }
+                    Step::Nothing | Step::Rewait => {}
+                }
+            }
+        }
         let listeners_ended = async {
             let mut late = Vec::new();
             for (pool, mut ended) in ending_listeners {
@@ -1013,26 +1049,6 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
             }
             late
         };
-        if !order.stopped_jobs.is_closed() {
-            let rows = self.board.slot_rows();
-            let busy: BTreeSet<_> = rows
-                .iter()
-                .filter_map(|row| {
-                    let name = row.state.registered_name()?;
-                    (self.backend.job_activity(name) == crate::runtime::job_marks::Activity::Busy)
-                        .then_some(row.name.as_str())
-                })
-                .collect();
-            order.stopped_jobs.send_replace(
-                leaving
-                    .iter()
-                    .filter(|(pool, number)| {
-                        busy.contains(format!("{pool} slot {number}").as_str())
-                    })
-                    .cloned()
-                    .collect(),
-            );
-        }
         let ((), late) = tokio::join!(self.stop_slots(leaving, running), listeners_ended);
         // a pool whose listener cannot be replaced yet stays stopped, shown as skipped, while
         // the rest of the edit goes on, and the apply reports every such pool at the end
@@ -1169,6 +1185,7 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
         if abandoned() {
             return Ok(());
         }
+        order.remaining.send_replace(None);
         if failures.is_empty() {
             Ok(())
         } else {

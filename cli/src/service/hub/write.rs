@@ -13,7 +13,8 @@ use crewshed_client::loss::RunnerRef;
 use crewshed_client::params::{ConfigApplyParams, ConfigReloadParams};
 use crewshed_client::result::ConfigApplied;
 use crewshed_client::state::LastApply;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use tokio::sync::oneshot;
 
 pub(super) struct Request {
     change: config::Change,
@@ -87,7 +88,23 @@ pub(super) struct Proposal {
 
 type Prepared = Result<Proposal, config::Rejected>;
 
+type Consent = oneshot::Sender<Result<(), Box<RpcError>>>;
+
+pub(super) async fn confirmation(
+    request: &mut Option<oneshot::Receiver<Consent>>,
+) -> Option<Consent> {
+    match request {
+        Some(rx) => {
+            let result = rx.await.ok();
+            *request = None;
+            result
+        }
+        None => std::future::pending().await,
+    }
+}
+
 struct Publishing {
+    returning: BTreeSet<String>,
     revision: String,
     facts: BTreeMap<TokenKey, config::TokenFact>,
     reservation: Option<tokio::sync::OwnedMutexGuard<()>>,
@@ -100,6 +117,7 @@ type Saved = Result<Configured, Box<RpcError>>;
 
 #[derive(Default)]
 pub(super) struct Writes {
+    pub(super) confirmation: Option<oneshot::Receiver<Consent>>,
     pub(super) commits: tokio::task::JoinSet<Saved>,
     publishing: Option<Publishing>,
     pub(super) work: tokio::task::JoinSet<Option<Prepared>>,
@@ -194,6 +212,7 @@ impl Hub {
         self.fleet.preparing_write = false;
         self.writes.work = tokio::task::JoinSet::new();
         self.writes.checked = None;
+        self.writes.confirmation = None;
         self.writes.need_tokens = false;
         self.writes.reading_tokens = false;
         self.writes.pending.take()
@@ -375,7 +394,8 @@ impl Hub {
             .interrupted
             .as_deref()
             .or_else(|| self.configured.loaded.in_use.as_ref().map(|c| &c.plan));
-        let loss = affected(&proposal, &self.fleet.loss, previous);
+        let returning = returning_pools(&proposal);
+        let loss = affected(&proposal.effects, &returning, &self.fleet.loss, previous);
         if options.preview {
             if let Some(pending) = self.take_write() {
                 pending
@@ -384,15 +404,12 @@ impl Hub {
             }
             return;
         }
-        if !runners::accepts(&options.accept, &loss) {
-            let mut error = RpcError::of(
-                ReasonCode::LossNotAccepted,
-                "this configuration change needs confirmation",
-                "Preview the request and accept the loss.",
-            );
-            error.data.preview = Some(Box::new(loss));
-            return self.abandon_write(Box::new(error));
+        if let Err(error) = confirm_loss(&options.accept, loss) {
+            return self.abandon_write(error);
         }
+        let recheck = self.fleet.active
+            && proposal.effects.iter().any(Effect::stops_runners)
+            && !matches!(options.accept, Accept::Any);
         let Proposal {
             file,
             facts,
@@ -402,6 +419,7 @@ impl Hub {
             ..
         } = proposal;
         self.writes.publishing = Some(Publishing {
+            returning,
             revision: file.revision.clone(),
             facts,
             reservation,
@@ -409,7 +427,46 @@ impl Hub {
             released,
             interrupted: None,
         });
-        self.writes.commits.spawn_blocking(move || file.commit());
+        let request = recheck.then(|| {
+            let (tx, rx) = oneshot::channel();
+            self.writes.confirmation = Some(rx);
+            tx
+        });
+        self.writes.commits.spawn_blocking(move || {
+            file.commit_if(|| {
+                if let Some(request) = request {
+                    let (answer, result) = oneshot::channel();
+                    request.send(answer).map_err(|_| errors::core_stopping())?;
+                    return result
+                        .blocking_recv()
+                        .unwrap_or_else(|_| Err(errors::core_stopping()));
+                }
+                Ok(())
+            })
+        });
+    }
+
+    pub(super) fn confirm_publication(&mut self, answer: Consent) {
+        let result = match (&self.writes.publishing, &self.writes.pending) {
+            (Some(save), Some(pending)) => self.recheck_loss(save, &pending.options.accept),
+            _ => Err(errors::fault()),
+        };
+        let _ = answer.send(result);
+    }
+
+    fn recheck_loss(&self, save: &Publishing, accept: &Accept) -> Result<(), Box<RpcError>> {
+        if save.interrupted.is_some() {
+            return Ok(());
+        }
+        let previous = self
+            .fleet
+            .interrupted
+            .as_deref()
+            .or_else(|| self.configured.loaded.in_use.as_ref().map(|c| &c.plan));
+        confirm_loss(
+            accept,
+            affected(&save.effects, &save.returning, &self.fleet.loss, previous),
+        )
     }
 
     pub(super) fn publishing_with_key(&self, key: &str) -> bool {
@@ -451,7 +508,12 @@ impl Hub {
         options: Options,
         origin: ClientInfo,
     ) -> Result<OrPreview<ConfigApplied>, Box<RpcError>> {
+        let mut save = save;
+        if self.recheck_loss(&save, &options.accept).is_err() {
+            save.interrupted = Some(Err(ReasonCode::LossNotAccepted));
+        }
         let Publishing {
+            returning: _,
             revision,
             mut facts,
             reservation,
@@ -515,6 +577,7 @@ impl Hub {
                 cancelled,
                 reservation,
                 stopped_jobs,
+                check_jobs: Some(job_check(options.accept)),
                 remaining,
                 #[cfg(test)]
                 test_root: self.configured.path.parent().map(std::path::Path::to_owned),
@@ -602,8 +665,40 @@ impl Hub {
     }
 }
 
-fn affected(proposal: &Proposal, current: &Loss, previous: Option<&crate::validate::Plan>) -> Loss {
-    let returning: std::collections::BTreeSet<_> = proposal
+fn confirm_loss(accept: &Accept, loss: Loss) -> Result<(), Box<RpcError>> {
+    if runners::accepts(accept, &loss) {
+        return Ok(());
+    }
+    let mut error = RpcError::of(
+        ReasonCode::LossNotAccepted,
+        "this configuration change needs confirmation",
+        "Preview the request and accept the loss.",
+    );
+    error.data.preview = Some(Box::new(loss));
+    Err(Box::new(error))
+}
+
+fn job_check(accept: Accept) -> crate::agent::core::JobCheck {
+    Box::new(move |jobs| {
+        use crate::runtime::job_marks::Activity;
+        let mut loss = Loss::default();
+        for ((pool, slot), activity) in jobs {
+            let target = match activity {
+                Activity::Idle => continue,
+                Activity::Busy => &mut loss.running_jobs,
+                Activity::Unknown => &mut loss.unknown_jobs,
+            };
+            target.push(RunnerRef {
+                pool: pool.clone(),
+                slot: *slot,
+            });
+        }
+        runners::accepts(&accept, &loss)
+    })
+}
+
+fn returning_pools(proposal: &Proposal) -> BTreeSet<String> {
+    proposal
         .file
         .plan
         .entries
@@ -617,10 +712,17 @@ fn affected(proposal: &Proposal, current: &Loss, previous: Option<&crate::valida
             proposal.facts.get(&TokenKey::for_pool(&entry.target))
                 == Some(&config::TokenFact::Stored)
         })
-        .map(|entry| entry.name.as_str())
-        .collect();
-    let changes: BTreeMap<_, _> = proposal
-        .effects
+        .map(|entry| entry.name.clone())
+        .collect()
+}
+
+fn affected(
+    effects: &[Effect],
+    returning: &BTreeSet<String>,
+    current: &Loss,
+    previous: Option<&crate::validate::Plan>,
+) -> Loss {
+    let changes: BTreeMap<_, _> = effects
         .iter()
         .filter(|e| e.stops_runners())
         .map(|e| (e.pool.as_str(), e))

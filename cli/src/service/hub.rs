@@ -268,6 +268,10 @@ impl Hub {
                     engine.inspect(&mut self.fleet, &mut self.configured);
                     self.shutdown();
                 }
+                Some(answer) = write::confirmation(&mut self.writes.confirmation) => {
+                    engine.inspect(&mut self.fleet, &mut self.configured);
+                    self.confirm_publication(answer);
+                }
                 Some(result) = self.writes.commits.join_next(), if !self.writes.commits.is_empty() => {
                     engine.inspect(&mut self.fleet, &mut self.configured);
                     self.committed(result);
@@ -356,6 +360,8 @@ impl Hub {
         for (_, reply) in self.inspection_calls.drain(..) {
             reply.send(Err::<(), _>(errors::core_stopping()));
         }
+        // a worker awaiting consent cannot publish after admission closes.
+        self.writes.confirmation = None;
         if let Some(result) = self.writes.commits.join_next().await {
             self.interrupt_publication(Err(crewshed_client::error::ReasonCode::OperationFailed));
             self.committed(result);

@@ -788,6 +788,7 @@ async fn a_job_starting_during_publication_prevents_an_unconfirmed_restart() {
     for (hold, marker, published) in [
         ("hold-commit", "committing", false),
         ("hold-published", "published", true),
+        ("hold-before-stop", "before-stop", true),
     ] {
         let case = Case::new();
         case.serve(&NoMonitor, async |shared, mut peer| {
@@ -805,11 +806,12 @@ async fn a_job_starting_during_publication_prevents_an_unconfirmed_restart() {
             mark(false);
             let next = format!("{TWO_POOLS}labels = [\"changed\"]\n");
             let mut params = replacement(&mut peer, &next).await;
-            params["accept"] = json!({"max_failed_jobs":0});
+            let dispatched = marker == "before-stop";
+            params["accept"] = if dispatched { json!("none") } else { json!({"max_failed_jobs":0}) };
             case.folder.write(hold, "");
             peer.send("config.apply", params).await;
             tokio::select! {
-                answer = peer.read() => panic!("apply did not reach {marker}: {answer}"),
+                () = tokio::time::sleep(Duration::from_secs(5)) => panic!("apply did not reach {marker}"),
                 () = async {
                     while !case.folder.path().join(marker).exists() {
                         tokio::time::sleep(Duration::from_millis(10)).await;
@@ -829,7 +831,8 @@ async fn a_job_starting_during_publication_prevents_an_unconfirmed_restart() {
                 assert_eq!(answer["result"]["revision"], revision, "{answer}");
                 let operation = wait_for(&mut peer, &answer).await;
                 assert_eq!(operation["state"], "failed", "{operation}");
-                assert_eq!(operation["error"]["reason"], "loss_not_accepted");
+                let reason = if dispatched { "operation_failed" } else { "loss_not_accepted" };
+                assert_eq!(operation["error"]["reason"], reason);
                 assert_eq!(operation["result"]["revision"], revision);
                 assert_eq!(operation["result"]["applied"], false);
                 assert_eq!(operation["result"]["failed_jobs"], json!([]));

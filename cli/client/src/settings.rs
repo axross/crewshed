@@ -13,6 +13,13 @@ pub enum SettingKey {
 }
 
 impl SettingKey {
+    pub const ALL: [Self; 4] = [
+        Self::StartAtLogin,
+        Self::KeepAwake,
+        Self::StopOnNetworkChange,
+        Self::ResumeAfterStop,
+    ];
+
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
@@ -28,15 +35,10 @@ impl FromStr for SettingKey {
     type Err = ();
 
     fn from_str(word: &str) -> Result<Self, Self::Err> {
-        [
-            Self::StartAtLogin,
-            Self::KeepAwake,
-            Self::StopOnNetworkChange,
-            Self::ResumeAfterStop,
-        ]
-        .into_iter()
-        .find(|key| key.as_str() == word)
-        .ok_or(())
+        Self::ALL
+            .into_iter()
+            .find(|key| key.as_str() == word)
+            .ok_or(())
     }
 }
 

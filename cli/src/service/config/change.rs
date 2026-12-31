@@ -152,6 +152,14 @@ pub(in crate::service) fn prepare(
             revision,
         } => {
             let file = existing(&path, &revision)?;
+            if current.in_use.is_none() {
+                return Err(Box::new(RpcError::of(
+                    ReasonCode::ConfigUnusable,
+                    "the core has no configuration in use",
+                    "Reload config.toml before changing a preference.",
+                ))
+                .into());
+            }
             let contents = super::edits::render_setting(file.bytes(), setting, value)?;
             (Some(file), contents)
         }

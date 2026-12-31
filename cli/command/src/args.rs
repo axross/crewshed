@@ -252,12 +252,10 @@ fn token_commands() -> Command {
 }
 
 fn settings_commands() -> Command {
-    let name = Arg::new("name").required(true).value_parser([
-        "start_at_login",
-        "keep_awake",
-        "stop_on_network_change",
-        "resume_after_stop",
-    ]);
+    use crewshed_client::settings::SettingKey;
+    let name = Arg::new("name")
+        .required(true)
+        .value_parser(SettingKey::ALL.map(SettingKey::as_str));
     Command::new("settings")
         .about("Manages lifecycle preferences")
         .subcommand_required(true)

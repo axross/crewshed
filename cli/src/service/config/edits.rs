@@ -152,7 +152,7 @@ fn resolve(document: &DocumentMut, edit: Edit, index: usize) -> Result<Value, Bo
             return Err(Box::new(RpcError::of(
                 ReasonCode::UseSettings,
                 "lifecycle settings are separate from configuration edits",
-                "Use the settings commands to change lifecycle preferences.",
+                "Use the settings commands for core preferences. For GUI preferences, edit the full file and reload it.",
             )));
         }
         Ok(key.to_string())

@@ -3,7 +3,7 @@ use crewshed_client::error::{ReasonCode, RpcError};
 use crewshed_client::find::Finder;
 use crewshed_client::params::{NoParams, SettingsParams};
 use crewshed_client::result::OrPreview;
-use crewshed_client::settings::{LoginEntry, Settings, SettingsChanged, SettingsView};
+use crewshed_client::settings::{LoginEntry, SettingKey, Settings, SettingsChanged, SettingsView};
 
 use super::{Failure, core_program, ensure_started, no_core, operations, require, unanswered};
 use crate::args::Invocation;
@@ -11,19 +11,20 @@ use crate::output::{Output, preview_words};
 
 fn words(settings: &Settings, login: &LoginEntry) -> String {
     let mut lines = Vec::new();
-    for (key, preference) in [
-        ("start_at_login", &settings.start_at_login),
-        ("keep_awake", &settings.keep_awake),
-        ("stop_on_network_change", &settings.stop_on_network_change),
-        ("resume_after_stop", &settings.resume_after_stop),
-    ] {
+    for key in SettingKey::ALL {
+        let preference = match key {
+            SettingKey::StartAtLogin => settings.start_at_login,
+            SettingKey::KeepAwake => settings.keep_awake,
+            SettingKey::StopOnNetworkChange => settings.stop_on_network_change,
+            SettingKey::ResumeAfterStop => settings.resume_after_stop,
+        };
         let value = if preference.on { "on" } else { "off" };
         let source = if preference.defaulted {
             "default"
         } else {
             "explicit"
         };
-        lines.push(format!("{key}: {value} ({source})"));
+        lines.push(format!("{}: {value} ({source})", key.as_str()));
     }
     lines.push(format!("Login entry: {}. Crewshed has not checked whether the operating system will start it at login.", login.state));
     lines.join("\n")

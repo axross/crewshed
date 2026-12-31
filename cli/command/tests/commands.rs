@@ -1089,6 +1089,16 @@ fn settings_writes_wait_for_reload_even_after_reading_the_competing_file() {
     rig.run(&["settings", "unset", "keep_awake"])
         .refused(8, "config_changed");
     assert_eq!(std::fs::read_to_string(&path).unwrap(), competing);
+    std::fs::write(&path, "schema_version = 999\n").unwrap();
+    let failed = rig.run(&["runners", "start"]);
+    assert_eq!(failed.code, 9, "{failed:?}");
+    assert_eq!(failed.error()["reason"], "config_invalid");
+    for text in ["schema_version = 999\n", competing.as_str()] {
+        std::fs::write(&path, text).unwrap();
+        rig.run(&preview).refused(8, "config_changed");
+        rig.run(&set).refused(8, "config_changed");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
+    }
     assert_eq!(rig.run(&["config", "reload"]).code, 0);
     assert_eq!(
         rig.run(&["settings", "list"]).document()["settings"]["keep_awake"]["on"],

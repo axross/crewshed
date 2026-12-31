@@ -389,23 +389,29 @@ These methods read and change the lifecycle settings:
 | `settings.set` | `key`, `value` (true, false, null to unset); shared: `preview`, `accept` | `settings`, `login_entry`, `state_revision` |
 
 `settings` holds `start_at_login`, `keep_awake`, `stop_on_network_change` and
-`resume_after_stop`, each with `on` and `defaulted`. Their defaults, and the
-effects of the last three, are
-[today's](./agent-lifecycle.md#the-agents-signals).
+`resume_after_stop`, each with `on` and `defaulted`. They use the
+[agent's defaults](./agent-lifecycle.md#the-agents-signals).
+The [development core](./core-service.md) does not yet resume runners
+automatically after sleep or prevent sleep on Windows.
 [What starts the core and the runners](./core-service.md#what-starts-the-core-and-the-runners)
 says what `start_at_login` will do. Until
 [#365](https://github.com/axross/crewshed/issues/365) connects the core to
 the operating system, `login_entry.state` is `unverified`. The core saves
 the preference without checking or changing login registration. The planned
-states are `registered`, `not_registered`, `turned_off`, `requires_approval`
-and `failed`, with an optional `error` and a `next_step` where applicable.
+states can include an `error` and a `next_step` where applicable:
+
+- `registered`
+- `not_registered`
+- `turned_off`
+- `requires_approval`
+- `failed`
 
 `settings.get` reports the configuration in use, with defaults if there is
 none. `settings.set` requires a valid configuration and an explicit `value`.
 It compares the file with the revision the core last adopted or saved.
 A change on disk causes a `conflict` (`config_changed`), even for a preview.
-Reading the file, checking it and listing tokens leave that comparison
-unchanged. The [same final check](#configuration) applies to these writes.
+Read-only requests and failed starts leave that comparison unchanged.
+The [same final check](#configuration) applies to these writes.
 A successful save publishes the settings and login entry at the returned
 state revision. It leaves the last configuration application result intact.
 

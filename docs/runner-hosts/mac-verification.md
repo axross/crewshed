@@ -28,9 +28,9 @@ the run goes in this order:
 1. Confirm that no Docker Desktop is installed, and record the macOS version, the
    literal output of `tart --version` and `softnet --version`, and Softnet's SUID bit
    as [Setting Up Softnet](./mac-setup.md#setting-up-softnet) lists it.
-2. Install the last command-line release's macOS binary with the macOS procedure at
+2. Install the last `marshal` release's macOS binary with the macOS procedure at
    its tag, since no later build carries one. Open that guide as
-   [The Last Command-Line Release](../core/release-artifacts.md#the-last-command-line-release)
+   [The last `marshal` release](../core/release-artifacts.md#the-last-command-line-release)
    says. Record its version, the commit of its tag and the
    program commit it was built from.
 3. Build the golden VM, then start the pools, with that release's `build` and
@@ -71,7 +71,41 @@ the limit wait for a VM Marshal did not create, and Tart's refusal at boot; an
 job VM; a hard kill, after which the shims deleted the job VMs; `stop` in 7.5 s; a
 boot of 28 to 32 s; and a rebuild within the 100 GB reserve.
 
-**What is checked without a Mac.** The CLI's tests run against fake `tart`, `docker`,
+**The Docker bridge runs.** The
+[runs of 2026-12-28](https://github.com/axross/crewshed/issues/124#issuecomment-8130003310),
+with Tart 2.41.1 and Softnet 0.25.0, booted disposable Linux VMs of 2 CPUs and
+4 GB, cloned from VMs that the golden build's Docker install step had
+provisioned. That step did not write Docker's configuration then, so for the runs
+with a configuration, `/etc/docker/daemon.json` was written before the step ran. An
+interface added inside a clone, in `172.17.0.0/16`, stood in for a VM subnet there:
+
+- Without the configuration, `docker0` had `172.17.0.1/16`, and a container on the
+  default network timed out asking a DNS server on the added network.
+- With `{ "bip": "192.168.128.1/24" }`, `docker0` had that address on the clone's
+  first boot, and the container's lookup answered.
+- With the bridge at that address and the added interface present, a network
+  created without a subnet got `172.18.0.0/16`. In a clone without that interface,
+  it got `172.17.0.0/16`, and a container on it resolved `github.com`.
+
+A [later run the same day](https://github.com/axross/crewshed/issues/124#issuecomment-8132475787), with the same versions and VM size, compared two
+versions of the install step: the one at `591255ba`, which writes no configuration, and
+the first one that writes the bridge's address. On a clone's first boot, a container on
+the default network timed out asking the added network's DNS server with the former, and
+got an answer with the latter. With the latter, `github.com` also resolved from a
+container on the default network and from an image build step.
+
+All of these runs left out the package upgrade, the launcher, the runner image and a full
+golden VM build. Softnet picked no overlapping subnet in them: that none of its
+subnets overlaps [the bridge](./linux-vm.md#the-docker-bridge) rests on
+[its source](https://github.com/openai/softnet/blob/f9bdedb4db7686f466abc93f0b0a39e511a9cec1/lib/subnet_finder/mod.rs).
+[The observation of 2026-12-27](https://github.com/axross/crewshed/issues/124#issuecomment-8128777633),
+of two stuck job VMs of an installed Marshal `v0.3.0`, confirmed the mechanism with
+subnets that Softnet picked, for those two VMs.
+Neither establishes the cause of the incident of 2026-11-14 on axmc that
+[#124](https://github.com/axross/crewshed/issues/124) was opened for: no one examined
+that VM's container.
+
+**What is checked without a Mac.** The library's tests run against fake `tart`, `docker`,
 `softnet`, `caffeinate`, `route` and `arp` programs and a scripted signal source:
 
 - the version parsing and sorting of both programs, and the judgment of Softnet's
@@ -115,7 +149,7 @@ of an Apple tool as the source prints it, and not on a run:
 - `tart delete` removes a cache entry pulled by digest, which is how `build` removes a
   retired base pin. The retired list is empty today, so no run has needed it.
 - `route -n get default` under a VPN that takes the default route prints a
-  `gateway: link#<index>` or no `gateway:` line, which the CLI reads as an interface
+  `gateway: link#<index>` or no `gateway:` line, which the library reads as an interface
   without a router; and `arp -n <router>` prints the form it reads.
 - A sleep is detected: `Instant` stops across a sleep on the pinned toolchain, a short
   lid close of about 15 s and a long one of about 60 s each stop every slot within 10 s
@@ -139,15 +173,3 @@ of an Apple tool as the source prints it, and not on a run:
   job VMs.
 - The modes of the control socket, the state, log and diagnostic files, and the
   refusal of another OS user, on macOS.
-- [The overlap observation](./mac-overlap-observation.md) works on a job VM: its
-  `tart exec` commands run as `admin`, `sudo -n` works in a job VM for the firewall,
-  NAT and `tcpdump` commands, and the tools and files it reads exist. Record which of
-  the tools that step 3 of the page checks the VM and the runner container have,
-  whether the guest agent's `PATH` finds them, whether systemd-resolved's upstream file
-  exists, that the last command-line release's `marshal status` prints the slot's line
-  as the page expects, and that the `/proc/net`, `/proc/sys/net/ipv4` and
-  `/sys/class/net` reads and the narrow `docker inspect` and `docker network inspect`
-  formats print what the page names and no environment or configuration field. The
-  Mac-side commands, which are the `obs` and `route_lookup` helpers and the log lookup,
-  rest on macOS's `bash` 3.2 and its BSD `date`, `tee`, `sort`, `grep` and `tail`, and
-  no run has used them. No run has exercised the page on a recurrence either.

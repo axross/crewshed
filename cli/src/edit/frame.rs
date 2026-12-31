@@ -11,7 +11,7 @@ enum LineEnding {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct Frame {
+pub(crate) struct Frame {
     byte_order_mark: bool,
     ending: LineEnding,
     final_newline: bool,
@@ -21,7 +21,7 @@ impl Frame {
     /// the frame of `bytes` and their text with LF line endings and no mark, or `None`
     /// when the bytes are not UTF-8. a file that mixes line endings gets the more
     /// common one, LF when the two are equally common.
-    pub(super) fn split(bytes: &[u8]) -> Option<(Self, String)> {
+    pub(crate) fn split(bytes: &[u8]) -> Option<(Self, String)> {
         let text = std::str::from_utf8(bytes).ok()?;
         let (byte_order_mark, text) = match text.strip_prefix(BYTE_ORDER_MARK) {
             Some(rest) => (true, rest),
@@ -44,7 +44,7 @@ impl Frame {
     /// the bytes of `text`, written with this frame's line ending and mark. the parser
     /// ends the last line it prints, so a file whose last line was not ended loses
     /// that newline again.
-    pub(super) fn join(&self, text: &str) -> Vec<u8> {
+    pub(crate) fn join(&self, text: &str) -> Vec<u8> {
         let text = if self.final_newline {
             text
         } else {

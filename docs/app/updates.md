@@ -14,7 +14,7 @@ agent to drain, waits for the jobs already running to finish, and installs the n
 release. Windows installs the MSI; the Mac exchanges its bundle in place.
 [Security](../security/app-trust.md#updates-come-only-from-the-signed-feed) holds
 the rules the update path is reviewed against, and
-[CLI](../core/agent-lifecycle.md#the-update-drain) holds the agent's drain.
+[The update drain](../core/agent-lifecycle.md#the-update-drain) describes the agent's wait for jobs to finish.
 
 The maintainer's update-feed public key, minisign key ID `6F39E3131E21E1E4`, is
 committed in `app/crates/feed/application-feed.json`. The macOS Tauri installer carries the same key. A release published before the one that first carries
@@ -201,7 +201,7 @@ Windows procedure packages it with the per-user MSI. A
 rehearsal build needs a version other than `0.0.0-dev`, since a development build never
 checks. `.github/scripts/set-release-version.sh <version> [<repository root>]` gives it
 one: it writes `<version>`, which must be `X.Y.Z` or `X.Y.Z-<prerelease>`, over the
-`0.0.0-dev` placeholder in the CLI's and the app's `Cargo.toml` and `Cargo.lock`, and
+`0.0.0-dev` placeholder in the `cli/` and `app/` workspaces' `Cargo.toml` and `Cargo.lock`, and
 refuses files that no longer hold the placeholder. Run it on a scratch copy of the
 checkout, named by the optional root, so that the checkout keeps its placeholder.
 

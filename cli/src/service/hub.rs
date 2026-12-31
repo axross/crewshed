@@ -11,18 +11,23 @@ use crewshed_client::envelope::{Id, JsonRpc, Outcome as Answer, Response};
 use crewshed_client::error::RpcError;
 use crewshed_client::loss::{Accept, Loss};
 use crewshed_client::operation::{CancelledBy, Operation, OperationState, Report};
+use crewshed_client::params::ConfigCheckParams;
 use crewshed_client::params::{CancelParams, ClientInfo, StopMode, StopParams};
 use crewshed_client::result::{CoreStatus, OneOperation, OrPreview};
 use crewshed_client::state::State;
 use serde::Serialize;
 use tokio::sync::{mpsc, watch};
 
+mod inspect;
 pub(super) mod runners;
+mod settings;
+mod write;
 
 use super::config::Configured;
 use super::errors;
 use super::operations::{Operations, Outcome};
 use super::tokens;
+use super::tokens::verification::Destination;
 use super::view::{self, Run};
 use crate::profile::Profile;
 use crate::token_store::TokenStore;
@@ -33,6 +38,11 @@ pub(super) enum Ask {
     StopRunners(StopParams),
     Restart(StopParams),
     Tokens(tokens::Request),
+    Inspect(Option<ConfigCheckParams>),
+    Edit(crewshed_client::params::ConfigEditParams),
+    Apply(crewshed_client::params::ConfigApplyParams),
+    Reload(crewshed_client::params::ConfigReloadParams),
+    Setting(crewshed_client::params::SettingsParams),
     Status,
     Stop(StopParams),
     List,
@@ -87,13 +97,23 @@ impl Reply {
         // a connection that has ended takes no answer
         let _ = self.to.send(response(Some(self.id), result));
     }
+
+    fn send_value(self, result: Result<serde_json::Value, Box<RpcError>>) {
+        let _ = self.to.send(value_response(Some(self.id), result));
+    }
 }
 
 /// the answer with `id`.
 pub(super) fn response<T: Serialize>(id: Option<Id>, result: Result<T, Box<RpcError>>) -> Response {
-    let outcome = match result.map(serde_json::to_value) {
-        Ok(Ok(value)) => Answer::Result(value),
-        Ok(Err(_)) => Answer::Error(errors::fault()),
+    value_response(
+        id,
+        result.and_then(|answer| serde_json::to_value(answer).map_err(|_| errors::fault())),
+    )
+}
+
+fn value_response(id: Option<Id>, result: Result<serde_json::Value, Box<RpcError>>) -> Response {
+    let outcome = match result {
+        Ok(value) => Answer::Result(value),
         Err(error) => Answer::Error(error),
     };
     Response {
@@ -134,7 +154,12 @@ pub(super) struct Hub {
     configured: Configured,
     pub(super) operations: Operations,
     published: watch::Sender<Arc<State>>,
+    writes: write::Writes,
+    setting: Option<settings::Pending>,
+    destination: Destination,
     token_calls: VecDeque<(tokens::Request, Reply)>,
+    inspections: tokio::task::JoinSet<()>,
+    inspection_calls: VecDeque<(Option<ConfigCheckParams>, Reply)>,
     /// the `operations.wait` requests that wait, each for its operation.
     waiting: Vec<(String, Reply, WaitPlace)>,
 }
@@ -149,9 +174,23 @@ impl Hub {
             fleet: runners::Fleet::default(),
             operations,
             published: watch::Sender::new(Arc::new(first)),
+            writes: write::Writes::default(),
+            setting: None,
+            destination: Destination::Offline,
             token_calls: VecDeque::new(),
+            inspections: tokio::task::JoinSet::new(),
+            inspection_calls: VecDeque::new(),
             waiting: Vec::new(),
         }
+    }
+
+    pub(super) fn enable_github(&mut self) {
+        self.destination = Destination::Github;
+    }
+
+    #[cfg(all(test, debug_assertions))]
+    pub(super) fn verification_base(&mut self, base: String) {
+        self.destination = Destination::Loopback(base);
     }
 
     /// the state as the connections read it.
@@ -173,7 +212,8 @@ impl Hub {
             self.operations.running(),
         );
         self.fleet.render(&mut next);
-        if next != *current {
+        next.configuration.last_apply.clone_from(&self.writes.last);
+        if std::mem::take(&mut self.writes.publish_completion) || next != *current {
             self.published.send_replace(Arc::new(State {
                 state_revision: current.state_revision + 1,
                 ..next
@@ -196,9 +236,14 @@ impl Hub {
         let mut active = None;
         let mut shutting_down = false;
         self.fleet.profile = Some(profile);
+        self.writes.store = Some(Arc::clone(&store));
         loop {
+            if !shutting_down && !self.fleet.ending {
+                self.start_inspections(profile);
+            }
             if !shutting_down
                 && !self.fleet.ending
+                && !self.writes.reading_tokens
                 && active.is_none()
                 && let Some((request, reply)) = self.token_calls.pop_front()
             {
@@ -207,12 +252,20 @@ impl Hub {
                 }
                 let store = Arc::clone(&store);
                 let path = self.configured.path.clone();
+                let destination = self.destination.clone();
+                let connection = reply.to.clone();
                 active = Some((reply, request.read_only()));
-                work.spawn_blocking(move || request.execute(store.as_ref(), &path, profile));
+                work.spawn_blocking(move || {
+                    request.execute(store.as_ref(), &path, profile, destination, &connection)
+                });
+            }
+            if !matches!(active, Some((_, false))) {
+                self.read_write_tokens();
             }
             let deadline = self.fleet.deadline();
             let mut refresh_pools = false;
             tokio::select! {
+                Some(_) = self.inspections.join_next(), if !self.inspections.is_empty() => continue,
                 () = &mut shutdown, if !shutting_down => {
                     if !self.fleet.active { break; }
                     shutting_down = true;
@@ -220,7 +273,24 @@ impl Hub {
                     engine.inspect(&mut self.fleet, &mut self.configured);
                     self.shutdown();
                 }
-                Some(loaded) = self.fleet.reading.join_next(), if !self.fleet.reading.is_empty() => {
+                Some(answer) = write::confirmation(&mut self.writes.confirmation) => {
+                    engine.inspect(&mut self.fleet, &mut self.configured);
+                    self.confirm_publication(answer);
+                }
+                Some(result) = self.writes.commits.join_next(), if !self.writes.commits.is_empty() => {
+                    engine.inspect(&mut self.fleet, &mut self.configured);
+                    self.committed(result);
+                    refresh_pools = true;
+                }
+                Some(prepared) = self.writes.work.join_next(), if !self.writes.work.is_empty() => {
+                    engine.inspect(&mut self.fleet, &mut self.configured);
+                    self.prepared(prepared);
+                    refresh_pools = true;
+                }
+                result = settings::finished(&mut self.setting) => {
+                    self.setting_finished(result);
+                }
+                Some(loaded) = self.fleet.reading.join_next(), if !self.fleet.reading.is_empty() && self.setting.is_none() => {
                     self.loaded(loaded);
                     refresh_pools = true;
                 }
@@ -283,6 +353,7 @@ impl Hub {
             }
             self.publish();
         }
+        self.abandon_write(errors::core_stopping());
         self.abandon_check(errors::core_stopping());
         self.fleet.ending = true;
         // closing admission tells new connections to refuse the handshake while a
@@ -293,6 +364,20 @@ impl Hub {
         }
         for (_, reply) in self.token_calls.drain(..) {
             reply.send(Err::<(), _>(errors::core_stopping()));
+        }
+        for (_, reply) in self.inspection_calls.drain(..) {
+            reply.send(Err::<(), _>(errors::core_stopping()));
+        }
+        // a worker awaiting consent cannot publish after admission closes.
+        self.writes.confirmation = None;
+        if self.setting.is_some() {
+            let result = settings::finished(&mut self.setting).await;
+            self.setting_finished(result);
+        }
+        if let Some(result) = self.writes.commits.join_next().await {
+            self.interrupt_publication(Err(crewshed_client::error::ReasonCode::OperationFailed));
+            self.committed(result);
+            self.publish();
         }
         if let Some((reply, read_only)) = active {
             // a read can be stuck in the filesystem or the store indefinitely.
@@ -333,6 +418,12 @@ impl Hub {
                     OrPreview::<crewshed_client::result::TokenChanged>::Preview { preview },
                 ))
             }
+            Ok(tokens::Answer::Verified(mut result)) => {
+                if let Ok(tokens) = &mut result {
+                    tokens::reconcile_verification(tokens, &self.configured);
+                }
+                reply.send(result);
+            }
             Ok(tokens::Answer::Listed(mut list)) => {
                 if let Ok(tokens) = &mut list {
                     tokens::reconcile(tokens, &self.configured);
@@ -348,10 +439,13 @@ impl Hub {
         match told {
             ToHub::Call(call) => self.handle(*call),
             ToHub::Left => {
+                self.drop_write_preview();
                 self.drop_abandoned_preview();
                 self.waiting.retain(|(_, reply, _)| !reply.to.is_closed());
                 self.token_calls
                     .retain(|(request, reply)| !request.read_only() || !reply.to.is_closed());
+                self.inspection_calls
+                    .retain(|(_, reply)| !reply.to.is_closed());
                 Flow::Continue
             }
         }
@@ -361,9 +455,21 @@ impl Hub {
     pub(super) fn handle(&mut self, call: Call) -> Flow {
         let Call { origin, ask, reply } = call;
         match ask {
-            Ask::Tokens(_) if self.fleet.ending => {
+            Ask::Edit(_)
+            | Ask::Apply(_)
+            | Ask::Reload(_)
+            | Ask::Tokens(_)
+            | Ask::Inspect(_)
+            | Ask::Setting(_)
+                if self.fleet.ending =>
+            {
                 reply.send(Err::<(), _>(errors::core_stopping()))
             }
+            Ask::Edit(params) => self.write_config(origin, params.into(), reply),
+            Ask::Setting(params) => self.set_preference(params, reply),
+            Ask::Apply(params) => self.write_config(origin, params.into(), reply),
+            Ask::Reload(params) => self.write_config(origin, params.into(), reply),
+            Ask::Inspect(params) => self.inspect_config(params, reply),
             Ask::Tokens(request) => {
                 const MAX_QUEUED: usize = 32;
                 if self.token_calls.len() >= MAX_QUEUED {

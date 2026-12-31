@@ -52,15 +52,23 @@ fn replace_with(
     write_contents(&mut file, contents, permissions)
         .map_err(|error| failed(Operation::Write, error))?;
     drop(file);
-    match read_limited(path, expected.len()) {
-        Ok((now, _)) if now == expected => {}
-        Ok(_) => return Err(EditError::Changed),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Err(EditError::Changed),
-        Err(error) => return Err(failed(Operation::Read, error)),
-    }
+    check_unchanged(path, expected)?;
     rename(&temporary.path, path).map_err(|error| failed(Operation::Replace, error))?;
     temporary.renamed = true;
     Ok(())
+}
+
+pub(super) fn check_unchanged(path: &Path, expected: &[u8]) -> Result<(), EditError> {
+    match read_limited(path, expected.len()) {
+        Ok((now, _)) if now == expected => Ok(()),
+        Ok(_) => Err(EditError::Changed),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Err(EditError::Changed),
+        Err(error) => Err(EditError::Io {
+            path: path.to_path_buf(),
+            operation: Operation::Read,
+            kind: error.kind(),
+        }),
+    }
 }
 
 fn write_contents(
@@ -88,9 +96,46 @@ pub(super) fn read_limited(path: &Path, limit: usize) -> io::Result<(Vec<u8>, fs
 }
 
 /// a temporary file that is removed when it goes out of scope, unless it was renamed.
-pub(super) struct Temporary {
+pub(crate) struct Temporary {
     pub(super) path: PathBuf,
     renamed: bool,
+}
+
+#[cfg(feature = "service")]
+impl Temporary {
+    pub(crate) fn stage(
+        path: &Path,
+        contents: &[u8],
+        original: Option<&super::ConfigFile>,
+    ) -> io::Result<Self> {
+        let (temporary, mut file) = create_temporary(path)?;
+        #[cfg(test)]
+        if path.with_file_name("hold-sync").exists() {
+            fs::write(path.with_file_name("syncing"), [])?;
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            while path.with_file_name("hold-sync").exists() && std::time::Instant::now() < deadline
+            {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+        }
+        if let Some(original) = original {
+            write_contents(&mut file, contents, &original.permissions)?;
+        } else {
+            file.write_all(contents)?;
+            file.sync_all()?;
+        }
+        Ok(temporary)
+    }
+
+    pub(crate) fn publish(mut self, path: &Path, replace: bool) -> io::Result<()> {
+        if replace {
+            fs::rename(&self.path, path)?;
+            self.renamed = true;
+            Ok(())
+        } else {
+            fs::hard_link(&self.path, path)
+        }
+    }
 }
 
 impl Drop for Temporary {

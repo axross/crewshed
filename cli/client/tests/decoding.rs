@@ -12,9 +12,9 @@ use crewshed_client::envelope::{Id, JsonRpc, Outcome, Request, Response, Unreada
 use crewshed_client::error::{Category, RpcError};
 use crewshed_client::loss::{Accept, Loss, RunnerRef};
 use crewshed_client::params::{
-    CancelParams, HelloParams, NoParams, OperationParams, ParamError, Params, RemoveTokenParams,
-    SetTokenParams, StartForm, StartParams, StateWaitParams, StopMode, StopParams, SubscribeParams,
-    UnsubscribeParams, decode,
+    CancelParams, ConfigCheckParams, ConfigEditParams, HelloParams, NoParams, OperationParams,
+    ParamError, Params, RemoveTokenParams, SetTokenParams, SettingsParams, StartForm, StartParams,
+    StateWaitParams, StopMode, StopParams, SubscribeParams, UnsubscribeParams, decode,
 };
 use crewshed_client::token::Owner;
 use serde_json::{Value, json};
@@ -294,6 +294,33 @@ fn what_is_unknown_is_refused_before_any_limit_counts() {
 }
 
 #[test]
+fn settings_refuse_unknown_names_and_words_before_loss_limits_without_echoing_input() {
+    let accept = json!({"loss":{"runners":[{"pool":PLANTED.repeat(5), "slot":1}]}});
+    assert_eq!(
+        refusal::<SettingsParams>(&json!({"key":PLANTED, "value":null, "accept":accept})),
+        is("unknown_word", "params.key")
+    );
+    assert_eq!(
+        refusal::<SettingsParams>(
+            &json!({"key":"keep_awake", "value":null, "accept":accept, PLANTED:true})
+        ),
+        is("unknown_parameter", "params")
+    );
+    assert_eq!(
+        refusal::<SettingsParams>(&json!({"key":"keep_awake", "value":null, "accept":accept})),
+        is("invalid_parameter", "params.accept.loss.runners[0].pool")
+    );
+    assert_eq!(
+        refusal::<SettingsParams>(&json!({"key":"keep_awake", "value":PLANTED})),
+        is("invalid_parameter", "params.value")
+    );
+    assert_eq!(
+        refusal::<SettingsParams>(&json!({"key":"keep_awake"})),
+        is("invalid_parameter", "params.value")
+    );
+}
+
+#[test]
 fn a_request_key_is_at_most_200_characters() {
     // characters, not bytes.
     let longest = "é".repeat(200);
@@ -479,4 +506,84 @@ fn the_debug_form_of_a_request_shows_no_text_of_the_request_but_a_known_method()
         assert!(form.contains("Number(Number(3))"), "{form}");
         assert!(!form.contains("Planted"), "{form}");
     }
+}
+
+#[test]
+fn configuration_checks_and_writes_refuse_unknown_names_before_counting_edits() {
+    let mut edits = vec![json!({"op":"remove_pool","pool":"a"}); 101];
+    for batch in [&edits[..0], &edits[..]] {
+        let params = json!({"revision":"r","edits":batch});
+        assert_eq!(
+            refusal::<ConfigEditParams>(&params),
+            refusal::<ConfigCheckParams>(&params)
+        );
+        assert_eq!(
+            refusal::<ConfigCheckParams>(&params),
+            ("invalid_parameter", "params.edits".to_string())
+        );
+        let mut unknown = params.clone();
+        unknown[PLANTED] = json!(true);
+        assert_eq!(
+            refusal::<ConfigEditParams>(&unknown),
+            is("unknown_parameter", "params")
+        );
+        let mut nested = params;
+        nested["accept"] = json!({"loss":{(PLANTED):true}});
+        assert_eq!(
+            refusal::<ConfigEditParams>(&nested),
+            is("unknown_parameter", "params.accept.loss")
+        );
+        nested["accept"] = json!(PLANTED);
+        assert_eq!(
+            refusal::<ConfigEditParams>(&nested),
+            is("unknown_word", "params.accept")
+        );
+    }
+    edits[100][PLANTED] = json!(true);
+    let params = json!({"revision":"r","edits":edits});
+    assert_eq!(
+        refusal::<ConfigEditParams>(&params),
+        refusal::<ConfigCheckParams>(&params)
+    );
+    assert_eq!(
+        refusal::<ConfigCheckParams>(&params),
+        ("unknown_parameter", "params.edits[100]".to_string())
+    );
+}
+
+#[test]
+fn configuration_checks_and_writes_do_not_repeat_buffered_names_words_or_text() {
+    for (edit, reason, path) in [
+        (json!({"op":PLANTED}), "unknown_word", "params.edits[0].op"),
+        (
+            json!({"op":"remove_pool","pool":"a",(PLANTED):1}),
+            "unknown_parameter",
+            "params.edits[0]",
+        ),
+        (
+            json!({"op":"add_pool","values":{(PLANTED):1}}),
+            "unknown_parameter",
+            "params.edits[0].values",
+        ),
+        (
+            json!({"op":"set","key":"labels","value":["x",{(PLANTED):1}]}),
+            "invalid_parameter",
+            "params.edits[0].value[1]",
+        ),
+    ] {
+        let params = json!({"revision":"r","edits":[edit]});
+        assert_eq!(
+            refusal::<ConfigEditParams>(&params),
+            refusal::<ConfigCheckParams>(&params)
+        );
+        assert_eq!(
+            refusal::<ConfigCheckParams>(&params),
+            (reason, path.to_string())
+        );
+    }
+    let params = decode::<ConfigCheckParams>(Some(&json!({"file":PLANTED}))).unwrap();
+    assert!(!format!("{params:?}").contains(PLANTED));
+    let edit = json!({"op":"set","key":"routing_label","value":PLANTED});
+    let params = decode::<ConfigEditParams>(Some(&json!({"revision":"r","edits":[edit]}))).unwrap();
+    assert!(!format!("{params:?}").contains(PLANTED));
 }

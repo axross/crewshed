@@ -459,7 +459,10 @@ async fn service(
     let (calls, requests) = mpsc::unbounded_channel();
     let (ending, ends) = watch::channel(None);
     let (run_id, core_version) = (run.run_id.clone(), run.core_version.clone());
-    let hub = Hub::new(run, configured);
+    let mut hub = Hub::new(run, configured);
+    if options.test_root().is_none() {
+        hub.enable_github();
+    }
     let shared = Arc::new(Shared {
         calls,
         state: hub.state(),

@@ -78,10 +78,11 @@ running instance refuses a resume too.
   while it is stopping, and releases the hold on entering stopped.
 - An image that cannot run jobs, which on axmc includes a missing or mismatched
   golden VM, leaves the instance stopped on a resume or a `restart`, with a reason
-  that names the image and says to run the command-line release's `stop`, then
-  `build --config <path>`, then `start --config <path>`, because
-  `build` is refused while the instance exists. When the engine does not answer the
-  check, Docker or Tart, the instance answers as before and runs the core, which
+  that names the image. The `commands-helper` output gives that reason and says
+  to run `crewshed stop`, then `crewshed build --config <path>`, then
+  `crewshed start --config <path>`, because `build` is refused while the instance
+  exists. The development CLI does not support these commands. When the engine
+  does not answer the check, Docker or Tart, the instance answers as before and runs the core, which
   checks again once it answers and moves the instance to stopped with that reason.
 
 The container steps stop every ordinary container the backend has started and not
@@ -332,9 +333,9 @@ names are fixed for a host. Only a debug build can move them, to a test root, wh
 Windows pipe names with a hash of the root; a release build ignores the request, as
 it ignores a GitHub base address. `tests/instance_roots.rs` shows both halves and
 each host's fixed roots, and CI runs it again in the release profile. `std` has no
-call for the process's own user ID and `unsafe` is forbidden, so the CLI reads its
+call for the process's own user ID and `unsafe` is forbidden, so the library reads its
 user ID as the owner of a file it creates in the temporary directory. The file's
-name has a random part, and the CLI only ever creates it new: a name that already
+name has a random part, and the library only ever creates it new: a name that already
 exists is skipped, never opened, and after eight taken names reading the user ID
 fails.
 
@@ -361,7 +362,7 @@ the instance's channel (`serve`) and once as the agent's (`serve-agent`), connec
 to it, reads the live pipe's descriptor through .NET, and fails unless the access
 control list is protected and holds one entry, allowing the current user full
 access. It makes the same check of the pipe that the core executable opens, whose
-name it takes from the core's log. Neither crate the CLI uses reads a live pipe's descriptor without `unsafe`,
+name it takes from the core's log. Neither crate the library uses reads a live pipe's descriptor without `unsafe`,
 so that check is in PowerShell. A hosted runner cannot show the Windows lock
 against a second OS user or the rejection of remote clients, and both are not yet
 verified on axpc

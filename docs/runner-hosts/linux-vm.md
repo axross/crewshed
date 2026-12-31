@@ -26,17 +26,18 @@ defines it, in `runtime::tart`, `golden` and `build::golden`.
     job VMs of configured pools by this exact form, so it never matches a golden VM,
     a build VM, a VM of a pool that is no longer configured, or a VM the runtime does
     not own.
-- **The golden VM version** is a number in the CLI (`runtime::tart::names`),
+- **The golden VM version** is a number in the library (`runtime::tart::names`),
   starting at 1. It goes up whenever the base digest, the provisioning steps, the
-  launcher or the Docker Engine versions change. It is 3, raised from 2 when the
-  launcher got its new name. The golden VM's image contract version is 4, which
+  launcher or the Docker Engine versions change. It is 4, raised from 3 when
+  Docker's default bridge got its fixed address. The golden VM's image contract
+  version is 4, which
   [the image contract](../core/runner-images.md#the-image-contract) describes.
   A golden VM that Marshal `v0.3.0` built has another name, so the runtime does not
   see it and reports no golden VM until `build` makes one.
 - **Reading it.** The golden VM's name records its golden VM version, its image
   contract version, its runner version and its build time, so `start`, `restart`,
   each job launch and `status` read them from `tart list` without booting it. The
-  newest golden VM by build time is the one used. It must carry the CLI's golden VM
+  newest golden VM by build time is the one used. It must carry the library's golden VM
   version and image contract version, or the runtime refuses it as a mismatched image
   is refused, naming the golden VM; a runner version that differs is not a mismatch.
   A missing golden VM is refused the same way, and the build time drives the
@@ -47,7 +48,7 @@ defines it, in `runtime::tart`, `golden` and `build::golden`.
   the guest agent, and no Docker. The golden VM keeps that disk size, so a pool's
   `diskGb` is at least 20. `build` pulls it by digest, so a tag that moves changes
   nothing, and removes from Tart's cache only the digests of the retired base pins
-  that the CLI lists. A change of the pin raises the golden VM version and adds the
+  that the library lists. A change of the pin raises the golden VM version and adds the
   old pin to that list.
 - **What the build installs.**
   - The Ubuntu packages are upgraded.
@@ -63,7 +64,7 @@ defines it, in `runtime::tart`, `golden` and `build::golden`.
     `admin`/`admin` login cannot be used. The guest agent does not use SSH.
   - The runner image is built inside the VM under the configured `imageName`, which
     is `actions-runner:local` when the configuration gives none, and carries this
-    CLI's image contract.
+    library's image contract.
 - **The Docker socket.** The Docker Engine in a job VM listens on
   `/var/run/docker.sock`, owned by the `docker` group. The job's runner container
   mounts that socket, so a job step can run `docker` against the VM's own engine. The
@@ -72,6 +73,8 @@ defines it, in `runtime::tart`, `golden` and `build::golden`.
   permitted, what it does not extend to, and why the runner needs no `--group-add`.
   The image's Docker client is installed from the same repository, at the same
   version.
+- **The Docker bridge.** The default network of the VM's Docker Engine has the
+  fixed address that [The Docker Bridge](#the-docker-bridge) gives.
 - **The guest user.** The guest agent runs commands as `admin`, the golden VM's
   user, which the golden VM puts in the `docker` group, so `docker` needs no `sudo`
   in a job VM. The source for this is the unit file
@@ -83,7 +86,7 @@ defines it, in `runtime::tart`, `golden` and `build::golden`.
   configuration on standard input only. The launcher reads it, up to 64 KiB, into
   the environment of the `docker` client it then starts, so it appears in no argument
   list. It refuses an empty input or a longer one with exit code 64.
-- **A slot's cycle.** The [Tart Backend](../core/tart-backend.md#tart-backend) in the CLI document
+- **A slot's cycle.** The [Tart Backend](../core/tart-backend.md#tart-backend) in the library documentation
   has the budgets and texts. For each job, a slot:
   1. checks the golden VM and the host prerequisites, and waits until the Mac has a
      primary network;
@@ -103,8 +106,40 @@ defines it, in `runtime::tart`, `golden` and `build::golden`.
   6. when the job ends, exports diagnostics for a diagnostics-enabled pool, stops the
      VM and deletes it, so no job VM outlives its job.
 - **Who deletes what.** A job VM is deleted by its slot, on every path out of the
-  cycle; by the stop sequence; by its shim when the CLI dies, within 15 s; and by the
+  cycle; by the stop sequence; by its shim when the host process dies, within 15 s; and by the
   next `start`, which deletes a configured pool's leftovers without exporting their
   diagnostic evidence and reports the loss in the log. A build makes its VM under the
   build name, renames it to the golden name only when it is complete, and deletes
   every other golden VM only after that. Before the rename, the previous golden VM stays in place. If the rename was interrupted, check the reported golden name when the outcome is unknown. A stop after the rename leaves the new VM active and skips the remaining cleanup. See [Stop and failure](../core/build-images.md#stop-and-failure).
+
+## The Docker Bridge
+
+`docker0`, the bridge of Docker's default network, has the address
+`192.168.128.1/24` in the golden VM and in every job VM cloned from it, from the
+first boot. The build writes it as `bip` in `/etc/docker/daemon.json` before it
+installs Docker, so Docker's first start creates the bridge there.
+
+The address keeps the bridge apart from the VM's own network. Softnet picks each
+VM's subnet from private ranges, and
+[Softnet 0.25.0's ranges](https://github.com/openai/softnet/blob/f9bdedb4db7686f466abc93f0b0a39e511a9cec1/lib/subnet_finder/mod.rs)
+leave `192.168.128.0/24` out. Without the setting, the golden VM stores the bridge
+that Docker placed during the build, normally at `172.17.0.0/16`, and every clone
+brings that address back, whatever its own subnet is. A job VM whose subnet falls
+inside that range then leaves the job's container unable to reach the VM's gateway,
+which is also its DNS server, as
+[the observation of two such VMs](https://github.com/axross/crewshed/issues/124#issuecomment-8128777633)
+records. [Setting Up Softnet](./mac-setup.md#setting-up-softnet) says to compare
+Softnet's ranges again at each upgrade.
+
+Compared with a bridge at `172.17.0.0/16`, a job meets these differences:
+
+- The gateway of the default network is not `172.17.0.1`, and its containers have
+  no `172.17` address. A job that hardcodes either one can break.
+- The first network that a job creates without naming a subnet normally gets
+  `172.17.0.0/16`, not `172.18.0.0/16`. The network that GitHub's runner creates
+  for a job with a job container or service containers is such a network.
+- Docker refuses a network that asks for a subnet overlapping `192.168.128.0/24`.
+- The default network has addresses for 253 containers, not 65,533.
+
+The fixed address does not protect a network that a job creates with a subnet of its
+own choice that overlaps the VM's subnet, or a Docker Swarm overlay network.

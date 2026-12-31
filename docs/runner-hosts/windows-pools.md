@@ -12,7 +12,7 @@ This page describes `main`. For an installed Marshal `v0.3.0`, use
 ## The Host Configuration
 
 Crewshed reads its configuration from `%LOCALAPPDATA%\crewshed\config.toml`, which its
-first start migrates from a `config.json` in that folder, the command line's JSON
+first start migrates from a `config.json` in that folder, the `marshal` command's JSON
 form. Start from
 [`config.example.toml`](../../hosts/windows-docker-desktop/config.example.toml), and
 see the Host configuration section of the
@@ -83,9 +83,9 @@ Tokens tab shows which have none.
 ### On-Demand Pools in the Resident Agent
 
 On-demand pools run in the resident agent of a build that contains them, from its
-TOML configuration. No published release does yet: the last command-line release
+TOML configuration. No published release does yet: the last `marshal` release
 builds a program tree that predates on-demand pools
-([The Last Command-Line Release](../core/release-artifacts.md#the-last-command-line-release)),
+([The last `marshal` release](../core/release-artifacts.md#the-last-command-line-release)),
 so these pools need a release that includes them. Build the runner image and meet the same Docker
 Desktop prerequisites before starting these pools.
 
@@ -113,7 +113,7 @@ container's resource limits and the cache boundaries, keep their meanings.
    created as [The Fine-Grained Token](./registration.md#the-fine-grained-token) describes, with its
    resource-owner and approval steps for an organisation-owned repository.
    Use Administration: Read and write; Actions: read is optional for job names.
-   The agent imports no token file; [Token Files of the Command Line](./registration.md#token-files-of-the-command-line)
+   The agent imports no token file; [Token files for `marshal`](./registration.md#token-files-of-the-command-line)
    says why.
 2. Arrange a quiet window, use **Stop all runners** before editing a running agent's file,
    and save the configuration. These controls stop every pool. A client using
@@ -244,7 +244,7 @@ cardinality fits and can overlap when overcommitted. Topology changes between
 observations can also create overlap. No CPU is reserved or exclusive.
 
 Discovery waits at most 30 seconds, and removing a leftover probe at most 5
-seconds; [CLI](../core/pool-runtime.md#cpu-placement) gives the exact budgets. Each slot uses one
+seconds; [CPU placement](../core/pool-runtime.md#cpu-placement) gives the exact budgets. Each slot uses one
 stable probe name, `<name>-cpu-probe-<index>`, and immutable marker
 `crewshed.cpu-probe=1`. A retry or restart removes that exact marked probe before
 creating another. Malformed/empty output, insufficient capacity, timeout, or

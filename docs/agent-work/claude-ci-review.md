@@ -14,9 +14,11 @@ description: Request one Claude CI review round and verify its workflow, reviewe
 
 ## Claude CI review from Claude Code
 
-A Claude Code run needs a completed review posted by `claude[bot]` on the
-requested pull request. Check [the selected provider](./independent-review.md#the-post-push-review)
-and [authority for the round](./delivery-grant.md#authorizing-delivery-operations).
+Use this procedure only when [provider selection](./independent-review.md#the-post-push-review)
+identifies Claude CI as the authorized provider.
+
+A Claude CI round needs a completed review posted by `claude[bot]` on the
+requested pull request. Check [authority for the round](./delivery-grant.md#authorizing-delivery-operations).
 Honor the run's [delivery choices](./host-permissions.md#what-each-answer-means).
 If the maintainer declines review, record the restriction and keep the pull
 request in draft with review unmet. Otherwise request a covered round without

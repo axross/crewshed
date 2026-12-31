@@ -10,7 +10,7 @@ description: "Which crates and licences are permitted, and where is an addition 
 
 A new crate MUST NOT be added without an entry here, and every crate in
 [`cli/Cargo.lock`](../../cli/Cargo.lock) has one. [`cli/deny.toml`](../../cli/deny.toml)
-allows crates.io only, one version of each crate, and the licences below. The CLI
+allows crates.io only, one version of each crate, and the licences below. The `cli/` workspace
 is unpublished, so it carries no licence field of its own; `deny.toml` ignores
 private crates for that reason. A Dependabot bump that raises new clippy warnings
 or adds a duplicate crate version arrives as a red pull request, and the
@@ -72,7 +72,7 @@ must move `cli/Cargo.lock` and `app/Cargo.lock` to the same version in one chang
 | `indexmap`, `hashbrown`, and `equivalent`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | The order-keeping map under `toml_edit`'s tables, and its hash map and lookup trait                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Apache-2.0 OR MIT for `indexmap` and `equivalent`, MIT OR Apache-2.0 for `hashbrown`        |
 
 `aho-corasick` and `memchr` are in the lockfile because `regex` lists them as
-optional, but the CLI's feature set (`std` and `unicode-perl`, no `perf`) does not
+optional, but the library's feature set (`std` and `unicode-perl`, no `perf`) does not
 build them. They are accepted under their MIT alternative, so the Unlicense is not
 on the allowlist and need not be.
 `serde_json`, `keyring-core`, `windows-native-keyring-store`, and the `tokio`
@@ -81,12 +81,16 @@ Their dependencies in the lockfile are `zmij` and `byteorder`, and `serde_json` 
 brings `itoa` and `memchr`, which the table already lists. `byteorder` is accepted
 under its MIT alternative, like `memchr`.
 
-The validator's JSON parser is in the crate, not a dependency. The rules under
-Validation Rules need order-preserving objects, the last-position duplicate rule,
-case-conflict errors, and number literals kept as text. The crate owns that parser,
-and the fixtures pin it. `serde_json` is for the agent's protocol only: the messages
-of version 2 are serialised and parsed with it, with only its `std` feature, and the
-validator never uses it.
+The private `crewshed-config` crate is a path dependency of `crewshed-core` and
+the command line. The core and the configuration crate both use `regex` and
+`toml_edit`. Only `crewshed-config` depends directly
+on `toml_parser`. The editor view uses
+`serde_json` to represent editable fields. The agent also uses `serde_json`
+with only its `std` feature to read and write protocol version 2 messages.
+
+`crewshed-config` owns the validator's JSON parser. The parser preserves object
+order and applies the last-position duplicate rule. It reports case conflicts
+and keeps number literals as text. The fixtures pin these rules.
 
 The reader implements serde's `Deserializer`, so a type that derives `Deserialize`
 can be read from the parsed tree. A failed read is an error, never a panic, and

@@ -11,13 +11,17 @@ use serde_json::Value;
 use crate::error::{Category, ErrorData, Reason, ReasonCode, Retry};
 use crate::event::Update;
 use crate::params::{
-    CancelParams, HelloParams, NoParams, OperationParams, Params, RemoveTokenParams,
-    SetTokenParams, StartParams, StateWaitParams, StopParams, SubscribeParams, UnsubscribeParams,
+    CancelParams, ConfigApplyParams, ConfigCheckParams, ConfigEditParams, ConfigReloadParams,
+    HelloParams, NoParams, OperationParams, Params, RemoveTokenParams, SetTokenParams,
+    SettingsParams, StartParams, StateWaitParams, StopParams, SubscribeParams, UnsubscribeParams,
+    VerifyTokensParams,
 };
 use crate::result::{
-    CoreStarted, CoreStatus, CoreVersions, Empty, Hello, OneOperation, Operations, OrPreview,
-    StopWithoutAnswer, Subscribed, TokenChanged, Tokens,
+    ConfigApplied, ConfigCheck, ConfigRead, CoreStarted, CoreStatus, CoreVersions, Empty, Hello,
+    OneOperation, Operations, OrPreview, StopWithoutAnswer, Subscribed, TokenChanged,
+    TokenVerification, Tokens,
 };
+use crate::settings::{SettingsChanged, SettingsView};
 use crate::state::State;
 
 /// the document that the command line prints, including the results that
@@ -66,9 +70,27 @@ pub fn command_line() -> CommandLine {
         ("operations show", written::<OneOperation>()),
         ("operations follow", written::<StopResult<OneOperation>>()),
         ("operations cancel", written::<OrPreview<OneOperation>>()),
+        ("config show", written::<ConfigRead>()),
+        ("config check", written::<ConfigCheck>()),
+        ("config create", written::<OrPreview<ConfigApplied>>()),
+        ("config set", written::<OrPreview<ConfigApplied>>()),
+        ("config unset", written::<OrPreview<ConfigApplied>>()),
+        ("config add-pool", written::<OrPreview<ConfigApplied>>()),
+        ("config remove-pool", written::<OrPreview<ConfigApplied>>()),
+        ("config add-volume", written::<OrPreview<ConfigApplied>>()),
+        (
+            "config remove-volume",
+            written::<OrPreview<ConfigApplied>>(),
+        ),
+        ("config apply", written::<OrPreview<ConfigApplied>>()),
+        ("config reload", written::<OrPreview<ConfigApplied>>()),
         ("tokens list", written::<Tokens>()),
         ("tokens set", written::<TokenChanged>()),
         ("tokens remove", written::<OrPreview<TokenChanged>>()),
+        ("tokens verify", written::<TokenVerification>()),
+        ("settings list", written::<SettingsView>()),
+        ("settings set", written::<OrPreview<SettingsChanged>>()),
+        ("settings unset", written::<OrPreview<SettingsChanged>>()),
         ("describe", written::<CommandLine>()),
     ]
     .into_iter()
@@ -82,7 +104,7 @@ pub fn command_line() -> CommandLine {
 }
 
 /// the methods of this version, in the order [`describe`] lists them.
-pub const METHODS: [&str; 19] = [
+pub const METHODS: [&str; 27] = [
     "core.hello",
     "core.ping",
     "core.status",
@@ -99,9 +121,17 @@ pub const METHODS: [&str; 19] = [
     "runners.start",
     "runners.stop",
     "runners.restart",
+    "config.read",
+    "config.check",
+    "config.edit",
+    "config.apply",
+    "config.reload",
     "tokens.list",
     "tokens.set",
     "tokens.remove",
+    "tokens.verify",
+    "settings.get",
+    "settings.set",
 ];
 
 /// the result of `core.describe`.
@@ -164,9 +194,17 @@ pub fn describe() -> Description {
             method::<StartParams, OneOperation>("runners.start"),
             method::<StopParams, OrPreview<OneOperation>>("runners.stop"),
             method::<StopParams, OrPreview<OneOperation>>("runners.restart"),
+            method::<NoParams, ConfigRead>("config.read"),
+            method::<ConfigCheckParams, ConfigCheck>("config.check"),
+            method::<ConfigEditParams, OrPreview<ConfigApplied>>("config.edit"),
+            method::<ConfigApplyParams, OrPreview<ConfigApplied>>("config.apply"),
+            method::<ConfigReloadParams, OrPreview<ConfigApplied>>("config.reload"),
             method::<NoParams, Tokens>("tokens.list"),
             method::<SetTokenParams, TokenChanged>("tokens.set"),
             method::<RemoveTokenParams, OrPreview<TokenChanged>>("tokens.remove"),
+            method::<VerifyTokensParams, TokenVerification>("tokens.verify"),
+            method::<NoParams, SettingsView>("settings.get"),
+            method::<SettingsParams, OrPreview<SettingsChanged>>("settings.set"),
         ],
         topics: vec![TopicDescription {
             name: "state".to_string(),

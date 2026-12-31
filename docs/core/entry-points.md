@@ -16,8 +16,8 @@ user-facing command is dispatched there, so the executable never serves protocol
 version 1.
 
 This is today's app, in which one executable is both the app and the agent. In the
-[core service](./core-service.md) design, the core is no part of a client: a
-[command line](./command-line.md) and the GUI both connect to it, and it outlives
+[core service](./core-service.md) design, the core is no part of a client: the
+[`crewshed` CLI](./command-line.md) and the GUI both connect to it, and it outlives
 them. Only a part of that
 design [is built](./core-service.md).
 
@@ -103,8 +103,8 @@ build that is run without `--test-root` is the real core of this computer.
 ## The Command Line Executable
 
 The package `crewshed` in `cli/command/` builds `crewshed`, the
-[command line](./command-line.md). No release holds it. It depends on the client
-library and not on `crewshed-core`, and starts the `crewshed-core` executable that
+[command line](./command-line.md). No release holds it. It uses the client
+library and `crewshed-config` for offline checks. It starts the `crewshed-core` executable that
 lies beside it, so a build of the whole workspace puts the two in one folder.
 The [available commands](./command-line.md#what-is-built) include
 `crewshed describe`, which prints the client library's schemas even when
@@ -154,7 +154,7 @@ the header and has the single error `configuration: must be an object`.
 A configuration larger than 1 MiB (1048576 bytes) is refused before it is parsed:
 `Host configuration cannot be read: <path>: the file is larger than 1048576 bytes (1 MiB)`,
 exit 1. Real configurations are a few kilobytes, so the limit only stops a mistaken
-path from being read whole. It is a rule of the CLI, pinned by
+path from being read whole. It is a rule of the library, pinned by
 `a_file_over_the_size_limit_is_rejected_without_being_parsed` in
 `cli/tests/command.rs`, which also checks a file of exactly 1 MiB is read.
 

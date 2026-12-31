@@ -97,7 +97,7 @@ fn a_failed_migration_write_keeps_its_json_plan_only_while_toml_is_absent() {
     let mut hub = Hub::new(run(), configured(&folder));
     std::fs::remove_file(folder.path().join("config.toml")).unwrap();
     folder.write("config.json", "{}");
-    let previous = &mut hub.configured.loaded;
+    let previous = Arc::make_mut(&mut hub.configured.loaded);
     previous.file = FileStatus::Missing;
     previous.in_use.as_mut().unwrap().origin = Origin::Json;
     previous.migration = Migration::Failed(MigrationFailure::WriteFailed("read only".into()));
@@ -409,7 +409,7 @@ async fn a_start_keeps_the_validated_json_when_its_conversion_could_not_be_writt
     rig.hub.configured = configured(&folder);
     // model a failed write without changing filesystem permissions.
     std::fs::remove_file(folder.path().join("config.toml")).unwrap();
-    let original = &mut rig.hub.configured.loaded;
+    let original = Arc::make_mut(&mut rig.hub.configured.loaded);
     original.file = FileStatus::Missing;
     original.in_use.as_mut().unwrap().origin = Origin::Json;
     original.migration = Migration::Failed(MigrationFailure::WriteFailed("read-only".into()));
@@ -419,7 +419,7 @@ async fn a_start_keeps_the_validated_json_when_its_conversion_could_not_be_writt
     let result = rig.hub.fleet.reading.join_next().await.unwrap();
     rig.hub.loaded(result);
     assert!(rig.hub.fleet.launch);
-    assert_eq!(rig.hub.configured.loaded, held);
+    assert_eq!(*rig.hub.configured.loaded, held);
     assert!(!folder.path().join("config.toml").exists());
 }
 
@@ -646,5 +646,116 @@ async fn only_a_runtime_failure_advances_a_waiting_restart_to_its_start() {
             }
             assert_eq!(op["result"]["failed_jobs"], json!([slot]), "{op}");
         }
+    }
+}
+
+#[tokio::test]
+async fn only_four_inspections_start_before_the_others_queue() {
+    let mut rig = Rig::new();
+    for _ in 0..36 {
+        rig.send(Ask::Inspect(None));
+        rig.hub.start_inspections(Profile::Axpc);
+    }
+    assert_eq!(rig.hub.inspections.len(), 4);
+    assert_eq!(rig.hub.inspection_calls.len(), 32);
+}
+
+#[test]
+fn an_immediate_reload_publishes_its_revision_even_with_identical_rendered_times() {
+    use crewshed_client::state::LastApply;
+    let mut rig = Rig::new();
+    let hub = &mut rig.hub;
+    let last = LastApply {
+        revision: hub.configured.revision.clone().unwrap(),
+        at: "2026-01-01T00:00:00.000Z".into(),
+        outcome: "applied".into(),
+        reason: None,
+    };
+    hub.writes.last = Some(last.clone());
+    hub.publish();
+    for _ in 0..2 {
+        let before = hub.revision();
+        let id = hub
+            .operations
+            .start("config.reload", client("test"), None, SystemTime::now());
+        hub.fleet.apply_id = Some(id.clone());
+        hub.finish_write(None, None);
+        // force the same millisecond in both snapshots.
+        hub.writes.last = Some(last.clone());
+        hub.publish();
+        assert_eq!(hub.revision(), before + 1);
+        assert_eq!(
+            hub.operations.find(&id).unwrap().state_revision,
+            Some(hub.revision())
+        );
+        hub.publish();
+        assert_eq!(hub.revision(), before + 1);
+    }
+}
+
+#[tokio::test]
+async fn a_save_survives_every_stage_of_a_delayed_restart() {
+    use crewshed_client::loss::RunnerRef;
+    use runners::Event;
+
+    for stage in ["reading", "checking", "waiting", "launching"] {
+        let folder = Folder::new();
+        folder.write("config.toml", TWO_POOLS);
+        let mut rig = Rig::new();
+        rig.hub.configured = configured(&folder);
+        let fleet = &mut rig.hub.fleet;
+        fleet.active = true;
+        fleet.since = Some(SystemTime::now());
+        fleet.profile = Some(Profile::Axpc);
+        let slot = RunnerRef {
+            pool: "d".into(),
+            slot: 1,
+        };
+        fleet.loss.runners.push(slot.clone());
+        fleet.loss.running_jobs.push(slot.clone());
+        rig.send(Ask::Restart(StopParams {
+            mode: StopMode::AfterJobs,
+            accept: Accept::Any,
+            ..StopParams::default()
+        }));
+        if stage != "reading" {
+            let result = rig.hub.fleet.reading.join_next().await.unwrap();
+            rig.hub.loaded(result);
+        }
+        if matches!(stage, "waiting" | "launching") {
+            rig.hub.event(Event::Checked(Ok(vec![slot.clone()])));
+            assert!(rig.hub.fleet.draining);
+        }
+        rig.send(Ask::Setting(
+            serde_json::from_value(json!({"key":"keep_awake","value":false})).unwrap(),
+        ));
+        assert!(rig.hub.setting.is_some(), "{stage}");
+        if stage == "launching" {
+            rig.hub.event(Event::Ended(None));
+        }
+        let result = settings::finished(&mut rig.hub.setting).await;
+        rig.hub.setting_finished(result);
+        let saved = configured(&folder);
+        assert_ne!(
+            saved.revision,
+            Some(crewshed_config::inspect::revision(TWO_POOLS.as_bytes()))
+        );
+        if stage == "reading" {
+            let result = rig.hub.fleet.reading.join_next().await.unwrap();
+            rig.hub.loaded(result);
+        }
+        if matches!(stage, "reading" | "checking") {
+            rig.hub.event(Event::Checked(Ok(vec![slot])));
+        }
+        if stage != "launching" {
+            rig.hub.event(Event::Ended(None));
+        }
+        assert!(rig.hub.fleet.launch, "{stage}");
+        rig.hub.publish();
+        assert_eq!(rig.hub.configured.revision, saved.revision, "{stage}");
+        assert!(
+            !rig.hub.state().borrow().settings.unwrap().keep_awake.on,
+            "{stage}"
+        );
     }
 }

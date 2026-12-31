@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::future::{Future, poll_fn};
 use std::pin::{Pin, pin};
 use std::rc::Rc;
+use std::sync::Arc;
 use std::task::Poll;
 
 use tokio::sync::{Mutex, Notify, mpsc, watch};
@@ -49,16 +50,28 @@ type SlotKey = (String, u32);
 /// why a slot that an edit stops is leaving, as its runner shows it.
 pub const LEAVING: &str = "the edit of the configuration stops it";
 
+pub(crate) type JobCheck =
+    Box<dyn Fn(&[(SlotKey, crate::runtime::job_marks::Activity)]) -> bool + Send + Sync>;
+
 /// an edit for the running core to apply: the new configuration, already written
 /// and in use, and its effect on each pool.
 pub struct ApplyOrder {
     pub plan: Plan,
     pub effects: Vec<Effect>,
+    pub cancelled: watch::Receiver<bool>,
+    pub reservation: Option<tokio::sync::OwnedMutexGuard<()>>,
+    pub(crate) check_jobs: Option<JobCheck>,
+    pub stopped_jobs: watch::Sender<Vec<(String, u32)>>,
+    /// the previous plan until work begins, then the surviving pools on interruption.
+    pub remaining: watch::Sender<Option<std::sync::Arc<Plan>>>,
+    #[cfg(test)]
+    pub test_root: Option<std::path::PathBuf>,
 }
 
 /// the pools of a plan on one backend, with their state on the agent's board.
 pub struct AgentCore<'a, B, K, R> {
     pub backend: &'a B,
+    pub turn: Arc<Mutex<()>>,
     pub clock: &'a K,
     pub registrar: &'a R,
     pub tokens: &'a StoreTokens,
@@ -109,9 +122,6 @@ struct Running<'a, K> {
     /// the pools refused while Marshal's lock was not free, which start once it is.
     held: RefCell<Vec<PoolSpec>>,
     held_added: Notify,
-    /// held by an apply, and by the start of a pool a token let in, so neither sees
-    /// the other's pools half changed.
-    turn: Mutex<()>,
     /// the pools of the configuration in use, which a slot left by a stop that ran
     /// late starts from once its worker has ended.
     wanted: RefCell<Vec<PoolSpec>>,
@@ -162,8 +172,19 @@ fn holds_slots<K>(running: &Running<'_, K>, pool: &str) -> bool {
 
 /// whether `name` is a container of `pool`'s slot `slot`, as `<pool>-<slot>-<stamp>`.
 fn is_slot_container(name: &str, pool: &str, slot: u32) -> bool {
-    name.strip_prefix(&format!("{pool}-{slot}-"))
-        .is_some_and(|stamp| parse_stamp(stamp).is_some())
+    container_slot(name) == Some((pool, slot))
+}
+
+/// the runner prefix and slot that stopping a slot would match, including older second stamps.
+pub(crate) fn container_slot(name: &str) -> Option<(&str, u32)> {
+    let (head, stamp) = name.rsplit_once('-')?;
+    let (prefix, number) = head.rsplit_once('-')?;
+    let slot = number.parse::<u32>().ok()?;
+    if number.starts_with(['+', '0']) {
+        return None;
+    }
+    parse_stamp(stamp)?;
+    Some((prefix, slot))
 }
 
 impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
@@ -433,7 +454,6 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
             waiting: RefCell::new(waiting),
             held: RefCell::new(Vec::new()),
             held_added: Notify::new(),
-            turn: Mutex::new(()),
             wanted: RefCell::new(wanted),
             late: RefCell::new(Vec::new()),
             late_added: Rc::new(Notify::new()),
@@ -605,7 +625,7 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
                 () = self.clock.sleep(delay) => {},
             }
         }
-        let _turn = running.turn.lock().await;
+        let _turn = self.turn.lock().await;
         if *stop.borrow() || *self.drain.borrow() {
             return;
         }
@@ -614,7 +634,7 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
             () = wait_for_stop(&mut stopping) => return,
             ready = self.admit_waiting(running) => ready,
         };
-        self.prepare_and_start(ready, running, stop).await;
+        self.prepare_and_start(ready, running, stop, None).await;
     }
 
     fn publish_cleanup(&self, view: &ListenerView) {
@@ -702,13 +722,13 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
                 changes.mark_changed();
                 continue;
             }
-            let _turn = running.turn.lock().await;
+            let _turn = self.turn.lock().await;
             let ready = tokio::select! {
                 biased;
                 () = wait_for_stop(&mut stopping) => return,
                 ready = self.admit_waiting(running) => ready,
             };
-            self.prepare_and_start(ready, running, stop).await;
+            self.prepare_and_start(ready, running, stop, None).await;
         }
     }
 
@@ -719,6 +739,7 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
         pools: Vec<PoolSpec>,
         running: &Running<'a, K>,
         stop: &watch::Receiver<bool>,
+        cancelled: Option<&watch::Receiver<bool>>,
     ) {
         if pools.is_empty() {
             return;
@@ -726,6 +747,9 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
         if let Ok(Preparation { prepared, refused }) =
             prepare_admitted(self.backend, pools, self.marshal, self.log, self.board).await
         {
+            if cancelled.is_some_and(|flag| *flag.borrow()) {
+                return;
+            }
             for pool in &prepared {
                 self.start_slots(pool.slot_specs(), running, stop);
             }
@@ -777,7 +801,7 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
             if !self.marshal.is_free() {
                 continue;
             }
-            let _turn = running.turn.lock().await;
+            let _turn = self.turn.lock().await;
             if *stop.borrow() || *self.drain.borrow() {
                 continue;
             }
@@ -837,14 +861,15 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
         loop {
             let order = tokio::select! {
                 () = wait_for_stop(&mut stopping) => return,
-                order = orders.recv() => match order {
+                order = tokio::task::unconstrained(orders.recv()) => match order {
                     Some(order) => order,
                     None => return,
                 },
             };
             let outcome = tokio::select! {
+                biased;
                 () = wait_for_stop(&mut stopping) => return,
-                outcome = self.apply(&order.plan, &order.effects, running, stop) => outcome,
+                outcome = self.apply(&order, running, stop) => outcome,
             };
             self.applied.send_replace(outcome.err());
         }
@@ -859,11 +884,12 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
     /// Start all, and the other pools take their effects all the same.
     async fn apply(
         &self,
-        plan: &Plan,
-        effects: &[Effect],
+        order: &ApplyOrder,
         running: &Running<'a, K>,
         stop: &watch::Receiver<bool>,
     ) -> Result<(), String> {
+        let plan = &order.plan;
+        let effects = &order.effects;
         let pools = match pools_from_plan(plan) {
             Ok(pools) => pools,
             Err(error) => {
@@ -872,34 +898,82 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
                 return Err(error.to_string());
             }
         };
-        let _turn = running.turn.lock().await;
-        running.wanted.borrow_mut().clone_from(&pools);
-        self.board.expect_image(image_name(plan));
+        // the service reserves the turn before its last loss check. the resident
+        // agent sends orders without a reservation and takes the turn here.
+        let _turn = match &order.reservation {
+            Some(_) => None,
+            None => Some(self.turn.lock().await),
+        };
+        let mut drain = self.drain.subscribe();
+        if *drain.borrow() {
+            let _ = drain.wait_for(|draining| !*draining).await;
+        }
+        if *order.cancelled.borrow() {
+            return Ok(());
+        }
+        #[cfg(test)]
+        if let Some(root) = &order.test_root
+            && root.join("hold-before-stop").exists()
+        {
+            std::fs::write(root.join("before-stop"), []).unwrap();
+            while root.join("hold-before-stop").exists() {
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+            if *order.cancelled.borrow() {
+                return Ok(());
+            }
+        }
+        // a late slot or token must not revive a pool from an abandoned order.
+        let abandoned = || {
+            if !*order.cancelled.borrow() {
+                return false;
+            }
+            let changed: BTreeSet<_> = effects
+                .iter()
+                .filter(|effect| effect.change != Change::Unchanged)
+                .map(|effect| effect.pool.as_str())
+                .collect();
+            let mut remaining = plan.clone();
+            let mut active = BTreeMap::new();
+            for ((name, number), slot) in running.slots.borrow().iter() {
+                if !*slot.stop.borrow() {
+                    active.insert(name.clone(), *number);
+                }
+            }
+            remaining.entries.retain_mut(|entry| {
+                if !changed.contains(entry.name.as_str()) {
+                    return true;
+                }
+                let Some(&slots) = active.get(&entry.name) else {
+                    return false;
+                };
+                entry.slots = slots;
+                if let Some(listener) = running.listeners.borrow().get(&entry.name) {
+                    listener.capacity.send_replace(slots);
+                }
+                true
+            });
+            order
+                .remaining
+                .send_replace(Some(std::sync::Arc::new(remaining)));
+            for pools in [
+                &running.wanted,
+                &running.deferred,
+                &running.waiting,
+                &running.held,
+            ] {
+                pools
+                    .borrow_mut()
+                    .retain(|pool| !changed.contains(pool.name.as_str()));
+            }
+            true
+        };
         let spec = |name: &str| pools.iter().find(|pool| pool.name == name).cloned();
         let steps: Vec<(&str, Step)> = effects
             .iter()
             .map(|effect| (effect.pool.as_str(), self.step(effect, running)))
             .collect();
 
-        let deadline = Instant::now() + self.times.exit_deadline;
-        let mut ending_listeners = Vec::new();
-        for (pool, step) in &steps {
-            if let Some(listener) = running.listeners.borrow().get(*pool) {
-                match step {
-                    Step::Remove | Step::Restart => {
-                        listener.coordinator.stop(deadline);
-                        listener.stop.send_replace(true);
-                        ending_listeners.push((*pool, listener.ended.clone()));
-                    }
-                    Step::StartNew | Step::StopAbove(_) => {
-                        if let Some(new) = spec(pool) {
-                            listener.capacity.send_replace(new.slots);
-                        }
-                    }
-                    Step::Nothing | Step::Rewait => {}
-                }
-            }
-        }
         let mut leaving = Vec::new();
         for (pool, step) in &steps {
             let keep = match step {
@@ -918,6 +992,50 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
                     })
                     .map(|(key, _)| key.clone()),
             );
+        }
+        if let Some(check) = &order.check_jobs {
+            use crate::runtime::job_marks::Activity;
+            let rows = self.board.slot_rows();
+            let names: BTreeMap<_, _> = rows
+                .iter()
+                .filter_map(|row| Some((row.name.as_str(), row.state.registered_name()?)))
+                .collect();
+            let jobs: Vec<_> = leaving
+                .iter()
+                .filter_map(|(pool, number)| {
+                    let name = names.get(format!("{pool} slot {number}").as_str())?;
+                    Some(((pool.clone(), *number), self.backend.job_activity(name)))
+                })
+                .collect();
+            if !check(&jobs) {
+                return Err("a job on a runner to be stopped needs confirmation".into());
+            }
+            order.stopped_jobs.send_replace(
+                jobs.into_iter()
+                    .filter_map(|(key, activity)| (activity == Activity::Busy).then_some(key))
+                    .collect(),
+            );
+        }
+        running.wanted.borrow_mut().clone_from(&pools);
+        self.board.expect_image(image_name(plan));
+        let deadline = Instant::now() + self.times.exit_deadline;
+        let mut ending_listeners = Vec::new();
+        for (pool, step) in &steps {
+            if let Some(listener) = running.listeners.borrow().get(*pool) {
+                match step {
+                    Step::Remove | Step::Restart => {
+                        listener.coordinator.stop(deadline);
+                        listener.stop.send_replace(true);
+                        ending_listeners.push((*pool, listener.ended.clone()));
+                    }
+                    Step::StartNew | Step::StopAbove(_) => {
+                        if let Some(new) = spec(pool) {
+                            listener.capacity.send_replace(new.slots);
+                        }
+                    }
+                    Step::Nothing | Step::Rewait => {}
+                }
+            }
         }
         let listeners_ended = async {
             let mut late = Vec::new();
@@ -963,6 +1081,19 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
             .listeners
             .borrow_mut()
             .retain(|_, listener| !*listener.ended.borrow());
+        let _ = drain.wait_for(|draining| !*draining).await;
+        #[cfg(test)]
+        if let Some(root) = &order.test_root
+            && root.join("hold-apply-before-start").exists()
+        {
+            std::fs::write(root.join("apply-before-start"), []).unwrap();
+            while root.join("hold-apply-before-start").exists() {
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        }
+        if abandoned() {
+            return Ok(());
+        }
         // the slots that leave were stopped under the pools they ran in
         self.backend.use_plan(plan);
         forget_macos_without_a_macos_pool(self.board, plan);
@@ -1045,7 +1176,16 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
         }
         let (admitted, waiting) = self.admit_pools(fresh).await;
         running.waiting.borrow_mut().extend(waiting);
-        self.prepare_and_start(admitted, running, stop).await;
+        let _ = drain.wait_for(|draining| !*draining).await;
+        if abandoned() {
+            return Ok(());
+        }
+        self.prepare_and_start(admitted, running, stop, Some(&order.cancelled))
+            .await;
+        if abandoned() {
+            return Ok(());
+        }
+        order.remaining.send_replace(None);
         if failures.is_empty() {
             Ok(())
         } else {
@@ -1246,14 +1386,14 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
                         if changed.is_err() {
                             return;
                         }
-                        let _turn = running.turn.lock().await;
+                        let _turn = self.turn.lock().await;
                         self.start_deferred(running, stop).await;
                         continue;
                     }
                 }
             };
             let (key, _) = running.late.borrow_mut().remove(at);
-            let _turn = running.turn.lock().await;
+            let _turn = self.turn.lock().await;
             if !self.finish_slot(&key, running).await {
                 continue;
             }
@@ -1300,7 +1440,7 @@ impl<'a, B: Backend, K: Clock, R: Registrar> AgentCore<'a, B, K, R> {
         let (ready, waits) = self.admit_pools(free).await;
         running.waiting.borrow_mut().extend(waits);
         if !ready.is_empty() {
-            self.prepare_and_start(ready, running, stop).await;
+            self.prepare_and_start(ready, running, stop, None).await;
         }
     }
 }
@@ -1346,5 +1486,12 @@ mod tests {
         assert!(!is_slot_container("ci-1-2-20261112091204118", "ci", 1));
         assert!(is_slot_container("ci-1-2-20261112091204118", "ci-1", 2));
         assert!(!is_slot_container("ci-1-probe", "ci", 1));
+        assert!(is_slot_container(
+            "axpc-old-2-20261112091204",
+            "axpc-old",
+            2
+        ));
+        assert!(!is_slot_container("ci-01-20261112091204", "ci", 1));
+        assert!(!is_slot_container("ci-+1-20261112091204", "ci", 1));
     }
 }

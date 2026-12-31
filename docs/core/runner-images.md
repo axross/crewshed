@@ -8,16 +8,16 @@ description: "Which image labels, checks and ages permit a pool to start?"
 
 ## The Image Contract
 
-The CLI runs jobs only in an image built for its run contract: the argument lists,
+The library runs jobs only in an image built for its run contract: the argument lists,
 the launcher, and the labels under [Backend](./docker-backend.md#backend), and what they need from the
-image. The image declares the contract it was built for, and the CLI checks it
+image. The image declares the contract it was built for, and the library checks it
 before any pool runs and before each job.
 
 | Module                | Holds                                                                                    |
 | --------------------- | ---------------------------------------------------------------------------------------- |
-| `image::contract`     | The label names, and this CLI's contract version, read from the embedded Dockerfile      |
+| `image::contract`     | The label names, and the library's contract version, read from the embedded Dockerfile   |
 | `image::definition`   | The image definition embedded in the binary, and the debug-only test definition          |
-| `image::archive`      | The build context: a ustar archive of the definition, written by the CLI itself          |
+| `image::archive`      | The build context: a ustar archive of the definition, written by the library itself      |
 | `image::check`        | The image check's format and outcomes, the refusal, the freshness warnings, and `status` |
 | `image::runner`       | The runner record: each declared runner version's release date and osx-arm64 SHA-256     |
 | `image::macos_base`   | The macOS base record and its age warnings                                               |
@@ -38,7 +38,7 @@ two on its command line, because they describe the build, not the definition.
 | `com.github.axross.crewshed.image`           | `actions-runner`, which the prune filters by    | `build`        |
 | `com.github.axross.crewshed.built`           | The build time, in Unix seconds                 | `build`        |
 
-The CLI's own contract version is read from the same embedded Dockerfile when the
+The library's own contract version is read from the same embedded Dockerfile when the
 binary is compiled, so the two cannot drift inside one binary; a Dockerfile without
 a well-formed version does not compile. The version rises when the run contract
 changes or the image must provide something it did not. The two runner lines the
@@ -73,7 +73,7 @@ refuses jobs rather than run one that expects `gh` in an image without it.
 release is pinned and refreshed.
 Contract 4 comes with names that differ from Marshal 0.3.0's: the image labels, the
 two container labels and the golden VM's launcher, as
-[the names page](./host-names.md#names-that-differ-from-marshal-030) lists. The CLI
+[the names page](./host-names.md#names-that-differ-from-marshal-030) lists. The library
 reads the new label keys and the new golden VM names only, so every image and golden
 VM that Marshal built is refused, and every host builds them again.
 
@@ -115,15 +115,15 @@ golden macOS VM when a macOS pool is configured. It takes 4 s at the most on axp
 a `restart`, which take 28 s at the most, so it ends at 32 s on axpc and 34 s on axmc,
 inside the 35 s wait.
 
-| Outcome            | When                                                                         |
-| ------------------ | ---------------------------------------------------------------------------- |
-| Matching           | Inspect succeeds, and the contract label equals the CLI's                    |
-| Mismatched         | Inspect succeeds, but the contract label is missing, malformed, or different |
-| Missing            | Inspect fails, and the listing succeeds with empty output                    |
-| Docker unavailable | Any other failure, or the 4 s running out                                    |
+| Outcome            | When                                                                           |
+| ------------------ | ------------------------------------------------------------------------------ |
+| Matching           | Inspect succeeds, and the contract label equals the library's contract version |
+| Mismatched         | Inspect succeeds, but the contract label is missing, malformed, or different   |
+| Missing            | Inspect fails, and the listing succeeds with empty output                      |
+| Docker unavailable | Any other failure, or the 4 s running out                                      |
 
 On axmc the check reads the golden VM instead, from the VM names alone, as the
-[Tart Backend](./tart-backend.md#tart-backend) describes: a matching golden VM carries this CLI's
+[Tart Backend](./tart-backend.md#tart-backend) describes: a matching golden VM carries the library's
 golden VM version and image contract version, a missing one is `missing`, and any
 other is mismatched. Their messages are
 `the golden VM <name> has golden VM version <g> and image contract <m>, but this CLI needs golden VM version <G> and image contract <n>`

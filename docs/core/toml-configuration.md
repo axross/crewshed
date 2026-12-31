@@ -271,7 +271,7 @@ valid document.
 ### One Rule Set, Two Readers
 
 A JSON reader and a TOML reader produce the same tree of values, and one rule set in
-`cli/src/validate/` checks both:
+`cli/config/src/validate/` checks both:
 
 ```text
 JSON bytes --JSON reader--+

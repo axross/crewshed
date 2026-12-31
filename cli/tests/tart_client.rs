@@ -618,7 +618,7 @@ fn build_vm_names_are_linux_and_the_time() {
 fn the_golden_vm_name_records_the_versions_and_the_build_second() {
     let runner = declared_label(RUNNER_VERSION_LABEL).unwrap();
     let current = GoldenVmName::current(at(1_709_618_828_999)).unwrap();
-    assert_eq!(GOLDEN_VM_VERSION, 3);
+    assert_eq!(GOLDEN_VM_VERSION, 4);
     assert_eq!(current.golden_version, GOLDEN_VM_VERSION);
     assert_eq!(current.contract_version, CONTRACT_VERSION);
     assert_eq!(current.runner_version, runner);
@@ -711,13 +711,16 @@ fn only_exact_names_read_back() {
 fn a_vm_under_marshals_prefixes_is_none_of_this_clis() {
     let job = concat!("mar", "shal-job-example-1-20240305060708009");
     let build = concat!("mar", "shal-build-linux-20240305060708009");
-    let golden = concat!("mar", "shal-golden-linux-g3-c4-r2.337.0-20240305060708");
-    for name in [job, build, golden] {
+    let golden = format!(
+        "{}-golden-linux-g{GOLDEN_VM_VERSION}-c{CONTRACT_VERSION}-r2.337.0-20240305060708",
+        concat!("mar", "shal")
+    );
+    for name in [job, build, &golden] {
         assert_eq!(parse_job_vm_name(name), None, "{name}");
         assert_eq!(parse_build_vm_name(name), None, "{name}");
         assert_eq!(GoldenVmName::parse(name), None, "{name}");
     }
-    assert!(clone_source(&[local(golden)]).is_none());
+    assert!(clone_source(&[local(&golden)]).is_none());
 }
 
 fn local(name: &str) -> VmEntry {

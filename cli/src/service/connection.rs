@@ -21,7 +21,8 @@ use crewshed_client::error::RpcError;
 use crewshed_client::event::{self, Content, CoreEnding, Ended, Update};
 use crewshed_client::params::{
     CancelParams, ClientInfo, HelloParams, NoParams, OperationParams, Params, StartParams,
-    StateWaitParams, StopParams, SubscribeParams, Topic, UnsubscribeParams, decode,
+    StateWaitParams, StopParams, SubscribeParams, Topic, UnsubscribeParams, VerifyTokensParams,
+    decode,
 };
 use crewshed_client::result::{Empty, Hello, Subscribed};
 use crewshed_client::state::State;
@@ -558,6 +559,12 @@ impl Session {
                     .map(|_| CATALOGUE.get_or_init(crewshed_client::catalogue::describe));
                 self.result(id, answer).await
             }
+            "settings.get" => {
+                let current = self.current();
+                let answer = read::<NoParams>(params)
+                    .and_then(|_| current.settings_view().ok_or_else(errors::fault));
+                self.result(id, answer).await
+            }
             "state.get" => {
                 let current = self.current();
                 let answer = read::<NoParams>(params).map(|_| &*current);
@@ -594,6 +601,14 @@ impl Session {
     /// hands a request that the hub answers to it.
     async fn ask(&mut self, id: Id, method: &str, params: Option<&Value>) -> Goes {
         let ask = match method {
+            "config.read" => read::<NoParams>(params).map(|_| Ask::Inspect(None)),
+            "config.check" => read(params).map(|params| Ask::Inspect(Some(params))),
+            "config.edit" => read(params).map(Ask::Edit),
+            "config.apply" => read(params).map(Ask::Apply),
+            "config.reload" => read(params).map(Ask::Reload),
+            "settings.set" => read(params).map(Ask::Setting),
+            "tokens.verify" => read::<VerifyTokensParams>(params)
+                .map(|params| Ask::Tokens(TokenRequest::Verify(params.owner))),
             "tokens.list" => read::<NoParams>(params).map(|_| Ask::Tokens(TokenRequest::List)),
             "tokens.set" => read(params).map(TokenRequest::Set).map(Ask::Tokens),
             "tokens.remove" => read(params).map(TokenRequest::Remove).map(Ask::Tokens),

@@ -48,8 +48,9 @@ After a stop for sleep or a network change, runners stay stopped even with
 `resume_after_stop` on. The state gives the reason. Use `crewshed runners start`
 to start them again.
 
-The core runs no builds and writes no settings. It leaves the current GUI's
-login start alone. Nothing replaces an older core. On Windows the core does
+The core saves [lifecycle settings](./protocol-v3.md#settings) and leaves the
+current GUI's login start alone. It ignores the GUI's `start_runners_on_launch`
+key. The core runs no builds. Nothing replaces an older core. On Windows the core does
 not yet prevent sleep. [#365](https://github.com/axross/crewshed/issues/365)
 covers that work.
 

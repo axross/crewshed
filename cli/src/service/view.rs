@@ -6,6 +6,7 @@ use std::time::SystemTime;
 
 use crewshed_client::error::{Problem, ReasonCode};
 use crewshed_client::operation::Operation;
+use crewshed_client::settings::{LoginEntry, Preference, Settings};
 use crewshed_client::state::{
     Activity, Configuration, Diagnostics, InUse, Migration as MigrationView, OnDemand, Pool,
     Runner, Runners, State, StopReason,
@@ -14,15 +15,14 @@ use crewshed_client::token::{Owner, TokenEntry, TokenError};
 
 use crate::agent::migration_failure_text;
 use crate::host_config::{FileStatus, Migration, Origin};
+use crate::lifecycle_settings::{InEffect, Setting};
 use crate::runtime::diagnostic::BUNDLE_QUOTA;
 use crate::token_store::TokenKey;
+use crate::validate::findings::Finding;
 use crate::validate::{Entry, PoolTarget};
 
 use super::config::{Configured, TokenFact};
 use super::time::rfc3339;
-
-/// the most problems of a configuration in one list.
-pub(super) const MAX_PROBLEMS: usize = 100;
 
 /// what does not change after the start of this run of the core.
 pub(super) struct Run {
@@ -45,6 +45,21 @@ pub(super) fn state(
         .map_or(&[], |in_use| &in_use.plan.entries);
     let since = rfc3339(run.since);
     let (repositories, organizations) = token_entries(configured, entries);
+    let lifecycle = configured
+        .loaded
+        .in_use
+        .as_ref()
+        .and_then(|current| current.plan.settings.as_ref())
+        .map(|settings| settings.lifecycle)
+        .unwrap_or_default();
+    let effective = InEffect::new(lifecycle);
+    let preference = |key| {
+        let value = effective.get(key);
+        Preference {
+            on: value.on,
+            defaulted: value.defaulted,
+        }
+    };
     State {
         state_revision: revision,
         run_id: run.run_id.clone(),
@@ -65,6 +80,15 @@ pub(super) fn state(
             restart_due: None,
         },
         configuration: configuration(configured),
+        settings: Some(Settings {
+            start_at_login: preference(Setting::StartAtLogin),
+            keep_awake: preference(Setting::KeepAwake),
+            stop_on_network_change: preference(Setting::StopOnNetworkChange),
+            resume_after_stop: preference(Setting::ResumeAfterStop),
+        }),
+        login_entry: Some(LoginEntry {
+            state: "unverified".into(),
+        }),
         repositories,
         organizations,
         pools: entries
@@ -101,20 +125,19 @@ fn stop_reason(configured: &Configured) -> StopReason {
     }
 }
 
+pub(super) fn problem(finding: &Finding) -> Problem {
+    Problem {
+        path: finding.path.clone(),
+        line: finding.line,
+        message: finding.message.clone(),
+    }
+}
+
 pub(super) fn configuration(configured: &Configured) -> Configuration {
     let loaded = &configured.loaded;
-    let problems = configured
-        .problems
-        .iter()
-        .take(MAX_PROBLEMS)
-        .map(|finding| Problem {
-            path: finding.path.clone(),
-            line: finding.line,
-            message: finding.message.clone(),
-        })
-        .collect();
-    let omitted = configured.problems.len().saturating_sub(MAX_PROBLEMS);
     Configuration {
+        revision: loaded.in_use.as_ref().and(configured.revision.clone()),
+        last_apply: None,
         path: configured.path.display().to_string(),
         status: match loaded.file {
             FileStatus::Valid => "valid",
@@ -133,8 +156,8 @@ pub(super) fn configuration(configured: &Configured) -> Configuration {
             read_at: rfc3339(in_use.read_at),
         }),
         migration: migration(&loaded.migration),
-        problems,
-        problems_omitted: u32::try_from(omitted).unwrap_or(u32::MAX),
+        problems: configured.problems.iter().map(problem).collect(),
+        problems_omitted: configured.problems_omitted,
     }
 }
 
@@ -215,7 +238,7 @@ fn pool(entry: &Entry, configured: &Configured, since: &str) -> Pool {
     };
     let fact = fact(configured, &key);
     let (store_error_kind, store_error_code) = match fact {
-        TokenFact::Unreadable { kind, code } => (Some(kind.word().to_string()), code),
+        TokenFact::Unreadable { kind, code, .. } => (Some(kind.word().to_string()), code),
         TokenFact::Stored | TokenFact::StoredButMissing | TokenFact::Missing => (None, None),
     };
     Pool {
@@ -240,7 +263,7 @@ fn pool(entry: &Entry, configured: &Configured, since: &str) -> Pool {
             })
             .collect(),
         // an on-demand pool registers under its scale set's name alone
-        labels: entry.scale_set.is_none().then(|| entry.labels.clone()),
+        labels: entry.scale_set.is_none().then(|| entry.labels.to_vec()),
         diagnostics: entry.diagnostics.then(|| Diagnostics {
             limit: BUNDLE_QUOTA,
             written: 0,

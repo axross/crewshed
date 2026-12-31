@@ -48,10 +48,10 @@ To upgrade by hand, for example when Crewshed cannot replace itself, quit Crewsh
 stops the runners, replace Marshal in Applications with the new version, and open it. The
 configuration, the logs, the golden VMs and the Keychain items are kept either way.
 
-With the command line still running, the app starts no runner and shows that Marshal
+With `marshal` still running, the app starts no runner and shows that Marshal
 is running, as [The check for Marshal](../core/foreground-instance.md#the-check-for-marshal)
-describes. Stop it with `marshal stop`, then remove the command line with the
-uninstall procedure of the guide at the last command-line release's tag, which
+describes. Stop it with `marshal stop`, then remove `marshal` with the
+uninstall procedure of the guide at the last `marshal` release's tag, which
 [The Last Command-Line Release](../core/release-artifacts.md#the-last-command-line-release)
 says how to open. For a manual copy at `~/.local/bin/marshal`, use that guide's macOS block under
 Migrating From a Manual Install instead. From then on the app runs the pools.

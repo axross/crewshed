@@ -10,7 +10,7 @@ While the main window is shown and not minimized, the session opens a second
 connection to the agent and holds the `github` subscription on it, renewing it every
 30 s and subscribing again when the agent answers `not_subscribed`. Hiding or
 minimizing the window closes that connection, which ends the subscription, so the
-agent collects GitHub display status only while someone can see the answer; [CLI](../core/github-status.md#github-status)
+agent collects GitHub display status only while someone can see the answer; [GitHub status](../core/github-status.md#github-status)
 owns the topic and what the agent does with it. The app tells the session when the
 window is shown, hidden, minimized or restored, from the window's events and from
 every place it shows or hides it.

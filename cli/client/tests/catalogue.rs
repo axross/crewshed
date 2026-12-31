@@ -17,16 +17,22 @@ use crewshed_client::event::{Changes, Content, Removals, Update};
 use crewshed_client::loss::{Accept, Evidence, Loss, RunnerRef};
 use crewshed_client::operation::{CancelledBy, Operation, OperationState, Progress, Report};
 use crewshed_client::params::{
-    CancelParams, ClientInfo, HelloParams, NoParams, OperationParams, ParamError, Params,
-    RemoveTokenParams, SetTokenParams, StartForm, StartParams, StateWaitParams, StopMode,
-    StopParams, SubscribeParams, Topic, UnsubscribeParams, decode,
+    CancelParams, ClientInfo, ConfigApplyParams, ConfigCheckParams, ConfigEditParams,
+    ConfigReloadParams, Edit, HelloParams, NoParams, OperationParams, ParamError, Params,
+    RemoveTokenParams, SetTokenParams, SettingsParams, StartForm, StartParams, StateWaitParams,
+    StopMode, StopParams, SubscribeParams, Topic, UnsubscribeParams, VerifyTokensParams, decode,
 };
 use crewshed_client::result::{
-    CoreStatus, Empty, Hello, OneOperation, Operations, OrPreview, Subscribed, TokenChanged, Tokens,
+    ConfigApplied, ConfigCheck, ConfigRead, CoreStatus, Empty, Hello, OneOperation, Operations,
+    OrPreview, PoolEffect, Subscribed, TokenChanged, TokenVerification, Tokens,
+};
+use crewshed_client::settings::{
+    LoginEntry, Preference, SettingKey, Settings, SettingsChanged, SettingsView,
 };
 use crewshed_client::state::{
-    Activity, Configuration, DiagnosticContainer, DiagnosticFinding, Diagnostics, InUse, Leftover,
-    Migration, OnDemand, PendingRegistration, Pool, Removed, Runner, Runners, State, StopReason,
+    Activity, Configuration, DiagnosticContainer, DiagnosticFinding, Diagnostics, InUse, LastApply,
+    Leftover, Migration, OnDemand, PendingRegistration, Pool, Removed, Runner, Runners, State,
+    StopReason,
 };
 use crewshed_client::token::{Owner, Token, TokenEntry, TokenError};
 use regex::Regex;
@@ -166,6 +172,8 @@ fn operation() -> Operation {
             message: "m".to_string(),
         }),
         result: Some(Report {
+            revision: None,
+            applied: None,
             removed: Some(vec![leftover()]),
             failed_jobs: Some(vec![runner_ref()]),
             leftovers: Some(vec![leftover()]),
@@ -290,6 +298,13 @@ fn pool() -> Pool {
 fn configuration() -> Configuration {
     Configuration {
         path: "/c/config.toml".to_string(),
+        revision: Some("r".into()),
+        last_apply: Some(LastApply {
+            revision: "r".into(),
+            at: "2026-01-02T03:04:05Z".into(),
+            outcome: "applied".into(),
+            reason: None,
+        }),
         status: "valid".to_string(),
         in_use: Some(InUse {
             source: "file".to_string(),
@@ -309,6 +324,29 @@ fn configuration() -> Configuration {
     }
 }
 
+fn settings() -> Settings {
+    let off = Preference {
+        on: false,
+        defaulted: true,
+    };
+    let on = Preference {
+        on: true,
+        defaulted: false,
+    };
+    Settings {
+        start_at_login: off,
+        keep_awake: on,
+        stop_on_network_change: on,
+        resume_after_stop: off,
+    }
+}
+
+fn login_entry() -> LoginEntry {
+    LoginEntry {
+        state: "unverified".into(),
+    }
+}
+
 fn state() -> State {
     State {
         state_revision: 1,
@@ -317,6 +355,8 @@ fn state() -> State {
         activity: activity(),
         runners: runners(),
         configuration: configuration(),
+        settings: Some(settings()),
+        login_entry: Some(login_entry()),
         repositories: vec![token_entry(Owner::Repository("o/r".to_string()))],
         organizations: vec![token_entry(Owner::Organization("o".to_string()))],
         pools: vec![pool()],
@@ -329,6 +369,14 @@ fn state() -> State {
     }
 }
 
+fn earlier_state() -> State {
+    State {
+        settings: None,
+        login_entry: None,
+        ..state()
+    }
+}
+
 fn update(content: Content) -> Value {
     written(&Update {
         subscription: "s".to_string(),
@@ -336,6 +384,42 @@ fn update(content: Content) -> Value {
         state_revision: 2,
         content,
     })
+}
+
+fn edit_samples() -> Vec<Edit> {
+    let pool = json!({
+        "name":"p", "repository":"o/r", "organization":"o", "runner_group":"g",
+        "labels":["x"], "os":"linux", "diagnostic_directory":"d", "scale_set":"s"
+    });
+    let volume = json!({"suffix":"s","mount_path":"/cache"});
+    vec![
+        Edit::Set {
+            pool: None,
+            key: "routing_label".into(),
+            value: json!("label"),
+        },
+        Edit::Set {
+            pool: Some("p".into()),
+            key: "labels".into(),
+            value: json!(["label"]),
+        },
+        Edit::Unset {
+            pool: Some("p".into()),
+            key: "labels".into(),
+        },
+        Edit::AddPool {
+            values: pool.as_object().unwrap().clone(),
+        },
+        Edit::RemovePool { pool: "p".into() },
+        Edit::AddVolume {
+            pool: "p".into(),
+            values: volume.as_object().unwrap().clone(),
+        },
+        Edit::RemoveVolume {
+            pool: "p".into(),
+            suffix: "s".into(),
+        },
+    ]
 }
 
 /// each method's parameters and results.
@@ -380,7 +464,27 @@ fn samples() -> BTreeMap<&'static str, (Vec<Value>, Vec<Value>)> {
             written(&OrPreview::Done(started())),
         ]
     };
-    let states = || vec![written(&state())];
+    let states = || vec![written(&state()), written(&earlier_state())];
+    let applied = |method: &str| {
+        vec![
+            written(&OrPreview::<ConfigApplied>::Preview { preview: loss() }),
+            written(&ConfigApplied {
+                revision: "r".into(),
+                effects: vec![],
+                repositories_released: vec![],
+                operation: Operation {
+                    method: method.into(),
+                    result: Some(Report {
+                        revision: Some("r".into()),
+                        applied: Some(false),
+                        failed_jobs: Some(vec![]),
+                        ..Report::default()
+                    }),
+                    ..operation()
+                },
+            }),
+        ]
+    };
     let status = CoreStatus {
         state_revision: 1,
         core_version: "1".to_string(),
@@ -497,6 +601,112 @@ fn samples() -> BTreeMap<&'static str, (Vec<Value>, Vec<Value>)> {
         ("runners.stop", (stop(), destructive())),
         ("runners.restart", (stop(), destructive())),
         (
+            "config.read",
+            (
+                none(),
+                vec![written(&ConfigRead {
+                    revision: Some("r".into()),
+                    status: "valid".into(),
+                    settings: serde_json::Map::new(),
+                    pools: vec![json!({"name":"p"})],
+                    problems: vec![],
+                    problems_omitted: 0,
+                })],
+            ),
+        ),
+        (
+            "config.check",
+            (
+                params(&[
+                    ConfigCheckParams::Disk {},
+                    ConfigCheckParams::File { file: "abc".into() },
+                    ConfigCheckParams::Edits {
+                        revision: "r".into(),
+                        edits: edit_samples(),
+                    },
+                ]),
+                vec![written(&ConfigCheck {
+                    valid: true,
+                    problems: vec![],
+                    problems_omitted: 0,
+                    effects: Some(vec![PoolEffect {
+                        pool: "p".into(),
+                        change: "added".into(),
+                        runners_before: 0,
+                        runners_after: 1,
+                        stops_runners: false,
+                    }]),
+                    repositories_released: Some(vec!["o/r".into()]),
+                })],
+            ),
+        ),
+        (
+            "config.edit",
+            (
+                params(&[
+                    ConfigEditParams {
+                        revision: "r".into(),
+                        edits: edit_samples(),
+                        preview: false,
+                        accept: Accept::Any,
+                        request_key: None,
+                    },
+                    ConfigEditParams {
+                        revision: "r".into(),
+                        edits: edit_samples(),
+                        preview: true,
+                        accept: Accept::Loss(loss()),
+                        request_key: Some("k".into()),
+                    },
+                ]),
+                applied("config.edit"),
+            ),
+        ),
+        (
+            "config.apply",
+            (
+                params(&[
+                    ConfigApplyParams {
+                        file: "abc".into(),
+                        revision: None,
+                        create: true,
+                        preview: false,
+                        accept: Accept::Any,
+                        request_key: None,
+                    },
+                    ConfigApplyParams {
+                        file: "abc".into(),
+                        revision: Some("r".into()),
+                        create: false,
+                        preview: true,
+                        accept: Accept::Loss(loss()),
+                        request_key: Some("k".into()),
+                    },
+                ]),
+                applied("config.apply"),
+            ),
+        ),
+        (
+            "config.reload",
+            (
+                params(&[
+                    ConfigReloadParams {
+                        revision: "r".into(),
+                        preview: false,
+                        accept: Accept::Any,
+                        request_key: None,
+                    },
+                    ConfigReloadParams {
+                        revision: "r".into(),
+                        preview: true,
+                        accept: Accept::Loss(loss()),
+                        request_key: Some("k".into()),
+                    },
+                ]),
+                applied("config.reload"),
+            ),
+        ),
+        (
             "tokens.list",
             (
                 none(),
@@ -550,6 +760,58 @@ fn samples() -> BTreeMap<&'static str, (Vec<Value>, Vec<Value>)> {
                 ],
             ),
         ),
+        (
+            "tokens.verify",
+            (
+                params(&[
+                    VerifyTokensParams { owner: None },
+                    VerifyTokensParams {
+                        owner: Some(Owner::Repository("o/r".into())),
+                    },
+                    VerifyTokensParams {
+                        owner: Some(Owner::Organization("o".into())),
+                    },
+                ]),
+                vec![written(&TokenVerification { tokens: vec![] })],
+            ),
+        ),
+        (
+            "settings.get",
+            (
+                none(),
+                vec![written(&SettingsView {
+                    settings: settings(),
+                    login_entry: login_entry(),
+                })],
+            ),
+        ),
+        (
+            "settings.set",
+            (
+                params(&[
+                    SettingsParams {
+                        key: SettingKey::KeepAwake,
+                        value: None,
+                        preview: true,
+                        accept: Accept::Loss(loss()),
+                    },
+                    SettingsParams {
+                        key: SettingKey::ResumeAfterStop,
+                        value: Some(false),
+                        preview: false,
+                        accept: Accept::Any,
+                    },
+                ]),
+                vec![
+                    written(&OrPreview::<SettingsChanged>::Preview { preview: loss() }),
+                    written(&OrPreview::Done(SettingsChanged {
+                        settings: settings(),
+                        login_entry: login_entry(),
+                        state_revision: 2,
+                    })),
+                ],
+            ),
+        ),
     ])
 }
 
@@ -580,9 +842,17 @@ fn the_catalogue_lists_exactly_the_methods_and_topics() {
             "runners.start",
             "runners.stop",
             "runners.restart",
+            "config.read",
+            "config.check",
+            "config.edit",
+            "config.apply",
+            "config.reload",
             "tokens.list",
             "tokens.set",
             "tokens.remove",
+            "tokens.verify",
+            "settings.get",
+            "settings.set",
         ]
     );
     let topics: Vec<&str> = description
@@ -780,9 +1050,11 @@ fn the_parameter_schemas_take_what_decoding_takes() {
 #[test]
 fn the_topics_schema_agrees_with_what_is_written() {
     let schema = &describe().topics[0].update;
-    let snapshot = update(Content::Snapshot {
-        snapshot: Box::new(state()),
-    });
+    let snapshot = |state| {
+        update(Content::Snapshot {
+            snapshot: Box::new(state),
+        })
+    };
     let changes = |changed: Changes| {
         update(Content::Changes {
             previous_state_revision: 1,
@@ -803,6 +1075,8 @@ fn the_topics_schema_agrees_with_what_is_written() {
         activity: Some(whole.activity),
         runners: Some(whole.runners),
         configuration: Some(whole.configuration),
+        settings: whole.settings,
+        login_entry: whole.login_entry,
         repositories: whole.repositories,
         organizations: whole.organizations,
         pools: whole.pools,
@@ -810,7 +1084,12 @@ fn the_topics_schema_agrees_with_what_is_written() {
         removed: whole.removed,
         operations: whole.operations,
     });
-    for value in [snapshot, all, changes(Changes::default())] {
+    for value in [
+        snapshot(state()),
+        snapshot(earlier_state()),
+        all,
+        changes(Changes::default()),
+    ] {
         if let Err(why) = wrong(schema, schema, &value) {
             panic!("{why}");
         }
@@ -932,6 +1211,56 @@ fn only_the_token_of_tokens_set_is_write_only() {
     }
 }
 
+#[test]
+fn verification_accepts_at_most_one_target_with_the_same_limits_as_storage() {
+    let repo = format!("{}/{}", "a".repeat(100), "b".repeat(100));
+    agree::<VerifyTokensParams>(
+        "tokens.verify",
+        &[
+            (json!({}), true),
+            (json!({"repository":null, "organization":null}), true),
+            (json!({"repository":repo, "organization":null}), true),
+            (json!({"repository":format!("{repo}a")}), false),
+            (json!({"repository":"o/.."}), false),
+            (json!({"organization":"a".repeat(100)}), true),
+            (json!({"organization":"a".repeat(101)}), false),
+            (json!({"organization":"a", "repository":"o/r"}), false),
+            (json!({"token":"t"}), false),
+        ],
+    );
+}
+
+#[test]
+fn settings_require_an_explicit_boolean_or_null_for_one_known_key() {
+    let mut cases = vec![
+        (json!({"value": true}), false),
+        (json!({"key":"keep_awake"}), false),
+        (
+            json!({"key":"start_runners_on_launch", "value":true}),
+            false,
+        ),
+        (json!({"key":"keep_awake", "value":"on"}), false),
+        (json!({"key":"keep_awake", "value":0}), false),
+    ];
+    for name in [
+        "start_at_login",
+        "keep_awake",
+        "stop_on_network_change",
+        "resume_after_stop",
+    ] {
+        let key = name.parse::<SettingKey>().unwrap();
+        assert_eq!(key.as_str(), name);
+        for value in [Some(true), Some(false), None] {
+            let request = json!({"key":name, "value":value});
+            let decoded = decode::<SettingsParams>(Some(&request)).unwrap();
+            assert_eq!(decoded.key, key);
+            assert_eq!(written(&decoded), request);
+            cases.push((request, true));
+        }
+    }
+    agree::<SettingsParams>("settings.set", &cases);
+}
+
 /// decodes a method's parameters as the core does, and gives them as they were taken.
 fn read(method: &str, params: &Value) -> Result<Value, ParamError> {
     fn to<P: Params>(params: &Value) -> Result<Value, ParamError> {
@@ -940,7 +1269,12 @@ fn read(method: &str, params: &Value) -> Result<Value, ParamError> {
     match method {
         "core.hello" => to::<HelloParams>(params),
         "core.ping" | "core.status" | "core.describe" | "state.get" | "operations.list"
-        | "tokens.list" => to::<NoParams>(params),
+        | "tokens.list" | "config.read" | "settings.get" => to::<NoParams>(params),
+        "settings.set" => to::<SettingsParams>(params),
+        "config.check" => to::<ConfigCheckParams>(params),
+        "config.edit" => to::<ConfigEditParams>(params),
+        "config.apply" => to::<ConfigApplyParams>(params),
+        "config.reload" => to::<ConfigReloadParams>(params),
         "core.stop" | "runners.stop" | "runners.restart" => to::<StopParams>(params),
         "state.wait" => to::<StateWaitParams>(params),
         "events.subscribe" => to::<SubscribeParams>(params),
@@ -950,6 +1284,7 @@ fn read(method: &str, params: &Value) -> Result<Value, ParamError> {
         "runners.start" => to::<StartParams>(params),
         "tokens.set" => to::<SetTokenParams>(params),
         "tokens.remove" => to::<RemoveTokenParams>(params),
+        "tokens.verify" => to::<VerifyTokensParams>(params),
         other => panic!("no parameter type is known for {other}"),
     }
 }
@@ -1287,9 +1622,12 @@ fn known(rules: &serde_json::Map<String, Value>, place: &str) {
                 "required",
                 "additionalProperties",
                 "items",
+                "minItems",
+                "maxItems",
                 "enum",
                 "const",
                 "oneOf",
+                "allOf",
                 "anyOf",
                 "minimum",
                 "maximum",
@@ -1464,7 +1802,11 @@ fn in_a_middle_item(params: &mut Value, at: &str) -> String {
 }
 
 /// the fields whose limit JSON Schema cannot express, each with a test of its own.
-const EXCEPTIONS: [(&str, &str); 1] = [("tokens.set", "params.token")];
+const EXCEPTIONS: [(&str, &str); 3] = [
+    ("config.check", "params.file"),
+    ("config.apply", "params.file"),
+    ("tokens.set", "params.token"),
+];
 
 /// guards the parameters that are added later.
 #[test]
@@ -1550,7 +1892,19 @@ fn every_text_of_a_parameter_has_a_limit_that_the_check_and_the_page_share() {
 
             let (field, list) = match place.strip_prefix("params.accept.loss.") {
                 Some(inner) => (inner.rsplit('.').next().unwrap(), inner.split('[').next()),
-                None => (place.strip_prefix("params.").unwrap(), None),
+                None => {
+                    let field = place
+                        .strip_prefix("params.edits[].")
+                        .or_else(|| place.strip_prefix("params."))
+                        .unwrap();
+                    let field = match field {
+                        "values.repository" => "repository",
+                        "values.organization" => "organization",
+                        "values.suffix" => "suffix",
+                        other => other,
+                    };
+                    (field, None)
+                }
             };
             let row = rows
                 .get(field)
@@ -1652,4 +2006,127 @@ fn no_schema_of_a_result_a_topic_or_an_error_states_a_text_limit() {
         assert!(!limits(&topic.update), "{}", topic.name);
     }
     assert!(!limits(&description.errors.data));
+}
+
+#[test]
+fn configuration_writes_require_the_matching_precondition_and_bound_file_bytes() {
+    agree::<ConfigApplyParams>(
+        "config.apply",
+        &[
+            (json!({"file":"","create":true}), true),
+            (json!({"file":"","revision":"r"}), true),
+            (json!({"file":"","create":false,"revision":"r"}), true),
+            (json!({"file":"","create":true,"revision":"r"}), false),
+            (json!({"file":"","create":false}), false),
+            (json!({"file":""}), false),
+            (json!({"revision":"r"}), false),
+        ],
+    );
+    agree::<ConfigReloadParams>(
+        "config.reload",
+        &[
+            (json!({"revision":"r"}), true),
+            (json!({}), false),
+            (json!({"revision":"r","file":""}), false),
+        ],
+    );
+    let description = describe();
+    let apply = description
+        .methods
+        .iter()
+        .find(|m| m.name == "config.apply")
+        .unwrap();
+    let file = &apply.params["properties"]["file"];
+    let row = &page_rows()["file"];
+    assert!(row.sent_in.contains("`config.apply`"));
+    assert_eq!(file["maxLength"], row.max);
+    assert!(
+        file["description"]
+            .as_str()
+            .unwrap()
+            .contains("1,048,576 UTF-8 bytes")
+    );
+    let full = "é".repeat(524_288);
+    assert!(decode::<ConfigApplyParams>(Some(&json!({"file":full,"create":true}))).is_ok());
+    let over = json!({"file":format!("{full}a"),"revision":"r"});
+    let error = decode::<ConfigApplyParams>(Some(&over)).unwrap_err();
+    assert_eq!(error.place(), "params.file");
+    assert_eq!(error.reason(), ReasonCode::InvalidParameter);
+}
+
+fn agree_on_edits(cases: &[(Value, bool)]) {
+    agree::<ConfigCheckParams>("config.check", cases);
+    agree::<ConfigEditParams>("config.edit", cases);
+}
+
+#[test]
+fn configuration_checks_and_writes_take_one_through_a_hundred_edits() {
+    for (count, taken) in [(0, false), (1, true), (100, true), (101, false)] {
+        let edits = vec![json!({"op":"remove_pool","pool":"p"}); count];
+        agree_on_edits(&[(json!({"revision":"r","edits":edits}), taken)]);
+    }
+}
+
+#[test]
+fn configuration_files_count_utf8_bytes_and_edits_apply_each_keys_bounds() {
+    let description = describe();
+    let schema = &description
+        .methods
+        .iter()
+        .find(|m| m.name == "config.check")
+        .unwrap()
+        .params;
+    let row = &page_rows()["file"];
+    let file = &schema["properties"]["file"];
+    assert_eq!((row.min, row.max), (0, 1_048_576));
+    assert!(row.sent_in.contains("`config.check`"));
+    assert_eq!(file["maxLength"], row.max);
+    assert!(
+        file["description"]
+            .as_str()
+            .unwrap()
+            .contains("1,048,576 UTF-8 bytes")
+    );
+    let full = "é".repeat(524_288);
+    let over = json!({"file":format!("{full}a")});
+    assert!(decode::<ConfigCheckParams>(Some(&json!({"file":full}))).is_ok());
+    let refused = decode::<ConfigCheckParams>(Some(&over)).unwrap_err();
+    assert_eq!(refused.place(), "params.file");
+    assert_eq!(refused.reason(), ReasonCode::InvalidParameter);
+    let set = |key: &str, value: &str| json!({"revision":"r","edits":[{"op":"set","key":key,"value":value}]});
+    for (key, maximum) in [
+        ("name", "é".repeat(64)),
+        ("scale_set", "a".repeat(45)),
+        ("organization", "a".repeat(100)),
+        (
+            "repository",
+            format!("{}/{}", "a".repeat(100), "b".repeat(100)),
+        ),
+    ] {
+        for (value, taken) in [(maximum.clone(), true), (format!("{maximum}x"), false)] {
+            agree_on_edits(&[
+                (set(key, &value), taken),
+                (
+                    json!({"revision":"r","edits":[{"op":"add_pool","values":{(key):value}}]}),
+                    taken,
+                ),
+            ]);
+        }
+    }
+    agree_on_edits(&[
+        (json!({"revision":"r"}), false),
+        (json!({"edits":[{"op":"remove_pool","pool":"p"}]}), false),
+        (
+            json!({"file":"","edits":[{"op":"remove_pool","pool":"p"}],"revision":"r"}),
+            false,
+        ),
+        (
+            json!({"revision":"r","edits":[{"op":"set","key":"labels","value":[["hidden"]]}]}),
+            false,
+        ),
+        (
+            json!({"revision":"r","edits":[{"op":"add_volume","pool":"p","values":{"suffix":1,"mount_path":"/"}}]}),
+            false,
+        ),
+    ]);
 }

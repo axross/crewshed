@@ -56,6 +56,7 @@ fn check(
                     "null" => value.is_null(),
                     "boolean" => value.is_boolean(),
                     "integer" => value.is_u64() || value.is_i64(),
+                    "number" => value.is_number(),
                     "string" => value.is_string(),
                     "array" => value.is_array(),
                     "object" => value.is_object(),
@@ -116,6 +117,11 @@ fn check(
                     return fail("not the constant");
                 }
             }
+            "allOf" => {
+                for part in rule.as_array().unwrap() {
+                    check(root, part, value, declared)?;
+                }
+            }
             "oneOf" | "anyOf" => {
                 let mut matched = 0;
                 for part in rule.as_array().unwrap() {
@@ -137,6 +143,18 @@ fn check(
             "maximum" => {
                 if value.as_u64().is_some_and(|n| n > rule.as_u64().unwrap()) {
                     return fail("above the maximum");
+                }
+            }
+            "minItems" => {
+                let least = usize::try_from(rule.as_u64().unwrap()).unwrap();
+                if value.as_array().is_some_and(|items| items.len() < least) {
+                    return fail("too few items");
+                }
+            }
+            "maxItems" => {
+                let most = usize::try_from(rule.as_u64().unwrap()).unwrap();
+                if value.as_array().is_some_and(|items| items.len() > most) {
+                    return fail("too many items");
                 }
             }
             "minLength" => {

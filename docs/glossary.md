@@ -35,19 +35,19 @@ explains how contributors choose new terms.
 
 **Routing Label** — A `runs-on` label selecting a pool. For an always-on pool, in JSON, missing or empty host `labels` falls back to the host label; an explicit list replaces it. TOML requires `routing_label`. A **Custom Label** adds a pool-specific choice alongside the runner’s platform labels. [Label selection](./core/toml-configuration.md#schema-version-1).
 
-**Runner Image** — The container image carrying the runner and job tools, built from a Dockerfile under `images/<name>/`. Its **Image Contract Version** is the positive integer in `com.github.axross.crewshed.contract`. The CLI compares it with the embedded Dockerfile’s contract before accepting the launcher, arguments and labels. [Image compatibility](./core/runner-images.md#the-image-contract).
+**Runner Image** — The container image carrying the runner and job tools, built from a Dockerfile under `images/<name>/`. Its **Image Contract Version** is the positive integer in `com.github.axross.crewshed.contract`. The `crewshed-core` library compares it with the embedded Dockerfile’s contract before accepting the launcher, arguments and labels. [Image compatibility](./core/runner-images.md#the-image-contract).
 
 **Shared Volume** — Storage mounted by successive runner containers, such as a package-cache volume. An ephemeral runner can leave data there for a later job. [Shared-storage threat model](./security/pool-isolation.md#shared-runner-storage-is-a-cache-poisoning-surface).
 
-**Shared Fixtures** — Configuration inputs under `tests/host-configuration/` used by the CLI tests. Their `expectations.json` records the required result for each input. [Configuration fixture contract](./core/configuration-fixtures.md#fixtures-and-tests).
+**Shared Fixtures** — Configuration inputs under `tests/host-configuration/` used by the library’s tests. Their `expectations.json` records the required result for each input. [Configuration fixture contract](./core/configuration-fixtures.md#fixtures-and-tests).
 
 <a id="marshal-and-the-agent"></a>
 
 ### Crewshed and the agent
 
-**CLI** — The `crewshed-core` library under `cli/`, still called the CLI after the historic `marshal` command. It is the library, not the **Command Line**. Its `validate`, `build` and `start` implement validation, image builds and foreground supervision. Current main exposes the library to the app and test helpers. [Library entry points](./core/entry-points.md).
+**crewshed-core** — The Rust library at the root of the `cli/` workspace. The app and test helpers use it. Its `validate`, `build` and `start` implement validation, image builds and foreground supervision. [Library entry points](./core/entry-points.md).
 
-**Supervisor** — The host process that keeps slots filled by requesting JIT credentials and starting a fresh runner after each job. This is the resident agent in Crewshed or the foreground `start` in command-line releases. [Registration and the slot loop](./core/pool-runtime.md#names-and-the-slot-loop).
+**Supervisor** — The host process that keeps slots filled by requesting JIT credentials and starting a fresh runner after each job. This is the resident agent in Crewshed or the foreground `marshal start` in releases of `marshal`. [Registration and the slot loop](./core/pool-runtime.md#names-and-the-slot-loop).
 
 **Resident Agent** — The long-running supervisor controlled over the local channel. It starts and stops runners, builds images and can remain up after a configuration, image or pool failure. It shares the foreground instance’s lock, channel and log directory, so they cannot run together. [Resident agent lifecycle](./core/resident-agent.md#the-agent).
 
@@ -67,7 +67,7 @@ explains how contributors choose new terms.
 
 **Protocol Version 3** — The designed JSON-RPC 2.0 protocol between the **Core Service** and its two clients, the **Command Line** and the GUI. The core serves only a part of it, and no release holds the core; today’s is **Protocol Version 2**. [Protocol version 3](./core/protocol-v3.md).
 
-**Command Line** — The `crewshed` command, a client of the **Core Service**. Only a part of it is built, and no release holds it. It is not the **CLI**, which is the library. [The command line](./core/command-line.md).
+**CLI** or **Command Line** — The `crewshed` command, a client of the **Core Service**. Only a part of it is built, and no release holds it. [The `crewshed` client](./core/command-line.md).
 
 **Snapshot** — The local state returned by `status` and the `state` topic. It includes state and reason, pools, runners, images and stop residue, without credentials. Its serialized size fits the 64 KiB message budget including its envelope. [Snapshot fields and truncation](./core/agent-protocol.md#the-snapshot).
 
@@ -119,11 +119,11 @@ explains how contributors choose new terms.
 
 ### Release names
 
-**Crewshed Release** — A `v<version>` tag on main and its GitHub release. The releases so far are of Marshal, and their files carry that name. The maintainer dispatches `release.yaml`; semantic-release chooses the version from the commits since the previous `v*` tag, as [Version Rules](./releases/versions.md#version-rules) describes. A release carries the Windows app executable, the unsigned per-user MSI that holds it, the signed and notarized Mac disk image, the update feed `latest.json` and `SHA256SUMS`, except `v0.1.0` and the CLI recovery release, the last command-line release, which carry the CLI binaries and, for the recovery release, its MSI and macOS pkg. The Mac update archive `marshal-<version>-macos-arm64.app.tar.gz`, which the Mac app updates from, comes from the second pull request of milestone M4 ([#235](https://github.com/axross/runners/pull/235)) on, so 0.3.0 has none and a feed with a Windows entry only ([availability record](./app/availability.md)). [Release record](./security/release-authority.md#a-release-is-published-only-from-a-dispatch-on-main).
+**Crewshed Release** — A `v<version>` tag on main and its GitHub release. The releases so far are of Marshal, and their files carry that name. The maintainer dispatches `release.yaml`; semantic-release chooses the version from the commits since the previous `v*` tag, as [Version Rules](./releases/versions.md#version-rules) describes. A release carries the Windows app executable, the unsigned per-user MSI that holds it, the signed and notarized Mac disk image, the update feed `latest.json` and `SHA256SUMS`, except `v0.1.0` and the CLI recovery release, the last release of `marshal`, which carry the `marshal` binaries and, for the recovery release, its MSI and macOS pkg. The Mac update archive `marshal-<version>-macos-arm64.app.tar.gz`, which the Mac app updates from, comes from the second pull request of milestone M4 ([#235](https://github.com/axross/runners/pull/235)) on, so 0.3.0 has none and a feed with a Windows entry only ([availability record](./app/availability.md)). [Release record](./security/release-authority.md#a-release-is-published-only-from-a-dispatch-on-main).
 
 **Marshal Installer** — In the app installation procedure, the unsigned, per-user Windows MSI containing `marshal-app.exe`, its licence notices and a Start menu entry. Its version is the release’s `X.Y.Z` or `0.0.0` for a dry run. [App installer](./core/install-on-windows.md#installing).
 
-**Check Block** — An optional download-verification block for a CLI artifact, in the guide at the last command-line release’s tag. The app installer has none: [nothing checks it before it runs](./core/install-on-windows.md#checking-the-download).
+**Check Block** — An optional download-verification block for a `marshal` artifact, in the guide at the last `marshal` release’s tag. The app installer has none: [nothing checks it before it runs](./core/install-on-windows.md#checking-the-download).
 
 **Release Environment** — The GitHub Environment `release`, which holds the Apple secrets and the variable `APPLE_TEAM_ID`, of which `sign-macos` reads the secrets it needs and no job reads the Installer secret, and [the update-feed key’s two secrets](./security/release-authority.md#a-release-is-published-only-from-a-dispatch-on-main), read by `sign-update`. It admits main and requires the maintainer’s approval. `sign-update` and `sign-macos` each declare it and each waits for an approval. The maintainer controls its settings. [Signing contracts](./core/signing.md#the-signing-contracts).
 
@@ -131,9 +131,9 @@ explains how contributors choose new terms.
 
 **Mac Update Archive** — The file `marshal-<version>-macos-arm64.app.tar.gz`, the signed, notarized `Marshal.app` of the disk image packed for the Mac updater, the file of the feed’s `darwin-aarch64` entry. `sign-macos` packs it, `sign-update` signs it and `assemble-signed` publishes it in the signed set only. [The Mac update archive](./core/release-artifacts.md#the-mac-update-archive).
 
-**Signing Identifier** — The identifier `app.axross.marshal` used for the CLI’s macOS binary and package in the CLI recovery release, `v0.2.0`, and, since 0.3.0, for the Mac app. The fixed identifier and team give the designated requirement continuity across releases, including the trust decision used for keychain items. [Signing contracts](./core/signing.md#the-signing-contracts).
+**Signing Identifier** — The identifier `app.axross.marshal` used for the `marshal` macOS binary and package in the CLI recovery release, `v0.2.0`, and, since 0.3.0, for the Mac app. The fixed identifier and team give the designated requirement continuity across releases, including the trust decision used for keychain items. [Signing contracts](./core/signing.md#the-signing-contracts).
 
-**Placeholder Version** — The `0.0.0-dev` in the CLI and app manifests and lockfiles on main. The release build writes the version into its runner checkout; the stamp is not committed. [Release versioning](./core/release-artifacts.md#releases).
+**Placeholder Version** — The `0.0.0-dev` in the manifests and lockfiles under `cli/` and `app/` on main. The release build writes the version into its runner checkout; the stamp is not committed. [Release versioning](./core/release-artifacts.md#releases).
 
 ## Change Loop
 
@@ -147,7 +147,9 @@ explains how contributors choose new terms.
 
 **Amp Review Child Thread** — A fresh Amp thread for one post-push review round. It posts directly on the pull request. Archiving depends on the plan-gate archive confirmation. [Amp review](./agent-work/amp-review.md#amp-review-child-thread-from-amp).
 
-**Claude CI Review** — The post-push review a Claude Code run requests in one top-level pull request comment, which the maintainer posts at the run’s asking when the session can comment only as `claude[bot]`. The GitHub-hosted workflow runs Anthropic’s official code-review plugin. The driver checks the result against the request and verifies that `claude[bot]` posted it. [Requesting and verifying Claude CI review](./agent-work/claude-ci-review.md#claude-ci-review-from-claude-code).
+**Direct Review** — A fresh reviewer on the main agent's Claude Code or Codex host posts one advisory review on the pull request. The main agent verifies the submitted review on GitHub. [Direct review procedure](./agent-work/direct-review.md).
+
+**Claude CI Review** — The workflow review a Claude Code run with an existing CI assignment requests in one top-level pull request comment, which the maintainer posts at the run’s asking when the session can comment only as `claude[bot]`. The GitHub-hosted workflow runs Anthropic’s official code-review plugin. The driver checks the result against the request and verifies that `claude[bot]` posted it. [Requesting and verifying Claude CI review](./agent-work/claude-ci-review.md#claude-ci-review-from-claude-code).
 
 **Plan-Gate Archive Confirmation** — The maintainer’s decision about archiving an Amp run’s review child threads. A sufficient request in the current conversation counts. A recorded refusal carries across sessions. [Amp archive confirmation](./agent-work/host-permissions.md#confirming-review-thread-cleanup-at-the-plan-gate-in-amp).
 

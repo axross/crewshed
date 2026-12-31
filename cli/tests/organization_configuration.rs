@@ -62,7 +62,10 @@ fn toml_keeps_the_repository_or_organization_target_without_mirrored_fields() {
     );
     assert_eq!(repository.entries[0].target.to_string(), "Example/Project");
     assert_eq!(entry.os, Some(Os::Linux));
-    assert_eq!(entry.labels, ["self-hosted", "linux", "x64", "route"]);
+    assert_eq!(
+        entry.labels.as_ref(),
+        ["self-hosted", "linux", "x64", "route"]
+    );
     assert!(entry.volumes.is_empty());
     assert!(entry.token_path.is_none());
 }

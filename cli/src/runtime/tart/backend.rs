@@ -1040,23 +1040,34 @@ impl<C: Clock> Backend for TartBackend<C> {
     }
 
     #[cfg(feature = "service")]
-    async fn can_restart(&self, plan: &Plan) -> bool {
-        // the current plan may need a different set of golden VMs. keep its
-        // pool mappings and the result of its own image check intact.
+    async fn candidate_images(&self, plan: &Plan) -> (ImageCheck, Vec<Os>) {
         let (listing, tart, softnet) = tokio::join!(
             tokio::time::timeout(self.timings.image_check, self.client.list()),
             check_tart_within(&self.client, VERSION_BUDGET),
             self.check_softnet_once(VERSION_BUDGET),
         );
         let Ok(Ok(entries)) = listing else {
-            return false;
+            return (
+                ImageCheck::Unavailable("Tart did not list the golden VMs".into()),
+                Vec::new(),
+            );
         };
-        tart.into_result().is_ok()
-            && softnet.into_result().is_ok()
-            && super::golden_check::restart_sources(
-                &entries,
-                plan.entries.iter().map(|pool| pool.os.unwrap_or(Os::Linux)),
-            )
+        let (image, mut ready) = super::golden_check::candidate_images(
+            &entries,
+            plan.entries.iter().map(|pool| pool.os.unwrap_or(Os::Linux)),
+        );
+        if tart.into_result().is_err() || softnet.into_result().is_err() {
+            ready.clear();
+        }
+        (image, ready)
+    }
+
+    #[cfg(feature = "service")]
+    async fn can_restart(&self, plan: &Plan) -> bool {
+        let (_, ready) = self.candidate_images(plan).await;
+        plan.entries
+            .iter()
+            .all(|pool| ready.contains(&pool.os.unwrap_or(Os::Linux)))
     }
 
     async fn check_image(&self, _image: &str) -> ImageCheck {

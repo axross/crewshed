@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::Problem;
 use crate::operation::Operation;
+use crate::settings::{LoginEntry, Settings, SettingsView};
 use crate::token::TokenEntry;
 
 /// what the core is doing and how this host's runners stand.
@@ -19,6 +20,10 @@ pub struct State {
     pub activity: Activity,
     pub runners: Runners,
     pub configuration: Configuration,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settings: Option<Settings>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub login_entry: Option<LoginEntry>,
     pub repositories: Vec<TokenEntry>,
     pub organizations: Vec<TokenEntry>,
     pub pools: Vec<Pool>,
@@ -29,6 +34,17 @@ pub struct State {
     pub removed: Option<Removed>,
     /// the operations that run.
     pub operations: Vec<Operation>,
+}
+
+impl State {
+    /// earlier development builds omit both fields from their snapshots.
+    #[must_use]
+    pub fn settings_view(&self) -> Option<SettingsView> {
+        Some(SettingsView {
+            settings: self.settings?,
+            login_entry: self.login_entry.clone()?,
+        })
+    }
 }
 
 /// what the core is doing besides running runners or not.
@@ -74,6 +90,10 @@ pub struct StopReason {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Configuration {
     pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revision: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_apply: Option<LastApply>,
     /// what the latest read of the file found: `valid`, `invalid`, `missing` or
     /// `unreadable`; empty before the first read.
     pub status: String,
@@ -87,6 +107,15 @@ pub struct Configuration {
     pub problems: Vec<Problem>,
     /// how many the list leaves out.
     pub problems_omitted: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct LastApply {
+    pub revision: String,
+    pub at: String,
+    pub outcome: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
 }
 
 /// where the configuration in use came from.

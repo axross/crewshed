@@ -196,12 +196,10 @@ echo "tauri-cli is pinned at $(bash .github/scripts/tauri-cli-version.sh)."
 description = "Check the script that reads the tauri-cli pin and refuses a file that is not one exact version"
 run = "bash .github/scripts/tests/test-tauri-cli-version.sh"
 
-# crewshed-core is not a member of the app's workspace, so the CLI's tests cover its
-# crates only at the versions cli/Cargo.lock holds; the app must link those. A crate a
-# feature the app turns on adds to a shared crate is the app's own, so the app's tree is
-# followed only through crates the CLI's tree names. The CLI's tree is crewshed-core
-# built alone: the other packages of its workspace, which the app does not build, add
-# neither a crate nor a feature to it.
+# the app must link the versions tested with cli/Cargo.lock. start at crewshed-core
+# without the service feature to include crewshed-config and exclude the command,
+# client and service packages. follow only those dependencies in the app's tree
+# because app features can add crates of their own.
 [tasks."check:app-lock"]
 description = "Fail when app/Cargo.lock resolves any crate crewshed-core builds with, for Windows, macOS or Linux, to another version than cli/Cargo.lock"
 depends = ["rust:require", "fetch:rust", "fetch:app"]
@@ -406,8 +404,8 @@ description = "Run the Amp quality-hooks plugin's smoke test with Node's test ru
 run = "node --test .amp/tests/quality-hooks.test.ts"
 
 [tasks."check:claude"]
-description = "Test the registered Claude SessionStart commands in disposable checkouts and the check-before-stop hook in a scratch repository, and that every example hook command quotes its $CLAUDE_PROJECT_DIR path"
-run = "node --test .claude/tests/session-start.test.mjs .claude/tests/check-hook.test.mjs"
+description = "Check Claude hooks, example command quoting and direct review safeguards on both hosts"
+run = "node --test .claude/tests/session-start.test.mjs .claude/tests/check-hook.test.mjs .claude/tests/direct-review.test.mjs"
 
 [tasks."check:skills"]
 description = "Check that skills-lock.json and .claude/skills/ list the same skills"

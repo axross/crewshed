@@ -49,11 +49,11 @@ request 2 merged first, so W4's feed pull request added its jobs to the rules M2
 extended. The order was a risk: W4 had to be merged onto the rules M2 extended, and a
 merge that drops one silently weakens the check. The file names
 keep the `marshal-<version>-<target><suffix>` pattern; the version distinguishes a
-command-line release from an app release. Each stage's release set is:
+`marshal` command-line release from an app release. Each stage's release set is:
 
 | From                         | Release files                                                                                                                                                |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Last command-line release    | `marshal-<version>-windows-x64.exe`, `marshal-<version>-macos-arm64`, `marshal-<version>-windows-x64.msi`, `marshal-<version>-macos-arm64.pkg`, `SHA256SUMS` |
+| Last `marshal` release       | `marshal-<version>-windows-x64.exe`, `marshal-<version>-macos-arm64`, `marshal-<version>-windows-x64.msi`, `marshal-<version>-macos-arm64.pkg`, `SHA256SUMS` |
 | W1's installer pull request  | `marshal-<version>-windows-x64.exe` (the bytes of `marshal-app.exe`), `marshal-<version>-windows-x64.msi` (W1's MSI), `SHA256SUMS`                           |
 | M2's disk-image pull request | adds `marshal-<version>-macos-arm64.dmg`, in the signed set only                                                                                             |
 | W4's feed pull request       | adds `latest.json`, in the signed set only                                                                                                                   |
@@ -69,7 +69,7 @@ the build's bytes, and the MSI MUST install it unchanged. Every release's
 
 The required job dependencies are:
 
-- **Last command-line release:** `plan` → `build` → `sign-macos` → `verify-macos` → `assemble-signed`
+- **Last `marshal` release:** `plan` → `build` → `sign-macos` → `verify-macos` → `assemble-signed`
   → `attest` → `release`.
 - **After W1's installer pull request:** `plan` → `build` → `assemble-signed`
   → `attest` → `release`. `assemble-signed` needs only `plan` and `build`, checks
@@ -108,7 +108,7 @@ A change to the release set MUST update every place that encodes it in the same
 pull request: `release-build.yaml`, `release.yaml`, `assemble-release.sh`,
 `verify-release.sh`, `set-release-version.sh` where its version checks change,
 their tests, `release/.releaserc.json`, `check-release-shape.mjs` and its test,
-`mise.toml`'s task descriptions, the affected CLI, Security, Development Workflow
+`mise.toml`'s task descriptions, the affected release artifacts documentation, Security, Development Workflow
 and Windows Runner Host text, REVIEW.md's asset list, the glossary, Testing and README.
 The release-phase checks and semantic-release asset list MUST name the signed set.
 
@@ -155,11 +155,11 @@ permission for an agent to change them.
 
 W1 owns the wording and choice of install, update, uninstall and rollback procedures,
 provided every documented block keeps a test, the standard-user Windows test
-continues for W1's MSI, and the documents point to the last command-line release's
-tag for both operating systems' old procedures and the migration from command line to
+continues for W1's MSI, and the documents point to the last `marshal` release's
+tag for both operating systems' old procedures and the migration from `marshal` to
 app.
 
-W1 MUST update the CLI document's Releases and Installers sections, Security's
+W1 MUST update the release artifacts guide's Releases and Installers sections, Security's
 release record, Development Workflow's Each Release section, REVIEW.md, the
 glossary and README alongside the scripts, tests and task descriptions. Between
 this pull request and W4's last feed pull request, no job declared `release`
@@ -186,7 +186,7 @@ pull request 3 lifted the marker for its part:
 
 W1 removes the job descriptions in Signing the macOS Files and Security's lines
 on `sign-macos` and `verify-macos`, and points Reading a Signature to the last
-command-line release's tag. M2 restored those descriptions for the app and
+`marshal` release's tag. M2 restored those descriptions for the app and
 disk image. The signing identity record stays even while no job uses it, because
 M2's Keychain trust depends on that identity.
 
@@ -215,7 +215,7 @@ them.
 M2 restored `sign-macos`, `verify-macos`, their shape-check rules and test
 cases from the restoration point. Pull request 2 restored the measured-tools step, in
 the app job. The restoration left out the
-command-line signing and package steps, the Installer identity's check, import
+`marshal` signing and package steps, the Installer identity's check, import
 and exported name, the `pkgbuild` argument and `build-pkg.sh` existence rules,
 and package-only tools such as `pkgbuild`, `pkgutil`, `lsbom` and `installer`.
 The restored job does not read `APPLE_INSTALLER_P12_BASE64`, and the shape check
@@ -250,7 +250,7 @@ rules M2 extended, so M2's pull request 3, which wired the jobs into
 `release.yaml`, retained W4's Environment rule, secret rule, job lists and chain
 rules, adding `sign-macos` alongside `sign-update`. Each shared rule keeps a case for
 each job. M2 also updated the signed release set and restored the
-documents named above, without restoring the command-line package.
+documents named above, without restoring the `marshal` package.
 
 ### W4's Feed Pull Request and M4's Archive
 

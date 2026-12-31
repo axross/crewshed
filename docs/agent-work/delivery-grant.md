@@ -39,9 +39,8 @@ The grant's targets are:
   none, while fixes require a linked issue and an approved plan
 - the run's draft pull request against the default branch; for recovery, the
   existing pull request
-- the review provider the authoring host maps to in
-  [the post-push review](./independent-review.md#the-post-push-review), which for Claude Code is
-  [the Claude CI review](./claude-ci-review.md#claude-ci-review-from-claude-code)
+- the providers named below when [the post-push review](./independent-review.md#the-post-push-review)
+  selects their route
 - the Amp review child threads the run creates for that pull request, each
   identified in run state
 
@@ -68,10 +67,9 @@ Its covered effects, each performed without asking, are:
 - publication of evidence at the destination named in the approved plan when an
   acceptance criterion carries the
   `(verified out of tree: <where the evidence will be published>)` marker
-- review requests on that pull request through the mapped provider, which for a
-  Claude Code run is the Claude CI review, one per round, including fresh
-  reviews after fixes, for the first four requests, with the consequences listed
-  below
+- requests for the Claude CI review or the Codex GitHub App review on that pull
+  request while the corresponding route applies, one per round for the first
+  four requests, including fresh reviews after fixes, with the consequences below
 - for an Amp run, which the Amp review child thread route serves: creation of
   one review child thread per round, that child's COMMENT-type review on the
   run's pull request, and archiving of the child thread once its result is
@@ -87,6 +85,16 @@ the post-push review gate, and a run that has satisfied that gate needs no
 grant to flip its pull request to ready.
 
 **Guidelines:**
+
+- MUST follow [direct review permissions](./host-permissions.md#direct-review-permissions)
+  for every case listed there.
+- The grant covers the listed delivery effects within their scope.
+  [Direct review](./direct-review.md#establish-authority) requires applicable
+  posting authority. This grant excludes the following operations:
+
+  - Posting the direct review.
+  - Conducting a trial.
+  - Invoking the migration exception.
 
 - MUST perform a covered effect without asking the human for permission, before
   or after plan approval, and MUST NOT report a run as authorization-waiting on
@@ -110,31 +118,31 @@ Creating the draft pull request and pushing fixes while it is open trigger
 [`merge-checks.yaml`](../../.github/workflows/merge-checks.yaml). It runs on a
 GitHub-hosted runner with `contents: read`, checks out the pull request, and runs
 `mise run check`, which executes the pull request's own task definitions and the
-linters they call, including the CLI's Rust gates and, for the app under `app/`, its
+linters they call, including the `cli/` workspace's Rust gates and, for the app under `app/`, its
 formatting, the lint and tests of its platform-independent crates, its cargo-deny
 run, the main window page's Node tests, a check that its checked-in licence notices
 match `app/Cargo.lock`, a check
 that both Rust toolchain files name one channel and that `app/tauri-cli.version`
 holds one exact version, the test of the script that reads that version
 (`test:tauri-cli-version`), and `check:app-lock`, which fails when the app's
-lockfile resolves a crate `crewshed-core` builds with to another version than the
-CLI's. Before that run, the job prepares the editor rendering gate with
+lockfile resolves a crate `crewshed-core` builds with to another version than
+`cli/Cargo.lock`. Before that run, the job prepares the editor rendering gate with
 `mise run prepare:app-render` and installs Chromium's OS libraries on its disposable
 runner. After it, the job runs `mise run test:app-render`, which `check` does not
 include, and keeps the gate's screenshots and measurements as the `editor-renders`
 artifact for 14 days, whether or not the gate passed. The same workflow also runs a
-`rust` job that formats, lints, and tests the CLI on Linux, Windows, and macOS hosted
+`rust` job that formats, lints, and tests the `cli/` workspace on Linux, Windows, and macOS hosted
 runners, with four more steps on Linux only: the release-profile tests of the
 debug-only overrides, the test definition `build` reads among them; a build of the
 runner image's base stage on that runner (never pushed); tests that run a container
 through the hosted runner's Docker daemon against that image, and export a diagnostic
-container's evidence through the CLI's exporter child from a real `docker cp` stream
+container's evidence through the library's exporter child from a real `docker cp` stream
 into a private temporary sink; and a test that runs the library's `build`, through the
 test-only `commands-helper`, against the same
 daemon against the debug-only test definition in `cli/tests/build-definition/`, checks
-the image's five labels, that no temporary tag remains, and that the CLI's image check
+the image's five labels, that no temporary tag remains, and that the library's image check
 finds the image matching and an absent tag missing, and removes the image. On Linux
-and macOS a further step holds the CLI's single-instance lock with a debug-only test
+and macOS a further step holds the library's single-instance lock with a debug-only test
 helper and runs a copy of the helper as `nobody` through the hosted runner's
 passwordless `sudo`, failing unless that other user is refused the lock. On Windows a
 further step has the helper open the control pipe and reads the live pipe's security
@@ -170,7 +178,7 @@ the real `msiexec`, and uploads the app executable, the MSI and `SHA256SUMS` as 
 artifact of the run. Its `app-macos` job, on a macOS hosted runner with `contents: read`
 and a 45-minute timeout, checks that the compiler's host target is `aarch64-apple-darwin`, installs `tauri-cli`
 the same way, runs the location rule's tests in the release profile, bundles the
-unsigned `Marshal.app` at bundle version `0.0.0`, writes the release version into the CLI's and the app's manifests and lockfiles
+unsigned `Marshal.app` at bundle version `0.0.0`, writes the release version into the `cli/` and `app/` workspaces' manifests and lockfiles
 before it compiles, so the executable carries it as the Windows app's does, fails as the `app` job
 does if the build changed a tracked file beyond that, checks the
 bundle's layout, and builds an unsigned disk image with `hdiutil`. It keeps the app's
@@ -178,16 +186,16 @@ bundle's layout, and builds an unsigned disk image with `hdiutil`. It keeps the 
 unsigned set, and hands the archive's SHA-256 over as the workflow output
 `app_sha256`. The dry run signs nothing and references no Environment, and no
 job of any workflow but `release.yaml`'s `sign-update` and `sign-macos` declares one. It holds
-`contents: read`, and nothing is attested or published; [CLI](../core/release-artifacts.md#releases)
+`contents: read`, and nothing is attested or published; [Release artifacts](../core/release-artifacts.md#releases)
 describes the build. Its `Install Blocks` job runs on Windows, needs that dry run,
 and holds `contents: read`. It downloads the dry run's artifact and runs the
-uninstall block that [CLI](../core/install-on-windows.md#installing-updating-and-rolling-back) documents:
+uninstall block that [Windows installation](../core/install-on-windows.md#installing-updating-and-rolling-back) documents:
 against stand-ins, under Windows PowerShell 5.1 and PowerShell 7, and then against
 the dry run's real MSI. A standard local user without administrator rights also
 installs the MSI and runs the uninstall block. A pull request from a fork runs without
 repository secrets.
 [`rust-advisories.yaml`](../../.github/workflows/rust-advisories.yaml) checks the
-CLI's locked crates and, in a second step, the app's, against the RustSec advisory
+`cli/` workspace's locked crates and, in a second step, the app's, against the RustSec advisory
 database every week, on manual dispatch, and on a pull request that changes
 `cli/Cargo.lock`, `cli/deny.toml`, `app/Cargo.lock`, `app/deny.toml`, or the workflow
 itself. It needs the network and moves with the outside world, so it is not
@@ -201,13 +209,13 @@ not a required check. [`actions-relock.yaml`](../../.github/workflows/actions-re
 has no pull request trigger, so a draft pull request does not start it; it runs
 weekly and on dispatch only.
 
-Codex review may:
+The Codex GitHub App review may:
 
 - incur charges
 - read the pull request and repository content, including files outside the diff
 - publish findings and a review to that pull request
 
-A [Claude CI review](./claude-ci-review.md#claude-ci-review-from-claude-code) request, which is a Claude Code run's mapped provider, can:
+A [Claude CI review](./claude-ci-review.md#claude-ci-review-from-claude-code) request can:
 
 - start the GitHub-hosted [Claude review workflow](../../.github/workflows/claude-review.yaml)
   with `contents: read`, `pull-requests: read` and `id-token: write`

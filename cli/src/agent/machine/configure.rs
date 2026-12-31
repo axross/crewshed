@@ -5,7 +5,6 @@
 
 use std::cell::Cell;
 use std::collections::BTreeSet;
-use std::hash::{DefaultHasher, Hasher};
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -20,13 +19,12 @@ use crate::instance::marshal::Remedy;
 use crate::runtime::backend::Backend;
 use crate::runtime::clock::Clock;
 use crate::runtime::registration::Registrar;
-use crate::token_store::TokenKey;
-use crate::validate::{CheckoutRule, Failure, Plan, PoolTarget, parse_toml_path, toml_key_line};
+use crate::validate::{CheckoutRule, Failure, Plan, parse_toml_path, toml_key_line};
 
 use super::super::api::{ApiError, ApiResult, Method};
 use super::super::builder::ImageBuilder;
 use super::super::config::{
-    Change, EditsError, Effect, Problem, editable, effects, problem, read_edits,
+    Change, EditsError, Effect, Problem, editable, effects, problem, read_edits, released,
 };
 use super::super::core::ApplyOrder;
 use super::super::snapshot::{ApplyInfo, MAX_PROBLEMS};
@@ -96,14 +94,7 @@ struct Prepared {
     released: Vec<String>,
 }
 
-/// the revision of the file's bytes: a digest compared for equality only, which names
-/// no path.
-#[must_use]
-pub fn revision(bytes: &[u8]) -> String {
-    let mut hasher = DefaultHasher::new();
-    hasher.write(bytes);
-    format!("{:016x}{:08x}", hasher.finish(), bytes.len())
-}
+pub use crewshed_config::inspect::revision;
 
 fn error(code: ErrorCode, message: impl Into<String>) -> ApiError {
     ApiError::new(code, message)
@@ -394,19 +385,7 @@ impl<B: Backend, K: Clock, R: Registrar, D: ImageBuilder, M: Monitor> Agent<'_, 
         }
         let inner = self.inner.borrow();
         let in_use = inner.plan();
-        let named = |plan: &Plan| -> BTreeSet<TokenKey> {
-            plan.entries
-                .iter()
-                .filter(|entry| matches!(entry.target, PoolTarget::Repository { .. }))
-                .map(|entry| TokenKey::for_pool(&entry.target))
-                .collect()
-        };
-        let released = in_use.map_or_else(Vec::new, |in_use| {
-            named(in_use)
-                .difference(&named(&plan))
-                .map(|key| key.as_str().to_string())
-                .collect()
-        });
+        let released = released(in_use, &plan);
         Ok(Prepared {
             effects: effects(in_use, &plan),
             revision: revision(&output),
@@ -618,6 +597,13 @@ impl<B: Backend, K: Clock, R: Registrar, D: ImageBuilder, M: Monitor> Agent<'_, 
             let _ = orders.send(ApplyOrder {
                 plan: prepared.plan,
                 effects: prepared.effects,
+                cancelled: tokio::sync::watch::channel(false).1,
+                reservation: None,
+                check_jobs: None,
+                stopped_jobs: tokio::sync::watch::Sender::new(Vec::new()),
+                remaining: tokio::sync::watch::Sender::new(None),
+                #[cfg(test)]
+                test_root: None,
             });
         }
         inner.last_apply = Some(info);

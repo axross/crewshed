@@ -103,8 +103,17 @@ fn limit(params: &StopParams) -> Result<Option<(Instant, SystemTime)>, Box<RpcEr
 }
 
 impl Fleet {
-    pub(super) fn busy(&self) -> bool {
-        self.stopping
+    pub(in crate::service::hub) fn restart_plan(&mut self) -> Option<&mut Configured> {
+        if let Some(restart) = &mut self.restart {
+            return Some(&mut restart.configured);
+        }
+        self.pending.as_mut()?.loaded.as_mut()
+    }
+
+    pub(in crate::service::hub) fn busy(&self) -> bool {
+        self.preparing_write
+            || self.applying
+            || self.stopping
             || self.starting.is_some()
             || self.retry.is_some()
             || self.booting
@@ -128,7 +137,7 @@ impl Fleet {
 }
 
 impl Hub {
-    pub(super) fn read_plan(&mut self) -> Result<(), Box<RpcError>> {
+    pub(in crate::service::hub) fn read_plan(&mut self) -> Result<(), Box<RpcError>> {
         let (Some(folder), Some(profile)) = (self.configured.path.parent(), self.fleet.profile)
         else {
             return Err(errors::fault());
@@ -154,6 +163,10 @@ impl Hub {
         let Some(key) = &params.request_key else {
             return Some(reply);
         };
+        if self.publishing_with_key(key) {
+            reply.send(Err::<(), _>(busy()));
+            return None;
+        }
         match self
             .operations
             .repeated(key, action.method(), &comparison(params))
@@ -218,16 +231,11 @@ impl Hub {
         };
         match loaded.loaded.migration {
             Migration::Failed(MigrationFailure::JsonRejected(_)) => {
-                loaded.problems.clone_from(&self.configured.problems)
+                loaded.problems.clone_from(&self.configured.problems);
+                loaded.problems_omitted = self.configured.problems_omitted;
             }
             Migration::Failed(_) => {
-                loaded.loaded.in_use = self
-                    .configured
-                    .loaded
-                    .in_use
-                    .as_ref()
-                    .filter(|current| current.origin == Origin::Json)
-                    .cloned()
+                loaded.keep_json(&self.configured);
             }
             _ => {}
         }
@@ -399,6 +407,9 @@ impl Hub {
             method: method.into(),
             origin,
         };
+        self.interrupt_publication(Ok(by.clone()));
+        self.abandon_write(busy());
+        self.finish_write(None, Some(by.clone()));
         self.cancel_wait(by.clone());
         let interrupt_restart = self.fleet.restart.is_some();
         if let Some((configured, _)) = restart {
@@ -440,6 +451,7 @@ impl Hub {
             failed_jobs: Some(Vec::new()),
             leftovers: Some(self.fleet.left.clone()),
             removed: None,
+            ..Report::default()
         };
         self.complete(&id, report, None, None, self.revision());
         if core {
@@ -498,6 +510,7 @@ impl Hub {
                 failed_jobs: Some(Vec::new()),
                 leftovers: Some(Vec::new()),
                 removed: (wait.action == Action::Restart).then(Vec::new),
+                ..Report::default()
             },
             None,
             Some(by),

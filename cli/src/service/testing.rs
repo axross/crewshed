@@ -221,8 +221,17 @@ impl Core {
         prepare: impl FnOnce(&mut Hub),
         store: Arc<dyn TokenStore>,
     ) -> Self {
+        Self::with_config(limits, prepare, store, TWO_POOLS)
+    }
+
+    pub(super) fn with_config(
+        limits: Limits,
+        prepare: impl FnOnce(&mut Hub),
+        store: Arc<dyn TokenStore>,
+        text: &str,
+    ) -> Self {
         let folder = Folder::new();
-        folder.write("config.toml", TWO_POOLS);
+        folder.write("config.toml", text);
         let (calls, requests) = mpsc::unbounded_channel::<ToHub>();
         let (ending, ends) = watch::channel(None);
         let mut hub = Hub::new(run(), configured(&folder));

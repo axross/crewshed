@@ -4,38 +4,27 @@
 
 use std::ffi::OsString;
 use std::num::NonZeroU64;
+use std::path::PathBuf;
 
 use clap::error::ErrorKind;
 use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
 use crewshed_client::error::{ReasonCode, RpcError};
 use crewshed_client::loss::Accept;
 use crewshed_client::params::{
-    MAX_REQUEST_KEY_CHARS, OperationParams, Params, StopMode, StopParams,
+    MAX_REQUEST_KEY_CHARS, OperationParams, Params, SettingsParams, StopMode, StopParams,
+    VerifyTokensParams,
 };
 use crewshed_client::token::Owner;
+
+mod config;
+
+pub use config::ConfigSource;
 
 /// the commands of the contract that this version does not have, each with its verbs.
 // TODO(#376): each command leaves this list as the epic's issue for it builds it.
 const LATER: &[(&str, &[&str])] = &[
-    (
-        "config",
-        &[
-            "show",
-            "create",
-            "check",
-            "set",
-            "unset",
-            "add-pool",
-            "remove-pool",
-            "add-volume",
-            "remove-volume",
-            "apply",
-            "reload",
-        ],
-    ),
     ("images", &["list", "build", "cancel"]),
     ("github", &["status"]),
-    ("settings", &["list", "set", "unset"]),
     ("logs", &["path", "list", "show"]),
     ("diagnostics", &["path", "list", "collect"]),
     ("host", &["check"]),
@@ -67,9 +56,25 @@ pub enum Verb {
         params: OperationParams,
         follow: bool,
     },
+    ShowConfig,
+    CheckConfig(Option<PathBuf>),
+    WriteConfig(ConfigWrite),
+    ListSettings,
+    ChangeSetting(SettingsParams),
     ListTokens,
+    VerifyTokens(VerifyTokensParams),
     SetToken(Owner),
     RemoveToken(crewshed_client::params::RemoveTokenParams),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConfigWrite {
+    pub source: ConfigSource,
+    pub revision: Option<String>,
+    pub preview: bool,
+    pub accept: Accept,
+    pub no_wait: bool,
+    pub request_key: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -232,7 +237,7 @@ fn token_commands() -> Command {
         Command::new(verb)
             .arg(value("repository", "OWNER/NAME", "A repository").group("target"))
             .arg(value("organization", "LOGIN", "An organization").group("target"))
-            .group(clap::ArgGroup::new("target").required(true))
+            .group(clap::ArgGroup::new("target").required(verb != "verify"))
     };
     Command::new("tokens")
         .about("Manages GitHub tokens in this user's credential store")
@@ -243,7 +248,33 @@ fn token_commands() -> Command {
         )
         .subcommand(target("set").about("Reads a token from standard input and stores it"))
         .subcommand(target("remove").about("Removes a token").args(loss()))
-        .subcommand(later("verify", &[]))
+        .subcommand(target("verify").about("Checks GitHub read access for one target or all configured targets without registering runners"))
+}
+
+fn settings_commands() -> Command {
+    use crewshed_client::settings::SettingKey;
+    let name = Arg::new("name")
+        .required(true)
+        .value_parser(SettingKey::ALL.map(SettingKey::as_str));
+    Command::new("settings")
+        .about("Manages lifecycle preferences")
+        .subcommand_required(true)
+        .subcommand(
+            Command::new("list").about("Shows effective preferences and which use defaults"),
+        )
+        .subcommand(
+            Command::new("set")
+                .about("Saves a lifecycle preference")
+                .arg(name.clone())
+                .arg(Arg::new("value").required(true).value_parser(["on", "off"]))
+                .args(loss()),
+        )
+        .subcommand(
+            Command::new("unset")
+                .about("Restores the default for a lifecycle preference")
+                .arg(name)
+                .args(loss()),
+        )
 }
 
 fn command() -> Command {
@@ -301,6 +332,8 @@ fn command() -> Command {
         .subcommand(runners)
         .subcommand(operations)
         .subcommand(token_commands())
+        .subcommand(settings_commands())
+        .subcommand(config::command())
         .subcommands(LATER.iter().map(|(name, verbs)| later(name, verbs)));
     #[cfg(debug_assertions)]
     let command = command.args(crate::core::test_args());
@@ -316,20 +349,26 @@ fn accepted(matches: &ArgMatches) -> Accept {
         .map_or(Accept::Any, |most| Accept::MaxFailedJobs(*most))
 }
 
-/// the command of `matches`; `None` for one of a later version.
+/// the command of `matches`, absent for an invalid edit or an unimplemented command.
 fn verb(matches: &ArgMatches) -> Option<Verb> {
     if let Some(("tokens", tokens)) = matches.subcommand() {
         let (name, args) = tokens.subcommand()?;
         if name == "list" {
             return Some(Verb::ListTokens);
         }
+        let owner = args
+            .get_one::<String>("repository")
+            .cloned()
+            .map(Owner::Repository)
+            .or_else(|| {
+                args.get_one::<String>("organization")
+                    .cloned()
+                    .map(Owner::Organization)
+            });
         if name == "verify" {
-            return None;
+            return Some(Verb::VerifyTokens(VerifyTokensParams { owner }));
         }
-        let owner = match args.get_one::<String>("repository") {
-            Some(name) => Owner::Repository(name.clone()),
-            None => Owner::Organization(args.get_one::<String>("organization")?.clone()),
-        };
+        let owner = owner?;
         return Some(if name == "set" {
             Verb::SetToken(owner)
         } else {
@@ -343,6 +382,31 @@ fn verb(matches: &ArgMatches) -> Option<Verb> {
     let (subject, group) = matches.subcommand()?;
     let (name, args) = group.subcommand()?;
     Some(match (subject, name) {
+        ("settings", "list") => Verb::ListSettings,
+        ("settings", "set" | "unset") => Verb::ChangeSetting(SettingsParams {
+            key: args.get_one::<String>("name")?.parse().ok()?,
+            value: if name == "set" {
+                Some(args.get_one::<String>("value")? == "on")
+            } else {
+                None
+            },
+            preview: args.get_flag("preview"),
+            accept: accepted(args),
+        }),
+        ("config", "show") => Verb::ShowConfig,
+        ("config", "check") => Verb::CheckConfig(args.get_one::<PathBuf>("file").cloned()),
+        ("config", _) => Verb::WriteConfig(ConfigWrite {
+            source: config::source(name, args)?,
+            revision: if name == "create" {
+                None
+            } else {
+                args.get_one::<String>("revision").cloned()
+            },
+            preview: args.get_flag("preview"),
+            accept: accepted(args),
+            no_wait: args.get_flag("no-wait"),
+            request_key: args.get_one::<String>("request-key").cloned(),
+        }),
         ("operations", "cancel") => Verb::Cancel(crewshed_client::params::CancelParams {
             operation: args.get_one::<String>("id")?.clone(),
             preview: args.get_flag("preview"),
@@ -455,6 +519,9 @@ pub fn parse(args: Vec<OsString>) -> Parsed {
         return Parsed::Describe;
     }
     let Some(verb) = verb(&matches) else {
+        if matches!(matches.subcommand_name(), Some("config" | "settings")) {
+            return Parsed::Refused(usage(ErrorKind::InvalidValue));
+        }
         return Parsed::Refused(Box::new(RpcError::of(
             ReasonCode::UnknownMethod,
             "this version of crewshed does not have that command yet",
@@ -462,12 +529,11 @@ pub fn parse(args: Vec<OsString>) -> Parsed {
         )));
     };
     if let Verb::SetToken(owner)
+    | Verb::VerifyTokens(VerifyTokensParams { owner: Some(owner) })
     | Verb::RemoveToken(crewshed_client::params::RemoveTokenParams { owner, .. }) = &verb
     {
-        let target = crewshed_client::params::RemoveTokenParams {
-            owner: owner.clone(),
-            preview: false,
-            accept: Accept::Nothing,
+        let target = VerifyTokensParams {
+            owner: Some(owner.clone()),
         };
         if target.check().is_err() {
             return Parsed::Refused(Box::new(RpcError::of(
@@ -525,6 +591,91 @@ mod tests {
     }
 
     #[test]
+    fn config_edits_use_the_types_of_their_fields_and_rename_last() {
+        use serde_json::json;
+        let edits = |args| {
+            let Verb::WriteConfig(ConfigWrite {
+                source: ConfigSource::Edits(edits),
+                ..
+            }) = verb_of(args)
+            else {
+                panic!("no edit");
+            };
+            serde_json::to_value(edits).unwrap()
+        };
+        assert_eq!(
+            edits(
+                "config set routing_label=fast image_name=local:1 budget.cpus=8 budget.memory_gb=32 budget.disk_gb=300"
+            ),
+            json!([
+                {"op":"set","key":"routing_label","value":"fast"},
+                {"op":"set","key":"image_name","value":"local:1"},
+                {"op":"set","key":"budget.cpus","value":8},
+                {"op":"set","key":"budget.memory_gb","value":32},
+                {"op":"set","key":"budget.disk_gb","value":300}
+            ])
+        );
+        assert_eq!(
+            edits(
+                "config set --pool old name=new organization=org runner_group=123 --unset repository --unset scale_set"
+            ),
+            json!([
+                {"op":"set","pool":"old","key":"organization","value":"org"},
+                {"op":"set","pool":"old","key":"runner_group","value":"123"},
+                {"op":"unset","pool":"old","key":"repository"},
+                {"op":"unset","pool":"old","key":"scale_set"},
+                {"op":"set","pool":"old","key":"name","value":"new"}
+            ])
+        );
+        assert_eq!(
+            edits(
+                "config add-pool one repository=o/r labels=x,y os=linux cpus=1.5 runners=2 memory_gb=4 disk_gb=40 diagnostics=true diagnostic_directory=/data=x diagnostic_raw_records=false"
+            ),
+            json!([{"op":"add_pool","values":{
+                "name":"one","repository":"o/r","labels":["x","y"],"os":"linux","cpus":1.5,
+                "runners":2,"memory_gb":4,"disk_gb":40,"diagnostics":true,
+                "diagnostic_directory":"/data=x","diagnostic_raw_records":false
+            }}])
+        );
+        assert_eq!(
+            edits("config set scale_set=demand labels= --pool one"),
+            json!([{"op":"set","pool":"one","key":"scale_set","value":"demand"},
+                   {"op":"set","pool":"one","key":"labels","value":[]}])
+        );
+        assert_eq!(
+            edits("config add-volume one cache /cache"),
+            json!([{"op":"add_volume","pool":"one","values":{"suffix":"cache","mount_path":"/cache"}}])
+        );
+        assert_eq!(
+            edits("config remove-volume one cache"),
+            json!([{"op":"remove_volume","pool":"one","suffix":"cache"}])
+        );
+    }
+
+    #[test]
+    fn config_edit_limits_cover_set_and_unset_together() {
+        let keys = (0..99)
+            .map(|i| format!("key{i}=value"))
+            .collect::<Vec<_>>()
+            .join(" ");
+        let batch = format!("config set {keys} --unset last");
+        assert!(matches!(parsed(&batch), Parsed::Command(_)));
+        assert_eq!(
+            reason_of(&format!("{batch} --unset extra")),
+            ReasonCode::InvalidArguments
+        );
+        let pool = "a".repeat(64);
+        assert!(matches!(
+            parsed(&format!("config unset --pool {pool} labels")),
+            Parsed::Command(_)
+        ));
+        assert_eq!(
+            reason_of(&format!("config set runners=1 --pool {pool}a")),
+            ReasonCode::InvalidArguments
+        );
+    }
+
+    #[test]
     fn a_stop_takes_the_mode_the_limit_and_the_accepted_loss() {
         let Verb::Stop(plain) = verb_of("core stop") else {
             panic!("no stop");
@@ -562,6 +713,38 @@ mod tests {
         );
         assert_eq!(verb_of("core status --json"), Verb::Status);
         assert_eq!(verb_of("core version"), Verb::Version);
+    }
+
+    #[test]
+    fn changing_a_preference_takes_loss_options_and_no_wait_options() {
+        use crewshed_client::settings::SettingKey;
+        assert_eq!(
+            verb_of("settings set keep_awake off --yes --max-failed-jobs 0"),
+            Verb::ChangeSetting(SettingsParams {
+                key: SettingKey::KeepAwake,
+                value: Some(false),
+                preview: false,
+                accept: Accept::MaxFailedJobs(0),
+            })
+        );
+        assert_eq!(
+            verb_of("settings unset start_at_login --preview"),
+            Verb::ChangeSetting(SettingsParams {
+                key: SettingKey::StartAtLogin,
+                value: None,
+                preview: true,
+                accept: Accept::Nothing,
+            })
+        );
+        for args in [
+            "settings set keep_awake on --no-wait",
+            "settings unset keep_awake --request-key key",
+            "settings list --preview",
+            "settings set start_runners_on_launch on",
+            "settings unset keep_awake off",
+        ] {
+            assert_eq!(reason_of(args), ReasonCode::InvalidArguments, "{args}");
+        }
     }
 
     #[test]
@@ -636,6 +819,21 @@ mod tests {
             "operations show",
             "operations follow",
             "operations list --follow",
+            "config set",
+            "config set key",
+            "config set =value",
+            "config set runners=1.5 --pool p",
+            "config set cpus=NaN --pool p",
+            "config set diagnostics=maybe --pool p",
+            "config set routing_label=x --unset routing_label",
+            "config set --pool p labels=x labels=y",
+            "config unset --pool p",
+            "config add-pool one",
+            "config add-pool one name=two",
+            "config add-pool one runners=1 runners=2",
+            "config remove-pool",
+            "config add-volume p suffix",
+            "config remove-volume p",
             "--version",
         ] {
             assert_eq!(reason_of(args), ReasonCode::InvalidArguments, "{args}");
@@ -657,7 +855,10 @@ mod tests {
             format!("tokens set {PLANTED}"),
             format!("tokens set --token={PLANTED}"),
             format!("tokens set --repository {PLANTED}"),
+            format!("tokens verify --organization {PLANTED}"),
             format!("tokens remove --organization {PLANTED}"),
+            format!("config set {PLANTED}"),
+            format!("config add-pool pool cpus={PLANTED}"),
         ] {
             let Parsed::Refused(error) = parsed(&args) else {
                 panic!("{args} is taken");
@@ -668,8 +869,18 @@ mod tests {
     }
 
     #[test]
+    fn verification_help_lists_both_target_options_and_the_default() {
+        let Parsed::Help(help) = parsed("tokens verify -h") else {
+            panic!("tokens verify gives no help");
+        };
+        for text in ["--repository", "--organization", "all configured targets"] {
+            assert!(help.contains(text), "{help}");
+        }
+    }
+
+    #[test]
     fn the_help_of_a_later_command_says_that_it_is_not_built() {
-        for args in ["tokens verify -h", "licenses --help"] {
+        for args in ["images build -h", "licenses --help"] {
             let Parsed::Help(help) = parsed(args) else {
                 panic!("{args} gives no help");
             };

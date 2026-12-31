@@ -1,9 +1,12 @@
+mod probe;
+pub(super) mod verification;
+
 use std::path::Path;
 
 use crewshed_client::error::{ReasonCode, RpcError, StoreFault};
 use crewshed_client::loss::{Accept, Loss};
 use crewshed_client::params::{RemoveTokenParams, SetTokenParams};
-use crewshed_client::result::Tokens;
+use crewshed_client::result::{TokenVerification, Tokens};
 use crewshed_client::token::Owner;
 
 use crate::host_config::{FileStatus, JSON_FILE_NAME, Migration, MigrationFailure};
@@ -16,11 +19,13 @@ use super::{errors, store, view};
 
 pub(super) enum Request {
     List,
+    Verify(Option<Owner>),
     Set(SetTokenParams),
     Remove(RemoveTokenParams),
 }
 
 pub(super) enum Answer {
+    Verified(Result<TokenVerification, Box<RpcError>>),
     Listed(Result<Tokens, Box<RpcError>>),
     Preview(Loss),
     Changed {
@@ -43,12 +48,29 @@ impl Request {
     pub(super) fn read_only(&self) -> bool {
         matches!(
             self,
-            Self::List | Self::Remove(RemoveTokenParams { preview: true, .. })
+            Self::List | Self::Verify(_) | Self::Remove(RemoveTokenParams { preview: true, .. })
         )
     }
 
-    pub(super) fn execute(self, store: &dyn TokenStore, path: &Path, profile: Profile) -> Answer {
+    pub(super) fn execute(
+        self,
+        store: &dyn TokenStore,
+        path: &Path,
+        profile: Profile,
+        destination: verification::Destination,
+        connection: &tokio::sync::mpsc::UnboundedSender<crewshed_client::envelope::Response>,
+    ) -> Answer {
         let (owner, key, result) = match self {
+            Self::Verify(owner) => {
+                return Answer::Verified(verification::verify(
+                    owner,
+                    path,
+                    profile,
+                    store,
+                    destination,
+                    connection,
+                ));
+            }
             Self::List => return Answer::Listed(list(store, path, profile)),
             Self::Set(params) => {
                 let Some(key) = key_of(&params.owner) else {
@@ -107,6 +129,7 @@ impl Request {
                     Ok(Some(_)) => TokenFact::Stored,
                     Ok(None) => TokenFact::Missing,
                     Err(unreadable) => TokenFact::Unreadable {
+                        stored: false,
                         kind: unreadable.kind(),
                         code: unreadable.code(),
                     },
@@ -164,19 +187,30 @@ fn list(store: &dyn TokenStore, path: &Path, profile: Profile) -> Result<Tokens,
     Ok(Tokens { tokens })
 }
 
-/// keep the fresh file's names and freshly readable tokens. a repeated miss
-/// alone cannot establish that a token known stored was removed.
+/// a repeated miss alone cannot establish that a token known stored was removed.
+fn known_stored(owner: &Owner, configured: &config::Configured) -> bool {
+    key_of(owner)
+        .and_then(|key| configured.tokens.get(&key))
+        .is_some_and(|fact| fact.known_stored())
+}
+
 pub(super) fn reconcile(list: &mut Tokens, configured: &config::Configured) {
     for entry in &mut list.tokens {
-        if !entry.has_token
-            && let Some(key) = key_of(&entry.owner)
-            && matches!(
-                configured.tokens.get(&key),
-                Some(TokenFact::Stored | TokenFact::StoredButMissing)
-            )
-        {
+        if !entry.has_token && known_stored(&entry.owner, configured) {
             entry.has_token = true;
             entry.token_error = Some(view::unreadable_token());
+        }
+    }
+}
+
+pub(super) fn reconcile_verification(
+    result: &mut TokenVerification,
+    configured: &config::Configured,
+) {
+    for entry in &mut result.tokens {
+        if entry.runners.reason == "token_missing" && known_stored(&entry.owner, configured) {
+            entry.runners.reason = "token_unreadable".into();
+            entry.runners.next_step = view::unreadable_token().next_step;
         }
     }
 }

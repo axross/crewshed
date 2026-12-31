@@ -1,7 +1,7 @@
 use super::super::config::{self, TokenFact};
 use super::super::time::rfc3339;
 use super::*;
-use crate::host_config::{Migration, MigrationFailure, Origin};
+use crate::host_config::{Migration, MigrationFailure};
 use crate::instance::marshal::{MarshalLock, Remedy};
 use crate::instance::restart::{RestartPolicy, Verdict};
 use crate::token_store::TokenKey;
@@ -18,9 +18,25 @@ use tokio::time::Instant;
 mod requests;
 use requests::{Checking, Restart, Waiting, busy};
 
+pub(in crate::service) enum CheckImage {
+    Changed(Box<Plan>),
+    Restart(Box<Plan>),
+}
+
 #[derive(Default)]
 pub(in crate::service) struct Fleet {
     pub active: bool,
+    pub turn: Arc<tokio::sync::Mutex<()>>,
+    pub down: std::collections::BTreeSet<String>,
+    pub check_image: Option<CheckImage>,
+    pub checking_image: bool,
+    pub order: Option<crate::agent::core::ApplyOrder>,
+    pub applying: bool,
+    pub apply_id: Option<String>,
+    pub cancel_apply: Option<watch::Sender<bool>>,
+    pub remaining: Option<watch::Receiver<Option<Arc<Plan>>>>,
+    pub interrupted: Option<Arc<Plan>>,
+    pub preparing_write: bool,
     pub starting: Option<String>,
     pub stopping: bool,
     pub ending: bool,
@@ -45,6 +61,7 @@ pub(in crate::service) struct Fleet {
     pub readers: Option<Arc<Semaphore>>,
     pub preparing: bool,
     pub changed: Option<(TokenKey, TokenFact)>,
+    pub refresh_tokens: bool,
     pub since: Option<SystemTime>,
     stops: Vec<String>,
     failed_jobs: Vec<RunnerRef>,
@@ -58,6 +75,8 @@ pub(in crate::service) struct Fleet {
 
 pub(in crate::service) enum Event {
     Refresh,
+    ImageChecked(Result<Vec<crate::profile::Os>, ReasonCode>),
+    Applied(Result<(), ReasonCode>),
     Checked(Result<Vec<RunnerRef>, ReasonCode>),
     Started,
     Signal(ReasonCode),
@@ -102,6 +121,8 @@ impl Fleet {
                 )
             } else if let Some(wait) = &self.waiting {
                 ("waiting", Some(wait.id.clone()))
+            } else if self.applying {
+                ("applying", self.apply_id.clone())
             } else if self.starting.is_some()
                 || self.retry.is_some()
                 || self.booting
@@ -119,7 +140,7 @@ impl Fleet {
             state.runners.wanted =
                 self.active && (self.restart.is_some() || (!self.draining && !self.stopping));
             state.runners.running =
-                self.active && !self.stopping && matches!(word, "none" | "waiting");
+                self.active && !self.stopping && matches!(word, "none" | "waiting" | "applying");
             state.runners.reason.clone_from(&self.reason);
             state.runners.restart_due = self.retry.map(|(_, due)| rfc3339(due));
             state.removed.clone_from(&self.removed);
@@ -151,6 +172,8 @@ impl Fleet {
     }
 
     fn stop(&mut self, loss: Loss) {
+        self.applying = false;
+        self.order = None;
         self.draining = false;
         self.stopping = true;
         self.since = Some(SystemTime::now());
@@ -164,7 +187,7 @@ impl Fleet {
     }
 }
 
-fn accepts(accept: &Accept, loss: &Loss) -> bool {
+pub(super) fn accepts(accept: &Accept, loss: &Loss) -> bool {
     match accept {
         Accept::Nothing => loss == &Loss::default(),
         Accept::Any => true,
@@ -262,6 +285,7 @@ impl Hub {
                     removed: Some(Vec::new()),
                     failed_jobs: Some(Vec::new()),
                     leftovers: None,
+                    ..Report::default()
                 },
                 None,
                 None,
@@ -298,16 +322,17 @@ impl Hub {
                 match &loaded.loaded.migration {
                     Migration::Failed(MigrationFailure::JsonRejected(_)) => {
                         loaded.problems = std::mem::take(&mut self.configured.problems);
+                        loaded.problems_omitted = self.configured.problems_omitted;
                     }
                     Migration::Failed(_) => {
-                        loaded.loaded.in_use = self
-                            .configured
-                            .loaded
-                            .in_use
-                            .take()
-                            .filter(|current| current.origin == Origin::Json);
+                        loaded.keep_json(&self.configured);
                     }
                     _ => {}
+                }
+                // a failed start drops the plan but must not forget the last adopted
+                // revision used to detect competing preference writes.
+                if loaded.loaded.in_use.is_none() {
+                    loaded.revision = self.configured.revision.take();
                 }
                 loaded.tokens = std::mem::take(&mut self.configured.tokens);
                 self.configured = loaded;
@@ -339,7 +364,7 @@ impl Hub {
         }
     }
 
-    fn complete(
+    pub(super) fn complete(
         &mut self,
         id: &str,
         result: Report,
@@ -406,6 +431,7 @@ impl Hub {
             removed: Some(removed),
             failed_jobs: Some(jobs),
             leftovers: restarting.then(|| self.fleet.left.clone()),
+            ..Report::default()
         };
         let by = self.fleet.cancelled.take();
         self.complete(&id, report, self.fleet.failure, by, self.revision() + 1);
@@ -418,6 +444,16 @@ impl Hub {
         let now = SystemTime::now();
         match event {
             Event::Refresh => {}
+            Event::ImageChecked(result) => self.image_checked(result),
+            Event::Applied(result) => {
+                self.fleet.applying = false;
+                self.fleet.interrupted = self
+                    .fleet
+                    .remaining
+                    .take()
+                    .and_then(|plan| plan.borrow().clone());
+                self.finish_write(result.err(), None);
+            }
             Event::Checked(result) => self.checked(result),
             Event::Started if !self.fleet.stopping => {
                 self.fleet.booting = false;
@@ -428,6 +464,7 @@ impl Hub {
             }
             Event::Started => {}
             Event::Signal(code) if !self.fleet.stopping => {
+                self.fail_write();
                 self.abandon_check(busy());
                 self.interrupt_wait(Some(code));
                 if !self.fleet.stopping {
@@ -437,6 +474,9 @@ impl Hub {
             }
             Event::Signal(_) => {}
             Event::Ended(cause) => {
+                self.fleet.remaining = None;
+                self.fleet.interrupted = None;
+                self.fail_write();
                 self.abandon_check(busy());
                 self.interrupt_wait(
                     cause
@@ -498,6 +538,7 @@ impl Hub {
                         failed_jobs: Some(self.fleet.failed_jobs.clone()),
                         leftovers: Some(self.fleet.left.clone()),
                         removed: None,
+                        ..Report::default()
                     };
                     self.complete(&id, report, None, None, self.revision() + 1);
                 }
@@ -521,6 +562,7 @@ impl Hub {
     }
 
     pub(super) fn shutdown(&mut self) {
+        self.fail_write();
         self.abandon_check(errors::core_stopping());
         self.interrupt_wait(Some(ReasonCode::OperationFailed));
         if let Some(restart) = self.fleet.restart.take() {

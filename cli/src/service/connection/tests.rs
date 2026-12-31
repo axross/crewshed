@@ -26,6 +26,11 @@ use super::super::operations::{KEPT_FINISHED, Outcome};
 use super::super::testing::{Core, Driven, Peer, RUN_ID, TWO_POOLS, reason, state_of};
 use super::*;
 
+mod editing;
+mod inspection;
+mod settings;
+mod verification;
+
 fn core() -> Core {
     Core::start(Limits::default())
 }
@@ -80,9 +85,17 @@ async fn the_handshake_lists_what_is_served_and_no_more() {
             "runners.start",
             "runners.stop",
             "runners.restart",
+            "config.read",
+            "config.check",
+            "config.edit",
+            "config.apply",
+            "config.reload",
             "tokens.list",
             "tokens.set",
             "tokens.remove",
+            "tokens.verify",
+            "settings.get",
+            "settings.set",
         ])
     );
     let answer = peer.ask("core.describe", json!({})).await;
@@ -1331,7 +1344,7 @@ async fn a_stop_refuses_new_clients_and_dispatches_while_finishing_a_token_write
         peer.write.shutdown().await.unwrap();
         assert_eq!(peer.next().await, None);
     }
-    for method in ["core.status", "tokens.list"] {
+    for method in ["core.status", "tokens.list", "tokens.verify"] {
         let answer = other.ask(method, json!({})).await;
         assert_eq!(reason(&answer), "core_stopping");
     }
@@ -1349,6 +1362,7 @@ async fn a_stop_refuses_new_clients_and_dispatches_while_finishing_a_token_write
 async fn a_stop_ends_the_core_even_when_a_token_read_has_not_returned() {
     for (method, params) in [
         ("tokens.list", json!({})),
+        ("tokens.verify", json!({"repository":"o/r"})),
         ("tokens.remove", json!({"repository":"o/r","preview":true})),
     ] {
         let (store, reading, release) = held_store();
@@ -1384,12 +1398,15 @@ async fn a_client_that_leaves_only_cancels_queued_token_reads() {
     writing.await.unwrap();
     leaving.send("tokens.list", json!({})).await;
     leaving
+        .send("tokens.verify", json!({"repository":"o/d"}))
+        .await;
+    leaving
         .send("tokens.remove", json!({"repository":"o/d","preview":true}))
         .await;
     leaving
         .send("tokens.remove", json!({"repository":"o/r","accept":"any"}))
         .await;
-    // the status answer puts all three requests at the core before disconnect
+    // the status answer puts every request at the core before disconnect
     assert!(leaving.ask("core.status", json!({})).await["result"].is_object());
     leaving.write.shutdown().await.unwrap();
     leaving.served.await.unwrap();
@@ -1432,6 +1449,9 @@ async fn the_core_runs_one_token_request_and_queues_32_across_clients() {
     let rejected = writer.ask("tokens.remove", preview.clone()).await;
     assert_eq!(reason(&rejected), "busy");
     assert_eq!(rejected["error"]["data"]["retry"], "later");
+    let verification = writer.ask("tokens.verify", json!({})).await;
+    assert_eq!(reason(&verification), "busy");
+    assert_eq!(verification["error"]["data"]["retry"], "later");
 
     release.send(()).unwrap();
     let written = writer.read().await;

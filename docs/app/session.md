@@ -9,8 +9,8 @@ description: "Which process owns the agent, how does the app connect, and where 
 ## The Executable and Its Modes
 
 This is today's app. In the [core service](../core/core-service.md) design, of
-which only a part is built, the core is no part of a client: the GUI and a
-[command line](../core/command-line.md) both connect to it.
+which only a part is built, the core is no part of a client: the GUI and the
+[`crewshed` CLI](../core/command-line.md) both connect to it.
 
 Crewshed is one executable, `marshal-app.exe` once it is built for Windows. Its first
 argument decides its mode before Tauri starts, in the `crewshed-modes` crate:
@@ -32,15 +32,15 @@ subsystem executable, so the app and the modes it starts have no console of thei
 own, and the agent is started with `DETACHED_PROCESS` (see Launch), which leaves it
 no console; its flags are recorded and asserted by a unit test. It has no console for
 its children to inherit, so each `docker` client it starts and the exporter child get
-`CREATE_NO_WINDOW`; [CLI](../core/foreground-commands.md#running-a-host) says where that is set and tested,
-which children inherit the CLI's standard streams, and what only the axpc run shows,
+`CREATE_NO_WINDOW`; [Foreground host entry points](../core/foreground-commands.md#running-a-host) says where that is set and tested,
+which children inherit the host process's standard streams, and what only the axpc run shows,
 including whether a window still appears. Only the app mode takes Tauri's
 single-instance lock, so a second launch brings the first one's window forward and
 starts nothing. The agent mode is kept to one by the machine-wide lock the library's
-agent takes, as the library's `start` is, so the app and the last command-line
+agent takes, as the library's `start` is, so the app and the last `marshal`
 release never run the pools together.
 
-A `fake-docker` binary is built beside `marshal-app` from the CLI's
+A `fake-docker` binary is built beside `marshal-app` from
 [`cli/helpers/fake_docker.rs`](../../cli/helpers/fake_docker.rs), so the tests that
 start this executable's exporter child can run it against a fake engine. The package
 sets `default-run = "marshal-app"`, so `cargo run` still starts the app. The helper,
@@ -61,14 +61,14 @@ first, so a test can point the executable at a scratch host:
 | `CREWSHED_TEST_DOCKER`     | The `docker` program the agent runs, so a test can use `fake-docker` |
 | `CREWSHED_TEST_GITHUB_API` | The address the agent sends registration requests to                 |
 
-They are the names the command line's `start` reads. On axmc the agent also reads the
-CLI's other debug-only variables, such as `CREWSHED_TEST_TART` and the sleep and
+They are the names the library's foreground `start` reads. On axmc the agent also reads the
+library's other debug-only variables, such as `CREWSHED_TEST_TART` and the sleep and
 network signal variables, as the [host signal source](../core/mac-signals.md#signal-source) describes. On the Mac, a debug build's
 app mode also reads `CREWSHED_TEST_ANY_LOCATION`, which lets a copy outside
 Applications control an agent, so a test can run the app from its build folder.
 A release build ignores all of
 them: the `crewshed-modes` crate reads its three only when `debug_assertions` is on,
-the CLI library does the same for its own, and the location rule reads its variable
+the library does the same for its own, and the location rule reads its variable
 only in a debug build, so no environment moves a release build's lock, channel,
 files, `docker`, `tart` or GitHub address, or lifts the Applications rule. The
 `app-macos` job of `release-build.yaml` runs the location rule's tests in the release profile with the
@@ -115,7 +115,7 @@ web view.
   that is no longer the file the app started from.
 - **Sign-in.** While `start_at_login` is on in `config.toml`'s `[lifecycle]`, the
   agent keeps the current user's Run value `Crewshed`, which starts the app with
-  `--sign-in` (see [CLI](../core/agent-lifecycle.md#the-agents-signals)). Signing in with
+  `--sign-in` (see [Agent signals](../core/agent-lifecycle.md#the-agents-signals)). Signing in with
   it on is unverified on axpc until W3's out-of-tree check. The installer's uninstall
   removes the value, and an absent value is not an error.
 - **Login item on the Mac.** M4 ([#90](https://github.com/axross/runners/issues/90))
@@ -173,7 +173,7 @@ web view.
   user asked for it, the second because the file the agent started from was moved,
   renamed, replaced or deleted. An `ending` with any other reason is logged and
   ignored, because a later agent may add reasons under the version rules in
-  [CLI](../core/agent-protocol.md#protocol-version-2).
+  [Protocol version 2](../core/agent-protocol.md#protocol-version-2).
 - **Quit** stops every runner as Stop all does, cancelling a build first, then ends
   the agent and the app. After a successful quit the session can end as the agent's
   `quit` ending or as its own quit, depending on which arrives first; both end the

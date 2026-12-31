@@ -134,7 +134,7 @@ These fixtures pin the new rules, and each default, minimum, and message has one
 ### The Runner Record
 
 `RUNNER_RELEASES` in `cli/src/image/runner.rs` holds, for each runner version the
-CLI has declared, the release date and the SHA-256 of
+library has declared, the release date and the SHA-256 of
 `actions-runner-osx-arm64-<version>.tar.gz`, both taken from the
 [actions/runner releases](https://github.com/actions/runner/releases) page. The
 Linux image's freshness check reads its release date from the image's label, and

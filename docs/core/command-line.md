@@ -13,7 +13,7 @@ description:
 [Epic #376](https://github.com/axross/crewshed/issues/376) build it:
 [#361](https://github.com/axross/crewshed/issues/361) (runners, tokens, output
 and confirmation), [#362](https://github.com/axross/crewshed/issues/362)
-(configuration), [#363](https://github.com/axross/crewshed/issues/363) (images
+(configuration, lifecycle settings and token verification), [#363](https://github.com/axross/crewshed/issues/363) (images
 and host checks), [#364](https://github.com/axross/crewshed/issues/364) (logs,
 diagnostics and GitHub status),
 [#365](https://github.com/axross/crewshed/issues/365) (login and replacement),
@@ -33,12 +33,14 @@ The package `crewshed` in `cli/command/` builds the
 release holds. The development build supports these commands, each with
 `--json` and the [output rules](#output) below.
 
-| Subject      | Available verbs                                                 |
-| ------------ | --------------------------------------------------------------- |
-| `core`       | `start`, `stop`, `status`, `version`                            |
-| `runners`    | `start`, `stop`, `restart`, `status` with or without `--follow` |
-| `operations` | `list`, `show`, `follow`, `cancel`                              |
-| `tokens`     | `list`, `set`, `remove`                                         |
+| Subject      | Available verbs                                                                                                        |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| `core`       | `start`, `stop`, `status`, `version`                                                                                   |
+| `runners`    | `start`, `stop`, `restart`, `status` with or without `--follow`                                                        |
+| `operations` | `list`, `show`, `follow`, `cancel`                                                                                     |
+| `config`     | `show`, `check`, `create`, `apply`, `reload`, `set`, `unset`, `add-pool`, `remove-pool`, `add-volume`, `remove-volume` |
+| `tokens`     | `list`, `set`, `remove`, `verify`                                                                                      |
+| `settings`   | `list`, `set`, `unset`                                                                                                 |
 
 `crewshed describe` prints the [output schemas](#output) without contacting a core.
 The development build uses the [exit codes](#exit-codes) for the errors it
@@ -130,7 +132,67 @@ Every command also takes `--json`.
   `stop_on_network_change` or `resume_after_stop`.
 - A `<duration>` is a number with `s`, `m` or `h`, such as `30m`.
 
+## Editing individual values
+
+Use a host key on its own, such as `routing_label` or `budget.cpus`. For a pool
+key, give the pool's name with `--pool`. For example, to move a pool named
+`build` from a repository to an organization, select the runner group and
+remove the old target in the same command:
+
+```sh
+crewshed config set --pool build organization=example runner_group=Default --unset repository
+```
+
+The core checks the resulting configuration as a whole. If the change is
+invalid, it saves nothing. A batch can contain up to 100 edits, counting
+each key set or unset. Give each key only once. If you rename a pool,
+use its original name with `--pool`. The command sends the rename last.
+For larger changes, use `config check` and
+`config apply` with a complete file.
+
+To add a pool and attach a volume on a Windows host, use its name in both
+commands. Remove the volume by its suffix before removing the pool:
+
+```sh
+crewshed config add-pool tests repository=example/tests runners=1 labels=tests,fast
+crewshed config add-volume tests cache /cache
+crewshed config remove-volume tests cache
+crewshed config remove-pool tests
+```
+
+Without `--revision`, these commands read the current file revision before
+submitting the change. To edit a version you already inspected, pass its
+revision explicitly. A conflicting change requires a fresh read.
+
+## Lifecycle settings
+
+Run `crewshed settings list` to see which values the core uses and which
+come from defaults. For example, `crewshed settings set keep_awake off`
+saves an explicit value in `config.toml`. Run
+`crewshed settings unset keep_awake` to restore the default. The
+[settings response](./protocol-v3.md#settings) reports login registration
+as `unverified`. Saving `start_at_login` does not register the core with
+the operating system yet.
+
+If another editor changed the file, a write or its preview exits with
+code 8. Review the file with `crewshed config show` and
+`crewshed config check`. If you want the core to use it, run
+`crewshed config reload` before retrying the preference change.
+
 ## Without a running core
+
+`crewshed config show` reads the current `config.toml` and prints the
+[`config.read` result](./protocol-v3.md#configuration).
+`crewshed config check` checks the same file. To check a replacement, pass its
+path or use `crewshed config check -` with TOML on standard input. A proposal
+uses the checkout rules at the host's configuration path, wherever the input
+came from. Neither command saves changes or converts a legacy file.
+
+If the core is unavailable, the command warns on standard error and uses the
+same validator locally. No core executable or credentials are needed. Only
+the core can compare a proposal with the pools in use. An offline check
+reports that comparison as unavailable. A check that finds an invalid
+configuration prints the problems and exits with code 9.
 
 The rule is under
 [What starts the core and the runners](./core-service.md#what-starts-the-core-and-the-runners).
@@ -141,7 +203,7 @@ This table applies it to each command.
 | `core start`, `runners start`, `runners restart`, `images build`, the configuration commands that write, `tokens set`, `tokens remove`, `settings set`, `settings unset`, `diagnostics collect` | The core starts, after any confirmation                                                                                                                                                            |
 | `runners stop`, `core stop`, while a return of the runners is due or waits to resume                                                                                                            | They need the confirmation and end the return. `--preview` works and shows it                                                                                                                      |
 | `runners stop`, `core stop`, otherwise; `images cancel`                                                                                                                                         | Nothing to do; the command and its `--preview` say so and succeed. After a crash a stop also says that [some containers or virtual machines may remain](./protocol-v3.md#losses-without-a-preview) |
-| `config show`, `config check`, the `logs` commands, `diagnostics path`, `licenses`, `describe`, `core version`, `update check`                                                                  | They work. `config show` and the `logs` commands then read the files themselves, and [#362](https://github.com/axross/crewshed/issues/362) decides where `config check` checks                     |
+| `config show`, `config check`, the `logs` commands, `diagnostics path`, `licenses`, `describe`, `core version`, `update check`                                                                  | They work. The configuration and log commands read files locally. A configuration check cannot report effects on running pools.                                                                    |
 | `update install`                                                                                                                                                                                | It installs, and starts no core. Its `--preview` succeeds and shows that nothing would be lost                                                                                                     |
 | `core start --preview`                                                                                                                                                                          | It succeeds, shows that nothing would be lost, and starts no core                                                                                                                                  |
 | Every other command, and every other `--preview`                                                                                                                                                | Exit code 3, with `core start` as the next step                                                                                                                                                    |
@@ -274,7 +336,8 @@ runners going, use `crewshed operations cancel <id>` while the core still
 waits. Interrupting the command alone leaves the operation running.
 
 A restart checks the configuration before stopping any runner.
-It uses that same configuration after the wait, even if the file changes.
+It uses that same runner plan after the wait, even if the file changes.
+Preferences saved through `settings` during the wait stay in effect.
 If a runner would stay stopped, the restart needs [confirmation](#confirmation).
 
 ## Confirmation
@@ -319,6 +382,20 @@ and succeeds.
 between is a `conflict`. `config apply` requires it, and `config create` is the
 way to write a first file. For the other commands it is an option.
 
+Use `crewshed config create host.toml` for the first configuration. To
+replace it, read the revision with `crewshed config show --json` and pass
+it to `crewshed config apply host.toml --revision <revision>`. Both commands
+accept `-` for standard input. If you edit the host file directly, run
+`crewshed config reload` to put it into use. A failed validation leaves
+the working pools in place.
+
+Use `--preview` with a running core to see which slots and jobs you would
+lose. The core checks the loss again before saving. A stop during
+[application](./protocol-v3.md#configuration) keeps the saved file.
+Releasing a repository leaves its stored token intact. A competing create
+or stale revision exits with code 8. Avoid concurrent external saves during
+the final file replacement.
+
 ## Updates
 
 `update check` and `update install` are the client's work, and only the
@@ -334,6 +411,38 @@ that of the refusal.
 in the [current configuration file](./protocol-v3.md#tokens). It says on
 standard error that it cannot list other stored tokens. You can set or remove
 a token by name even when the file is missing or invalid.
+
+Run `crewshed tokens verify` to check each target in that file once. To
+check a stored token independently of the file, use
+`crewshed tokens verify --repository owner/name` or
+`crewshed tokens verify --organization login`. These commands need a running
+core. Without one they exit with code 3.
+
+The [verification result](./protocol-v3.md#tokens) reports what the core
+could read and how to resolve each failure. The core never requests
+registration credentials. A readable runner list leaves registration
+write access unverified. The optional workflow check cannot establish an
+Actions grant because public runs can be readable without one.
+
+The command prints all rows on standard output, even on failure. The
+runner checks determine the exit code as shown in the table.
+
+| Result                                                                    | Exit code |
+| ------------------------------------------------------------------------- | --------- |
+| A required credential is missing or unreadable, or GitHub rejected access | 12        |
+| Otherwise, at least one required check is inconclusive                    | 11        |
+| All runner lists were readable                                            | 0         |
+
+For exits 11 and 12, standard error says whether a required check failed or
+was inconclusive. With `--json`, exit 11 reports `github_unreachable`.
+For exit 12, the first credential failure determines the error code.
+Missing and unreadable tokens keep their reason codes. Both HTTP 401 and
+a denial with HTTP 403 map to `token_rejected`. To distinguish them, read
+the target's `runners.reason` on standard output. It gives `token_rejected`
+for 401 and `access_denied` for 403 unless GitHub reports a rate limit.
+
+An empty result displays an explicit empty selection. A file without
+pools fails configuration validation before any GitHub call.
 
 A token reaches the command line by these rules only:
 

@@ -24,7 +24,7 @@ it permits no tool, publication or route that is not otherwise permitted.
 | Writer   | Implementation after approval, running the checks, self-check and local commits                                                           | An edit whose brief would be longer than the diff, pushing and the driver's integration check          |
 | Reviewer | A fresh instance for each round of plan review, pre-push review and post-push review                                                      | Resumption, the author's conversation and an earlier round's findings                                  |
 
-A post-push reviewer posts its own review.
+For direct review, follow the [role assignments](./direct-review.md#assign-one-reviewer).
 
 **Guidelines:**
 
@@ -57,7 +57,8 @@ A post-push reviewer posts its own review.
 - MUST follow applicable host guidance. Without it, MUST give implementation to
   an eligible subagent, and implement directly only when delegation is
   unavailable or disallowed, or when the brief would be longer than the diff. A
-  review always needs a fresh reader other than the author.
+  review always needs a fresh reader other than the author. The direct
+  review assignments above take precedence.
 - MUST qualify implementation, plan review and pre-push review each at its own
   checkpoint. Direct implementation, or an earlier role's availability or
   unavailability, neither skips nor qualifies another checkpoint and weakens no
@@ -66,11 +67,38 @@ A post-push reviewer posts its own review.
   live conversation or resumable agent that no project document asks for, or use
   another way of invoking an actor to get around a prohibited purpose.
 
-Only Claude Code has repository-defined roles. Amp’s repository configuration
-is its [quality-hooks plugin](./quality-hooks.md#amp-quality-hooks). At a change
-checkpoint, Codex and Amp qualify the actors their host exposes under
-[Qualify an assignment](#qualify-an-assignment).
-[Record an unavailable role](#record-an-unavailable-role) when none qualifies.
+Codex defines three roles in `.codex/agents/`. The `investigator` returns a
+conclusion with sources. The `implementer` carries out approved local work.
+The `reviewer` returns private findings except on an authorized
+[direct review assignment](./direct-review.md#assign-one-reviewer).
+
+The parent session controls
+[effective permissions](https://learn.chatgpt.com/docs/agent-configuration/subagents#approvals-and-sandbox-controls).
+The `read-only` setting in the investigator and reviewer definitions does not
+override those permissions. Both roles forbid these actions even when tools
+allow them.
+
+- Editing or creating files
+- Delegating to another agent
+- Publishing results, except for the reviewer's own authorized direct review
+  under [the posting rules](./direct-review.md#submit-one-advisory-review)
+
+Apply the [reporting rules for effective permissions](#report-effective-permissions).
+
+Amp’s repository configuration is its
+[quality-hooks plugin](./quality-hooks.md#amp-quality-hooks). At each checkpoint,
+Codex and Amp MUST [qualify the actors](#qualify-an-assignment) their host exposes.
+If the host cannot discover or invoke a role, follow
+[Record an unavailable role](#record-an-unavailable-role) to decide whether
+a fallback qualifies or the work must wait.
+
+### Report effective permissions
+
+When assigning a Codex role or a reviewer, report the following.
+
+- Restrictions the host enforces
+- Restrictions that rely on instructions
+- Write paths that remain open
 
 ### Use Claude Code subagents
 
@@ -98,32 +126,23 @@ plan's artifacts, and the documentation behind a factual claim. A reviewer that
 cannot reach one of those does not fail to start; it returns a report short by
 exactly those checks, and an under-equipped review reads exactly like a clean
 one. The denial covers editing tools and nested spawning, not every possible
-shell write. Without an assignment that names the instance as a round's
-post-push review and carries the pull request, the round number, the head
-commit, and the author's checkout path, it returns its report privately and
-posts nothing; with one, its prose permits one COMMENT-type review. No standing
-route issues that assignment on this project, because the post-push review on
-every host is the route `AGENTS.md` names. Only a review session the maintainer
-instructs for the run could, as
-[the post-push review](./independent-review.md#the-post-push-review) states, so
-an instance used for the pre-push review is never the post-push review.
+shell write. For a posted assignment, check
+[the selected route](./independent-review.md#the-post-push-review).
+An instance used for private review never serves a posted round.
 
-The limits on a `reviewer` instance, whether it serves plan review or the
-pre-push review, are of two kinds. Its definition declares, and Claude Code
+The limits on a `reviewer` instance are of two kinds. Its definition declares, and Claude Code
 documents enforcing, one set: the Edit, Write, NotebookEdit, and Agent denial.
-No review round here has confirmed that enforcement yet. Every other limit is
-instruction-only:
+Verify actual enforcement for the session. The remaining limits rely on
+instructions:
 
-- no shell write to the repository and no commit;
-- no push and no merge;
-- no approve or request-changes verdict;
-- no GitHub write;
+- no shell write to the repository except fetching and checking out the assigned
+  commit in the separate worktree for an authorized post-push review
+- no commit, push or merge
+- no approve or request-changes verdict
+- no GitHub write except the authorized review itself
 - no starting or messaging of other actors through a route other than the Agent
-  tool, such as a session-starting or messaging tool;
-- no posting unless the assignment names the instance as a round's post-push
-  review and carries the pull request, the round number, the head commit, and
-  the author's checkout path, the condition the definition's posting permission
-  carries; the host does not enforce that the condition holds.
+  tool, such as a session-starting or messaging tool
+- no posting without the selected route's assignment and authority
 
 The definition leaves GitHub write tools and session-starting and messaging tools
 undenied, because a deny-list naming some connectors' tools would not cover the
@@ -166,8 +185,8 @@ states.
 In this project's Claude Code
 sessions, an eligible writer takes the edit even when the brief would be longer
 than the diff. If the implementer is unavailable, qualify a generic writer.
-The driver may implement directly only when delegation is unavailable or
-disallowed.
+Outside direct review, the driver may implement directly only when delegation
+is unavailable or disallowed.
 Neither driver implementation nor an unavailable role, such as one whose
 definition was deleted, weakens a gate, verification and the post-push review
 included. If no qualifying reviewer is available at the pre-push checkpoint, the
@@ -228,7 +247,7 @@ refused `reviewer` does not determine the qualification of a later checkpoint.
 If no qualifying reader remains at the pre-push checkpoint, apply
 [the draft-delivery exception](./change-delivery.md#deliver-a-draft-when-pre-push-review-is-unavailable)
 under its separate publication conditions. The
-[Claude CI review](./claude-ci-review.md#claude-ci-review-from-claude-code) proceeds independently. A CLI
+post-push route requires separate qualification. A command-line
 agent or persistent thread MUST NOT be used to bypass a missing role or a
 prohibited purpose. For unavailable research, plan, or design review, the driver
 MUST return the output and the gap and hold dependent work.
@@ -318,7 +337,10 @@ Use a fresh reviewer for each round, never a fork or a resumed one.
 - MUST follow
   [Proven skill copies](./independent-review.md#proven-skill-copies) before a
   private reviewer leaves an installed skill copy unread.
-- MUST give a reviewer that the run creates after the pull request opens a
+- MUST keep plan and pre-push reviews private.
+- For a direct round, follow the [direct review procedure](./direct-review.md).
+- For other posted reviews, MUST give a reviewer that the run creates after
+  the pull request opens a
   neutral assignment: the source, the pull request, the reviewed revisions, the
   required artifacts and the review policy. It inspects the actual change and
   its acceptance criteria, judges the author's claims against that material,
@@ -329,8 +351,7 @@ Use a fresh reviewer for each round, never a fork or a resumed one.
   reviewer](#clean-up-a-finished-reviewer) at the end of its round, also when
   publication fails.
 - MUST use the tool restrictions the host offers while keeping required reading
-  and publication. Report which limits the host enforces, which depend on
-  instructions and which write paths stay open.
+  and publication. [Report effective permissions](#report-effective-permissions).
 - MUST NOT call a reviewer read-only while it holds a general-purpose shell.
 - MUST NOT ask a reviewer to edit or delegate.
 

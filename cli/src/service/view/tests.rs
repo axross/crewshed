@@ -261,3 +261,53 @@ fn no_more_than_100_problems_are_listed_and_the_rest_are_counted() {
     assert_eq!(problems.len(), 100);
     assert_eq!(state["configuration"]["problems_omitted"], 50);
 }
+
+#[test]
+fn rejected_json_keeps_only_the_bounded_prefix_through_migration_and_state() {
+    let folder = Folder::new();
+    let pool = r#"{"owner":"o","repository":"r","name":"r","slots":1,"tokenPath":"C:\\no-such.token","volumes":[]}"#;
+    let pools = vec![pool; 500].join(",");
+    folder.write(
+        "config.json",
+        &format!(r#"{{"imageName":"actions-runner:local","repositories":[{pools}]}}"#),
+    );
+    let log = Lines::default();
+    let loaded = configured_with(&folder, &MemoryTokenStore::default(), &log);
+    let Migration::Failed(crate::host_config::MigrationFailure::JsonRejected(lines)) =
+        &loaded.loaded.migration
+    else {
+        panic!("expected a rejected JSON migration");
+    };
+    assert_eq!(lines.len(), 100);
+    assert_eq!(loaded.problems.len(), 100);
+    assert_eq!(loaded.problems_omitted, 500 * 499 - 100);
+    assert_eq!(log.text().matches("Configuration problem:").count(), 100);
+    let state = built(&loaded);
+    assert_eq!(state["configuration"]["problems_omitted"], 500 * 499 - 100);
+    assert!(!folder.path().join("config.toml").exists());
+}
+
+#[test]
+fn launch_and_token_listing_keep_only_the_same_prefix_before_serializing() {
+    let folder = Folder::new();
+    let keys: String = (0..101)
+        .map(|number| format!("{PLANTED}{number} = 1\n"))
+        .collect();
+    folder.write("config.toml", &format!("{keys}{TWO_POOLS}"));
+    let launch = configured(&folder);
+    let listing = super::super::config::for_list(
+        folder.path(),
+        crate::profile::Profile::Axpc,
+        &MemoryTokenStore::default(),
+    );
+    for read in [&launch, &listing] {
+        assert_eq!(read.loaded.problems.len(), 100);
+        assert!(!read.loaded.problems.join(" ").contains(PLANTED));
+        assert_eq!(read.problems.len(), 100);
+        assert_eq!(read.problems_omitted, 1);
+        let error = super::super::tokens::configuration_error(read);
+        assert_eq!(error.data.problems_omitted, Some(1));
+        assert_eq!(error.data.problems.unwrap().len(), 100);
+    }
+    assert_eq!(launch.problems, listing.problems);
+}

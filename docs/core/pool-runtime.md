@@ -252,7 +252,7 @@ is never stopped, removed or adopted, and the pool is refused, with the pool's
 diagnostics on or off. A CPU probe container that Marshal left, of any slot of the
 pool, holds no evidence and is removed here, where Marshal's lock was just found
 free. The removal before and after a probe
-looks for this CLI's label only, so it never takes one of Marshal's.
+looks for the library's label only, so it never takes one of Marshal's.
 
 ### What the Tests Cover
 
@@ -283,7 +283,9 @@ the launcher as a shell script against a stand-in `docker` (Unix only).
 `golden_install_docker.rs` runs the install-docker script as a real shell script
 against stand-in system tools (Unix only): a missing `docker` group is created with
 `DOCKER_GROUP_ID`, a group with that id is accepted with or without members, and a group
-with another id is refused before apt runs.
+with another id is refused before apt runs. Docker's configuration is in place, readable
+by all, before apt installs the packages, and one that cannot be written stops the step
+before apt runs.
 `tart_backend.rs` runs the
 [Tart Backend](./tart-backend.md#tart-backend) against the fake `tart`, which forwards a guest
 command to `fake-docker` as the launcher would, and `fake-softnet`, through the rig

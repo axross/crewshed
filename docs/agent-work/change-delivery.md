@@ -526,11 +526,9 @@ default branch through another part's branch.
 
 For a manual change, work on a topic branch and run the
 [check commands](../conventions/testing.md#check-commands).
-Follow [provider selection for manual changes](./independent-review.md#the-post-push-review)
-before opening the draft. Use the pull request template on either route:
-
-- For the existing Codex App route, the manual author opens the draft.
-- For direct review, the maintainer designates the main agent, who opens the draft.
+Before opening the draft, follow [provider selection for manual changes](./independent-review.md#the-post-push-review)
+to determine who opens it. On the existing Codex App route, the manual author
+opens the draft. Use the pull request template on either route.
 
 Obtain review before merge. Agents likewise MUST use a branch
 outside the default branch, preserve pushed history, and leave merging to the

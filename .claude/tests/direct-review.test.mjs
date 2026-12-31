@@ -235,6 +235,8 @@ test("Automatic review must be off before any triggering action", () => {
   checkGuide("delivery-grant", [
     "MUST follow [direct review permissions](./host-permissions.md#direct-review-permissions) for every case listed there.",
     "Check automatic review settings before a covered action that could trigger automatic review, including draft creation.",
+    "[Direct review](./direct-review.md#establish-authority) requires applicable posting authority.",
+    "This grant authorizes neither posting the review nor conducting a trial or invoking the migration exception.",
   ]);
   checkGuide("direct-review", [
     "Before any action that could trigger automatic review, apply the [automatic review check](./host-permissions.md#direct-review-permissions).",

@@ -268,6 +268,23 @@ fn a_symlink_above_the_log_directory_blocks_listing_and_reading() -> io::Result<
 
 #[cfg(windows)]
 #[test]
+fn a_locked_older_log_cannot_block_the_active_read() -> io::Result<()> {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    let fixture = Fixture::new()?;
+    fixture.write(FIRST, "older")?;
+    fixture.write(LAST, "active")?;
+    let _held = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(fixture.path.join(FIRST))?;
+    let log = fixture.logs().read(None, Some(LAST)).ok().flatten();
+    assert!(log.is_some_and(|log| log.name == LAST && log.text == "active"));
+    Ok(())
+}
+
+#[cfg(windows)]
+#[test]
 fn a_parent_cannot_be_replaced_with_a_junction_during_a_visit() -> io::Result<()> {
     let mut fixture = Fixture::new()?;
     let parent = fixture.root.join("parent");

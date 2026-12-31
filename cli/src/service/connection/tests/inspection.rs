@@ -230,13 +230,18 @@ async fn collisions_have_the_same_bounded_prefix_on_start_listing_and_live_check
 
 #[test]
 fn four_pending_inspections_and_thirty_two_queued_leave_room_for_status() {
+    use crate::agent::log::AgentLog;
+    use crate::service::testing::Folder;
+
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .max_blocking_threads(1)
         .build()
         .unwrap();
     runtime.block_on(async {
-        let core = core();
+        let folder = Folder::new();
+        let log = AgentLog::open(&folder.path().join("logs"), 512).unwrap();
+        let core = Core::start_with(Limits::default(), |hub| hub.log = Some(log.active_path()));
         let mut client = core.peer().await;
         // occupy the only blocking thread so no inspection can finish before status.
         let (entered, waiting) = oneshot::channel();
@@ -247,7 +252,22 @@ fn four_pending_inspections_and_thirty_two_queued_leave_room_for_status() {
         });
         waiting.await.unwrap();
         let mut ids = std::collections::BTreeSet::new();
-        for _ in 0..36 {
+        for _ in 0..4 {
+            ids.insert(client.send("config.check", json!({})).await);
+        }
+        timeout(Duration::from_secs(5), async {
+            for method in ["logs.list", "logs.read"] {
+                let refused = client.ask(method, json!({})).await;
+                assert_eq!(reason(&refused), "busy");
+                assert_eq!(refused["error"]["data"]["retry"], "later");
+            }
+            assert!(client.ask("state.get", json!({})).await["result"].is_object());
+        })
+        .await
+        .unwrap();
+        let read = client.send("config.read", json!({})).await;
+        ids.insert(read);
+        for _ in 0..31 {
             ids.insert(client.send("config.check", json!({})).await);
         }
         timeout(Duration::from_secs(5), async {
@@ -263,7 +283,11 @@ fn four_pending_inspections_and_thirty_two_queued_leave_room_for_status() {
         while !ids.is_empty() {
             let answer = client.read().await;
             assert!(ids.remove(&answer["id"].as_u64().unwrap()));
-            assert_eq!(answer["result"]["valid"], true);
+            if answer["id"] == read {
+                assert!(answer["result"]["revision"].is_string());
+            } else {
+                assert_eq!(answer["result"]["valid"], true);
+            }
         }
     });
 }

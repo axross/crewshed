@@ -75,26 +75,22 @@ impl Directory<'_> {
             return Err(LogError::InvalidParameter);
         }
         let mut selected: Option<(String, OpenLog)> = None;
-        self.visit(requested, |name, file| {
-            let priority = |name: &str| Some(name) == active;
-            if selected
-                .as_ref()
-                .is_none_or(|(latest, _)| (priority(&name), &name) > (priority(latest), latest))
-            {
+        self.visit(requested.or(active), |name, file| {
+            if selected.as_ref().is_none_or(|(latest, _)| &name > latest) {
                 selected = Some((name, file));
             }
             Ok(())
         })?;
         let Some((name, file)) = selected else {
-            return if requested.is_some() {
-                Err(LogError::UnknownLog)
-            } else {
-                Ok(None)
-            };
+            if requested.is_some() {
+                return Err(LogError::UnknownLog);
+            }
+            if active.is_some() {
+                // an empty answer is valid only when no eligible log remains.
+                self.visit(None, |_, _| Err(LogError::Unreadable))?;
+            }
+            return Ok(None);
         };
-        if requested.is_none() && active.is_some_and(|active| active != name) {
-            return Err(LogError::Unreadable);
-        }
         let mut bytes = Vec::new();
         file.take(MAX_MESSAGE_BYTES as u64 + 1)
             .read_to_end(&mut bytes)?;
@@ -153,6 +149,9 @@ impl Directory<'_> {
             }
             if let Some(file) = self.open(&entry.path())? {
                 accept(name, file)?;
+                if target.is_some() {
+                    break;
+                }
             }
         }
         Ok(())

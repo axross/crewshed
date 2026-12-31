@@ -329,6 +329,11 @@ impl Hub {
                     }
                     _ => {}
                 }
+                // a failed start drops the plan but must not forget the last adopted
+                // revision used to detect competing preference writes.
+                if loaded.loaded.in_use.is_none() {
+                    loaded.revision = self.configured.revision.take();
+                }
                 loaded.tokens = std::mem::take(&mut self.configured.tokens);
                 self.configured = loaded;
                 if self.configured.loaded.in_use.is_some() {

@@ -19,12 +19,15 @@ use crewshed_client::operation::{CancelledBy, Operation, OperationState, Progres
 use crewshed_client::params::{
     CancelParams, ClientInfo, ConfigApplyParams, ConfigCheckParams, ConfigEditParams,
     ConfigReloadParams, Edit, HelloParams, NoParams, OperationParams, ParamError, Params,
-    RemoveTokenParams, SetTokenParams, StartForm, StartParams, StateWaitParams, StopMode,
-    StopParams, SubscribeParams, Topic, UnsubscribeParams, VerifyTokensParams, decode,
+    RemoveTokenParams, SetTokenParams, SettingsParams, StartForm, StartParams, StateWaitParams,
+    StopMode, StopParams, SubscribeParams, Topic, UnsubscribeParams, VerifyTokensParams, decode,
 };
 use crewshed_client::result::{
     ConfigApplied, ConfigCheck, ConfigRead, CoreStatus, Empty, Hello, OneOperation, Operations,
     OrPreview, PoolEffect, Subscribed, TokenChanged, TokenVerification, Tokens,
+};
+use crewshed_client::settings::{
+    LoginEntry, Preference, SettingKey, Settings, SettingsChanged, SettingsView,
 };
 use crewshed_client::state::{
     Activity, Configuration, DiagnosticContainer, DiagnosticFinding, Diagnostics, InUse, LastApply,
@@ -321,6 +324,29 @@ fn configuration() -> Configuration {
     }
 }
 
+fn settings() -> Settings {
+    let off = Preference {
+        on: false,
+        defaulted: true,
+    };
+    let on = Preference {
+        on: true,
+        defaulted: false,
+    };
+    Settings {
+        start_at_login: off,
+        keep_awake: on,
+        stop_on_network_change: on,
+        resume_after_stop: off,
+    }
+}
+
+fn login_entry() -> LoginEntry {
+    LoginEntry {
+        state: "unverified".into(),
+    }
+}
+
 fn state() -> State {
     State {
         state_revision: 1,
@@ -329,6 +355,8 @@ fn state() -> State {
         activity: activity(),
         runners: runners(),
         configuration: configuration(),
+        settings: Some(settings()),
+        login_entry: Some(login_entry()),
         repositories: vec![token_entry(Owner::Repository("o/r".to_string()))],
         organizations: vec![token_entry(Owner::Organization("o".to_string()))],
         pools: vec![pool()],
@@ -338,6 +366,14 @@ fn state() -> State {
             items: vec![leftover()],
         }),
         operations: vec![operation()],
+    }
+}
+
+fn earlier_state() -> State {
+    State {
+        settings: None,
+        login_entry: None,
+        ..state()
     }
 }
 
@@ -428,7 +464,7 @@ fn samples() -> BTreeMap<&'static str, (Vec<Value>, Vec<Value>)> {
             written(&OrPreview::Done(started())),
         ]
     };
-    let states = || vec![written(&state())];
+    let states = || vec![written(&state()), written(&earlier_state())];
     let applied = |method: &str| {
         vec![
             written(&OrPreview::<ConfigApplied>::Preview { preview: loss() }),
@@ -739,6 +775,43 @@ fn samples() -> BTreeMap<&'static str, (Vec<Value>, Vec<Value>)> {
                 vec![written(&TokenVerification { tokens: vec![] })],
             ),
         ),
+        (
+            "settings.get",
+            (
+                none(),
+                vec![written(&SettingsView {
+                    settings: settings(),
+                    login_entry: login_entry(),
+                })],
+            ),
+        ),
+        (
+            "settings.set",
+            (
+                params(&[
+                    SettingsParams {
+                        key: SettingKey::KeepAwake,
+                        value: None,
+                        preview: true,
+                        accept: Accept::Loss(loss()),
+                    },
+                    SettingsParams {
+                        key: SettingKey::ResumeAfterStop,
+                        value: Some(false),
+                        preview: false,
+                        accept: Accept::Any,
+                    },
+                ]),
+                vec![
+                    written(&OrPreview::<SettingsChanged>::Preview { preview: loss() }),
+                    written(&OrPreview::Done(SettingsChanged {
+                        settings: settings(),
+                        login_entry: login_entry(),
+                        state_revision: 2,
+                    })),
+                ],
+            ),
+        ),
     ])
 }
 
@@ -778,6 +851,8 @@ fn the_catalogue_lists_exactly_the_methods_and_topics() {
             "tokens.set",
             "tokens.remove",
             "tokens.verify",
+            "settings.get",
+            "settings.set",
         ]
     );
     let topics: Vec<&str> = description
@@ -975,9 +1050,11 @@ fn the_parameter_schemas_take_what_decoding_takes() {
 #[test]
 fn the_topics_schema_agrees_with_what_is_written() {
     let schema = &describe().topics[0].update;
-    let snapshot = update(Content::Snapshot {
-        snapshot: Box::new(state()),
-    });
+    let snapshot = |state| {
+        update(Content::Snapshot {
+            snapshot: Box::new(state),
+        })
+    };
     let changes = |changed: Changes| {
         update(Content::Changes {
             previous_state_revision: 1,
@@ -998,6 +1075,8 @@ fn the_topics_schema_agrees_with_what_is_written() {
         activity: Some(whole.activity),
         runners: Some(whole.runners),
         configuration: Some(whole.configuration),
+        settings: whole.settings,
+        login_entry: whole.login_entry,
         repositories: whole.repositories,
         organizations: whole.organizations,
         pools: whole.pools,
@@ -1005,7 +1084,12 @@ fn the_topics_schema_agrees_with_what_is_written() {
         removed: whole.removed,
         operations: whole.operations,
     });
-    for value in [snapshot, all, changes(Changes::default())] {
+    for value in [
+        snapshot(state()),
+        snapshot(earlier_state()),
+        all,
+        changes(Changes::default()),
+    ] {
         if let Err(why) = wrong(schema, schema, &value) {
             panic!("{why}");
         }
@@ -1146,6 +1230,37 @@ fn verification_accepts_at_most_one_target_with_the_same_limits_as_storage() {
     );
 }
 
+#[test]
+fn settings_require_an_explicit_boolean_or_null_for_one_known_key() {
+    let mut cases = vec![
+        (json!({"value": true}), false),
+        (json!({"key":"keep_awake"}), false),
+        (
+            json!({"key":"start_runners_on_launch", "value":true}),
+            false,
+        ),
+        (json!({"key":"keep_awake", "value":"on"}), false),
+        (json!({"key":"keep_awake", "value":0}), false),
+    ];
+    for name in [
+        "start_at_login",
+        "keep_awake",
+        "stop_on_network_change",
+        "resume_after_stop",
+    ] {
+        let key = name.parse::<SettingKey>().unwrap();
+        assert_eq!(key.as_str(), name);
+        for value in [Some(true), Some(false), None] {
+            let request = json!({"key":name, "value":value});
+            let decoded = decode::<SettingsParams>(Some(&request)).unwrap();
+            assert_eq!(decoded.key, key);
+            assert_eq!(written(&decoded), request);
+            cases.push((request, true));
+        }
+    }
+    agree::<SettingsParams>("settings.set", &cases);
+}
+
 /// decodes a method's parameters as the core does, and gives them as they were taken.
 fn read(method: &str, params: &Value) -> Result<Value, ParamError> {
     fn to<P: Params>(params: &Value) -> Result<Value, ParamError> {
@@ -1154,7 +1269,8 @@ fn read(method: &str, params: &Value) -> Result<Value, ParamError> {
     match method {
         "core.hello" => to::<HelloParams>(params),
         "core.ping" | "core.status" | "core.describe" | "state.get" | "operations.list"
-        | "tokens.list" | "config.read" => to::<NoParams>(params),
+        | "tokens.list" | "config.read" | "settings.get" => to::<NoParams>(params),
+        "settings.set" => to::<SettingsParams>(params),
         "config.check" => to::<ConfigCheckParams>(params),
         "config.edit" => to::<ConfigEditParams>(params),
         "config.apply" => to::<ConfigApplyParams>(params),

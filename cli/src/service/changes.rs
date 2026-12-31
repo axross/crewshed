@@ -51,6 +51,8 @@ pub(super) fn between(old: &State, new: &State) -> (Changes, Removals) {
         activity: whole(&old.activity, &new.activity),
         runners: whole(&old.runners, &new.runners),
         configuration: whole(&old.configuration, &new.configuration),
+        settings: whole(&old.settings, &new.settings).flatten(),
+        login_entry: whole(&old.login_entry, &new.login_entry).flatten(),
         repositories,
         organizations,
         pools,

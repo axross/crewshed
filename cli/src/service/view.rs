@@ -6,6 +6,7 @@ use std::time::SystemTime;
 
 use crewshed_client::error::{Problem, ReasonCode};
 use crewshed_client::operation::Operation;
+use crewshed_client::settings::{LoginEntry, Preference, Settings};
 use crewshed_client::state::{
     Activity, Configuration, Diagnostics, InUse, Migration as MigrationView, OnDemand, Pool,
     Runner, Runners, State, StopReason,
@@ -14,6 +15,7 @@ use crewshed_client::token::{Owner, TokenEntry, TokenError};
 
 use crate::agent::migration_failure_text;
 use crate::host_config::{FileStatus, Migration, Origin};
+use crate::lifecycle_settings::{InEffect, Setting};
 use crate::runtime::diagnostic::BUNDLE_QUOTA;
 use crate::token_store::TokenKey;
 use crate::validate::findings::Finding;
@@ -43,6 +45,21 @@ pub(super) fn state(
         .map_or(&[], |in_use| &in_use.plan.entries);
     let since = rfc3339(run.since);
     let (repositories, organizations) = token_entries(configured, entries);
+    let lifecycle = configured
+        .loaded
+        .in_use
+        .as_ref()
+        .and_then(|current| current.plan.settings.as_ref())
+        .map(|settings| settings.lifecycle)
+        .unwrap_or_default();
+    let effective = InEffect::new(lifecycle);
+    let preference = |key| {
+        let value = effective.get(key);
+        Preference {
+            on: value.on,
+            defaulted: value.defaulted,
+        }
+    };
     State {
         state_revision: revision,
         run_id: run.run_id.clone(),
@@ -63,6 +80,15 @@ pub(super) fn state(
             restart_due: None,
         },
         configuration: configuration(configured),
+        settings: Some(Settings {
+            start_at_login: preference(Setting::StartAtLogin),
+            keep_awake: preference(Setting::KeepAwake),
+            stop_on_network_change: preference(Setting::StopOnNetworkChange),
+            resume_after_stop: preference(Setting::ResumeAfterStop),
+        }),
+        login_entry: Some(LoginEntry {
+            state: "unverified".into(),
+        }),
         repositories,
         organizations,
         pools: entries
@@ -110,7 +136,7 @@ pub(super) fn problem(finding: &Finding) -> Problem {
 pub(super) fn configuration(configured: &Configured) -> Configuration {
     let loaded = &configured.loaded;
     Configuration {
-        revision: configured.revision.clone(),
+        revision: loaded.in_use.as_ref().and(configured.revision.clone()),
         last_apply: None,
         path: configured.path.display().to_string(),
         status: match loaded.file {

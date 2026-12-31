@@ -13,7 +13,7 @@ description:
 [Epic #376](https://github.com/axross/crewshed/issues/376) build it:
 [#361](https://github.com/axross/crewshed/issues/361) (runners, tokens, output
 and confirmation), [#362](https://github.com/axross/crewshed/issues/362)
-(configuration and token verification), [#363](https://github.com/axross/crewshed/issues/363) (images
+(configuration, lifecycle settings and token verification), [#363](https://github.com/axross/crewshed/issues/363) (images
 and host checks), [#364](https://github.com/axross/crewshed/issues/364) (logs,
 diagnostics and GitHub status),
 [#365](https://github.com/axross/crewshed/issues/365) (login and replacement),
@@ -40,6 +40,7 @@ release holds. The development build supports these commands, each with
 | `operations` | `list`, `show`, `follow`, `cancel`                                                                                     |
 | `config`     | `show`, `check`, `create`, `apply`, `reload`, `set`, `unset`, `add-pool`, `remove-pool`, `add-volume`, `remove-volume` |
 | `tokens`     | `list`, `set`, `remove`, `verify`                                                                                      |
+| `settings`   | `list`, `set`, `unset`                                                                                                 |
 
 `crewshed describe` prints the [output schemas](#output) without contacting a core.
 The development build uses the [exit codes](#exit-codes) for the errors it
@@ -162,6 +163,21 @@ crewshed config remove-pool tests
 Without `--revision`, these commands read the current file revision before
 submitting the change. To edit a version you already inspected, pass its
 revision explicitly. A conflicting change requires a fresh read.
+
+## Lifecycle settings
+
+Run `crewshed settings list` to see which values the core uses and which
+come from defaults. For example, `crewshed settings set keep_awake off`
+saves an explicit value in `config.toml`. Run
+`crewshed settings unset keep_awake` to restore the default. The
+[settings response](./protocol-v3.md#settings) reports login registration
+as `unverified`. Saving `start_at_login` does not register the core with
+the operating system yet.
+
+If another editor changed the file, a write or its preview exits with
+code 8. Review the file with `crewshed config show` and
+`crewshed config check`. If you want the core to use it, run
+`crewshed config reload` before retrying the preference change.
 
 ## Without a running core
 
@@ -320,7 +336,8 @@ runners going, use `crewshed operations cancel <id>` while the core still
 waits. Interrupting the command alone leaves the operation running.
 
 A restart checks the configuration before stopping any runner.
-It uses that same configuration after the wait, even if the file changes.
+It uses that same runner plan after the wait, even if the file changes.
+Preferences saved through `settings` during the wait stay in effect.
 If a runner would stay stopped, the restart needs [confirmation](#confirmation).
 
 ## Confirmation

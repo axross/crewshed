@@ -11,7 +11,8 @@ use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
 use crewshed_client::error::{ReasonCode, RpcError};
 use crewshed_client::loss::Accept;
 use crewshed_client::params::{
-    MAX_REQUEST_KEY_CHARS, OperationParams, Params, StopMode, StopParams, VerifyTokensParams,
+    MAX_REQUEST_KEY_CHARS, OperationParams, Params, SettingsParams, StopMode, StopParams,
+    VerifyTokensParams,
 };
 use crewshed_client::token::Owner;
 
@@ -24,7 +25,6 @@ pub use config::ConfigSource;
 const LATER: &[(&str, &[&str])] = &[
     ("images", &["list", "build", "cancel"]),
     ("github", &["status"]),
-    ("settings", &["list", "set", "unset"]),
     ("logs", &["path", "list", "show"]),
     ("diagnostics", &["path", "list", "collect"]),
     ("host", &["check"]),
@@ -59,6 +59,8 @@ pub enum Verb {
     ShowConfig,
     CheckConfig(Option<PathBuf>),
     WriteConfig(ConfigWrite),
+    ListSettings,
+    ChangeSetting(SettingsParams),
     ListTokens,
     VerifyTokens(VerifyTokensParams),
     SetToken(Owner),
@@ -249,6 +251,32 @@ fn token_commands() -> Command {
         .subcommand(target("verify").about("Checks GitHub read access for one target or all configured targets without registering runners"))
 }
 
+fn settings_commands() -> Command {
+    use crewshed_client::settings::SettingKey;
+    let name = Arg::new("name")
+        .required(true)
+        .value_parser(SettingKey::ALL.map(SettingKey::as_str));
+    Command::new("settings")
+        .about("Manages lifecycle preferences")
+        .subcommand_required(true)
+        .subcommand(
+            Command::new("list").about("Shows effective preferences and which use defaults"),
+        )
+        .subcommand(
+            Command::new("set")
+                .about("Saves a lifecycle preference")
+                .arg(name.clone())
+                .arg(Arg::new("value").required(true).value_parser(["on", "off"]))
+                .args(loss()),
+        )
+        .subcommand(
+            Command::new("unset")
+                .about("Restores the default for a lifecycle preference")
+                .arg(name)
+                .args(loss()),
+        )
+}
+
 fn command() -> Command {
     let runners = Command::new("runners")
         .about("Controls the runners on this computer")
@@ -304,6 +332,7 @@ fn command() -> Command {
         .subcommand(runners)
         .subcommand(operations)
         .subcommand(token_commands())
+        .subcommand(settings_commands())
         .subcommand(config::command())
         .subcommands(LATER.iter().map(|(name, verbs)| later(name, verbs)));
     #[cfg(debug_assertions)]
@@ -353,6 +382,17 @@ fn verb(matches: &ArgMatches) -> Option<Verb> {
     let (subject, group) = matches.subcommand()?;
     let (name, args) = group.subcommand()?;
     Some(match (subject, name) {
+        ("settings", "list") => Verb::ListSettings,
+        ("settings", "set" | "unset") => Verb::ChangeSetting(SettingsParams {
+            key: args.get_one::<String>("name")?.parse().ok()?,
+            value: if name == "set" {
+                Some(args.get_one::<String>("value")? == "on")
+            } else {
+                None
+            },
+            preview: args.get_flag("preview"),
+            accept: accepted(args),
+        }),
         ("config", "show") => Verb::ShowConfig,
         ("config", "check") => Verb::CheckConfig(args.get_one::<PathBuf>("file").cloned()),
         ("config", _) => Verb::WriteConfig(ConfigWrite {
@@ -479,7 +519,7 @@ pub fn parse(args: Vec<OsString>) -> Parsed {
         return Parsed::Describe;
     }
     let Some(verb) = verb(&matches) else {
-        if matches.subcommand_name() == Some("config") {
+        if matches!(matches.subcommand_name(), Some("config" | "settings")) {
             return Parsed::Refused(usage(ErrorKind::InvalidValue));
         }
         return Parsed::Refused(Box::new(RpcError::of(
@@ -676,6 +716,38 @@ mod tests {
     }
 
     #[test]
+    fn changing_a_preference_takes_loss_options_and_no_wait_options() {
+        use crewshed_client::settings::SettingKey;
+        assert_eq!(
+            verb_of("settings set keep_awake off --yes --max-failed-jobs 0"),
+            Verb::ChangeSetting(SettingsParams {
+                key: SettingKey::KeepAwake,
+                value: Some(false),
+                preview: false,
+                accept: Accept::MaxFailedJobs(0),
+            })
+        );
+        assert_eq!(
+            verb_of("settings unset start_at_login --preview"),
+            Verb::ChangeSetting(SettingsParams {
+                key: SettingKey::StartAtLogin,
+                value: None,
+                preview: true,
+                accept: Accept::Nothing,
+            })
+        );
+        for args in [
+            "settings set keep_awake on --no-wait",
+            "settings unset keep_awake --request-key key",
+            "settings list --preview",
+            "settings set start_runners_on_launch on",
+            "settings unset keep_awake off",
+        ] {
+            assert_eq!(reason_of(args), ReasonCode::InvalidArguments, "{args}");
+        }
+    }
+
+    #[test]
     fn a_request_key_has_as_many_characters_as_a_core_takes() {
         // two bytes each, so bytes would count twice as many
         let longest = "é".repeat(MAX_REQUEST_KEY_CHARS);
@@ -808,7 +880,7 @@ mod tests {
 
     #[test]
     fn the_help_of_a_later_command_says_that_it_is_not_built() {
-        for args in ["settings set -h", "licenses --help"] {
+        for args in ["images build -h", "licenses --help"] {
             let Parsed::Help(help) = parsed(args) else {
                 panic!("{args} gives no help");
             };

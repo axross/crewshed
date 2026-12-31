@@ -103,6 +103,13 @@ fn limit(params: &StopParams) -> Result<Option<(Instant, SystemTime)>, Box<RpcEr
 }
 
 impl Fleet {
+    pub(in crate::service::hub) fn restart_plan(&mut self) -> Option<&mut Configured> {
+        if let Some(restart) = &mut self.restart {
+            return Some(&mut restart.configured);
+        }
+        self.pending.as_mut()?.loaded.as_mut()
+    }
+
     pub(in crate::service::hub) fn busy(&self) -> bool {
         self.preparing_write
             || self.applying
@@ -130,7 +137,7 @@ impl Fleet {
 }
 
 impl Hub {
-    pub(super) fn read_plan(&mut self) -> Result<(), Box<RpcError>> {
+    pub(in crate::service::hub) fn read_plan(&mut self) -> Result<(), Box<RpcError>> {
         let (Some(folder), Some(profile)) = (self.configured.path.parent(), self.fleet.profile)
         else {
             return Err(errors::fault());

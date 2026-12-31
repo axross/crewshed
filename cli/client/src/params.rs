@@ -15,6 +15,7 @@ use serde_json::{Map, Value};
 use crate::error::{Category, ErrorData, ReasonCode, RpcError, code};
 use crate::limits::{self, Limit};
 use crate::loss::Accept;
+use crate::settings::SettingKey;
 use crate::strict::{self, Strict};
 use crate::token::{NotOneOwner, Owner, Token, one_owner};
 
@@ -378,6 +379,29 @@ pub struct CancelParams {
 impl Params for CancelParams {
     fn check(&self) -> Result<(), ParamError> {
         check_operation(&self.operation)?;
+        check_accept(&self.accept)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SettingsParams {
+    pub key: SettingKey,
+    /// null restores the default. omission must never unset a preference.
+    #[serde(deserialize_with = "Option::deserialize")]
+    #[schemars(schema_with = "setting_value")]
+    pub value: Option<bool>,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub preview: bool,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub accept: Accept,
+}
+
+fn setting_value(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    Option::<bool>::json_schema(generator)
+}
+
+impl Params for SettingsParams {
+    fn check(&self) -> Result<(), ParamError> {
         check_accept(&self.accept)
     }
 }

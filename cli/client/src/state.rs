@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::Problem;
 use crate::operation::Operation;
+use crate::settings::{LoginEntry, Settings, SettingsView};
 use crate::token::TokenEntry;
 
 /// what the core is doing and how this host's runners stand.
@@ -19,6 +20,10 @@ pub struct State {
     pub activity: Activity,
     pub runners: Runners,
     pub configuration: Configuration,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settings: Option<Settings>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub login_entry: Option<LoginEntry>,
     pub repositories: Vec<TokenEntry>,
     pub organizations: Vec<TokenEntry>,
     pub pools: Vec<Pool>,
@@ -29,6 +34,17 @@ pub struct State {
     pub removed: Option<Removed>,
     /// the operations that run.
     pub operations: Vec<Operation>,
+}
+
+impl State {
+    /// earlier development builds omit both fields from their snapshots.
+    #[must_use]
+    pub fn settings_view(&self) -> Option<SettingsView> {
+        Some(SettingsView {
+            settings: self.settings?,
+            login_entry: self.login_entry.clone()?,
+        })
+    }
 }
 
 /// what the core is doing besides running runners or not.

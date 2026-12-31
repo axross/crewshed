@@ -753,6 +753,9 @@ async fn a_save_survives_every_stage_of_a_delayed_restart() {
         assert!(rig.hub.fleet.launch, "{stage}");
         rig.hub.publish();
         assert_eq!(rig.hub.configured.revision, saved.revision, "{stage}");
-        assert!(!rig.hub.state().borrow().settings.keep_awake.on, "{stage}");
+        assert!(
+            !rig.hub.state().borrow().settings.unwrap().keep_awake.on,
+            "{stage}"
+        );
     }
 }

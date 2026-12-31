@@ -410,10 +410,15 @@ states can include an `error` and a `next_step` where applicable:
 none. `settings.set` requires a valid configuration and an explicit `value`.
 It compares the file with the revision the core last adopted or saved.
 A change on disk causes a `conflict` (`config_changed`), even for a preview.
-Read-only requests and failed starts leave that comparison unchanged.
+Read-only requests and starts that fail before adopting a plan leave that
+comparison unchanged.
 The [same final check](#configuration) applies to these writes.
 A successful save publishes the settings and login entry at the returned
 state revision. It leaves the last configuration application result intact.
+
+The core includes both fields in every state snapshot. Clients reading
+snapshots from development builds that predate `settings.get` leave missing
+`settings` and `login_entry` fields absent.
 
 ### Logs, diagnostics and host checks
 

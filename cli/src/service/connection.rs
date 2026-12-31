@@ -561,11 +561,8 @@ impl Session {
             }
             "settings.get" => {
                 let current = self.current();
-                let answer =
-                    read::<NoParams>(params).map(|_| crewshed_client::settings::SettingsView {
-                        settings: current.settings,
-                        login_entry: current.login_entry.clone(),
-                    });
+                let answer = read::<NoParams>(params)
+                    .and_then(|_| current.settings_view().ok_or_else(errors::fault));
                 self.result(id, answer).await
             }
             "state.get" => {

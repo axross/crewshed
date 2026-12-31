@@ -355,8 +355,8 @@ fn state() -> State {
         activity: activity(),
         runners: runners(),
         configuration: configuration(),
-        settings: settings(),
-        login_entry: login_entry(),
+        settings: Some(settings()),
+        login_entry: Some(login_entry()),
         repositories: vec![token_entry(Owner::Repository("o/r".to_string()))],
         organizations: vec![token_entry(Owner::Organization("o".to_string()))],
         pools: vec![pool()],
@@ -366,6 +366,14 @@ fn state() -> State {
             items: vec![leftover()],
         }),
         operations: vec![operation()],
+    }
+}
+
+fn earlier_state() -> State {
+    State {
+        settings: None,
+        login_entry: None,
+        ..state()
     }
 }
 
@@ -456,7 +464,7 @@ fn samples() -> BTreeMap<&'static str, (Vec<Value>, Vec<Value>)> {
             written(&OrPreview::Done(started())),
         ]
     };
-    let states = || vec![written(&state())];
+    let states = || vec![written(&state()), written(&earlier_state())];
     let applied = |method: &str| {
         vec![
             written(&OrPreview::<ConfigApplied>::Preview { preview: loss() }),
@@ -1042,9 +1050,11 @@ fn the_parameter_schemas_take_what_decoding_takes() {
 #[test]
 fn the_topics_schema_agrees_with_what_is_written() {
     let schema = &describe().topics[0].update;
-    let snapshot = update(Content::Snapshot {
-        snapshot: Box::new(state()),
-    });
+    let snapshot = |state| {
+        update(Content::Snapshot {
+            snapshot: Box::new(state),
+        })
+    };
     let changes = |changed: Changes| {
         update(Content::Changes {
             previous_state_revision: 1,
@@ -1065,8 +1075,8 @@ fn the_topics_schema_agrees_with_what_is_written() {
         activity: Some(whole.activity),
         runners: Some(whole.runners),
         configuration: Some(whole.configuration),
-        settings: Some(whole.settings),
-        login_entry: Some(whole.login_entry),
+        settings: whole.settings,
+        login_entry: whole.login_entry,
         repositories: whole.repositories,
         organizations: whole.organizations,
         pools: whole.pools,
@@ -1074,7 +1084,12 @@ fn the_topics_schema_agrees_with_what_is_written() {
         removed: whole.removed,
         operations: whole.operations,
     });
-    for value in [snapshot, all, changes(Changes::default())] {
+    for value in [
+        snapshot(state()),
+        snapshot(earlier_state()),
+        all,
+        changes(Changes::default()),
+    ] {
         if let Err(why) = wrong(schema, schema, &value) {
             panic!("{why}");
         }

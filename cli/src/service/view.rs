@@ -80,15 +80,15 @@ pub(super) fn state(
             restart_due: None,
         },
         configuration: configuration(configured),
-        settings: Settings {
+        settings: Some(Settings {
             start_at_login: preference(Setting::StartAtLogin),
             keep_awake: preference(Setting::KeepAwake),
             stop_on_network_change: preference(Setting::StopOnNetworkChange),
             resume_after_stop: preference(Setting::ResumeAfterStop),
-        },
-        login_entry: LoginEntry {
+        }),
+        login_entry: Some(LoginEntry {
             state: "unverified".into(),
-        },
+        }),
         repositories,
         organizations,
         pools: entries

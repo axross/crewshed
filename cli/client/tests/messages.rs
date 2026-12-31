@@ -21,7 +21,7 @@ use crewshed_client::params::{
 use crewshed_client::result::{OneOperation, OrPreview, TokenChanged};
 use crewshed_client::state::{
     Activity, Diagnostics, Leftover, Migration, OnDemand, PendingRegistration, Pool, Runner,
-    Runners, StopReason,
+    Runners, State, StopReason,
 };
 use crewshed_client::token::{Owner, Token, TokenEntry, TokenError};
 use serde::Serialize;
@@ -450,7 +450,7 @@ fn the_fields_taken_over_from_the_snapshot_are_written_as_today() {
 }
 
 #[test]
-fn a_snapshot_update_is_read_as_one() {
+fn direct_and_subscribed_snapshots_round_trip_with_or_without_settings() {
     let line = json!({
         "subscription": "s1",
         "topic": "state",
@@ -481,12 +481,22 @@ fn a_snapshot_update_is_read_as_one() {
             "operations": []
         }
     });
-    let update: Update = serde_json::from_value(line.clone()).unwrap();
-    let Content::Snapshot { snapshot } = &update.content else {
-        panic!("{update:?}");
-    };
-    assert_eq!(snapshot.configuration.status, "missing");
-    assert_eq!(serde_json::to_value(&update).unwrap(), line);
+    let mut earlier = line.clone();
+    let fields = earlier["snapshot"].as_object_mut().unwrap();
+    fields.remove("settings");
+    fields.remove("login_entry");
+    for (message, has_settings) in [(line, true), (earlier, false)] {
+        let state: State = serde_json::from_value(message["snapshot"].clone()).unwrap();
+        assert_eq!(state.settings_view().is_some(), has_settings);
+        assert_eq!(serde_json::to_value(&state).unwrap(), message["snapshot"]);
+        let update: Update = serde_json::from_value(message.clone()).unwrap();
+        let Content::Snapshot { snapshot } = &update.content else {
+            panic!("{update:?}");
+        };
+        assert_eq!(snapshot.configuration.status, "missing");
+        assert_eq!(snapshot.as_ref(), &state);
+        assert_eq!(serde_json::to_value(&update).unwrap(), message);
+    }
 }
 
 #[test]

@@ -104,10 +104,15 @@ impl Hub {
         }
         self.publish();
         let current = self.published.borrow();
-        reply.send(Ok(SettingsChanged {
-            settings: current.settings,
-            login_entry: current.login_entry.clone(),
-            state_revision: current.state_revision,
-        }));
+        reply.send(
+            current
+                .settings_view()
+                .ok_or_else(errors::fault)
+                .map(|view| SettingsChanged {
+                    settings: view.settings,
+                    login_entry: view.login_entry,
+                    state_revision: current.state_revision,
+                }),
+        );
     }
 }

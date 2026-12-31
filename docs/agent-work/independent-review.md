@@ -334,7 +334,7 @@ For that acceptance, verify all of the following:
 Apply the [review limit decision](./change-delivery.md#when-review-reaches-its-limit)
 only to the disclosed fixes. All other Ready conditions still apply.
 
-For the migration pull request, also verify [the conditions before Ready](./direct-review.md#switch-and-verify-after-merge).
+For the migration pull request, also verify [the conditions before Ready](./direct-review.md#check-the-migration-before-ready-and-after-merge).
 For direct review, trials and the migration pull request, apply the
 [automatic review check](./host-permissions.md#direct-review-permissions)
 before the ready transition.

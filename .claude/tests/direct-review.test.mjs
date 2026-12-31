@@ -228,13 +228,13 @@ test("Automatic review must be off before any triggering action", () => {
     "- Direct review.",
     "- Qualification trials.",
     "- The migration pull request.",
+    "Ordinary Amp delivery and legacy reviews keep their existing authorization rules.",
     "Before any action that could trigger automatic review, the driver MUST confirm that effective automatic reviews are off, including inherited preferences.",
     "Hold the action if any setting is enabled or unknown.",
     "This check applies even before the draft exists",
   ]);
   checkGuide("delivery-grant", [
     "MUST follow [direct review permissions](./host-permissions.md#direct-review-permissions) for every case listed there.",
-    "Check automatic review settings before a covered action that could trigger automatic review, including draft creation.",
     "[Direct review](./direct-review.md#establish-authority) requires applicable posting authority.",
     "This grant authorizes neither posting the review nor conducting a trial or invoking the migration exception.",
   ]);
@@ -260,7 +260,7 @@ test("Only the authorized reviewer posts an advisory review", () => {
     "Return privately if any of these conditions holds:",
     "- Required access is missing.",
     "- A decision remains unresolved.",
-    "- An outcome is pending.",
+    "- A review submission for this assignment is pending or its outcome is unverified.",
     "Never request CI review or use a comment trigger, including on the migration PR.",
     "The reviewer submits one advisory `COMMENT` review itself on the assigned PR.",
     "The reviewer must never take these actions:",
@@ -284,6 +284,14 @@ test("Only the authorized reviewer posts an advisory review", () => {
   ]);
 });
 
+function recoveryProse(guide) {
+  const prose = visibleMarkdown(guide).replace(
+    /^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?^ {0,3}\1[ \t]*$/gm,
+    " ",
+  );
+  return prose.split(/^## Recover an interrupted round$/m)[1].split(/^## /m)[0];
+}
+
 test("The main agent verifies the actual review and reconciles uncertain delivery", () => {
   checkGuide("direct-review", [
     "For each submission, the main agent opens the review by URL on the actual PR.",
@@ -304,6 +312,8 @@ test("The main agent verifies the actual review and reconciles uncertain deliver
     "Keep the draft pending on a mismatch or incomplete evidence.",
     "Delegate fixes to the implementer.",
     "Start a fresh reviewer when required.",
+  ]);
+  checkProse(recoveryProse(read("docs/agent-work/direct-review.md")), [
     "Check GitHub before any retry.",
     "verify it against the recorded attempt.",
     "An unknown outcome stays pending without reposting.",
@@ -344,11 +354,17 @@ test("Legacy review resources stay available pending retirement", () => {
   ]);
 });
 
-test("A hidden retry rule cannot satisfy the recovery check", () => {
+test("A retry rule outside recovery prose cannot satisfy the recovery check", () => {
   const rule = "Check GitHub before any retry.";
   const guide = read("docs/agent-work/direct-review.md");
-  const hidden = guide.replace(rule, `<!-- ${rule} -->`);
-  assert.throws(() => checkRules(visibleMarkdown(hidden), [rule]), {
-    message: `Missing rule: ${rule}`,
-  });
+  const withoutRule = guide.replace(rule, "");
+  for (const example of [
+    guide.replace(rule, `<!-- ${rule} -->`),
+    guide.replace(rule, "\n```text\n" + rule + "\n```\n"),
+    `${withoutRule}\n${rule}\n`,
+  ]) {
+    assert.throws(() => checkProse(recoveryProse(example), [rule]), {
+      message: `Missing rule: ${rule}`,
+    });
+  }
 });

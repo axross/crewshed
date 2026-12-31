@@ -6,9 +6,20 @@ description: Assign a same-host reviewer, verify its submitted review and recove
 
 # Direct review
 
-The main agent (the driver) verifies the reviewer's own advisory review on
-the draft pull request (PR). Use this procedure only when
-[direct review is selected](./independent-review.md#the-post-push-review).
+The main agent (the driver) assigns a reviewer on the same host.
+The driver verifies the reviewer's own advisory review on the draft pull
+request (PR). The driver also recovers interrupted rounds.
+
+Use this procedure only when trusted default-branch policy
+[selects direct review](./independent-review.md#the-post-push-review).
+Confirm the recorded route and [applicable grants](./host-permissions.md#operation-grants)
+before acting. Legacy reviews and Amp use their own procedures.
+
+Before adoption, this procedure covers only authorized trials and the
+approved migration exception. For the migration PR, start
+[migration checks](#check-the-migration-before-ready-and-after-merge)
+at the first proposed head, before the draft exists. Continue through
+post-merge verification.
 
 ## Establish authority
 
@@ -80,7 +91,7 @@ Return privately if any of these conditions holds:
 
 - Required access is missing.
 - A decision remains unresolved.
-- An outcome is pending.
+- A review submission for this assignment is pending or its outcome is unverified.
 
 The reviewer submits one advisory `COMMENT` review itself on the assigned PR.
 The reviewer must never take these actions:
@@ -143,7 +154,9 @@ for any required retry within the project budget and applicable grants.
 Follow [reviewer cleanup](./delegate.md#clean-up-a-finished-reviewer) after
 each round, including failures.
 
-## Switch and verify after merge
+<a id="switch-and-verify-after-merge"></a>
+
+## Check the migration before Ready and after merge
 
 At every proposed head, including pushed revisions, compare the Git blobs
 and checkout SHA-256 values of both reviewer definitions with the accepted

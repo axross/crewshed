@@ -173,7 +173,7 @@ work after completing the eligible steps.
 
 Carry out the following steps as soon as their conditions hold.
 
-For the review migration, follow [the switch procedure](./direct-review.md#switch-and-verify-after-merge).
+For the review migration, follow [the migration checks](./direct-review.md#check-the-migration-before-ready-and-after-merge).
 Before delivery, apply [direct review permissions](./host-permissions.md#direct-review-permissions)
 for direct review, trials and the migration pull request.
 

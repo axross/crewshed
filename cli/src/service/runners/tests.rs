@@ -702,7 +702,7 @@ async fn queue_restart_of_d(case: &Case, peer: &mut Peer, accept: Value) {
     }
 }
 
-async fn assert_original_job_and_file(case: &Case, peer: &mut Peer, names: &[String]) {
+async fn assert_original_job_and_file(case: &Case, peer: &mut Peer, names: &[String], file: &str) {
     let status = peer.ask("runners.stop", json!({"preview":true})).await;
     assert_eq!(
         status["result"]["preview"]["running_jobs"],
@@ -713,7 +713,7 @@ async fn assert_original_job_and_file(case: &Case, peer: &mut Peer, names: &[Str
     assert_eq!(case.registrar.seen.borrow().len(), 1);
     assert_eq!(
         std::fs::read_to_string(case.folder.path().join("config.toml")).unwrap(),
-        TWO_POOLS
+        file
     );
 }
 
@@ -747,7 +747,7 @@ async fn a_waiting_stop_refuses_a_queued_apply_before_saving_even_if_the_stop_is
         assert_eq!(operation["state"], "cancelled", "{cancelled}");
         assert_eq!(operation["result"]["failed_jobs"], json!([]));
         drop(turn);
-        assert_original_job_and_file(&case, &mut other, &names).await;
+        assert_original_job_and_file(&case, &mut other, &names, TWO_POOLS).await;
     })
     .await;
 }
@@ -778,9 +778,75 @@ async fn a_job_that_starts_while_apply_waits_for_the_runtime_needs_confirmation(
             refused["error"]["data"]["preview"]["running_jobs"],
             json!([{"pool":"d","slot":1}])
         );
-        assert_original_job_and_file(&case, &mut peer, &names).await;
+        assert_original_job_and_file(&case, &mut peer, &names, TWO_POOLS).await;
     })
     .await;
+}
+
+#[tokio::test]
+async fn a_job_starting_during_publication_prevents_an_unconfirmed_restart() {
+    for (hold, marker, published) in [
+        ("hold-commit", "committing", false),
+        ("hold-published", "published", true),
+    ] {
+        let case = Case::new();
+        case.serve(&NoMonitor, async |shared, mut peer| {
+            start(&shared, &mut peer).await;
+            let names = case.backend.running_containers();
+            let mark = |busy| {
+                case.backend
+                    .state
+                    .borrow_mut()
+                    .marks
+                    .get_mut(&names[0])
+                    .unwrap()
+                    .job_started = busy;
+            };
+            mark(false);
+            let next = format!("{TWO_POOLS}labels = [\"changed\"]\n");
+            let mut params = replacement(&mut peer, &next).await;
+            params["accept"] = json!({"max_failed_jobs":0});
+            case.folder.write(hold, "");
+            peer.send("config.apply", params).await;
+            tokio::select! {
+                answer = peer.read() => panic!("apply did not reach {marker}: {answer}"),
+                () = async {
+                    while !case.folder.path().join(marker).exists() {
+                        tokio::time::sleep(Duration::from_millis(10)).await;
+                    }
+                } => {}
+            }
+            let expected = if published { next.as_str() } else { TWO_POOLS };
+            assert_eq!(
+                std::fs::read_to_string(case.folder.path().join("config.toml")).unwrap(),
+                expected
+            );
+            mark(true);
+            std::fs::remove_file(case.folder.path().join(hold)).unwrap();
+            let answer = peer.read().await;
+            let refused = if published {
+                let revision = crewshed_config::inspect::revision(next.as_bytes());
+                assert_eq!(answer["result"]["revision"], revision, "{answer}");
+                let operation = wait_for(&mut peer, &answer).await;
+                assert_eq!(operation["state"], "failed", "{operation}");
+                assert_eq!(operation["error"]["reason"], "loss_not_accepted");
+                assert_eq!(operation["result"]["revision"], revision);
+                assert_eq!(operation["result"]["applied"], false);
+                assert_eq!(operation["result"]["failed_jobs"], json!([]));
+                peer.ask("config.reload", json!({"revision":revision}))
+                    .await
+            } else {
+                answer
+            };
+            assert_eq!(reason(&refused), "loss_not_accepted", "{refused}");
+            assert_eq!(
+                refused["error"]["data"]["preview"]["running_jobs"],
+                json!([{"pool":"d","slot":1}])
+            );
+            assert_original_job_and_file(&case, &mut peer, &names, expected).await;
+        })
+        .await;
+    }
 }
 
 #[tokio::test]

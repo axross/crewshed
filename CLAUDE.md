@@ -31,10 +31,12 @@ private review.
 - A subagent has no `AskUserQuestion`.
   [Return a question you cannot ask](./docs/agent-work/maintainer-decisions.md#return-a-question-you-cannot-ask)
   says what it returns.
-- A post-push reviewer that the maintainer instructs is spawned with
-  `isolation: worktree` on the spawn call itself.
-  Use the [post-push reviewer assignment](./docs/agent-work/delegate.md#assign-a-reviewer).
-  The usual [Claude CI route](./docs/agent-work/claude-ci-review.md#claude-ci-review-from-claude-code) uses the workflow’s posted review.
+- Check [provider selection](./docs/agent-work/independent-review.md#the-post-push-review)
+  before requesting review. For a post-push reviewer subagent, set
+  `isolation: worktree` on the spawn call itself and verify the separate
+  worktree. Follow the [post-push assignment](./docs/agent-work/delegate.md#assign-a-reviewer)
+  and, where selected, the [direct review procedure](./docs/agent-work/direct-review.md).
+  Ordinary Claude Code review follows the selected route's existing rules.
 - Subagents run in the background. Their completion notification is how
   delegated work reports back, and the run resumes on it.
 

@@ -66,6 +66,25 @@ guidance, such as
 - MUST NOT treat any grant as overriding a host permission prompt or a tool's
   usage condition. A standing grant never replaces plan approval.
 
+## Direct review permissions
+
+These checks apply to the following cases:
+
+- Direct review.
+- Qualification trials.
+- The migration pull request.
+
+Ordinary Amp delivery and legacy reviews keep their existing authorization rules.
+
+Before any action that could trigger automatic review, the driver MUST confirm
+that effective automatic reviews are off, including inherited preferences.
+Hold the action if any setting is enabled or unknown. This check applies even
+before the draft exists and requires no pull request number.
+
+Apply [operation grants](#operation-grants) to the selected route. For direct
+review, check [posting authority](./direct-review.md#establish-authority)
+before dispatch.
+
 ## Amp Delivery Authorization
 
 Amp can frame a task before reading [`AGENTS.md`](../../AGENTS.md), which is
@@ -151,9 +170,15 @@ ordinary approval exchange use up to three questions in one
 1. Ask “Do you approve this reviewed plan revision for implementation?”
    Offer approval, revision and decline.
 2. Ask “If you approve, do you want a draft pull request? Do you request
-   subagents for the following work after approval?” Name only eligible, uncovered roles,
-   such as the implementer and private pre-push reviewer. Ask only the
-   open question when one choice remains. Explain [what each answer means](#what-each-answer-means).
+   subagents for the following work after approval?” Name only eligible roles
+   that still need a request. Examples include the following roles:
+
+   - The implementer.
+   - The private pre-push reviewer.
+   - The post-push reviewer for direct review.
+
+   Ask only the open question when one choice remains.
+   Explain [what each answer means](#what-each-answer-means).
    Offer all four choices only when both decisions are open.
 
    - Draft pull request and subagents
@@ -169,8 +194,8 @@ ordinary approval exchange use up to three questions in one
    [Waiting and Watching](./independent-review.md#waiting-and-watching)
    on resume even when you omit the question.
 
-[Claude CI review](./claude-ci-review.md#claude-ci-review-from-claude-code)
-needs no question for requests covered by the standing grant.
+Requests for [Claude CI review](./claude-ci-review.md#claude-ci-review-from-claude-code)
+covered by the standing grant need no question.
 
 ### What each answer means
 
@@ -190,11 +215,14 @@ the effects that need it.
   unanswered, keep it and watching pending. A watch answer can take
   effect if the maintainer requests the pull request in this conversation
   within the answer's scope.
-- **Delegation declined.** Use permitted direct implementation and fixes.
+- **Delegation declined.** For direct review, hold work that requires an
+  implementer or reviewer. On other routes, use permitted direct implementation
+  and fixes.
   Qualify private review independently. If no reader qualifies, disclose
   the gap and follow the [unavailable pre-push review exception](./change-delivery.md#deliver-a-draft-when-pre-push-review-is-unavailable)
-  only for authorized delivery. In that case, request the mapped review
-  on the draft and leave the ready transition to the maintainer.
+  only for authorized delivery. Request the mapped review on the draft only
+  if the route and assignment remain authorized. Otherwise, record the
+  post-push review gate as unmet. Leave the ready transition to the maintainer.
 - **Watching.** Apply [Waiting and Watching](./independent-review.md#waiting-and-watching)
   separately. A pull request or delegation request gives no watch consent.
 

@@ -39,9 +39,8 @@ The grant's targets are:
   none, while fixes require a linked issue and an approved plan
 - the run's draft pull request against the default branch; for recovery, the
   existing pull request
-- the review provider the authoring host maps to in
-  [the post-push review](./independent-review.md#the-post-push-review), which for Claude Code is
-  [the Claude CI review](./claude-ci-review.md#claude-ci-review-from-claude-code)
+- the providers named below when [the post-push review](./independent-review.md#the-post-push-review)
+  selects their route
 - the Amp review child threads the run creates for that pull request, each
   identified in run state
 
@@ -68,10 +67,9 @@ Its covered effects, each performed without asking, are:
 - publication of evidence at the destination named in the approved plan when an
   acceptance criterion carries the
   `(verified out of tree: <where the evidence will be published>)` marker
-- review requests on that pull request through the mapped provider, which for a
-  Claude Code run is the Claude CI review, one per round, including fresh
-  reviews after fixes, for the first four requests, with the consequences listed
-  below
+- requests for the Claude CI review or the Codex GitHub App review on that pull
+  request while the corresponding route applies, one per round for the first
+  four requests, including fresh reviews after fixes, with the consequences below
 - for an Amp run, which the Amp review child thread route serves: creation of
   one review child thread per round, that child's COMMENT-type review on the
   run's pull request, and archiving of the child thread once its result is
@@ -87,6 +85,16 @@ the post-push review gate, and a run that has satisfied that gate needs no
 grant to flip its pull request to ready.
 
 **Guidelines:**
+
+- MUST follow [direct review permissions](./host-permissions.md#direct-review-permissions)
+  for every case listed there.
+- The grant covers the listed delivery effects within their scope.
+  [Direct review](./direct-review.md#establish-authority) requires applicable
+  posting authority. This grant excludes the following operations:
+
+  - Posting the direct review.
+  - Conducting a trial.
+  - Invoking the migration exception.
 
 - MUST perform a covered effect without asking the human for permission, before
   or after plan approval, and MUST NOT report a run as authorization-waiting on
@@ -201,13 +209,13 @@ not a required check. [`actions-relock.yaml`](../../.github/workflows/actions-re
 has no pull request trigger, so a draft pull request does not start it; it runs
 weekly and on dispatch only.
 
-Codex review may:
+The Codex GitHub App review may:
 
 - incur charges
 - read the pull request and repository content, including files outside the diff
 - publish findings and a review to that pull request
 
-A [Claude CI review](./claude-ci-review.md#claude-ci-review-from-claude-code) request, which is a Claude Code run's mapped provider, can:
+A [Claude CI review](./claude-ci-review.md#claude-ci-review-from-claude-code) request can:
 
 - start the GitHub-hosted [Claude review workflow](../../.github/workflows/claude-review.yaml)
   with `contents: read`, `pull-requests: read` and `id-token: write`

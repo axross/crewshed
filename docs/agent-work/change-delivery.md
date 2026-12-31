@@ -173,6 +173,10 @@ work after completing the eligible steps.
 
 Carry out the following steps as soon as their conditions hold.
 
+For the review migration, follow [the migration checks](./direct-review.md#check-the-migration-before-ready-and-after-merge).
+Before delivery, apply [direct review permissions](./host-permissions.md#direct-review-permissions)
+for every case listed there.
+
 1. Verify locally with the commands in [Testing](../conventions/testing.md),
    and check your own diff.
    Complete [private pre-push review](./review-gates.md#pre-push-review)
@@ -315,8 +319,11 @@ only its own action:
   request](./independent-review.md#unchecked-items) for unchecked required scope
   still applies.
 - MUST limit acceptance to ending further review of the disclosed revision,
-  including its listed corrections. Changed material invalidates it, except
-  after a [verification-only base merge](./branches.md#branches-and-merging)
+  including its listed corrections. Changed material invalidates acceptance.
+  For direct review, verify the current target under the
+  [Ready gate](./independent-review.md#ready-gate). On other routes,
+  acceptance survives a
+  [verification-only base merge](./branches.md#branches-and-merging)
   that passes verification after push.
 - MUST keep the actual verdicts, incomplete coverage and dispositions. MUST NOT
   report a clean review, or waive missing required review evidence,
@@ -343,9 +350,10 @@ waive any other approval, verification, evidence, or readiness requirement.
 
 If a missing or refused Claude Code `reviewer` subagent leaves no qualifying
 reader at a checkpoint, this exception covers pre-push review only. Unmet
-plan review takes the [non-complete handoff](./review-gates.md#plan-review). The post-push
-review is [the Claude CI review](./claude-ci-review.md#claude-ci-review-from-claude-code), which no subagent of the run serves, so the `reviewer`'s
-absence does not affect that gate. Under this exception, the run discloses
+plan review takes the [non-complete handoff](./review-gates.md#plan-review).
+Qualify [the selected post-push route](./independent-review.md#the-post-push-review)
+separately. If direct review lacks an eligible reviewer, the gate stays unmet.
+Under this exception, the run discloses
 the unavailable pre-push review in the draft pull request's risks. The pull
 request stays draft; only the maintainer can mark it ready.
 
@@ -516,9 +524,13 @@ default branch through another part's branch.
 
 ## Working Without an Agent
 
-Working without an agent does not lower the bar: branch, implement, run the
-[check commands](../conventions/testing.md#check-commands), open a pull request following the
-template, and obtain review before merge. Agents likewise MUST use a branch
+For a manual change, work on a topic branch and run the
+[check commands](../conventions/testing.md#check-commands).
+Before opening the draft, follow [provider selection for manual changes](./independent-review.md#the-post-push-review)
+to determine who opens it. On the existing Codex App route, the manual author
+opens the draft. Use the pull request template on either route.
+
+Obtain review before merge. Agents likewise MUST use a branch
 outside the default branch, preserve pushed history, and leave merging to the
 human.
 

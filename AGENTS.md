@@ -138,14 +138,12 @@ Choose guidance from the actual session and the changed surface:
   [review choices](./docs/agent-work/independent-review.md#the-post-push-review),
   [branch governance](./docs/agent-work/branches.md#branches-and-merging), and
   [delivery grant](./docs/agent-work/delivery-grant.md#authorizing-delivery-operations).
-- **Post-push review override, Claude Code sessions:** use the review trigger
-  phrase `@claude review`, posted as one top-level comment on the pull request,
-  for the post-push review. The workflow matches the phrase anywhere in a body,
-  so write it nowhere else. See
-  [The Post-Push Review](./docs/agent-work/independent-review.md#the-post-push-review).
-- **Post-push review override, Codex sessions, and changes made without an
-  agent:** use the Codex review for the post-push review. See
-  [The Post-Push Review](./docs/agent-work/independent-review.md#the-post-push-review).
+- **Post-push review, Claude Code, Codex and manual changes:** follow
+  [provider selection](./docs/agent-work/independent-review.md#the-post-push-review).
+  For direct review, follow the
+  [assignment rules](./docs/agent-work/direct-review.md#assign-one-reviewer).
+  For the migration pull request, follow the
+  [authority and review restrictions](./docs/agent-work/direct-review.md#establish-authority).
 - **Post-push review override, Amp sessions:** start a fresh Amp review child
   thread for each round and ask it to review the pull request and publish its
   review directly there. See

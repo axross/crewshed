@@ -28,7 +28,13 @@ the criteria its assignment carries.
 Substantive checks apply to every route. These arrangements replace conflicting
 presentation and reporting-scope defaults in this file and Code Review:
 
-- **Codex** — accept native priorities, inline findings, summaries, no-findings
+- **Direct review** — for Claude Code and Codex, including trials, the
+  [direct review posting rules](./docs/agent-work/direct-review.md#submit-one-advisory-review)
+  take precedence over conflicting reporting defaults. Use the trusted
+  default-branch policy.
+- **Ordinary Claude Code alternative** — follow the
+  [local assignment and reporting rules](./docs/agent-work/independent-review.md#ordinary-claude-code-alternative).
+- **Codex GitHub App** — accept native priorities, inline findings, summaries, no-findings
   responses, and provider boilerplate. No Important/Nit conversion, formal
   review object, zero tally, affirmative per-check assertions, or proof of
   lower-priority completeness is required. The native high-priority reporting
@@ -100,8 +106,8 @@ checkout holds the default branch, so its copy counts only for a file that
 
 ## Severity labels for posted reviews
 
-Amp uses Code Review's [two labels](./.claude/skills/code-review/references/posted-review-policy.md#two-label-severity),
-**Important** and **Nit**. Claude CI and Codex keep their native presentation.
+Direct review and Amp use Code Review's [two labels](./.claude/skills/code-review/references/posted-review-policy.md#two-label-severity),
+**Important** and **Nit**. Claude CI and the Codex GitHub App keep their native presentation.
 Preserve each posted finding with its original priority and citations.
 
 In this repository, a hard project rule is every rule that a skill whose
@@ -121,7 +127,7 @@ do-not-report list.
 
 Flag each applicable hard-rule or acceptance-criteria violation under
 [Mandatory Checks](./.claude/skills/code-review/references/posted-review-policy.md#mandatory-checks).
-Amp MUST label each such violation Important, including missing acceptance
+Direct reviewers and Amp MUST label each such violation Important, including missing acceptance
 criteria.
 
 ## Mandatory checks

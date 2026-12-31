@@ -95,6 +95,11 @@ fn a_competing_save_blocks_edits_and_even_an_identical_apply_or_a_reload() {
     let revision = revision(TWO_POOLS.as_bytes());
     assert_eq!(current.revision.as_ref(), Some(&revision));
     for change in [
+        Change::Setting {
+            setting: Setting::KeepAwake,
+            value: Some(false),
+            revision: revision.clone(),
+        },
         Change::Edit {
             revision: revision.clone(),
             edits: vec![Edit::Set {
@@ -127,6 +132,57 @@ fn a_competing_save_blocks_edits_and_even_an_identical_apply_or_a_reload() {
 }
 
 #[test]
+fn a_preference_write_requires_the_adopted_file_even_when_unsetting_an_absent_key() {
+    let folder = Folder::new();
+    folder.write(CONFIG_FILE_NAME, TWO_POOLS);
+    let current = configured(&folder);
+    let unset = || Change::Setting {
+        setting: Setting::KeepAwake,
+        value: None,
+        revision: revision(TWO_POOLS.as_bytes()),
+    };
+    let prepared = propose(&current, unset()).ok().unwrap();
+    let edited = format!("# manually edited\n{TWO_POOLS}");
+    folder.write(CONFIG_FILE_NAME, &edited);
+    let stale = propose(&current, unset()).err().unwrap();
+    assert_eq!(stale.error.data.reason, ReasonCode::ConfigChanged.into());
+    assert_eq!(fs::read_to_string(&current.path).unwrap(), edited);
+    fs::remove_file(&current.path).unwrap();
+    let missing = propose(&current, unset()).err().unwrap();
+    assert_eq!(missing.error.data.reason, ReasonCode::ConfigChanged.into());
+    let conflict = prepared.commit().err().unwrap();
+    assert_eq!(conflict.data.reason, ReasonCode::ConfigChanged.into());
+    assert!(!current.path.exists());
+}
+
+#[test]
+fn preference_writes_keep_comments_and_the_legacy_gui_setting() {
+    let folder = Folder::new();
+    let file = format!(
+        "{TWO_POOLS}\n[lifecycle]\nstart_runners_on_launch = true\n# keep\nkeep_awake = true # power\n"
+    )
+    .replace('\n', "\r\n");
+    folder.write(CONFIG_FILE_NAME, &file);
+    let mut current = configured(&folder);
+    for (value, expected) in [
+        (
+            Some(false),
+            file.replace("keep_awake = true", "keep_awake = false"),
+        ),
+        (None, file.replace("keep_awake = true # power\r\n", "")),
+    ] {
+        let change = Change::Setting {
+            setting: Setting::KeepAwake,
+            value,
+            revision: current.revision.clone().unwrap(),
+        };
+        current = propose(&current, change).ok().unwrap().commit().unwrap();
+        assert_eq!(fs::read_to_string(&current.path).unwrap(), expected);
+        assert_eq!(current.revision, Some(revision(expected.as_bytes())));
+    }
+}
+
+#[test]
 fn reload_and_identical_writes_preserve_the_file_and_adopt_the_exact_bytes() {
     let folder = Folder::new();
     let current = configured(&folder);
@@ -151,22 +207,28 @@ fn reload_and_identical_writes_preserve_the_file_and_adopt_the_exact_bytes() {
             value: count.into(),
         }],
     };
+    let mut adopted = created;
     for change in [
         Change::Reload(expected.clone()),
+        Change::Setting {
+            setting: Setting::KeepAwake,
+            value: None,
+            revision: expected.clone(),
+        },
         set_runners(2),
         Change::Apply {
             file: edited.clone(),
             revision: expected.clone(),
         },
     ] {
-        let adopted = propose(&created, change).ok().unwrap().commit().unwrap();
+        adopted = propose(&adopted, change).ok().unwrap().commit().unwrap();
         assert_eq!(adopted.revision.as_ref(), Some(&expected));
         assert_eq!(fs::read(&adopted.path).unwrap(), edited.as_bytes());
     }
     fs::write(&link, "linked").unwrap();
-    assert_eq!(fs::read_to_string(&created.path).unwrap(), "linked");
+    assert_eq!(fs::read_to_string(&adopted.path).unwrap(), "linked");
     fs::write(&link, &edited).unwrap();
-    let saved = propose(&created, set_runners(3))
+    let saved = propose(&adopted, set_runners(3))
         .ok()
         .unwrap()
         .commit()

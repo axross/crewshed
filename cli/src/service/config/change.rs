@@ -14,6 +14,7 @@ use crate::checkout;
 use crate::diagnostics::sink::{SinkError, checked_sink};
 use crate::edit::{ConfigFile, EditError, Staged};
 use crate::host_config::{FileStatus, InUse, Loaded, Migration, Origin};
+use crate::lifecycle_settings::Setting;
 use crate::profile::Profile;
 use crate::service::view;
 use crate::validate::findings::{self, Finding};
@@ -24,8 +25,19 @@ mod tests;
 
 pub(in crate::service) enum Change {
     Create(String),
-    Apply { file: String, revision: String },
-    Edit { edits: Vec<Edit>, revision: String },
+    Apply {
+        file: String,
+        revision: String,
+    },
+    Edit {
+        edits: Vec<Edit>,
+        revision: String,
+    },
+    Setting {
+        setting: Setting,
+        value: Option<bool>,
+        revision: String,
+    },
     Reload(String),
 }
 
@@ -132,6 +144,15 @@ pub(in crate::service) fn prepare(
         Change::Edit { edits, revision } => {
             let file = existing(&path, &revision)?;
             let contents = super::edits::render(file.bytes(), edits, profile)?;
+            (Some(file), contents)
+        }
+        Change::Setting {
+            setting,
+            value,
+            revision,
+        } => {
+            let file = existing(&path, &revision)?;
+            let contents = super::edits::render_setting(file.bytes(), setting, value)?;
             (Some(file), contents)
         }
         Change::Reload(revision) => {

@@ -8,6 +8,7 @@ use crate::edit::{
     document::{self, Refusal},
     frame::Frame,
 };
+use crate::lifecycle_settings::{Setting, write};
 use crate::profile::Profile;
 
 pub(in crate::service) fn render(
@@ -15,19 +16,49 @@ pub(in crate::service) fn render(
     edits: Vec<Edit>,
     profile: Profile,
 ) -> Result<Vec<u8>, Box<RpcError>> {
+    render_with(bytes, |document| {
+        for (index, edit) in edits.into_iter().enumerate() {
+            let operation = resolve(document, edit, index)?;
+            let changes =
+                read_edits(Value::Array(vec![operation]), profile).map_err(|_| invalid(index))?;
+            for change in changes {
+                document::change(document, &change).map_err(|why| match why {
+                    Refusal::Inapplicable(_) => invalid(index),
+                    Refusal::FileForm(_) | Refusal::Syntax => file_form(),
+                })?;
+            }
+        }
+        Ok(())
+    })
+}
+
+pub(super) fn render_setting(
+    bytes: &[u8],
+    setting: Setting,
+    value: Option<bool>,
+) -> Result<Vec<u8>, Box<RpcError>> {
+    render_with(bytes, |document| {
+        let current = document
+            .get("lifecycle")
+            .and_then(|table| table.get(setting.name()))
+            .and_then(Item::as_bool);
+        if current == value {
+            return Ok(());
+        }
+        for change in write::edits(setting, value) {
+            document::change(document, &change).map_err(|_| file_form())?;
+        }
+        Ok(())
+    })
+}
+
+fn render_with(
+    bytes: &[u8],
+    apply: impl FnOnce(&mut DocumentMut) -> Result<(), Box<RpcError>>,
+) -> Result<Vec<u8>, Box<RpcError>> {
     let (frame, text) = Frame::split(bytes).ok_or_else(file_form)?;
     let mut document = document::parse(&text).map_err(|_| file_form())?;
-    for (index, edit) in edits.into_iter().enumerate() {
-        let operation = resolve(&document, edit, index)?;
-        let changes =
-            read_edits(Value::Array(vec![operation]), profile).map_err(|_| invalid(index))?;
-        for change in changes {
-            document::change(&mut document, &change).map_err(|why| match why {
-                Refusal::Inapplicable(_) => invalid(index),
-                Refusal::FileForm(_) | Refusal::Syntax => file_form(),
-            })?;
-        }
-    }
+    apply(&mut document)?;
     let edited = document.to_string();
     // the serializer ends the last line even when the original file did not.
     let unchanged = text == edited
@@ -121,7 +152,7 @@ fn resolve(document: &DocumentMut, edit: Edit, index: usize) -> Result<Value, Bo
             return Err(Box::new(RpcError::of(
                 ReasonCode::UseSettings,
                 "lifecycle settings are separate from configuration edits",
-                "Check a complete file to include lifecycle settings.",
+                "Use the settings commands to change lifecycle preferences.",
             )));
         }
         Ok(key.to_string())

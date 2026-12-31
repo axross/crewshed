@@ -89,8 +89,15 @@ Begin the summary and every inline body with `<!-- ai-agent -->`.
 Post findings inline where possible. Label each finding Important or Nit.
 The summary identifies the reviewed commit and any coverage gaps. Explain
 unanchored findings and why each gap arose. Report a clean result only for
-complete coverage with zero findings. Return the review URL and outcome to
-the main agent.
+complete coverage with zero findings.
+
+Return these details privately to the main agent:
+
+- The review URL, if known.
+- The commit you reviewed.
+- The actual publishing account, if known.
+- The outcome, including any failure or uncertainty.
+- The coverage and any gaps.
 
 ## Verify the submitted review
 

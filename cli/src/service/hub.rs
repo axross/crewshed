@@ -38,6 +38,7 @@ pub(super) enum Ask {
     Restart(StopParams),
     Tokens(tokens::Request),
     Inspect(Option<ConfigCheckParams>),
+    Edit(crewshed_client::params::ConfigEditParams),
     Apply(crewshed_client::params::ConfigApplyParams),
     Reload(crewshed_client::params::ConfigReloadParams),
     Status,
@@ -443,11 +444,12 @@ impl Hub {
     pub(super) fn handle(&mut self, call: Call) -> Flow {
         let Call { origin, ask, reply } = call;
         match ask {
-            Ask::Apply(_) | Ask::Reload(_) | Ask::Tokens(_) | Ask::Inspect(_)
+            Ask::Edit(_) | Ask::Apply(_) | Ask::Reload(_) | Ask::Tokens(_) | Ask::Inspect(_)
                 if self.fleet.ending =>
             {
                 reply.send(Err::<(), _>(errors::core_stopping()))
             }
+            Ask::Edit(params) => self.write_config(origin, params.into(), reply),
             Ask::Apply(params) => self.write_config(origin, params.into(), reply),
             Ask::Reload(params) => self.write_config(origin, params.into(), reply),
             Ask::Inspect(params) => self.inspect_config(params, reply),

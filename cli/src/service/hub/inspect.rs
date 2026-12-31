@@ -8,9 +8,8 @@ use crewshed_config::inspect::{self, Inspection};
 use super::{Hub, Reply, errors, view};
 use crate::agent::config::{Change, effects, released};
 use crate::profile::Profile;
+use crate::service::config::edits;
 use crate::validate::Plan;
-
-mod edits;
 
 impl Hub {
     pub(super) fn inspect_config(&mut self, params: Option<ConfigCheckParams>, reply: Reply) {
@@ -91,7 +90,7 @@ fn proposal(
             else {
                 return Ok(disk);
             };
-            let output = edits::preview(bytes, edits, profile)?;
+            let output = edits::render(bytes, edits, profile)?;
             Ok(inspect::check(&output, path, profile))
         }
     }

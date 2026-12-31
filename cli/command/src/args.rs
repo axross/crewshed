@@ -15,20 +15,13 @@ use crewshed_client::params::{
 };
 use crewshed_client::token::Owner;
 
+mod config;
+
+pub use config::ConfigSource;
+
 /// the commands of the contract that this version does not have, each with its verbs.
 // TODO(#376): each command leaves this list as the epic's issue for it builds it.
 const LATER: &[(&str, &[&str])] = &[
-    (
-        "config",
-        &[
-            "set",
-            "unset",
-            "add-pool",
-            "remove-pool",
-            "add-volume",
-            "remove-volume",
-        ],
-    ),
     ("images", &["list", "build", "cancel"]),
     ("github", &["status"]),
     ("settings", &["list", "set", "unset"]),
@@ -74,7 +67,7 @@ pub enum Verb {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConfigWrite {
-    pub file: Option<PathBuf>,
+    pub source: ConfigSource,
     pub revision: Option<String>,
     pub preview: bool,
     pub accept: Accept,
@@ -311,52 +304,8 @@ fn command() -> Command {
         .subcommand(runners)
         .subcommand(operations)
         .subcommand(token_commands())
-        .subcommands(LATER.iter().map(|(name, verbs)| {
-            if *name != "config" {
-                return later(name, verbs);
-            }
-            let file = || {
-                Arg::new("file")
-                    .value_parser(value_parser!(PathBuf))
-                    .help("A TOML file or - for standard input")
-            };
-            let revision = || {
-                value(
-                    "revision",
-                    "REVISION",
-                    "Requires this revision of config.toml",
-                )
-            };
-            let write = |name| Command::new(name).args(loss()).args(waiting());
-            Command::new("config")
-                .about("Inspects or changes the host configuration")
-                .subcommand_required(true)
-                .subcommand(Command::new("show").about("Shows config.toml and its revision"))
-                .subcommand(
-                    Command::new("check")
-                        .about("Checks config.toml or a replacement without saving it")
-                        .arg(file()),
-                )
-                .subcommand(
-                    write("create")
-                        .about("Creates config.toml only if it is absent")
-                        .arg(file().required(true)),
-                )
-                .subcommand(
-                    write("apply")
-                        .about("Replaces config.toml and applies it to running pools")
-                        .arg(file().required(true))
-                        .arg(revision().required(true)),
-                )
-                .subcommand(
-                    write("reload")
-                        .about(
-                            "Applies the hand-edited config.toml at the given or current revision",
-                        )
-                        .arg(revision()),
-                )
-                .subcommands(verbs.iter().map(|verb| later(verb, &[])))
-        }));
+        .subcommand(config::command())
+        .subcommands(LATER.iter().map(|(name, verbs)| later(name, verbs)));
     #[cfg(debug_assertions)]
     let command = command.args(crate::core::test_args());
     command
@@ -371,7 +320,7 @@ fn accepted(matches: &ArgMatches) -> Accept {
         .map_or(Accept::Any, |most| Accept::MaxFailedJobs(*most))
 }
 
-/// the command of `matches`; `None` for one of a later version.
+/// the command of `matches`, absent for an invalid edit or an unimplemented command.
 fn verb(matches: &ArgMatches) -> Option<Verb> {
     if let Some(("tokens", tokens)) = matches.subcommand() {
         let (name, args) = tokens.subcommand()?;
@@ -406,12 +355,8 @@ fn verb(matches: &ArgMatches) -> Option<Verb> {
     Some(match (subject, name) {
         ("config", "show") => Verb::ShowConfig,
         ("config", "check") => Verb::CheckConfig(args.get_one::<PathBuf>("file").cloned()),
-        ("config", "create" | "apply" | "reload") => Verb::WriteConfig(ConfigWrite {
-            file: if name == "reload" {
-                None
-            } else {
-                Some(args.get_one::<PathBuf>("file")?.clone())
-            },
+        ("config", _) => Verb::WriteConfig(ConfigWrite {
+            source: config::source(name, args)?,
             revision: if name == "create" {
                 None
             } else {
@@ -534,6 +479,9 @@ pub fn parse(args: Vec<OsString>) -> Parsed {
         return Parsed::Describe;
     }
     let Some(verb) = verb(&matches) else {
+        if matches.subcommand_name() == Some("config") {
+            return Parsed::Refused(usage(ErrorKind::InvalidValue));
+        }
         return Parsed::Refused(Box::new(RpcError::of(
             ReasonCode::UnknownMethod,
             "this version of crewshed does not have that command yet",
@@ -600,6 +548,91 @@ mod tests {
             },
             _ => panic!("{args} is taken"),
         }
+    }
+
+    #[test]
+    fn config_edits_use_the_types_of_their_fields_and_rename_last() {
+        use serde_json::json;
+        let edits = |args| {
+            let Verb::WriteConfig(ConfigWrite {
+                source: ConfigSource::Edits(edits),
+                ..
+            }) = verb_of(args)
+            else {
+                panic!("no edit");
+            };
+            serde_json::to_value(edits).unwrap()
+        };
+        assert_eq!(
+            edits(
+                "config set routing_label=fast image_name=local:1 budget.cpus=8 budget.memory_gb=32 budget.disk_gb=300"
+            ),
+            json!([
+                {"op":"set","key":"routing_label","value":"fast"},
+                {"op":"set","key":"image_name","value":"local:1"},
+                {"op":"set","key":"budget.cpus","value":8},
+                {"op":"set","key":"budget.memory_gb","value":32},
+                {"op":"set","key":"budget.disk_gb","value":300}
+            ])
+        );
+        assert_eq!(
+            edits(
+                "config set --pool old name=new organization=org runner_group=123 --unset repository --unset scale_set"
+            ),
+            json!([
+                {"op":"set","pool":"old","key":"organization","value":"org"},
+                {"op":"set","pool":"old","key":"runner_group","value":"123"},
+                {"op":"unset","pool":"old","key":"repository"},
+                {"op":"unset","pool":"old","key":"scale_set"},
+                {"op":"set","pool":"old","key":"name","value":"new"}
+            ])
+        );
+        assert_eq!(
+            edits(
+                "config add-pool one repository=o/r labels=x,y os=linux cpus=1.5 runners=2 memory_gb=4 disk_gb=40 diagnostics=true diagnostic_directory=/data=x diagnostic_raw_records=false"
+            ),
+            json!([{"op":"add_pool","values":{
+                "name":"one","repository":"o/r","labels":["x","y"],"os":"linux","cpus":1.5,
+                "runners":2,"memory_gb":4,"disk_gb":40,"diagnostics":true,
+                "diagnostic_directory":"/data=x","diagnostic_raw_records":false
+            }}])
+        );
+        assert_eq!(
+            edits("config set scale_set=demand labels= --pool one"),
+            json!([{"op":"set","pool":"one","key":"scale_set","value":"demand"},
+                   {"op":"set","pool":"one","key":"labels","value":[]}])
+        );
+        assert_eq!(
+            edits("config add-volume one cache /cache"),
+            json!([{"op":"add_volume","pool":"one","values":{"suffix":"cache","mount_path":"/cache"}}])
+        );
+        assert_eq!(
+            edits("config remove-volume one cache"),
+            json!([{"op":"remove_volume","pool":"one","suffix":"cache"}])
+        );
+    }
+
+    #[test]
+    fn config_edit_limits_cover_set_and_unset_together() {
+        let keys = (0..99)
+            .map(|i| format!("key{i}=value"))
+            .collect::<Vec<_>>()
+            .join(" ");
+        let batch = format!("config set {keys} --unset last");
+        assert!(matches!(parsed(&batch), Parsed::Command(_)));
+        assert_eq!(
+            reason_of(&format!("{batch} --unset extra")),
+            ReasonCode::InvalidArguments
+        );
+        let pool = "a".repeat(64);
+        assert!(matches!(
+            parsed(&format!("config unset --pool {pool} labels")),
+            Parsed::Command(_)
+        ));
+        assert_eq!(
+            reason_of(&format!("config set runners=1 --pool {pool}a")),
+            ReasonCode::InvalidArguments
+        );
     }
 
     #[test]
@@ -714,6 +747,21 @@ mod tests {
             "operations show",
             "operations follow",
             "operations list --follow",
+            "config set",
+            "config set key",
+            "config set =value",
+            "config set runners=1.5 --pool p",
+            "config set cpus=NaN --pool p",
+            "config set diagnostics=maybe --pool p",
+            "config set routing_label=x --unset routing_label",
+            "config set --pool p labels=x labels=y",
+            "config unset --pool p",
+            "config add-pool one",
+            "config add-pool one name=two",
+            "config add-pool one runners=1 runners=2",
+            "config remove-pool",
+            "config add-volume p suffix",
+            "config remove-volume p",
             "--version",
         ] {
             assert_eq!(reason_of(args), ReasonCode::InvalidArguments, "{args}");
@@ -737,6 +785,8 @@ mod tests {
             format!("tokens set --repository {PLANTED}"),
             format!("tokens verify --organization {PLANTED}"),
             format!("tokens remove --organization {PLANTED}"),
+            format!("config set {PLANTED}"),
+            format!("config add-pool pool cpus={PLANTED}"),
         ] {
             let Parsed::Refused(error) = parsed(&args) else {
                 panic!("{args} is taken");
@@ -758,7 +808,7 @@ mod tests {
 
     #[test]
     fn the_help_of_a_later_command_says_that_it_is_not_built() {
-        for args in ["config set -h", "licenses --help"] {
+        for args in ["settings set -h", "licenses --help"] {
             let Parsed::Help(help) = parsed(args) else {
                 panic!("{args} gives no help");
             };

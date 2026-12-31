@@ -443,6 +443,42 @@ async fn scaling_stops_only_the_highest_slot_and_keeps_the_first_job() {
 }
 
 #[tokio::test]
+async fn an_edit_stops_only_the_confirmed_slot_and_publishes_the_saved_revision() {
+    let case = Case::new();
+    case.backend.state.borrow_mut().hold_runs_by_name = true;
+    case.serve(&NoMonitor, async |shared, mut peer| {
+        start(&shared, &mut peer).await;
+        let originals = case.backend.running_containers();
+        let revision = crewshed_config::inspect::revision(TWO_POOLS.as_bytes());
+        let mut params = json!({"revision":revision, "edits":[
+            {"op":"set","pool":"d","key":"runners","value":2}
+        ]});
+        let added = peer.ask("config.edit", params.clone()).await;
+        let done = wait_for(&mut peer, &added).await;
+        assert_eq!(done["state"], "succeeded", "{done}");
+        let mut state = shared.state.clone();
+        state.wait_for(|s| s.runners.up == 2).await.unwrap();
+        params["revision"] = added["result"]["revision"].clone();
+        params["edits"][0]["value"] = json!(1);
+        let refused = peer.ask("config.edit", params.clone()).await;
+        assert_eq!(reason(&refused), "loss_not_accepted", "{refused}");
+        let loss = &refused["error"]["data"]["preview"];
+        assert_eq!(loss["running_jobs"], json!([{"pool":"d","slot":2}]));
+        assert_eq!(case.backend.running_containers().len(), 2);
+        params["accept"] = json!({"loss":loss});
+        let reduced = peer.ask("config.edit", params).await;
+        let done = wait_for(&mut peer, &reduced).await;
+        assert_eq!(done["state"], "succeeded", "{done}");
+        assert_eq!(done["result"]["failed_jobs"], loss["running_jobs"]);
+        assert_eq!(done["result"]["revision"], revision);
+        assert_eq!(case.backend.running_containers(), originals);
+        let fresh = peer.ask("state.get", json!({})).await;
+        assert_eq!(fresh["result"]["configuration"]["revision"], revision);
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn an_idle_slot_needs_confirmation_if_its_new_target_lacks_a_readable_token() {
     for (target, remove_after_preview) in [("missing", false), ("r", false), ("new", true)] {
         let case = Case::new();

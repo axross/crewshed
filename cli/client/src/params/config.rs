@@ -56,6 +56,40 @@ impl Params for ConfigApplyParams {
     }
 }
 
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ConfigEditParams {
+    #[schemars(extend("x-limit" = limits::REVISION.keywords()))]
+    pub revision: String,
+    #[schemars(extend("minItems" = MIN_EDITS), extend("maxItems" = MAX_EDITS))]
+    pub edits: Vec<Edit>,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub preview: bool,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub accept: Accept,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-limit" = limits::REQUEST_KEY.keywords()))]
+    pub request_key: Option<String>,
+}
+
+impl std::fmt::Debug for ConfigEditParams {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ConfigEditParams").finish_non_exhaustive()
+    }
+}
+
+impl Params for ConfigEditParams {
+    fn check_names(params: &Value) -> Result<(), ParamError> {
+        check_edit_names(params)
+    }
+
+    fn check(&self) -> Result<(), ParamError> {
+        check_revision(&self.revision)?;
+        check_edits(&self.edits)?;
+        check_accept(&self.accept)?;
+        check_request_key(self.request_key.as_ref())
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ConfigReloadParams {
     #[schemars(extend("x-limit" = limits::REVISION.keywords()))]
@@ -300,13 +334,33 @@ fn edit_names(edit: &Value, place: &str) -> Result<(), ParamError> {
     Ok(())
 }
 
+fn check_edit_names(params: &Value) -> Result<(), ParamError> {
+    if let Some(edits) = params.get("edits").and_then(Value::as_array) {
+        for (index, edit) in edits.iter().enumerate() {
+            edit_names(edit, &format!("params.edits[{index}]"))?;
+        }
+    }
+    Ok(())
+}
+
+/// checks a batch before the client needs the file revision from the core.
+///
+/// # Errors
+///
+/// a batch outside the size limit or an edit with invalid parameters.
+pub fn check_edits(edits: &[Edit]) -> Result<(), ParamError> {
+    check_count(edits.len())?;
+    for (index, edit) in edits.iter().enumerate() {
+        edit.check(&format!("params.edits[{index}]"))?;
+    }
+    Ok(())
+}
+
 impl Params for ConfigCheckParams {
     fn check_names(params: &Value) -> Result<(), ParamError> {
         known_names(params, &["file", "revision", "edits"], "params")?;
+        check_edit_names(params)?;
         if let Some(edits) = params.get("edits").and_then(Value::as_array) {
-            for (index, edit) in edits.iter().enumerate() {
-                edit_names(edit, &format!("params.edits[{index}]"))?;
-            }
             check_count(edits.len())?;
         }
         Ok(())
@@ -314,17 +368,13 @@ impl Params for ConfigCheckParams {
 
     fn check(&self) -> Result<(), ParamError> {
         match self {
-            Self::Disk {} => (),
-            Self::File { file } => check_file(file)?,
+            Self::Disk {} => Ok(()),
+            Self::File { file } => check_file(file),
             Self::Edits { revision, edits } => {
-                check_count(edits.len())?;
                 check_revision(revision)?;
-                for (index, edit) in edits.iter().enumerate() {
-                    edit.check(&format!("params.edits[{index}]"))?;
-                }
+                check_edits(edits)
             }
         }
-        Ok(())
     }
 }
 

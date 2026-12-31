@@ -6,7 +6,9 @@ use crewshed_client::VERSION;
 use crewshed_client::connection::CallError;
 use crewshed_client::error::{Problem, ReasonCode, RpcError};
 use crewshed_client::find::Finder;
-use crewshed_client::params::{ConfigApplyParams, ConfigCheckParams, ConfigReloadParams, NoParams};
+use crewshed_client::params::{
+    ConfigApplyParams, ConfigCheckParams, ConfigEditParams, ConfigReloadParams, NoParams,
+};
 use crewshed_client::result::{ConfigApplied, ConfigCheck, ConfigRead, OrPreview, PoolEffect};
 use crewshed_config::MAX_CONFIG_BYTES;
 use serde::Serialize;
@@ -17,7 +19,7 @@ use super::{
     Failure, READ_WITHIN, core_program, ensure_started, no_core, offline, operations, read_by,
     require, unanswered,
 };
-use crate::args::{ConfigWrite, Invocation};
+use crate::args::{ConfigSource, ConfigWrite, Invocation};
 use crate::output::{Output, preview_words};
 
 async fn online<T: DeserializeOwned>(
@@ -152,6 +154,7 @@ pub(super) async fn check(
 #[serde(untagged)]
 enum Change {
     Apply(ConfigApplyParams),
+    Edit(ConfigEditParams),
     Reload(ConfigReloadParams),
 }
 
@@ -162,7 +165,8 @@ pub(super) async fn write(
     output: &mut Output<'_>,
     waited: &RefCell<Option<String>>,
 ) -> Result<u8, Failure> {
-    let file = if let Some(path) = asked.file.clone() {
+    let file = if let ConfigSource::File(path) = &asked.source {
+        let path = path.clone();
         match tokio::task::spawn_blocking(move || read_file(&path)).await {
             Ok(Ok(text)) => Some(text),
             Ok(Err(message)) => {
@@ -186,10 +190,10 @@ pub(super) async fn write(
     } else {
         ensure_started(finder.clone(), core_program(invocation), output).await?
     };
-    let method = if file.is_some() {
-        "config.apply"
-    } else {
-        "config.reload"
+    let method = match &asked.source {
+        ConfigSource::File(_) => "config.apply",
+        ConfigSource::Edits(_) => "config.edit",
+        ConfigSource::Reload => "config.reload",
     };
     require(&reached, method, output)?;
     let mut change = if let Some(file) = file {
@@ -237,12 +241,22 @@ pub(super) async fn write(
             };
             revision
         };
-        Change::Reload(ConfigReloadParams {
-            revision,
-            preview: asked.preview,
-            accept: asked.accept.clone(),
-            request_key: asked.request_key.clone(),
-        })
+        if let ConfigSource::Edits(edits) = &asked.source {
+            Change::Edit(ConfigEditParams {
+                revision,
+                edits: edits.clone(),
+                preview: asked.preview,
+                accept: asked.accept.clone(),
+                request_key: asked.request_key.clone(),
+            })
+        } else {
+            Change::Reload(ConfigReloadParams {
+                revision,
+                preview: asked.preview,
+                accept: asked.accept.clone(),
+                request_key: asked.request_key.clone(),
+            })
+        }
     };
     let too_long = || {
         Box::new(RpcError::of(
@@ -278,6 +292,7 @@ pub(super) async fn write(
     {
         match &mut change {
             Change::Apply(params) => params.accept = accept,
+            Change::Edit(params) => params.accept = accept,
             Change::Reload(params) => params.accept = accept,
         }
         answer = reached.connection.call(method, &change).await;

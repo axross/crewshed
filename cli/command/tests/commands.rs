@@ -234,6 +234,9 @@ fn a_wrong_or_later_command_has_its_exit_code_and_starts_no_core() {
         &["config", "apply", PLANTED],
         &["config", "reload", PLANTED],
         &["config", "reload", "--request-key", ""],
+        &["config", "set"],
+        &["config", "set", PLANTED],
+        &["config", "add-pool", "pool", PLANTED],
         &["runners", "start", PLANTED],
         &["runners", "stop", "--max-failed-jobs", PLANTED],
         &["core", "stop", "--wait-limit", "1m"],
@@ -245,7 +248,7 @@ fn a_wrong_or_later_command_has_its_exit_code_and_starts_no_core() {
         ran.refused(2, "invalid_arguments");
         assert!(!ran.err.contains(PLANTED), "{ran:?}");
     }
-    for command in [&["images", "build", PLANTED][..], &["config", "set"]] {
+    for command in [&["images", "build", PLANTED][..], &["settings", "set"]] {
         let ran = rig.run(command);
         ran.refused(15, "unknown_method");
         assert!(!ran.err.contains(PLANTED), "{ran:?}");
@@ -1692,6 +1695,8 @@ fn waiting_for_a_cancelled_reload_keeps_the_saved_revision_and_pool_effects() {
 #[test]
 fn configuration_previews_and_unreadable_input_start_nothing() {
     let rig = Rig::new();
+    rig.run(&["config", "set", "routing_label=test", "--preview"])
+        .refused(3, "no_core");
     rig.run(&["config", "reload", "--preview"])
         .refused(3, "no_core");
     piped(&rig, &["config", "create", "-", "--preview"], "").refused(3, "no_core");
@@ -1703,6 +1708,160 @@ fn configuration_previews_and_unreadable_input_start_nothing() {
     assert!(!refused.err.contains(PLANTED));
     rig.launched_nothing();
     rig.started_nothing();
+}
+
+#[test]
+fn one_edit_validates_the_whole_batch_and_retries_at_the_original_revision() {
+    if !can_start() {
+        return;
+    }
+    let rig = Rig::new();
+    token_configuration(&rig);
+    let path = rig.root.join("config.toml");
+    let original = format!(
+        "# keep this comment\n{}",
+        std::fs::read_to_string(&path).unwrap()
+    );
+    std::fs::write(&path, &original).unwrap();
+    let revision = crewshed_config::inspect::revision(original.as_bytes());
+    let args = [
+        "config",
+        "set",
+        "--pool",
+        "repo",
+        "name=renamed",
+        "organization=Other",
+        "runner_group=private",
+        "labels=first,second",
+        "--unset",
+        "repository",
+        "--request-key",
+        "convert",
+        "--revision",
+        &revision,
+        "--no-wait",
+    ];
+    let saved = rig.run(&args);
+    assert_eq!(saved.code, 0, "{saved:?}");
+    assert!(saved.err.contains("started a core"));
+    let result = saved.document();
+    valid("config set", &result);
+    assert_eq!(result["operation"]["method"], "config.edit");
+    assert_eq!(result["operation"]["state"], "succeeded");
+    assert_ne!(result["revision"], revision);
+    assert_eq!(rig.run(&args).document(), result);
+    let changed = std::fs::read_to_string(&path).unwrap();
+    assert!(changed.contains("# keep this comment"));
+    let read = rig.run(&["config", "show"]).document();
+    assert_eq!(read["revision"], result["revision"]);
+    let pool = &read["pools"][0];
+    assert_eq!(pool["name"], "renamed");
+    assert_eq!(pool["organization"], "Other");
+    assert_eq!(pool["labels"], json!(["first", "second"]));
+    assert!(pool.get("repository").is_none());
+
+    rig.run(&[
+        "config",
+        "unset",
+        "labels",
+        "--pool",
+        "renamed",
+        "--revision",
+        &revision,
+    ])
+    .refused(8, "config_changed");
+    rig.run(&[
+        "config",
+        "set",
+        "--pool",
+        "renamed",
+        "labels=changed",
+        "runners=0",
+    ])
+    .refused(9, "config_invalid");
+    rig.run(&["config", "set", "lifecycle.keep_awake=true"])
+        .refused(6, "use_settings");
+    rig.run(&["config", "unset", "schema_version"])
+        .refused(6, "fixed_key");
+    let preview = rig.run(&[
+        "config",
+        "unset",
+        "--pool",
+        "renamed",
+        "labels",
+        "--preview",
+    ]);
+    valid("config unset", &preview.document());
+    assert!(preview.document()["preview"].is_object());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), changed);
+    let unset = rig.run(&["config", "unset", "--pool", "renamed", "labels"]);
+    assert_eq!(unset.code, 0, "{unset:?}");
+    valid("config unset", &unset.document());
+    assert!(
+        rig.run(&["config", "show"]).document()["pools"][0]
+            .get("labels")
+            .is_none()
+    );
+}
+
+#[test]
+fn pool_and_volume_commands_use_names_and_report_the_saved_change() {
+    if !can_start() {
+        return;
+    }
+    let rig = Rig::new();
+    token_configuration(&rig);
+    let mut add = vec![
+        "config",
+        "add-pool",
+        "extra",
+        "repository=Other/New",
+        "runners=1",
+        "labels=only-extra",
+    ];
+    if cfg!(target_os = "macos") {
+        add.push("disk_gb=40");
+    }
+    let added = rig.run(&add);
+    assert_eq!(added.code, 0, "{added:?}");
+    valid("config add-pool", &added.document());
+    let read = || rig.run(&["config", "show"]).document()["pools"].clone();
+    assert_eq!(read()[2]["name"], "extra");
+    let volume = rig.run(&["config", "add-volume", "extra", "cache", "/cache"]);
+    if cfg!(target_os = "macos") {
+        volume.refused(9, "config_invalid");
+    } else {
+        assert_eq!(volume.code, 0, "{volume:?}");
+        valid("config add-volume", &volume.document());
+        assert_eq!(read()[2]["volumes"][0]["mount_path"], "/cache");
+        let removed = rig.run(&["config", "remove-volume", "extra", "cache"]);
+        assert_eq!(removed.code, 0, "{removed:?}");
+        valid("config remove-volume", &removed.document());
+        assert!(read()[2]["volumes"][0].is_null());
+    }
+    let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_crewshed"));
+    command.arg("--test-root").arg(&rig.root).args([
+        "--test-elevated",
+        "no",
+        "config",
+        "set",
+        "routing_label=updated",
+    ]);
+    let terminal = common::ran(&mut command);
+    assert_eq!(terminal.code, 0, "{terminal:?}");
+    assert!(
+        terminal.out.contains("Configuration applied."),
+        "{terminal:?}"
+    );
+    assert!(terminal.out.contains("Revision"), "{terminal:?}");
+    let missing = rig.run(&["config", "remove-volume", "extra", "cache"]);
+    valid("error", &missing.refused(10, "unknown_volume"));
+    let removed = rig.run(&["config", "remove-pool", "extra"]);
+    assert_eq!(removed.code, 0, "{removed:?}");
+    valid("config remove-pool", &removed.document());
+    let missing = rig.run(&["config", "remove-pool", "extra"]);
+    valid("error", &missing.refused(10, "unknown_pool"));
+    assert_eq!(read().as_array().unwrap().len(), 2);
 }
 
 #[test]

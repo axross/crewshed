@@ -31,7 +31,7 @@ Two parts of the design exist. The client library,
   `core.stop`, `state.get`, `state.wait`, `events.subscribe`,
   `events.unsubscribe`, `operations.list`, `operations.get`, `operations.wait`,
   `operations.cancel`, `runners.start`, `runners.stop`, `runners.restart`,
-  `config.read`, `config.check`, `config.apply`, `config.reload`,
+  `config.read`, `config.check`, `config.edit`, `config.apply`, `config.reload`,
   `tokens.list`, `tokens.set`, `tokens.remove` and `tokens.verify`;
 - the `state` topic and its `events.update`.
 
@@ -48,7 +48,7 @@ that these need today, so of what this page gives them they lack:
 - in a loss: `return`, `images_to_build` and `export_room`; and
 - in the data of an error: `cause`.
 
-The [core service](./core-service.md) in `cli/src/service/` serves all 24
+The [core service](./core-service.md) in `cli/src/service/` serves all the
 methods listed above. Its handshake names those methods and the `state`
 topic. [`core.describe`](#self-description) returns their schemas.
 Every other method is `unsupported`.
@@ -273,11 +273,20 @@ A rejected reload reports the file problems
 and keeps the previous plan and its revision in use. Read the disk revision
 with `config.read` before retrying.
 
-For `config.check`, `edits` takes 1 to 100 operations. The core resolves
-names in order against the result of the previous operation. The limit
-bounds the number of searches through the file. An empty or longer batch
-gets `invalid_parameter` at `params.edits`. To check a larger change, send
-the complete TOML text in `file`.
+For `config.check` and `config.edit`, `edits` takes 1 to 100 operations.
+The core resolves names in order against the result of the previous
+operation. For example, after renaming a pool, use its new name for
+later operations in the batch. The core validates the complete result
+before saving anything. An empty or longer batch gets `invalid_parameter`
+at `params.edits`. For larger changes, send the complete TOML text in
+`file` to `config.check` or `config.apply`.
+
+An absent pool or volume gets `unknown_pool` or `unknown_volume` at
+`params.edits[i]`, where `i` is the zero-based operation index.
+An edit keeps unrelated comments and follows the
+[file's line ending rules](./toml-configuration.md#changing-the-file).
+An edit that leaves the bytes unchanged keeps the file and its revision. If the
+file is in a form the editor cannot change, use a complete file instead.
 
 Each operation in `edits` has one of these forms:
 
@@ -775,35 +784,35 @@ parameter, so for those the limits hold where the client library reads the
 parameters. A character is a Unicode scalar value, and both ends of a range are
 accepted. Each field below has a length and the characters that it takes:
 
-| Field                         | Sent in                                                                                   | Length                                                               | Characters                                                                                              |
-| ----------------------------- | ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `id`, as a text               | Every request                                                                             | 0 to 200                                                             | Any                                                                                                     |
-| `client.kind`                 | `core.hello`                                                                              | 1 to 32                                                              | `a` to `z`, `0` to `9` and `_`, the first a letter                                                      |
-| `client.name`                 | `core.hello`                                                                              | 1 to 64                                                              | Printable ASCII, the space included                                                                     |
-| `client.version`              | `core.hello`                                                                              | 1 to 64                                                              | Printable ASCII without the space                                                                       |
-| `request_key`                 | Each method that starts an operation                                                      | 1 to 200                                                             | Any                                                                                                     |
-| `operation`                   | `operations.get`, `operations.wait`, `operations.cancel`                                  | 1 to 64                                                              | Any                                                                                                     |
-| `subscription`                | `events.unsubscribe`                                                                      | 1 to 64                                                              | Any                                                                                                     |
-| `organization`                | `config.check`, `tokens.set`, `tokens.remove`, `tokens.verify`, `tokens` in `accept.loss` | 1 to 100                                                             | ASCII letters, digits and hyphens, the first no hyphen                                                  |
-| `repository`                  | As `organization`                                                                         | 3 to 201: an owner of 1 to 100, `/`, a name of 1 to 100              | The owner as `organization`; the name ASCII letters, digits, `_`, `.` and `-`, and neither `.` nor `..` |
-| `token`                       | `tokens.set`                                                                              | 1 to 1,280 UTF-16 code units, after white space around it is removed | Any                                                                                                     |
-| `pool`                        | `config.check`, `runners`, `running_jobs`, `unknown_jobs` and `evidence` in `accept.loss` | 1 to 64                                                              | Any                                                                                                     |
-| `name`                        | `evidence` in `accept.loss`                                                               | 1 to 200                                                             | Any                                                                                                     |
-| `file`                        | `config.check`, `config.apply`                                                            | 0 to 1,048,576 UTF-8 bytes                                           | Any TOML text                                                                                           |
-| `revision`                    | `config.check`, `config.apply`, `config.reload`                                           | 1 to 64                                                              | Any                                                                                                     |
-| `key`                         | `config.check`                                                                            | 1 to 64                                                              | Any                                                                                                     |
-| `suffix`                      | `config.check`                                                                            | 0 to 1,048,576                                                       | Any                                                                                                     |
-| `value`                       | `config.check`                                                                            | 0 to 1,048,576                                                       | Any                                                                                                     |
-| `value[]`                     | `config.check`                                                                            | 0 to 1,048,576                                                       | Any                                                                                                     |
-| `values.name`                 | `config.check`                                                                            | 1 to 64                                                              | Any                                                                                                     |
-| `values.scale_set`            | `config.check`                                                                            | 1 to 45                                                              | Any                                                                                                     |
-| `values.labels[]`             | `config.check`                                                                            | 0 to 1,048,576                                                       | Any                                                                                                     |
-| `values.os`                   | `config.check`                                                                            | 0 to 1,048,576                                                       | Any                                                                                                     |
-| `values.diagnostic_directory` | `config.check`                                                                            | 0 to 1,048,576                                                       | Any                                                                                                     |
-| `values.runner_group`         | `config.check`                                                                            | 0 to 1,048,576                                                       | Any                                                                                                     |
-| `values.mount_path`           | `config.check`                                                                            | 0 to 1,048,576                                                       | Any                                                                                                     |
+| Field                         | Sent in                                                                                                  | Length                                                               | Characters                                                                                              |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `id`, as a text               | Every request                                                                                            | 0 to 200                                                             | Any                                                                                                     |
+| `client.kind`                 | `core.hello`                                                                                             | 1 to 32                                                              | `a` to `z`, `0` to `9` and `_`, the first a letter                                                      |
+| `client.name`                 | `core.hello`                                                                                             | 1 to 64                                                              | Printable ASCII, the space included                                                                     |
+| `client.version`              | `core.hello`                                                                                             | 1 to 64                                                              | Printable ASCII without the space                                                                       |
+| `request_key`                 | Each method that starts an operation                                                                     | 1 to 200                                                             | Any                                                                                                     |
+| `operation`                   | `operations.get`, `operations.wait`, `operations.cancel`                                                 | 1 to 64                                                              | Any                                                                                                     |
+| `subscription`                | `events.unsubscribe`                                                                                     | 1 to 64                                                              | Any                                                                                                     |
+| `organization`                | `config.check`, `config.edit`, `tokens.set`, `tokens.remove`, `tokens.verify`, `tokens` in `accept.loss` | 1 to 100                                                             | ASCII letters, digits and hyphens, the first no hyphen                                                  |
+| `repository`                  | As `organization`                                                                                        | 3 to 201: an owner of 1 to 100, `/`, a name of 1 to 100              | The owner as `organization`; the name ASCII letters, digits, `_`, `.` and `-`, and neither `.` nor `..` |
+| `token`                       | `tokens.set`                                                                                             | 1 to 1,280 UTF-16 code units, after white space around it is removed | Any                                                                                                     |
+| `pool`                        | `config.check`, `config.edit`, `runners`, `running_jobs`, `unknown_jobs` and `evidence` in `accept.loss` | 1 to 64                                                              | Any                                                                                                     |
+| `name`                        | `evidence` in `accept.loss`                                                                              | 1 to 200                                                             | Any                                                                                                     |
+| `file`                        | `config.check`, `config.apply`                                                                           | 0 to 1,048,576 UTF-8 bytes                                           | Any TOML text                                                                                           |
+| `revision`                    | `config.check`, `config.edit`, `config.apply`, `config.reload`                                           | 1 to 64                                                              | Any                                                                                                     |
+| `key`                         | `config.check`, `config.edit`                                                                            | 1 to 64                                                              | Any                                                                                                     |
+| `suffix`                      | `config.check`, `config.edit`                                                                            | 0 to 1,048,576                                                       | Any                                                                                                     |
+| `value`                       | `config.check`, `config.edit`                                                                            | 0 to 1,048,576                                                       | Any                                                                                                     |
+| `value[]`                     | `config.check`, `config.edit`                                                                            | 0 to 1,048,576                                                       | Any                                                                                                     |
+| `values.name`                 | `config.check`, `config.edit`                                                                            | 1 to 64                                                              | Any                                                                                                     |
+| `values.scale_set`            | `config.check`, `config.edit`                                                                            | 1 to 45                                                              | Any                                                                                                     |
+| `values.labels[]`             | `config.check`, `config.edit`                                                                            | 0 to 1,048,576                                                       | Any                                                                                                     |
+| `values.os`                   | `config.check`, `config.edit`                                                                            | 0 to 1,048,576                                                       | Any                                                                                                     |
+| `values.diagnostic_directory` | `config.check`, `config.edit`                                                                            | 0 to 1,048,576                                                       | Any                                                                                                     |
+| `values.runner_group`         | `config.check`, `config.edit`                                                                            | 0 to 1,048,576                                                       | Any                                                                                                     |
+| `values.mount_path`           | `config.check`, `config.edit`                                                                            | 0 to 1,048,576                                                       | Any                                                                                                     |
 
-For `config.check`, the file limit counts bytes after JSON decoding. The
+For `config.check` and `config.apply`, the file limit counts bytes after JSON decoding. The
 schema's character limit also applies. The keys in an `add_pool` or
 `add_volume` object's `values` use the limits above, including those for
 `organization`, `repository` and `suffix`. A `set` operation applies the same

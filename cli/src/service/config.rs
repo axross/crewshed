@@ -23,6 +23,7 @@ use crate::validate::{CheckoutRule, Plan, Validation};
 use super::store;
 
 mod change;
+pub(super) mod edits;
 pub(super) use change::{Change, Prepared, Rejected, prepare};
 
 pub(super) use crate::agent::tokens::TokenFact;

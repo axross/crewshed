@@ -11,9 +11,9 @@ use serde_json::Value;
 use crate::error::{Category, ErrorData, Reason, ReasonCode, Retry};
 use crate::event::Update;
 use crate::params::{
-    CancelParams, ConfigApplyParams, ConfigCheckParams, ConfigReloadParams, HelloParams, NoParams,
-    OperationParams, Params, RemoveTokenParams, SetTokenParams, StartParams, StateWaitParams,
-    StopParams, SubscribeParams, UnsubscribeParams, VerifyTokensParams,
+    CancelParams, ConfigApplyParams, ConfigCheckParams, ConfigEditParams, ConfigReloadParams,
+    HelloParams, NoParams, OperationParams, Params, RemoveTokenParams, SetTokenParams, StartParams,
+    StateWaitParams, StopParams, SubscribeParams, UnsubscribeParams, VerifyTokensParams,
 };
 use crate::result::{
     ConfigApplied, ConfigCheck, ConfigRead, CoreStarted, CoreStatus, CoreVersions, Empty, Hello,
@@ -71,6 +71,15 @@ pub fn command_line() -> CommandLine {
         ("config show", written::<ConfigRead>()),
         ("config check", written::<ConfigCheck>()),
         ("config create", written::<OrPreview<ConfigApplied>>()),
+        ("config set", written::<OrPreview<ConfigApplied>>()),
+        ("config unset", written::<OrPreview<ConfigApplied>>()),
+        ("config add-pool", written::<OrPreview<ConfigApplied>>()),
+        ("config remove-pool", written::<OrPreview<ConfigApplied>>()),
+        ("config add-volume", written::<OrPreview<ConfigApplied>>()),
+        (
+            "config remove-volume",
+            written::<OrPreview<ConfigApplied>>(),
+        ),
         ("config apply", written::<OrPreview<ConfigApplied>>()),
         ("config reload", written::<OrPreview<ConfigApplied>>()),
         ("tokens list", written::<Tokens>()),
@@ -90,7 +99,7 @@ pub fn command_line() -> CommandLine {
 }
 
 /// the methods of this version, in the order [`describe`] lists them.
-pub const METHODS: [&str; 24] = [
+pub const METHODS: [&str; 25] = [
     "core.hello",
     "core.ping",
     "core.status",
@@ -109,6 +118,7 @@ pub const METHODS: [&str; 24] = [
     "runners.restart",
     "config.read",
     "config.check",
+    "config.edit",
     "config.apply",
     "config.reload",
     "tokens.list",
@@ -179,6 +189,7 @@ pub fn describe() -> Description {
             method::<StopParams, OrPreview<OneOperation>>("runners.restart"),
             method::<NoParams, ConfigRead>("config.read"),
             method::<ConfigCheckParams, ConfigCheck>("config.check"),
+            method::<ConfigEditParams, OrPreview<ConfigApplied>>("config.edit"),
             method::<ConfigApplyParams, OrPreview<ConfigApplied>>("config.apply"),
             method::<ConfigReloadParams, OrPreview<ConfigApplied>>("config.reload"),
             method::<NoParams, Tokens>("tokens.list"),

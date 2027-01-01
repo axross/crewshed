@@ -85,9 +85,8 @@ fn an_unknown_parameter_is_unsupported_at_what_holds_it() {
         refusal::<SubscribeParams>(&extra(json!({"topic": "state"}))),
         unknown
     );
-    // a parameter of a later issue.
     assert_eq!(
-        refusal::<SubscribeParams>(&json!({"topic": "state", "log": "x"})),
+        refusal::<SubscribeParams>(&extra(json!({"topic": "logs"}))),
         unknown
     );
     assert_eq!(
@@ -169,7 +168,7 @@ fn an_unknown_word_is_unsupported() {
             is("unknown_word", "params.form")
         );
     }
-    for topic in ["github", "logs"] {
+    for topic in ["github", PLANTED] {
         assert_eq!(
             refusal::<SubscribeParams>(&json!({"topic": topic})),
             is("unknown_word", "params.topic")
@@ -180,6 +179,12 @@ fn an_unknown_word_is_unsupported() {
 #[test]
 fn a_wrong_or_missing_value_is_invalid_input() {
     let invalid = |place: &str| is("invalid_parameter", place);
+    for topic in ["state", "logs"] {
+        assert_eq!(
+            refusal::<SubscribeParams>(&json!({"topic":topic,"log":PLANTED})),
+            invalid("params.log")
+        );
+    }
     for params in [json!([]), json!([PLANTED]), json!(PLANTED), json!(1)] {
         assert_eq!(refusal::<NoParams>(&params), invalid("params"));
         assert_eq!(refusal::<StopParams>(&params), invalid("params"));

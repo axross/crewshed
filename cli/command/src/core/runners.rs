@@ -51,6 +51,7 @@ async fn subscribe(connection: &Connection) -> Result<Option<Subscribed>, Failur
             "events.subscribe",
             &SubscribeParams {
                 topic: Topic::State,
+                log: None,
             },
         )
         .await

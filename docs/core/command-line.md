@@ -41,7 +41,7 @@ release holds. The development build supports these commands, each with
 | `config`     | `show`, `check`, `create`, `apply`, `reload`, `set`, `unset`, `add-pool`, `remove-pool`, `add-volume`, `remove-volume` |
 | `tokens`     | `list`, `set`, `remove`, `verify`                                                                                      |
 | `settings`   | `list`, `set`, `unset`                                                                                                 |
-| `logs`       | `path`, `list`, `show` without `--follow`                                                                              |
+| `logs`       | `path`, `list`, `show` with or without `--follow`                                                                      |
 
 `crewshed logs path` prints the local log folder (`path` in JSON).
 `crewshed logs list` prints one core log name per line, newest first.
@@ -55,6 +55,13 @@ If the command cannot read the log or finds invalid UTF-8, it exits with
 code 13 (`operation_failed`) and prints no partial text.
 If the encoded answer exceeds 16 MiB, the command also exits with code 13.
 Use `crewshed logs path` to find the file and read it directly.
+
+`crewshed logs show --follow` prints the same initial text and then each
+addition once. Without a name it waits for the first log and follows new
+files across rotation, stops and restarts. With a name it follows only
+that file. If the file disappears, the command exits with code 10
+(`unknown_log`). An oversized update exits with code 13 and points to
+`crewshed logs path`.
 
 `crewshed describe` prints the [output schemas](#output) without contacting a core.
 The development build uses the [exit codes](#exit-codes) for the errors it
@@ -278,10 +285,10 @@ Commands wait and follow by these rules:
 - `runners status`, `github status` and `logs show` take `--follow`.
   Interrupting a follow changes nothing. When a replacement ends the core, the
   follow goes on with the newer one. When a stop ends it, or it is lost, the
-  follow ends with exit code 3. When the core ends the subscription as
-  `too_large`, it ends with 13. For logs,
-  [#364](https://github.com/axross/crewshed/issues/364) decides whether a follow
-  goes on without a core.
+  runner and GitHub follows end with exit code 3. The log command keeps
+  reading locally, with `subscription` set to `local` in JSON, and reconnects
+  when the core returns. When the core ends a subscription as
+  `too_large`, the command ends with 13.
 - A command waits for its [operation](./protocol-v3.md#operations) and shows
   progress. `--no-wait` prints the operation instead.
 - `core start` succeeds with nothing to do when a core of the same or a newer
@@ -309,7 +316,8 @@ Commands wait and follow by these rules:
 `crewshed describe` prints one JSON document even without `--json`. Its
 `commands` object maps each command name, such as `runners restart`, to the
 JSON Schema for its result. Use the separate `runners status --follow`
-entry for each line of that stream. The `error` schema covers the error
+and `logs show --follow` entries for each line of those streams.
+The `error` schema covers the error
 document on standard error. The remaining fields describe the
 [protocol](./protocol-v3.md#self-description) this client supports.
 

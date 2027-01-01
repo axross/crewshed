@@ -100,6 +100,7 @@ fn the_parameters_a_client_writes() {
     exactly(
         &SubscribeParams {
             topic: Topic::State,
+            log: None,
         },
         r#"{"topic":"state"}"#,
     );

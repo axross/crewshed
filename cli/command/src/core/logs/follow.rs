@@ -1,0 +1,287 @@
+use std::time::Duration;
+
+use crewshed_client::VERSION;
+use crewshed_client::connection::{CallError, MAX_MESSAGE_BYTES};
+use crewshed_client::error::{ReasonCode, RpcError};
+use crewshed_client::event::{self, Ended};
+use crewshed_client::find::{Finder, Reached};
+use crewshed_client::logs::{self, Cursor, LogRead, LogUpdate};
+use crewshed_client::params::{LogParams, SubscribeParams, Topic};
+use crewshed_client::result::Subscribed;
+use tokio::time::{Instant, sleep, timeout};
+
+use super::super::{Failure, READ_WITHIN, require, unanswered};
+use super::offline;
+use crate::output::Output;
+
+fn ended(reason: &str) -> Failure {
+    Box::new(match reason {
+        "too_large" => RpcError::of(
+            ReasonCode::AnswerTooLarge,
+            "the log update exceeds 16 MiB",
+            logs::READ_DIRECTLY,
+        ),
+        "unknown_log" => RpcError::of(
+            ReasonCode::UnknownLog,
+            "no such core log",
+            "Choose a name from `crewshed logs list`.",
+        ),
+        _ => RpcError::of(
+            ReasonCode::OperationFailed,
+            "the log subscription ended",
+            logs::READ_DIRECTLY,
+        ),
+    })
+}
+
+async fn subscribe(
+    finder: &Finder,
+    params: &LogParams,
+    output: &mut Output<'_>,
+) -> Result<Option<(Reached, String)>, Failure> {
+    let Ok(Some(reached)) = finder.find().await else {
+        return Ok(None);
+    };
+    let hello = reached.connection.hello();
+    if hello.version != VERSION {
+        return Ok(None);
+    }
+    require(&reached, "events.subscribe", output)?;
+    if !hello.topics.iter().any(|topic| topic == "logs") {
+        return Err(Box::new(RpcError::of(
+            ReasonCode::CoreTooOld,
+            "the core cannot follow logs",
+            "Run `crewshed core stop` and then `crewshed core start` to run the newer core.",
+        )));
+    }
+    let wanted = SubscribeParams {
+        topic: Topic::Logs,
+        log: params.log.clone(),
+    };
+    match reached.connection.call("events.subscribe", &wanted).await {
+        Ok(Subscribed { subscription }) => Ok(Some((reached, subscription))),
+        Err(CallError::Silent | CallError::Closed | CallError::TooLong) => Ok(None),
+        Err(error) => Err(unanswered(error)),
+    }
+}
+
+async fn next(reached: &mut Reached, id: &str) -> Result<Option<LogUpdate>, Failure> {
+    while let Some(notice) = reached.notifications.recv().await {
+        match notice.method.as_str() {
+            event::UPDATE => {
+                let update: LogUpdate = serde_json::from_value(notice.params)
+                    .map_err(|_| unanswered(CallError::BadAnswer))?;
+                if update.subscription == id && update.topic == "logs" {
+                    return Ok(Some(update));
+                }
+            }
+            event::ENDED => {
+                let event: Ended = serde_json::from_value(notice.params)
+                    .map_err(|_| unanswered(CallError::BadAnswer))?;
+                if event.subscription == id {
+                    return Err(ended(&event.reason));
+                }
+            }
+            event::CORE_ENDING => break,
+            _ => {}
+        }
+    }
+    Ok(None)
+}
+
+// a new subscription starts from the beginning. keep only the current
+// display so a reconnect or local takeover can discard its common prefix.
+#[derive(Default)]
+struct Display {
+    current: Option<LogRead>,
+    mask: logs::StreamMask,
+}
+
+impl Display {
+    fn show(
+        &mut self,
+        mut update: LogUpdate,
+        requested: &LogParams,
+        output: &mut Output<'_>,
+    ) -> Result<(), Failure> {
+        if update
+            .log
+            .as_deref()
+            .is_some_and(|name| !logs::is_log_name(name))
+            || (requested.log.is_some() && requested.log != update.log)
+            || (update.log.is_none() && !update.lines.is_empty())
+        {
+            return Err(unanswered(CallError::BadAnswer));
+        }
+        self.mask.apply(&mut update)?;
+        update.subscription = logs::display(&update.subscription)?;
+        // A snapshot masks the entire word, including a prefix that an
+        // earlier append could already have printed before the token split.
+        if let Some(previous) = &mut self.current
+            && previous.log == update.log
+        {
+            let before_word = previous
+                .lines
+                .trim_end_matches(|c: char| c.is_ascii_alphanumeric() || c == '_');
+            let remaining = if update.replace {
+                update.lines.strip_prefix(before_word)
+            } else {
+                Some(update.lines.as_str())
+            };
+            if remaining.is_some_and(|text| text.starts_with("<masked>")) {
+                previous.lines.truncate(before_word.len());
+            }
+        }
+        if update.replace {
+            if let Some(previous) = &self.current
+                && previous.log == update.log
+                && update.lines.starts_with(&previous.lines)
+            {
+                update.lines.drain(..previous.lines.len());
+                if update.lines.is_empty() {
+                    return Ok(());
+                }
+                update.replace = false;
+            } else {
+                self.current = Some(LogRead {
+                    log: update.log.clone(),
+                    lines: String::new(),
+                });
+            }
+        }
+        let current = self
+            .current
+            .as_mut()
+            .filter(|seen| seen.log == update.log)
+            .ok_or_else(|| unanswered(CallError::BadAnswer))?;
+        // a larger display could never be a prefix of a single snapshot.
+        if current.lines.len() + update.lines.len() <= MAX_MESSAGE_BYTES {
+            current.lines.push_str(&update.lines);
+        } else {
+            current.lines.clear();
+        }
+        output.verbatim(&update, &update.lines);
+        Ok(())
+    }
+}
+
+async fn local_update(
+    finder: &Finder,
+    cursor: &mut Cursor,
+    params: &LogParams,
+) -> Result<Option<LogUpdate>, Failure> {
+    let mut position = std::mem::take(cursor);
+    let requested = params.clone();
+    let (after, update) = offline(finder, move |folder| {
+        let update = position.poll(folder, &requested, None, "local")?;
+        Ok((position, update))
+    })
+    .await?;
+    *cursor = after;
+    Ok(update)
+}
+
+pub(in crate::core) async fn follow(
+    finder: &Finder,
+    params: &LogParams,
+    output: &mut Output<'_>,
+) -> Result<u8, Failure> {
+    let mut display = Display::default();
+    let mut cursor = Cursor::default();
+    let mut local = false;
+    let mut retry = Instant::now();
+    while output.done() == 0 {
+        if Instant::now() >= retry {
+            let connected = timeout(READ_WITHIN, subscribe(finder, params, output))
+                .await
+                .unwrap_or(Ok(None))?;
+            if let Some((mut reached, id)) = connected {
+                let mut first = true;
+                while output.done() == 0 {
+                    let pending = next(&mut reached, &id);
+                    let update = if first {
+                        timeout(READ_WITHIN, pending).await.unwrap_or(Ok(None))?
+                    } else {
+                        pending.await?
+                    };
+                    let Some(update) = update else { break };
+                    if first && !update.replace {
+                        return Err(unanswered(CallError::BadAnswer));
+                    }
+                    if first
+                        && local
+                        && params.log.is_none()
+                        && let Some(active) =
+                            update.log.as_deref().filter(|name| logs::is_log_name(name))
+                        && display
+                            .current
+                            .as_ref()
+                            .and_then(|shown| shown.log.as_deref())
+                            .is_some_and(|previous| previous < active)
+                    {
+                        // the writer could have rolled while the handshake was in flight.
+                        while let Some(tail) = local_update(finder, &mut cursor, params).await? {
+                            if tail.log.as_deref().is_none_or(|name| name >= active) {
+                                break;
+                            }
+                            display.show(tail, params, output)?;
+                        }
+                    }
+                    display.show(update, params, output)?;
+                    first = false;
+                }
+                if !first {
+                    local = false;
+                }
+            }
+            retry = Instant::now() + Duration::from_secs(2);
+        }
+        if output.done() != 0 {
+            break;
+        }
+        if !local {
+            output.note("the core could not be used. Following the logs offline.");
+            let previous = display.current.as_ref().and_then(|log| log.log.clone());
+            cursor = Cursor::resume(previous);
+            local = true;
+        }
+        if let Some(update) = local_update(finder, &mut cursor, params).await? {
+            display.show(update, params, output)?;
+        }
+        sleep(Duration::from_millis(250)).await;
+    }
+    Ok(output.done())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_snapshot_after_a_split_token_does_not_replay_completed_lines() {
+        let mut display = Display::default();
+        let mut out = Vec::new();
+        let mut err = Vec::new();
+        let mut output = Output::new(false, &mut out, &mut err);
+        for (replace, lines) in [
+            (true, "first\nlabel_gh"),
+            (false, "p_planted"),
+            (false, "plantedplanted\n"),
+            (true, "first\n<masked>\nlast\n"),
+        ] {
+            let update = LogUpdate {
+                subscription: "s1".into(),
+                topic: "logs".into(),
+                log: Some("crewshed-20261227000000000-1.log".into()),
+                lines: lines.into(),
+                replace,
+            };
+            assert!(
+                display
+                    .show(update, &LogParams::default(), &mut output)
+                    .is_ok()
+            );
+        }
+        assert_eq!(out, b"first\nlabel_gh<masked>\nlast\n");
+    }
+}

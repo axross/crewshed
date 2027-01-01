@@ -233,6 +233,7 @@ pub enum StartForm {
 #[serde(rename_all = "snake_case")]
 pub enum Topic {
     State,
+    Logs,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -350,12 +351,37 @@ pub struct StateWaitParams {
 impl Params for StateWaitParams {}
 
 /// `events.subscribe`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(extend("oneOf" = [
+    {"properties":{"topic":{"const":"state"},"log":{"type":"null"}}},
+    {"properties":{"topic":{"const":"logs"}}}
+]))]
 pub struct SubscribeParams {
     pub topic: Topic,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-limit" = limits::LOG.keywords()))]
+    pub log: Option<String>,
 }
 
-impl Params for SubscribeParams {}
+impl fmt::Debug for SubscribeParams {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SubscribeParams")
+            .field("topic", &self.topic)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Params for SubscribeParams {
+    fn check(&self) -> Result<(), ParamError> {
+        if let Some(name) = &self.log {
+            if self.topic != Topic::Logs {
+                return Err(ParamError::invalid("params.log"));
+            }
+            within(limits::LOG, name, || "params.log".to_string())?;
+        }
+        Ok(())
+    }
+}
 
 /// `events.unsubscribe`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

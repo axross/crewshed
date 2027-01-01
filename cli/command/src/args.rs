@@ -58,7 +58,10 @@ pub enum Verb {
     ShowConfig,
     LogPath,
     ListLogs,
-    ShowLog(crewshed_client::params::LogParams),
+    ShowLog {
+        params: crewshed_client::params::LogParams,
+        follow: bool,
+    },
     CheckConfig(Option<PathBuf>),
     WriteConfig(ConfigWrite),
     ListSettings,
@@ -263,7 +266,10 @@ fn log_commands() -> Command {
             Command::new("show")
                 .about("Prints the active log or the latest log when stopped")
                 .arg(Arg::new("log").help("A name from `crewshed logs list`"))
-                .arg(flag("follow", "").hide(true)),
+                .arg(flag(
+                    "follow",
+                    "Keeps reading after a stop. Without a name, follows new files too",
+                )),
         )
 }
 
@@ -401,11 +407,12 @@ fn verb(matches: &ArgMatches) -> Option<Verb> {
     Some(match (subject, name) {
         ("logs", "path") => Verb::LogPath,
         ("logs", "list") => Verb::ListLogs,
-        ("logs", "show") if !args.get_flag("follow") => {
-            Verb::ShowLog(crewshed_client::params::LogParams {
+        ("logs", "show") => Verb::ShowLog {
+            params: crewshed_client::params::LogParams {
                 log: args.get_one::<String>("log").cloned(),
-            })
-        }
+            },
+            follow: args.get_flag("follow"),
+        },
         ("settings", "list") => Verb::ListSettings,
         ("settings", "set" | "unset") => Verb::ChangeSetting(SettingsParams {
             key: args.get_one::<String>("name")?.parse().ok()?,
@@ -552,7 +559,7 @@ pub fn parse(args: Vec<OsString>) -> Parsed {
             "Run `crewshed --help` for the commands that it has.",
         )));
     };
-    if let Verb::ShowLog(params) = &verb
+    if let Verb::ShowLog { params, .. } = &verb
         && let Err(error) = params.check()
     {
         return Parsed::Refused(Box::new(error.into()));

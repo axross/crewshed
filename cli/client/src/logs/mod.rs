@@ -1,6 +1,8 @@
 //! the core and an offline command read the same private files.
 
 mod files;
+mod follow;
+pub use follow::{Cursor, LogUpdate, StreamMask};
 #[cfg(test)]
 mod tests;
 

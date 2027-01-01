@@ -31,6 +31,16 @@ pub(super) struct Log {
     pub name: String,
     pub text: String,
     pub encoded_content: usize,
+    pub position: Position,
+    pub replace: bool,
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Position {
+    file: (u64, u64),
+    offset: u64,
+    // only a fixed token prefix can cross a read boundary.
+    prefix: &'static str,
 }
 
 pub(super) fn is_log_name(name: &str) -> bool {
@@ -71,6 +81,15 @@ impl Directory<'_> {
         requested: Option<&str>,
         active: Option<&str>,
     ) -> Result<Option<Log>, LogError> {
+        self.read_from(requested, active, None)
+    }
+
+    pub fn read_from(
+        &self,
+        requested: Option<&str>,
+        active: Option<&str>,
+        position: Option<Position>,
+    ) -> Result<Option<Log>, LogError> {
         if requested.is_some_and(|name| !is_log_name(name)) {
             return Err(LogError::InvalidParameter);
         }
@@ -81,7 +100,7 @@ impl Directory<'_> {
             }
             Ok(())
         })?;
-        let Some((name, file)) = selected else {
+        let Some((name, mut file)) = selected else {
             if requested.is_some() {
                 return Err(LogError::UnknownLog);
             }
@@ -91,18 +110,43 @@ impl Directory<'_> {
             }
             return Ok(None);
         };
+        let identity = file_id(&file)?;
+        if position.is_some_and(|at| at.file != identity) {
+            return Err(if requested.is_some() {
+                LogError::UnknownLog
+            } else {
+                LogError::Unreadable
+            });
+        }
+        let start = match position {
+            Some(at) if seek(&mut file, at.offset)? => Some(at),
+            _ => None,
+        };
         let mut bytes = Vec::new();
         file.take(MAX_MESSAGE_BYTES as u64 + 1)
             .read_to_end(&mut bytes)?;
         if bytes.len() > MAX_MESSAGE_BYTES {
             return Err(LogError::TooLarge);
         }
-        let text = std::str::from_utf8(&bytes).map_err(|_| LogError::Unreadable)?;
-        let (text, encoded_content) = display_text(text)?;
+        let text = match std::str::from_utf8(&bytes) {
+            Ok(text) => text,
+            Err(error) if start.is_some() && error.error_len().is_none() => {
+                bytes.truncate(error.valid_up_to());
+                std::str::from_utf8(&bytes).map_err(|_| LogError::Unreadable)?
+            }
+            Err(_) => return Err(LogError::Unreadable),
+        };
+        let (text, encoded_content, prefix) = fragment(text, start.map_or("", |at| at.prefix))?;
         Ok(Some(Log {
             name,
             text,
             encoded_content,
+            position: Position {
+                file: identity,
+                offset: start.map_or(0, |at| at.offset) + bytes.len() as u64,
+                prefix,
+            },
+            replace: start.is_none(),
         }))
     }
 
@@ -159,6 +203,14 @@ impl Directory<'_> {
 }
 
 pub(super) fn display_text(text: &str) -> Result<(String, usize), LogError> {
+    let (text, encoded, _) = fragment(text, "")?;
+    Ok((text, encoded))
+}
+
+pub(super) fn fragment(
+    text: &str,
+    mut prefix: &'static str,
+) -> Result<(String, usize, &'static str), LogError> {
     const TOKEN_PREFIXES: [&str; 6] = ["github_pat_", "ghp_", "gho_", "ghu_", "ghs_", "ghr_"];
     const MIN_TOKEN_BODY: usize = 16;
     let separator = |c: char| !c.is_ascii_alphanumeric() && c != '_';
@@ -167,16 +219,45 @@ pub(super) fn display_text(text: &str) -> Result<(String, usize), LogError> {
     let mut escapes = 0;
     for part in text.split_inclusive(separator) {
         let word = part.trim_end_matches(separator);
-        if word.len() >= MIN_TOKEN_BODY
-            && TOKEN_PREFIXES.iter().any(|prefix| {
-                word.split_once(prefix)
-                    .is_some_and(|(_, body)| body.len() >= MIN_TOKEN_BODY)
+        let continued;
+        let joined = if prefix.is_empty() {
+            word
+        } else {
+            continued = format!("{prefix}{word}");
+            continued.as_str()
+        };
+        let open = part.len() == word.len();
+        let masked = if open || joined.len() >= MIN_TOKEN_BODY {
+            TOKEN_PREFIXES.into_iter().find(|token| {
+                joined
+                    .split_once(token)
+                    .is_some_and(|(_, body)| open || body.len() >= MIN_TOKEN_BODY)
             })
-        {
-            out.push_str("<masked>");
+        } else {
+            None
+        };
+        let hidden = !prefix.is_empty() && TOKEN_PREFIXES.contains(&prefix);
+        if hidden || masked.is_some() {
+            if !hidden {
+                out.push_str("<masked>");
+            }
         } else {
             out.push_str(word);
         }
+        prefix = if !open {
+            ""
+        } else if hidden {
+            prefix
+        } else if let Some(token) = masked {
+            token
+        } else {
+            TOKEN_PREFIXES
+                .into_iter()
+                .flat_map(|token| (1..token.len()).filter_map(|end| token.get(..end)))
+                .filter(|start| joined.ends_with(start))
+                .max_by_key(|start| start.len())
+                .unwrap_or("")
+        };
         if let Some(c) = part.chars().next_back().filter(|&c| separator(c)) {
             if matches!(c, '"' | '\\' | '\n') {
                 escapes += 1;
@@ -193,11 +274,51 @@ pub(super) fn display_text(text: &str) -> Result<(String, usize), LogError> {
         }
     }
     let encoded_content = out.len() + escapes;
-    Ok((out, encoded_content))
+    Ok((out, encoded_content, prefix))
 }
 
 #[cfg(unix)]
 type OpenLog = fs::File;
+
+#[cfg(unix)]
+fn file_id(file: &OpenLog) -> io::Result<(u64, u64)> {
+    use std::os::unix::fs::MetadataExt;
+    let meta = file.metadata()?;
+    Ok((meta.dev(), meta.ino()))
+}
+
+#[cfg(windows)]
+fn file_id(file: &OpenLog) -> io::Result<(u64, u64)> {
+    let meta = file
+        .0
+        .GetFileInformationByHandle()
+        .map_err(io::Error::other)?;
+    Ok((u64::from(meta.dwVolumeSerialNumber), meta.nFileIndex()))
+}
+
+#[cfg(unix)]
+fn seek(file: &mut OpenLog, offset: u64) -> io::Result<bool> {
+    use std::io::{Seek, SeekFrom};
+    if file.metadata()?.len() < offset {
+        return Ok(false);
+    }
+    file.seek(SeekFrom::Start(offset))?;
+    Ok(true)
+}
+
+#[cfg(windows)]
+fn seek(file: &mut OpenLog, offset: u64) -> io::Result<bool> {
+    if file.0.GetFileSizeEx().map_err(io::Error::other)? < offset {
+        return Ok(false);
+    }
+    file.0
+        .SetFilePointerEx(
+            i64::try_from(offset).map_err(io::Error::other)?,
+            winsafe::co::FILE_STARTING_POINT::BEGIN,
+        )
+        .map_err(io::Error::other)?;
+    Ok(true)
+}
 
 #[cfg(unix)]
 fn private(meta: &fs::Metadata, uid: u32, mode: u32) -> bool {

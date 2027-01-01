@@ -132,6 +132,7 @@ impl<'a> Output<'a> {
         } else {
             self.lost |= self.out.write_all(text.as_bytes()).is_err();
         }
+        self.lost |= self.out.flush().is_err();
     }
 
     /// never accept a confirmation unless the preview reached the terminal.
@@ -256,6 +257,16 @@ mod tests {
         let mut output = Output::new(false, &mut out, &mut err);
         output.result(&1, "one");
         assert_eq!(output.done(), 1);
+    }
+
+    #[test]
+    fn a_broken_stream_stops_the_follow_in_both_formats() {
+        for json in [false, true] {
+            let (mut out, mut err) = (Broken, Vec::new());
+            let mut output = Output::new(json, &mut out, &mut err);
+            output.verbatim(&1, "one");
+            assert_eq!(output.done(), 1);
+        }
     }
 
     #[test]

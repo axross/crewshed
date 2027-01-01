@@ -325,3 +325,100 @@ fn links_and_open_permissions_never_turn_into_readable_logs() -> io::Result<()> 
     assert_eq!(logs.list(), Err(LogError::Unreadable));
     Ok(())
 }
+
+#[test]
+fn a_follower_waits_then_drains_each_retained_log_once() -> io::Result<()> {
+    use super::Cursor;
+    use crate::params::LogParams;
+
+    let fixture = Fixture::new()?;
+    let mut cursor = Cursor::default();
+    let mut next = || {
+        cursor
+            .poll(&fixture.path, &LogParams::default(), None, "local")
+            .map_err(|_| io::Error::other("poll failed"))
+    };
+    assert!(
+        next()?.is_some_and(|update| update.log.is_none()
+            && update.lines.is_empty()
+            && update.replace)
+    );
+    assert!(next()?.is_none());
+    fixture.write(FIRST, "first\n")?;
+    assert!(next()?.is_some_and(|update| update.lines == "first\n" && update.replace));
+    fixture.write(FIRST, "first\nlast\n")?;
+    fixture.write("crewshed-20261228000000000-1.log", "middle\n")?;
+    fixture.write(LAST, "new\n")?;
+    for (expected, replace) in [("last\n", false), ("middle\n", true), ("new\n", true)] {
+        assert!(
+            next()?.is_some_and(|update| update.lines == expected && update.replace == replace)
+        );
+    }
+    assert!(next()?.is_none());
+    fs::remove_file(fixture.path.join(LAST))?;
+    assert!(next()?.is_none());
+    Ok(())
+}
+
+#[test]
+fn partial_writes_cannot_expose_a_token_or_break_a_utf8_character() -> io::Result<()> {
+    use super::Cursor;
+    use crate::params::LogParams;
+    use std::io::Write;
+
+    let fixture = Fixture::new()?;
+    fixture.write(FIRST, "first\n")?;
+    let mut file = fs::OpenOptions::new()
+        .append(true)
+        .open(fixture.path.join(FIRST))?;
+    let mut cursor = Cursor::default();
+    let mut next = || {
+        cursor
+            .poll(&fixture.path, &LogParams::default(), Some(FIRST), "s1")
+            .map_err(|_| io::Error::other("poll failed"))
+    };
+    assert!(next()?.is_some());
+    let mut printed = String::new();
+    for part in [
+        &b"label_gh"[..],
+        b"p_planted",
+        b"plantedplanted",
+        b"planted\n\xe6",
+        b"\x97\xa5\n",
+    ] {
+        file.write_all(part)?;
+        if let Some(update) = next()? {
+            printed.push_str(&update.lines);
+        }
+    }
+    assert_eq!(printed, "label_gh<masked>\n日\n");
+    assert!(next()?.is_none());
+    Ok(())
+}
+
+#[test]
+fn a_named_follower_checks_the_opened_file_again_after_each_update() -> io::Result<()> {
+    use super::Cursor;
+    use crate::params::LogParams;
+
+    let fixture = Fixture::new()?;
+    fixture.write(FIRST, "old\n")?;
+    fixture.write(LAST, "new\n")?;
+    let mut cursor = Cursor::default();
+    let params = LogParams {
+        log: Some(FIRST.into()),
+    };
+    let mut next = || cursor.poll(&fixture.path, &params, Some(LAST), "s1");
+    assert!(matches!(next(), Ok(Some(update)) if update.lines == "old\n"));
+    assert!(matches!(next(), Ok(None)));
+    fs::hard_link(fixture.path.join(FIRST), fixture.root.join("outside"))?;
+    assert!(
+        matches!(next(), Err(error) if error.data.reason == crate::error::ReasonCode::UnknownLog.into())
+    );
+    fs::remove_file(fixture.path.join(FIRST))?;
+    fixture.write(FIRST, "replacement\n")?;
+    assert!(
+        matches!(next(), Err(error) if error.data.reason == crate::error::ReasonCode::UnknownLog.into())
+    );
+    Ok(())
+}

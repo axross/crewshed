@@ -239,7 +239,14 @@ pub async fn execute(
     let ended = match &invocation.verb {
         Verb::LogPath => logs::path(&finder, output),
         Verb::ListLogs => logs::list(&finder, output).await,
-        Verb::ShowLog(params) => logs::show(&finder, params, output).await,
+        Verb::ShowLog {
+            params,
+            follow: true,
+        } => logs::follow(&finder, params, output).await,
+        Verb::ShowLog {
+            params,
+            follow: false,
+        } => logs::show(&finder, params, output).await,
         Verb::ShowConfig => config::show(&finder, invocation, output).await,
         Verb::WriteConfig(asked) => config::write(&finder, invocation, asked, output, waited).await,
         Verb::CheckConfig(file) => {

@@ -28,6 +28,7 @@ use crewshed_client::result::{
     ConfigApplied, ConfigCheck, ConfigRead, CoreStatus, Empty, Hello, OneOperation, Operations,
     OrPreview, PoolEffect, Subscribed, TokenChanged, TokenVerification, Tokens,
 };
+use crewshed_client::result::{DiagnosticList, DiagnosticPool};
 use crewshed_client::settings::{
     LoginEntry, Preference, SettingKey, Settings, SettingsChanged, SettingsView,
 };
@@ -794,6 +795,21 @@ fn samples() -> BTreeMap<&'static str, (Vec<Value>, Vec<Value>)> {
             ),
         ),
         (
+            "diagnostics.list",
+            (
+                none(),
+                vec![written(&DiagnosticList {
+                    pools: vec![DiagnosticPool {
+                        pool: "a".into(),
+                        directory: Some("sink".into()),
+                        retained: vec!["x".repeat(200)],
+                        bundles: None,
+                        remaining: None,
+                    }],
+                })],
+            ),
+        ),
+        (
             "logs.read",
             (
                 params(&[
@@ -891,6 +907,7 @@ fn the_catalogue_lists_exactly_the_methods_and_topics() {
             "settings.set",
             "logs.list",
             "logs.read",
+            "diagnostics.list",
         ]
     );
     let topics: Vec<&str> = description
@@ -1324,7 +1341,9 @@ fn read(method: &str, params: &Value) -> Result<Value, ParamError> {
     match method {
         "core.hello" => to::<HelloParams>(params),
         "core.ping" | "core.status" | "core.describe" | "state.get" | "operations.list"
-        | "tokens.list" | "config.read" | "settings.get" | "logs.list" => to::<NoParams>(params),
+        | "tokens.list" | "config.read" | "settings.get" | "logs.list" | "diagnostics.list" => {
+            to::<NoParams>(params)
+        }
         "logs.read" => to::<LogParams>(params),
         "settings.set" => to::<SettingsParams>(params),
         "config.check" => to::<ConfigCheckParams>(params),

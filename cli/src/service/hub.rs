@@ -41,6 +41,7 @@ pub(super) enum Ask {
     Tokens(tokens::Request),
     Inspect(Option<ConfigCheckParams>),
     Logs(Option<crewshed_client::params::LogParams>),
+    Diagnostics,
     Edit(crewshed_client::params::ConfigEditParams),
     Apply(crewshed_client::params::ConfigApplyParams),
     Reload(crewshed_client::params::ConfigReloadParams),
@@ -478,6 +479,7 @@ impl Hub {
             | Ask::Tokens(_)
             | Ask::Inspect(_)
             | Ask::Logs(_)
+            | Ask::Diagnostics
             | Ask::Setting(_)
                 if self.fleet.ending =>
             {
@@ -489,6 +491,7 @@ impl Hub {
             Ask::Reload(params) => self.write_config(origin, params.into(), reply),
             Ask::Inspect(params) => self.inspect_config(params, reply),
             Ask::Logs(params) => self.inspect_logs(params, reply),
+            Ask::Diagnostics => self.fleet.diagnostics = Some(reply),
             Ask::Tokens(request) => {
                 const MAX_QUEUED: usize = 32;
                 if self.token_calls.len() >= MAX_QUEUED {

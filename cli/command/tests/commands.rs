@@ -1138,6 +1138,141 @@ labels = ["org-only"]
 }
 
 #[test]
+fn diagnostic_paths_need_no_core_or_existing_destination() {
+    let rig = Rig::new();
+    let file = rig.root.join("config.toml");
+    let paths = || {
+        let result = rig.run(&["diagnostics", "path"]);
+        assert_eq!(result.code, 0, "{result:?}");
+        assert!(result.err.is_empty());
+        valid("diagnostics path", &result.document());
+        result.document()
+    };
+    assert_eq!(paths(), json!({"pools":[]}));
+    assert!(!file.exists());
+    token_configuration(&rig);
+    assert_eq!(paths(), json!({"pools":[]}));
+    let directory = if cfg!(target_os = "macos") {
+        rig.root.join("absent")
+    } else {
+        std::path::PathBuf::from(r"C:\absent")
+    };
+    let config = std::fs::read_to_string(&file).unwrap();
+    let diagnostic = format!(
+        "{config}diagnostics = true\ndiagnostic_directory = '{}'\n",
+        directory.display()
+    );
+    std::fs::write(&file, &diagnostic).unwrap();
+    assert_eq!(
+        paths(),
+        json!({"pools":[{"pool":"org","directory":directory}]})
+    );
+    assert_eq!(
+        diagnostic_words(&rig, "path"),
+        format!("org  {}\n", directory.display())
+    );
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), diagnostic);
+    if cfg!(target_os = "macos") {
+        assert!(!directory.exists());
+    }
+    std::fs::write(&file, diagnostic.replace("absent", PLANTED)).unwrap();
+    assert!(!paths().to_string().contains(PLANTED));
+    std::fs::write(&file, PLANTED).unwrap();
+    let invalid = rig.run(&["diagnostics", "path"]);
+    valid("error", &invalid.refused(9, "config_invalid"));
+    assert!(!invalid.err.contains(PLANTED));
+    rig.run(&["diagnostics", "list"]).refused(3, "no_core");
+    rig.run(&["diagnostics", "collect"])
+        .refused(15, "unknown_method");
+    rig.launched_nothing();
+    rig.started_nothing();
+}
+
+fn diagnostic_words(rig: &Rig, verb: &str) -> String {
+    let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_crewshed"));
+    command
+        .arg("--test-root")
+        .arg(&rig.root)
+        .args(["--test-elevated", "no", "diagnostics", verb]);
+    let ran = common::ran(&mut command);
+    assert_eq!(ran.code, 0, "{ran:?}");
+    assert!(ran.err.is_empty());
+    ran.out
+}
+
+#[cfg(any(target_os = "macos", windows))]
+#[test]
+fn diagnostic_listing_counts_partial_bundles_and_refuses_unsafe_sinks_without_writing() {
+    if !can_start() {
+        return;
+    }
+    let rig = Rig::new();
+    token_configuration(&rig);
+    let file = rig.root.join("config.toml");
+    let directory = rig.root.join("sink");
+    let config = std::fs::read_to_string(&file).unwrap();
+    let text = format!(
+        "{config}diagnostics = true\ndiagnostic_directory = '{}'\n",
+        directory.display()
+    );
+    std::fs::write(&file, &text).unwrap();
+    let started = rig.started();
+    let before = rig.run(&["runners", "status"]).document();
+    let check = |bundles: Option<u32>, remaining: Option<u32>| {
+        let listed = rig.run(&["diagnostics", "list"]);
+        assert_eq!(listed.code, 0, "{listed:?}");
+        assert!(listed.err.is_empty());
+        valid("diagnostics list", &listed.document());
+        assert_eq!(
+            listed.document(),
+            json!({"pools":[{
+                "pool":"org","directory":directory,"retained":[],"bundles":bundles,"remaining":remaining
+            }]})
+        );
+    };
+    check(None, None);
+    assert!(!directory.exists());
+    assert_eq!(
+        diagnostic_words(&rig, "list"),
+        format!(
+            "org  {}  bundles unknown  remaining unknown\n",
+            directory.display()
+        )
+    );
+    std::fs::create_dir(&directory).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o755)).unwrap();
+        check(None, None);
+        std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    check(Some(0), Some(10));
+    std::fs::create_dir(directory.join("other-bundle-0")).unwrap();
+    let partial = directory.join("org-bundle-private");
+    std::fs::create_dir(&partial).unwrap();
+    let marker = partial.join("private");
+    std::fs::write(&marker, PLANTED).unwrap();
+    check(Some(1), Some(9));
+    for i in 1..10 {
+        std::fs::create_dir(directory.join(format!("org-bundle-{i}"))).unwrap();
+    }
+    check(Some(10), Some(0));
+    assert_eq!(
+        diagnostic_words(&rig, "list"),
+        format!("org  {}  bundles 10  remaining 0\n", directory.display())
+    );
+    assert_eq!(std::fs::read_dir(&directory).unwrap().count(), 11);
+    assert_eq!(std::fs::read_to_string(marker).unwrap(), PLANTED);
+    assert_eq!(std::fs::read_to_string(file).unwrap(), text);
+    let after = rig.run(&["runners", "status"]).document();
+    assert_eq!(after["run_id"], started["run_id"]);
+    assert_eq!(before["runners"], after["runners"]);
+    let logs = rig.logs();
+    assert!(!logs.contains(PLANTED) && !logs.contains("org-bundle-private"));
+}
+
+#[test]
 fn listing_or_previewing_preferences_starts_nothing() {
     let rig = Rig::new();
     for args in [

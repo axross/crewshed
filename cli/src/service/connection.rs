@@ -608,6 +608,7 @@ impl Session {
     async fn ask(&mut self, id: Id, method: &str, params: Option<&Value>) -> Goes {
         let ask = match method {
             "logs.list" => read::<NoParams>(params).map(|_| Ask::Logs(None)),
+            "diagnostics.list" => read::<NoParams>(params).map(|_| Ask::Diagnostics),
             "logs.read" => read(params).map(|params| Ask::Logs(Some(params))),
             "config.read" => read::<NoParams>(params).map(|_| Ask::Inspect(None)),
             "config.check" => read(params).map(|params| Ask::Inspect(Some(params))),

@@ -16,6 +16,55 @@ use crate::version::Relation;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Empty {}
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct DiagnosticPaths {
+    pub pools: Vec<DiagnosticPath>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct DiagnosticPath {
+    pub pool: String,
+    pub directory: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct DiagnosticList {
+    pub pools: Vec<DiagnosticPool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct DiagnosticPool {
+    pub pool: String,
+    pub directory: Option<String>,
+    pub retained: Vec<String>,
+    pub bundles: Option<u32>,
+    pub remaining: Option<u32>,
+}
+
+pub fn diagnostic_label(text: &str) -> Result<String, Box<crate::error::RpcError>> {
+    Ok(crate::logs::display_path(text)?.replace('\n', "�"))
+}
+
+impl DiagnosticList {
+    pub fn for_display(mut self) -> Result<Self, Box<crate::error::RpcError>> {
+        for row in &mut self.pools {
+            row.pool = diagnostic_label(&row.pool)?;
+            row.directory = row.directory.as_deref().map(diagnostic_label).transpose()?;
+            for name in &mut row.retained {
+                if !crate::limits::EVIDENCE_NAME.takes(name) {
+                    return Err(Box::new(crate::error::RpcError::of(
+                        crate::error::ReasonCode::OperationFailed,
+                        "a retained name is outside the protocol limits",
+                        "Check the retained containers or VMs on the host.",
+                    )));
+                }
+                *name = diagnostic_label(name)?;
+            }
+        }
+        Ok(self)
+    }
+}
+
 /// the result of `core.hello`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Hello {

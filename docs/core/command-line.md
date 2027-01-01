@@ -33,15 +33,29 @@ The package `crewshed` in `cli/command/` builds the
 release holds. The development build supports these commands, each with
 `--json` and the [output rules](#output) below.
 
-| Subject      | Available verbs                                                                                                        |
-| ------------ | ---------------------------------------------------------------------------------------------------------------------- |
-| `core`       | `start`, `stop`, `status`, `version`                                                                                   |
-| `runners`    | `start`, `stop`, `restart`, `status` with or without `--follow`                                                        |
-| `operations` | `list`, `show`, `follow`, `cancel`                                                                                     |
-| `config`     | `show`, `check`, `create`, `apply`, `reload`, `set`, `unset`, `add-pool`, `remove-pool`, `add-volume`, `remove-volume` |
-| `tokens`     | `list`, `set`, `remove`, `verify`                                                                                      |
-| `settings`   | `list`, `set`, `unset`                                                                                                 |
-| `logs`       | `path`, `list`, `show` with or without `--follow`                                                                      |
+| Subject       | Available verbs                                                                                                        |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `core`        | `start`, `stop`, `status`, `version`                                                                                   |
+| `runners`     | `start`, `stop`, `restart`, `status` with or without `--follow`                                                        |
+| `operations`  | `list`, `show`, `follow`, `cancel`                                                                                     |
+| `config`      | `show`, `check`, `create`, `apply`, `reload`, `set`, `unset`, `add-pool`, `remove-pool`, `add-volume`, `remove-volume` |
+| `tokens`      | `list`, `set`, `remove`, `verify`                                                                                      |
+| `settings`    | `list`, `set`, `unset`                                                                                                 |
+| `logs`        | `path`, `list`, `show` with or without `--follow`                                                                      |
+| `diagnostics` | `path`, `list`                                                                                                         |
+
+`crewshed diagnostics path` reads the local `config.toml` even when the core
+has stopped. It prints each pool with diagnostics enabled and its export folder.
+In JSON, each entry in `pools` has a `pool` and a `directory`.
+A missing file or a configuration with no destinations gives an empty list.
+An invalid or unreadable file gives `config_invalid` (exit 9).
+
+`crewshed diagnostics list` asks the running core for
+[retained evidence and capacity](./protocol-v3.md#logs-diagnostics-and-host-checks).
+An earlier job can still point to a different folder for the same pool.
+The command prints `unknown` for counts the core cannot obtain.
+Without a core it exits with code 3. Neither command creates a folder or
+collects evidence.
 
 `crewshed logs path` prints the local log folder (`path` in JSON).
 `crewshed logs list` prints one core log name per line, newest first.

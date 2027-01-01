@@ -36,6 +36,7 @@ use crate::scaleset;
 use crate::token_store::TokenKey;
 use crate::validate::{Entry, Plan};
 
+mod diagnostics;
 mod host;
 mod state;
 #[cfg(test)]
@@ -110,6 +111,7 @@ struct Runtime<'a, B, R, M> {
     signal: Option<Task<'a, StopReason>>,
     check: Option<Task<'a, Result<Vec<RunnerRef>, ReasonCode>>>,
     image: Option<Task<'a, Result<CheckedImages, ReasonCode>>>,
+    diagnostics: Option<Task<'a, ()>>,
     checked: Option<(String, ImageCheck)>,
     orders: Option<mpsc::UnboundedSender<ApplyOrder>>,
     completion: Option<Task<'a, Result<(), ReasonCode>>>,
@@ -135,6 +137,7 @@ impl<'a, B: Backend, R: Registrar, M: Monitor> Runtime<'a, B, R, M> {
             signal: None,
             check: None,
             image: None,
+            diagnostics: None,
             checked: None,
             orders: None,
             completion: None,
@@ -255,6 +258,29 @@ impl<B: Backend, R: Registrar, M: Monitor> Engine for Runtime<'_, B, R, M> {
     }
 
     fn apply(&mut self, fleet: &mut Fleet, configured: &Configured) {
+        if let Some(reply) = fleet.diagnostics.take() {
+            if self.diagnostics.is_some() {
+                reply.send(Err::<(), _>(Box::new(
+                    crewshed_client::error::RpcError::of(
+                        ReasonCode::Busy,
+                        "the core is already counting diagnostic bundles",
+                        "Wait for the count to finish and try again.",
+                    ),
+                )));
+            } else {
+                let records = configured
+                    .loaded
+                    .in_use
+                    .as_ref()
+                    .map(|current| crate::runtime::pool::diagnostic_records(&current.plan))
+                    .unwrap_or_default();
+                self.diagnostics = Some(Box::pin(diagnostics::list(
+                    self.host.backend,
+                    records,
+                    reply,
+                )));
+            }
+        }
         if std::mem::take(&mut fleet.refresh_tokens) {
             for (key, &fact) in &configured.tokens {
                 if self.host.tokens.observed(key) != Some(fact) {
@@ -400,6 +426,10 @@ impl<B: Backend, R: Registrar, M: Monitor> Engine for Runtime<'_, B, R, M> {
                 Event::Applied(result)
             }
             _ = self.ticker.tick(), if self.cycle.is_some() => Event::Refresh,
+            () = wait(&mut self.diagnostics) => {
+                self.diagnostics = None;
+                Event::Refresh
+            }
         }
     }
 }

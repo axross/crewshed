@@ -81,6 +81,10 @@ pub type OnList = Box<dyn FnMut(&str)>;
 /// what a [`FakeBackend`] answers and what it saw.
 #[derive(Default)]
 pub struct FakeState {
+    #[cfg(all(feature = "service", debug_assertions))]
+    pub(crate) count_program: Option<std::path::PathBuf>,
+    #[cfg(all(feature = "service", debug_assertions))]
+    pub(crate) stall_counts: bool,
     pub calls: Vec<Call>,
     pub containers: Vec<FakeContainer>,
     pub list_error: Option<BackendError>,
@@ -598,6 +602,23 @@ impl Backend for FakeBackend {
         record: &DiagnosticRecord,
         _deadline: tokio::time::Instant,
     ) -> Option<u32> {
+        #[cfg(all(feature = "service", debug_assertions))]
+        {
+            if self.state.borrow().stall_counts {
+                tokio::time::sleep_until(_deadline).await;
+                return None;
+            }
+            let program = self.state.borrow().count_program.clone();
+            if let Some(program) = program {
+                let exports = super::exports::Exports::new(Some(program), None);
+                let request = exports.request(record, None, None, _deadline);
+                let command = exports.command(&request, std::ffi::OsStr::new("unused"));
+                let counted = exports.run(command, _deadline, None).await;
+                return counted
+                    .bundles
+                    .filter(|_| counted.outcome == ExportOutcome::Complete);
+            }
+        }
         let mut state = self.state.borrow_mut();
         state.calls.push(Call::CountBundles(record.pool.clone()));
         let counted = state.bundle_counts.pop_front();

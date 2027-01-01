@@ -23,6 +23,7 @@ use crate::result::{
     OneOperation, Operations, OrPreview, StopWithoutAnswer, Subscribed, TokenChanged,
     TokenVerification, Tokens,
 };
+use crate::result::{DiagnosticList, DiagnosticPaths};
 use crate::settings::{SettingsChanged, SettingsView};
 use crate::state::State;
 
@@ -95,6 +96,8 @@ pub fn command_line() -> CommandLine {
         ("settings unset", written::<OrPreview<SettingsChanged>>()),
         ("logs path", written::<LogPath>()),
         ("logs list", written::<LogList>()),
+        ("diagnostics path", written::<DiagnosticPaths>()),
+        ("diagnostics list", written::<DiagnosticList>()),
         ("logs show", written::<LogRead>()),
         ("logs show --follow", written::<LogUpdate>()),
         ("describe", written::<CommandLine>()),
@@ -110,7 +113,7 @@ pub fn command_line() -> CommandLine {
 }
 
 /// the methods of this version, in the order [`describe`] lists them.
-pub const METHODS: [&str; 29] = [
+pub const METHODS: [&str; 30] = [
     "core.hello",
     "core.ping",
     "core.status",
@@ -140,6 +143,7 @@ pub const METHODS: [&str; 29] = [
     "settings.set",
     "logs.list",
     "logs.read",
+    "diagnostics.list",
 ];
 
 /// the result of `core.describe`.
@@ -215,6 +219,7 @@ pub fn describe() -> Description {
             method::<SettingsParams, OrPreview<SettingsChanged>>("settings.set"),
             method::<NoParams, LogList>("logs.list"),
             method::<LogParams, LogRead>("logs.read"),
+            method::<NoParams, DiagnosticList>("diagnostics.list"),
         ],
         topics: vec![
             TopicDescription {

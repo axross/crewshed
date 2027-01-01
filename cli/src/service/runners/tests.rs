@@ -190,6 +190,110 @@ impl Case {
     }
 }
 
+#[tokio::test]
+async fn diagnostic_counts_follow_recorded_directories_without_claiming_evidence() {
+    use crate::runtime::backend::DiagnosticRecord;
+    use crate::runtime::fake::Call;
+    let case = Case::new();
+    case.folder.write(
+        "config.toml",
+        &format!("{TWO_POOLS}diagnostics = true\ndiagnostic_directory = 'C:\\new'\n"),
+    );
+    let record = DiagnosticRecord {
+        pool: "d".into(),
+        directory: r"C:\old".into(),
+        raw_records: false,
+    };
+    let held = case.backend.retained();
+    let name = "x".repeat(200);
+    held.adopt(&name, &record);
+    held.adopt("claimed", &record);
+    let _claim = held.claim("claimed").unwrap();
+    let _running = held.started("running", &record);
+    held.set_unmanaged("r", vec!["manual".into()]);
+    let before = held.views();
+    case.backend.state.borrow_mut().bundle_counts = [Some(0), Some(11), None, Some(9)].into();
+    case.serve(&NoMonitor, async |_, mut peer| {
+        let state = peer.ask("state.get", json!({})).await;
+        let invalid = peer.ask("diagnostics.list", json!({"unexpected":"planted"})).await;
+        assert_eq!(reason(&invalid), "unknown_parameter");
+        assert!(!invalid.to_string().contains("planted"));
+        let first = peer.ask("diagnostics.list", json!({})).await;
+        assert_eq!(first["result"], json!({"pools":[
+            {"pool":"d","directory":r"C:\new","retained":[],"bundles":0,"remaining":10},
+            {"pool":"d","directory":r"C:\old","retained":["claimed", name],"bundles":11,"remaining":0},
+            {"pool":"r","directory":null,"retained":["manual"],"bundles":null,"remaining":null}
+        ]}), "{first}");
+        let second = peer.ask("diagnostics.list", json!({})).await;
+        let rows = &second["result"]["pools"];
+        assert_eq!(rows[0]["bundles"], Value::Null);
+        assert_eq!(rows[0]["remaining"], Value::Null);
+        assert_eq!(rows[1]["remaining"], 1);
+        assert_eq!(peer.ask("state.get", json!({})).await["result"], state["result"]);
+        assert_eq!(held.views(), before);
+        assert!(case.backend.state.borrow().calls.iter().all(|call| matches!(call, Call::CountBundles(_))));
+        held.adopt(&"x".repeat(201), &record);
+        let refused = peer.ask("diagnostics.list", json!({})).await;
+        assert_eq!(reason(&refused), "operation_failed");
+        assert!(!refused.to_string().contains(&name));
+    }).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_stalled_diagnostic_count_leaves_the_core_responsive_and_returns_unknown() {
+    let case = Case::new();
+    case.backend.state.borrow_mut().stall_counts = true;
+    case.folder.write(
+        "config.toml",
+        &format!("{TWO_POOLS}diagnostics = true\ndiagnostic_directory = 'C:\\sink'\n"),
+    );
+    case.serve(&NoMonitor, async |_, mut peer| {
+        let started = tokio::time::Instant::now();
+        let id = peer.send("diagnostics.list", json!({})).await;
+        let status = peer.ask("core.status", json!({})).await;
+        assert_eq!(status["result"]["run_id"], RUN_ID);
+        let state = peer.ask("state.get", json!({})).await;
+        assert!(state["result"].is_object());
+        let stop = peer.ask("core.stop", json!({"preview":true})).await;
+        assert!(stop["result"]["preview"].is_object());
+        let second = peer.ask("diagnostics.list", json!({})).await;
+        assert_eq!(reason(&second), "busy");
+        let answer = peer.read().await;
+        assert_eq!(answer["id"], id);
+        assert_eq!(
+            answer["result"],
+            json!({"pools":[
+                {"pool":"d","directory":r"C:\sink","retained":[],"bundles":null,"remaining":null}
+            ]})
+        );
+        assert!(started.elapsed() < Duration::from_secs(25));
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn diagnostic_labels_are_safe_for_terminal_output_and_exporter_arguments() {
+    let case = Case::new();
+    let record = crate::runtime::backend::DiagnosticRecord {
+        pool: "d".into(),
+        directory: r"C:\ghp_plantedplantedplantedplanted".into(),
+        raw_records: false,
+    };
+    case.backend.retained().adopt("held\n\x1b[2J", &record);
+    case.serve(&NoMonitor, async |_, mut peer| {
+        let answer = peer.ask("diagnostics.list", json!({})).await;
+        assert_eq!(
+            answer["result"],
+            json!({"pools":[{
+                "pool":"d","directory":r"C:\<masked>","retained":["held��[2J"],
+                "bundles":null,"remaining":null
+            }]})
+        );
+        assert!(case.backend.state.borrow().calls.is_empty());
+    })
+    .await;
+}
+
 async fn wait_for(peer: &mut Peer, op: &Value) -> Value {
     let id = &op["result"]["operation"]["id"];
     assert!(id.is_string(), "{op}");

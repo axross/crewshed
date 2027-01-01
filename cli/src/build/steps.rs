@@ -37,7 +37,8 @@ pub struct BuildLimits {
     pub command_budget: Duration,
     /// how long a retag under way may still finish.
     pub tag_grace_after_stop: Duration,
-    /// how long the inspect that decides an interrupted retag may take.
+    /// how long reading back the configured name, after a retag that did not
+    /// succeed, may take, both of its calls together.
     pub commit_inspect: Duration,
     /// the temporary tag is removed within this.
     pub removal_by_after_stop: Duration,
@@ -165,6 +166,38 @@ enum Stoppable<T> {
     Stopped,
 }
 
+/// what the configured name holds after a commit.
+enum Held {
+    /// the image this build built.
+    Built,
+    /// another image.
+    Previous,
+    /// no image at all.
+    Nothing,
+}
+
+/// the cause of a client that gave no answer where Docker has to: one that cannot
+/// start is a host without Docker, and any other failure is Docker not answering.
+fn unanswered(failure: &Failure) -> FailureCause {
+    match failure.cause {
+        FailureCause::HostUnsupported => FailureCause::HostUnsupported,
+        _ => FailureCause::DockerUnreachable,
+    }
+}
+
+/// `reference` in the short form Docker's listing matches: without the Docker Hub
+/// domain and its `library/` namespace. Before Engine 29.5 the filter of
+/// `docker image ls` matches no longer form, and a listing by one finds nothing.
+fn familiar_reference(reference: &str) -> &str {
+    let path = ["docker.io/", "index.docker.io/"]
+        .iter()
+        .find_map(|domain| reference.strip_prefix(domain))
+        .unwrap_or(reference);
+    path.strip_prefix("library/")
+        .filter(|name| !name.contains('/'))
+        .unwrap_or(path)
+}
+
 /// one build of `image` from `context`.
 pub struct Steps<'a> {
     pub program: OsString,
@@ -191,8 +224,9 @@ pub(super) fn unix_seconds(time: SystemTime) -> u64 {
 }
 
 impl Steps<'_> {
-    /// runs the build until the configured name holds the new image; the error says
-    /// why not, and what the name holds.
+    /// runs the build until the configured name holds the new image. The error says
+    /// why the build failed and what the name holds, which after a retag that did not
+    /// succeed can be the new image.
     pub async fn run(&self) -> Result<(), String> {
         let account = Tracker::new(self.image, self.report);
         account.stage(Stage::Checking);
@@ -210,13 +244,7 @@ impl Steps<'_> {
         let failed = match answered {
             Ok(Ok(output)) if output.succeeded => None,
             Ok(Ok(output)) => Some((FailureCause::DockerUnreachable, output.text())),
-            Ok(Err(failure)) => Some((
-                match failure.cause {
-                    FailureCause::HostUnsupported => failure.cause,
-                    _ => FailureCause::DockerUnreachable,
-                },
-                failure.message,
-            )),
+            Ok(Err(failure)) => Some((unanswered(&failure), failure.message)),
             Err(_) => {
                 return Err(account.failed(
                     FailureCause::DockerUnreachable,
@@ -568,72 +596,93 @@ impl Steps<'_> {
         };
         // dropping the wait kills a client still running
         drop(waiting);
-        let message = match self.holds_build(built).await {
-            Some(true) => {
+        let (message, cause) = match self.holds_build(built).await {
+            Ok(Held::Built) => {
                 account.outcome(ImageOutcome::Replaced);
                 if stopped || cut_short {
                     return Ok(());
                 }
-                format!(
-                    "{reason}, but the tag took effect, so {} holds the new image",
-                    self.image
+                (
+                    format!(
+                        "{reason}, but the tag took effect, so {} holds the new image",
+                        self.image
+                    ),
+                    FailureCause::Other,
                 )
             }
-            Some(false) => {
+            Ok(held) => {
                 account.outcome(ImageOutcome::Unchanged);
                 let effect = if cut_short {
                     ", and the tag did not take effect"
                 } else {
                     ""
                 };
-                format!(
-                    "{reason}{effect}, so {} keeps its previous image",
-                    self.image
+                let left = match held {
+                    Held::Nothing => "holds no image",
+                    _ => "keeps its previous image",
+                };
+                (
+                    format!("{reason}{effect}, so {} {left}", self.image),
+                    FailureCause::Other,
                 )
             }
-            None if self.output == BuildOutput::Log => format!(
-                "commit unknown: {reason}, and its labels could not be read; the image {} \
-                 may be the previous one or the new one",
-                self.image
-            ),
-            None => format!(
-                "commit unknown: {reason}, and its labels could not be read; \
-                 `docker image inspect {}` tells which image it is",
-                self.image
-            ),
+            Err(cause) => {
+                let message = if self.output == BuildOutput::Log {
+                    format!(
+                        "commit unknown: {reason}, and its labels could not be read; the \
+                         image {} may be the previous one or the new one",
+                        self.image
+                    )
+                } else {
+                    format!(
+                        "commit unknown: {reason}, and its labels could not be read; \
+                         `docker image inspect {}` tells which image it is",
+                        self.image
+                    )
+                };
+                (message, cause)
+            }
         };
         Err(if stopped {
             ImageEnd::Cancelled(message)
         } else {
-            ImageEnd::Failed(message.into())
+            ImageEnd::Failed(Failure { cause, message })
         })
     }
 
-    /// whether the configured name holds the image built at `built`, read within
-    /// [`BuildLimits::commit_inspect`]; `None` when that cannot be read.
-    async fn holds_build(&self, built: u64) -> Option<bool> {
+    /// what the configured name holds after a commit of the image built at `built`,
+    /// read within [`BuildLimits::commit_inspect`]; the error is why it cannot be read.
+    async fn holds_build(&self, built: u64) -> Result<Held, FailureCause> {
         let reference = checked_reference(self.image);
         let read = async {
             let inspected = self
                 .output_of(&image_inspect_arguments(&reference))
                 .await
-                .ok()?;
+                .map_err(|failure| unanswered(&failure))?;
             if inspected.succeeded {
-                let labels = ImageLabels::from_inspect(inspected.stdout.as_bytes())?;
-                return Some(labels.built == Some(built.to_string()));
+                let labels = ImageLabels::from_inspect(inspected.stdout.as_bytes())
+                    .ok_or(FailureCause::DockerUnreachable)?;
+                return Ok(if labels.built == Some(built.to_string()) {
+                    Held::Built
+                } else {
+                    Held::Previous
+                });
             }
             // an inspect also fails for a name that holds nothing, as before the first
             // build, which a listing tells apart
             let listed = self
-                .output_of(&image_list_arguments(&reference))
+                .output_of(&image_list_arguments(familiar_reference(&reference)))
                 .await
-                .ok()?;
-            (listed.succeeded && listed.stdout.trim().is_empty()).then_some(false)
+                .map_err(|failure| unanswered(&failure))?;
+            if listed.succeeded && listed.stdout.trim().is_empty() {
+                Ok(Held::Nothing)
+            } else {
+                Err(FailureCause::DockerUnreachable)
+            }
         };
         tokio::time::timeout(self.limits.commit_inspect, read)
             .await
-            .ok()
-            .flatten()
+            .unwrap_or(Err(FailureCause::DockerUnreachable))
     }
 
     /// after the commit: removes the temporary tag, then prunes the dangling images
@@ -728,7 +777,8 @@ mod tests {
                for argument; do case \"$argument\" in {BUILT_LABEL}=*) \
              printf '%s' \"${{argument#*=}}\" > '{at}/built' ;; esac; done ;;\n\
              tag) {tag} ;;\n\
-             image) if [ \"$2\" = ls ]; then cat '{at}/leftovers' 2>/dev/null; fi\n\
+             image) if [ \"$2\" = ls ]; then cat '{at}/leftovers' 2>/dev/null\n\
+                 [ \"$4\" != \"$(cat '{at}/held' 2>/dev/null)\" ] || echo an-id; fi\n\
                if [ \"$2\" = inspect ]; then printf '[\"\",\"%s\",\"\",\"\"]\\n' \"{built}\"; fi ;;\n\
              esac\n"
         );
@@ -778,11 +828,23 @@ mod tests {
         stop: watch::Receiver<Option<Instant>>,
         reports: &RefCell<Vec<ImageAccount>>,
     ) -> Result<(), String> {
+        reported_for(IMAGE, dir, log, limits, stop, reports).await
+    }
+
+    /// [`reported`] for the configured name `image`.
+    async fn reported_for(
+        image: &str,
+        dir: &Path,
+        log: &dyn Log,
+        limits: BuildLimits,
+        stop: watch::Receiver<Option<Instant>>,
+        reports: &RefCell<Vec<ImageAccount>>,
+    ) -> Result<(), String> {
         let marshal = crate::instance::roots::Roots::for_tests(dir).marshal_lock();
         let steps = Steps {
             program: dir.join("docker").into_os_string(),
             environment: Vec::new(),
-            image: IMAGE,
+            image,
             context: Vec::new(),
             log,
             limits,
@@ -969,11 +1031,22 @@ mod tests {
             }
             stop.send_replace(Some(Instant::now()));
         };
+        let reports = RefCell::default();
         let (outcome, ()) = tokio::join!(
-            run(&dir, &log, limits(Duration::from_secs(60)), receiver),
+            reported(
+                &dir,
+                &log,
+                limits(Duration::from_secs(60)),
+                receiver,
+                &reports
+            ),
             stop_at_the_tag
         );
         outcome.unwrap();
+        assert_eq!(
+            (latest(&reports).outcome, latest(&reports).end),
+            (ImageOutcome::Replaced, Some(ImageEnd::Succeeded))
+        );
         let calls = calls(&dir);
         assert!(!calls.contains(&"image inspect".to_string()), "{calls:?}");
         assert!(!calls.contains(&"image prune".to_string()), "{calls:?}");
@@ -1081,22 +1154,33 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// the build's time the name's label carries, the calls that fail after the tag,
+    /// what the name is then said to hold, the cause and how the error ends.
+    type FailedTag = (
+        Option<&'static str>,
+        &'static [&'static str],
+        ImageOutcome,
+        FailureCause,
+        &'static str,
+    );
+
     #[tokio::test(flavor = "current_thread")]
     async fn a_tag_that_reports_a_failure_fails_the_image_and_tells_what_the_name_holds() {
-        let failed = Some(FailureCause::Other);
-        // the build's time the name's label carries, the calls that fail after the
-        // tag, what the name is then said to hold, and how the error ends
-        let cases: [(Option<&str>, &[&str], ImageOutcome, &str); 4] = [
+        let (read, unread) = (FailureCause::Other, FailureCause::DockerUnreachable);
+        let tells = "`docker image inspect runner:local` tells which image it is";
+        let cases: [FailedTag; 5] = [
             (
                 None,
                 &[],
                 ImageOutcome::Replaced,
+                read,
                 "but the tag took effect, so runner:local holds the new image",
             ),
             (
                 Some("1"),
                 &[],
                 ImageOutcome::Unchanged,
+                read,
                 "so runner:local keeps its previous image",
             ),
             // the name holds nothing, as before a first build
@@ -1104,16 +1188,20 @@ mod tests {
                 None,
                 &["fail-image-inspect"],
                 ImageOutcome::Unchanged,
-                "so runner:local keeps its previous image",
+                read,
+                "so runner:local holds no image",
             ),
             (
                 None,
                 &["fail-image-inspect", "fail-image-ls"],
                 ImageOutcome::Unknown,
-                "`docker image inspect runner:local` tells which image it is",
+                unread,
+                tells,
             ),
+            // an inspect that answers what cannot be read
+            (Some("\\\""), &[], ImageOutcome::Unknown, unread, tells),
         ];
-        for (at, (inspected, scripts, outcome, ending)) in cases.into_iter().enumerate() {
+        for (at, (inspected, scripts, outcome, cause, ending)) in cases.into_iter().enumerate() {
             let dir = docker(&format!("tag-failed-{at}"), "exit 1", inspected);
             for script in scripts {
                 flag(&dir, script);
@@ -1125,7 +1213,7 @@ mod tests {
                 .await
                 .unwrap_err();
             assert!(error.ends_with(ending), "{at}: {error}");
-            assert_eq!(not_built(&latest(&reports)), (outcome, failed), "{at}");
+            assert_eq!(not_built(&latest(&reports)), (outcome, Some(cause)), "{at}");
             assert!(!calls(&dir).contains(&"image prune".to_string()), "{at}");
             let _ = std::fs::remove_dir_all(&dir);
         }
@@ -1133,13 +1221,20 @@ mod tests {
 
     #[tokio::test(flavor = "current_thread")]
     async fn a_stalled_tag_that_cannot_be_read_back_or_did_not_tag_fails_the_image() {
-        for (name, inspected, script, outcome) in [
-            ("stall-old", Some("1"), "", ImageOutcome::Unchanged),
+        for (name, inspected, script, outcome, cause) in [
+            (
+                "stall-old",
+                Some("1"),
+                "",
+                ImageOutcome::Unchanged,
+                FailureCause::Other,
+            ),
             (
                 "stall-deaf",
                 None,
                 "hang-image-inspect",
                 ImageOutcome::Unknown,
+                FailureCause::DockerUnreachable,
             ),
         ] {
             let dir = docker(name, "exec sleep 30", inspected);
@@ -1157,7 +1252,7 @@ mod tests {
                 .unwrap_err();
             assert_eq!(
                 not_built(&latest(&reports)),
-                (outcome, Some(FailureCause::Other)),
+                (outcome, Some(cause)),
                 "{name}"
             );
             let _ = std::fs::remove_dir_all(&dir);
@@ -1235,7 +1330,7 @@ mod tests {
         result.unwrap_err();
         assert_eq!(
             not_built(&latest(&reports)),
-            (ImageOutcome::Unknown, Some(FailureCause::Other))
+            (ImageOutcome::Unknown, Some(FailureCause::DockerUnreachable))
         );
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -1261,6 +1356,107 @@ mod tests {
             (ImageOutcome::Unchanged, None)
         );
         assert_eq!(stages(&reports), [Stage::Checking, Stage::Building]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_build_that_succeeds_passes_its_stages_and_ends_replaced() {
+        let dir = docker("succeeded", "true", None);
+        let (_stop, receiver) = watch::channel(None);
+        let reports = RefCell::default();
+        let log = MemoryLog::default();
+        reported(&dir, &log, BuildLimits::default(), receiver, &reports)
+            .await
+            .unwrap();
+        assert_eq!(
+            (latest(&reports).outcome, latest(&reports).end),
+            (ImageOutcome::Replaced, Some(ImageEnd::Succeeded))
+        );
+        assert_eq!(
+            stages(&reports),
+            [
+                Stage::Checking,
+                Stage::Building,
+                Stage::Committing,
+                Stage::Cleaning
+            ]
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_client_gone_when_the_name_is_read_back_is_an_unsupported_host() {
+        // the client removes itself ahead of the inspect, or ahead of the listing
+        for (name, tag, scripts) in [
+            ("gone-inspect", "rm -- \"$0\"; exit 1", &[][..]),
+            (
+                "gone-listing",
+                "exit 1",
+                &["vanish-image-inspect", "fail-image-inspect"][..],
+            ),
+        ] {
+            let dir = docker(name, tag, None);
+            for script in scripts {
+                flag(&dir, script);
+            }
+            let (_stop, receiver) = watch::channel(None);
+            let reports = RefCell::default();
+            let log = MemoryLog::default();
+            reported(&dir, &log, BuildLimits::default(), receiver, &reports)
+                .await
+                .unwrap_err();
+            assert_eq!(
+                not_built(&latest(&reports)),
+                (ImageOutcome::Unknown, Some(FailureCause::HostUnsupported)),
+                "{name}"
+            );
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+
+    #[test]
+    fn the_listed_name_leaves_out_docker_hub_and_its_library_namespace() {
+        for (name, listed) in [
+            ("runner:local", "runner:local"),
+            ("docker.io/library/runner:local", "runner:local"),
+            ("index.docker.io/library/runner:local", "runner:local"),
+            ("library/runner:local", "runner:local"),
+            ("docker.io/runner:local", "runner:local"),
+            ("docker.io/org/runner:local", "org/runner:local"),
+            (
+                "docker.io/library/team/runner:local",
+                "library/team/runner:local",
+            ),
+            (
+                "ghcr.io/library/runner:local",
+                "ghcr.io/library/runner:local",
+            ),
+            ("localhost:5000/runner:local", "localhost:5000/runner:local"),
+        ] {
+            assert_eq!(familiar_reference(name), listed, "{name}");
+        }
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_fully_qualified_name_that_holds_an_image_is_not_taken_to_hold_none() {
+        // the listing knows the image by its short form only, as before Engine 29.5
+        let dir = docker("qualified", "exit 1", None);
+        flag(&dir, "fail-image-inspect");
+        std::fs::write(dir.join("held"), "runner:local").unwrap();
+        let (_stop, receiver) = watch::channel(None);
+        let reports = RefCell::default();
+        let log = MemoryLog::default();
+        reported_for(
+            "docker.io/library/runner:local",
+            &dir,
+            &log,
+            BuildLimits::default(),
+            receiver,
+            &reports,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(latest(&reports).outcome, ImageOutcome::Unknown);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

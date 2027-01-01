@@ -166,12 +166,11 @@ does these in order:
    `crewshed-golden-linux-g<golden VM version>-c<image contract version>-r<runner version>-<yyyyMMddHHmmss>`
    with the build time: the time taken just before the in-VM `docker build`, the same
    value as the temporary tag's and the `built` label's, not the start of the build.
-   **The rename is the commit.** A rename that fails, or does not finish within
-   120 s, is checked with a listing, as [Stop and failure](#stop-and-failure) says.
-   `tart stop` ends the VM at once, with no shutdown
+   **The rename is the commit.** `tart stop` ends the VM at once, with no shutdown
    inside the guest (Tart's `stop` interrupts `tart run`, which stops the virtual
    machine forcibly), so the `sync` is what puts the files the image build wrote last
-   on the golden VM's disk.
+   on the golden VM's disk. A rename that fails, or does not finish within 120 s, is
+   checked with a listing, as [Stop and failure](#stop-and-failure) says.
 8. **After the commit.** It deletes every other golden VM, whatever its versions, and
    removes from Tart's cache each image named in `golden::pins::RETIRED_BASE_PINS`, with
    `tart delete`; the current pin is never deleted, and the list never holds it. A
@@ -217,8 +216,11 @@ reports a failure, or does not finish within 120 s. If the golden name exists, `
 still exits 1, and says that the golden VM was replaced. It removes no old golden VM and
 no retired base; a later build does. If the name does not exist, the build VM is deleted
 and the previous golden VM stays. If the listing fails, the exit is 1 with "commit
-unknown" and the golden name to look for. A rename whose `tart` client cannot start was
-never issued: nothing is listed, and the previous golden VM stays.
+unknown" and the golden name to look for.
+
+**A rename that was never issued.** With or without a stop, a rename whose `tart` client
+cannot start was never issued: nothing is listed, the previous golden VM stays, and
+`build` exits 1.
 
 **Marshal before the pull.** Before each golden VM's build pulls its base image, the
 build makes [the check for Marshal](./foreground-instance.md#the-check-for-marshal),
@@ -284,11 +286,15 @@ A failed image has one of these causes:
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Marshal              | Marshal's lock is not free before a base is pulled or an image is committed                                                                                                              |
 | Host unsupported     | The `docker` or `tart` client cannot be started, Tart's version is not supported, Softnet is missing, unsupported, silent or set up wrongly, or macOS is too old for the golden macOS VM |
-| Docker not answering | `docker info` fails or does not answer within 30 s                                                                                                                                       |
+| Docker not answering | `docker info` fails or does not answer within 30 s, or the configured name cannot be read after a retag                                                                                  |
 | Tart not answering   | `tart --version` does not answer, or Tart cannot list its VMs                                                                                                                            |
 | Other                | Anything else                                                                                                                                                                            |
 
+The checks at the start run in order and stop at the first that fails, which gives the
+cause: a silent Tart is "Tart not answering" even where Softnet is missing too.
+
 A tool that goes silent during a pull, clone, build, tag or rename is `Other`. Docker or
-Tart is "not answering" only at the checks at the start, and Tart also when it cannot
-list its VMs, including after a rename: a commit that is unknown for that reason, with no
-stop asked, has that cause.
+Tart is "not answering" only at the checks at the start, and when it cannot say what a
+name holds: Tart cannot list its VMs, including after a rename, or Docker cannot read the
+configured name after a retag. A commit that is unknown for that reason, with no stop
+asked, has that cause.

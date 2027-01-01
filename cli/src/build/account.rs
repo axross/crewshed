@@ -36,6 +36,8 @@ pub enum FailureCause {
     /// Docker's client, Tart or Softnet is missing or unfit, or macOS is too old for
     /// the golden macOS VM.
     HostUnsupported,
+    /// Docker did not answer `info`, or the configured name could not be read after
+    /// a commit.
     DockerUnreachable,
     /// Tart did not answer `--version`, or could not list its VMs.
     TartUnreachable,

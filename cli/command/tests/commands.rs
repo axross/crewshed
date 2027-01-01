@@ -2739,7 +2739,7 @@ fn a_log_follow_crosses_a_stop_and_restart_without_replaying_the_old_file() {
     }
     let rig = Rig::new();
     let started = rig.started();
-    let mut follow = LogFollow::start(rig.command(&["logs", "show", "--follow"]));
+    let follow = LogFollow::start(rig.command(&["logs", "show", "--follow"]));
     let first = follow.update();
     assert_ne!(first["subscription"], "local");
     assert!(first["lines"].as_str().unwrap().contains("Logging to "));
@@ -2789,6 +2789,8 @@ fn a_log_follow_crosses_a_stop_and_restart_without_replaying_the_old_file() {
     );
     drop(file);
     let before = rig.run(&["runners", "status"]).document();
+    #[cfg(unix)]
+    let mut follow = follow;
     #[cfg(unix)]
     {
         assert!(

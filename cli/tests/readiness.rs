@@ -339,11 +339,16 @@ async fn a_runner_warns_from_7_days_after_its_release() {
     let plan = axpc_plan(IMAGE);
     let runner = Some((OLDER, release_date(OLDER)));
     let released = day_start(release_date(OLDER));
-    for (days, expected) in [(6, PASSED), (7, warning_of(NextStep::BuildImages))] {
+    for (days, expected, word) in [
+        (6, PASSED, "passed"),
+        (7, warning_of(NextStep::BuildImages), "warning"),
+    ] {
         let now = released + days * DAY;
         give_image(&docker, IMAGE, CONTRACT_VERSION, Some(now), runner);
         let report = judge_windows(&docker, Some(&plan), now).await;
-        assert_eq!(ended(image_check(&report, IMAGE)), expected, "{days} days");
+        let check = image_check(&report, IMAGE);
+        assert_eq!(ended(check), expected, "{days} days");
+        assert_eq!(check.outcome.word(), word, "{days} days");
     }
     let report = judge_windows(&docker, Some(&plan), released + 7 * DAY).await;
     assert_eq!(
@@ -373,10 +378,9 @@ async fn a_missing_or_unusable_image_fails_and_asks_for_a_build_whatever_it_warn
     give_image(&docker, "another:tag", CONTRACT_VERSION, Some(now), None);
     let report = judge_windows(&docker, Some(&plan), now).await;
     assert!(!report.passed());
-    assert_eq!(
-        ended(image_check(&report, IMAGE)),
-        failing(NextStep::BuildImages)
-    );
+    let check = image_check(&report, IMAGE);
+    assert_eq!(ended(check), failing(NextStep::BuildImages));
+    assert_eq!(check.outcome.word(), "failed");
     assert_eq!(image(&report, IMAGE).presence, Presence::Missing);
 
     // the warning alone would send to a Crewshed update
@@ -452,7 +456,8 @@ async fn an_image_a_docker_that_answers_cannot_read_asks_for_an_inspect() {
             (found.presence, found.warnings.len()),
             (Presence::Unknown, 0)
         );
-        // what runner starts are told stays as it was
+        // runner starts check the same image: they hear that an image which exists
+        // could not be inspected, and that no result is a Docker that did not answer
         let told = match reason == exists {
             true => exists.to_string(),
             false => format!(

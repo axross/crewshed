@@ -10,16 +10,21 @@
     clippy::indexing_slicing
 )]
 
+use std::cell::RefCell;
 use std::fs;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
+use crewshed_core::build::GoldenVms;
+use crewshed_core::build::account::{ImageAccount, ImageEnd, ImageOutcome, Stage};
 use crewshed_core::build::golden::{GoldenBuild, GoldenTimings};
 use crewshed_core::golden::pins::RETIRED_BASE_PINS;
 use crewshed_core::image::contract::{CONTRACT_VERSION, RUNNER_VERSION_LABEL};
 use crewshed_core::image::definition::declared_label;
+use crewshed_core::macos::count::ConfiguredPool;
 use crewshed_core::macos::softnet::OwnerMode;
+use crewshed_core::profile::Os;
 use crewshed_core::runtime::fake::MemoryLog;
 use crewshed_core::runtime::tart::VmLauncher;
 use crewshed_core::runtime::tart::boot::AgentWait;
@@ -36,6 +41,26 @@ pub const OWNER_MODE: &str = "0:4755";
 
 /// when the old golden VM was built, in seconds since the epoch.
 pub const OLD_BUILT_SECONDS: u64 = 1_704_067_200;
+
+/// what a test reads of one report: the outcome and how the image ended.
+pub fn summary(account: &ImageAccount) -> (ImageOutcome, ImageEnd) {
+    (
+        account.outcome,
+        account.end.clone().expect("the image ended"),
+    )
+}
+
+/// the stages the reports of the image `name` went through, each once for each time
+/// the build entered it.
+pub fn stages(reports: &[ImageAccount], name: &str) -> Vec<Stage> {
+    let mut entered: Vec<Stage> = reports
+        .iter()
+        .filter(|account| account.name == name)
+        .filter_map(|account| account.stage)
+        .collect();
+    entered.dedup();
+    entered
+}
 
 /// the golden VM of an earlier build, which this CLI runs.
 pub fn old_golden() -> String {
@@ -93,6 +118,8 @@ pub struct Rig {
     pub owner_mode: OwnerMode,
     /// a scratch directory for the process tests.
     pub root: TempDir,
+    /// every account a build told, the latest last.
+    pub reports: RefCell<Vec<ImageAccount>>,
 }
 
 impl Rig {
@@ -134,6 +161,7 @@ impl Rig {
                 mode: 0o4755,
             },
             root: TempDir::new(),
+            reports: RefCell::new(Vec::new()),
         };
         rig.docker_script("build_contract", &CONTRACT_VERSION.to_string());
         rig.fake.script(
@@ -173,10 +201,49 @@ impl Rig {
                 retired: &self.retired,
                 softnet_owner_mode: Some(self.owner_mode),
                 stop,
+                report: &|account| self.reports.borrow_mut().push(account.clone()),
             }
             .run(),
         )
         .await
+    }
+
+    /// the latest account the build told.
+    pub fn account(&self) -> ImageAccount {
+        self.reports.borrow().last().cloned().expect("a report")
+    }
+
+    /// runs the build of both golden VMs until `stop` ends it, and returns its result
+    /// and each image's latest account.
+    pub async fn run_both(
+        &self,
+        stop: tokio::sync::watch::Receiver<Option<tokio::time::Instant>>,
+    ) -> (Result<(), String>, Vec<ImageAccount>) {
+        let latest = RefCell::new(Vec::new());
+        let result = Box::pin(
+            GoldenVms {
+                client: self.fake.client.clone(),
+                launcher: self.launcher.clone(),
+                image: IMAGE,
+                context: b"the build context".to_vec(),
+                pools: [Os::Linux, Os::Macos]
+                    .map(|os| ConfiguredPool {
+                        name: "pool".to_string(),
+                        os,
+                    })
+                    .to_vec(),
+                log: &self.log,
+                marshal: &super::marshal::lock(self.root.path()),
+                stop,
+                progress: &|_| {},
+                report: &|images| *latest.borrow_mut() = images.to_vec(),
+                softnet_owner_mode: Some(self.owner_mode),
+                host_macos: Some("99.0".to_string()),
+            }
+            .run(),
+        )
+        .await;
+        (result, latest.into_inner())
     }
 
     /// every `tart` call, as words that name what it did: a provisioning call by its

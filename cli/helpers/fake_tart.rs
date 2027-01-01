@@ -51,6 +51,9 @@
 //! - `delete` refuses a running VM and a VM that does not exist;
 //! - `get <name> --format json` prints an object whose `OS` is the file `os-<name>`,
 //!   else `darwin`, and fails for a VM that does not exist;
+//! - `rename` waits while `rename_waits` exists, and `rename_mode` then changes what
+//!   it does: `refuse` fails and renames nothing, `fail_after` renames and fails, and
+//!   `hang_after` renames and hangs;
 //! - any subcommand called `<sub>` (`version` for `--version`) fails with `fail-<sub>` present, printing the
 //!   file's text, or a default one, to standard error; hangs with `hang-<sub>`
 //!   present; and prints 200 000 bytes to each of standard output and standard
@@ -522,7 +525,13 @@ fn get(dir: &Path, name: &str) -> Result<u8, String> {
 }
 
 fn rename(dir: &Path, name: &str, target: &str) -> Result<u8, String> {
-    edit(dir, |vms| {
+    sleep_while(|| exists(dir, "rename_waits"));
+    let mode = text(dir, "rename_mode");
+    let mode = mode.as_deref();
+    if mode == Some("refuse") {
+        return Err(format!("the VM {name} cannot be renamed"));
+    }
+    let renamed = edit(dir, |vms| {
         if vms.iter().any(|vm| vm.name == target) {
             return Err(format!("the VM {target} already exists"));
         }
@@ -532,5 +541,13 @@ fn rename(dir: &Path, name: &str, target: &str) -> Result<u8, String> {
         }
         vm.name = target.to_string();
         Ok(())
-    })
+    })?;
+    match mode {
+        Some("fail_after") => Err(format!("renaming {name} reported a failure")),
+        Some("hang_after") => {
+            sleep_while(|| true);
+            Ok(1)
+        }
+        _ => Ok(renamed),
+    }
 }

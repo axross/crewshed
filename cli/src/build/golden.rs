@@ -25,8 +25,9 @@ use crate::runtime::tart::list::VmSource;
 use crate::runtime::tart::names::{GoldenVmName, build_vm_name, golden_vms, leftover_build_vms};
 use crate::runtime::tart::{Captured, TartClient, VmLauncher};
 
+use super::account::{Failure, FailureCause, ImageAccount, ImageEnd, Stage, Tracker};
 use super::arguments::{build_arguments, image_remove_arguments, tag_arguments, temporary_tag};
-use super::build_vm::{Abort, BuildVm, Session, text_of};
+use super::build_vm::{Abort, BuildVm, Session, failed_tart, tart_failure, text_of};
 use super::steps::unix_seconds;
 
 const PROVISIONING_STEPS: usize = 6;
@@ -103,6 +104,8 @@ pub struct GoldenBuild<'a> {
     pub softnet_owner_mode: Option<OwnerMode>,
     /// when a stop was asked for; it is set once.
     pub stop: watch::Receiver<Option<Instant>>,
+    /// told the golden VM's account, named as `image`, at the start and at each change.
+    pub report: &'a dyn Fn(&ImageAccount),
 }
 
 impl GoldenBuild<'_> {
@@ -121,15 +124,19 @@ impl GoldenBuild<'_> {
     /// runs the build until the golden VM holds the new image; the error says why not.
     /// A stop after the commit ends the clean-up of the old golden VMs, not the build.
     pub async fn run(&self) -> Result<(), String> {
+        let account = Tracker::new(self.image, self.report);
         let mut session = Session::default();
-        let Err(abort) = self.make(&mut session).await else {
+        let Err(abort) = self.make(&mut session, &account).await else {
             return Ok(());
         };
+        // recorded ahead of the removal, during which a stop must not change it
+        let message = account.end(abort.end("the golden VM"));
         self.vm().remove_build_vm(&session).await;
-        Err(abort.message("the golden VM"))
+        Err(message)
     }
 
-    async fn make(&self, session: &mut Session) -> Result<(), Abort> {
+    async fn make(&self, session: &mut Session, account: &Tracker<'_>) -> Result<(), Abort> {
+        account.stage(Stage::Checking);
         self.vm().check(self.check_prerequisites()).await?;
         self.vm()
             .guard(
@@ -139,19 +146,16 @@ impl GoldenBuild<'_> {
             .await?;
         // Marshal may have started since the build as a whole was let through
         self.vm().check_marshal()?;
+        account.stage(Stage::Pulling);
         self.log.info(&format!("Pulling {BASE_REFERENCE}."));
         self.vm()
-            .guard(async {
-                self.client
-                    .pull(BASE_REFERENCE)
-                    .await
-                    .map_err(|e| text_of(&e))
-            })
+            .guard(async { self.client.pull(BASE_REFERENCE).await.map_err(failed_tart) })
             .await?;
         let now = SystemTime::now();
         let vm = build_vm_name(now);
         // recorded before the clone, so a clone that fails halfway is still deleted
         session.vm = Some(vm.clone());
+        account.stage(Stage::Preparing);
         self.log
             .info(&format!("Cloning the base image to the build VM {vm}."));
         self.vm()
@@ -159,19 +163,25 @@ impl GoldenBuild<'_> {
                 self.client
                     .clone_vm(BASE_REFERENCE, &vm)
                     .await
-                    .map_err(|e| text_of(&e))
+                    .map_err(failed_tart)
             })
             .await?;
         self.vm().boot(session, &vm).await?;
         self.provision(&vm).await?;
-        let built = self.build_runner_image(&vm).await?;
+        let built = self.build_runner_image(&vm, account).await?;
+        account.stage(Stage::Committing);
         self.vm()
             .shut_down(session, &vm, &flush_disk_call())
             .await?;
         let golden = GoldenVmName::current(built)
-            .ok_or_else(|| Abort::Failed("the image definition declares no runner version".into()))?
+            .ok_or_else(|| {
+                Abort::from("the image definition declares no runner version".to_string())
+            })?
             .to_string();
-        self.vm().commit(session, &vm, &golden).await?;
+        self.vm().commit(session, &vm, &golden, account).await?;
+        // nothing after the commit can fail the image
+        account.end(ImageEnd::Succeeded);
+        account.stage(Stage::Cleaning);
         self.log.info(&format!(
             "The golden VM {golden} is built, with {} inside.",
             self.image
@@ -186,7 +196,7 @@ impl GoldenBuild<'_> {
         Ok(())
     }
 
-    async fn check_prerequisites(&self) -> Result<(), String> {
+    async fn check_prerequisites(&self) -> Result<(), Failure> {
         let (tart, softnet) = self.vm().tart_and_softnet().await?;
         self.log
             .info(&format!("Using Tart {tart} and Softnet {softnet}."));
@@ -217,7 +227,7 @@ impl GoldenBuild<'_> {
             .step(vm, 3, "checking Docker's signing key", &list_key_call())
             .await?;
         let key =
-            check_key_listing(&listing.stdout).map_err(|error| Abort::Failed(error.to_string()))?;
+            check_key_listing(&listing.stdout).map_err(|error| Abort::from(error.to_string()))?;
         self.step(
             vm,
             4,
@@ -239,7 +249,7 @@ impl GoldenBuild<'_> {
         arguments: &[String],
         budget: Duration,
         failure: &str,
-    ) -> Result<Captured, String> {
+    ) -> Result<Captured, Failure> {
         self.vm()
             .exec_checked(
                 vm,
@@ -256,8 +266,13 @@ impl GoldenBuild<'_> {
     /// no earlier temporary tags to remove and no old images to prune. Returns the time
     /// taken just before the build, which the temporary tag and the `built` label carry
     /// and the golden VM's name must carry too, so its freshness counts from the image.
-    async fn build_runner_image(&self, vm: &str) -> Result<SystemTime, Abort> {
+    async fn build_runner_image(
+        &self,
+        vm: &str,
+        account: &Tracker<'_>,
+    ) -> Result<SystemTime, Abort> {
         self.vm().guard(self.wait_for_engine(vm)).await?;
+        account.stage(Stage::Building);
         let now = SystemTime::now();
         let temporary = temporary_tag(self.image, now);
         self.log.info(&format!(
@@ -294,9 +309,10 @@ impl GoldenBuild<'_> {
             .await;
         match removed {
             Ok(_) => Ok(now),
-            Err(Abort::Failed(reason)) => {
+            Err(Abort::Failed(failure)) => {
                 self.log.warn(&format!(
-                    "The temporary tag {temporary} could not be removed ({reason})."
+                    "The temporary tag {temporary} could not be removed ({}).",
+                    failure.message
                 ));
                 Ok(now)
             }
@@ -320,7 +336,10 @@ impl GoldenBuild<'_> {
                 return Err(format!(
                     "the Docker Engine in the build VM did not answer within {} s ({})",
                     timings.engine_wait.as_secs(),
-                    answered.err().unwrap_or_default()
+                    answered
+                        .err()
+                        .map(|failure| failure.message)
+                        .unwrap_or_default()
                 ));
             }
             tokio::time::sleep(timings.engine_poll).await;
@@ -329,12 +348,12 @@ impl GoldenBuild<'_> {
 
     /// runs the one `docker build` in the VM, streaming the context to its standard
     /// input and its output to the log in bounded, masked lines.
-    async fn docker_build(&self, vm: &str, temporary: &str, built: u64) -> Result<(), String> {
+    async fn docker_build(&self, vm: &str, temporary: &str, built: u64) -> Result<(), Failure> {
         let command = build_vm_docker_command(&build_arguments(temporary, built));
-        let mut child = self
-            .client
-            .spawn_exec(vm, &command)
-            .map_err(|error| format!("the image build could not start: {}", text_of(&error)))?;
+        let mut child = self.client.spawn_exec(vm, &command).map_err(|error| {
+            let message = format!("the image build could not start: {}", text_of(&error));
+            tart_failure(&error, FailureCause::Other, message)
+        })?;
         let stdin = child.stdin.take();
         let context = &self.context;
         // a client that ends early closes the pipe; its exit code says why
@@ -355,14 +374,14 @@ impl GoldenBuild<'_> {
         if status.success() {
             return Ok(());
         }
-        Err(format!(
+        Err(Failure::from(format!(
             "docker build exited with code {}",
             status.code().unwrap_or(-1)
-        ))
+        )))
     }
 
     /// reads the built image's labels in the VM and requires this CLI's contract.
-    async fn check_contract(&self, vm: &str, temporary: &str) -> Result<(), String> {
+    async fn check_contract(&self, vm: &str, temporary: &str) -> Result<(), Failure> {
         let answer = self
             .docker(
                 vm,
@@ -374,12 +393,15 @@ impl GoldenBuild<'_> {
         let labels = (!answer.stdout_cut)
             .then(|| ImageLabels::from_inspect(answer.stdout.as_bytes()))
             .flatten()
-            .ok_or("the built image's labels are not in the form the inspect prints")?;
+            .ok_or_else(|| {
+                "the built image's labels are not in the form the inspect prints".to_string()
+            })?;
         match ImageCheck::of_labels(labels) {
             ImageCheck::Matching(_) => Ok(()),
             other => Err(other
                 .refusal(self.image)
-                .unwrap_or_else(|| "the built image has another image contract".to_string())),
+                .unwrap_or_else(|| "the built image has another image contract".to_string())
+                .into()),
         }
     }
 

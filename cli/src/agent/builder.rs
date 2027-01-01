@@ -72,6 +72,7 @@ impl ImageBuilder for DockerImageBuilder {
             output: BuildOutput::Log,
             marshal: &self.marshal,
             stop,
+            report: &|_| {},
         }
         .run()
         .await
@@ -118,6 +119,9 @@ impl ImageBuilder for GoldenImageBuilder {
                 marshal: &self.marshal,
                 stop,
                 progress,
+                report: &|_| {},
+                softnet_owner_mode: None,
+                host_macos: None,
             }
             .run(),
         )

@@ -308,7 +308,7 @@ macOS pool is. The rename commits each golden VM independently. A failure of eit
    retired base digests; a failure there is a warning, and the next build tries
    again.
 
-A stop before the rename leaves the previous golden macOS VM in place. If a stop interrupts the rename and Tart cannot list the VMs, check the reported golden name: the new VM may already be active. A stop after the rename skips the remaining cleanup. See [Stop and failure](./build-images.md#stop-and-failure) for the cleanup deadline and how to determine the outcome. The disk keeps the base's layout,
+A stop before the rename leaves the previous golden macOS VM in place. A rename that fails, stalls or is cut short by a stop is checked against Tart's listing. One that took effect with no stop asked fails the build, says that the VM was replaced, and leaves the old golden macOS VMs to the next build. If Tart cannot list the VMs, check the reported golden name: the new VM may already be active. A stop after the rename skips the remaining cleanup. See [Stop and failure](./build-images.md#stop-and-failure) for the cleanup deadline and how to determine the outcome. The disk keeps the base's layout,
 recovery partition included: the first Mac check on
 [#80](https://github.com/axross/runners/issues/80) found that the guest agent grows
 the disk at boot with it kept. `cli/tests/golden_macos_build.rs` runs the build over

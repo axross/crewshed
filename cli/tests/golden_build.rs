@@ -15,14 +15,17 @@ mod support;
 use std::os::unix::fs::PermissionsExt;
 use std::time::{Duration, Instant};
 
+use crewshed_core::build::account::{FailureCause, ImageAccount, ImageEnd, ImageOutcome, Stage};
 use crewshed_core::golden::pins::{BASE_REFERENCE, DOCKER_KEY_FINGERPRINT, RETIRED_BASE_PINS};
 use crewshed_core::golden::steps::LAUNCHER;
 use crewshed_core::image::contract::BUILT_LABEL;
 use crewshed_core::image::contract::CONTRACT_VERSION;
-use crewshed_core::runtime::tart::VmLauncher;
+use crewshed_core::image::macos_golden::IMAGE_NAME;
 use crewshed_core::runtime::tart::names::{GoldenVmName, parse_build_vm_name};
+use crewshed_core::runtime::tart::{TartClient, VmLauncher};
 use support::golden::{
     IMAGE, KEY_LISTING, OLD_BUILT_SECONDS, Rig, assert_names_this_cli, big_stack, old_golden,
+    stages, summary,
 };
 use support::host::{send_signal, texts};
 
@@ -1188,4 +1191,309 @@ fn wait_for_call_blocking(rig: &Rig, prefix: &str) {
         );
         std::thread::sleep(Duration::from_millis(20));
     }
+}
+
+/// the outcome and the cause of a build that failed, and the stage it failed in.
+fn failure_of(rig: &Rig) -> (Stage, ImageOutcome, FailureCause) {
+    let account = rig.account();
+    match (account.stage, summary(&account)) {
+        (Some(stage), (outcome, ImageEnd::Failed(failure))) => (stage, outcome, failure.cause),
+        other => panic!("the image did not fail: {other:?}"),
+    }
+}
+
+#[test]
+fn the_account_of_a_golden_build_passes_every_stage_in_order_and_ends_replaced() {
+    big_stack(|| async {
+        let rig = Rig::new();
+        rig.run().await.unwrap();
+        assert_eq!(
+            stages(&rig.reports.borrow(), IMAGE),
+            [
+                Stage::Checking,
+                Stage::Pulling,
+                Stage::Preparing,
+                Stage::Building,
+                Stage::Committing,
+                Stage::Cleaning
+            ]
+        );
+        assert_eq!(
+            summary(&rig.account()),
+            (ImageOutcome::Replaced, ImageEnd::Succeeded)
+        );
+    });
+}
+
+#[test]
+fn a_failure_at_each_stage_keeps_its_stage_leaves_the_name_and_names_its_cause() {
+    big_stack(|| async {
+        let cases = [
+            (
+                "fail-version",
+                Stage::Checking,
+                FailureCause::HostUnsupported,
+            ),
+            (
+                "hang-version",
+                Stage::Checking,
+                FailureCause::TartUnreachable,
+            ),
+            ("fail-list", Stage::Checking, FailureCause::TartUnreachable),
+            ("fail-pull", Stage::Pulling, FailureCause::Other),
+            ("fail-clone", Stage::Preparing, FailureCause::Other),
+            (
+                "fail-exec-crewshed-install-docker",
+                Stage::Preparing,
+                FailureCause::Other,
+            ),
+            (
+                "fail-exec-crewshed-flush-disk",
+                Stage::Committing,
+                FailureCause::Other,
+            ),
+            ("fail-rename", Stage::Committing, FailureCause::Other),
+        ];
+        for (script, stage, cause) in cases {
+            let rig = Rig::new();
+            rig.fake.script(script, "it went wrong");
+            Box::pin(rig.run()).await.unwrap_err();
+            assert_eq!(
+                failure_of(&rig),
+                (stage, ImageOutcome::Unchanged, cause),
+                "{script}"
+            );
+            assert_eq!(rig.golden_vms(), [old_golden()], "{script}");
+        }
+
+        let rig = Rig::new();
+        rig.docker_script("build_fails", "");
+        rig.run().await.unwrap_err();
+        assert_eq!(
+            failure_of(&rig),
+            (
+                Stage::Building,
+                ImageOutcome::Unchanged,
+                FailureCause::Other
+            )
+        );
+
+        let rig = Rig::without_softnet();
+        rig.run().await.unwrap_err();
+        assert_eq!(failure_of(&rig).2, FailureCause::HostUnsupported);
+
+        let mut rig = Rig::new();
+        rig.marshal_starts_at = Some("Writing the build VM ");
+        rig.run().await.unwrap_err();
+        assert_eq!(
+            failure_of(&rig),
+            (
+                Stage::Committing,
+                ImageOutcome::Unchanged,
+                FailureCause::Marshal
+            )
+        );
+    });
+}
+
+#[test]
+fn a_rename_that_reports_a_failure_or_stalls_after_taking_effect_fails_a_replaced_image() {
+    big_stack(|| async {
+        for mode in ["fail_after", "hang_after"] {
+            let mut rig = Rig::new();
+            let mut config = rig.fake.client.config().clone();
+            config.limits.command_budget = Duration::from_secs(2);
+            rig.fake.client = TartClient::new(config);
+            rig.fake.script("rename_mode", mode);
+            let error = Box::pin(rig.run()).await.unwrap_err();
+            assert!(
+                error.ends_with("exists, so the golden VM was replaced"),
+                "{mode}: {error}"
+            );
+            assert_eq!(
+                failure_of(&rig),
+                (
+                    Stage::Committing,
+                    ImageOutcome::Replaced,
+                    FailureCause::Other
+                ),
+                "{mode}"
+            );
+            // the new golden VM is there, and the old one is left to the next build
+            assert_eq!(rig.golden_vms().len(), 2, "{mode}: {:?}", rig.golden_vms());
+            assert!(deletion_warnings(&rig).is_empty(), "{mode}");
+            assert!(rig.calls_starting("delete ").is_empty(), "{mode}");
+        }
+    });
+}
+
+#[test]
+fn a_failed_rename_that_no_listing_can_check_leaves_an_unknown_image() {
+    big_stack(|| async {
+        let rig = Rig::new();
+        rig.fake.script("rename_waits", "");
+        rig.fake.script("rename_mode", "fail_after");
+        let listing_breaks = async {
+            rig.wait_for_call("rename ", Duration::from_secs(10)).await;
+            rig.fake.script("fail-list", "listing went wrong");
+            std::fs::remove_file(rig.fake.dir.path().join("rename_waits")).unwrap();
+        };
+        let (outcome, ()) = tokio::join!(rig.run(), listing_breaks);
+        let error = outcome.unwrap_err();
+        assert!(
+            error.starts_with("commit unknown: renaming the build VM failed: "),
+            "{error}"
+        );
+        assert_eq!(
+            failure_of(&rig),
+            (
+                Stage::Committing,
+                ImageOutcome::Unknown,
+                FailureCause::Other
+            )
+        );
+    });
+}
+
+#[test]
+fn a_rename_failing_after_a_stop_is_judged_by_what_the_name_holds() {
+    big_stack(|| async {
+        for (mode, outcome) in [
+            ("fail_after", ImageOutcome::Replaced),
+            ("refuse", ImageOutcome::Unchanged),
+        ] {
+            let rig = Rig::new();
+            rig.fake.script("rename_waits", "");
+            rig.fake.script("rename_mode", mode);
+            let (stop, receiver) = tokio::sync::watch::channel(None);
+            let stopper = async {
+                rig.wait_for_call("rename ", Duration::from_secs(10)).await;
+                stop.send_replace(Some(tokio::time::Instant::now()));
+                std::fs::remove_file(rig.fake.dir.path().join("rename_waits")).unwrap();
+            };
+            let (result, ()) = tokio::join!(rig.run_until(receiver), stopper);
+            let (ended, end) = summary(&rig.account());
+            assert_eq!(ended, outcome, "{mode}: {result:?}");
+            if outcome == ImageOutcome::Replaced {
+                assert_eq!((result, end), (Ok(()), ImageEnd::Succeeded), "{mode}");
+            } else {
+                assert_eq!(end, ImageEnd::Cancelled(result.unwrap_err()), "{mode}");
+            }
+        }
+    });
+}
+
+#[test]
+fn a_build_dropped_during_its_rename_leaves_an_unknown_image() {
+    big_stack(|| async {
+        let rig = Rig::new();
+        rig.fake.script("hang-rename", "");
+        let dropped = async {
+            rig.wait_for_call("rename ", Duration::from_secs(10)).await;
+        };
+        tokio::select! {
+            result = rig.run() => panic!("the build ended: {result:?}"),
+            () = dropped => {}
+        }
+        let account = rig.account();
+        assert_eq!(
+            (account.stage, account.outcome, account.end),
+            (Some(Stage::Committing), ImageOutcome::Unknown, None)
+        );
+    });
+}
+
+/// the end of each image, in build order, checked against the golden VMs that are
+/// there: a replaced image has a new one, and an unchanged one keeps the old.
+fn ends_of(rig: &Rig, images: &[ImageAccount]) -> Vec<(ImageOutcome, ImageEnd)> {
+    assert_eq!(
+        images
+            .iter()
+            .map(|image| image.name.as_str())
+            .collect::<Vec<_>>(),
+        [IMAGE, IMAGE_NAME]
+    );
+    for (image, prefix) in images
+        .iter()
+        .zip(["crewshed-golden-linux-", "crewshed-golden-macos-"])
+    {
+        let new = rig
+            .local_vms()
+            .iter()
+            .filter(|name| name.starts_with(prefix) && **name != old_golden())
+            .count();
+        assert_eq!(
+            new == 1,
+            image.outcome == ImageOutcome::Replaced,
+            "{:?} and {:?}",
+            image,
+            rig.local_vms()
+        );
+    }
+    images.iter().map(summary).collect()
+}
+
+#[test]
+fn one_golden_vm_failing_leaves_the_other_replaced_in_either_order() {
+    big_stack(|| async {
+        for (script, failed) in [
+            ("fail-exec-crewshed-install-docker", 0),
+            ("fail-exec-crewshed-install-runner", 1),
+        ] {
+            let rig = Rig::new();
+            rig.fake.script(script, "it went wrong");
+            let (_stop, receiver) = tokio::sync::watch::channel(None);
+            let (result, images) = rig.run_both(receiver).await;
+            let error = result.unwrap_err();
+            let ends = ends_of(&rig, &images);
+            let (outcome, end) = &ends[failed];
+            assert_eq!(*outcome, ImageOutcome::Unchanged, "{script}");
+            assert_eq!(
+                *end,
+                ImageEnd::Failed(error.into()),
+                "{script}: the error is the failed image's"
+            );
+            assert_eq!(
+                ends[1 - failed],
+                (ImageOutcome::Replaced, ImageEnd::Succeeded),
+                "{script}"
+            );
+        }
+    });
+}
+
+#[test]
+fn a_stop_leaves_a_golden_vm_that_has_not_started_as_not_started() {
+    big_stack(|| async {
+        for (hang, started, ends) in [
+            ("hang-exec-crewshed-prepare", "exec crewshed-prepare", 0),
+            (
+                "hang-exec-crewshed-install-runner",
+                "exec crewshed-install-runner",
+                1,
+            ),
+        ] {
+            let rig = Rig::new();
+            rig.fake.script(hang, "");
+            let (stop, receiver) = tokio::sync::watch::channel(None);
+            let stopper = async {
+                rig.wait_for_call(started, Duration::from_secs(20)).await;
+                stop.send_replace(Some(tokio::time::Instant::now()));
+            };
+            let ((result, images), ()) = tokio::join!(rig.run_both(receiver), stopper);
+            let cancelled = ImageEnd::Cancelled(result.unwrap_err());
+            let (linux, macos) = if ends == 0 {
+                (
+                    (ImageOutcome::Unchanged, cancelled),
+                    (ImageOutcome::Unchanged, ImageEnd::NotStarted),
+                )
+            } else {
+                (
+                    (ImageOutcome::Replaced, ImageEnd::Succeeded),
+                    (ImageOutcome::Unchanged, cancelled),
+                )
+            };
+            assert_eq!(ends_of(&rig, &images), [linux, macos], "{hang}");
+        }
+    });
 }

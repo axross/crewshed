@@ -461,6 +461,146 @@ fn a_named_handoff_rejects_the_replacement_in_both_directions() -> io::Result<()
 }
 
 #[test]
+fn files_created_after_an_empty_scan_wait_for_the_next_poll() -> io::Result<()> {
+    use super::{Cursor, follow::Source};
+    use crate::params::LogParams;
+
+    let fixture = Fixture::new()?;
+    let mut cursor = Cursor::default();
+    let poll =
+        |cursor: &mut Cursor| cursor.poll(&fixture.path, &LogParams::default(), None, "local");
+    assert!(matches!(poll(&mut cursor), Ok(Some(update)) if update.log.is_none()));
+    let folder = fixture.logs();
+    let listing = folder
+        .names(|_| false)
+        .map_err(|_| io::Error::other("scan failed"))?;
+    fixture.write(FIRST, "A\n")?;
+    fixture.write(LAST, "B\n")?;
+    assert!(matches!(
+        cursor.after_listing(&folder, &listing, Source::Local),
+        Ok(None)
+    ));
+    assert!(matches!(poll(&mut cursor), Ok(Some(update)) if update.lines == "A\n"));
+    assert!(matches!(poll(&mut cursor), Ok(Some(update)) if update.lines == "B\n"));
+    fixture.write(LAST, "B\ntail\n")?;
+    assert!(matches!(poll(&mut cursor), Ok(Some(update)) if update.lines == "tail\n"));
+    assert!(matches!(poll(&mut cursor), Ok(None)));
+    Ok(())
+}
+
+#[test]
+fn each_unnamed_reader_skips_candidates_pruned_after_discovery() -> io::Result<()> {
+    use super::{Cursor, follow::Source};
+    use crate::params::LogParams;
+
+    let gone = "crewshed-20261228000000000-1.log";
+    let retained = "crewshed-20261228000000001-1.log";
+    let active = "crewshed-20261228000000002-1.log";
+    for source in [
+        Source::Local,
+        Source::Service(active),
+        Source::BeforeSnapshot(active),
+    ] {
+        let fixture = Fixture::new()?;
+        fixture.write(FIRST, "previous\n")?;
+        let mut cursor = Cursor::default();
+        let live = matches!(source, Source::Service(_)).then_some(FIRST);
+        assert!(matches!(
+            cursor.poll(&fixture.path, &LogParams::default(), live, "s1"),
+            Ok(Some(_))
+        ));
+        fixture.write(gone, "pruned\n")?;
+        fixture.write(retained, "retained\n")?;
+        fixture.write(active, "active\n")?;
+        let folder = fixture.logs();
+        let listing = folder
+            .names(|_| false)
+            .map_err(|_| io::Error::other("scan failed"))?;
+        fs::remove_file(fixture.path.join(gone))?;
+        assert!(
+            matches!(cursor.after_listing(&folder, &listing, source), Ok(Some(log)) if log.name == retained)
+        );
+        fs::remove_file(fixture.path.join(retained))?;
+        let result = cursor.after_listing(&folder, &listing, source);
+        match source {
+            Source::BeforeSnapshot(_) => assert!(matches!(result, Ok(None))),
+            _ => assert!(matches!(result, Ok(Some(log)) if log.name == active)),
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn a_vanished_candidate_cannot_finalize_a_partial_character() -> io::Result<()> {
+    use super::{Cursor, follow::Source};
+    use crate::params::LogParams;
+
+    let fixture = Fixture::new()?;
+    let mut cursor = Cursor::default();
+    let params = LogParams::default();
+    fixture.write(FIRST, "A\n")?;
+    assert!(matches!(
+        cursor.poll(&fixture.path, &params, None, "local"),
+        Ok(Some(_))
+    ));
+    fs::write(fixture.path.join(FIRST), b"A\n\xe6")?;
+    fixture.write(LAST, "B\n")?;
+    let folder = fixture.logs();
+    let listing = folder
+        .names(|_| false)
+        .map_err(|_| io::Error::other("scan failed"))?;
+    fs::remove_file(fixture.path.join(LAST))?;
+    assert!(
+        matches!(cursor.after_listing(&folder, &listing, Source::Local),
+        Ok(Some(log)) if log.position.incomplete && log.text.is_empty())
+    );
+    fixture.write(FIRST, "A\n日\n")?;
+    assert!(matches!(cursor.poll(&fixture.path, &params, None, "local"),
+        Ok(Some(update)) if update.lines == "日\n"));
+    Ok(())
+}
+
+#[test]
+fn a_reconnect_never_reads_the_snapshot_and_its_append_as_one_event() -> io::Result<()> {
+    use super::Cursor;
+    use crate::params::LogParams;
+    use std::io::Write;
+
+    let fixture = Fixture::new()?;
+    fixture.write(FIRST, "old\n")?;
+    let mut local = Cursor::default();
+    let params = LogParams::default();
+    assert!(matches!(
+        local.poll(&fixture.path, &params, None, "local"),
+        Ok(Some(_))
+    ));
+    let chunk = "\\".repeat(9 * 1024 * 1024 / 2);
+    fixture.write(LAST, &chunk)?;
+    let mut service = Cursor::default();
+    assert!(
+        matches!(service.poll(&fixture.path, &params, Some(LAST), "s1"),
+        Ok(Some(update)) if update.replace && update.lines == chunk)
+    );
+    fs::OpenOptions::new()
+        .append(true)
+        .open(fixture.path.join(LAST))?
+        .write_all(chunk.as_bytes())?;
+    assert!(matches!(
+        fixture.logs().read(Some(LAST), None),
+        Err(LogError::TooLarge)
+    ));
+    assert!(matches!(
+        local.before_snapshot(&fixture.path, LAST),
+        Ok(None)
+    ));
+    assert!(
+        matches!(service.poll(&fixture.path, &params, Some(LAST), "s1"),
+        Ok(Some(update)) if !update.replace && update.lines == chunk)
+    );
+    Ok(())
+}
+
+#[test]
 fn a_reconnect_after_an_empty_poll_drains_before_the_active_snapshot() -> io::Result<()> {
     use super::Cursor;
     use crate::params::LogParams;

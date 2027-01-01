@@ -1,7 +1,7 @@
 //! one position per follower. each poll reopens through the private reader,
 //! so permissions, links and removal are checked even after subscription.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use schemars::JsonSchema;
@@ -75,6 +75,13 @@ fn earlier_in_run(name: &str, active: &str) -> bool {
     name < active && same_process(name, active)
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum Source<'a> {
+    Local,
+    Service(&'a str),
+    BeforeSnapshot(&'a str),
+}
+
 impl Cursor {
     /// Capture retained names before subscribing, while the first update
     /// is still pending.
@@ -130,12 +137,12 @@ impl Cursor {
         folder: &Path,
         active: &str,
     ) -> Result<Option<LogUpdate>, Failure> {
-        if self.name.as_deref() == Some(active) {
+        if !self.started || self.name.as_deref() == Some(active) {
             return Ok(None);
         }
-        Ok(self
-            .poll(folder, &LogParams::default(), Some(active), "local")?
-            .filter(|update| update.log.as_deref().is_some_and(|name| name != active)))
+        let folder = directory(folder)?;
+        let log = self.advance(&folder, Source::BeforeSnapshot(active))?;
+        self.update(log, "local")
     }
 
     /// returns the initial value, then only additions and file changes.
@@ -147,6 +154,14 @@ impl Cursor {
         subscription: &str,
     ) -> Result<Option<LogUpdate>, Failure> {
         let log = self.next(&directory(folder)?, params.log.as_deref(), active)?;
+        self.update(log, subscription)
+    }
+
+    fn update(
+        &mut self,
+        log: Option<Log>,
+        subscription: &str,
+    ) -> Result<Option<LogUpdate>, Failure> {
         if !self.started && log.as_ref().is_some_and(|log| log.position.incomplete) {
             return Err(LogError::Unreadable.into());
         }
@@ -209,71 +224,104 @@ impl Cursor {
             return folder.read_from(None, active, self.position);
         }
 
-        // find the successor first. reading the old tail first could miss
-        // a last write between that read and the discovery of a rotation.
-        let next = if let Some(seen) = &self.seen {
-            let retained = folder.names(|name| !seen.contains(name))?;
-            self.prune(&retained);
-            self.successor(&retained, active).map(str::to_owned)
-        } else {
-            // Use the hub's captured name even if the worker runs later.
-            let last = active.ok_or(LogError::Unreadable)?;
-            let between = |name: &str| {
-                self.name.as_deref().is_none_or(|old| old < name) && earlier_in_run(name, last)
-            };
-            folder
-                .names(between)?
-                .into_iter()
-                .rev()
-                .find(|name| between(name))
-        };
-        let Some(previous) = self.name.as_deref() else {
-            if let Some(first) = next {
-                return folder.read(Some(&first), None);
+        self.advance(folder, active.map_or(Source::Local, Source::Service))
+    }
+
+    fn advance(
+        &mut self,
+        folder: &Directory<'_>,
+        source: Source<'_>,
+    ) -> Result<Option<Log>, LogError> {
+        // Discover rotations before draining the old tail so the last
+        // write cannot fall between the tail read and the directory scan.
+        let retained = folder.names(|_| false)?;
+        self.after_listing(folder, &retained, source)
+    }
+
+    pub(super) fn after_listing(
+        &mut self,
+        folder: &Directory<'_>,
+        retained: &[String],
+        source: Source<'_>,
+    ) -> Result<Option<Log>, LogError> {
+        self.prune(retained);
+        let mut incomplete = None;
+        if let Some(previous) = self.name.as_deref() {
+            match folder.read_from(Some(previous), None, self.position) {
+                Ok(Some(log)) if log.position.incomplete => {
+                    if !matches!(source, Source::Local) {
+                        return Err(LogError::Unreadable);
+                    }
+                    incomplete = Some(log);
+                }
+                Err(LogError::UnknownLog) if self.position.is_some_and(|at| at.incomplete) => {
+                    return Err(LogError::Unreadable);
+                }
+                Ok(Some(log)) if log.replace || !log.text.is_empty() => return Ok(Some(log)),
+                Ok(Some(log)) => self.position = Some(log.position),
+                Err(LogError::UnknownLog) | Ok(None) => {}
+                Err(error) => return Err(error),
             }
-            return folder.read(None, active);
-        };
-        match folder.read_from(Some(previous), None, self.position) {
-            Ok(Some(log)) if log.position.incomplete && (next.is_some() || active.is_some()) => {
-                return Err(LogError::Unreadable);
-            }
-            Err(LogError::UnknownLog) if self.position.is_some_and(|at| at.incomplete) => {
-                return Err(LogError::Unreadable);
-            }
-            Ok(Some(log)) if log.replace || !log.text.is_empty() => return Ok(Some(log)),
-            Err(LogError::UnknownLog) | Ok(_) => {}
-            Err(error) => return Err(error),
         }
-        match next {
-            Some(name) => folder.read(Some(&name), None),
-            None if active.is_some() => folder.read(None, active),
-            None => Ok(None),
+        // Retention can remove a candidate before it opens. Never restart
+        // the scan or substitute the newest file for an empty selection.
+        for name in self.successors(retained, source) {
+            match folder.read(Some(name), None) {
+                Err(LogError::UnknownLog) => continue,
+                // Only a real successor finalizes the incomplete old log.
+                Ok(Some(_)) if incomplete.is_some() => return Err(LogError::Unreadable),
+                result => return result,
+            }
+        }
+        match source {
+            Source::Service(active) => folder.read(None, Some(active)),
+            Source::Local | Source::BeforeSnapshot(_) => Ok(incomplete),
         }
     }
 
-    fn successor<'a>(&self, retained: &'a [String], active: Option<&str>) -> Option<&'a str> {
-        let seen = self.seen.as_ref()?;
-        // Finish the previous process first. After a restart, the old
-        // timestamp may fall between two rotations of the new process.
-        let mut unseen = retained
-            .iter()
-            .rev()
-            .map(String::as_str)
-            .filter(|name| !seen.contains(*name));
+    fn successors<'a>(&self, retained: &'a [String], source: Source<'_>) -> Vec<&'a str> {
         let previous = self.name.as_deref();
-        let candidate = unseen
-            .clone()
-            .find(|name| previous.is_some_and(|old| earlier_in_run(old, name)))
-            .or_else(|| {
-                unseen
-                    .clone()
-                    .find(|name| previous.is_none_or(|old| *name > old))
+        let oldest_first = retained.iter().rev().map(String::as_str);
+        if let Source::Service(active) = source {
+            return oldest_first
+                .filter(|name| {
+                    previous.is_none_or(|old| old < *name) && earlier_in_run(name, active)
+                })
+                .collect();
+        }
+        // Finish the previous process first. A restart can put the old
+        // timestamp between two files of the new process, so keep each
+        // process's unread rotations together in timestamp order.
+        let mut groups = BTreeMap::<_, Vec<_>>::new();
+        for name in oldest_first {
+            if !self.seen.as_ref().is_some_and(|seen| seen.contains(name))
+                && let Some((_, pid)) = name.rsplit_once('-')
+            {
+                groups.entry(pid).or_default().push(name);
+            }
+        }
+        let mut groups: Vec<_> = groups.into_values().collect();
+        groups.sort_unstable_by_key(|group| {
+            group
+                .iter()
+                .copied()
+                .map(|name| {
+                    let order = match previous {
+                        Some(old) if earlier_in_run(old, name) => 0,
+                        Some(old) if name <= old => 2,
+                        _ => 1,
+                    };
+                    (order, name)
+                })
+                .min()
+        });
+        groups
+            .into_iter()
+            .flatten()
+            .take_while(|name| match source {
+                Source::BeforeSnapshot(last) => !same_process(name, last) || *name < last,
+                _ => true,
             })
-            .or_else(|| unseen.clone().next())?;
-        // Apply the snapshot boundary only after finding the first
-        // unread file of that process, regardless of which stamp led here.
-        let first = unseen.find(|name| same_process(name, candidate))?;
-        Some(first)
-            .filter(|name| active.is_none_or(|last| !same_process(name, last) || *name < last))
+            .collect()
     }
 }

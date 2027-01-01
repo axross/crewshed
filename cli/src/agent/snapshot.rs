@@ -433,8 +433,8 @@ pub struct ImageLine {
 #[non_exhaustive]
 pub struct ImageWarning {
     /// `not_built_by_crewshed`, `packages_old`, `image_old`, `runner_old`,
-    /// `runner_may_be_newer`, or for the golden macOS VM (M3) `runner_age_unknown` and
-    /// `base_old`.
+    /// `runner_may_be_newer`, for a golden VM `runner_age_unknown`, or for the golden
+    /// macOS VM (M3) `base_old`.
     #[serde(default)]
     pub code: String,
     #[serde(default)]

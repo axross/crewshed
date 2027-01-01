@@ -100,6 +100,10 @@ fn warning(finding: &Freshness) -> ImageWarning {
             days: Some(*days),
             version: Some(version.clone()),
         },
+        Freshness::RunnerAgeUnknown => ImageWarning {
+            code: "runner_age_unknown".to_string(),
+            ..ImageWarning::default()
+        },
     }
 }
 
@@ -640,8 +644,13 @@ mod tests {
 
     use super::*;
     use crate::image::check::{ImageCheck, date_seconds};
+    use crate::image::contract::CONTRACT_VERSION;
     use crate::image::runner::release;
     use crate::profile::Profile;
+    use crate::runtime::tart::GOLDEN_VM_VERSION;
+    use crate::runtime::tart::golden_check::check_golden;
+    use crate::runtime::tart::list::{VmEntry, VmSource, VmState};
+    use crate::runtime::tart::names::GoldenVmName;
     use crate::token_store::TokenStore;
     use crate::validate::Plan;
 
@@ -1078,6 +1087,77 @@ mod tests {
             runner_age_warnings(Some("crewshed-golden-macos-g1-r9.9.9-20260101000000"), 10),
             [("runner_age_unknown".to_string(), None, None)]
         );
+    }
+
+    /// the runner warnings of the image entry that `check` gives, in the snapshot of a
+    /// view whose clock is 8 days after the release of runner 2.337.0.
+    fn linux_runner_warnings(check: ImageCheck) -> Vec<(String, Option<u64>, Option<String>)> {
+        let released = date_seconds(release("2.337.0").unwrap().released).unwrap();
+        let mut inner = Inner::new(Phase::Running);
+        inner.image = Some(("actions-runner:local".to_string(), Some(check)));
+        let board = Board::default();
+        let retained = Retained::default();
+        let tokens = StoreTokens::new(None, Duration::ZERO);
+        let snapshot = View {
+            version: "test",
+            inner: &inner,
+            config_path: "config.toml",
+            board: &board,
+            retained: &retained,
+            tokens: &tokens,
+            listeners: &BTreeMap::new(),
+            left: &[],
+            now: UNIX_EPOCH + Duration::from_secs(released + 8 * 86_400),
+        }
+        .snapshot();
+        snapshot.images[0]
+            .warnings
+            .iter()
+            .filter(|warning| warning.code.starts_with("runner_"))
+            .map(|warning| (warning.code.clone(), warning.days, warning.version.clone()))
+            .collect()
+    }
+
+    /// what the check of a listing says that holds one golden Linux VM of `runner`.
+    fn golden_linux(runner: &str) -> ImageCheck {
+        let name = GoldenVmName {
+            golden_version: GOLDEN_VM_VERSION,
+            contract_version: CONTRACT_VERSION,
+            runner_version: runner.to_string(),
+            built_seconds: date_seconds("2026-09-03").unwrap(),
+        };
+        check_golden(&[VmEntry {
+            name: name.to_string(),
+            source: VmSource::Local,
+            state: VmState::Stopped,
+        }])
+    }
+
+    #[test]
+    fn a_golden_linux_vm_warns_of_an_older_runner_and_of_an_unknown_runner_age() {
+        assert_eq!(
+            linux_runner_warnings(golden_linux("2.337.0")),
+            [(
+                "runner_may_be_newer".to_string(),
+                Some(8),
+                Some("2.337.0".to_string())
+            )]
+        );
+        assert_eq!(
+            linux_runner_warnings(golden_linux("9.9.9")),
+            [("runner_age_unknown".to_string(), None, None)]
+        );
+    }
+
+    #[test]
+    fn a_docker_image_whose_runner_has_no_release_date_says_nothing_of_it() {
+        let labels = crate::image::check::ImageLabels {
+            contract: None,
+            built: Some("0".to_string()),
+            runner_version: Some("9.9.9".to_string()),
+            runner_released: None,
+        };
+        assert_eq!(linux_runner_warnings(ImageCheck::Mismatched(labels)), []);
     }
 
     #[test]

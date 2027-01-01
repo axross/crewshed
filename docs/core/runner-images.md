@@ -151,7 +151,10 @@ check runs:
 
 ### Freshness
 
-The check also reads the build-time and runner-release labels. An age is
+The check also reads the build-time and runner-release labels. On axmc the golden
+VM's name gives its build time and runner version, and the
+[runner record](./macos-pools.md#the-runner-record) gives that version's release date.
+An age is
 ⌊(now − t) / 86,400 s⌋ in days, where t is the build time, or the release date at
 00:00 UTC. An age under 7 days gives no warning, 7 to 20 days the first, and 21 or
 more the second:
@@ -163,7 +166,10 @@ more the second:
 
 An image without a build-time label, such as one CI or a build by hand made, has an
 unknown build age, and its warning says it was not built by
-Crewshed. `start` logs the current warnings at each run of the core, at
+Crewshed. A golden VM whose runner the record lacks has an unknown runner age, and its
+warning says `the golden VM's runner has no release date in this CLI, so its age is
+unknown`. An image whose labels give no runner date gets no such warning in `status`
+or the log. `start` logs the current warnings at each run of the core, at
 start, a resume, a `restart`, and a core restart, and not at a job launch. Neither
 the warnings nor an unknown age block a start.
 
@@ -183,4 +189,5 @@ version <g> and image contract <m>, CLI golden VM version <G> and image contract
 
 `image-built` and `runner` read `unknown` before the first check Docker answers, and
 when the image is missing or its labels are missing or malformed, or when no Linux
-pool is configured.
+pool is configured. `runner` also reads `unknown` for a golden VM whose runner the
+record lacks.

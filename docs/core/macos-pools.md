@@ -138,8 +138,9 @@ library has declared, the release date and the SHA-256 of
 `actions-runner-osx-arm64-<version>.tar.gz`, both taken from the
 [actions/runner releases](https://github.com/actions/runner/releases) page. The
 Linux image's freshness check reads its release date from the image's label, and
-a unit test requires the label to equal the record's date. The golden macOS VM's
-build takes the digest from the record, and `status` the date.
+a unit test requires the label to equal the record's date. A golden VM, Linux or
+macOS, has no label, so its freshness check reads the record's date for the runner
+version in its name. The golden macOS VM's build takes the digest from the record.
 `DECLARED_RUNNER_VERSION` is the version that both install. One runner bump moves
 the Linux image and the macOS golden VM together, and it stays red until its
 entry is complete; [Development

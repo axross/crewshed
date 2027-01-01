@@ -573,3 +573,88 @@ fn reconnecting_to_an_earlier_name_drains_the_previous_tail() -> io::Result<()> 
     ));
     Ok(())
 }
+
+#[test]
+fn a_rotation_during_the_first_snapshot_survives_immediate_disconnect() -> io::Result<()> {
+    use super::Cursor;
+    use crate::params::LogParams;
+
+    let fixture = Fixture::new()?;
+    fixture.write("crewshed-20261226000000000-1.log", "archive\n")?;
+    fixture.write(FIRST, "A\n")?;
+    let mut cursor =
+        Cursor::baseline(&fixture.path).map_err(|_| io::Error::other("baseline failed"))?;
+    let mut service = Cursor::default();
+    let Ok(Some(first)) = service.poll(&fixture.path, &LogParams::default(), Some(FIRST), "s1")
+    else {
+        return Err(io::Error::other("missing first update"));
+    };
+    assert_eq!(first.lines, "A\n");
+    fixture.write(FIRST, "A\ntail\n")?;
+    fixture.write("crewshed-20261228000000000-1.log", "B\n")?;
+    fixture.write("crewshed-20261228000000001-1.log", "C\n")?;
+    assert!(cursor.snapshot(&fixture.path, first.log).is_ok());
+    assert!(cursor.resume(None).is_ok());
+    let mut next = || cursor.poll(&fixture.path, &LogParams::default(), None, "local");
+    for lines in ["A\ntail\n", "B\n", "C\n"] {
+        assert!(matches!(next(), Ok(Some(update)) if update.lines == lines));
+    }
+    assert!(matches!(next(), Ok(None)));
+    Ok(())
+}
+
+#[test]
+fn an_empty_snapshot_does_not_consume_files_created_before_it_arrives() -> io::Result<()> {
+    use super::Cursor;
+    use crate::params::LogParams;
+
+    let fixture = Fixture::new()?;
+    let mut cursor =
+        Cursor::baseline(&fixture.path).map_err(|_| io::Error::other("baseline failed"))?;
+    fixture.write(FIRST, "first\n")?;
+    fixture.write(LAST, "last\n")?;
+    assert!(cursor.snapshot(&fixture.path, None).is_ok());
+    assert!(cursor.resume(None).is_ok());
+    let mut next = || cursor.poll(&fixture.path, &LogParams::default(), None, "local");
+    assert!(matches!(next(), Ok(Some(update)) if update.lines == "first\n"));
+    assert!(matches!(next(), Ok(Some(update)) if update.lines == "last\n"));
+    assert!(matches!(next(), Ok(None)));
+    Ok(())
+}
+
+#[test]
+fn an_initial_offline_read_still_starts_at_the_latest_after_an_empty_baseline() -> io::Result<()> {
+    use super::Cursor;
+    use crate::params::LogParams;
+
+    let fixture = Fixture::new()?;
+    let mut cursor =
+        Cursor::baseline(&fixture.path).map_err(|_| io::Error::other("baseline failed"))?;
+    fixture.write(FIRST, "first\n")?;
+    fixture.write(LAST, "last\n")?;
+    let mut next = || cursor.poll(&fixture.path, &LogParams::default(), None, "local");
+    assert!(matches!(next(), Ok(Some(update)) if update.lines == "last\n"));
+    assert!(matches!(next(), Ok(None)));
+    Ok(())
+}
+
+#[test]
+fn a_delayed_worker_drains_rotations_after_the_captured_active_name() -> io::Result<()> {
+    use super::Cursor;
+    use crate::params::LogParams;
+
+    let fixture = Fixture::new()?;
+    fixture.write(FIRST, "A\n")?;
+    let captured = FIRST;
+    fixture.write("crewshed-20261228000000000-1.log", "B\n")?;
+    fixture.write("crewshed-20261228000000000-2.log", "previous core\n")?;
+    let current = "crewshed-20261228000000001-1.log";
+    fixture.write(current, "C\n")?;
+    let mut cursor = Cursor::default();
+    let mut next = |active| cursor.poll(&fixture.path, &LogParams::default(), Some(active), "s1");
+    assert!(matches!(next(captured), Ok(Some(update)) if update.lines == "A\n"));
+    assert!(matches!(next(current), Ok(Some(update)) if update.lines == "B\n"));
+    assert!(matches!(next(current), Ok(Some(update)) if update.lines == "C\n"));
+    assert!(matches!(next(current), Ok(None)));
+    Ok(())
+}

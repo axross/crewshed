@@ -59,26 +59,32 @@ pub struct Cursor {
     position: Option<Position>,
     // A clock adjustment can give the next file an earlier name. Keep
     // only the names still present in the bounded directory listing.
-    seen: BTreeSet<String>,
+    seen: Option<BTreeSet<String>>,
 }
 
 impl Cursor {
-    fn retain(&mut self, folder: &Directory<'_>) -> Result<Vec<String>, LogError> {
-        let initial = !self.started && self.name.is_none();
-        let names = folder.names(|name| !initial && !self.seen.contains(name))?;
-        if initial {
-            self.seen = names.iter().cloned().collect();
-        } else {
-            self.seen
-                .retain(|old| names.binary_search_by(|name| old.cmp(name)).is_ok());
+    /// Capture retained names before subscribing, while the first update
+    /// is still pending. Later listings must never consume a new name.
+    pub fn baseline(folder: &Path) -> Result<Self, Failure> {
+        let names = directory(folder)?.names(|_| false)?;
+        Ok(Self {
+            seen: Some(names.into_iter().collect()),
+            ..Self::default()
+        })
+    }
+
+    fn prune(&mut self, names: &[String]) {
+        if let Some(seen) = &mut self.seen {
+            seen.retain(|old| names.binary_search_by(|name| old.cmp(name)).is_ok());
         }
-        Ok(names)
     }
 
     /// remember the online selection across the next local takeover.
     pub fn snapshot(&mut self, folder: &Path, name: Option<String>) -> Result<(), Failure> {
-        self.retain(&directory(folder)?)?;
-        self.seen.extend(name.iter().cloned());
+        self.prune(&directory(folder)?.names(|_| false)?);
+        self.seen
+            .get_or_insert_default()
+            .extend(name.iter().cloned());
         self.name = name;
         self.started = true;
         self.position = None;
@@ -140,7 +146,9 @@ impl Cursor {
         if let Some(log) = log {
             update.check_size(log.encoded_content)?;
             update.lines = log.text;
-            self.seen.insert(log.name.clone());
+            if let Some(seen) = &mut self.seen {
+                seen.insert(log.name.clone());
+            }
             self.name = Some(log.name);
             self.position = Some(log.position);
         }
@@ -157,28 +165,52 @@ impl Cursor {
         if requested.is_some() {
             return folder.read_from(requested, None, self.position);
         }
+        if !self.started {
+            if active.is_some() {
+                return folder.read(None, active);
+            }
+            // Select the latest offline log from the same listing that
+            // establishes the baseline. Rotation may remove a candidate.
+            let retained = folder.list()?;
+            self.seen = Some(retained.iter().cloned().collect());
+            for name in retained {
+                match folder.read(Some(&name), None) {
+                    Err(LogError::UnknownLog) => continue,
+                    result => return result,
+                }
+            }
+            return Ok(None);
+        }
         if active.is_some() && active == self.name.as_deref() {
             return folder.read_from(None, active, self.position);
         }
 
         // find the successor first. reading the old tail first could miss
         // a last write between that read and the discovery of a rotation.
-        let retained = self.retain(folder)?;
-        // Finish a run of later stamps first, then wrap to earlier stamps.
-        // An explicit active name ends the run even if the clock went back.
-        let mut unseen = retained
-            .iter()
-            .rev()
-            .map(String::as_str)
-            .filter(|name| !self.seen.contains(*name));
-        let next = unseen
-            .clone()
-            .find(|name| self.name.as_deref().is_none_or(|old| *name > old))
-            .or_else(|| unseen.next())
-            .filter(|name| Some(*name) != active);
+        let next = if let Some(seen) = &self.seen {
+            let retained = folder.names(|name| !seen.contains(name))?;
+            self.prune(&retained);
+            self.successor(&retained, active).map(str::to_owned)
+        } else {
+            // Within one core AgentLog always advances its stamp, even
+            // after a clock change. The hub's captured active name is the
+            // baseline, irrespective of when the blocking worker runs.
+            let last = active.ok_or(LogError::Unreadable)?;
+            let (_, pid) = last.rsplit_once('-').ok_or(LogError::Unreadable)?;
+            let between = |name: &str| {
+                self.name.as_deref().is_none_or(|old| old < name)
+                    && name < last
+                    && name.rsplit_once('-').is_some_and(|(_, owner)| owner == pid)
+            };
+            folder
+                .names(between)?
+                .into_iter()
+                .rev()
+                .find(|name| between(name))
+        };
         let Some(previous) = self.name.as_deref() else {
             if let Some(first) = next {
-                return folder.read(Some(first), None);
+                return folder.read(Some(&first), None);
             }
             return folder.read(None, active);
         };
@@ -194,9 +226,25 @@ impl Cursor {
             Err(error) => return Err(error),
         }
         match next {
-            Some(name) => folder.read(Some(name), None),
+            Some(name) => folder.read(Some(&name), None),
             None if active.is_some() => folder.read(None, active),
             None => Ok(None),
         }
+    }
+
+    fn successor<'a>(&self, retained: &'a [String], active: Option<&str>) -> Option<&'a str> {
+        let seen = self.seen.as_ref()?;
+        // Finish a run of later stamps first, then wrap to earlier stamps.
+        // An explicit active name ends the run even if the clock went back.
+        let mut unseen = retained
+            .iter()
+            .rev()
+            .map(String::as_str)
+            .filter(|name| !seen.contains(*name));
+        unseen
+            .clone()
+            .find(|name| self.name.as_deref().is_none_or(|old| *name > old))
+            .or_else(|| unseen.next())
+            .filter(|name| Some(*name) != active)
     }
 }

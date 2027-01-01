@@ -215,7 +215,11 @@ pub(in crate::core) async fn follow(
         None => None,
     };
     let mut display = Display::default();
-    let mut cursor = Cursor::default();
+    let mut cursor = if pinned.is_none() {
+        offline(finder, Cursor::baseline).await?
+    } else {
+        Cursor::default()
+    };
     let mut local = false;
     let mut retry = Instant::now();
     while output.done() == 0 {

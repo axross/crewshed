@@ -109,6 +109,9 @@ fn replayed(mut previous: &str, snapshot: &str) -> Option<usize> {
             break;
         }
         let word = previous.strip_prefix(before)?;
+        if "<masked>".starts_with(word) {
+            return Some(snapshot.len() - remaining.len() + before.len() + word.len());
+        }
         let marker = word.trim_start_matches(|c: char| c.is_ascii_alphanumeric() || c == '_');
         if marker.is_empty() {
             return Some(snapshot.len() - remaining.len() + before.len());
@@ -248,6 +251,15 @@ pub(in crate::core) async fn follow(
                             display.show(tail, params, output)?;
                         }
                     }
+                    if update.replace && params.log.is_none() {
+                        let mut position = std::mem::take(&mut cursor);
+                        let name = update.log.clone();
+                        cursor = offline(finder, move |folder| {
+                            position.snapshot(folder, name)?;
+                            Ok(position)
+                        })
+                        .await?;
+                    }
                     display.show(update, params, output)?;
                     first = false;
                 }
@@ -262,8 +274,7 @@ pub(in crate::core) async fn follow(
         }
         if !local {
             output.note("the core could not be used. Following the logs offline.");
-            let previous = display.current.as_ref().and_then(|log| log.log.clone());
-            cursor = Cursor::resume(previous, pinned.as_ref())?;
+            cursor.resume(pinned.as_ref())?;
             local = true;
         }
         if let Some(update) = local_update(finder, &mut cursor, params, None).await? {
@@ -304,6 +315,33 @@ mod tests {
             );
         }
         assert_eq!(out, b"first\nlabel_gh<masked>\nlast\n");
+    }
+
+    #[test]
+    fn a_partial_literal_after_a_split_token_is_only_completed_once() {
+        let mut display = Display::default();
+        let mut out = Vec::new();
+        let mut err = Vec::new();
+        let mut output = Output::new(false, &mut out, &mut err);
+        for (replace, lines) in [
+            (true, "first\nlabel_gh"),
+            (false, "p_x\nliteral<ma"),
+            (true, "first\n<masked>\nliteral<masked>\nlast\n"),
+        ] {
+            let update = LogUpdate {
+                subscription: "s1".into(),
+                topic: "logs".into(),
+                log: Some("crewshed-20261227000000000-1.log".into()),
+                lines: lines.into(),
+                replace,
+            };
+            assert!(
+                display
+                    .show(update, &LogParams::default(), &mut output)
+                    .is_ok()
+            );
+        }
+        assert_eq!(out, b"first\nlabel_gh<masked>\nliteral<masked>\nlast\n");
     }
 
     #[test]

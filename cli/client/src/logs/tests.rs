@@ -280,6 +280,11 @@ fn a_locked_older_log_cannot_block_the_active_read() -> io::Result<()> {
         .open(fixture.path.join(FIRST))?;
     let log = fixture.logs().read(None, Some(LAST)).ok().flatten();
     assert!(log.is_some_and(|log| log.name == LAST && log.text == "active"));
+    let mut cursor = super::Cursor::default();
+    assert!(
+        matches!(cursor.poll(&fixture.path, &crate::params::LogParams::default(), Some(LAST), "s1"),
+        Ok(Some(update)) if update.lines == "active")
+    );
     Ok(())
 }
 
@@ -445,7 +450,9 @@ fn a_named_handoff_rejects_the_replacement_in_both_directions() -> io::Result<()
     let params = LogParams {
         log: Some(FIRST.into()),
     };
-    let mut local = Cursor::resume(params.log.clone(), Some(&original))
+    let mut local = Cursor::default();
+    local
+        .resume(Some(&original))
         .map_err(|_| io::Error::other("could not resume"))?;
     assert!(
         matches!(local.poll(&fixture.path, &params, None, "local"), Err(error) if error.data.reason == ReasonCode::UnknownLog.into())
@@ -501,4 +508,68 @@ fn short_token_words_are_masked_only_in_log_text() {
     assert!(
         matches!(super::display_path("/ghp_label/logs"), Ok(path) if path == "/ghp_label/logs")
     );
+}
+
+#[test]
+fn a_clock_rollback_keeps_the_new_log_across_a_restart_and_another_stop() -> io::Result<()> {
+    use super::Cursor;
+    use crate::params::LogParams;
+
+    let fixture = Fixture::new()?;
+    let older = "crewshed-20261228000000000-1.log";
+    fixture.write(older, "already retained\n")?;
+    fixture.write(LAST, "B\n")?;
+    let mut cursor = Cursor::default();
+    let poll =
+        |cursor: &mut Cursor| cursor.poll(&fixture.path, &LogParams::default(), None, "local");
+    assert!(matches!(poll(&mut cursor), Ok(Some(update)) if update.lines == "B\n"));
+    assert!(matches!(poll(&mut cursor), Ok(None)));
+    fixture.write(LAST, "B\ntail\n")?;
+    fixture.write(FIRST, "A\n")?;
+    assert!(matches!(poll(&mut cursor), Ok(Some(update)) if update.lines == "tail\n"));
+    assert!(matches!(poll(&mut cursor), Ok(Some(update)) if update.lines == "A\n"));
+    assert!(matches!(
+        cursor.before_snapshot(&fixture.path, FIRST),
+        Ok(None)
+    ));
+    assert!(cursor.snapshot(&fixture.path, Some(FIRST.into())).is_ok());
+    assert!(cursor.resume(None).is_ok());
+    // The display drops this common prefix when it takes over locally.
+    assert!(matches!(poll(&mut cursor), Ok(Some(update)) if update.lines == "A\n"));
+    assert!(matches!(poll(&mut cursor), Ok(None)));
+    fixture.write(FIRST, "A\nappend\n")?;
+    assert!(matches!(poll(&mut cursor), Ok(Some(update)) if update.lines == "append\n"));
+    fs::remove_file(fixture.path.join(older))?;
+    assert!(matches!(poll(&mut cursor), Ok(None)));
+    fixture.write(older, "new file\n")?;
+    assert!(matches!(poll(&mut cursor), Ok(Some(update)) if update.lines == "new file\n"));
+    Ok(())
+}
+
+#[test]
+fn reconnecting_to_an_earlier_name_drains_the_previous_tail() -> io::Result<()> {
+    use super::Cursor;
+    use crate::params::LogParams;
+
+    let fixture = Fixture::new()?;
+    fixture.write(LAST, "B\n")?;
+    let mut cursor = Cursor::default();
+    assert!(matches!(
+        cursor.poll(&fixture.path, &LogParams::default(), None, "local"),
+        Ok(Some(_))
+    ));
+    fixture.write(LAST, "B\ntail\n")?;
+    fixture.write("crewshed-20261228000000001-1.log", "before rollback\n")?;
+    fixture.write(FIRST, "A\n")?;
+    assert!(
+        matches!(cursor.before_snapshot(&fixture.path, FIRST), Ok(Some(update)) if update.lines == "tail\n")
+    );
+    assert!(
+        matches!(cursor.before_snapshot(&fixture.path, FIRST), Ok(Some(update)) if update.lines == "before rollback\n")
+    );
+    assert!(matches!(
+        cursor.before_snapshot(&fixture.path, FIRST),
+        Ok(None)
+    ));
+    Ok(())
 }

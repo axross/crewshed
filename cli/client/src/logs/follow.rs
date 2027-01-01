@@ -1,6 +1,7 @@
 //! one position per follower. each poll reopens through the private reader,
 //! so permissions, links and removal are checked even after subscription.
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use schemars::JsonSchema;
@@ -56,16 +57,41 @@ pub struct Cursor {
     started: bool,
     name: Option<String>,
     position: Option<Position>,
+    // A clock adjustment can give the next file an earlier name. Keep
+    // only the names still present in the bounded directory listing.
+    seen: BTreeSet<String>,
 }
 
 impl Cursor {
+    fn retain(&mut self, folder: &Directory<'_>) -> Result<Vec<String>, LogError> {
+        let initial = !self.started && self.name.is_none();
+        let names = folder.names(|name| !initial && !self.seen.contains(name))?;
+        if initial {
+            self.seen = names.iter().cloned().collect();
+        } else {
+            self.seen
+                .retain(|old| names.binary_search_by(|name| old.cmp(name)).is_ok());
+        }
+        Ok(names)
+    }
+
+    /// remember the online selection across the next local takeover.
+    pub fn snapshot(&mut self, folder: &Path, name: Option<String>) -> Result<(), Failure> {
+        self.retain(&directory(folder)?)?;
+        self.seen.extend(name.iter().cloned());
+        self.name = name;
+        self.started = true;
+        self.position = None;
+        Ok(())
+    }
+
     /// after losing a connection, drain the previous file before moving on.
-    pub fn resume(name: Option<String>, pinned: Option<&super::NamedLog>) -> Result<Self, Failure> {
-        Ok(Self {
-            name,
-            position: pinned.map(super::NamedLog::start).transpose()?,
-            ..Self::default()
-        })
+    pub fn resume(&mut self, pinned: Option<&super::NamedLog>) -> Result<(), Failure> {
+        self.position = pinned.map(super::NamedLog::start).transpose()?;
+        if pinned.is_some() {
+            self.started = false;
+        }
+        Ok(())
     }
 
     /// drain retained files created while an unnamed follower was reconnecting.
@@ -74,12 +100,12 @@ impl Cursor {
         folder: &Path,
         active: &str,
     ) -> Result<Option<LogUpdate>, Failure> {
-        if self.name.as_deref().is_some_and(|name| name >= active) {
+        if self.name.as_deref() == Some(active) {
             return Ok(None);
         }
         Ok(self
-            .poll(folder, &LogParams::default(), None, "local")?
-            .filter(|update| update.log.as_deref().is_some_and(|name| name < active)))
+            .poll(folder, &LogParams::default(), Some(active), "local")?
+            .filter(|update| update.log.as_deref().is_some_and(|name| name != active)))
     }
 
     /// returns the initial value, then only additions and file changes.
@@ -114,6 +140,7 @@ impl Cursor {
         if let Some(log) = log {
             update.check_size(log.encoded_content)?;
             update.lines = log.text;
+            self.seen.insert(log.name.clone());
             self.name = Some(log.name);
             self.position = Some(log.position);
         }
@@ -122,7 +149,7 @@ impl Cursor {
     }
 
     fn next(
-        &self,
+        &mut self,
         folder: &Directory<'_>,
         requested: Option<&str>,
         active: Option<&str>,
@@ -130,24 +157,31 @@ impl Cursor {
         if requested.is_some() {
             return folder.read_from(requested, None, self.position);
         }
-        let Some(previous) = self.name.as_deref() else {
-            if self.started
-                && active.is_none()
-                && let Some(first) = folder.list()?.last()
-            {
-                return folder.read(Some(first), None);
-            }
-            return folder.read(None, active);
-        };
-        if active == Some(previous) {
+        if active.is_some() && active == self.name.as_deref() {
             return folder.read_from(None, active, self.position);
         }
 
         // find the successor first. reading the old tail first could miss
         // a last write between that read and the discovery of a rotation.
-        let next = folder.list()?.into_iter().rev().find(|name| {
-            name.as_str() > previous && active.is_none_or(|last| name.as_str() <= last)
-        });
+        let retained = self.retain(folder)?;
+        // Finish a run of later stamps first, then wrap to earlier stamps.
+        // An explicit active name ends the run even if the clock went back.
+        let mut unseen = retained
+            .iter()
+            .rev()
+            .map(String::as_str)
+            .filter(|name| !self.seen.contains(*name));
+        let next = unseen
+            .clone()
+            .find(|name| self.name.as_deref().is_none_or(|old| *name > old))
+            .or_else(|| unseen.next())
+            .filter(|name| Some(*name) != active);
+        let Some(previous) = self.name.as_deref() else {
+            if let Some(first) = next {
+                return folder.read(Some(first), None);
+            }
+            return folder.read(None, active);
+        };
         match folder.read_from(Some(previous), None, self.position) {
             Ok(Some(log)) if log.position.incomplete && (next.is_some() || active.is_some()) => {
                 return Err(LogError::Unreadable);
@@ -160,7 +194,7 @@ impl Cursor {
             Err(error) => return Err(error),
         }
         match next {
-            Some(name) => folder.read(Some(&name), None),
+            Some(name) => folder.read(Some(name), None),
             None if active.is_some() => folder.read(None, active),
             None => Ok(None),
         }

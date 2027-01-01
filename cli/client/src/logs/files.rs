@@ -99,9 +99,18 @@ pub(super) fn is_log_name(name: &str) -> bool {
 
 impl Directory<'_> {
     pub fn list(&self) -> Result<Vec<String>, LogError> {
+        self.names(|_| true)
+    }
+
+    // Only the cursor can skip opening a file it won't select. A public
+    // listing and every actual read still check the opened file.
+    pub(super) fn names(&self, check: impl Fn(&str) -> bool) -> Result<Vec<String>, LogError> {
         let mut names = Vec::new();
         let mut bytes = 0;
-        self.visit(None, |name, _| {
+        self.entries(None, |name, path| {
+            if check(&name) && self.open(path)?.is_none() {
+                return Ok(());
+            }
             bytes += name.len();
             if bytes > MAX_MESSAGE_BYTES {
                 return Err(LogError::TooLarge);
@@ -195,6 +204,19 @@ impl Directory<'_> {
         target: Option<&str>,
         mut accept: impl FnMut(String, OpenLog) -> Result<(), LogError>,
     ) -> Result<(), LogError> {
+        self.entries(target, |name, path| {
+            if let Some(file) = self.open(path)? {
+                accept(name, file)?;
+            }
+            Ok(())
+        })
+    }
+
+    fn entries(
+        &self,
+        target: Option<&str>,
+        mut accept: impl FnMut(String, &Path) -> Result<(), LogError>,
+    ) -> Result<(), LogError> {
         #[cfg(unix)]
         {
             let folder = match fs::symlink_metadata(self.path) {
@@ -231,11 +253,9 @@ impl Directory<'_> {
             if !meta.is_file() || is_link(&meta) {
                 continue;
             }
-            if let Some(file) = self.open(&entry.path())? {
-                accept(name, file)?;
-                if target.is_some() {
-                    break;
-                }
+            accept(name, &entry.path())?;
+            if target.is_some() {
+                break;
             }
         }
         Ok(())

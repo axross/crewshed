@@ -2685,18 +2685,36 @@ fn a_log_follow_crosses_a_stop_and_restart_without_replaying_the_old_file() {
     let restarted = rig.started();
     assert_ne!(started["run_id"], restarted["run_id"]);
     let mut lines = String::new();
-    loop {
+    let active = loop {
         let update = follow.update();
         if update["log"] != previous {
             assert_eq!(update["replace"], true);
             assert!(update["lines"].as_str().unwrap().contains("Logging to "));
-            break;
+            break update["log"].as_str().unwrap().to_owned();
         }
         assert_eq!(update["replace"], false);
         lines.push_str(update["lines"].as_str().unwrap());
-    }
+    };
     assert_eq!(lines.matches("last line").count(), 1);
     assert!(!lines.contains("Logging to "));
+    let mut file = std::fs::OpenOptions::new()
+        .append(true)
+        .open(rig.places.log_directory().join(&active))
+        .unwrap();
+    until(
+        Duration::from_secs(12),
+        "an append from the restarted core",
+        || {
+            file.write_all(b"after restart\n").unwrap();
+            let update = follow.update();
+            assert_eq!(update["log"], active);
+            assert_eq!(update["replace"], false);
+            let text = update["lines"].as_str().unwrap();
+            assert!(!text.contains("Logging to "));
+            update["subscription"] != "local" && text.contains("after restart")
+        },
+    );
+    drop(file);
     let before = rig.run(&["runners", "status"]).document();
     #[cfg(unix)]
     {

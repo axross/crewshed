@@ -31,7 +31,7 @@ name:
    to the same base and values.
 
 Nothing else needs an edit for the version: the tests that depend on the declared
-runner version and date read them from the two Dockerfiles.
+runner version and date read them from the record or from the two Dockerfiles.
 
 Earlier entries of `RUNNER_RELEASES` stay. A golden macOS VM and a golden Linux VM
 built with an earlier runner look up that runner's age in the record

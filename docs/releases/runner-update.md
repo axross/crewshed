@@ -33,9 +33,10 @@ name:
 Nothing else needs an edit for the version: the tests that depend on the declared
 runner version and date read them from the two Dockerfiles.
 
-Earlier entries of `RUNNER_RELEASES` stay. A golden macOS VM built with an earlier
-runner looks up that runner's age in the record (`cli/src/image/macos_golden.rs`).
-Without its entry the VM's runner age is unknown and its runner age warnings stop.
+Earlier entries of `RUNNER_RELEASES` stay. A golden macOS VM and a golden Linux VM
+built with an earlier runner look up that runner's age in the record
+(`cli/src/image/macos_golden.rs` and `cli/src/runtime/tart/golden_check.rs`). Without
+its entry a VM's runner age is unknown and its runner age warnings stop.
 
 A bump made by hand, with no Dependabot pull request, also sets the `FROM` line of
 [`images/actions-runner/Dockerfile`](../../images/actions-runner/Dockerfile) itself, to

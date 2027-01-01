@@ -1165,13 +1165,24 @@ mod tests {
 
     #[tokio::test(flavor = "current_thread")]
     async fn a_tag_failing_after_a_stop_is_judged_by_what_the_name_holds() {
+        // a tag that then fails within the grace, and one the grace runs out on
+        let tags = [("failed", HELD_TAG), ("hung", "exec sleep 30")];
         // what the label says, whether it can be read, and what the account then says
-        for (name, inspected, unreadable, outcome) in [
-            ("stopped-new", None, false, ImageOutcome::Replaced),
-            ("stopped-old", Some("1"), false, ImageOutcome::Unchanged),
-            ("stopped-deaf", None, true, ImageOutcome::Unknown),
-        ] {
-            let dir = docker(name, HELD_TAG, inspected);
+        let cases = [
+            ("new", None, false, ImageOutcome::Replaced),
+            ("old", Some("1"), false, ImageOutcome::Unchanged),
+            ("deaf", None, true, ImageOutcome::Unknown),
+        ];
+        let quick = BuildLimits {
+            tag_grace_after_stop: Duration::from_secs(1),
+            ..BuildLimits::default()
+        };
+        for ((kind, tag), (case, inspected, unreadable, outcome)) in tags
+            .into_iter()
+            .flat_map(|tag| cases.map(|case| (tag, case)))
+        {
+            let name = &format!("stopped-{kind}-{case}");
+            let dir = docker(name, tag, inspected);
             flag(&dir, "hold");
             if unreadable {
                 flag(&dir, "fail-image-inspect");
@@ -1185,10 +1196,8 @@ mod tests {
                 stop.send_replace(Some(Instant::now()));
                 std::fs::remove_file(dir.join("hold")).unwrap();
             };
-            let (result, ()) = tokio::join!(
-                reported(&dir, &log, BuildLimits::default(), receiver, &reports),
-                stopper
-            );
+            let (result, ()) =
+                tokio::join!(reported(&dir, &log, quick, receiver, &reports), stopper);
             let account = latest(&reports);
             if outcome == ImageOutcome::Replaced {
                 assert_eq!(result, Ok(()), "{name}");

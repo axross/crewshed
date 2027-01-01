@@ -588,6 +588,10 @@ fn a_stop_after_the_rename_keeps_the_new_golden_vm_and_ends_the_cleanup() {
         };
         let (outcome, ()) = tokio::join!(rig.run_until(receiver), stopper);
         outcome.unwrap();
+        assert_eq!(
+            summary(&rig.account()),
+            (ImageOutcome::Replaced, ImageEnd::Succeeded)
+        );
         let golden = rig.golden_vms();
         assert_eq!(golden.len(), 2, "{golden:?}");
         assert!(golden.contains(&old_golden()));
@@ -634,6 +638,10 @@ fn a_stop_during_a_rename_that_did_not_take_effect_deletes_the_build_vm_and_keep
             .await
             .unwrap_err();
         assert!(error.contains("the build was stopped"), "{error}");
+        assert_eq!(
+            summary(&rig.account()),
+            (ImageOutcome::Unchanged, ImageEnd::Cancelled(error))
+        );
         assert_eq!(rig.build_vms(), Vec::<String>::new());
         assert_eq!(rig.golden_vms(), [old_golden()]);
     });
@@ -651,6 +659,10 @@ fn a_stop_during_a_rename_that_took_effect_keeps_the_new_golden_vm() {
         })
         .await
         .unwrap();
+        assert_eq!(
+            summary(&rig.account()),
+            (ImageOutcome::Replaced, ImageEnd::Succeeded)
+        );
         let golden = rig.golden_vms();
         assert_eq!(golden.len(), 2, "{golden:?}");
         assert_eq!(rig.build_vms(), Vec::<String>::new());
@@ -676,6 +688,10 @@ fn a_stop_during_a_rename_with_no_listing_is_a_commit_unknown_that_deletes_the_b
         .await
         .unwrap_err();
         assert!(error.starts_with("commit unknown:"), "{error}");
+        assert_eq!(
+            summary(&rig.account()),
+            (ImageOutcome::Unknown, ImageEnd::Cancelled(error))
+        );
         assert_eq!(rig.build_vms(), Vec::<String>::new());
         assert_eq!(rig.golden_vms(), [old_golden()]);
         let warnings = deletion_warnings(&rig);

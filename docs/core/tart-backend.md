@@ -360,10 +360,16 @@ another platform it returns an error, which is a refusal.
 A refusal carries a cause, so a caller can map it. A missing program or one that
 cannot start is `Missing`, a program that does not answer within the bound is
 `NotAnswering`, a version that does not run is `Version`, and a file that is not set
-up is `Setup`. A missing `tart` or `softnet` at `start` or `build` is refused naming
+up is `Setup`. A program that started and could not be waited for is `Unwaited`,
+which reads and is handled as `Missing`, except that the
+[host readiness judgment](./runner-images.md#host-readiness) takes it as a program that
+does not answer. A missing `tart` or `softnet` at `start` or `build` is refused naming
 the install section. A `tart` that does not answer, or goes missing after `start`, is
 Tart unavailable and its slots wait. A `softnet` that does not answer counts as a
 refusal.
+
+The [host readiness judgment](./runner-images.md#host-readiness) reads the same two
+checks, with Softnet's file and its version as separate results.
 
 **At `start`, `restart` and a resume.** The instance asks the core to check the
 prerequisites once, through the backend's `check_prerequisites`, when the core runs

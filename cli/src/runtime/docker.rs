@@ -38,6 +38,8 @@ use super::log::Log;
 use super::retained::Retained;
 use super::scrub::scrub_error_text;
 use super::secret::Secret;
+use super::tart;
+use super::tart::client::{TartError, capture_command};
 
 /// how long Docker is given between checks while it is not answering.
 pub const DOCKER_POLL_INTERVAL: Duration = Duration::from_secs(5);
@@ -318,6 +320,12 @@ impl<C: Clock> DockerBackend<C> {
                 command
             }
         }
+    }
+
+    /// runs `docker info` once within `budget`; the error tells a client that cannot
+    /// start from one that gives no answer.
+    pub(crate) async fn info(&self, budget: Duration) -> Result<tart::Captured, TartError> {
+        capture_command(self.command(&info_arguments()), None, budget).await
     }
 
     /// runs a client to its end within `budget` and returns what it printed.

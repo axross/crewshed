@@ -404,7 +404,7 @@ impl<C: Clock> TartBackend<C> {
             match check_tart(&self.client).await.into_result() {
                 Ok(running) => break running,
                 Err(refusal) => match refusal.cause {
-                    Cause::Missing | Cause::NotAnswering => {
+                    Cause::Missing | Cause::Unwaited | Cause::NotAnswering => {
                         self.log.warn(&format!(
                             "Tart is not available ({}) - waiting.",
                             refusal.message

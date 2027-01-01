@@ -191,3 +191,51 @@ version <g> and image contract <m>, CLI golden VM version <G> and image contract
 when the image is missing or its labels are missing or malformed, or when no Linux
 pool is configured. `runner` also reads `unknown` for a golden VM whose runner the
 record lacks.
+
+## Host Readiness
+
+The library's `readiness` module judges what a host lacks: `check` gives every check
+and image, and `images` the images alone. Nothing calls it yet;
+[#363](https://github.com/axross/crewshed/issues/363) adds the `host check` and
+`images list` commands that do. It reads and changes nothing else, and it takes the
+time, the clients, this Mac's macOS version and the base pin from its caller.
+
+| Check         | Host    | What it reads                                                                                                                  |
+| ------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `docker`      | Windows | `docker info`, within 5 s                                                                                                      |
+| `tart`        | Mac     | [Tart's version](./tart-backend.md#host-prerequisites), within 5 s, and `tart list`, within 4 s                                |
+| `softnet`     | Mac     | Softnet's presence and version, within 5 s                                                                                     |
+| `permissions` | Mac     | Softnet's file: its type, owner, SUID bit and write access. A file that fails is never run, and `softnet` fails as not checked |
+| `image`       | Windows | The [image check](#the-image-check) of the configured name                                                                     |
+| `image`       | Mac     | One for each golden VM the pools need, from the same `tart list`                                                               |
+
+The reads run together, so the judgment, and the images alone, end within 15 seconds
+when no program answers. Without a usable configuration the programs are still
+checked, and one failed `image` check without a name stands for the images.
+
+Each check is `passed`, `warning` or `failed`. A missing program, a version that does
+not run, a wrongly set up Softnet file, a missing or unusable image and a check that
+cannot be completed fail. A newer patch of Tart or Softnet and every warning about an
+image warn, the unknown runner age of a Docker image included. A warning or failure
+has exactly one next step, from the first row of this table that matches one of its
+findings: a failed finding if there is any, and else a warning. The message names
+every finding.
+
+| Finding                                                                                | Next step                                                                                 |
+| -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Docker's client, Tart or Softnet is missing                                            | Install it, Tart and Softnet at the tested version                                        |
+| A Tart or Softnet version that does not run, or a newer patch                          | Install the tested version                                                                |
+| Docker or Tart does not answer, or Tart cannot list its VMs                            | Start Docker Desktop, or run `tart list` to see why Tart does not answer, and check again |
+| Softnet does not answer, was not run, or its file has the wrong permissions            | [Set it up](../runner-hosts/mac-setup.md#setting-up-softnet)                              |
+| No usable configuration                                                                | Correct it with the `config` commands, or edit the file and run `config reload`           |
+| Docker answers, but the image could not be read                                        | `docker image inspect` the name to see why, and check again                               |
+| Any image finding while the configured image name has a digest, which a build refuses  | Give the name a tag, and check again                                                      |
+| Any golden macOS VM finding while the Mac is older than its base requires              | Update macOS, and check again                                                             |
+| An image is missing or unusable                                                        | `images build`                                                                            |
+| A runner warning on a runner older than this release installs                          | `images build`                                                                            |
+| Any other runner warning, an unknown runner age, or a macOS base 30 or more days old   | Update Crewshed, then `images build`                                                      |
+| An image 7 or more days old, or one without a build time, which Crewshed did not build | `images build`                                                                            |
+
+An image that could not be checked because Docker or Tart is missing or does not
+answer is `unknown` and takes that program's next step. An image is otherwise
+`present`, `missing` or `unusable`, with today's lines and warnings.

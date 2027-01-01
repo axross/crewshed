@@ -5,6 +5,7 @@
 //! `softnet` holds its slot. `docs/core/tart-backend.md` describes the checks.
 
 use std::ffi::OsStr;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::runtime::scrub::scrub_error_text;
@@ -50,6 +51,11 @@ pub enum Cause {
     Version,
     /// Softnet's file is not set up as the host document says.
     Setup,
+    /// the program started and could not be waited for, so what it would have answered
+    /// is not known. Its message and what runners do about it are those of [`Missing`].
+    ///
+    /// [`Missing`]: Self::Missing
+    Unwaited,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -91,7 +97,7 @@ struct Read {
     recorded: String,
 }
 
-struct Tool {
+pub(crate) struct Tool {
     name: &'static str,
     command: &'static str,
     tested: Version,
@@ -100,7 +106,7 @@ struct Tool {
     after_no_answer: Option<&'static str>,
 }
 
-const TART: Tool = Tool {
+pub(crate) const TART: Tool = Tool {
     name: "Tart",
     command: "tart",
     tested: TESTED_TART,
@@ -114,7 +120,7 @@ const TART: Tool = Tool {
     after_no_answer: None,
 };
 
-const SOFTNET: Tool = Tool {
+pub(crate) const SOFTNET: Tool = Tool {
     name: "Softnet",
     command: "softnet",
     tested: TESTED_SOFTNET,
@@ -129,7 +135,7 @@ const SOFTNET: Tool = Tool {
 };
 
 impl Tool {
-    fn install_advice(&self) -> String {
+    pub(crate) fn install_advice(&self) -> String {
         format!(
             "Install {} {} as {} describes.",
             self.name,
@@ -143,8 +149,12 @@ impl Tool {
             Ok(captured) => captured,
             Err(TartError::TimedOut(_)) => return self.not_answering(budget),
             Err(error) => {
+                let cause = match error {
+                    TartError::WaitFailed(_) => Cause::Unwaited,
+                    _ => Cause::Missing,
+                };
                 return refuse(
-                    Cause::Missing,
+                    cause,
                     format!(
                         "{} could not be started ({}). {}",
                         self.name,
@@ -275,8 +285,20 @@ pub async fn check_softnet_with(
     owner_mode_override: Option<OwnerMode>,
     budget: Duration,
 ) -> Check {
+    match check_softnet_file(path, owner_mode_override) {
+        Ok(found) => check_softnet_version(&found, path, budget).await,
+        Err(refusal) => Check::Refuse(refusal),
+    }
+}
+
+/// the `softnet` that Tart will run on `path`, once its file passes; it is not run.
+pub(crate) fn check_softnet_file(
+    path: Option<&OsStr>,
+    owner_mode_override: Option<OwnerMode>,
+) -> Result<PathBuf, Refusal> {
+    let refused = |cause, message| Err(Refusal { cause, message });
     let Some(found) = find_on_path(path) else {
-        return refuse(
+        return refused(
             Cause::Missing,
             format!(
                 "Softnet was not found on PATH. {}",
@@ -289,7 +311,7 @@ pub async fn check_softnet_with(
     let facts = match read_file_facts(&found, owner_mode_override) {
         Ok(facts) => facts,
         Err(error) => {
-            return refuse(
+            return refused(
                 Cause::Setup,
                 format!(
                     "Softnet at {shown} cannot be read ({error}). Set it up as {setup} describes."
@@ -298,7 +320,7 @@ pub async fn check_softnet_with(
         }
     };
     if let Some(problem) = setup_problem(facts) {
-        return refuse(
+        return refused(
             Cause::Setup,
             format!(
                 "Softnet at {shown} {}. Set it up as {setup} describes.",
@@ -306,7 +328,16 @@ pub async fn check_softnet_with(
             ),
         );
     }
-    SOFTNET.judge(capture_version(&found, path, budget).await, budget)
+    Ok(found)
+}
+
+/// the version of the `softnet` at `found`, whose file has passed.
+pub(crate) async fn check_softnet_version(
+    found: &Path,
+    path: Option<&OsStr>,
+    budget: Duration,
+) -> Check {
+    SOFTNET.judge(capture_version(found, path, budget).await, budget)
 }
 
 fn problem_text(problem: SetupProblem) -> String {
@@ -323,5 +354,26 @@ fn problem_text(problem: SetupProblem) -> String {
         }
         SetupProblem::GroupWritable => "can be written by its group".to_string(),
         SetupProblem::OtherWritable => "can be written by others".to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_program_that_cannot_be_waited_for_keeps_its_message_and_is_told_apart() {
+        let refusal = |error| TART.judge(Err(error), VERSION_BUDGET).into_result();
+        let unwaited = refusal(TartError::WaitFailed(std::io::Error::other("gone"))).unwrap_err();
+        assert_eq!(unwaited.cause, Cause::Unwaited);
+        assert_eq!(
+            unwaited.message,
+            format!(
+                "Tart could not be started (the tart client could not be waited for: gone). {}",
+                TART.install_advice()
+            )
+        );
+        let missing = refusal(TartError::Unavailable(std::io::Error::other("gone"))).unwrap_err();
+        assert_eq!(missing.cause, Cause::Missing);
     }
 }

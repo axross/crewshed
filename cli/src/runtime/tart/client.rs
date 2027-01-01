@@ -391,8 +391,13 @@ impl TartClient {
     /// the VMs Tart holds, local ones and cached images. A listing cut at
     /// [`MAX_OUTPUT_BYTES`] is refused.
     pub async fn list(&self) -> Result<Vec<VmEntry>, TartError> {
+        self.list_within(self.config.limits.command_budget).await
+    }
+
+    /// [`list`](Self::list) with the bound on the call named.
+    pub(crate) async fn list_within(&self, budget: Duration) -> Result<Vec<VmEntry>, TartError> {
         let answer = self
-            .capture(&list_arguments(), None, self.config.limits.command_budget)
+            .capture(&list_arguments(), None, budget)
             .await?
             .checked("tart list failed")?;
         if answer.stdout_cut {

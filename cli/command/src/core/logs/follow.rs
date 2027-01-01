@@ -38,6 +38,7 @@ async fn subscribe(
     finder: &Finder,
     params: &LogParams,
     output: &mut Output<'_>,
+    reconnect: Option<&mut Cursor>,
 ) -> Result<Option<(Reached, String)>, Failure> {
     let Ok(Some(reached)) = finder.find().await else {
         return Ok(None);
@@ -58,6 +59,11 @@ async fn subscribe(
         topic: Topic::Logs,
         log: params.log.clone(),
     };
+    if let Some(cursor) = reconnect {
+        // Keep the local cursor intact if the handshake times out during the scan.
+        let prior = cursor.clone();
+        *cursor = offline(finder, move |folder| prior.reconnect(folder)).await?;
+    }
     match reached.connection.call("events.subscribe", &wanted).await {
         Ok(Subscribed { subscription }) => Ok(Some((reached, subscription))),
         Err(CallError::Silent | CallError::Closed | CallError::TooLong) => Ok(None),
@@ -224,7 +230,8 @@ pub(in crate::core) async fn follow(
     let mut retry = Instant::now();
     while output.done() == 0 {
         if Instant::now() >= retry {
-            let connected = timeout(READ_WITHIN, subscribe(finder, params, output))
+            let reconnect = (local && pinned.is_none()).then_some(&mut cursor);
+            let connected = timeout(READ_WITHIN, subscribe(finder, params, output, reconnect))
                 .await
                 .unwrap_or(Ok(None))?;
             if let Some((mut reached, id)) = connected {

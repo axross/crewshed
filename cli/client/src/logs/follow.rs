@@ -60,6 +60,7 @@ pub struct Cursor {
     // A clock adjustment can give the next file an earlier name. Keep
     // only the names still present in the bounded directory listing.
     seen: Option<BTreeSet<String>>,
+    runs_before_subscribe: BTreeSet<String>,
 }
 
 fn same_process(left: &str, right: &str) -> bool {
@@ -93,6 +94,16 @@ impl Cursor {
         })
     }
 
+    /// Record which processes already had logs before the next subscription.
+    pub fn reconnect(mut self, folder: &Path) -> Result<Self, Failure> {
+        self.runs_before_subscribe = directory(folder)?
+            .names(|_| false)?
+            .into_iter()
+            .filter_map(|name| name.rsplit_once('-').map(|(_, pid)| pid.to_owned()))
+            .collect();
+        Ok(self)
+    }
+
     fn prune(&mut self, names: &[String]) {
         if let Some(seen) = &mut self.seen {
             seen.retain(|old| names.binary_search_by(|name| old.cmp(name)).is_ok());
@@ -101,6 +112,7 @@ impl Cursor {
 
     /// remember the online selection across the next local takeover.
     pub fn snapshot(&mut self, folder: &Path, name: Option<String>) -> Result<(), Failure> {
+        self.runs_before_subscribe.clear();
         let retained = directory(folder)?.names(|_| false)?;
         self.prune(&retained);
         let seen = self.seen.get_or_insert_default();
@@ -293,12 +305,29 @@ impl Cursor {
         // timestamp between two files of the new process, so keep each
         // process's unread rotations together in timestamp order.
         let mut groups = BTreeMap::<_, Vec<_>>::new();
+        let mut active_rotations = Vec::new();
         for name in oldest_first {
-            if !self.seen.as_ref().is_some_and(|seen| seen.contains(name))
-                && let Some((_, pid)) = name.rsplit_once('-')
-            {
-                groups.entry(pid).or_default().push(name);
+            let Some((_, pid)) = name.rsplit_once('-') else {
+                continue;
+            };
+            if self.seen.as_ref().is_some_and(|seen| seen.contains(name)) {
+                continue;
             }
+            if let Source::BeforeSnapshot(active) = source {
+                if same_process(name, active) {
+                    if name < active {
+                        active_rotations.push(name);
+                    }
+                    continue;
+                }
+                if !self.runs_before_subscribe.contains(pid)
+                    && !previous.is_some_and(|old| earlier_in_run(old, name))
+                {
+                    // A new process may have started after snapshot capture.
+                    continue;
+                }
+            }
+            groups.entry(pid).or_default().push(name);
         }
         let mut groups: Vec<_> = groups.into_values().collect();
         groups.sort_unstable_by_key(|group| {
@@ -318,10 +347,7 @@ impl Cursor {
         groups
             .into_iter()
             .flatten()
-            .take_while(|name| match source {
-                Source::BeforeSnapshot(last) => !same_process(name, last) || *name < last,
-                _ => true,
-            })
+            .chain(active_rotations)
             .collect()
     }
 }

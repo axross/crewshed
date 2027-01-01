@@ -612,6 +612,9 @@ fn a_reconnect_after_an_empty_poll_drains_before_the_active_snapshot() -> io::Re
     );
     fixture.write(FIRST, "first\n")?;
     fixture.write(LAST, "second\n")?;
+    let mut cursor = cursor
+        .reconnect(&fixture.path)
+        .map_err(|_| io::Error::other("scan failed"))?;
     assert!(
         matches!(cursor.before_snapshot(&fixture.path, LAST), Ok(Some(update)) if update.lines == "first\n")
     );
@@ -619,6 +622,61 @@ fn a_reconnect_after_an_empty_poll_drains_before_the_active_snapshot() -> io::Re
         cursor.before_snapshot(&fixture.path, LAST),
         Ok(None)
     ));
+    Ok(())
+}
+
+#[test]
+fn a_reconnect_orders_distinct_processes_by_capture_even_after_clock_rollback() -> io::Result<()> {
+    use super::Cursor;
+    use crate::params::LogParams;
+
+    for prior in [true, false] {
+        let fixture = Fixture::new()?;
+        let params = LogParams::default();
+        let local = |cursor: &mut Cursor| cursor.poll(&fixture.path, &params, None, "local");
+        let mut cursor = Cursor::default();
+        assert!(matches!(local(&mut cursor), Ok(Some(update)) if update.log.is_none()));
+        if prior {
+            fixture.write(LAST, "other run\n")?;
+        }
+        fixture.write(FIRST, "snapshot\n")?;
+        let mut cursor = cursor
+            .reconnect(&fixture.path)
+            .map_err(|_| io::Error::other("scan failed"))?;
+        let mut service = Cursor::default();
+        let Ok(Some(snapshot)) = service.poll(&fixture.path, &params, Some(FIRST), "s1") else {
+            return Err(io::Error::other("missing snapshot"));
+        };
+        if prior {
+            assert!(matches!(cursor.before_snapshot(&fixture.path, FIRST),
+                Ok(Some(update)) if update.lines == "other run\n"));
+        } else {
+            fixture.write(LAST, "other run\n")?;
+        }
+        assert!(matches!(
+            cursor.before_snapshot(&fixture.path, FIRST),
+            Ok(None)
+        ));
+        assert_eq!(snapshot.lines, "snapshot\n");
+        assert!(cursor.snapshot(&fixture.path, snapshot.log).is_ok());
+        assert!(cursor.resume(None).is_ok());
+        // The display drops the common prefix on local takeover.
+        assert!(matches!(local(&mut cursor), Ok(Some(update)) if update.lines == "snapshot\n"));
+        if !prior {
+            assert!(
+                matches!(local(&mut cursor), Ok(Some(update)) if update.lines == "other run\n")
+            );
+        }
+        assert!(matches!(local(&mut cursor), Ok(None)));
+        let (current, text) = if prior {
+            (FIRST, "snapshot\nappend\n")
+        } else {
+            (LAST, "other run\nappend\n")
+        };
+        fixture.write(current, text)?;
+        assert!(matches!(local(&mut cursor), Ok(Some(update)) if update.lines == "append\n"));
+        assert!(matches!(local(&mut cursor), Ok(None)));
+    }
     Ok(())
 }
 

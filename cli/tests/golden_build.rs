@@ -1709,3 +1709,39 @@ fn a_macos_build_whose_inputs_cannot_be_read_has_a_failed_account() {
         );
     });
 }
+
+#[test]
+fn a_stop_during_the_listing_after_a_failed_rename_leaves_the_image_failed() {
+    big_stack(|| async {
+        for (mode, outcome) in [
+            ("fail_after", ImageOutcome::Replaced),
+            ("refuse", ImageOutcome::Unchanged),
+        ] {
+            let rig = Rig::new();
+            rig.fake.script("rename_waits", "");
+            rig.fake.script("rename_mode", mode);
+            let (stop, receiver) = tokio::sync::watch::channel(None);
+            let stopper = async {
+                rig.wait_for_call("rename ", Duration::from_secs(10)).await;
+                // the listing that follows the rename, not one of those before it
+                let listed = rig.calls_starting("list ").len();
+                rig.fake.script("list_waits", "");
+                std::fs::remove_file(rig.fake.dir.path().join("rename_waits")).unwrap();
+                let started = std::time::Instant::now();
+                while rig.calls_starting("list ").len() == listed {
+                    assert!(started.elapsed() < Duration::from_secs(10), "no listing");
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                }
+                stop.send_replace(Some(tokio::time::Instant::now()));
+                std::fs::remove_file(rig.fake.dir.path().join("list_waits")).unwrap();
+            };
+            let (result, ()) = tokio::join!(rig.run_until(receiver), stopper);
+            result.unwrap_err();
+            assert_eq!(
+                failure_of(&rig),
+                (Stage::Committing, outcome, FailureCause::Other),
+                "{mode}"
+            );
+        }
+    });
+}

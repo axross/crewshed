@@ -17,7 +17,8 @@
 //!   `list`, `clone`, `set`, `run`, `stop`, `delete`, `pull` and `rename` read and
 //!   change; the state is `stopped` or `running`, the source `local` or `OCI`, and
 //!   the last three fields are empty until `set` gives them. `list --format json`
-//!   prints them in the shape Tart prints, including its escaped slashes;
+//!   prints them in the shape Tart prints, including its escaped slashes. `list`
+//!   waits while `list_waits` exists;
 //! - `exec` records its command in the arguments, reads its standard input to the
 //!   end and writes it to `inv-<n>.stdin` only with `-i`, prints `exec_stdout`, and
 //!   exits with `exec_exit`. It refuses `-t`, and a VM that is not running. With a
@@ -229,6 +230,7 @@ fn json_string(text: &str) -> String {
 }
 
 fn list(dir: &Path) -> Result<u8, String> {
+    sleep_while(|| exists(dir, "list_waits"));
     let mut vms = load(dir);
     vms.sort_by(|left, right| {
         (left.source != LOCAL, &left.name).cmp(&(right.source != LOCAL, &right.name))

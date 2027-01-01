@@ -27,7 +27,7 @@ use crate::runtime::docker::DockerBackend;
 use crate::runtime::pool::image_name;
 use crate::runtime::scrub::scrub_error_text;
 use crate::runtime::tart::macos::{macos_clone_source, newest_local_golden};
-use crate::runtime::tart::{TartClient, TartError, VmEntry, golden_check::check_golden};
+use crate::runtime::tart::{Captured, TartClient, TartError, VmEntry, golden_check::check_golden};
 use crate::validate::Plan;
 
 /// the host to judge, by the clients it is read with.
@@ -562,8 +562,47 @@ async fn check_windows<C: Clock>(
             None => None,
         }
     });
+    let found = info_finding(info);
+    let mut checks = vec![verdict(
+        CheckKind::Docker,
+        None,
+        found.as_slice(),
+        &[],
+        "Docker answers.".to_string(),
+    )];
+    let mut images = Vec::new();
+    match checked {
+        Some((name, checked)) => {
+            // the reason of a check that got nothing back speaks of a Docker that is
+            // there and silent, which the `docker` check may know better
+            let (checked, unread) = match (checked, &found) {
+                (ImageCheck::Unavailable(_), Some(docker)) => {
+                    let reason = if docker.row == Row::Missing(Program::Docker) {
+                        "Docker is missing"
+                    } else {
+                        "Docker does not answer"
+                    };
+                    (
+                        ImageCheck::Unavailable(reason.to_string()),
+                        docker.row.clone(),
+                    )
+                }
+                (checked, _) => (checked, Row::Unread(name.to_string())),
+            };
+            let judged = linux_image(name, ImageKind::RunnerImage, &checked, unread, now);
+            let digest = digest_condition(name);
+            checks.push(judged.check(digest.as_slice()));
+            images.push(judged.image);
+        }
+        None => checks.push(no_configuration()),
+    }
+    Report { checks, images }
+}
+
+/// what `docker info` found wrong, if anything.
+fn info_finding(info: Result<Captured, TartError>) -> Option<Finding> {
     let silent = |text: String| Some(failed(Row::Silent(Program::Docker), text));
-    let found = match info {
+    match info {
         Ok(answer) if answer.succeeded() => None,
         Ok(answer) => silent(format!("`docker info` failed: {}", answer.error_text())),
         Err(TartError::Unavailable(error)) => Some(failed(
@@ -578,27 +617,7 @@ async fn check_windows<C: Clock>(
             budget.as_secs()
         )),
         Err(_) => silent("Docker gave no answer to `docker info`".to_string()),
-    };
-    let tool_row = found.as_ref().map(|finding| finding.row.clone());
-    let mut checks = vec![verdict(
-        CheckKind::Docker,
-        None,
-        found.as_slice(),
-        &[],
-        "Docker answers.".to_string(),
-    )];
-    let mut images = Vec::new();
-    match checked {
-        Some((name, checked)) => {
-            let unread = tool_row.unwrap_or_else(|| Row::Unread(name.to_string()));
-            let judged = linux_image(name, ImageKind::RunnerImage, &checked, unread, now);
-            let digest = digest_condition(name);
-            checks.push(judged.check(digest.as_slice()));
-            images.push(judged.image);
-        }
-        None => checks.push(no_configuration()),
     }
-    Report { checks, images }
 }
 
 /// what the `tart` check found: what its version read `found`, and that it could not
@@ -849,45 +868,34 @@ fn warning_finding(kind: ImageKind, warning: &Warning) -> Finding {
         let text = format!("{noun}'s runner {version} was released {days} days ago");
         (row, text)
     };
-    let not_built = || {
-        (
+    let (row, text) = match warning {
+        Warning::Linux(Freshness::NotBuiltByCrewshed) => (
             Row::OldImage,
             format!("{noun} was not built by Crewshed, so its build age is unknown"),
-        )
-    };
-    let image_old = |days: u64| (Row::OldImage, format!("{noun} is {days} days old"));
-    let age_unknown = || {
-        (
-            Row::Release,
-            format!("{noun}'s runner has no known release date, so its age is unknown"),
-        )
-    };
-    let runner_old = |version: &str, days| {
-        let (row, text) = runner(version, days);
-        (row, format!("{text} and never updates itself"))
-    };
-    let runner_may_be_newer = |version: &str, days| {
-        let (row, text) = runner(version, days);
-        (row, format!("{text}, and a newer runner may exist"))
-    };
-    let (row, text) = match warning {
-        Warning::Linux(Freshness::NotBuiltByCrewshed) => not_built(),
+        ),
         Warning::Linux(Freshness::PackagesOld { days }) => (
             Row::OldImage,
             format!("{noun}'s operating-system packages are {days} days old"),
         ),
         Warning::Linux(Freshness::ImageOld { days })
-        | Warning::GoldenMacos(MacosFreshness::ImageOld { days }) => image_old(*days),
+        | Warning::GoldenMacos(MacosFreshness::ImageOld { days }) => {
+            (Row::OldImage, format!("{noun} is {days} days old"))
+        }
         Warning::Linux(Freshness::RunnerOld { version, days })
         | Warning::GoldenMacos(MacosFreshness::RunnerOld { version, days }) => {
-            runner_old(version, *days)
+            let (row, text) = runner(version, *days);
+            (row, format!("{text} and never updates itself"))
         }
         Warning::Linux(Freshness::RunnerMayBeNewer { version, days })
         | Warning::GoldenMacos(MacosFreshness::RunnerMayBeNewer { version, days }) => {
-            runner_may_be_newer(version, *days)
+            let (row, text) = runner(version, *days);
+            (row, format!("{text}, and a newer runner may exist"))
         }
         Warning::Linux(Freshness::RunnerAgeUnknown)
-        | Warning::GoldenMacos(MacosFreshness::RunnerAgeUnknown) => age_unknown(),
+        | Warning::GoldenMacos(MacosFreshness::RunnerAgeUnknown) => (
+            Row::Release,
+            format!("{noun}'s runner has no known release date, so its age is unknown"),
+        ),
         Warning::GoldenMacos(MacosFreshness::BaseOld { days }) => (
             Row::Release,
             format!("the pinned macOS base is {days} days old"),
@@ -1061,5 +1069,24 @@ mod tests {
         let findings = tart_findings(None, Some(&error));
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].row, Row::Silent(Program::Tart));
+    }
+
+    #[test]
+    fn a_tart_gone_between_its_version_read_and_the_listing_asks_for_its_installation() {
+        let error = TartError::Unavailable(std::io::Error::other("no such file"));
+        let findings = tart_findings(None, Some(&error));
+        let check = verdict(CheckKind::Tart, None, &findings, &[], String::new());
+        assert_eq!(check.next_step, Some(NextStep::Install(Program::Tart)));
+        assert_eq!(
+            check.message,
+            "The tart client could not start: no such file."
+        );
+    }
+
+    #[test]
+    fn a_docker_client_that_could_not_be_waited_for_is_a_docker_that_does_not_answer() {
+        let error = TartError::WaitFailed(std::io::Error::other("no child process"));
+        let found = info_finding(Err(error)).map(|finding| finding.row);
+        assert_eq!(found, Some(Row::Silent(Program::Docker)));
     }
 }

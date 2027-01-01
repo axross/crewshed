@@ -21,7 +21,9 @@
 //!   `volume_fails`, `probe_mode` (`fail`, `hang`, `flood`, `garbage`),
 //!   `probe_cpus`, `run_mode` (`hold`, `longline`), `run_prints_jit` and
 //!   `run_exit` change what the call does; a `stop_fails` that holds `longline`
-//!   also prints a long line to standard error.
+//!   also prints a long line to standard error;
+//! - `daemon_down` fails every `info`, `image inspect` and `image ls`, each saying on
+//!   standard error that the daemon cannot be reached.
 //!
 //! a `stop_hangs` stop ignores the grace period: it waits without stopping
 //! anything, as a container that ignores its stop signal makes `docker stop` wait;
@@ -113,6 +115,14 @@ fn run() -> Result<u8, String> {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let _held_until_exit = record(&dir, &arguments)?;
     let words: Vec<&str> = arguments.iter().map(String::as_str).collect();
+    if exists(&dir, "daemon_down")
+        && matches!(
+            words.as_slice(),
+            ["info", ..] | ["image", "inspect" | "ls", ..]
+        )
+    {
+        return Ok(unreachable_daemon());
+    }
     match words.as_slice() {
         ["info", ..] => info(&dir),
         ["image", "inspect", "--format", format, reference] => inspect(&dir, format, reference),
@@ -167,11 +177,16 @@ fn info(dir: &Path) -> Result<u8, String> {
     }
     fs::write(dir.join("info_failures"), (remaining - 1).to_string())
         .map_err(|error| error.to_string())?;
+    Ok(unreachable_daemon())
+}
+
+/// fails a call as a client does whose daemon cannot be reached.
+fn unreachable_daemon() -> u8 {
     let _ = writeln!(
         std::io::stderr(),
         "Cannot connect to the Docker daemon. Is the docker daemon running?"
     );
-    Ok(1)
+    1
 }
 
 struct Container {

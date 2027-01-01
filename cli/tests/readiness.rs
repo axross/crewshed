@@ -215,6 +215,12 @@ async fn an_image_warning_gives_the_step_of_the_first_row_it_matches() {
         ("an older runner", fresh, older, &build),
         ("the same runner", fresh, same, &update),
         ("a newer runner", fresh, newer, &update),
+        (
+            "a runner version that cannot be compared",
+            fresh,
+            Some(("2.337", RELEASED_2_338_2)),
+            &update,
+        ),
         ("an unknown runner age", fresh, None, &update),
         ("an old image, an older runner", old, older, &build),
         ("an old image, the same runner", old, same, &update),
@@ -267,6 +273,26 @@ async fn an_image_warning_gives_the_step_of_the_first_row_it_matches() {
         ended(image_check(&report, IMAGE)),
         warning_of(NextStep::BuildImages),
         "not built by Crewshed"
+    );
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn an_image_whose_only_finding_is_old_packages_asks_for_a_build() {
+    let docker = Docker::new();
+    let now = RELEASED_2_338_2 + 6 * DAY;
+    give_image(
+        &docker,
+        IMAGE,
+        CONTRACT_VERSION,
+        Some(now - 21 * DAY),
+        Some(("2.338.2", RELEASED_2_338_2)),
+    );
+    let report = judge_windows(&docker, Some(&axpc_plan(IMAGE)), now).await;
+    let check = image_check(&report, IMAGE);
+    assert_eq!(ended(check), warning_of(NextStep::BuildImages));
+    assert_eq!(
+        check.message,
+        "The image's operating-system packages are 21 days old."
     );
 }
 
@@ -382,6 +408,10 @@ async fn a_docker_that_is_missing_or_does_not_answer_gives_its_step_to_both_chec
     let install = failing(NextStep::Install(Program::Docker));
     assert_eq!(ended(only(&report, CheckKind::Docker)), install);
     assert_eq!(ended(image_check(&report, IMAGE)), install);
+    assert_eq!(
+        image_check(&report, IMAGE).message,
+        "The image actions-runner:local could not be checked: Docker is missing."
+    );
     assert_eq!(image(&report, IMAGE).presence, Presence::Unknown);
 
     // the same fake, which answers and then stops answering
@@ -401,6 +431,17 @@ async fn a_docker_that_is_missing_or_does_not_answer_gives_its_step_to_both_chec
     );
     // an image that was read is judged, whatever `info` said
     assert_eq!(image(&report, IMAGE).presence, Presence::Present);
+
+    // a daemon that refuses every call at once
+    docker.script("daemon_down", "");
+    let report = judge_windows(&docker, Some(&plan), RELEASED_2_338_2).await;
+    let silent = failing(NextStep::StartDocker);
+    assert_eq!(ended(only(&report, CheckKind::Docker)), silent);
+    assert_eq!(ended(image_check(&report, IMAGE)), silent);
+    assert_eq!(
+        image_check(&report, IMAGE).message,
+        "The image actions-runner:local could not be checked: Docker does not answer."
+    );
 
     let docker = impatient_docker(Duration::from_secs(2));
     docker.script("info_hangs", "");
@@ -889,6 +930,22 @@ mod mac {
         let macos = image_check(&report, MACOS_VM);
         assert_eq!(ended(macos), warning_of(NextStep::UpdateCrewshed));
         assert_eq!(macos.message, "The pinned macOS base is 299 days old.");
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_golden_vm_whose_only_finding_is_its_build_age_asks_for_a_build() {
+        let mac = Mac::new();
+        let now = RELEASED_2_338_2 + 6 * DAY;
+        mac.golden("2.338.2", now - 7 * DAY);
+        let report = mac.judge(&plan(), now).await;
+        for (name, message) in [
+            (IMAGE, "The golden VM is 7 days old."),
+            (MACOS_VM, "The golden macOS VM is 7 days old."),
+        ] {
+            let check = image_check(&report, name);
+            assert_eq!(ended(check), warning_of(NextStep::BuildImages), "{name}");
+            assert_eq!(check.message, message);
+        }
     }
 
     #[tokio::test(flavor = "current_thread")]

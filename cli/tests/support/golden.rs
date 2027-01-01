@@ -26,6 +26,7 @@ use crewshed_core::macos::count::ConfiguredPool;
 use crewshed_core::macos::softnet::OwnerMode;
 use crewshed_core::profile::Os;
 use crewshed_core::runtime::fake::MemoryLog;
+use crewshed_core::runtime::log::{Log, Masks};
 use crewshed_core::runtime::tart::VmLauncher;
 use crewshed_core::runtime::tart::boot::AgentWait;
 use crewshed_core::runtime::tart::names::{GOLDEN_VM_VERSION, GoldenVmName};
@@ -103,6 +104,9 @@ pub fn quick_timings() -> GoldenTimings {
     }
 }
 
+/// a text, and what to run at a log line that holds it.
+pub type Hook = (&'static str, Box<dyn Fn()>);
+
 pub struct Rig {
     pub fake: Fake,
     pub softnet: SoftnetHost,
@@ -120,6 +124,10 @@ pub struct Rig {
     pub root: TempDir,
     /// every account a build told, the latest last.
     pub reports: RefCell<Vec<ImageAccount>>,
+    /// run at each log line of [`Rig::run_until`] that holds the hook's text.
+    pub on_line: Option<Hook>,
+    /// what reading this Mac's macOS version answers the build of both golden VMs.
+    pub host_macos: Result<&'static str, &'static str>,
 }
 
 impl Rig {
@@ -162,6 +170,8 @@ impl Rig {
             },
             root: TempDir::new(),
             reports: RefCell::new(Vec::new()),
+            on_line: None,
+            host_macos: Ok("99.0"),
         };
         rig.docker_script("build_contract", &CONTRACT_VERSION.to_string());
         rig.fake.script(
@@ -188,6 +198,10 @@ impl Rig {
     ) -> Result<(), String> {
         let log =
             super::marshal::StartsAt::new(&self.log, self.root.path(), self.marshal_starts_at);
+        let log = OnLine {
+            log: &log,
+            then: self.on_line.as_ref(),
+        };
         // boxed as the command boxes it, so the test's own future stays small
         Box::pin(
             GoldenBuild {
@@ -213,10 +227,11 @@ impl Rig {
         self.reports.borrow().last().cloned().expect("a report")
     }
 
-    /// runs the build of both golden VMs until `stop` ends it, and returns its result
-    /// and each image's latest account.
-    pub async fn run_both(
+    /// runs the build of the golden VMs that pools of `systems` call for until `stop`
+    /// ends it, and returns its result and each image's latest account.
+    pub async fn run_golden_vms(
         &self,
+        systems: &[Os],
         stop: tokio::sync::watch::Receiver<Option<tokio::time::Instant>>,
     ) -> (Result<(), String>, Vec<ImageAccount>) {
         let latest = RefCell::new(Vec::new());
@@ -226,19 +241,20 @@ impl Rig {
                 launcher: self.launcher.clone(),
                 image: IMAGE,
                 context: b"the build context".to_vec(),
-                pools: [Os::Linux, Os::Macos]
-                    .map(|os| ConfiguredPool {
+                pools: systems
+                    .iter()
+                    .map(|&os| ConfiguredPool {
                         name: "pool".to_string(),
                         os,
                     })
-                    .to_vec(),
+                    .collect(),
                 log: &self.log,
                 marshal: &super::marshal::lock(self.root.path()),
                 stop,
                 progress: &|_| {},
                 report: &|images| *latest.borrow_mut() = images.to_vec(),
                 softnet_owner_mode: Some(self.owner_mode),
-                host_macos: Some("99.0".to_string()),
+                host_macos: Some(self.host_macos.map(str::to_string).map_err(str::to_string)),
             }
             .run(),
         )
@@ -367,6 +383,38 @@ impl Rig {
             child: command.spawn().unwrap(),
             errors,
         }
+    }
+}
+
+/// a log that also runs `then` at each line that holds its text.
+struct OnLine<'a> {
+    log: &'a dyn Log,
+    then: Option<&'a Hook>,
+}
+
+impl OnLine<'_> {
+    fn look(&self, line: &str) {
+        if let Some((text, then)) = self.then
+            && line.contains(text)
+        {
+            then();
+        }
+    }
+}
+
+impl Log for OnLine<'_> {
+    fn info(&self, line: &str) {
+        self.look(line);
+        self.log.info(line);
+    }
+
+    fn warn(&self, line: &str) {
+        self.look(line);
+        self.log.warn(line);
+    }
+
+    fn masks(&self) -> &Masks {
+        self.log.masks()
     }
 }
 

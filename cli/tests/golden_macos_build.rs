@@ -526,6 +526,37 @@ fn a_macos_build_tells_apart_why_it_failed() {
 }
 
 #[test]
+fn the_end_of_a_macos_build_is_recorded_before_its_build_vm_is_removed() {
+    let rig = Rig::new();
+    rig.fake
+        .script("fail-exec-crewshed-install-runner", "it went wrong");
+    rig.fake.script("hang-delete", "");
+    let removing = async {
+        while !rig
+            .calls()
+            .iter()
+            .any(|call| call.starts_with("delete crewshed-build-macos-"))
+        {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap()
+        .block_on(async {
+            tokio::select! {
+                result = rig.run() => panic!("the build ended: {result:?}"),
+                done = tokio::time::timeout(Duration::from_secs(20), removing) => done.unwrap(),
+            }
+        });
+    assert_eq!(
+        failed_for(&rig),
+        (ImageOutcome::Unchanged, FailureCause::Other)
+    );
+}
+
+#[test]
 fn a_macos_rename_that_fails_after_taking_effect_is_a_failed_image_that_was_replaced() {
     let rig = Rig::new();
     rig.fake.script("rename_mode", "fail_after");

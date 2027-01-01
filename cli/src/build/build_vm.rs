@@ -44,7 +44,7 @@ pub(super) enum Abort {
     },
     /// the rename did not succeed and a listing could not say whether it took effect.
     CommitUnknown {
-        message: String,
+        failure: Failure,
         stopped: bool,
     },
 }
@@ -74,10 +74,10 @@ impl Abort {
                 "{vm} build failed ({reason}), but {golden} exists, so {vm} was replaced"
             ))),
             Self::CommitUnknown {
-                message,
+                failure,
                 stopped: true,
-            } => ImageEnd::Cancelled(message),
-            Self::CommitUnknown { message, .. } => ImageEnd::Failed(message.into()),
+            } => ImageEnd::Cancelled(failure.message),
+            Self::CommitUnknown { failure, .. } => ImageEnd::Failed(failure),
         }
     }
 }
@@ -267,11 +267,15 @@ impl BuildVm<'_> {
     pub(super) async fn boot(&self, session: &mut Session, vm: &str) -> Result<(), Abort> {
         self.log.info(&format!("Booting the build VM {vm}."));
         let held = HeldVm::start(self.client, self.launcher, vm).map_err(|error| {
-            Abort::from(boot_failure_text(
-                BUILD_VM,
-                vm,
-                &BootEnd::NotStarted(text_of(&error)),
-            ))
+            let message = boot_failure_text(BUILD_VM, vm, &BootEnd::NotStarted(text_of(&error)));
+            match self.launcher {
+                VmLauncher::Direct => {
+                    Abort::Failed(tart_failure(&error, FailureCause::Other, message))
+                }
+                // the shim is this program, so its failing to start says nothing of Tart
+                #[cfg(unix)]
+                VmLauncher::Shim(_) => Abort::from(message),
+            }
         })?;
         let held = session.held.insert(held);
         let waited = wait_for_agent(self.client, &SystemClock, self.timings.agent, vm, held);
@@ -403,31 +407,50 @@ impl BuildVm<'_> {
                 account.outcome(ImageOutcome::Replaced);
                 return Ok(());
             }
-            Some(Err(error)) => Some(tart_failure(
-                &error,
-                FailureCause::Other,
-                format!("renaming the build VM failed: {}", text_of(&error)),
-            )),
+            Some(Err(error)) => {
+                let failure = tart_failure(
+                    &error,
+                    FailureCause::Other,
+                    format!("renaming the build VM failed: {}", text_of(&error)),
+                );
+                if matches!(error, TartError::Unavailable(_)) {
+                    // the client never started, so there is no commit to look for
+                    account.outcome(ImageOutcome::Unchanged);
+                    return Err(if self.stop.borrow().is_some() {
+                        Abort::Interrupted(failure.message)
+                    } else {
+                        Abort::Failed(failure)
+                    });
+                }
+                Some(failure)
+            }
             None => None,
         };
         let stopped = self.stop.borrow().is_some();
         // the `tart rename` client has ended by now, so the listing is not racing it
-        let listed = tokio::time::timeout(timings.commit_listing, self.client.list()).await;
-        let Ok(Ok(entries)) = listed else {
+        let listed = match tokio::time::timeout(timings.commit_listing, self.client.list()).await {
+            Ok(listed) => listed.map_err(|error| listing_failed(&error).cause),
+            Err(_) => Err(FailureCause::TartUnreachable),
+        };
+        let entries = match listed {
+            Ok(entries) => entries,
             // the build VM stays recorded: deleting it by its own name is safe whether or
             // not the rename took effect, and never reaches the golden name
-            let cut = match failure {
-                Some(failure) if !stopped => failure.message,
-                _ => "the rename was stopped".to_string(),
-            };
-            return Err(Abort::CommitUnknown {
-                message: format!(
+            Err(cause) => {
+                let cut = failure.map_or_else(
+                    || "the rename was stopped".to_string(),
+                    |failure| failure.message,
+                );
+                let message = format!(
                     "commit unknown: {cut} and the VMs could not be listed; \
                      `tart list` shows whether {golden} exists, and the build VM {vm} is also \
                      deleted by its own name, with a warning if that fails"
-                ),
-                stopped,
-            });
+                );
+                return Err(Abort::CommitUnknown {
+                    failure: Failure { cause, message },
+                    stopped,
+                });
+            }
         };
         if has_local(&entries, golden) {
             session.vm = None;

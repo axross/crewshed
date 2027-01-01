@@ -705,7 +705,7 @@ mod tests {
     /// to `calls`; its `tag` runs the shell command `tag`, and its inspect reports
     /// `inspected` or the build's own time. A file `fail-<word>` or `hang-<word>` in
     /// the directory, `<word>` being a call's first word or its first two joined with
-    /// `-`, makes that call fail or hang.
+    /// `-`, makes that call fail or hang, and `vanish-<word>` has it remove the client.
     fn docker(name: &str, tag: &str, inspected: Option<&str>) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
             "crewshed-build-steps-{name}-{}",
@@ -719,6 +719,7 @@ mod tests {
             "#!/bin/sh\n\
              printf '%s %s\\n' \"$1\" \"$2\" >> '{at}/calls'\n\
              for word in \"$1\" \"$1-$2\"; do\n\
+             [ ! -e \"{at}/vanish-$word\" ] || rm -- \"$0\"\n\
              [ ! -e \"{at}/fail-$word\" ] || exit 1\n\
              [ ! -e \"{at}/hang-$word\" ] || exec sleep 30\n\
              done\n\
@@ -1264,7 +1265,7 @@ mod tests {
     }
 
     #[tokio::test(flavor = "current_thread")]
-    async fn a_build_dropped_during_its_tag_or_a_removal_still_says_how_far_it_got() {
+    async fn a_build_dropped_during_its_tag_leaves_an_unknown_image() {
         // dropped while the tag is under way
         let dir = docker("dropped-tag", "exec sleep 30", None);
         let (_stop, receiver) = watch::channel(None);
@@ -1282,25 +1283,79 @@ mod tests {
             (Some(Stage::Committing), ImageOutcome::Unknown, None)
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
 
-        // dropped while the temporary tag of a failed build is removed: the failure
-        // was recorded ahead of that
-        let dir = docker("dropped-removal", "true", None);
-        std::fs::write(dir.join("leftovers"), "an image\n").unwrap();
-        flag(&dir, "fail-build");
-        flag(&dir, "hang-image-rm");
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_build_dropped_while_it_removes_the_temporary_tag_has_recorded_its_end() {
+        // how the tag answers, the script that fails the build, and the line Marshal
+        // starts at; each failure is recorded ahead of the removal
+        let cases = [
+            (
+                "build",
+                "true",
+                Some("fail-build"),
+                None,
+                FailureCause::Other,
+            ),
+            (
+                "marshal",
+                "true",
+                None,
+                Some("Building under the temporary tag "),
+                FailureCause::Marshal,
+            ),
+            ("tag", "exit 1", None, None, FailureCause::Other),
+        ];
+        for (name, tag, script, marshal_at, cause) in cases {
+            let dir = docker(&format!("dropped-removal-{name}"), tag, Some("1"));
+            // a listing that holds something has the removal go on to `image rm`
+            std::fs::write(dir.join("leftovers"), "an image\n").unwrap();
+            for script in script.into_iter().chain(["hang-image-rm"]) {
+                flag(&dir, script);
+            }
+            let marshal = crate::instance::roots::Roots::for_tests(&dir).marshal_lock();
+            let held = std::fs::File::create(marshal.file()).unwrap();
+            let log = MemoryLog::default();
+            let starting = StartsAt {
+                at: marshal_at.unwrap_or("Marshal does not start"),
+                log: &log,
+                lock: &held,
+            };
+            let (_stop, receiver) = watch::channel(None);
+            let reports = RefCell::default();
+            tokio::select! {
+                result = reported(&dir, &starting, BuildLimits::default(), receiver, &reports) => {
+                    panic!("the build ended: {result:?}");
+                }
+                () = called(&dir, "image rm") => {}
+            }
+            held.unlock().unwrap();
+            assert_eq!(
+                not_built(&latest(&reports)),
+                (ImageOutcome::Unchanged, Some(cause)),
+                "{name}"
+            );
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_client_that_cannot_start_the_tag_leaves_the_image_unchanged() {
+        // the client removes itself as it builds, so the tag cannot be started
+        let dir = docker("vanished", "true", None);
+        flag(&dir, "vanish-build");
         let (_stop, receiver) = watch::channel(None);
         let reports = RefCell::default();
-        tokio::select! {
-            result = reported(&dir, &log, BuildLimits::default(), receiver, &reports) => {
-                panic!("the build ended: {result:?}");
-            }
-            () = called(&dir, "image rm") => {}
-        }
+        let log = MemoryLog::default();
+        reported(&dir, &log, BuildLimits::default(), receiver, &reports)
+            .await
+            .unwrap_err();
+        let account = latest(&reports);
         assert_eq!(
-            not_built(&latest(&reports)),
-            (ImageOutcome::Unchanged, Some(FailureCause::Other))
+            not_built(&account),
+            (ImageOutcome::Unchanged, Some(FailureCause::HostUnsupported))
         );
+        assert_eq!(account.stage, Some(Stage::Committing));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

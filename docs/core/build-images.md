@@ -217,7 +217,8 @@ reports a failure, or does not finish within 120 s. If the golden name exists, `
 still exits 1, and says that the golden VM was replaced. It removes no old golden VM and
 no retired base; a later build does. If the name does not exist, the build VM is deleted
 and the previous golden VM stays. If the listing fails, the exit is 1 with "commit
-unknown" and the golden name to look for.
+unknown" and the golden name to look for. A rename whose `tart` client cannot start was
+never issued: nothing is listed, and the previous golden VM stays.
 
 **Marshal before the pull.** Before each golden VM's build pulls its base image, the
 build makes [the check for Marshal](./foreground-instance.md#the-check-for-marshal),
@@ -252,10 +253,11 @@ reaches.
 
 ## What a Build Reports
 
-The library gives its caller an account of each image that a build covers: the Docker
-image, or the golden Linux VM and the golden macOS VM. No command or app shows the
-account as such yet. A failed golden Linux VM does not stop the golden macOS VM's build,
-and each has its own account.
+The library keeps an account of each image that a build covers: the Docker image, or the
+golden Linux VM and the golden macOS VM. A caller outside the library can receive the
+golden VMs' accounts. It cannot reach the Docker build's account, which stays inside the
+library. No command or app shows an account yet. A failed golden Linux VM does not stop
+the golden macOS VM's build, and each has its own account.
 
 - **Outcome.** `replaced` when the image's name holds the new image, `unchanged` when the
   build did not change what it holds, and `unknown` when a commit was issued and that
@@ -284,4 +286,9 @@ A failed image has one of these causes:
 | Host unsupported     | The `docker` or `tart` client cannot be started, Tart's version is not supported, Softnet is missing, unsupported, silent or set up wrongly, or macOS is too old for the golden macOS VM |
 | Docker not answering | `docker info` fails or does not answer within 30 s                                                                                                                                       |
 | Tart not answering   | `tart --version` does not answer, or Tart cannot list its VMs                                                                                                                            |
-| Other                | Anything else, a commit that stalls included                                                                                                                                             |
+| Other                | Anything else                                                                                                                                                                            |
+
+A tool that goes silent during a pull, clone, build, tag or rename is `Other`. Docker or
+Tart is "not answering" only at the checks at the start, and Tart also when it cannot
+list its VMs, including after a rename: a commit that is unknown for that reason, with no
+stop asked, has that cause.

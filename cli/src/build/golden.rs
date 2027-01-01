@@ -322,25 +322,23 @@ impl GoldenBuild<'_> {
 
     /// waits until the Docker Engine in the VM answers; the install started it, but
     /// it may still be starting.
-    async fn wait_for_engine(&self, vm: &str) -> Result<(), String> {
+    async fn wait_for_engine(&self, vm: &str) -> Result<(), Failure> {
         let timings = self.timings;
         let deadline = Instant::now() + timings.engine_wait;
         loop {
             let answered = self
                 .docker(vm, &info_arguments(), timings.engine_call, "docker info")
                 .await;
-            if answered.is_ok() {
+            let Err(failure) = answered else {
                 return Ok(());
-            }
+            };
             if Instant::now() + timings.engine_poll >= deadline {
-                return Err(format!(
+                let message = format!(
                     "the Docker Engine in the build VM did not answer within {} s ({})",
                     timings.engine_wait.as_secs(),
-                    answered
-                        .err()
-                        .map(|failure| failure.message)
-                        .unwrap_or_default()
-                ));
+                    failure.message
+                );
+                return Err(Failure { message, ..failure });
             }
             tokio::time::sleep(timings.engine_poll).await;
         }

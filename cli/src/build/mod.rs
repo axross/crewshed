@@ -254,8 +254,9 @@ pub struct GoldenVms<'a> {
     pub report: &'a dyn Fn(&[ImageAccount]),
     /// the owner and mode Softnet's file is judged to have, as a test gives it.
     pub softnet_owner_mode: Option<OwnerMode>,
-    /// this Mac's macOS version, as a test gives it; `sw_vers` says when it is unset.
-    pub host_macos: Option<String>,
+    /// what reading this Mac's macOS version answers, as a test gives it; `sw_vers`
+    /// is asked when it is unset.
+    pub host_macos: Option<Result<String, String>>,
 }
 
 /// the accounts of the images one build covers, told as a whole.
@@ -494,13 +495,12 @@ impl Report<'_> {
 
 /// the declared runner and this Mac's macOS version, which the golden macOS VM's
 /// build needs; the error says which of them could not be read.
-fn macos_inputs(host_macos: Option<String>) -> Result<(DeclaredRunner, String), String> {
+fn macos_inputs(
+    host_macos: Option<Result<String, String>>,
+) -> Result<(DeclaredRunner, String), String> {
     let requested = std::env::var(TEST_RUNNER_VARIABLE).ok();
     let runner = declared_runner(requested.as_deref())?;
-    let host_macos = match host_macos {
-        Some(version) => version,
-        None => host_macos_version()?,
-    };
+    let host_macos = host_macos.unwrap_or_else(host_macos_version)?;
     Ok((runner, host_macos))
 }
 

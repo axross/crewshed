@@ -54,6 +54,8 @@
 //! - `rename` waits while `rename_waits` exists, and `rename_mode` then changes what
 //!   it does: `refuse` fails and renames nothing, `fail_after` renames and fails, and
 //!   `hang_after` renames and hangs;
+//! - a provisioning call named in `vanish-exec-<name>` removes, once it is done, the
+//!   path the client was called by, so that no later call can start through it;
 //! - any subcommand called `<sub>` (`version` for `--version`) fails with `fail-<sub>` present, printing the
 //!   file's text, or a default one, to standard error; hangs with `hang-<sub>`
 //!   present; and prints 200 000 bytes to each of standard output and standard
@@ -364,6 +366,11 @@ fn exec(dir: &Path, stem: &Path, rest: &[&str]) -> Result<u8, String> {
         return Ok(code);
     }
     let step = provisioning_step(command);
+    if step.is_some_and(|name| exists(dir, &format!("vanish-exec-{name}")))
+        && let Some(called_as) = std::env::args_os().next()
+    {
+        fs::remove_file(called_as).map_err(|error| error.to_string())?;
+    }
     if let Some(code) = step.and_then(|name| scripted(dir, &format!("exec-{name}"))) {
         return Ok(code);
     }

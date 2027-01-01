@@ -584,6 +584,7 @@ fn a_rotation_during_the_first_snapshot_survives_immediate_disconnect() -> io::R
     fixture.write(FIRST, "A\n")?;
     let mut cursor =
         Cursor::baseline(&fixture.path).map_err(|_| io::Error::other("baseline failed"))?;
+    fixture.write("crewshed-20261227000000000-1.log", "before snapshot\n")?;
     let mut service = Cursor::default();
     let Ok(Some(first)) = service.poll(&fixture.path, &LogParams::default(), Some(FIRST), "s1")
     else {
@@ -593,10 +594,14 @@ fn a_rotation_during_the_first_snapshot_survives_immediate_disconnect() -> io::R
     fixture.write(FIRST, "A\ntail\n")?;
     fixture.write("crewshed-20261228000000000-1.log", "B\n")?;
     fixture.write("crewshed-20261228000000001-1.log", "C\n")?;
+    fixture.write(
+        "crewshed-20261227000000000-2.log",
+        "restart after rollback\n",
+    )?;
     assert!(cursor.snapshot(&fixture.path, first.log).is_ok());
     assert!(cursor.resume(None).is_ok());
     let mut next = || cursor.poll(&fixture.path, &LogParams::default(), None, "local");
-    for lines in ["A\ntail\n", "B\n", "C\n"] {
+    for lines in ["A\ntail\n", "B\n", "C\n", "restart after rollback\n"] {
         assert!(matches!(next(), Ok(Some(update)) if update.lines == lines));
     }
     assert!(matches!(next(), Ok(None)));

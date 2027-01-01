@@ -2630,19 +2630,92 @@ fn a_named_follow_rejects_a_same_name_replacement_after_stopping() {
     follow.finish().refused(10, "unknown_log");
 }
 
+#[cfg(unix)]
+#[test]
+fn the_first_snapshot_excludes_earlier_rotations_even_after_a_disconnect() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::os::unix::net::UnixStream;
+
+    let rig = Rig::new();
+    let listener = common::channel(&rig);
+    listener.set_nonblocking(true).unwrap();
+    let subscribe = || {
+        let mut accepted = None;
+        until(Duration::from_secs(10), "a subscriber", || {
+            accepted = listener.accept().ok();
+            accepted.is_some()
+        });
+        let (stream, _) = accepted.unwrap();
+        stream.set_nonblocking(false).unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        let mut stream = BufReader::new(stream);
+        for (method, result) in [
+            (
+                "core.hello",
+                json!({
+                    "version":3,"core_version":"0.0.0-dev","run_id":"0",
+                    "methods":["events.subscribe"],"topics":["logs"]
+                }),
+            ),
+            ("events.subscribe", json!({"subscription":"s1"})),
+        ] {
+            let mut line = String::new();
+            stream.read_line(&mut line).unwrap();
+            let request: Value = serde_json::from_str(&line).unwrap();
+            assert_eq!(request["method"], method);
+            let answer = json!({"jsonrpc":"2.0","id":request["id"],"result":result});
+            writeln!(stream.get_mut(), "{answer}").unwrap();
+        }
+        stream.into_inner()
+    };
+    let send = |mut stream: &UnixStream, lines: &str, replace: bool| {
+        let frame = json!({"jsonrpc":"2.0","method":"events.update","params":{
+            "subscription":"s1","topic":"logs","log":LOG,"lines":lines,"replace":replace
+        }});
+        writeln!(stream, "{frame}").unwrap();
+    };
+    private_log(&rig, "crewshed-20261227000000000-1.log", "A\n");
+    let follow = LogFollow::start(rig.command(&["logs", "show", "--follow"]));
+    let first = subscribe();
+    private_log(&rig, "crewshed-20261228000000000-1.log", "B\n");
+    private_log(&rig, LOG, "C\n");
+    send(&first, "C\n", true);
+    assert_eq!(follow.update()["lines"], "C\n");
+    drop(first);
+    std::fs::OpenOptions::new()
+        .append(true)
+        .open(rig.places.log_directory().join(LOG))
+        .unwrap()
+        .write_all(b"tail\n")
+        .unwrap();
+    let local = follow.update();
+    assert_eq!(local["subscription"], "local");
+    assert_eq!(local["lines"], "tail\n");
+    let again = subscribe();
+    send(&again, "C\ntail\n", true);
+    send(&again, "connected\n", false);
+    let resumed = follow.update();
+    assert_eq!(resumed["subscription"], "s1");
+    assert_eq!(resumed["lines"], "connected\n");
+    assert_eq!(resumed["replace"], false);
+}
+
 #[test]
 fn a_follow_waits_without_starting_a_core_and_refuses_an_oversized_event() {
     let rig = Rig::new();
+    let folder = rig.places.log_directory();
+    private_log(&rig, "prepared", "first\n");
     let mut follow = LogFollow::start(rig.command(&["logs", "show", "--follow"]));
     assert_eq!(
         follow.update(),
         json!({"subscription":"local","topic":"logs","log":null,"lines":"","replace":true})
     );
-    private_log(&rig, LOG, "first\n");
+    std::fs::rename(folder.join("prepared"), folder.join(LOG)).unwrap();
     let first = follow.update();
     assert_eq!(first["log"], LOG);
     assert_eq!(first["lines"], "first\n");
-    let folder = rig.places.log_directory();
     private_log(&rig, "prepared", &"\\".repeat(8 * 1024 * 1024 - 5));
     std::fs::rename(
         folder.join("prepared"),

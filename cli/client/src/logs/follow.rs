@@ -62,9 +62,19 @@ pub struct Cursor {
     seen: Option<BTreeSet<String>>,
 }
 
+// AgentLog orders a single process's rotations by increasing timestamp.
+// A restart can produce an earlier stamp under a different process ID.
+fn earlier_in_run(name: &str, active: &str) -> bool {
+    name < active
+        && matches!(
+            (name.rsplit_once('-'), active.rsplit_once('-')),
+            (Some((_, owner)), Some((_, pid))) if owner == pid
+        )
+}
+
 impl Cursor {
     /// Capture retained names before subscribing, while the first update
-    /// is still pending. Later listings must never consume a new name.
+    /// is still pending.
     pub fn baseline(folder: &Path) -> Result<Self, Failure> {
         let names = directory(folder)?.names(|_| false)?;
         Ok(Self {
@@ -81,10 +91,21 @@ impl Cursor {
 
     /// remember the online selection across the next local takeover.
     pub fn snapshot(&mut self, folder: &Path, name: Option<String>) -> Result<(), Failure> {
-        self.prune(&directory(folder)?.names(|_| false)?);
-        self.seen
-            .get_or_insert_default()
-            .extend(name.iter().cloned());
+        let retained = directory(folder)?.names(|_| false)?;
+        self.prune(&retained);
+        let seen = self.seen.get_or_insert_default();
+        if !self.started
+            && let Some(active) = &name
+        {
+            // Earlier rotations preceded this snapshot. Files made after
+            // the snapshot was captured still need to be delivered.
+            seen.extend(
+                retained
+                    .into_iter()
+                    .filter(|old| earlier_in_run(old, active)),
+            );
+        }
+        seen.extend(name.iter().cloned());
         self.name = name;
         self.started = true;
         self.position = None;
@@ -192,15 +213,10 @@ impl Cursor {
             self.prune(&retained);
             self.successor(&retained, active).map(str::to_owned)
         } else {
-            // Within one core AgentLog always advances its stamp, even
-            // after a clock change. The hub's captured active name is the
-            // baseline, irrespective of when the blocking worker runs.
+            // Use the hub's captured name even if the worker runs later.
             let last = active.ok_or(LogError::Unreadable)?;
-            let (_, pid) = last.rsplit_once('-').ok_or(LogError::Unreadable)?;
             let between = |name: &str| {
-                self.name.as_deref().is_none_or(|old| old < name)
-                    && name < last
-                    && name.rsplit_once('-').is_some_and(|(_, owner)| owner == pid)
+                self.name.as_deref().is_none_or(|old| old < name) && earlier_in_run(name, last)
             };
             folder
                 .names(between)?

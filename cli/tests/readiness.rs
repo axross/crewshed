@@ -15,6 +15,8 @@ use crewshed_core::image::check::Freshness;
 use crewshed_core::image::contract::{
     BUILT_LABEL, CONTRACT_LABEL, CONTRACT_VERSION, RUNNER_RELEASED_LABEL, RUNNER_VERSION_LABEL,
 };
+use crewshed_core::image::runner::{DECLARED_RUNNER_VERSION, release};
+use crewshed_core::macos::name::GoldenMacosName;
 use crewshed_core::profile::Profile;
 use crewshed_core::readiness::{
     Budgets, Check, CheckKind, Host, Image, ImageKind, NextStep, Outcome, Presence, Program,
@@ -26,14 +28,41 @@ use crewshed_core::validate::{Plan, validate};
 use support::docker::Fake as Docker;
 
 const DAY: u64 = 86_400;
-/// 2026-08-26, when the record says runner 2.337.0 was released.
-const RELEASED_2_337_0: u64 = 1_787_702_400;
-/// 2026-10-26, when the record says runner 2.338.2, which this release installs, was.
-const RELEASED_2_338_2: u64 = RELEASED_2_337_0 + 61 * DAY;
+/// a recorded runner older than the one this release installs.
+const OLDER: &str = "2.337.0";
 const IMAGE: &str = "actions-runner:local";
 
 fn at(seconds: u64) -> SystemTime {
     UNIX_EPOCH + Duration::from_secs(seconds)
+}
+
+/// the day the record gives the release of runner `version`.
+fn release_date(version: &str) -> &'static str {
+    release(version).unwrap().released
+}
+
+/// the start of a `YYYY-MM-DD` day in UTC, in Unix seconds, found with the calendar
+/// that stamps a golden macOS VM's name.
+fn day_start(date: &str) -> u64 {
+    let stamp = date.replace('-', "");
+    (0..)
+        .map(|day| day * DAY)
+        .find(|seconds| {
+            let name = GoldenMacosName::at(1, OLDER, at(*seconds)).unwrap();
+            name.built().starts_with(&stamp)
+        })
+        .unwrap()
+}
+
+/// when the runner this release installs was released.
+fn declared_released() -> u64 {
+    day_start(release_date(DECLARED_RUNNER_VERSION))
+}
+
+/// a version after the one this release installs, which the record lacks.
+fn newer() -> String {
+    let (head, patch) = DECLARED_RUNNER_VERSION.rsplit_once('.').unwrap();
+    format!("{head}.{}", patch.parse::<u64>().unwrap() + 1)
 }
 
 /// budgets long enough for a loaded machine, where a test is not about them.
@@ -115,18 +144,13 @@ fn give_image(
     reference: &str,
     contract: u32,
     built: Option<u64>,
-    runner: Option<(&str, u64)>,
+    runner: Option<(&str, &str)>,
 ) {
     let mut line = format!("{reference}\tsha256:1\t{CONTRACT_LABEL}={contract}");
     if let Some(built) = built {
         line.push_str(&format!("\t{BUILT_LABEL}={built}"));
     }
-    if let Some((version, released)) = runner {
-        let date = match released {
-            RELEASED_2_337_0 => "2026-08-26",
-            RELEASED_2_338_2 => "2026-10-26",
-            _ => panic!("no date for {released}"),
-        };
+    if let Some((version, date)) = runner {
         line.push_str(&format!(
             "\t{RUNNER_VERSION_LABEL}={version}\t{RUNNER_RELEASED_LABEL}={date}"
         ));
@@ -157,13 +181,16 @@ fn docker_calls(docker: &Docker) -> Vec<Vec<String>> {
 #[tokio::test(flavor = "current_thread")]
 async fn a_windows_host_gets_the_docker_and_image_checks_and_a_ready_one_passes_both() {
     let docker = Docker::new();
-    let now = RELEASED_2_338_2 + 6 * DAY;
+    let now = declared_released() + 6 * DAY;
     give_image(
         &docker,
         IMAGE,
         CONTRACT_VERSION,
         Some(now - 6 * DAY),
-        Some(("2.338.2", RELEASED_2_338_2)),
+        Some((
+            DECLARED_RUNNER_VERSION,
+            release_date(DECLARED_RUNNER_VERSION),
+        )),
     );
     let report = judge_windows(&docker, Some(&axpc_plan(IMAGE)), now).await;
     assert!(report.passed());
@@ -184,9 +211,10 @@ async fn a_windows_host_gets_the_docker_and_image_checks_and_a_ready_one_passes_
         (ImageKind::RunnerImage, Presence::Present, &[][..])
     );
     assert!(
-        found
-            .details
-            .contains(&("runner", "2.338.2, released 6 days ago".to_string())),
+        found.details.contains(&(
+            "runner",
+            format!("{DECLARED_RUNNER_VERSION}, released 6 days ago")
+        )),
         "{:?}",
         found.details
     );
@@ -202,13 +230,15 @@ async fn a_windows_host_gets_the_docker_and_image_checks_and_a_ready_one_passes_
 async fn an_image_warning_gives_the_step_of_the_first_row_it_matches() {
     let docker = Docker::new();
     let plan = axpc_plan(IMAGE);
-    let now = RELEASED_2_338_2 + 30 * DAY;
+    let now = declared_released() + 30 * DAY;
     let fresh = Some(now - DAY);
     let old = Some(now - 22 * DAY);
+    let date = release_date(DECLARED_RUNNER_VERSION);
+    let after = newer();
     let (older, same, newer) = (
-        Some(("2.337.0", RELEASED_2_338_2)),
-        Some(("2.338.2", RELEASED_2_338_2)),
-        Some(("2.339.0", RELEASED_2_338_2)),
+        Some((OLDER, date)),
+        Some((DECLARED_RUNNER_VERSION, date)),
+        Some((after.as_str(), date)),
     );
     let (build, update) = (NextStep::BuildImages, NextStep::UpdateCrewshed);
     let cases = [
@@ -218,7 +248,7 @@ async fn an_image_warning_gives_the_step_of_the_first_row_it_matches() {
         (
             "a runner version that cannot be compared",
             fresh,
-            Some(("2.337", RELEASED_2_338_2)),
+            Some(("2.337", date)),
             &update,
         ),
         ("an unknown runner age", fresh, None, &update),
@@ -260,15 +290,15 @@ async fn an_image_warning_gives_the_step_of_the_first_row_it_matches() {
         &docker,
         IMAGE,
         CONTRACT_VERSION,
-        Some(RELEASED_2_338_2 - 7 * DAY),
+        Some(declared_released() - 7 * DAY),
         same,
     );
-    let report = judge_windows(&docker, Some(&plan), RELEASED_2_338_2).await;
+    let report = judge_windows(&docker, Some(&plan), declared_released()).await;
     let check = image_check(&report, IMAGE);
     assert_eq!(ended(check), warning_of(NextStep::BuildImages));
     assert_eq!(check.message, "The image is 7 days old.");
     give_image(&docker, IMAGE, CONTRACT_VERSION, None, same);
-    let report = judge_windows(&docker, Some(&plan), RELEASED_2_338_2).await;
+    let report = judge_windows(&docker, Some(&plan), declared_released()).await;
     assert_eq!(
         ended(image_check(&report, IMAGE)),
         warning_of(NextStep::BuildImages),
@@ -279,13 +309,16 @@ async fn an_image_warning_gives_the_step_of_the_first_row_it_matches() {
 #[tokio::test(flavor = "current_thread")]
 async fn an_image_whose_only_finding_is_old_packages_asks_for_a_build() {
     let docker = Docker::new();
-    let now = RELEASED_2_338_2 + 6 * DAY;
+    let now = declared_released() + 6 * DAY;
     give_image(
         &docker,
         IMAGE,
         CONTRACT_VERSION,
         Some(now - 21 * DAY),
-        Some(("2.338.2", RELEASED_2_338_2)),
+        Some((
+            DECLARED_RUNNER_VERSION,
+            release_date(DECLARED_RUNNER_VERSION),
+        )),
     );
     let report = judge_windows(&docker, Some(&axpc_plan(IMAGE)), now).await;
     let check = image_check(&report, IMAGE);
@@ -300,14 +333,15 @@ async fn an_image_whose_only_finding_is_old_packages_asks_for_a_build() {
 async fn a_runner_warns_from_7_days_after_its_release() {
     let docker = Docker::new();
     let plan = axpc_plan(IMAGE);
-    let runner = Some(("2.337.0", RELEASED_2_337_0));
+    let runner = Some((OLDER, release_date(OLDER)));
+    let released = day_start(release_date(OLDER));
     for (days, expected) in [(6, PASSED), (7, warning_of(NextStep::BuildImages))] {
-        let now = RELEASED_2_337_0 + days * DAY;
+        let now = released + days * DAY;
         give_image(&docker, IMAGE, CONTRACT_VERSION, Some(now), runner);
         let report = judge_windows(&docker, Some(&plan), now).await;
         assert_eq!(ended(image_check(&report, IMAGE)), expected, "{days} days");
     }
-    let report = judge_windows(&docker, Some(&plan), RELEASED_2_337_0 + 7 * DAY).await;
+    let report = judge_windows(&docker, Some(&plan), released + 7 * DAY).await;
     assert_eq!(
         image_check(&report, IMAGE).message,
         "The image's runner 2.337.0 was released 7 days ago, and a newer runner may exist."
@@ -325,7 +359,7 @@ async fn a_runner_warns_from_7_days_after_its_release() {
 async fn a_missing_or_unusable_image_fails_and_asks_for_a_build_whatever_it_warns_of() {
     let docker = Docker::new();
     let plan = axpc_plan(IMAGE);
-    let now = RELEASED_2_338_2 + 30 * DAY;
+    let now = declared_released() + 30 * DAY;
     give_image(&docker, "another:tag", CONTRACT_VERSION, Some(now), None);
     let report = judge_windows(&docker, Some(&plan), now).await;
     assert!(!report.passed());
@@ -341,7 +375,10 @@ async fn a_missing_or_unusable_image_fails_and_asks_for_a_build_whatever_it_warn
         IMAGE,
         CONTRACT_VERSION + 1,
         Some(now),
-        Some(("2.338.2", RELEASED_2_338_2)),
+        Some((
+            DECLARED_RUNNER_VERSION,
+            release_date(DECLARED_RUNNER_VERSION),
+        )),
     );
     let report = judge_windows(&docker, Some(&plan), now).await;
     let check = image_check(&report, IMAGE);
@@ -349,7 +386,8 @@ async fn a_missing_or_unusable_image_fails_and_asks_for_a_build_whatever_it_warn
     assert!(
         check.message.contains(&format!(
             "has image contract {}, but this CLI needs image contract {CONTRACT_VERSION}. \
-             The image's runner 2.338.2 was released 30 days ago and never updates itself.",
+             The image's runner {DECLARED_RUNNER_VERSION} was released 30 days ago and never \
+             updates itself.",
             CONTRACT_VERSION + 1
         )),
         "{}",
@@ -370,7 +408,7 @@ fn impatient_docker(image_check_budget: Duration) -> Docker {
 async fn an_image_a_docker_that_answers_cannot_read_asks_for_an_inspect() {
     let docker = impatient_docker(Duration::from_secs(3));
     docker.script("inspect_hangs", "");
-    let report = judge_windows(&docker, Some(&axpc_plan(IMAGE)), RELEASED_2_338_2).await;
+    let report = judge_windows(&docker, Some(&axpc_plan(IMAGE)), declared_released()).await;
     assert_eq!(ended(only(&report, CheckKind::Docker)), PASSED);
     let check = image_check(&report, IMAGE);
     assert_eq!(
@@ -403,7 +441,7 @@ async fn a_docker_that_is_missing_or_does_not_answer_gives_its_step_to_both_chec
         std::rc::Rc::new(crewshed_core::runtime::fake::MemoryLog::default()),
     );
     let host = Host::Windows { docker: &docker };
-    let report = check(&host, Some(&plan), patient(), at(RELEASED_2_338_2)).await;
+    let report = check(&host, Some(&plan), patient(), at(declared_released())).await;
     assert_steps(&report);
     let install = failing(NextStep::Install(Program::Docker));
     assert_eq!(ended(only(&report, CheckKind::Docker)), install);
@@ -416,10 +454,10 @@ async fn a_docker_that_is_missing_or_does_not_answer_gives_its_step_to_both_chec
 
     // the same fake, which answers and then stops answering
     let docker = Docker::new();
-    let report = judge_windows(&docker, Some(&plan), RELEASED_2_338_2).await;
+    let report = judge_windows(&docker, Some(&plan), declared_released()).await;
     assert_eq!(ended(only(&report, CheckKind::Docker)), PASSED);
     docker.script("info_failures", "1");
-    let report = judge_windows(&docker, Some(&plan), RELEASED_2_338_2).await;
+    let report = judge_windows(&docker, Some(&plan), declared_released()).await;
     let daemon = only(&report, CheckKind::Docker);
     assert_eq!(ended(daemon), failing(NextStep::StartDocker));
     assert!(
@@ -434,7 +472,7 @@ async fn a_docker_that_is_missing_or_does_not_answer_gives_its_step_to_both_chec
 
     // a daemon that refuses every call at once
     docker.script("daemon_down", "");
-    let report = judge_windows(&docker, Some(&plan), RELEASED_2_338_2).await;
+    let report = judge_windows(&docker, Some(&plan), declared_released()).await;
     let silent = failing(NextStep::StartDocker);
     assert_eq!(ended(only(&report, CheckKind::Docker)), silent);
     assert_eq!(ended(image_check(&report, IMAGE)), silent);
@@ -453,7 +491,7 @@ async fn a_docker_that_is_missing_or_does_not_answer_gives_its_step_to_both_chec
     let host = Host::Windows {
         docker: &docker.backend,
     };
-    let report = check(&host, Some(&plan), budgets, at(RELEASED_2_338_2)).await;
+    let report = check(&host, Some(&plan), budgets, at(declared_released())).await;
     let silent = failing(NextStep::StartDocker);
     assert_eq!(ended(only(&report, CheckKind::Docker)), silent);
     assert_eq!(ended(image_check(&report, IMAGE)), silent);
@@ -464,7 +502,7 @@ async fn a_digest_in_the_image_name_asks_for_a_tag_for_any_image_finding() {
     let name = "actions-runner@sha256:0000";
     let plan = axpc_plan(name);
     let docker = Docker::new();
-    let now = RELEASED_2_338_2;
+    let now = declared_released();
     give_image(&docker, "another:tag", CONTRACT_VERSION, Some(now), None);
     let report = judge_windows(&docker, Some(&plan), now).await;
     let check = image_check(&report, name);
@@ -476,7 +514,10 @@ async fn a_digest_in_the_image_name_asks_for_a_tag_for_any_image_finding() {
         name,
         CONTRACT_VERSION,
         Some(now),
-        Some(("2.338.2", RELEASED_2_338_2)),
+        Some((
+            DECLARED_RUNNER_VERSION,
+            release_date(DECLARED_RUNNER_VERSION),
+        )),
     );
     let report = judge_windows(&docker, Some(&plan), now).await;
     assert_eq!(ended(image_check(&report, name)), PASSED, "no finding");
@@ -485,7 +526,7 @@ async fn a_digest_in_the_image_name_asks_for_a_tag_for_any_image_finding() {
 #[tokio::test(flavor = "current_thread")]
 async fn without_a_configuration_a_windows_host_has_its_docker_checked_and_no_image() {
     let docker = Docker::new();
-    let report = judge_windows(&docker, None, RELEASED_2_338_2).await;
+    let report = judge_windows(&docker, None, declared_released()).await;
     assert_eq!(ended(only(&report, CheckKind::Docker)), PASSED);
     let check = only(&report, CheckKind::Image);
     assert_eq!(check.name, None);
@@ -503,7 +544,7 @@ async fn without_a_configuration_a_windows_host_has_its_docker_checked_and_no_im
 async fn the_images_alone_are_the_checks_images_and_ask_docker_for_nothing_else() {
     let docker = Docker::new();
     let plan = axpc_plan(IMAGE);
-    let now = RELEASED_2_338_2 + 30 * DAY;
+    let now = declared_released() + 30 * DAY;
     give_image(&docker, IMAGE, CONTRACT_VERSION, Some(now), None);
     let host = Host::Windows {
         docker: &docker.backend,
@@ -560,7 +601,7 @@ async fn a_docker_that_never_answers_ends_at_its_bounds_and_runs_once() {
 mod mac {
     use crewshed_core::image::macos_base::MacosBase;
     use crewshed_core::image::macos_golden::MacosFreshness;
-    use crewshed_core::macos::name::{GOLDEN_MACOS_VM_VERSION, GoldenMacosName};
+    use crewshed_core::macos::name::GOLDEN_MACOS_VM_VERSION;
     use crewshed_core::macos::softnet::OwnerMode;
     use crewshed_core::runtime::clock::SystemClock;
     use crewshed_core::runtime::tart::GOLDEN_VM_VERSION;
@@ -573,13 +614,15 @@ mod mac {
     const LINUX_AND_MACOS: [&str; 2] = ["linux", "macos"];
     const MACOS_VM: &str = "golden macOS VM";
 
-    /// 2026-10-15, a base published 11 days before runner 2.338.2 was released.
-    const BASE: MacosBase = MacosBase {
-        digest: "sha256:0",
-        macos_version: "26.6.2",
-        published: "2026-10-15",
-        retired: &[],
-    };
+    /// a base published on the day of the runner this release installs.
+    fn base() -> MacosBase {
+        MacosBase {
+            digest: "sha256:0",
+            macos_version: "26.6.2",
+            published: release_date(DECLARED_RUNNER_VERSION),
+            retired: &[],
+        }
+    }
 
     fn plan_of(image: &str, systems: &[&str]) -> Plan {
         let repositories: Vec<String> = systems
@@ -631,7 +674,7 @@ mod mac {
         tart: Tart,
         softnet: Softnet,
         owner_mode: OwnerMode,
-        macos_version: &'static str,
+        macos_version: Option<&'static str>,
         base: MacosBase,
     }
 
@@ -644,9 +687,19 @@ mod mac {
                 tart: Tart::with_config(|config| config.path = Some(path)),
                 softnet,
                 owner_mode: SET_UP,
-                macos_version: "26.6.2",
-                base: BASE,
+                macos_version: Some("26.6.2"),
+                base: base(),
             }
+        }
+
+        /// replaces Tart with a program that is not there, on the same `PATH`, so
+        /// Softnet stays the stand-in and never one installed on this machine.
+        fn lose_tart(&mut self) {
+            let path = self.softnet.path_with_system(&["bin"]);
+            self.tart = Tart::with_config(|config| {
+                config.program = OsString::from("/no/such/tart");
+                config.path = Some(path);
+            });
         }
 
         /// gives Tart a golden VM of each kind, built at `built` with `runner`.
@@ -669,7 +722,7 @@ mod mac {
             Host::Mac {
                 tart: &self.tart.client,
                 softnet_owner_mode: Some(self.owner_mode),
-                macos_version: Some(self.macos_version),
+                macos_version: self.macos_version,
                 base: &self.base,
             }
         }
@@ -681,14 +734,16 @@ mod mac {
         }
     }
 
-    /// a day after runner 2.338.2 was released, when it and the base are fresh.
-    const NOW: u64 = RELEASED_2_338_2 + DAY;
+    /// a day after the declared runner's release, when it and the base are fresh.
+    fn now() -> u64 {
+        declared_released() + DAY
+    }
 
     #[tokio::test(flavor = "current_thread")]
     async fn a_mac_gets_the_tool_checks_and_one_image_check_for_each_golden_vm_its_pools_need() {
         let mac = Mac::new();
-        mac.golden("2.338.2", NOW);
-        let report = mac.judge(&plan(), NOW).await;
+        mac.golden(DECLARED_RUNNER_VERSION, now());
+        let report = mac.judge(&plan(), now()).await;
         assert!(report.passed());
         let kinds: Vec<_> = report
             .checks
@@ -715,16 +770,14 @@ mod mac {
             found,
             [("golden_linux", "present"), ("golden_macos", "present")]
         );
-        assert!(
-            image(&report, IMAGE)
-                .details
-                .contains(&("runner", "2.338.2, released 1 days ago".to_string()))
-        );
-        assert!(
-            image(&report, MACOS_VM)
-                .details
-                .contains(&("base-published", "2026-10-15, 12 days ago".to_string()))
-        );
+        assert!(image(&report, IMAGE).details.contains(&(
+            "runner",
+            format!("{DECLARED_RUNNER_VERSION}, released 1 days ago")
+        )));
+        assert!(image(&report, MACOS_VM).details.contains(&(
+            "base-published",
+            format!("{}, 1 days ago", release_date(DECLARED_RUNNER_VERSION))
+        )));
         // one listing serves the tart check and both images
         let calls: Vec<_> = mac.tart.invocations();
         assert_eq!(calls.len(), 2, "{calls:?}");
@@ -733,7 +786,7 @@ mod mac {
             ("linux", IMAGE, ImageKind::GoldenLinux),
             ("macos", MACOS_VM, ImageKind::GoldenMacos),
         ] {
-            let report = mac.judge(&plan_of(IMAGE, &[system]), NOW).await;
+            let report = mac.judge(&plan_of(IMAGE, &[system]), now()).await;
             assert_eq!(report.images.len(), 1, "{system}");
             assert_eq!(image(&report, name).kind, kind);
             assert_eq!(report.checks.len(), 4, "{system}");
@@ -743,13 +796,13 @@ mod mac {
     #[tokio::test(flavor = "current_thread")]
     async fn the_images_alone_come_from_one_listing_and_run_no_softnet() {
         let mac = Mac::new();
-        mac.golden("2.338.2", NOW);
-        let alone = images(&mac.host(), Some(&plan()), patient(), at(NOW)).await;
+        mac.golden(DECLARED_RUNNER_VERSION, now());
+        let alone = images(&mac.host(), Some(&plan()), patient(), at(now())).await;
         assert_eq!(mac.tart.invocations().len(), 1);
         assert!(mac.softnet.invocations("bin").is_empty());
-        assert_eq!(alone, mac.judge(&plan(), NOW).await.images);
+        assert_eq!(alone, mac.judge(&plan(), now()).await.images);
         assert!(
-            images(&mac.host(), None, patient(), at(NOW))
+            images(&mac.host(), None, patient(), at(now()))
                 .await
                 .is_empty()
         );
@@ -758,9 +811,10 @@ mod mac {
     #[tokio::test(flavor = "current_thread")]
     async fn a_missing_tart_fails_its_check_and_leaves_the_images_unknown() {
         let mut mac = Mac::new();
-        mac.tart = Tart::with_config(|config| config.program = OsString::from("/no/such/tart"));
-        let report = mac.judge(&plan(), NOW).await;
+        mac.lose_tart();
+        let report = mac.judge(&plan(), now()).await;
         let install = failing(NextStep::Install(Program::Tart));
+        assert_eq!(mac.softnet.invocations("bin").len(), 1);
         let tart = only(&report, CheckKind::Tart);
         assert_eq!(ended(tart), install);
         // said once, not again for the listing
@@ -775,7 +829,7 @@ mod mac {
     #[tokio::test(flavor = "current_thread")]
     async fn each_unfit_tart_gives_its_step_and_the_images_stay_judged() {
         let mac = Mac::new();
-        mac.golden("2.338.2", NOW);
+        mac.golden(DECLARED_RUNNER_VERSION, now());
         let install = NextStep::Install(Program::Tart);
         for (version, expected) in [
             ("2.41.2\n", warning_of(install.clone())),
@@ -783,7 +837,7 @@ mod mac {
             ("2.42.0\n", failing(install.clone())),
         ] {
             mac.tart.script("version_output", version);
-            let report = mac.judge(&plan(), NOW).await;
+            let report = mac.judge(&plan(), now()).await;
             assert_eq!(
                 ended(only(&report, CheckKind::Tart)),
                 expected,
@@ -796,9 +850,9 @@ mod mac {
     #[tokio::test(flavor = "current_thread")]
     async fn a_tart_that_cannot_list_fails_its_check_and_gives_the_images_its_step() {
         let mac = Mac::new();
-        mac.golden("2.338.2", NOW);
+        mac.golden(DECLARED_RUNNER_VERSION, now());
         mac.tart.script("fail-list", "the store is locked");
-        let report = mac.judge(&plan(), NOW).await;
+        let report = mac.judge(&plan(), now()).await;
         let ask = failing(NextStep::AskTart);
         let tart = only(&report, CheckKind::Tart);
         assert_eq!(ended(tart), ask);
@@ -810,14 +864,14 @@ mod mac {
 
         // a newer patch beside it: the failure decides, and both are named
         mac.tart.script("version_output", "2.41.2\n");
-        let report = mac.judge(&plan(), NOW).await;
+        let report = mac.judge(&plan(), now()).await;
         let tart = only(&report, CheckKind::Tart);
         assert_eq!(ended(tart), ask);
         assert!(tart.message.contains("newer patch"), "{tart:?}");
 
         // an unsupported version beside it: its row comes first, also for the images
         mac.tart.script("version_output", "2.40.0\n");
-        let report = mac.judge(&plan(), NOW).await;
+        let report = mac.judge(&plan(), now()).await;
         let install = failing(NextStep::Install(Program::Tart));
         let tart = only(&report, CheckKind::Tart);
         assert_eq!(ended(tart), install);
@@ -828,7 +882,7 @@ mod mac {
     #[tokio::test(flavor = "current_thread")]
     async fn each_softnet_finding_gives_its_step() {
         let mac = Mac::new();
-        mac.golden("2.338.2", NOW);
+        mac.golden(DECLARED_RUNNER_VERSION, now());
         let install = NextStep::Install(Program::Softnet);
         for (version, expected) in [
             ("softnet 0.25.1-0f1e2d3\n", warning_of(install.clone())),
@@ -836,7 +890,7 @@ mod mac {
             ("softnet unknown-unknown\n", failing(install.clone())),
         ] {
             mac.softnet.script("bin", "version_output", version);
-            let report = mac.judge(&plan(), NOW).await;
+            let report = mac.judge(&plan(), now()).await;
             assert_eq!(
                 ended(only(&report, CheckKind::Softnet)),
                 expected,
@@ -849,7 +903,7 @@ mod mac {
             version: Duration::from_secs(2),
             ..patient()
         };
-        let report = check(&mac.host(), Some(&plan()), budgets, at(NOW)).await;
+        let report = check(&mac.host(), Some(&plan()), budgets, at(now())).await;
         assert_eq!(
             ended(only(&report, CheckKind::Softnet)),
             failing(NextStep::SetUpSoftnet)
@@ -859,10 +913,10 @@ mod mac {
     #[tokio::test(flavor = "current_thread")]
     async fn a_softnet_file_with_the_wrong_owner_or_mode_is_never_started() {
         let mut mac = Mac::new();
-        mac.golden("2.338.2", NOW);
+        mac.golden(DECLARED_RUNNER_VERSION, now());
         for (uid, mode) in [(501, 0o4755), (0, 0o755), (0, 0o4775), (0, 0o4757)] {
             mac.owner_mode = OwnerMode { uid, mode };
-            let report = mac.judge(&plan(), NOW).await;
+            let report = mac.judge(&plan(), now()).await;
             let set_up = failing(NextStep::SetUpSoftnet);
             assert_eq!(ended(only(&report, CheckKind::Permissions)), set_up);
             let softnet = only(&report, CheckKind::Softnet);
@@ -876,23 +930,23 @@ mod mac {
     #[tokio::test(flavor = "current_thread")]
     async fn without_a_softnet_file_both_its_checks_point_to_the_installation() {
         let mut mac = Mac::new();
-        mac.golden("2.338.2", NOW);
-        assert!(mac.judge(&plan(), NOW).await.passed());
+        mac.golden(DECLARED_RUNNER_VERSION, now());
+        assert!(mac.judge(&plan(), now()).await.passed());
         // the file goes between two checks
         std::fs::remove_file(mac.softnet.directory("bin").join("softnet")).unwrap();
-        let report = mac.judge(&plan(), NOW).await;
+        let report = mac.judge(&plan(), now()).await;
         let install = failing(NextStep::Install(Program::Softnet));
         assert_eq!(ended(only(&report, CheckKind::Permissions)), install);
         assert_eq!(ended(only(&report, CheckKind::Softnet)), install);
         mac.owner_mode = OwnerMode { uid: 501, mode: 0 };
-        let report = mac.judge(&plan(), NOW).await;
+        let report = mac.judge(&plan(), now()).await;
         assert_eq!(ended(only(&report, CheckKind::Permissions)), install);
     }
 
     #[tokio::test(flavor = "current_thread")]
     async fn a_missing_golden_vm_asks_for_a_build_whatever_the_base_or_the_other_warns_of() {
         let mac = Mac::new();
-        let old_base = RELEASED_2_338_2 + 30 * DAY;
+        let old_base = declared_released() + 30 * DAY;
         let report = mac.judge(&plan(), old_base).await;
         for name in [IMAGE, MACOS_VM] {
             assert_eq!(
@@ -904,11 +958,15 @@ mod mac {
         }
         assert_eq!(
             image(&report, MACOS_VM).warnings,
-            [Warning::GoldenMacos(MacosFreshness::BaseOld { days: 41 })]
+            [Warning::GoldenMacos(MacosFreshness::BaseOld { days: 30 })]
         );
 
         // another golden VM version is unusable
-        mac.vms(&[&macos_vm(GOLDEN_MACOS_VM_VERSION + 1, "2.338.2", old_base)]);
+        mac.vms(&[&macos_vm(
+            GOLDEN_MACOS_VM_VERSION + 1,
+            DECLARED_RUNNER_VERSION,
+            old_base,
+        )]);
         let report = mac.judge(&plan_of(IMAGE, &["macos"]), old_base).await;
         assert_eq!(
             ended(image_check(&report, MACOS_VM)),
@@ -922,21 +980,25 @@ mod mac {
         let mut mac = Mac::new();
         mac.base = MacosBase {
             published: "2026-01-01",
-            ..BASE
+            ..base()
         };
-        mac.golden("2.338.2", NOW);
-        let report = mac.judge(&plan(), NOW).await;
+        mac.golden(DECLARED_RUNNER_VERSION, now());
+        let report = mac.judge(&plan(), now()).await;
         assert_eq!(ended(image_check(&report, IMAGE)), PASSED);
         let macos = image_check(&report, MACOS_VM);
         assert_eq!(ended(macos), warning_of(NextStep::UpdateCrewshed));
-        assert_eq!(macos.message, "The pinned macOS base is 299 days old.");
+        let days = (now() - day_start("2026-01-01")) / DAY;
+        assert_eq!(
+            macos.message,
+            format!("The pinned macOS base is {days} days old.")
+        );
     }
 
     #[tokio::test(flavor = "current_thread")]
     async fn a_golden_vm_whose_only_finding_is_its_build_age_asks_for_a_build() {
         let mac = Mac::new();
-        let now = RELEASED_2_338_2 + 6 * DAY;
-        mac.golden("2.338.2", now - 7 * DAY);
+        let now = declared_released() + 6 * DAY;
+        mac.golden(DECLARED_RUNNER_VERSION, now - 7 * DAY);
         let report = mac.judge(&plan(), now).await;
         for (name, message) in [
             (IMAGE, "The golden VM is 7 days old."),
@@ -951,13 +1013,14 @@ mod mac {
     #[tokio::test(flavor = "current_thread")]
     async fn a_golden_vm_runner_gives_the_build_when_this_release_installs_a_newer_one() {
         let mac = Mac::new();
-        let now = RELEASED_2_338_2 + 8 * DAY;
+        let now = declared_released() + 8 * DAY;
+        let after = newer();
         for (built, case) in [(now, "fresh"), (now - 22 * DAY, "an old golden VM")] {
             for (runner, step) in [
-                ("2.337.0", NextStep::BuildImages),
-                ("2.338.2", NextStep::UpdateCrewshed),
+                (OLDER, NextStep::BuildImages),
+                (DECLARED_RUNNER_VERSION, NextStep::UpdateCrewshed),
                 // one the record lacks, as one newer than this release's is
-                ("2.339.0", NextStep::UpdateCrewshed),
+                (after.as_str(), NextStep::UpdateCrewshed),
                 ("2.336.0", NextStep::UpdateCrewshed),
             ] {
                 mac.golden(runner, built);
@@ -971,7 +1034,7 @@ mod mac {
                 }
             }
         }
-        mac.golden("2.339.0", now);
+        mac.golden(&after, now);
         let report = mac.judge(&plan(), now).await;
         assert_eq!(
             image(&report, IMAGE).warnings,
@@ -990,8 +1053,8 @@ mod mac {
     #[tokio::test(flavor = "current_thread")]
     async fn a_mac_older_than_the_base_asks_for_a_macos_update_for_any_golden_macos_finding() {
         let mut mac = Mac::new();
-        mac.macos_version = "26.5";
-        let report = mac.judge(&plan(), NOW).await;
+        mac.macos_version = Some("26.5");
+        let report = mac.judge(&plan(), now()).await;
         let macos = image_check(&report, MACOS_VM);
         assert_eq!(ended(macos), failing(NextStep::UpdateMacos));
         assert!(macos.message.contains("update the Mac first"), "{macos:?}");
@@ -1001,14 +1064,14 @@ mod mac {
             "the golden Linux VM has no such requirement"
         );
 
-        mac.golden("2.338.2", NOW);
-        let report = mac.judge(&plan(), NOW).await;
+        mac.golden(DECLARED_RUNNER_VERSION, now());
+        let report = mac.judge(&plan(), now()).await;
         assert_eq!(ended(image_check(&report, MACOS_VM)), PASSED, "no finding");
 
         // a digest's row comes before it, and a missing Tart's before both
         mac.vms(&[]);
         let plan = plan_of("runner@sha256:0", &LINUX_AND_MACOS);
-        let report = mac.judge(&plan, NOW).await;
+        let report = mac.judge(&plan, now()).await;
         for name in ["runner@sha256:0", MACOS_VM] {
             assert_eq!(
                 ended(image_check(&report, name)),
@@ -1016,8 +1079,10 @@ mod mac {
                 "{name}"
             );
         }
-        mac.tart = Tart::with_config(|config| config.program = OsString::from("/no/such/tart"));
-        let report = mac.judge(&plan, NOW).await;
+        mac.lose_tart();
+        let before = mac.softnet.invocations("bin").len();
+        let report = mac.judge(&plan, now()).await;
+        assert_eq!(mac.softnet.invocations("bin").len(), before + 1);
         assert_eq!(
             ended(image_check(&report, MACOS_VM)),
             failing(NextStep::Install(Program::Tart))
@@ -1025,9 +1090,20 @@ mod mac {
     }
 
     #[tokio::test(flavor = "current_thread")]
+    async fn a_mac_whose_macos_version_could_not_be_read_is_not_sent_to_update_it() {
+        let mut mac = Mac::new();
+        mac.macos_version = None;
+        let report = mac.judge(&plan(), now()).await;
+        assert_eq!(
+            ended(image_check(&report, MACOS_VM)),
+            failing(NextStep::BuildImages)
+        );
+    }
+
+    #[tokio::test(flavor = "current_thread")]
     async fn without_a_configuration_a_mac_has_its_tools_checked_and_one_unnamed_image() {
         let mac = Mac::new();
-        let report = check(&mac.host(), None, patient(), at(NOW)).await;
+        let report = check(&mac.host(), None, patient(), at(now())).await;
         assert_steps(&report);
         let kinds: Vec<_> = report
             .checks
@@ -1064,7 +1140,7 @@ mod mac {
         // three reads of 3 s each: one after another they would take 9 s
         let together = Duration::from_secs(8);
         let started = Instant::now();
-        let report = check(&mac.host(), Some(&plan()), budgets, at(NOW)).await;
+        let report = check(&mac.host(), Some(&plan()), budgets, at(now())).await;
         assert!(started.elapsed() < together, "{:?}", started.elapsed());
         assert_steps(&report);
         assert_eq!(
@@ -1086,7 +1162,7 @@ mod mac {
         assert_eq!(mac.softnet.invocations("bin").len(), 1);
 
         let started = Instant::now();
-        let alone = images(&mac.host(), Some(&plan()), budgets, at(NOW)).await;
+        let alone = images(&mac.host(), Some(&plan()), budgets, at(now())).await;
         assert!(started.elapsed() < together, "{:?}", started.elapsed());
         assert!(
             alone

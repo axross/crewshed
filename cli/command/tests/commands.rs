@@ -2612,6 +2612,25 @@ fn a_named_follow_prints_only_its_file_and_reports_removal_in_both_formats() {
 }
 
 #[test]
+fn a_named_follow_rejects_a_same_name_replacement_after_stopping() {
+    if !can_start() {
+        return;
+    }
+    let rig = Rig::new();
+    rig.started();
+    private_log(&rig, LOG, "original\n");
+    let mut follow = LogFollow::start(rig.command(&["logs", "show", LOG, "--follow"]));
+    let first = follow.update();
+    assert_ne!(first["subscription"], "local");
+    assert_eq!(first["lines"], "original\n");
+    assert_eq!(rig.run(&["core", "stop"]).code, 0);
+    let folder = rig.places.log_directory();
+    std::fs::rename(folder.join(LOG), folder.join("old")).unwrap();
+    private_log(&rig, LOG, "replacement\n");
+    follow.finish().refused(10, "unknown_log");
+}
+
+#[test]
 fn a_follow_waits_without_starting_a_core_and_refuses_an_oversized_event() {
     let rig = Rig::new();
     let mut follow = LogFollow::start(rig.command(&["logs", "show", "--follow"]));

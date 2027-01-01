@@ -2,6 +2,7 @@
 
 mod files;
 mod follow;
+pub use files::NamedLog;
 pub use follow::{Cursor, LogUpdate, StreamMask};
 #[cfg(test)]
 mod tests;
@@ -44,6 +45,10 @@ pub const READ_DIRECTLY: &str = "Run `crewshed logs path` to read the files dire
 
 pub fn display(text: &str) -> Result<String, Failure> {
     Ok(files::display_text(text)?.0)
+}
+
+pub fn display_path(path: &str) -> Result<String, Failure> {
+    Ok(files::display_path(path)?)
 }
 
 impl From<LogError> for Failure {

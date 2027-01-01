@@ -827,8 +827,7 @@ subscriptions and its requests that wait, ends when the core closes it.
 
 Each text that a client sends has a limit of its own. The table holds the fields
 that the client library's message types hold, for the methods
-[listed above](#protocol-version-3). A method's row on this page can name more
-than its type holds yet, such as `log?` of `events.subscribe`. The core answers
+[listed above](#protocol-version-3). The core answers
 a method that it does not serve yet as `unknown_method` before it reads a
 parameter, so for those the limits hold where the client library reads the
 parameters. A character is a Unicode scalar value, and both ends of a range are

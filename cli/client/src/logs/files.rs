@@ -41,6 +41,43 @@ pub(super) struct Position {
     offset: u64,
     // only a fixed token prefix can cross a read boundary.
     prefix: &'static str,
+    pub incomplete: bool,
+}
+
+// Keep the opened file alive so its identity cannot be recycled during
+// a handoff. A fresh lookup still checks the name and permissions.
+pub struct NamedLog {
+    handle: OpenLog,
+}
+
+impl NamedLog {
+    pub fn open(folder: &Path, name: &str) -> Result<Self, super::Failure> {
+        if !is_log_name(name) {
+            return Err(LogError::InvalidParameter.into());
+        }
+        let mut selected = None;
+        super::directory(folder)?.visit(Some(name), |_, handle| {
+            selected = Some(Self { handle });
+            Ok(())
+        })?;
+        selected.ok_or_else(|| LogError::UnknownLog.into())
+    }
+
+    pub(super) fn start(&self) -> Result<Position, LogError> {
+        Ok(Position {
+            file: file_id(&self.handle)?,
+            offset: 0,
+            prefix: "",
+            incomplete: false,
+        })
+    }
+
+    pub fn check(&self, current: &Self) -> Result<(), super::Failure> {
+        if self.start()?.file != current.start()?.file {
+            return Err(LogError::UnknownLog.into());
+        }
+        Ok(())
+    }
 }
 
 pub(super) fn is_log_name(name: &str) -> bool {
@@ -128,9 +165,11 @@ impl Directory<'_> {
         if bytes.len() > MAX_MESSAGE_BYTES {
             return Err(LogError::TooLarge);
         }
+        let mut incomplete = false;
         let text = match std::str::from_utf8(&bytes) {
             Ok(text) => text,
             Err(error) if start.is_some() && error.error_len().is_none() => {
+                incomplete = true;
                 bytes.truncate(error.valid_up_to());
                 std::str::from_utf8(&bytes).map_err(|_| LogError::Unreadable)?
             }
@@ -145,6 +184,7 @@ impl Directory<'_> {
                 file: identity,
                 offset: start.map_or(0, |at| at.offset) + bytes.len() as u64,
                 prefix,
+                incomplete,
             },
             replace: start.is_none(),
         }))
@@ -209,10 +249,21 @@ pub(super) fn display_text(text: &str) -> Result<(String, usize), LogError> {
 
 pub(super) fn fragment(
     text: &str,
+    prefix: &'static str,
+) -> Result<(String, usize, &'static str), LogError> {
+    sanitize(text, prefix, 0)
+}
+
+pub(super) fn display_path(path: &str) -> Result<String, LogError> {
+    Ok(sanitize(path, "", 16)?.0)
+}
+
+fn sanitize(
+    text: &str,
     mut prefix: &'static str,
+    minimum: usize,
 ) -> Result<(String, usize, &'static str), LogError> {
     const TOKEN_PREFIXES: [&str; 6] = ["github_pat_", "ghp_", "gho_", "ghu_", "ghs_", "ghr_"];
-    const MIN_TOKEN_BODY: usize = 16;
     let separator = |c: char| !c.is_ascii_alphanumeric() && c != '_';
     let mut out = String::with_capacity(text.len());
     // after sanitizing, only quotes, backslashes and newlines need JSON escapes.
@@ -227,11 +278,11 @@ pub(super) fn fragment(
             continued.as_str()
         };
         let open = part.len() == word.len();
-        let masked = if open || joined.len() >= MIN_TOKEN_BODY {
+        let masked = if joined.len() >= minimum.max(4) {
             TOKEN_PREFIXES.into_iter().find(|token| {
                 joined
                     .split_once(token)
-                    .is_some_and(|(_, body)| open || body.len() >= MIN_TOKEN_BODY)
+                    .is_some_and(|(_, body)| body.len() >= minimum)
             })
         } else {
             None

@@ -422,3 +422,83 @@ fn a_named_follower_checks_the_opened_file_again_after_each_update() -> io::Resu
     );
     Ok(())
 }
+
+#[test]
+fn a_named_handoff_rejects_the_replacement_in_both_directions() -> io::Result<()> {
+    use super::{Cursor, NamedLog};
+    use crate::error::ReasonCode;
+    use crate::params::LogParams;
+
+    let fixture = Fixture::new()?;
+    fixture.write(FIRST, "original\n")?;
+    let pin = || {
+        NamedLog::open(&fixture.path, FIRST)
+            .map_err(|_| io::Error::other("could not pin the named file"))
+    };
+    let original = pin()?;
+    assert!(original.check(&pin()?).is_ok());
+    fs::rename(fixture.path.join(FIRST), fixture.root.join("old"))?;
+    fixture.write(FIRST, "replacement\n")?;
+    assert!(
+        matches!(original.check(&pin()?), Err(error) if error.data.reason == ReasonCode::UnknownLog.into())
+    );
+    let params = LogParams {
+        log: Some(FIRST.into()),
+    };
+    let mut local = Cursor::resume(params.log.clone(), Some(&original))
+        .map_err(|_| io::Error::other("could not resume"))?;
+    assert!(
+        matches!(local.poll(&fixture.path, &params, None, "local"), Err(error) if error.data.reason == ReasonCode::UnknownLog.into())
+    );
+    Ok(())
+}
+
+#[test]
+fn a_reconnect_after_an_empty_poll_drains_before_the_active_snapshot() -> io::Result<()> {
+    use super::Cursor;
+    use crate::params::LogParams;
+
+    let fixture = Fixture::new()?;
+    let mut cursor = Cursor::default();
+    assert!(
+        matches!(cursor.poll(&fixture.path, &LogParams::default(), None, "local"), Ok(Some(update)) if update.log.is_none())
+    );
+    fixture.write(FIRST, "first\n")?;
+    fixture.write(LAST, "second\n")?;
+    assert!(
+        matches!(cursor.before_snapshot(&fixture.path, LAST), Ok(Some(update)) if update.lines == "first\n")
+    );
+    assert!(matches!(
+        cursor.before_snapshot(&fixture.path, LAST),
+        Ok(None)
+    ));
+    Ok(())
+}
+
+#[test]
+fn rotating_away_from_an_incomplete_character_fails_the_follow() -> io::Result<()> {
+    use super::Cursor;
+    use crate::error::ReasonCode;
+    use crate::params::LogParams;
+
+    let fixture = Fixture::new()?;
+    fixture.write(FIRST, "old\n")?;
+    let mut cursor = Cursor::default();
+    let mut next = |active| cursor.poll(&fixture.path, &LogParams::default(), active, "s1");
+    assert!(matches!(next(Some(FIRST)), Ok(Some(_))));
+    fs::write(fixture.path.join(FIRST), b"old\n\xe3")?;
+    assert!(matches!(next(Some(FIRST)), Ok(None)));
+    fixture.write(LAST, "new\n")?;
+    assert!(
+        matches!(next(Some(LAST)), Err(error) if error.data.reason == ReasonCode::OperationFailed.into())
+    );
+    Ok(())
+}
+
+#[test]
+fn short_token_words_are_masked_only_in_log_text() {
+    assert!(matches!(super::display("ghp_label\n"), Ok(text) if text == "<masked>\n"));
+    assert!(
+        matches!(super::display_path("/ghp_label/logs"), Ok(path) if path == "/ghp_label/logs")
+    );
+}

@@ -60,12 +60,26 @@ pub struct Cursor {
 
 impl Cursor {
     /// after losing a connection, drain the previous file before moving on.
-    #[must_use]
-    pub fn resume(name: Option<String>) -> Self {
-        Self {
+    pub fn resume(name: Option<String>, pinned: Option<&super::NamedLog>) -> Result<Self, Failure> {
+        Ok(Self {
             name,
+            position: pinned.map(super::NamedLog::start).transpose()?,
             ..Self::default()
+        })
+    }
+
+    /// drain retained files created while an unnamed follower was reconnecting.
+    pub fn before_snapshot(
+        &mut self,
+        folder: &Path,
+        active: &str,
+    ) -> Result<Option<LogUpdate>, Failure> {
+        if self.name.as_deref().is_some_and(|name| name >= active) {
+            return Ok(None);
         }
+        Ok(self
+            .poll(folder, &LogParams::default(), None, "local")?
+            .filter(|update| update.log.as_deref().is_some_and(|name| name < active)))
     }
 
     /// returns the initial value, then only additions and file changes.
@@ -77,18 +91,24 @@ impl Cursor {
         subscription: &str,
     ) -> Result<Option<LogUpdate>, Failure> {
         let log = self.next(&directory(folder)?, params.log.as_deref(), active)?;
+        if !self.started && log.as_ref().is_some_and(|log| log.position.incomplete) {
+            return Err(LogError::Unreadable.into());
+        }
         if self.started
             && log
                 .as_ref()
                 .is_none_or(|log| !log.replace && log.text.is_empty())
         {
+            if let Some(log) = log {
+                self.position = Some(log.position);
+            }
             return Ok(None);
         }
         let mut update = LogUpdate {
             subscription: subscription.into(),
             topic: "logs".into(),
             log: log.as_ref().map(|log| log.name.clone()),
-            replace: log.as_ref().is_none_or(|log| log.replace),
+            replace: !self.started || log.as_ref().is_none_or(|log| log.replace),
             lines: String::new(),
         };
         if let Some(log) = log {
@@ -129,6 +149,12 @@ impl Cursor {
             name.as_str() > previous && active.is_none_or(|last| name.as_str() <= last)
         });
         match folder.read_from(Some(previous), None, self.position) {
+            Ok(Some(log)) if log.position.incomplete && (next.is_some() || active.is_some()) => {
+                return Err(LogError::Unreadable);
+            }
+            Err(LogError::UnknownLog) if self.position.is_some_and(|at| at.incomplete) => {
+                return Err(LogError::Unreadable);
+            }
             Ok(Some(log)) if log.replace || !log.text.is_empty() => return Ok(Some(log)),
             Err(LogError::UnknownLog) | Ok(_) => {}
             Err(error) => return Err(error),

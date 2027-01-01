@@ -97,6 +97,30 @@ struct Display {
     mask: logs::StreamMask,
 }
 
+// A token split across writes can leave an already printed word prefix
+// before the mask. Prefer an exact match so literal markers stay intact.
+fn replayed(mut previous: &str, snapshot: &str) -> Option<usize> {
+    if snapshot.starts_with(previous) {
+        return Some(previous.len());
+    }
+    let mut remaining = snapshot;
+    while let Some((before, after)) = remaining.split_once("<masked>") {
+        if before.starts_with(previous) {
+            break;
+        }
+        let word = previous.strip_prefix(before)?;
+        let marker = word.trim_start_matches(|c: char| c.is_ascii_alphanumeric() || c == '_');
+        if marker.is_empty() {
+            return Some(snapshot.len() - remaining.len() + before.len());
+        }
+        previous = marker.strip_prefix("<masked>")?;
+        remaining = after;
+    }
+    remaining
+        .starts_with(previous)
+        .then_some(snapshot.len() - remaining.len() + previous.len())
+}
+
 impl Display {
     fn show(
         &mut self,
@@ -115,29 +139,16 @@ impl Display {
         }
         self.mask.apply(&mut update)?;
         update.subscription = logs::display(&update.subscription)?;
-        // A snapshot masks the entire word, including a prefix that an
-        // earlier append could already have printed before the token split.
-        if let Some(previous) = &mut self.current
-            && previous.log == update.log
-        {
-            let before_word = previous
-                .lines
-                .trim_end_matches(|c: char| c.is_ascii_alphanumeric() || c == '_');
-            let remaining = if update.replace {
-                update.lines.strip_prefix(before_word)
-            } else {
-                Some(update.lines.as_str())
-            };
-            if remaining.is_some_and(|text| text.starts_with("<masked>")) {
-                previous.lines.truncate(before_word.len());
-            }
-        }
         if update.replace {
-            if let Some(previous) = &self.current
+            if let Some(previous) = &mut self.current
                 && previous.log == update.log
-                && update.lines.starts_with(&previous.lines)
+                && let Some(prefix) = replayed(&previous.lines, &update.lines)
             {
-                update.lines.drain(..previous.lines.len());
+                if prefix != previous.lines.len() {
+                    previous.lines = update.lines.drain(..prefix).collect();
+                } else {
+                    update.lines.drain(..prefix);
+                }
                 if update.lines.is_empty() {
                     return Ok(());
                 }
@@ -169,11 +180,16 @@ async fn local_update(
     finder: &Finder,
     cursor: &mut Cursor,
     params: &LogParams,
+    before: Option<&str>,
 ) -> Result<Option<LogUpdate>, Failure> {
     let mut position = std::mem::take(cursor);
     let requested = params.clone();
+    let before = before.map(str::to_owned);
     let (after, update) = offline(finder, move |folder| {
-        let update = position.poll(folder, &requested, None, "local")?;
+        let update = match before {
+            Some(active) => position.before_snapshot(folder, &active)?,
+            None => position.poll(folder, &requested, None, "local")?,
+        };
         Ok((position, update))
     })
     .await?;
@@ -181,11 +197,20 @@ async fn local_update(
     Ok(update)
 }
 
+async fn named_log(finder: &Finder, name: &str) -> Result<logs::NamedLog, Failure> {
+    let name = name.to_owned();
+    offline(finder, move |folder| logs::NamedLog::open(folder, &name)).await
+}
+
 pub(in crate::core) async fn follow(
     finder: &Finder,
     params: &LogParams,
     output: &mut Output<'_>,
 ) -> Result<u8, Failure> {
+    let pinned = match &params.log {
+        Some(name) => Some(named_log(finder, name).await?),
+        None => None,
+    };
     let mut display = Display::default();
     let mut cursor = Cursor::default();
     let mut local = false;
@@ -205,6 +230,9 @@ pub(in crate::core) async fn follow(
                         pending.await?
                     };
                     let Some(update) = update else { break };
+                    if let (Some(original), Some(name)) = (&pinned, &params.log) {
+                        original.check(&named_log(finder, name).await?)?;
+                    }
                     if first && !update.replace {
                         return Err(unanswered(CallError::BadAnswer));
                     }
@@ -213,17 +241,10 @@ pub(in crate::core) async fn follow(
                         && params.log.is_none()
                         && let Some(active) =
                             update.log.as_deref().filter(|name| logs::is_log_name(name))
-                        && display
-                            .current
-                            .as_ref()
-                            .and_then(|shown| shown.log.as_deref())
-                            .is_some_and(|previous| previous < active)
                     {
-                        // the writer could have rolled while the handshake was in flight.
-                        while let Some(tail) = local_update(finder, &mut cursor, params).await? {
-                            if tail.log.as_deref().is_none_or(|name| name >= active) {
-                                break;
-                            }
+                        while let Some(tail) =
+                            local_update(finder, &mut cursor, params, Some(active)).await?
+                        {
                             display.show(tail, params, output)?;
                         }
                     }
@@ -242,10 +263,10 @@ pub(in crate::core) async fn follow(
         if !local {
             output.note("the core could not be used. Following the logs offline.");
             let previous = display.current.as_ref().and_then(|log| log.log.clone());
-            cursor = Cursor::resume(previous);
+            cursor = Cursor::resume(previous, pinned.as_ref())?;
             local = true;
         }
-        if let Some(update) = local_update(finder, &mut cursor, params).await? {
+        if let Some(update) = local_update(finder, &mut cursor, params, None).await? {
             display.show(update, params, output)?;
         }
         sleep(Duration::from_millis(250)).await;
@@ -283,5 +304,33 @@ mod tests {
             );
         }
         assert_eq!(out, b"first\nlabel_gh<masked>\nlast\n");
+    }
+
+    #[test]
+    fn a_short_token_and_a_literal_marker_survive_reconnection_without_replay() {
+        let mut display = Display::default();
+        let mut out = Vec::new();
+        let mut err = Vec::new();
+        let mut output = Output::new(false, &mut out, &mut err);
+        for (replace, lines) in [
+            (true, "first\nghp_label"),
+            (false, "\nliteral"),
+            (false, "<masked>\n"),
+            (true, "first\nghp_label\nliteral<masked>\nlast\n"),
+        ] {
+            let update = LogUpdate {
+                subscription: "s1".into(),
+                topic: "logs".into(),
+                log: Some("crewshed-20261227000000000-1.log".into()),
+                lines: lines.into(),
+                replace,
+            };
+            assert!(
+                display
+                    .show(update, &LogParams::default(), &mut output)
+                    .is_ok()
+            );
+        }
+        assert_eq!(out, b"first\n<masked>\nliteral<masked>\nlast\n");
     }
 }

@@ -14,7 +14,12 @@ use tokio::time::{Instant, sleep_until};
 
 use super::{Frame, Shared, ToHub, notification};
 
-type ResultLine = Result<Option<(Cursor, Vec<u8>)>, &'static str>;
+enum Read {
+    Deferred,
+    Polled(Cursor, Option<Vec<u8>>),
+}
+
+type ResultLine = Result<Read, &'static str>;
 
 pub(in crate::service) struct LogPoll {
     id: String,
@@ -26,7 +31,7 @@ pub(in crate::service) struct LogPoll {
 
 impl LogPoll {
     pub(in crate::service) fn defer(self) {
-        let _ = self.reply.send(Ok(None));
+        let _ = self.reply.send(Ok(Read::Deferred));
     }
 
     pub(in crate::service) fn run(self, active: Option<&Path>) {
@@ -50,13 +55,14 @@ impl LogPoll {
                     }
                 })?;
             let Some(update) = update else {
-                return Ok(None);
+                // A pending UTF-8 suffix can change the cursor without output.
+                return Ok(Read::Polled(cursor, None));
             };
             let line = notification(event::UPDATE, &update).ok_or("operation_failed")?;
             if line.len() > self.limit {
                 return Err("too_large");
             }
-            Ok(Some((cursor, line)))
+            Ok(Read::Polled(cursor, Some(line)))
         };
         let _ = self.reply.send(read());
     }
@@ -138,9 +144,10 @@ impl Followers {
             };
             follow.due = Instant::now() + shared.limits.coalesce;
             let line = match result {
-                Ok(None) => continue,
-                Ok(Some((cursor, line))) => {
+                Ok(Read::Deferred) => continue,
+                Ok(Read::Polled(cursor, line)) => {
                     follow.cursor = cursor;
+                    let Some(line) = line else { continue };
                     line
                 }
                 Err(reason) => {

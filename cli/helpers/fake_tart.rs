@@ -17,7 +17,9 @@
 //!   `list`, `clone`, `set`, `run`, `stop`, `delete`, `pull` and `rename` read and
 //!   change; the state is `stopped` or `running`, the source `local` or `OCI`, and
 //!   the last three fields are empty until `set` gives them. `list --format json`
-//!   prints them in the shape Tart prints, including its escaped slashes;
+//!   prints them in the shape Tart prints, including its escaped slashes. `list`
+//!   waits while `list_waits` exists, and with `list_fails_after_rename` present
+//!   the first listing after each `rename` fails;
 //! - `exec` records its command in the arguments, reads its standard input to the
 //!   end and writes it to `inv-<n>.stdin` only with `-i`, prints `exec_stdout`, and
 //!   exits with `exec_exit`. It refuses `-t`, and a VM that is not running. With a
@@ -51,6 +53,11 @@
 //! - `delete` refuses a running VM and a VM that does not exist;
 //! - `get <name> --format json` prints an object whose `OS` is the file `os-<name>`,
 //!   else `darwin`, and fails for a VM that does not exist;
+//! - `rename` waits while `rename_waits` exists, and `rename_mode` then changes what
+//!   it does: `refuse` fails and renames nothing, `fail_after` renames and fails, and
+//!   `hang_after` renames and hangs;
+//! - a provisioning call named in `vanish-exec-<name>` removes, once it is done, the
+//!   path the client was called by, so that no later call can start through it;
 //! - any subcommand called `<sub>` (`version` for `--version`) fails with `fail-<sub>` present, printing the
 //!   file's text, or a default one, to standard error; hangs with `hang-<sub>`
 //!   present; and prints 200 000 bytes to each of standard output and standard
@@ -224,6 +231,10 @@ fn json_string(text: &str) -> String {
 }
 
 fn list(dir: &Path) -> Result<u8, String> {
+    sleep_while(|| exists(dir, "list_waits"));
+    if fs::remove_file(dir.join("list_broken")).is_ok() {
+        return Err("listing went wrong".to_string());
+    }
     let mut vms = load(dir);
     vms.sort_by(|left, right| {
         (left.source != LOCAL, &left.name).cmp(&(right.source != LOCAL, &right.name))
@@ -361,6 +372,11 @@ fn exec(dir: &Path, stem: &Path, rest: &[&str]) -> Result<u8, String> {
         return Ok(code);
     }
     let step = provisioning_step(command);
+    if step.is_some_and(|name| exists(dir, &format!("vanish-exec-{name}")))
+        && let Some(called_as) = std::env::args_os().next()
+    {
+        fs::remove_file(called_as).map_err(|error| error.to_string())?;
+    }
     if let Some(code) = step.and_then(|name| scripted(dir, &format!("exec-{name}"))) {
         return Ok(code);
     }
@@ -522,7 +538,16 @@ fn get(dir: &Path, name: &str) -> Result<u8, String> {
 }
 
 fn rename(dir: &Path, name: &str, target: &str) -> Result<u8, String> {
-    edit(dir, |vms| {
+    sleep_while(|| exists(dir, "rename_waits"));
+    if exists(dir, "list_fails_after_rename") {
+        fs::write(dir.join("list_broken"), "").map_err(|error| error.to_string())?;
+    }
+    let mode = text(dir, "rename_mode");
+    let mode = mode.as_deref();
+    if mode == Some("refuse") {
+        return Err(format!("the VM {name} cannot be renamed"));
+    }
+    let renamed = edit(dir, |vms| {
         if vms.iter().any(|vm| vm.name == target) {
             return Err(format!("the VM {target} already exists"));
         }
@@ -532,5 +557,13 @@ fn rename(dir: &Path, name: &str, target: &str) -> Result<u8, String> {
         }
         vm.name = target.to_string();
         Ok(())
-    })
+    })?;
+    match mode {
+        Some("fail_after") => Err(format!("renaming {name} reported a failure")),
+        Some("hang_after") => {
+            sleep_while(|| true);
+            Ok(1)
+        }
+        _ => Ok(renamed),
+    }
 }

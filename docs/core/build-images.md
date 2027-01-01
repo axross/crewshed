@@ -51,10 +51,18 @@ these in order:
    temporary tag, and prunes the dangling images that carry the image label. A failed tag removal is a warning naming the
    tag, which the next `build` removes, and a failed prune is a warning; both still
    exit 0.
-8. A failed build or a failed retag removes the temporary tag, leaves the
-   configured name as it was, and exits 1. A retag that stalls for 120 s with no
-   stop asked is ended, and a `docker image inspect` of the configured name, as
-   below, decides whether it committed; one that committed still prunes.
+8. A failed build removes the temporary tag, leaves the configured name as it was,
+   and exits 1. A retag that fails, or that stalls for 120 s and is ended, is
+   checked against the configured name: `docker image inspect`, and where that
+   fails `docker image ls`, which shows whether the name holds anything, within 4 s
+   together. With no stop asked:
+   - A stalled retag that committed succeeds, and still prunes.
+   - A retag that reported a failure exits 1 even when it committed, and says that
+     the name holds the new image. It prunes nothing; a later `build` does.
+   - A retag that did not commit leaves the name as it was, and exits 1.
+   - A name that cannot be read is "commit unknown", and `build` exits 1.
+
+   Each of the cases that exit 1 removes the temporary tag.
 
 The context is a ustar archive of the embedded files at their paths in
 `images/actions-runner/`, sorted by path, with mode `0644`, owner and group 0, and
@@ -70,11 +78,12 @@ library has no graceful way to end it.
 - **Before the retag.** The temporary tag is removed, by 26 s, and `build` exits 1.
   The configured name keeps its previous image. A failed removal names the tag.
 - **During the retag.** The `docker tag` client gets up to 5 s from the stop. When
-  it succeeds within them, the build has committed, and `build` exits 0. Otherwise
-  a `docker image inspect` of the configured name, within 4 s, decides. This
-  build's build-time label means the build committed, and `build` exits 0; another
-  means it did not, and `build` exits 1. A failed or late inspect is "commit
-  unknown", which names the image, and `build` exits 1.
+  it succeeds within them, the build has committed, and `build` exits 0. Otherwise,
+  and when it fails after the stop, the configured name is read as in step 8,
+  within 4 s. This build's build-time label means the build committed, and `build`
+  exits 0; another, or no image under the name, means it did not, and `build`
+  exits 1. A failed or late read is "commit unknown", which names the image, and
+  `build` exits 1.
 - **After the retag.** The build has committed: the tag removal finishes, the prune
   is skipped for the next `build`, and `build` exits 0.
 - At 28 s whatever still runs is dropped, and `build` exits 1.
@@ -89,10 +98,15 @@ console close can leave one too. The next `build` removes it.
 | 1    | A refused, invalid, or failed `build`, Docker not answering, or an uncommitted abort |
 | 2    | A usage error                                                                        |
 
+A `build` that exits 1 has left the configured name as it was, except where its message
+says that the name holds the new image or that the commit is unknown, or that what still
+ran at the exit deadline was ended.
+
 On axmc, exit 0 means the golden VM holds the new image. Exit 1 is a refused, failed or
-stopped build. It deletes its build VM and keeps the previous golden VM, with two
+stopped build. It deletes its build VM and keeps the previous golden VM, with these
 exceptions: at the exit deadline the build VM is left to its shim or the next build, and
-when the commit is unknown the rename may have made a new golden VM. See [Stop and failure](#stop-and-failure) for both cases.
+a rename that failed or was cut short may have made a new golden VM, which the message
+then says, or says is unknown. See [Stop and failure](#stop-and-failure).
 
 ### The Golden VM Build
 
@@ -155,7 +169,8 @@ does these in order:
    **The rename is the commit.** `tart stop` ends the VM at once, with no shutdown
    inside the guest (Tart's `stop` interrupts `tart run`, which stops the virtual
    machine forcibly), so the `sync` is what puts the files the image build wrote last
-   on the golden VM's disk.
+   on the golden VM's disk. A rename that fails, or does not finish within 120 s, is
+   checked with a listing, as [Stop and failure](#stop-and-failure) says.
 8. **After the commit.** It deletes every other golden VM, whatever its versions, and
    removes from Tart's cache each image named in `golden::pins::RETIRED_BASE_PINS`, with
    `tart delete`; the current pin is never deleted, and the list never holds it. A
@@ -193,7 +208,19 @@ removes it if the rename did not happen. If it did, there is no such VM to delet
 with the listing failing too the deletion cannot be confirmed, so `build` warns that the
 next build deletes it if it is still there. The 5 s grace, the 4 s listing and the 15 s
 clean-up fit inside the 28 s deadline, and a unit test holds the constants to that. After
-the rename, a stop skips the rest of the clean-up, and `build` exits 0.
+the rename, a stop skips the rest of the clean-up, and `build` exits 0. A rename that
+fails after the stop is judged by the same listing.
+
+**A rename that fails with no stop asked.** The same 4 s listing checks a rename that
+reports a failure, or does not finish within 120 s. If the golden name exists, `build`
+still exits 1, and says that the golden VM was replaced. It removes no old golden VM and
+no retired base; a later build does. If the name does not exist, the build VM is deleted
+and the previous golden VM stays. If the listing fails, the exit is 1 with "commit
+unknown" and the golden name to look for.
+
+**A rename that was never issued.** With or without a stop, a rename whose `tart` client
+cannot start was never issued: nothing is listed, the previous golden VM stays, and
+`build` exits 1.
 
 **Marshal before the pull.** Before each golden VM's build pulls its base image, the
 build makes [the check for Marshal](./foreground-instance.md#the-check-for-marshal),
@@ -225,3 +252,52 @@ operator to keep the Mac awake.
 configuration and any engine, with `error: the axmc profile runs only on macOS`. The
 code compiles on Windows and holds the VM with `VmLauncher::Direct` there, which no run
 reaches.
+
+## What a Build Reports
+
+The library keeps an account of each image that a build covers: the Docker image, or the
+golden Linux VM and the golden macOS VM. A caller outside the library can receive the
+golden VMs' accounts. It cannot reach the Docker build's account, which stays inside the
+library. No command or app shows an account yet. A failed golden Linux VM does not stop
+the golden macOS VM's build, and each has its own account.
+
+- **Outcome.** `replaced` when the image's name holds the new image, `unchanged` when the
+  build did not change what it holds, and `unknown` when a commit was issued and that
+  could not be found out. It is also `unknown` while a commit is under way, so a build
+  dropped at the exit deadline during one leaves it so.
+- **End.** Succeeded, failed with a cause and a message, cancelled by a stop, or not
+  started because the stop came first. A failure is recorded before the build removes
+  what the image left, so a stop during that removal does not make it a cancel.
+- **Stage.** The last stage the image entered, from the table below. A failed or
+  cancelled image keeps it.
+
+| Stage        | Docker image                 | Golden VM                                           |
+| ------------ | ---------------------------- | --------------------------------------------------- |
+| `checking`   | Docker answers, leftovers go | Tools answer, leftovers go                          |
+| `pulling`    | Not used                     | The base is fetched                                 |
+| `preparing`  | Not used                     | The build VM is cloned, booted and provisioned      |
+| `building`   | The image is built           | Linux only, the runner image is built inside the VM |
+| `committing` | The configured name moves    | The VM is shut down and takes its final name        |
+| `cleaning`   | Old images go                | Old VMs go                                          |
+
+A failed image has one of these causes:
+
+| Cause                | When                                                                                                                                                                                     |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Marshal              | Marshal's lock is not free before a base is pulled or an image is committed                                                                                                              |
+| Host unsupported     | The `docker` or `tart` client cannot be started, Tart's version is not supported, Softnet is missing, unsupported, silent or set up wrongly, or macOS is too old for the golden macOS VM |
+| Docker not answering | `docker info` fails or does not answer, within 30 s at the start or within 5 s after a failed `docker build`, or the configured name cannot be read after a retag                        |
+| Tart not answering   | `tart --version` does not answer, Tart cannot list its VMs, or a local `tart` call, such as a clone, a stop or a rename, runs out of its time                                            |
+| Other                | Anything else                                                                                                                                                                            |
+
+The checks at the start run in order and stop at the first that fails, which gives the
+cause: a silent Tart is "Tart not answering" even where Softnet is missing too.
+
+A `docker build` on the host that fails is followed by one `docker info`, which tells
+whether Docker still answers; a stop ends that question at once, and the image stays
+failed with `Other`. A failed or stalled `docker tag` needs no question, as the read of
+the configured name tells. A pull that runs out of its time, a call into a build VM, its
+Docker included, and a `tart run` that does not end are `Other`, since the network or
+the guest can be the reason. The host's `docker build` has no bound of its own, so one
+that stalls ends only with a stop. A commit that took effect keeps its outcome, and only
+its cause follows these rules.

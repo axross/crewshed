@@ -25,7 +25,11 @@ a newer runner needs a newer release; see [Updating the Runner](#updating-the-ru
 The cache is ignored so that the operating system packages are installed again and
 pick up their updates. The build goes to a temporary tag, and only a successful
 build is tagged as the configured name; a failed build leaves the previous image in
-place. After a successful build `build` removes the earlier images it built that the new
+place. The exception is a failure of that tagging itself, whose message says whether
+the name holds the new image, keeps the previous one, holds no image, as when no
+earlier build succeeded, or could not be read. In the last case,
+`docker image inspect <configured-image-name>` shows what it holds. After a successful
+build `build` removes the earlier images it built that the new
 build left untagged: the prune is limited to images carrying the label `com.github.axross.crewshed.image=actions-runner`,
 so it does not touch other dangling images or images built by hand. It does not
 reclaim installation stages, build caches, or tagged rollback images. A failed prune
@@ -95,7 +99,8 @@ and a warning that says so. At a quiet time, choose **Stop all runners**, then
 
 Building is refused while runners run, so a rebuild stops the pools for the length
 of the build: a job in flight fails, and queued jobs wait. A failed build leaves the
-previous image, and the runners run on it.
+previous image, and the runners run on it, unless its message says that the name holds
+the new image or that it is unknown.
 
 The runner-release-age warning,
 `runner <v> was released <d> days ago, ...`, is different: a rebuild does not clear

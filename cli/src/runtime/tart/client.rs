@@ -116,6 +116,9 @@ pub enum TartError {
     Refused(String),
     /// the client could not start.
     Unavailable(io::Error),
+    /// the client started, and waiting for it to end failed, so what it did is not
+    /// known.
+    WaitFailed(io::Error),
     /// the client did not finish within its budget and was ended.
     TimedOut(Duration),
     /// the client ended with a failure; the text is its output on one line, cut.
@@ -129,6 +132,9 @@ impl fmt::Display for TartError {
         match self {
             Self::Refused(reason) | Self::Unreadable(reason) => f.write_str(reason),
             Self::Unavailable(error) => write!(f, "the tart client could not start: {error}"),
+            Self::WaitFailed(error) => {
+                write!(f, "the tart client could not be waited for: {error}")
+            }
             Self::TimedOut(budget) => write!(
                 f,
                 "the tart client did not finish within {} s",
@@ -268,9 +274,15 @@ pub(crate) async fn capture_command(
     };
     let status = tokio::time::timeout(budget, call)
         .await
-        .map_err(|_| TartError::TimedOut(budget))?
-        .map_err(TartError::Unavailable)?;
+        .map_err(|_| TartError::TimedOut(budget))?;
+    let status = waited(status)?;
     Ok(captured(status.code(), &stdout, &stderr))
+}
+
+/// the exit status of a client that did start: failing to wait for it is not failing
+/// to start it, as the command it ran may have taken effect.
+fn waited(status: io::Result<ExitStatus>) -> Result<ExitStatus, TartError> {
+    status.map_err(TartError::WaitFailed)
 }
 
 /// the `OS` string of `tart get`'s JSON object.
@@ -567,6 +579,16 @@ impl TartClient {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_client_that_cannot_be_waited_for_is_not_one_that_did_not_start() {
+        let error = waited(Err(io::Error::other("no child process"))).unwrap_err();
+        assert!(matches!(error, TartError::WaitFailed(_)), "{error:?}");
+        assert_eq!(
+            error.to_string(),
+            "the tart client could not be waited for: no child process"
+        );
+    }
 
     #[test]
     fn the_os_comes_from_tart_get_s_os_field() {

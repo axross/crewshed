@@ -4,12 +4,14 @@
 //! so is a `start` during it. On axmc the image is built inside the golden VM and
 //! `build` makes that VM; see `docs/core/build-images.md`.
 
+pub mod account;
 mod arguments;
 mod build_vm;
 pub mod golden;
 pub mod golden_macos;
 pub(crate) mod steps;
 
+use std::cell::RefCell;
 use std::ffi::OsStr;
 use std::future::Future;
 use std::io::Write;
@@ -26,13 +28,14 @@ use crate::image::archive::context_archive;
 use crate::image::definition::resolve_definition;
 use crate::image::macos_base::MACOS_BASE;
 use crate::image::macos_golden::IMAGE_NAME;
-use crate::image::runner::{TEST_RUNNER_VARIABLE, declared_runner};
+use crate::image::runner::{DeclaredRunner, TEST_RUNNER_VARIABLE, declared_runner};
 use crate::instance::channel::{ChannelServer, exchange};
 use crate::instance::lock::{InstanceLock, LockError};
 use crate::instance::marshal::{MarshalLock, Remedy};
 use crate::instance::protocol::{Incoming, Request, Response};
 use crate::instance::roots::Roots;
 use crate::macos::count::ConfiguredPool;
+use crate::macos::softnet::OwnerMode;
 use crate::profile::{Os, Profile, host_refusal};
 use crate::runtime::docker::resolve_program;
 use crate::runtime::log::{Log, StderrLog};
@@ -41,6 +44,7 @@ use crate::runtime::tart::client::program_from_environment;
 use crate::runtime::tart::{TartClient, TartConfig, VmLauncher};
 use crate::start::{ANSWERS_WITHIN, LOCK_HELD_ELSEWHERE, signals, single_threaded_runtime};
 
+use account::{FailureCause, ImageAccount, ImageEnd, ImageOutcome, Stage, Tracker};
 use golden::{GoldenBuild, GoldenTimings};
 use golden_macos::{GoldenMacosBuild, MACOS_AGENT_DEADLINE, MACOS_PULL_BUDGET};
 use steps::{BuildLimits, BuildOutput, Steps};
@@ -157,6 +161,7 @@ pub fn build(request: &BuildRequest<'_>, err: &mut dyn Write) -> u8 {
                     output: BuildOutput::Inherit,
                     marshal,
                     stop,
+                    report: &|_| {},
                 }
                 .run()
                 .await
@@ -191,6 +196,9 @@ pub fn build(request: &BuildRequest<'_>, err: &mut dyn Write) -> u8 {
                         marshal,
                         stop,
                         progress: &|_| {},
+                        report: &|_| {},
+                        softnet_owner_mode: None,
+                        host_macos: None,
                     }
                     .run(),
                 )
@@ -241,6 +249,62 @@ pub struct GoldenVms<'a> {
     pub marshal: &'a MarshalLock,
     pub stop: watch::Receiver<Option<Instant>>,
     pub progress: &'a dyn Fn(&[GoldenVmProgress]),
+    /// told the account of every golden VM covered, in build order, at the start and
+    /// at each change.
+    pub report: &'a dyn Fn(&[ImageAccount]),
+    /// the owner and mode Softnet's file is judged to have, as a test gives it.
+    pub softnet_owner_mode: Option<OwnerMode>,
+    /// what reading this Mac's macOS version answers, as a test gives it; `sw_vers`
+    /// is asked when it is unset.
+    pub host_macos: Option<Result<String, String>>,
+}
+
+/// the accounts of the images one build covers, told as a whole.
+struct Covered<'a> {
+    images: RefCell<Vec<ImageAccount>>,
+    report: &'a dyn Fn(&[ImageAccount]),
+}
+
+impl<'a> Covered<'a> {
+    fn new(golden_vms: Vec<GoldenVmProgress>, report: &'a dyn Fn(&[ImageAccount])) -> Self {
+        let images = golden_vms
+            .iter()
+            .map(|vm| ImageAccount::waiting(&vm.name))
+            .collect();
+        let covered = Self {
+            images: RefCell::new(images),
+            report,
+        };
+        covered.report();
+        covered
+    }
+
+    fn report(&self) {
+        (self.report)(&self.images.borrow());
+    }
+
+    /// keeps what the build of the image at `at` told of it.
+    fn tell(&self, at: usize, account: &ImageAccount) {
+        if let Some(kept) = self.images.borrow_mut().get_mut(at) {
+            kept.clone_from(account);
+        }
+        self.report();
+    }
+
+    /// once the builds are over, an image without an end is one a stop kept from
+    /// starting.
+    fn settle(&self) {
+        let mut unstarted = false;
+        for image in self.images.borrow_mut().iter_mut() {
+            if image.end.is_none() {
+                image.end = Some(ImageEnd::NotStarted);
+                unstarted = true;
+            }
+        }
+        if unstarted {
+            self.report();
+        }
+    }
 }
 
 /// whether `pools` call for the golden Linux VM.
@@ -283,7 +347,15 @@ impl GoldenVms<'_> {
             marshal,
             stop,
             progress,
+            report,
+            softnet_owner_mode,
+            host_macos,
         } = self;
+        let covered = Covered::new(covered_golden_vms(image, &pools), report);
+        // in build order, so the golden macOS VM follows the golden Linux VM
+        let macos_at = usize::from(needs_linux(&pools));
+        let tell_linux = |account: &ImageAccount| covered.tell(0, account);
+        let tell_macos = |account: &ImageAccount| covered.tell(macos_at, account);
         let linux = needs_linux(&pools).then(|| {
             let linux = GoldenBuild {
                 client: client.clone(),
@@ -294,28 +366,64 @@ impl GoldenVms<'_> {
                 marshal,
                 timings: GoldenTimings::default(),
                 retired: RETIRED_BASE_PINS,
-                softnet_owner_mode: None,
+                softnet_owner_mode,
                 stop: stop.clone(),
+                report: &tell_linux,
             };
-            (image, async move { linux.run().await })
+            // boxed, as the macOS build below is: both inline would deepen the stack
+            // that polling the whole build takes
+            (image, async move { Box::pin(linux.run()).await })
         });
         let macos = needs_macos(&pools).then_some(async {
-            macos_build(client, launcher, pools, log, marshal, stop.clone())?
-                .run()
-                .await
+            match macos_inputs(host_macos) {
+                Ok((runner, host_macos)) => {
+                    let (client, timings) = macos_bounds(&client);
+                    let build = GoldenMacosBuild {
+                        client,
+                        launcher,
+                        base: MACOS_BASE,
+                        runner,
+                        pools,
+                        host_macos,
+                        log,
+                        marshal,
+                        timings,
+                        softnet_owner_mode,
+                        stop: stop.clone(),
+                        report: &tell_macos,
+                    };
+                    Box::pin(build.run()).await
+                }
+                Err(reason) => {
+                    let account = Tracker::new(IMAGE_NAME, &tell_macos);
+                    account.stage(Stage::Checking);
+                    Err(account.failed(FailureCause::Other, reason))
+                }
+            }
         });
-        run_in_order(linux, macos, &stop, progress).await
+        let outcome = run_in_order(linux, macos, &stop, progress, &|at| {
+            let images = covered.images.borrow();
+            images
+                .get(at)
+                .is_some_and(|image| image.outcome != ImageOutcome::Unchanged)
+        })
+        .await;
+        covered.settle();
+        outcome
     }
 }
 
 /// runs the golden Linux VM's build, then the golden macOS VM's unless a stop was asked
 /// for, reporting each one's outcome to `progress`; each step is a future, so the
-/// sequence runs without Tart.
+/// sequence runs without Tart. The error joins the failures, first those of the VMs,
+/// by their place in the build order, that `changed` says were replaced or left
+/// unknown, so a cut of the text keeps what happened to them.
 async fn run_in_order(
     linux: Option<(&str, impl Future<Output = Result<(), String>>)>,
     macos: Option<impl Future<Output = Result<(), String>>>,
     stop: &watch::Receiver<Option<Instant>>,
     progress: &dyn Fn(&[GoldenVmProgress]),
+    changed: &dyn Fn(usize) -> bool,
 ) -> Result<(), String> {
     let mut report = Report {
         covered: Vec::new(),
@@ -336,17 +444,23 @@ async fn run_in_order(
         }
     }
     if report.failures.is_empty() {
-        Ok(())
-    } else {
-        Err(report.failures.join("; "))
+        return Ok(());
     }
+    report.failures.sort_by_key(|(at, _)| !changed(*at));
+    let failures: Vec<String> = report
+        .failures
+        .into_iter()
+        .map(|(_, error)| error)
+        .collect();
+    Err(failures.join("; "))
 }
 
 /// the golden VMs a build covers and what each has come to, and the errors that
 /// ended some of them.
 struct Report<'a> {
     covered: Vec<GoldenVmProgress>,
-    failures: Vec<String>,
+    /// each failed VM's place in the build order, and its error.
+    failures: Vec<(usize, String)>,
     progress: &'a dyn Fn(&[GoldenVmProgress]),
 }
 
@@ -382,7 +496,7 @@ impl Report<'_> {
         let outcome = match result {
             Ok(()) => GoldenVmOutcome::Built,
             Err(error) => {
-                self.failures.push(error.clone());
+                self.failures.push((at, error.clone()));
                 if stop.borrow().is_some() {
                     GoldenVmOutcome::Cancelled
                 } else {
@@ -394,36 +508,25 @@ impl Report<'_> {
     }
 }
 
-/// the golden macOS VM's build, with the declared runner and this Mac's macOS
-/// version; the error says which of them could not be read.
-fn macos_build<'a>(
-    client: TartClient,
-    launcher: VmLauncher,
-    pools: Vec<ConfiguredPool>,
-    log: &'a dyn Log,
-    marshal: &'a MarshalLock,
-    stop: watch::Receiver<Option<Instant>>,
-) -> Result<GoldenMacosBuild<'a>, String> {
+/// the declared runner and this Mac's macOS version, which the golden macOS VM's
+/// build needs; the error says which of them could not be read.
+fn macos_inputs(
+    host_macos: Option<Result<String, String>>,
+) -> Result<(DeclaredRunner, String), String> {
     let requested = std::env::var(TEST_RUNNER_VARIABLE).ok();
     let runner = declared_runner(requested.as_deref())?;
-    let host_macos = host_macos_version()?;
+    let host_macos = host_macos.unwrap_or_else(host_macos_version)?;
+    Ok((runner, host_macos))
+}
+
+/// the client and bounds of the golden macOS VM's build, whose base is larger and
+/// boots more slowly than a Linux VM's.
+fn macos_bounds(client: &TartClient) -> (TartClient, GoldenTimings) {
     let mut timings = GoldenTimings::default();
     timings.agent.deadline = MACOS_AGENT_DEADLINE;
     let mut config = client.config().clone();
     config.limits.pull_budget = MACOS_PULL_BUDGET;
-    Ok(GoldenMacosBuild {
-        client: TartClient::new(config),
-        launcher,
-        base: MACOS_BASE,
-        runner,
-        pools,
-        host_macos,
-        log,
-        marshal,
-        timings,
-        softnet_owner_mode: None,
-        stop,
-    })
+    (TartClient::new(config), timings)
 }
 
 /// this Mac's macOS version, as `sw_vers -productVersion` prints it.
@@ -650,7 +753,14 @@ mod tests {
             let (_stop_sender, stop) = watch::channel(None);
             let linux = needs_linux(&all).then(|| (LINUX, ready(Ok(()))));
             let macos = needs_macos(&all).then(|| ready(Ok(())));
-            let result = run_in_order(linux, macos, &stop, &|covered| reports.tell(covered)).await;
+            let result = run_in_order(
+                linux,
+                macos,
+                &stop,
+                &|covered| reports.tell(covered),
+                &|_| false,
+            )
+            .await;
             assert_eq!(result, Ok(()));
             assert_eq!(
                 reports.0.borrow().first().cloned().unwrap_or_default(),
@@ -669,9 +779,15 @@ mod tests {
             during.replace(reports.latest());
             Ok(())
         };
-        let result = run_in_order(Some((LINUX, linux)), NO_STEP, &stop, &|covered| {
-            reports.tell(covered);
-        })
+        let result = run_in_order(
+            Some((LINUX, linux)),
+            NO_STEP,
+            &stop,
+            &|covered| {
+                reports.tell(covered);
+            },
+            &|_| false,
+        )
         .await;
         assert_eq!(result, Ok(()));
         assert_eq!(during.take(), [vm(LINUX, Building)]);
@@ -691,9 +807,15 @@ mod tests {
             during_macos.replace(reports.latest());
             Ok(())
         };
-        let result = run_in_order(Some((LINUX, linux)), Some(macos), &stop, &|covered| {
-            reports.tell(covered);
-        })
+        let result = run_in_order(
+            Some((LINUX, linux)),
+            Some(macos),
+            &stop,
+            &|covered| {
+                reports.tell(covered);
+            },
+            &|_| false,
+        )
         .await;
         assert_eq!(result, Ok(()));
         assert_eq!(
@@ -717,9 +839,15 @@ mod tests {
             during_macos.replace(reports.latest());
             Ok(())
         };
-        let result = run_in_order(Some((LINUX, linux)), Some(macos), &stop, &|covered| {
-            reports.tell(covered);
-        })
+        let result = run_in_order(
+            Some((LINUX, linux)),
+            Some(macos),
+            &stop,
+            &|covered| {
+                reports.tell(covered);
+            },
+            &|_| false,
+        )
         .await;
         assert_eq!(result, Err("the Linux build broke".to_string()));
         assert_eq!(
@@ -751,9 +879,15 @@ mod tests {
             macos_started.set(true);
             Ok(())
         };
-        let result = run_in_order(Some((LINUX, linux)), Some(macos), &stop, &|covered| {
-            reports.tell(covered);
-        })
+        let result = run_in_order(
+            Some((LINUX, linux)),
+            Some(macos),
+            &stop,
+            &|covered| {
+                reports.tell(covered);
+            },
+            &|_| false,
+        )
         .await;
         assert_eq!(result, Err("the build was aborted".to_string()));
         assert!(!macos_started.get());
@@ -778,6 +912,7 @@ mod tests {
             &|covered| {
                 reports.tell(covered);
             },
+            &|_| false,
         )
         .await;
         assert_eq!(result, Err("the build was aborted".to_string()));
@@ -785,6 +920,25 @@ mod tests {
             reports.latest(),
             [vm(LINUX, Built), vm(IMAGE_NAME, Cancelled)]
         );
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_joined_error_names_a_replaced_or_unknown_vm_first() {
+        let (_stop_sender, stop) = watch::channel(None);
+        for (changed, joined) in [
+            (&[][..], "linux; macos"),
+            (&[0], "linux; macos"),
+            (&[1], "macos; linux"),
+            (&[0, 1], "linux; macos"),
+        ] {
+            let linux = ready(Err("linux".to_string()));
+            let macos = ready(Err("macos".to_string()));
+            let result = run_in_order(Some((LINUX, linux)), Some(macos), &stop, &|_| {}, &|at| {
+                changed.contains(&at)
+            })
+            .await;
+            assert_eq!(result, Err(joined.to_string()), "{changed:?}");
+        }
     }
 
     #[test]

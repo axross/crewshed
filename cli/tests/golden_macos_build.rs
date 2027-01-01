@@ -11,19 +11,22 @@
 
 mod support;
 
+use std::cell::RefCell;
 use std::time::{Duration, UNIX_EPOCH};
 
+use crewshed_core::build::account::{FailureCause, ImageAccount, ImageEnd, ImageOutcome, Stage};
 use crewshed_core::build::golden_macos::GoldenMacosBuild;
 use crewshed_core::golden::macos::LAUNCHER;
 use crewshed_core::image::macos_base::MACOS_BASE;
+use crewshed_core::image::macos_golden::IMAGE_NAME;
 use crewshed_core::image::runner::DeclaredRunner;
 use crewshed_core::macos::count::ConfiguredPool;
 use crewshed_core::macos::name::{GOLDEN_MACOS_VM_VERSION, GoldenMacosName};
 use crewshed_core::macos::softnet::OwnerMode;
 use crewshed_core::profile::Os;
 use crewshed_core::runtime::fake::MemoryLog;
-use crewshed_core::runtime::tart::VmLauncher;
-use support::golden::{describe, quick_timings};
+use crewshed_core::runtime::tart::{TartClient, VmLauncher};
+use support::golden::{describe, quick_timings, stages, summary};
 use support::softnet::Host as SoftnetHost;
 use support::tart::{Fake, invocations};
 
@@ -49,6 +52,8 @@ struct Rig {
     host_macos: String,
     /// Marshal starts when a log line holds this.
     marshal_starts_at: Option<&'static str>,
+    /// every account a build told, the latest last.
+    reports: RefCell<Vec<ImageAccount>>,
 }
 
 impl Rig {
@@ -68,6 +73,7 @@ impl Rig {
             log: MemoryLog::default(),
             host_macos: "27.0".to_string(),
             marshal_starts_at: None,
+            reports: RefCell::new(Vec::new()),
         }
     }
 
@@ -107,6 +113,7 @@ impl Rig {
                     mode: 0o4755,
                 }),
                 stop,
+                report: &|account| self.reports.borrow_mut().push(account.clone()),
             }
             .run(),
         )
@@ -461,4 +468,146 @@ fn a_mac_older_than_the_base_refuses_the_build_before_anything_is_pulled() {
         )
     );
     assert!(!rig.calls().iter().any(|c| c.starts_with("pull ")));
+}
+
+fn failed_for(rig: &Rig) -> (ImageOutcome, FailureCause) {
+    match summary(rig.reports.borrow().last().unwrap()) {
+        (outcome, ImageEnd::Failed(failure)) => (outcome, failure.cause),
+        other => panic!("the image did not fail: {other:?}"),
+    }
+}
+
+#[test]
+fn the_account_of_a_macos_build_passes_its_stages_and_ends_replaced() {
+    let rig = Rig::new();
+    assert_eq!(build(&rig), Ok(()), "{:?}", rig.log.lines());
+    let reports = rig.reports.borrow();
+    assert_eq!(
+        stages(&reports, IMAGE_NAME),
+        [
+            Stage::Checking,
+            Stage::Pulling,
+            Stage::Preparing,
+            Stage::Committing,
+            Stage::Cleaning
+        ]
+    );
+    assert_eq!(
+        summary(reports.last().unwrap()),
+        (ImageOutcome::Replaced, ImageEnd::Succeeded)
+    );
+}
+
+#[test]
+fn a_macos_build_tells_apart_why_it_failed() {
+    let mut rig = Rig::new();
+    rig.host_macos = "1.0".to_string();
+    build(&rig).unwrap_err();
+    assert_eq!(
+        failed_for(&rig),
+        (ImageOutcome::Unchanged, FailureCause::HostUnsupported)
+    );
+
+    let rig = Rig::new();
+    rig.fake.script("fail-list", "listing went wrong");
+    build(&rig).unwrap_err();
+    assert_eq!(
+        failed_for(&rig),
+        (ImageOutcome::Unchanged, FailureCause::TartUnreachable)
+    );
+
+    let mut rig = Rig::new();
+    rig.marshal_starts_at = Some("Cloning the macOS base");
+    build(&rig).unwrap_err();
+    assert_eq!(
+        failed_for(&rig),
+        (ImageOutcome::Unchanged, FailureCause::Marshal)
+    );
+}
+
+#[test]
+fn the_end_of_a_macos_build_is_recorded_before_its_build_vm_is_removed() {
+    let rig = Rig::new();
+    rig.fake
+        .script("fail-exec-crewshed-install-runner", "it went wrong");
+    rig.fake.script("hang-delete", "");
+    let removing = async {
+        while !rig
+            .calls()
+            .iter()
+            .any(|call| call.starts_with("delete crewshed-build-macos-"))
+        {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap()
+        .block_on(async {
+            tokio::select! {
+                result = rig.run() => panic!("the build ended: {result:?}"),
+                done = tokio::time::timeout(Duration::from_secs(20), removing) => done.unwrap(),
+            }
+        });
+    assert_eq!(
+        failed_for(&rig),
+        (ImageOutcome::Unchanged, FailureCause::Other)
+    );
+}
+
+#[test]
+fn a_macos_rename_that_fails_after_taking_effect_is_a_failed_image_that_was_replaced() {
+    let rig = Rig::new();
+    rig.fake.script("rename_mode", "fail_after");
+    let error = build(&rig).unwrap_err();
+    assert!(
+        error.starts_with("the golden macOS VM was replaced: ")
+            && error.contains(" exists, though the build failed ("),
+        "{error}"
+    );
+    assert_eq!(
+        failed_for(&rig),
+        (ImageOutcome::Replaced, FailureCause::Other)
+    );
+    assert!(
+        rig.local_vms().contains(&old_golden()),
+        "nothing is retired"
+    );
+}
+
+#[test]
+fn a_stalled_macos_build_tells_apart_tart_from_the_network_and_the_guest() {
+    // the pull, the local clone, and the agent that never answers
+    for (script, stage, cause) in [
+        ("hang-pull", Stage::Pulling, FailureCause::Other),
+        (
+            "hang-clone",
+            Stage::Preparing,
+            FailureCause::TartUnreachable,
+        ),
+        ("hang-exec", Stage::Preparing, FailureCause::Other),
+    ] {
+        let mut rig = Rig::new();
+        // only the bound of the call that hangs is short; the agent's is already
+        let mut config = rig.fake.client.config().clone();
+        match script {
+            "hang-pull" => config.limits.pull_budget = Duration::from_secs(5),
+            "hang-clone" => config.limits.command_budget = Duration::from_secs(5),
+            _ => {}
+        }
+        rig.fake.client = TartClient::new(config);
+        rig.fake.script(script, "");
+        build(&rig).unwrap_err();
+        assert_eq!(
+            failed_for(&rig),
+            (ImageOutcome::Unchanged, cause),
+            "{script}"
+        );
+        assert_eq!(
+            rig.reports.borrow().last().unwrap().stage,
+            Some(stage),
+            "{script}"
+        );
+    }
 }

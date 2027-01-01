@@ -14,45 +14,79 @@ use tokio::time::Instant;
 use crate::golden::steps::GuestCall;
 use crate::instance::marshal::{MarshalLock, Remedy};
 use crate::macos::prerequisites::{
-    Check, VERSION_BUDGET, check_softnet, check_softnet_with, check_tart,
+    Cause, Check, Refusal, VERSION_BUDGET, check_softnet, check_softnet_with, check_tart,
 };
 use crate::macos::softnet::OwnerMode;
 use crate::runtime::clock::SystemClock;
 use crate::runtime::log::Log;
-use crate::runtime::scrub::scrub_error_text;
+use crate::runtime::scrub::{cut_chars, scrub_error_text};
 use crate::runtime::tart::boot::{BUILD_VM, BootEnd, boot_failure_text, wait_for_agent};
 use crate::runtime::tart::list::{VmEntry, VmSource};
 use crate::runtime::tart::teardown::{Stop, tear_down};
-use crate::runtime::tart::{Captured, HeldVm, TartClient, VmLauncher};
+use crate::runtime::tart::{Captured, HeldVm, TartClient, TartError, VmLauncher};
 
+use super::account::{Failure, FailureCause, ImageEnd, ImageOutcome, Tracker};
 use super::golden::GoldenTimings;
+
+/// how much of the client's error a failed rename's verdict carries, which leaves
+/// the verdicts of two golden VMs within what the agent keeps of a build's error.
+const RENAME_ERROR_CHARS: usize = 100;
 
 /// why a step ended the build.
 pub(super) enum Abort {
     /// a prerequisite is not met; nothing was changed.
-    Refused(String),
+    Refused(Failure),
     Stopped,
-    Failed(String),
-    /// the rename was cut short and a listing could not say whether it took effect.
-    CommitUnknown(String),
+    Failed(Failure),
+    /// a stop was asked for by the time the rename failed, and it had not taken
+    /// effect.
+    Interrupted(String),
+    /// the rename failed with no stop asked, and yet the golden name exists.
+    Replaced {
+        failure: Failure,
+        golden: String,
+    },
+    /// the rename did not succeed and a listing could not say whether it took effect.
+    CommitUnknown {
+        failure: Failure,
+        stopped: bool,
+    },
 }
 
 impl From<String> for Abort {
     fn from(reason: String) -> Self {
-        Self::Failed(reason)
+        Self::Failed(reason.into())
     }
 }
 
 impl Abort {
-    /// the build's refusal or failure, naming the VM it builds as `vm`, such as "the
-    /// golden VM".
-    pub(super) fn message(self, vm: &str) -> String {
+    /// how the image ended, with the build's refusal or failure naming the VM it
+    /// builds as `vm`, such as "the golden VM".
+    pub(super) fn end(self, vm: &str) -> ImageEnd {
+        let failed = |reason: &str| format!("{vm} build failed ({reason}), so {vm} is unchanged");
         match self {
-            Self::Refused(reason) | Self::CommitUnknown(reason) => reason,
-            Self::Stopped => {
-                format!("the build was stopped before {vm} was complete, so {vm} is unchanged")
-            }
-            Self::Failed(reason) => format!("{vm} build failed ({reason}), so {vm} is unchanged"),
+            Self::Refused(failure) => ImageEnd::Failed(failure),
+            Self::Stopped => ImageEnd::Cancelled(format!(
+                "the build was stopped before {vm} was complete, so {vm} is unchanged"
+            )),
+            Self::Failed(failure) => ImageEnd::Failed(Failure {
+                message: failed(&failure.message),
+                ..failure
+            }),
+            Self::Interrupted(reason) => ImageEnd::Cancelled(failed(&reason)),
+            // the verdict comes first, so a cut of the joined text keeps it
+            Self::Replaced { failure, golden } => ImageEnd::Failed(Failure {
+                message: format!(
+                    "{vm} was replaced: {golden} exists, though the build failed ({})",
+                    failure.message
+                ),
+                ..failure
+            }),
+            Self::CommitUnknown {
+                failure,
+                stopped: true,
+            } => ImageEnd::Cancelled(failure.message),
+            Self::CommitUnknown { failure, .. } => ImageEnd::Failed(failure),
         }
     }
 }
@@ -66,6 +100,39 @@ pub(super) struct Session {
 
 pub(super) fn text_of(error: &impl std::fmt::Display) -> String {
     scrub_error_text(&error.to_string(), "")
+}
+
+/// the failure of a `tart` call that this Mac answers by itself, worded as
+/// `message`: a client that cannot start is a host without Tart, one that runs out
+/// of its time is Tart not answering, and any other failure has the cause
+/// `otherwise`.
+pub(super) fn tart_failure(error: &TartError, otherwise: FailureCause, message: String) -> Failure {
+    let cause = match error {
+        TartError::Unavailable(_) => FailureCause::HostUnsupported,
+        TartError::TimedOut(_) => FailureCause::TartUnreachable,
+        _ => otherwise,
+    };
+    Failure { cause, message }
+}
+
+/// the failure of a call that the network or the guest can hold up, a pull or a
+/// guest call: running out of its time says nothing of Tart.
+fn held_up_failure(error: &TartError, message: String) -> Failure {
+    let cause = match error {
+        TartError::Unavailable(_) => FailureCause::HostUnsupported,
+        _ => FailureCause::Other,
+    };
+    Failure { cause, message }
+}
+
+/// the failure of a `tart pull` that says no more than the client did.
+pub(super) fn failed_pull(error: TartError) -> Failure {
+    held_up_failure(&error, text_of(&error))
+}
+
+/// the failure of a `tart` call that says no more than the client did.
+pub(super) fn failed_tart(error: TartError) -> Failure {
+    tart_failure(&error, FailureCause::Other, text_of(&error))
 }
 
 /// what a golden build shares with its build VM's steps.
@@ -84,25 +151,40 @@ pub(super) struct BuildVm<'a> {
 impl BuildVm<'_> {
     /// checks Tart and Softnet as `start` does, warning on each warning, and returns
     /// the versions they report.
-    pub(super) async fn tart_and_softnet(&self) -> Result<(String, String), String> {
-        let tart = self.accepted(check_tart(self.client).await)?;
+    pub(super) async fn tart_and_softnet(&self) -> Result<(String, String), Failure> {
+        let tart = self
+            .accepted(check_tart(self.client).await)
+            .map_err(|refusal| Failure {
+                cause: match refusal.cause {
+                    Cause::NotAnswering => FailureCause::TartUnreachable,
+                    _ => FailureCause::HostUnsupported,
+                },
+                message: refusal.message,
+            })?;
         let path = self.client.config().path.as_deref();
-        let softnet = self.accepted(match self.softnet_owner_mode {
-            Some(owner_mode) => check_softnet_with(path, Some(owner_mode), VERSION_BUDGET).await,
-            None => check_softnet(path).await,
-        })?;
+        let softnet = self
+            .accepted(match self.softnet_owner_mode {
+                Some(owner_mode) => {
+                    check_softnet_with(path, Some(owner_mode), VERSION_BUDGET).await
+                }
+                None => check_softnet(path).await,
+            })
+            .map_err(|refusal| Failure {
+                cause: FailureCause::HostUnsupported,
+                message: refusal.message,
+            })?;
         Ok((tart, softnet))
     }
 
     /// the version of a check that lets the build run, warning when it carries one.
-    fn accepted(&self, check: Check) -> Result<String, String> {
+    fn accepted(&self, check: Check) -> Result<String, Refusal> {
         match check {
             Check::Pass { version } => Ok(version),
             Check::Warn { version, message } => {
                 self.log.warn(&message);
                 Ok(version)
             }
-            Check::Refuse(refusal) => Err(refusal.message),
+            Check::Refuse(refusal) => Err(refusal),
         }
     }
 
@@ -114,14 +196,14 @@ impl BuildVm<'_> {
 
     /// runs `work` until it ends or a stop is asked for, which drops it, killing the
     /// client it runs.
-    pub(super) async fn guard<T>(
+    pub(super) async fn guard<T, E: Into<Failure>>(
         &self,
-        work: impl Future<Output = Result<T, String>>,
+        work: impl Future<Output = Result<T, E>>,
     ) -> Result<T, Abort> {
         tokio::select! {
             biased;
             _ = self.stopped() => Err(Abort::Stopped),
-            done = work => done.map_err(Abort::Failed),
+            done = work => done.map_err(|error| Abort::Failed(error.into())),
         }
     }
 
@@ -130,7 +212,7 @@ impl BuildVm<'_> {
     /// would otherwise hold beside its own copy of `work`.
     pub(super) async fn check(
         &self,
-        work: impl Future<Output = Result<(), String>>,
+        work: impl Future<Output = Result<(), Failure>>,
     ) -> Result<(), Abort> {
         tokio::select! {
             biased;
@@ -143,7 +225,7 @@ impl BuildVm<'_> {
     pub(super) fn check_marshal(&self) -> Result<(), Abort> {
         self.marshal
             .refusal(Remedy::Build)
-            .map_or(Ok(()), |refusal| Err(Abort::Refused(refusal)))
+            .map_or(Ok(()), |refusal| Err(refused_for_marshal(refusal)))
     }
 
     /// whether Marshal's lock is free for one deletion of a clean-up; when it is not,
@@ -166,12 +248,12 @@ impl BuildVm<'_> {
         &self,
         leftovers: impl Fn(&[VmEntry]) -> Vec<&VmEntry>,
         what: &str,
-    ) -> Result<(), String> {
+    ) -> Result<(), Failure> {
         let entries = self
             .client
             .list()
             .await
-            .map_err(|error| format!("the VMs could not be listed ({})", text_of(&error)))?;
+            .map_err(|error| listing_failed(&error))?;
         for leftover in leftovers(&entries) {
             let name = &leftover.name;
             if !self.may_delete(&format!("{what} {name}")) {
@@ -201,9 +283,9 @@ impl BuildVm<'_> {
     ) {
         match self.guard(delete_old()).await {
             Ok(()) => {}
-            Err(Abort::Failed(reason)) => self
+            Err(Abort::Failed(failure)) => self
                 .log
-                .warn(&format!("{reason}; the next build tries again.")),
+                .warn(&format!("{}; the next build tries again.", failure.message)),
             Err(_) => self.log.info(skipped),
         }
     }
@@ -212,11 +294,15 @@ impl BuildVm<'_> {
     pub(super) async fn boot(&self, session: &mut Session, vm: &str) -> Result<(), Abort> {
         self.log.info(&format!("Booting the build VM {vm}."));
         let held = HeldVm::start(self.client, self.launcher, vm).map_err(|error| {
-            Abort::Failed(boot_failure_text(
-                BUILD_VM,
-                vm,
-                &BootEnd::NotStarted(text_of(&error)),
-            ))
+            let message = boot_failure_text(BUILD_VM, vm, &BootEnd::NotStarted(text_of(&error)));
+            match self.launcher {
+                VmLauncher::Direct => {
+                    Abort::Failed(tart_failure(&error, FailureCause::Other, message))
+                }
+                // the shim is this program, so its failing to start says nothing of Tart
+                #[cfg(unix)]
+                VmLauncher::Shim(_) => Abort::from(message),
+            }
         })?;
         let held = session.held.insert(held);
         let waited = wait_for_agent(self.client, &SystemClock, self.timings.agent, vm, held);
@@ -237,13 +323,18 @@ impl BuildVm<'_> {
         input: Option<&[u8]>,
         budget: Duration,
         failure: &str,
-    ) -> Result<Captured, String> {
+    ) -> Result<Captured, Failure> {
         let answer = self
             .client
             .exec(vm, command, input, budget)
             .await
-            .map_err(|error| format!("{failure}: {}", text_of(&error)))?;
-        answer.checked(failure).map_err(|error| error.to_string())
+            .map_err(|error| {
+                let message = format!("{failure}: {}", text_of(&error));
+                held_up_failure(&error, message)
+            })?;
+        answer
+            .checked(failure)
+            .map_err(|error| error.to_string().into())
     }
 
     /// runs one guest call and returns what it printed, a failure naming `what`.
@@ -252,7 +343,7 @@ impl BuildVm<'_> {
         vm: &str,
         call: &GuestCall,
         what: &str,
-    ) -> Result<Captured, String> {
+    ) -> Result<Captured, Failure> {
         self.exec_checked(
             vm,
             &call.command,
@@ -281,7 +372,10 @@ impl BuildVm<'_> {
             self.client
                 .stop(vm, timings.shutdown_grace, timings.shutdown_budget)
                 .await
-                .map_err(|error| format!("shutting the build VM down failed: {}", text_of(&error)))
+                .map_err(|error| {
+                    let message = format!("shutting the build VM down failed: {}", text_of(&error));
+                    tart_failure(&error, FailureCause::Other, message)
+                })
         })
         .await?;
         let Some(held) = &session.held else {
@@ -303,21 +397,25 @@ impl BuildVm<'_> {
 
     /// renames the build VM to the golden name, which commits the build, unless
     /// Marshal's lock is not free by then. A rename cut short by a stop gets a few
-    /// seconds to finish, and a listing then says whether it took effect.
+    /// seconds to finish. A rename that does not succeed is judged by a listing,
+    /// unless its client never started: one that took effect succeeds when a stop had
+    /// been asked by then, and fails the build otherwise.
     pub(super) async fn commit(
         &self,
         session: &mut Session,
         vm: &str,
         golden: &str,
+        account: &Tracker<'_>,
     ) -> Result<(), Abort> {
         if let Some(refusal) = self.marshal.refusal(Remedy::Build) {
-            return Err(Abort::Refused(format!(
+            return Err(refused_for_marshal(format!(
                 "the build VM was not renamed to {golden}, since {refusal}"
             )));
         }
         self.log
             .info(&format!("Renaming the build VM {vm} to {golden}."));
         let timings = self.timings;
+        account.outcome(ImageOutcome::Unknown);
         let finished = {
             let mut rename = pin!(self.client.rename(vm, golden));
             tokio::select! {
@@ -330,44 +428,79 @@ impl BuildVm<'_> {
                 }
             }
         };
-        match finished {
+        let failure = match finished {
             Some(Ok(())) => {
                 session.vm = None;
-                Ok(())
+                account.outcome(ImageOutcome::Replaced);
+                return Ok(());
             }
-            Some(Err(error)) => Err(Abort::Failed(format!(
-                "renaming the build VM failed: {}",
-                text_of(&error)
-            ))),
-            None => self.decide_commit(session, vm, golden).await,
+            Some(Err(error)) => {
+                let failure = tart_failure(
+                    &error,
+                    FailureCause::Other,
+                    format!(
+                        "renaming the build VM failed: {}",
+                        cut_chars(text_of(&error), RENAME_ERROR_CHARS)
+                    ),
+                );
+                if matches!(error, TartError::Unavailable(_)) {
+                    // the client never started, so there is no commit to look for
+                    account.outcome(ImageOutcome::Unchanged);
+                    return Err(if self.stop.borrow().is_some() {
+                        Abort::Interrupted(failure.message)
+                    } else {
+                        Abort::Failed(failure)
+                    });
+                }
+                Some(failure)
+            }
+            None => None,
+        };
+        let stopped = self.stop.borrow().is_some();
+        // the `tart rename` client has ended by now, so the listing is not racing it
+        let listed = match tokio::time::timeout(timings.commit_listing, self.client.list()).await {
+            Ok(listed) => listed.map_err(|error| listing_failed(&error).cause),
+            Err(_) => Err(FailureCause::TartUnreachable),
+        };
+        let entries = match listed {
+            Ok(entries) => entries,
+            // the build VM stays recorded: deleting it by its own name is safe whether or
+            // not the rename took effect, and never reaches the golden name
+            Err(cause) => {
+                let cut = failure.map_or_else(
+                    || "the rename was stopped".to_string(),
+                    |failure| failure.message,
+                );
+                // the verdict and its guidance come first, so a cut of the joined
+                // text keeps them
+                let message = format!(
+                    "commit unknown: `tart list` shows whether {golden} exists; the VMs could \
+                     not be listed after this: {cut}; the build VM {vm} is also deleted by its \
+                     own name, with a warning if that fails"
+                );
+                return Err(Abort::CommitUnknown {
+                    failure: Failure { cause, message },
+                    stopped,
+                });
+            }
+        };
+        if has_local(&entries, golden) {
+            session.vm = None;
+            account.outcome(ImageOutcome::Replaced);
+            return match failure {
+                Some(failure) if !stopped => Err(Abort::Replaced {
+                    failure,
+                    golden: golden.to_string(),
+                }),
+                _ => Ok(()),
+            };
         }
-    }
-
-    /// after a rename cut short, whether the golden name exists says if it committed.
-    /// The `tart rename` client has ended by now, so the listing is not racing it.
-    async fn decide_commit(
-        &self,
-        session: &mut Session,
-        vm: &str,
-        golden: &str,
-    ) -> Result<(), Abort> {
-        let listed = tokio::time::timeout(self.timings.commit_listing, self.client.list()).await;
-        match listed {
-            Ok(Ok(entries)) if has_local(&entries, golden) => {
-                session.vm = None;
-                Ok(())
-            }
-            Ok(Ok(_)) => Err(Abort::Stopped),
-            _ => {
-                // the build VM stays recorded: deleting it by its own name is safe whether or
-                // not the rename took effect, and never reaches the golden name
-                Err(Abort::CommitUnknown(format!(
-                    "commit unknown: the rename was stopped and the VMs could not be listed; \
-                     `tart list` shows whether {golden} exists, and the build VM {vm} is also \
-                     deleted by its own name, with a warning if that fails"
-                )))
-            }
-        }
+        account.outcome(ImageOutcome::Unchanged);
+        Err(match failure {
+            Some(failure) if stopped => Abort::Interrupted(failure.message),
+            Some(failure) => Abort::Failed(failure),
+            None => Abort::Stopped,
+        })
     }
 
     /// deletes the build VM, if the build has not committed it, within the cleanup
@@ -389,6 +522,19 @@ impl BuildVm<'_> {
             held.close_liveness();
         }
     }
+}
+
+fn refused_for_marshal(message: String) -> Abort {
+    Abort::Refused(Failure {
+        cause: FailureCause::Marshal,
+        message,
+    })
+}
+
+/// the failure of a listing, which Tart not answering also is.
+pub(super) fn listing_failed(error: &TartError) -> Failure {
+    let message = format!("the VMs could not be listed ({})", text_of(error));
+    tart_failure(error, FailureCause::TartUnreachable, message)
 }
 
 pub(super) fn has_local(entries: &[VmEntry], name: &str) -> bool {

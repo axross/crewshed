@@ -15,6 +15,7 @@ use crate::golden::macos::{
 };
 use crate::golden::steps::GuestCall;
 use crate::image::macos_base::{BASE_REPOSITORY, MacosBase, host_refusal};
+use crate::image::macos_golden::IMAGE_NAME;
 use crate::image::runner::DeclaredRunner;
 use crate::instance::marshal::MarshalLock;
 use crate::macos::count::{ConfiguredPool, count_macos_vms, listed_vms};
@@ -25,7 +26,8 @@ use crate::runtime::tart::list::{VmEntry, VmSource};
 use crate::runtime::tart::{TartClient, VmLauncher};
 use crate::validate::MAX_MACOS_VMS;
 
-use super::build_vm::{Abort, BuildVm, Session, text_of};
+use super::account::{Failure, FailureCause, ImageAccount, ImageEnd, Stage, Tracker};
+use super::build_vm::{Abort, BuildVm, Session, failed_pull, failed_tart, listing_failed, text_of};
 use super::golden::GoldenTimings;
 
 const PROVISIONING_STEPS: usize = 5;
@@ -53,6 +55,8 @@ pub struct GoldenMacosBuild<'a> {
     /// the owner and mode Softnet's file is judged to have, as a test gives it.
     pub softnet_owner_mode: Option<OwnerMode>,
     pub stop: watch::Receiver<Option<Instant>>,
+    /// told the golden macOS VM's account at the start and at each change.
+    pub report: &'a dyn Fn(&ImageAccount),
 }
 
 impl GoldenMacosBuild<'_> {
@@ -68,17 +72,23 @@ impl GoldenMacosBuild<'_> {
         }
     }
 
-    /// runs the build until the golden macOS VM is committed; the error says why not.
+    /// runs the build until the golden macOS VM is committed. The error says why the
+    /// build failed, which for a rename that did not succeed can be with the VM
+    /// replaced, or unknown; the account tells which.
     pub async fn run(&self) -> Result<(), String> {
+        let account = Tracker::new(IMAGE_NAME, self.report);
         let mut session = Session::default();
-        let Err(abort) = self.make(&mut session).await else {
+        let Err(abort) = self.make(&mut session, &account).await else {
             return Ok(());
         };
+        // recorded ahead of the removal, during which a stop must not change it
+        let message = account.end(abort.end("the golden macOS VM"));
         self.vm().remove_build_vm(&session).await;
-        Err(abort.message("the golden macOS VM"))
+        Err(message)
     }
 
-    async fn make(&self, session: &mut Session) -> Result<(), Abort> {
+    async fn make(&self, session: &mut Session, account: &Tracker<'_>) -> Result<(), Abort> {
+        account.stage(Stage::Checking);
         self.vm().check(self.check_prerequisites()).await?;
         self.vm()
             .guard(
@@ -94,37 +104,38 @@ impl GoldenMacosBuild<'_> {
         // looked at again after the count, directly before the pull
         self.vm().check_marshal()?;
         let base = self.base.reference();
+        account.stage(Stage::Pulling);
         self.log.info(&format!("Pulling {base}."));
         self.vm()
-            .guard(async { self.client.pull(&base).await.map_err(|e| text_of(&e)) })
+            .guard(async { self.client.pull(&base).await.map_err(failed_pull) })
             .await?;
         let vm = build_name(SystemTime::now());
         session.vm = Some(vm.clone());
+        account.stage(Stage::Preparing);
         self.log
             .info(&format!("Cloning the macOS base to the build VM {vm}."));
         self.vm()
-            .guard(async {
-                self.client
-                    .clone_vm(&base, &vm)
-                    .await
-                    .map_err(|e| text_of(&e))
-            })
+            .guard(async { self.client.clone_vm(&base, &vm).await.map_err(failed_tart) })
             .await?;
         self.vm().boot(session, &vm).await?;
         self.provision(&vm).await?;
         let built = SystemTime::now();
+        account.stage(Stage::Committing);
         self.vm()
             .shut_down(session, &vm, &flush_disk_call())
             .await?;
         let golden = GoldenMacosName::at(GOLDEN_MACOS_VM_VERSION, &self.runner.version, built)
             .ok_or_else(|| {
-                Abort::Failed(format!(
+                Abort::from(format!(
                     "the declared runner version {} is not three numbers",
                     self.runner.version
                 ))
             })?
             .to_string();
-        self.vm().commit(session, &vm, &golden).await?;
+        self.vm().commit(session, &vm, &golden, account).await?;
+        // nothing after the commit can fail the image
+        account.end(ImageEnd::Succeeded);
+        account.stage(Stage::Cleaning);
         self.log.info(&format!(
             "The golden macOS VM {golden} is built, with runner {} inside.",
             self.runner.version
@@ -140,10 +151,13 @@ impl GoldenMacosBuild<'_> {
     }
 
     /// Tart and Softnet, and the host's macOS against the base's.
-    async fn check_prerequisites(&self) -> Result<(), String> {
+    async fn check_prerequisites(&self) -> Result<(), Failure> {
         let (tart, softnet) = self.vm().tart_and_softnet().await?;
         if let Some(refusal) = host_refusal(&self.base, &self.host_macos) {
-            return Err(refusal);
+            return Err(Failure {
+                cause: FailureCause::HostUnsupported,
+                message: refusal,
+            });
         }
         self.log
             .info(&format!("Using Tart {tart} and Softnet {softnet}."));
@@ -151,12 +165,12 @@ impl GoldenMacosBuild<'_> {
     }
 
     /// refuses the build while two macOS VMs count against the limit.
-    async fn check_limit(&self) -> Result<(), String> {
+    async fn check_limit(&self) -> Result<(), Failure> {
         let entries = self
             .client
             .list()
             .await
-            .map_err(|error| format!("the VMs could not be listed ({})", text_of(&error)))?;
+            .map_err(|error| listing_failed(&error))?;
         let count = count_macos_vms(&listed_vms(&entries), &self.pools, &self.client).await;
         if !count.has_free_place() {
             let names: Vec<&str> = count.counted().iter().map(|vm| vm.name.as_str()).collect();
@@ -165,7 +179,8 @@ impl GoldenMacosBuild<'_> {
                  macOS build VM was created; stop or delete one of them and build again",
                 count.total(),
                 names.join(", ")
-            ));
+            )
+            .into());
         }
         Ok(())
     }

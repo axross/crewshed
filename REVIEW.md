@@ -518,14 +518,24 @@ Apply the lens for each kind of file in the diff, leaving aside
   shim), and a leftover at the next `start`, each reporting the diagnostic gap. A
   fourth export-less deletion of a VM, or any of the three that reports no gap, is a
   finding (see [Tart backend](./docs/core/tart-backend.md#tart-backend), the paragraph "Evidence a
-  VM loses"). The sink checks refuse and never create, repair, or relax, and a new
-  log line, warning, or channel answer names only the pool, the container, and the
-  gap, never bundle contents. The exporter child and each of its clients, the
-  `docker` clients on axpc and the `tart exec` clients on axmc, end by their
+  VM loses"). The sink checks refuse and never create, repair, or relax.
+
+  Diagnostic warnings and log lines are limited to the gap and the affected
+  pool and target (container or VM). Channel answers follow the same
+  limit with one exception. Only [v3 diagnostic answers](./docs/core/protocol-v3.md#logs-diagnostics-and-host-checks)
+  may also report export destinations and diagnostic counts. These answers may
+  also report room for new bundles and operation outcomes. The exception covers
+  `diagnostics.collect` results returned by [v3 operation methods](./docs/core/protocol-v3.md#operations).
+  Neither warnings nor log lines may reveal individual bundle names or
+  diagnostic contents. The same ban applies to every answer.
+
+  The exporter child and each of its clients, the `docker` clients on axpc and
+  the `tart exec` clients on axmc, end by their
   deadline and with `start`; a new wait in that path that has no bound,
   or that polls for liveness instead of a closed pipe or a process handle, is a
   finding (see [Diagnostics](./docs/core/diagnostics.md#diagnostics) and
   [Security](./docs/security/local-agent.md#diagnostic-evidence-stays-private)).
+
 - **Image contract.** A change to the run contract, which is the argument lists,
   the launcher, and the labels the library reads, or to what the runner image must
   provide for it, such as a path, user, group, or tool the launcher or a job

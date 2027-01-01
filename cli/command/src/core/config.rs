@@ -2,7 +2,6 @@ use std::cell::RefCell;
 use std::io::{self, Read};
 use std::path::Path;
 
-use crewshed_client::VERSION;
 use crewshed_client::connection::CallError;
 use crewshed_client::error::{Problem, ReasonCode, RpcError};
 use crewshed_client::find::Finder;
@@ -12,46 +11,14 @@ use crewshed_client::params::{
 use crewshed_client::result::{ConfigApplied, ConfigCheck, ConfigRead, OrPreview, PoolEffect};
 use crewshed_config::MAX_CONFIG_BYTES;
 use serde::Serialize;
-use serde::de::DeserializeOwned;
 use tokio::time::Instant;
 
 use super::{
-    Failure, READ_WITHIN, core_program, ensure_started, no_core, offline, operations, read_by,
-    require, unanswered,
+    Failure, READ_WITHIN, core_program, ensure_started, no_core, offline, online, operations,
+    read_by, require, unanswered,
 };
 use crate::args::{ConfigSource, ConfigWrite, Invocation};
 use crate::output::{Output, preview_words};
-
-async fn online<T: DeserializeOwned>(
-    finder: &Finder,
-    method: &str,
-    params: &impl Serialize,
-    output: &mut Output<'_>,
-) -> Result<Option<T>, Failure> {
-    let query = async {
-        let Ok(Some(reached)) = finder.find().await else {
-            return Ok(None);
-        };
-        if reached.connection.hello().version != VERSION {
-            return Ok(None);
-        }
-        require(&reached, method, output)?;
-        match reached.connection.call(method, params).await {
-            Ok(answer) => Ok(Some(answer)),
-            Err(CallError::Silent | CallError::Closed | CallError::TooLong) => Ok(None),
-            Err(error) => Err(unanswered(error)),
-        }
-    };
-    let answer = read_by(Instant::now() + READ_WITHIN, query).await;
-    match answer {
-        Err(error) if error.data.reason != ReasonCode::CoreSilent.into() => Err(error),
-        Ok(Some(result)) => Ok(Some(result)),
-        _ => {
-            output.note("the core could not be used. Reading the configuration offline.");
-            Ok(None)
-        }
-    }
-}
 
 fn problems(lines: &mut Vec<String>, problems: &[Problem], omitted: u32) {
     for problem in problems {

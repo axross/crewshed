@@ -24,6 +24,7 @@ pub mod event;
 pub mod find;
 mod limits;
 pub mod lock;
+pub mod logs;
 pub mod loss;
 pub mod operation;
 pub mod params;

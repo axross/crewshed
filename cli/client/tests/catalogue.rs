@@ -14,8 +14,10 @@ use crewshed_client::catalogue::{Description, describe};
 use crewshed_client::envelope::MAX_ID_CHARS;
 use crewshed_client::error::{Category, ErrorData, Problem, ReasonCode, StoreFault};
 use crewshed_client::event::{Changes, Content, Removals, Update};
+use crewshed_client::logs::{LogList, LogRead};
 use crewshed_client::loss::{Accept, Evidence, Loss, RunnerRef};
 use crewshed_client::operation::{CancelledBy, Operation, OperationState, Progress, Report};
+use crewshed_client::params::LogParams;
 use crewshed_client::params::{
     CancelParams, ClientInfo, ConfigApplyParams, ConfigCheckParams, ConfigEditParams,
     ConfigReloadParams, Edit, HelloParams, NoParams, OperationParams, ParamError, Params,
@@ -776,6 +778,33 @@ fn samples() -> BTreeMap<&'static str, (Vec<Value>, Vec<Value>)> {
             ),
         ),
         (
+            "logs.list",
+            (
+                none(),
+                vec![written(&LogList {
+                    logs: vec!["crewshed-20261227000000000-1.log".into()],
+                })],
+            ),
+        ),
+        (
+            "logs.read",
+            (
+                params(&[
+                    LogParams::default(),
+                    LogParams {
+                        log: Some("crewshed-20261227000000000-1234567890.log".into()),
+                    },
+                ]),
+                vec![
+                    written(&LogRead::default()),
+                    written(&LogRead {
+                        log: Some("crewshed-20261227000000000-1.log".into()),
+                        lines: "first\nsecond\n".into(),
+                    }),
+                ],
+            ),
+        ),
+        (
             "settings.get",
             (
                 none(),
@@ -853,6 +882,8 @@ fn the_catalogue_lists_exactly_the_methods_and_topics() {
             "tokens.verify",
             "settings.get",
             "settings.set",
+            "logs.list",
+            "logs.read",
         ]
     );
     let topics: Vec<&str> = description
@@ -1269,7 +1300,8 @@ fn read(method: &str, params: &Value) -> Result<Value, ParamError> {
     match method {
         "core.hello" => to::<HelloParams>(params),
         "core.ping" | "core.status" | "core.describe" | "state.get" | "operations.list"
-        | "tokens.list" | "config.read" | "settings.get" => to::<NoParams>(params),
+        | "tokens.list" | "config.read" | "settings.get" | "logs.list" => to::<NoParams>(params),
+        "logs.read" => to::<LogParams>(params),
         "settings.set" => to::<SettingsParams>(params),
         "config.check" => to::<ConfigCheckParams>(params),
         "config.edit" => to::<ConfigEditParams>(params),
@@ -1328,6 +1360,25 @@ fn fields() -> Vec<Field> {
     });
     let repository = format!("{}/{}", a(100), "b".repeat(100));
     let mut all = vec![
+        field(
+            "logs.read",
+            json!({"log":""}),
+            "params.log",
+            owned(&[
+                "crewshed-20261227000000000-1.log",
+                "crewshed-20261227000000000-1234567890.log",
+            ]),
+            owned(&[
+                "",
+                "../Planted",
+                "app-20261227000000000-1.log",
+                "crewshed-20261227000000000-1.log\n",
+                "crewshed-20261227000000000-.log",
+                "crewshed-20261227000000000-12345678901.log",
+                "crewshed-20261227000000000-２.log",
+                "crewshed-20261227000000000-1xlog",
+            ]),
+        ),
         field(
             "core.hello",
             hello.clone(),
@@ -1542,6 +1593,7 @@ fn each_text_field_takes_what_its_limit_says_in_the_schema_and_the_check() {
     }
     // a field that can be left out can be `null`.
     for (method, params) in [
+        ("logs.read", json!({"log": null})),
         ("runners.start", json!({"request_key": null})),
         ("core.stop", json!({"request_key": null})),
         (

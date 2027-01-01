@@ -22,6 +22,7 @@ pub(crate) const CLIENT_VERSION: Limit = Limit::new(1, 64, Characters::VisibleAs
 pub(crate) const REQUEST_KEY: Limit = Limit::new(1, MAX_REQUEST_KEY_CHARS, Characters::Any);
 pub(crate) const OPERATION: Limit = Limit::new(1, 64, Characters::Any);
 pub(crate) const SUBSCRIPTION: Limit = Limit::new(1, 64, Characters::Any);
+pub(crate) const LOG: Limit = Limit::new(32, 41, Characters::Log);
 pub(crate) const ORGANIZATION: Limit = Limit::new(1, MAX_LOGIN_CHARS, Characters::Login);
 /// an owner and a name, each of which has a limit of its own.
 pub(crate) const REPOSITORY: Limit = Limit::new(
@@ -72,6 +73,7 @@ impl Limit {
 
 #[derive(Debug, Clone, Copy)]
 enum Characters {
+    Log,
     Any,
     /// `a` to `z`, `0` to `9` and `_`, the first a letter.
     Kind,
@@ -92,6 +94,7 @@ impl Characters {
     fn pattern(self) -> Option<String> {
         let pattern = match self {
             Self::Any => return None,
+            Self::Log => r"^crewshed-[0-9]{17}-[0-9]{1,10}\.log$",
             Self::Kind => "^[a-z][a-z0-9_]*$",
             Self::PrintableAscii => "^[ -~]*$",
             Self::VisibleAscii => "^[!-~]*$",
@@ -117,6 +120,7 @@ impl Characters {
         let all = |takes: fn(u8) -> bool| text.bytes().all(takes);
         match self {
             Self::Any => true,
+            Self::Log => crate::logs::is_log_name(text),
             Self::Kind => {
                 text.starts_with(|first: char| first.is_ascii_lowercase())
                     && all(|byte| {

@@ -1,0 +1,327 @@
+use std::fs;
+use std::io;
+use std::path::PathBuf;
+
+use super::files::{Directory, LogError, is_log_name};
+use crate::{attempt, connection};
+
+const FIRST: &str = "crewshed-20261227235959999-1.log";
+const LAST: &str = "crewshed-20261228000000000-1234567890.log";
+
+struct Fixture {
+    root: PathBuf,
+    path: PathBuf,
+    #[cfg(unix)]
+    uid: u32,
+}
+
+impl Fixture {
+    fn new() -> io::Result<Self> {
+        let root = std::env::temp_dir().canonicalize()?.join(attempt::new_id());
+        fs::create_dir(&root)?;
+        #[cfg(unix)]
+        use std::os::unix::fs::MetadataExt;
+        Ok(Self {
+            path: root.join("logs"),
+            #[cfg(unix)]
+            uid: root.metadata()?.uid(),
+            root,
+        })
+    }
+
+    fn logs(&self) -> Directory<'_> {
+        Directory {
+            path: &self.path,
+            #[cfg(unix)]
+            uid: self.uid,
+        }
+    }
+
+    fn write(&self, name: &str, text: &str) -> io::Result<()> {
+        fs::create_dir_all(&self.path)?;
+        let path = self.path.join(name);
+        fs::write(&path, text)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&self.path, fs::Permissions::from_mode(0o700))?;
+            fs::set_permissions(path, fs::Permissions::from_mode(0o600))?;
+        }
+        Ok(())
+    }
+}
+
+impl Drop for Fixture {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.root);
+    }
+}
+
+#[test]
+fn only_core_timestamps_and_one_to_ten_ascii_pid_digits_are_selectors() -> io::Result<()> {
+    assert!(is_log_name(FIRST));
+    assert!(is_log_name(LAST));
+    let fixture = Fixture::new()?;
+    for name in [
+        "crewshed-20261228000000000-.log",
+        "crewshed-20261228000000000-12345678901.log",
+        "crewshed-2026122800000000-123.log",
+        "crewshed-202612280000000000-123.log",
+        "crewshed-20261228000000000-１２.log",
+        "crewshed-20261228000000000-1.log\n",
+        "crewshed-20261228000000000-1/2.log",
+        "crewshed-20261228000000000-1\\2.log",
+        "../crewshed-20261228000000000-1.log",
+        "app-20261228000000000-123.log",
+    ] {
+        assert!(matches!(
+            fixture.logs().read(Some(name), None),
+            Err(LogError::InvalidParameter)
+        ));
+    }
+    Ok(())
+}
+
+#[test]
+fn an_absent_folder_stays_absent_and_only_an_explicit_name_fails() -> io::Result<()> {
+    let fixture = Fixture::new()?;
+    assert_eq!(fixture.logs().list(), Ok(Vec::new()));
+    assert!(matches!(fixture.logs().read(None, None), Ok(None)));
+    assert!(matches!(
+        fixture.logs().read(Some(FIRST), None),
+        Err(LogError::UnknownLog)
+    ));
+    assert!(!fixture.path.try_exists()?);
+    Ok(())
+}
+
+#[test]
+fn a_named_file_wins_over_the_active_log_which_wins_over_the_newest() -> io::Result<()> {
+    let fixture = Fixture::new()?;
+    fixture.write(LAST, "second\n")?;
+    fixture.write(FIRST, "first\n")?;
+    fixture.write("app-20261228000000001-1.log", "app")?;
+    fixture.write("crewshed-other.log", "other")?;
+    fs::create_dir(fixture.path.join("crewshed-20261228000000002-1.log"))?;
+    let logs = fixture.logs();
+    assert_eq!(logs.list(), Ok(vec![LAST.to_owned(), FIRST.to_owned()]));
+    for (requested, active, expected, text) in [
+        (None, None, LAST, "second\n"),
+        (None, Some(FIRST), FIRST, "first\n"),
+        (Some(LAST), Some(FIRST), LAST, "second\n"),
+    ] {
+        let read = logs.read(requested, active).ok().flatten();
+        assert_eq!(
+            read.as_ref()
+                .map(|log| (log.name.as_str(), log.text.as_str())),
+            Some((expected, text))
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn an_unavailable_active_log_never_defaults_to_an_older_file() -> io::Result<()> {
+    let fixture = Fixture::new()?;
+    fixture.write(FIRST, "older")?;
+    let logs = fixture.logs();
+    assert!(matches!(
+        logs.read(None, Some(LAST)),
+        Err(LogError::Unreadable)
+    ));
+    fixture.write(LAST, "active")?;
+    fs::hard_link(fixture.path.join(LAST), fixture.root.join("outside"))?;
+    assert!(matches!(
+        logs.read(None, Some(LAST)),
+        Err(LogError::Unreadable)
+    ));
+    for (requested, active) in [(Some(FIRST), Some(LAST)), (None, None)] {
+        let log = logs.read(requested, active).ok().flatten();
+        assert!(log.is_some_and(|log| log.name == FIRST && log.text == "older"));
+    }
+    fs::remove_file(fixture.path.join(FIRST))?;
+    assert!(matches!(logs.read(None, Some(LAST)), Ok(None)));
+    Ok(())
+}
+
+#[test]
+fn masked_text_and_line_breaks_survive_but_controls_and_token_shapes_do_not() -> io::Result<()> {
+    let fixture = Fixture::new()?;
+    let token = format!("ghp_{}", "a".repeat(16));
+    fixture.write(
+        FIRST,
+        &format!("日本語 <masked>\n\n{token}\x1b[31m\r\u{009b}\u{202e}!"),
+    )?;
+    let log = fixture.logs().read(None, None).ok().flatten();
+    assert_eq!(
+        log.as_ref().map(|log| log.text.as_str()),
+        Some("日本語 <masked>\n\n<masked>�[31m���!")
+    );
+    Ok(())
+}
+
+#[test]
+fn escaped_text_and_the_request_id_count_towards_the_last_byte() -> io::Result<()> {
+    use crate::envelope::{Id, JsonRpc, Outcome, Response};
+    use serde_json::json;
+
+    let fixture = Fixture::new()?;
+    fixture.write(FIRST, "a\n\"b\"\\\x1b")?;
+    let Some(log) = fixture.logs().read(None, None).ok().flatten() else {
+        return Err(io::Error::other("missing fixture log"));
+    };
+    let id = Id::Text("a\\b".into());
+    let frame = Response {
+        jsonrpc: JsonRpc::V2,
+        id: Some(id.clone()),
+        outcome: Outcome::Result(json!({"log":FIRST, "lines":log.text})),
+    };
+    let room = connection::MAX_MESSAGE_BYTES - serde_json::to_vec(&frame)?.len() - 1;
+    let check = |extra| {
+        super::check_size(
+            Some(&id),
+            json!({"log":FIRST,"lines":""}),
+            log.encoded_content + extra,
+        )
+    };
+    assert!(check(room).is_ok());
+    assert!(check(room + 1).is_err());
+    Ok(())
+}
+
+#[test]
+fn an_oversized_file_fails_without_a_partial_result() -> io::Result<()> {
+    let fixture = Fixture::new()?;
+    fixture.write(FIRST, "")?;
+    fs::OpenOptions::new()
+        .write(true)
+        .open(fixture.path.join(FIRST))?
+        .set_len(connection::MAX_MESSAGE_BYTES as u64 + 1)?;
+    assert!(matches!(
+        fixture.logs().read(None, None),
+        Err(LogError::TooLarge)
+    ));
+    Ok(())
+}
+
+#[test]
+fn the_json_size_of_displayed_text_decides_whether_a_large_log_fits() -> io::Result<()> {
+    let fixture = Fixture::new()?;
+    let size = 9 * 1024 * 1024;
+    fixture.write(FIRST, &"\\".repeat(size))?;
+    assert!(matches!(
+        fixture.logs().read(None, None),
+        Err(LogError::TooLarge)
+    ));
+    let text = "a".repeat(size);
+    fixture.write(FIRST, &text)?;
+    let log = fixture.logs().read(None, None).ok().flatten();
+    assert!(log.is_some_and(|log| log.text == text));
+    Ok(())
+}
+
+#[test]
+fn invalid_utf8_fails_without_substituting_the_active_log() -> io::Result<()> {
+    let fixture = Fixture::new()?;
+    fixture.write(FIRST, "active")?;
+    fixture.write(LAST, "")?;
+    fs::write(fixture.path.join(LAST), b"partial\xff")?;
+    assert!(matches!(
+        fixture.logs().read(Some(LAST), Some(FIRST)),
+        Err(LogError::Unreadable)
+    ));
+    Ok(())
+}
+
+#[test]
+fn a_hard_link_to_a_private_file_is_neither_listed_nor_read() -> io::Result<()> {
+    let fixture = Fixture::new()?;
+    fixture.write(FIRST, "private")?;
+    fixture.write(LAST, "active")?;
+    fs::hard_link(fixture.path.join(FIRST), fixture.root.join("outside"))?;
+    assert_eq!(fixture.logs().list(), Ok(vec![LAST.to_owned()]));
+    assert!(matches!(
+        fixture.logs().read(Some(FIRST), Some(LAST)),
+        Err(LogError::UnknownLog)
+    ));
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn a_symlink_above_the_log_directory_blocks_listing_and_reading() -> io::Result<()> {
+    let fixture = Fixture::new()?;
+    fixture.write(FIRST, "private")?;
+    let alias = fixture.root.join("alias");
+    std::os::unix::fs::symlink(&fixture.root, &alias)?;
+    let logs = Directory {
+        path: &alias.join("logs"),
+        ..fixture.logs()
+    };
+    assert_eq!(logs.list(), Err(LogError::Unreadable));
+    assert!(matches!(
+        logs.read(Some(FIRST), None),
+        Err(LogError::Unreadable)
+    ));
+    Ok(())
+}
+
+#[cfg(windows)]
+#[test]
+fn a_locked_older_log_cannot_block_the_active_read() -> io::Result<()> {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    let fixture = Fixture::new()?;
+    fixture.write(FIRST, "older")?;
+    fixture.write(LAST, "active")?;
+    let _held = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(fixture.path.join(FIRST))?;
+    let log = fixture.logs().read(None, Some(LAST)).ok().flatten();
+    assert!(log.is_some_and(|log| log.name == LAST && log.text == "active"));
+    Ok(())
+}
+
+#[cfg(windows)]
+#[test]
+fn a_parent_cannot_be_replaced_with_a_junction_during_a_visit() -> io::Result<()> {
+    let mut fixture = Fixture::new()?;
+    let parent = fixture.root.join("parent");
+    let moved = fixture.root.join("moved");
+    fixture.path = parent.join("logs");
+    fixture.write(FIRST, "private")?;
+    fixture.logs().try_replacing_ancestor(&parent, &moved)?;
+    fs::rename(parent, moved)
+}
+
+#[cfg(unix)]
+#[test]
+fn links_and_open_permissions_never_turn_into_readable_logs() -> io::Result<()> {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+
+    let fixture = Fixture::new()?;
+    fixture.write(FIRST, "private")?;
+    let first = fixture.path.join(FIRST);
+    symlink(&first, fixture.path.join(LAST))?;
+    let logs = fixture.logs();
+    assert_eq!(logs.list(), Ok(vec![FIRST.to_owned()]));
+    assert!(matches!(
+        logs.read(Some(LAST), Some(FIRST)),
+        Err(LogError::UnknownLog)
+    ));
+    fs::set_permissions(&first, fs::Permissions::from_mode(0o644))?;
+    assert_eq!(logs.list(), Ok(Vec::new()));
+    assert!(matches!(
+        logs.read(Some(FIRST), None),
+        Err(LogError::UnknownLog)
+    ));
+    fs::set_permissions(&fixture.path, fs::Permissions::from_mode(0o755))?;
+    assert_eq!(logs.list(), Err(LogError::Unreadable));
+    let moved = fixture.root.join("elsewhere");
+    fs::rename(&fixture.path, &moved)?;
+    fs::set_permissions(&moved, fs::Permissions::from_mode(0o700))?;
+    symlink(moved, &fixture.path)?;
+    assert_eq!(logs.list(), Err(LogError::Unreadable));
+    Ok(())
+}

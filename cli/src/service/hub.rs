@@ -3,6 +3,7 @@
 //! and says when the core ends.
 
 use std::collections::VecDeque;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::SystemTime;
@@ -39,6 +40,7 @@ pub(super) enum Ask {
     Restart(StopParams),
     Tokens(tokens::Request),
     Inspect(Option<ConfigCheckParams>),
+    Logs(Option<crewshed_client::params::LogParams>),
     Edit(crewshed_client::params::ConfigEditParams),
     Apply(crewshed_client::params::ConfigApplyParams),
     Reload(crewshed_client::params::ConfigReloadParams),
@@ -149,6 +151,7 @@ pub(super) enum Flow {
 pub(super) const STOPPED: &str = "stopped";
 
 pub(super) struct Hub {
+    pub(super) log: Option<watch::Receiver<PathBuf>>,
     pub(super) fleet: runners::Fleet,
     run: Run,
     configured: Configured,
@@ -169,6 +172,7 @@ impl Hub {
         let operations = Operations::new(&run.run_id);
         let first = view::state(&run, &configured, 1, Vec::new());
         Self {
+            log: None,
             run,
             configured,
             fleet: runners::Fleet::default(),
@@ -460,6 +464,7 @@ impl Hub {
             | Ask::Reload(_)
             | Ask::Tokens(_)
             | Ask::Inspect(_)
+            | Ask::Logs(_)
             | Ask::Setting(_)
                 if self.fleet.ending =>
             {
@@ -470,6 +475,7 @@ impl Hub {
             Ask::Apply(params) => self.write_config(origin, params.into(), reply),
             Ask::Reload(params) => self.write_config(origin, params.into(), reply),
             Ask::Inspect(params) => self.inspect_config(params, reply),
+            Ask::Logs(params) => self.inspect_logs(params, reply),
             Ask::Tokens(request) => {
                 const MAX_QUEUED: usize = 32;
                 if self.token_calls.len() >= MAX_QUEUED {

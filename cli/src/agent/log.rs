@@ -14,7 +14,6 @@ use crate::runtime::name::stamp;
 
 struct Current {
     file: Option<File>,
-    path: PathBuf,
     written: u64,
     /// when the newest file was named, so the next is named later.
     named: SystemTime,
@@ -29,6 +28,7 @@ const RETRY_EVERY: Duration = Duration::from_secs(30);
 
 /// the log the agent writes through.
 pub struct AgentLog {
+    path: tokio::sync::watch::Sender<PathBuf>,
     masks: Masks,
     directory: PathBuf,
     max_bytes: u64,
@@ -43,13 +43,13 @@ impl AgentLog {
         let named = SystemTime::now();
         let raw = create_log_file(directory, named)?;
         let log = Self {
+            path: tokio::sync::watch::Sender::new(raw.path.clone()),
             masks: Masks::default(),
             directory: directory.to_path_buf(),
             max_bytes,
             retry_every: RETRY_EVERY,
             current: RefCell::new(Current {
                 file: Some(raw.file),
-                path: raw.path.clone(),
                 written: 0,
                 named,
                 lost: 0,
@@ -72,7 +72,12 @@ impl AgentLog {
     /// the file being written now.
     #[must_use]
     pub fn path(&self) -> PathBuf {
-        self.current.borrow().path.clone()
+        self.path.borrow().clone()
+    }
+
+    #[cfg(feature = "service")]
+    pub(crate) fn active_path(&self) -> tokio::sync::watch::Receiver<PathBuf> {
+        self.path.subscribe()
     }
 
     fn record(&self, prefix: &str, line: &str) -> String {
@@ -157,7 +162,7 @@ impl AgentLog {
     /// line is written through it and not through [`Log::warn`].
     fn continue_with(&self, current: &mut Current, raw: RawLog, at: SystemTime) {
         current.file = Some(raw.file);
-        current.path = raw.path;
+        self.path.send_replace(raw.path);
         current.written = 0;
         current.named = at;
         if let Some(failure) = raw.pruning_failed {

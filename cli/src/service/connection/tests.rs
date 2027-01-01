@@ -35,6 +35,84 @@ fn core() -> Core {
     Core::start(Limits::default())
 }
 
+#[tokio::test]
+async fn the_core_reads_the_active_file_after_rotation_and_rejects_bad_selectors() {
+    use crate::agent::log::AgentLog;
+    use crate::runtime::log::Log;
+    use crate::service::testing::Folder;
+
+    let folder = Folder::new();
+    let log = AgentLog::open(&folder.path().join("logs"), 512).unwrap();
+    let core = Core::start_with(Limits::default(), |hub| hub.log = Some(log.active_path()));
+    let mut peer = core.peer().await;
+    let before = peer.ask("state.get", json!({})).await;
+    let first = peer.ask("logs.read", json!({})).await["result"].clone();
+    assert!(first["lines"].as_str().unwrap().contains("Logging to "));
+    log.info(&"a".repeat(500));
+    let current = peer.ask("logs.read", json!({"log":null})).await;
+    let name = current["result"]["log"].as_str().unwrap();
+    assert_eq!(Some(name), log.path().file_name().and_then(|n| n.to_str()));
+    assert_ne!(name, first["log"]);
+    let listed = peer.ask("logs.list", json!({})).await;
+    assert_eq!(listed["result"]["logs"], json!([name, first["log"]]));
+    let named = peer.ask("logs.read", json!({"log":first["log"]})).await;
+    assert_eq!(named["result"], first);
+    for bad in ["../Planted", "crewshed-20261227000000000-12345678901.log"] {
+        let refused = peer.ask("logs.read", json!({"log":bad})).await;
+        assert_eq!(reason(&refused), "invalid_parameter");
+        assert_eq!(refused["error"]["data"]["place"], "params.log");
+        assert!(!refused.to_string().contains(bad));
+    }
+    let missing = peer
+        .ask(
+            "logs.read",
+            json!({"log":"crewshed-20261227000000000-1.log"}),
+        )
+        .await;
+    assert_eq!(reason(&missing), "unknown_log");
+    let after = peer.ask("state.get", json!({})).await;
+    assert_eq!(before["result"], after["result"]);
+}
+
+#[tokio::test]
+async fn a_log_reply_must_fit_with_its_escaped_id_and_final_newline() {
+    use crate::agent::log::AgentLog;
+    use crate::service::testing::Folder;
+
+    let folder = Folder::new();
+    let log = AgentLog::open(&folder.path().join("logs"), AgentLog::default_max_bytes()).unwrap();
+    let core = Core::start_with(Limits::default(), |hub| hub.log = Some(log.active_path()));
+    let mut peer = core.peer().await;
+    let path = log.path();
+    let name = path.file_name().unwrap().to_str().unwrap();
+    let id = "read-\\\"";
+    let request = json!({"jsonrpc":"2.0","id":id,"method":"logs.read","params":{}}).to_string();
+    let empty = json!({"jsonrpc":"2.0","id":id,"result":{"log":name,"lines":""}});
+    let room = MAX_MESSAGE_BYTES - empty.to_string().len() - 1;
+    let mut text = "\\".repeat(room / 2);
+    if !room.is_multiple_of(2) {
+        text.push('a');
+    }
+    std::fs::write(&path, &text).unwrap();
+    peer.send_line(&request).await;
+    let fits = peer.read().await;
+    assert_eq!(fits["id"], id);
+    assert!(fits["result"]["lines"].as_str() == Some(text.as_str()));
+    text.push('x');
+    std::fs::write(path, text).unwrap();
+    peer.send_line(&request).await;
+    let refused = peer.read().await;
+    assert_eq!(refused["id"], id);
+    assert!(refused.get("result").is_none());
+    assert_eq!(reason(&refused), "answer_too_large");
+    assert!(
+        refused["error"]["data"]["next_step"]
+            .as_str()
+            .unwrap()
+            .contains("crewshed logs path")
+    );
+}
+
 /// lets every task that can go on do so, without moving the clock.
 async fn settle() {
     for _ in 0..50 {
@@ -96,6 +174,8 @@ async fn the_handshake_lists_what_is_served_and_no_more() {
             "tokens.verify",
             "settings.get",
             "settings.set",
+            "logs.list",
+            "logs.read",
         ])
     );
     let answer = peer.ask("core.describe", json!({})).await;

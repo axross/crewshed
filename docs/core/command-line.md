@@ -41,6 +41,20 @@ release holds. The development build supports these commands, each with
 | `config`     | `show`, `check`, `create`, `apply`, `reload`, `set`, `unset`, `add-pool`, `remove-pool`, `add-volume`, `remove-volume` |
 | `tokens`     | `list`, `set`, `remove`, `verify`                                                                                      |
 | `settings`   | `list`, `set`, `unset`                                                                                                 |
+| `logs`       | `path`, `list`, `show` without `--follow`                                                                              |
+
+`crewshed logs path` prints the local log folder (`path` in JSON).
+`crewshed logs list` prints one core log name per line, newest first.
+Pass a name to `crewshed logs show` to print that file's masked lines.
+Without a name, the command reads the active log or the newest one after a
+stop. With no files, it prints nothing and succeeds. The log commands never
+start a core. See [log results](./protocol-v3.md#logs-diagnostics-and-host-checks)
+for the JSON fields and file checks.
+
+If the command cannot read the log or finds invalid UTF-8, it exits with
+code 13 (`operation_failed`) and prints no partial text.
+If the encoded answer exceeds 16 MiB, the command also exits with code 13.
+Use `crewshed logs path` to find the file and read it directly.
 
 `crewshed describe` prints the [output schemas](#output) without contacting a core.
 The development build uses the [exit codes](#exit-codes) for the errors it

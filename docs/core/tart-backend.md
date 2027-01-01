@@ -35,12 +35,12 @@ build second decides, whatever its versions. It matches when its golden VM versi
 and image contract version are the library's, and a runner version that differs is not a
 mismatch, as for an image. The runner's release date, which its age counts from, is
 the [runner record](./macos-pools.md#the-runner-record)'s for the version in the name,
-and a version the record lacks gives the warning of an unknown runner age. It feeds
-the image check's outcomes, so the texts and refusals are today's, naming the golden
-VM instead of an image: no golden VM is missing, and one built for another golden VM
-version or contract version is mismatched and asks for a rebuild. A unit test in
-`image::check` pins the case of a
-golden VM whose old runner asks for a rebuild.
+and a version the record lacks gives the warning of an unknown runner age. The golden
+VM check feeds the image check's outcomes, so the texts and refusals are today's,
+naming the golden VM instead of an image: no golden VM is missing, and one built for
+another golden VM version or contract version is mismatched and asks for a rebuild. A
+unit test in `image::check` pins the case of a golden VM whose old runner asks for a
+rebuild.
 
 **A slot's cycle.** `prepare_job_host` takes these steps and answers `Ready`,
 `Failed`, or `Held`:

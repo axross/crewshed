@@ -24,7 +24,7 @@ been verified yet. See [macOS with Tart](../runner-hosts/index.md#macos-with-tar
 - [How does the runtime choose a backend, register a runner, place CPUs and recycle a slot?](./pool-runtime.md)
 - [Which Docker commands, isolation and resource limits implement a container job?](./docker-backend.md)
 - [How do the golden VM, job VM, shim and host prerequisites work together?](./tart-backend.md)
-- [Which image labels, checks and ages permit a pool to start?](./runner-images.md)
+- [Which image labels, checks and ages permit a pool to start, and what does a host lack to run jobs?](./runner-images.md)
 - [Which sizing, base-image and VM-count rules apply to building and running a macOS job?](./macos-pools.md)
 - [What does a build replace, and what happens to the previous image on failure?](./build-images.md)
 - [When is evidence exported, retained or lost after a job or a host failure?](./diagnostics.md)

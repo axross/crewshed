@@ -1,7 +1,7 @@
 ---
 type: Specification
 title: "Runner image compatibility and freshness"
-description: "Which image labels, checks and ages permit a pool to start?"
+description: "Which image labels, checks and ages permit a pool to start, and what does a host lack to run jobs?"
 ---
 
 # Runner image compatibility and freshness
@@ -197,8 +197,8 @@ record lacks.
 The library's `readiness` module judges what a host lacks: `check` gives every check
 and image, and `images` the images alone. Nothing calls it yet;
 [#363](https://github.com/axross/crewshed/issues/363) adds the `host check` and
-`images list` commands that do. It reads and changes nothing else, and it takes the
-time, the clients, this Mac's macOS version and the base pin from its caller.
+`images list` commands that do. It only reads and changes nothing. It takes the time,
+the clients, this Mac's macOS version and the base pin from its caller.
 
 | Check         | Host    | What it reads                                                                                                                  |
 | ------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------ |
@@ -236,6 +236,7 @@ every finding.
 | Any other runner warning, an unknown runner age, or a macOS base 30 or more days old   | Update Crewshed, then `images build`                                                      |
 | An image 7 or more days old, or one without a build time, which Crewshed did not build | `images build`                                                                            |
 
-An image that could not be checked because Docker or Tart is missing or does not
-answer is `unknown` and takes that program's next step. An image is otherwise
+Every image that could not be checked is `unknown`. When the `docker` or `tart` check
+failed, the image takes that check's next step. When Docker answers and the image
+could not be read, its next step is `docker image inspect`. An image is otherwise
 `present`, `missing` or `unusable`, with today's lines and warnings.

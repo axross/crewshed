@@ -514,7 +514,7 @@ fn sentence(text: &str) -> String {
         .flat_map(char::to_uppercase)
         .chain(characters)
         .collect();
-    if !sentence.ends_with('.') {
+    if !sentence.ends_with(['.', '?', '!']) {
         sentence.push('.');
     }
     sentence
@@ -613,7 +613,14 @@ fn info_finding(info: Result<Captured, TartError>) -> Option<Finding> {
     let silent = |text: String| Some(failed(Row::Silent(Program::Docker), text));
     match info {
         Ok(answer) if answer.succeeded() => None,
-        Ok(answer) => silent(format!("`docker info` failed: {}", answer.error_text())),
+        Ok(answer) => {
+            // a real client also prints its own section on standard output
+            let mut cause = scrub_error_text(&answer.stderr, "");
+            if cause.is_empty() {
+                cause = answer.error_text();
+            }
+            silent(format!("`docker info` failed: {cause}"))
+        }
         Err(TartError::Unavailable(error)) => Some(failed(
             Row::Missing(Program::Docker),
             format!(
@@ -1094,5 +1101,33 @@ mod tests {
         let error = TartError::WaitFailed(std::io::Error::other("no child process"));
         let found = info_finding(Err(error)).map(|finding| finding.row);
         assert_eq!(found, Some(Row::Silent(Program::Docker)));
+    }
+
+    #[test]
+    fn a_docker_info_that_says_nothing_on_standard_error_is_quoted_from_standard_output() {
+        let answer = Captured {
+            code: Some(1),
+            stdout: "the daemon is starting".to_string(),
+            stderr: "\n".to_string(),
+            stdout_cut: false,
+            stderr_cut: false,
+        };
+        let found = info_finding(Ok(answer)).map(|finding| finding.text);
+        assert_eq!(
+            found.as_deref(),
+            Some("`docker info` failed: the daemon is starting")
+        );
+    }
+
+    #[test]
+    fn a_message_that_already_ends_its_sentence_gets_no_period() {
+        for (text, expected) in [
+            ("done", "Done."),
+            ("done.", "Done."),
+            ("running?", "Running?"),
+            ("stopped!", "Stopped!"),
+        ] {
+            assert_eq!(sentence(text), expected);
+        }
     }
 }

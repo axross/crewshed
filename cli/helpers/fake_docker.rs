@@ -24,7 +24,9 @@
 //!   also prints a long line to standard error;
 //! - `daemon_down` fails every `info`, `image inspect` and `image ls`, each saying on
 //!   standard error that the daemon cannot be reached, and `inspect_fails` and
-//!   `image_ls_fails` fail that one image call the same way.
+//!   `image_ls_fails` fail that one image call the same way. With
+//!   `info_client_section`, a failing `info` also prints the start of the client's
+//!   own section on standard output, as a real client does.
 //!
 //! a `stop_hangs` stop ignores the grace period: it waits without stopping
 //! anything, as a container that ignores its stop signal makes `docker stop` wait;
@@ -123,7 +125,10 @@ fn run() -> Result<u8, String> {
         _ => false,
     };
     if refused {
-        return Ok(unreachable_daemon());
+        return Ok(match words.first() {
+            Some(&"info") => unreachable_info(&dir),
+            _ => unreachable_daemon(),
+        });
     }
     match words.as_slice() {
         ["info", ..] => info(&dir),
@@ -179,7 +184,16 @@ fn info(dir: &Path) -> Result<u8, String> {
     }
     fs::write(dir.join("info_failures"), (remaining - 1).to_string())
         .map_err(|error| error.to_string())?;
-    Ok(unreachable_daemon())
+    Ok(unreachable_info(dir))
+}
+
+/// fails `info` as [`unreachable_daemon`] does, after the client's own section
+/// where the test asks for it.
+fn unreachable_info(dir: &Path) -> u8 {
+    if exists(dir, "info_client_section") {
+        let _ = writeln!(std::io::stdout(), "Client:\n Version: 29.0.0");
+    }
+    unreachable_daemon()
 }
 
 /// fails a call as a client does whose daemon cannot be reached.

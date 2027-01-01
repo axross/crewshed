@@ -480,15 +480,15 @@ async fn a_docker_that_is_missing_or_does_not_answer_gives_its_step_to_both_chec
     let report = judge_windows(&docker, Some(&plan), declared_released()).await;
     assert_eq!(ended(only(&report, CheckKind::Docker)), PASSED);
     docker.script("info_failures", "1");
+    docker.script("info_client_section", "");
     let report = judge_windows(&docker, Some(&plan), declared_released()).await;
     let daemon = only(&report, CheckKind::Docker);
     assert_eq!(ended(daemon), failing(NextStep::StartDocker));
-    assert!(
-        daemon
-            .message
-            .contains("Cannot connect to the Docker daemon"),
-        "{}",
-        daemon.message
+    // the cause alone, not the client's own section on standard output
+    assert_eq!(
+        daemon.message,
+        "`docker info` failed: Cannot connect to the Docker daemon. Is the docker daemon \
+         running?"
     );
     // an image that was read is judged, whatever `info` said
     assert_eq!(image(&report, IMAGE).presence, Presence::Present);

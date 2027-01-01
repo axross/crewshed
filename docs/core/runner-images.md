@@ -240,6 +240,6 @@ Every image that could not be checked is `unknown`. Where the `docker` or `tart`
 check failed, such an image takes that check's next step, while a judged image keeps
 its own. When Docker answers and the image could not be read, its next step is
 `docker image inspect`. An image that was checked is `present`, `missing` or
-`unusable`. It has the lines `status` prints for it, without the `warning` lines, and
-lists its warnings apart. A Docker image also warns here of an unknown runner age,
-which `status` does not show for it.
+`unusable`. It has the lines the agent's snapshot carries for it, and lists its
+warnings apart. A Docker image also warns here of an unknown runner age, which
+`status` does not show for it.

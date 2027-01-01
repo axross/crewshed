@@ -249,7 +249,7 @@ impl Drop for Forget<'_> {
 pub struct Connection {
     hello: Hello,
     sender: Sender,
-    tasks: [JoinHandle<()>; 3],
+    _tasks: Tasks,
 }
 
 impl fmt::Debug for Connection {
@@ -260,10 +260,19 @@ impl fmt::Debug for Connection {
     }
 }
 
-impl Drop for Connection {
+// Own the stream halves even while a caller can cancel core.hello.
+struct Tasks {
+    writing: JoinHandle<()>,
+    reading: JoinHandle<()>,
+    pinging: Option<JoinHandle<()>>,
+}
+
+impl Drop for Tasks {
     fn drop(&mut self) {
-        for task in &self.tasks {
-            task.abort();
+        self.writing.abort();
+        self.reading.abort();
+        if let Some(pinging) = &self.pinging {
+            pinging.abort();
         }
     }
 }
@@ -370,6 +379,11 @@ where
         notifications,
         open,
     ));
+    let mut tasks = Tasks {
+        writing,
+        reading,
+        pinging: None,
+    };
     let sender = Sender {
         shared: Arc::clone(&shared),
         lines,
@@ -394,25 +408,17 @@ where
         Ok(Ok(result)) => {
             serde_json::from_value::<Hello>(result).map_err(|_| ConnectError::NotProtocol)
         }
-    };
-    let hello = match hello {
-        Ok(hello) => hello,
-        Err(error) => {
-            writing.abort();
-            reading.abort();
-            return Err(error);
-        }
-    };
-    let pinging = tokio::spawn(ping(
+    }?;
+    tasks.pinging = Some(tokio::spawn(ping(
         sender.clone(),
         asked + PING_EVERY,
-        writing.abort_handle(),
-        reading.abort_handle(),
-    ));
+        tasks.writing.abort_handle(),
+        tasks.reading.abort_handle(),
+    )));
     let connection = Connection {
         hello,
         sender,
-        tasks: [writing, reading, pinging],
+        _tasks: tasks,
     };
     Ok((connection, receiver))
 }

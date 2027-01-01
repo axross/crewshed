@@ -14,6 +14,16 @@ use crate::validate::Plan;
 pub(super) const MAX_INSPECTIONS: usize = 4;
 
 impl Hub {
+    pub(super) fn poll_log(&mut self, poll: super::super::connection::LogPoll) {
+        if self.inspections.len() >= MAX_INSPECTIONS {
+            poll.defer();
+            return;
+        }
+        let active = self.log.as_ref().map(|log| log.borrow().clone());
+        self.inspections
+            .spawn_blocking(move || poll.run(active.as_deref()));
+    }
+
     pub(super) fn inspect_logs(
         &mut self,
         params: Option<crewshed_client::params::LogParams>,

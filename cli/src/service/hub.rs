@@ -136,6 +136,7 @@ pub(super) struct Call {
 /// what reaches the hub.
 pub(super) enum ToHub {
     Call(Box<Call>),
+    Follow(super::connection::LogPoll),
     /// a connection has ended, so what it left here to wait has nobody to answer.
     Left,
 }
@@ -343,6 +344,14 @@ impl Hub {
                         engine.apply(&mut self.fleet, &self.configured);
                         continue;
                     };
+                    if let ToHub::Follow(poll) = told {
+                        if !self.fleet.ending {
+                            self.poll_log(poll);
+                        } else {
+                            poll.defer();
+                        }
+                        continue;
+                    }
                     engine.inspect(&mut self.fleet, &mut self.configured);
                     let flow = self.take(told);
                     self.publish();
@@ -442,6 +451,10 @@ impl Hub {
     fn take(&mut self, told: ToHub) -> Flow {
         match told {
             ToHub::Call(call) => self.handle(*call),
+            ToHub::Follow(poll) => {
+                poll.defer();
+                Flow::Continue
+            }
             ToHub::Left => {
                 self.drop_write_preview();
                 self.drop_abandoned_preview();

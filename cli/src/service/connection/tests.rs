@@ -143,7 +143,7 @@ async fn the_handshake_lists_what_is_served_and_no_more() {
     assert_eq!(result["version"], 3);
     assert_eq!(result["core_version"], "9.9.9");
     assert_eq!(result["run_id"], RUN_ID);
-    assert_eq!(result["topics"], json!(["state"]));
+    assert_eq!(result["topics"], json!(["state", "logs"]));
     assert_eq!(
         result["methods"],
         json!([
@@ -1549,4 +1549,115 @@ async fn the_core_runs_one_token_request_and_queues_32_across_clients() {
         retried["result"]["preview"]["tokens"],
         json!([{"repository":"o/r"}])
     );
+}
+
+#[tokio::test]
+async fn a_log_subscription_drains_the_old_file_and_only_follows_its_selector() {
+    use crate::agent::log::AgentLog;
+    use crate::runtime::log::Log;
+    use crate::service::testing::Folder;
+
+    let folder = Folder::new();
+    let log = AgentLog::open(&folder.path().join("logs"), 1024).unwrap();
+    let limits = Limits {
+        subscriptions: 1,
+        ..Limits::default()
+    };
+    let core = Core::start_with(limits, |hub| hub.log = Some(log.active_path()));
+    let mut reader = core.peer().await;
+    let old = log.path();
+    let name = old.file_name().unwrap().to_str().unwrap();
+    for params in [
+        json!({"topic":"logs","log":"../Planted"}),
+        json!({"topic":"logs","log":"crewshed-20261227000000000-12345678901.log"}),
+        json!({"topic":"state","log":name}),
+    ] {
+        let refused = reader.ask("events.subscribe", params).await;
+        assert_eq!(reason(&refused), "invalid_parameter");
+        assert_eq!(refused["error"]["data"]["place"], "params.log");
+        assert!(!refused.to_string().contains("Planted"));
+    }
+    let subscribed = reader
+        .ask("events.subscribe", json!({"topic":"logs"}))
+        .await;
+    let id = &subscribed["result"]["subscription"];
+    let first = reader.read().await;
+    assert_eq!(first["method"], "events.update");
+    assert_eq!(first["params"]["topic"], "logs");
+    assert_eq!(first["params"]["subscription"], *id);
+    assert_eq!(first["params"]["replace"], true);
+    assert_eq!(first["params"]["log"], name);
+    assert!(
+        first["params"]["lines"]
+            .as_str()
+            .unwrap()
+            .contains("Logging to ")
+    );
+    let full = reader
+        .ask("events.subscribe", json!({"topic":"state"}))
+        .await;
+    assert_eq!(reason(&full), "subscription_limit");
+
+    let mut named = core.peer().await;
+    named
+        .ask("events.subscribe", json!({"topic":"logs","log":name}))
+        .await;
+    assert_eq!(named.read().await["params"]["log"], name);
+    log.info("one last line");
+    log.info(&"x".repeat(1024));
+    for peer in [&mut reader, &mut named] {
+        let update = peer.read().await;
+        assert_eq!(update["params"]["replace"], false);
+        assert_eq!(update["params"]["log"], name);
+        let lines = update["params"]["lines"].as_str().unwrap();
+        assert!(lines.contains("one last line"));
+        assert!(!lines.contains("Logging to "));
+    }
+    let rotated = reader.read().await;
+    assert_eq!(rotated["params"]["replace"], true);
+    assert_eq!(
+        rotated["params"]["log"],
+        log.path().file_name().unwrap().to_str().unwrap()
+    );
+    std::fs::remove_file(old).unwrap();
+    let stopped = named.read().await;
+    assert_eq!(stopped["method"], "events.ended");
+    assert_eq!(stopped["params"]["reason"], "unknown_log");
+    let answer = reader
+        .ask("events.unsubscribe", json!({"subscription":id}))
+        .await;
+    assert_eq!(answer["result"], json!({}));
+    reader
+        .ask("events.subscribe", json!({"topic":"state"}))
+        .await;
+    assert_eq!(reader.read().await["params"]["topic"], "state");
+}
+
+#[tokio::test]
+async fn a_log_event_that_exceeds_the_limit_ends_only_its_subscription() {
+    use crate::agent::log::AgentLog;
+    use crate::runtime::log::Log;
+    use crate::service::testing::Folder;
+
+    let folder = Folder::new();
+    let log = AgentLog::open(&folder.path().join("logs"), 8192).unwrap();
+    let limits = Limits {
+        message_out: 4096,
+        ..Limits::default()
+    };
+    let core = Core::start_with(limits, |hub| hub.log = Some(log.active_path()));
+    let mut peer = core.peer().await;
+    let subscribed = peer
+        .ask("events.subscribe", json!({"topic":"logs","log":null}))
+        .await;
+    let id = &subscribed["result"]["subscription"];
+    assert_eq!(peer.read().await["method"], "events.update");
+    log.info(&"\\".repeat(2200));
+    let ended = peer.read().await;
+    assert_eq!(ended["method"], "events.ended");
+    assert_eq!(
+        ended["params"],
+        json!({"subscription":id,"reason":"too_large"})
+    );
+    assert_eq!(peer.ask("core.ping", json!({})).await["result"], json!({}));
 }

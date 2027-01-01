@@ -88,6 +88,23 @@ async fn the_handshake_names_version_3_and_the_client() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_shorter_callers_deadline_closes_each_unanswered_handshake() {
+    for _ in 0..3 {
+        let (near, far) = tokio::io::duplex(4096);
+        let mut core = Core::new(far);
+        let attempt = timeout(
+            Duration::from_millis(1300),
+            handshake(near, client(), HELLO_WITHIN),
+        );
+        let (expired, request) = tokio::join!(attempt, core.read());
+        assert!(expired.is_err());
+        assert_eq!(request["method"], "core.hello");
+        let closed = timeout(Duration::from_secs(1), core.lines.next_line()).await;
+        assert!(matches!(closed, Ok(Ok(None))));
+    }
+}
+
+#[tokio::test(start_paused = true)]
 async fn the_time_that_the_connect_takes_is_not_the_handshakes_again() {
     const CONNECTS_AFTER: Duration = Duration::from_millis(1500);
     for (within, over_after) in [

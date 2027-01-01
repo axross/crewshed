@@ -419,14 +419,12 @@ fn a_wrong_or_later_command_has_its_exit_code_and_starts_no_core() {
         ran.refused(2, "invalid_arguments");
         assert!(!ran.err.contains(PLANTED), "{ran:?}");
     }
-    for command in [
-        &["images", "build", PLANTED][..],
-        &["logs", "show", "--follow"],
-    ] {
-        let ran = rig.run(command);
-        ran.refused(15, "unknown_method");
-        assert!(!ran.err.contains(PLANTED), "{ran:?}");
-    }
+    let ran = rig.run(&["images", "build", PLANTED]);
+    ran.refused(15, "unknown_method");
+    assert!(!ran.err.contains(PLANTED), "{ran:?}");
+    let ran = rig.run(&["logs", "show", PLANTED, "--follow"]);
+    ran.refused(9, "invalid_parameter");
+    assert!(!ran.err.contains(PLANTED));
     rig.started_nothing();
 }
 
@@ -2492,4 +2490,320 @@ fn incompatible_core_gets_no_proposed_file() {
     assert!(result.err.contains("offline"));
     assert_eq!(result.document().get("effects"), Some(&Value::Null));
     rig.launched_nothing();
+}
+
+struct LogFollow {
+    child: std::process::Child,
+    lines: std::sync::mpsc::Receiver<String>,
+    reader: Option<std::thread::JoinHandle<()>>,
+}
+
+impl LogFollow {
+    fn start(mut command: std::process::Command) -> Self {
+        use std::io::{BufRead, BufReader};
+        use std::process::Stdio;
+
+        let mut child = command
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let stdout = child.stdout.take().unwrap();
+        let (sender, lines) = std::sync::mpsc::channel();
+        let reader = std::thread::spawn(move || {
+            for line in BufReader::new(stdout).lines() {
+                if sender.send(line.unwrap()).is_err() {
+                    break;
+                }
+            }
+        });
+        Self {
+            child,
+            lines,
+            reader: Some(reader),
+        }
+    }
+
+    fn line(&self) -> String {
+        let line = self.lines.recv_timeout(Duration::from_secs(15)).unwrap();
+        assert!(!line.contains(PLANTED));
+        line
+    }
+
+    fn update(&self) -> Value {
+        let update: Value = serde_json::from_str(&self.line()).unwrap();
+        valid("logs show --follow", &update);
+        assert_eq!(update["topic"], "logs");
+        update
+    }
+
+    fn finish(&mut self) -> common::Ran {
+        use std::io::Read;
+
+        until(Duration::from_secs(20), "log follower to exit", || {
+            self.child.try_wait().unwrap().is_some()
+        });
+        self.reader.take().unwrap().join().unwrap();
+        let mut err = String::new();
+        self.child
+            .stderr
+            .take()
+            .unwrap()
+            .read_to_string(&mut err)
+            .unwrap();
+        assert!(!err.contains(PLANTED));
+        common::Ran {
+            code: self.child.wait().unwrap().code().unwrap(),
+            out: self.lines.try_iter().collect(),
+            err,
+            took: Duration::ZERO,
+        }
+    }
+}
+
+impl Drop for LogFollow {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        if let Some(reader) = self.reader.take() {
+            let _ = reader.join();
+        }
+    }
+}
+
+#[test]
+fn a_named_follow_prints_only_its_file_and_reports_removal_in_both_formats() {
+    let rig = Rig::new();
+    let first = "crewshed-20261227000000000-1.log";
+    let args = ["logs", "show", first, "--follow"];
+    rig.run(&args).refused(10, "unknown_log");
+    private_log(&rig, first, "first\n");
+    let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_crewshed"));
+    command.arg("--test-root").arg(&rig.root).args(args);
+    let mut human = LogFollow::start(command);
+    let mut json = LogFollow::start(rig.command(&args));
+    assert_eq!(human.line(), "first");
+    let initial = json.update();
+    assert_eq!(
+        initial,
+        json!({"subscription":"local","topic":"logs","log":first,"lines":"first\n","replace":true})
+    );
+    private_log(&rig, LOG, "another\n");
+    use std::io::Write;
+    std::fs::OpenOptions::new()
+        .append(true)
+        .open(rig.places.log_directory().join(first))
+        .unwrap()
+        .write_all(format!("label_{PLANTED}\n").as_bytes())
+        .unwrap();
+    assert_eq!(human.line(), "<masked>");
+    let added = json.update();
+    assert_eq!(added["log"], first);
+    assert_eq!(added["lines"], "<masked>\n");
+    assert_eq!(added["replace"], false);
+    std::fs::remove_file(rig.places.log_directory().join(first)).unwrap();
+    let error = json.finish().refused(10, "unknown_log");
+    valid("error", &error);
+    let ran = human.finish();
+    assert_eq!(ran.code, 10);
+    assert!(ran.out.is_empty());
+    assert!(ran.err.contains("crewshed logs list"));
+    rig.launched_nothing();
+}
+
+#[test]
+fn a_named_follow_rejects_a_same_name_replacement_after_stopping() {
+    if !can_start() {
+        return;
+    }
+    let rig = Rig::new();
+    rig.started();
+    private_log(&rig, LOG, "original\n");
+    let mut follow = LogFollow::start(rig.command(&["logs", "show", LOG, "--follow"]));
+    let first = follow.update();
+    assert_ne!(first["subscription"], "local");
+    assert_eq!(first["lines"], "original\n");
+    assert_eq!(rig.run(&["core", "stop"]).code, 0);
+    let folder = rig.places.log_directory();
+    std::fs::rename(folder.join(LOG), folder.join("old")).unwrap();
+    private_log(&rig, LOG, "replacement\n");
+    follow.finish().refused(10, "unknown_log");
+}
+
+#[cfg(unix)]
+#[test]
+fn the_first_snapshot_excludes_earlier_rotations_even_after_a_disconnect() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::os::unix::net::UnixStream;
+
+    let rig = Rig::new();
+    let listener = common::channel(&rig);
+    listener.set_nonblocking(true).unwrap();
+    let subscribe = || {
+        let mut accepted = None;
+        until(Duration::from_secs(10), "a subscriber", || {
+            accepted = listener.accept().ok();
+            accepted.is_some()
+        });
+        let (stream, _) = accepted.unwrap();
+        stream.set_nonblocking(false).unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        let mut stream = BufReader::new(stream);
+        for (method, result) in [
+            (
+                "core.hello",
+                json!({
+                    "version":3,"core_version":"0.0.0-dev","run_id":"0",
+                    "methods":["events.subscribe"],"topics":["logs"]
+                }),
+            ),
+            ("events.subscribe", json!({"subscription":"s1"})),
+        ] {
+            let mut line = String::new();
+            stream.read_line(&mut line).unwrap();
+            let request: Value = serde_json::from_str(&line).unwrap();
+            assert_eq!(request["method"], method);
+            let answer = json!({"jsonrpc":"2.0","id":request["id"],"result":result});
+            writeln!(stream.get_mut(), "{answer}").unwrap();
+        }
+        stream.into_inner()
+    };
+    let send = |mut stream: &UnixStream, lines: &str, replace: bool| {
+        let frame = json!({"jsonrpc":"2.0","method":"events.update","params":{
+            "subscription":"s1","topic":"logs","log":LOG,"lines":lines,"replace":replace
+        }});
+        writeln!(stream, "{frame}").unwrap();
+    };
+    private_log(&rig, "crewshed-20261227000000000-1.log", "A\n");
+    let follow = LogFollow::start(rig.command(&["logs", "show", "--follow"]));
+    let first = subscribe();
+    private_log(&rig, "crewshed-20261228000000000-1.log", "B\n");
+    private_log(&rig, LOG, "C\n");
+    send(&first, "C\n", true);
+    assert_eq!(follow.update()["lines"], "C\n");
+    drop(first);
+    std::fs::OpenOptions::new()
+        .append(true)
+        .open(rig.places.log_directory().join(LOG))
+        .unwrap()
+        .write_all(b"tail\n")
+        .unwrap();
+    let local = follow.update();
+    assert_eq!(local["subscription"], "local");
+    assert_eq!(local["lines"], "tail\n");
+    let again = subscribe();
+    send(&again, "C\ntail\n", true);
+    send(&again, "connected\n", false);
+    let resumed = follow.update();
+    assert_eq!(resumed["subscription"], "s1");
+    assert_eq!(resumed["lines"], "connected\n");
+    assert_eq!(resumed["replace"], false);
+}
+
+#[test]
+fn a_follow_waits_without_starting_a_core_and_refuses_an_oversized_event() {
+    let rig = Rig::new();
+    let folder = rig.places.log_directory();
+    private_log(&rig, "prepared", "first\n");
+    let mut follow = LogFollow::start(rig.command(&["logs", "show", "--follow"]));
+    assert_eq!(
+        follow.update(),
+        json!({"subscription":"local","topic":"logs","log":null,"lines":"","replace":true})
+    );
+    std::fs::rename(folder.join("prepared"), folder.join(LOG)).unwrap();
+    let first = follow.update();
+    assert_eq!(first["log"], LOG);
+    assert_eq!(first["lines"], "first\n");
+    private_log(&rig, "prepared", &"\\".repeat(8 * 1024 * 1024 - 5));
+    std::fs::rename(
+        folder.join("prepared"),
+        folder.join("crewshed-99991231235959999-2.log"),
+    )
+    .unwrap();
+    let error = follow.finish().refused(13, "answer_too_large");
+    assert!(
+        error["next_step"]
+            .as_str()
+            .unwrap()
+            .contains("crewshed logs path")
+    );
+    rig.launched_nothing();
+}
+
+#[test]
+fn a_log_follow_crosses_a_stop_and_restart_without_replaying_the_old_file() {
+    if !can_start() {
+        return;
+    }
+    let rig = Rig::new();
+    let started = rig.started();
+    let follow = LogFollow::start(rig.command(&["logs", "show", "--follow"]));
+    let first = follow.update();
+    assert_ne!(first["subscription"], "local");
+    assert!(first["lines"].as_str().unwrap().contains("Logging to "));
+    let previous = first["log"].as_str().unwrap();
+    assert_eq!(rig.run(&["core", "stop"]).code, 0);
+    until(Duration::from_secs(5), "core to stop", || {
+        core_is_gone(&rig)
+    });
+    use std::io::Write;
+    std::fs::OpenOptions::new()
+        .append(true)
+        .open(rig.places.log_directory().join(previous))
+        .unwrap()
+        .write_all(b"last line\n")
+        .unwrap();
+    let restarted = rig.started();
+    assert_ne!(started["run_id"], restarted["run_id"]);
+    let mut lines = String::new();
+    let active = loop {
+        let update = follow.update();
+        if update["log"] != previous {
+            assert_eq!(update["replace"], true);
+            assert!(update["lines"].as_str().unwrap().contains("Logging to "));
+            break update["log"].as_str().unwrap().to_owned();
+        }
+        assert_eq!(update["replace"], false);
+        lines.push_str(update["lines"].as_str().unwrap());
+    };
+    assert_eq!(lines.matches("last line").count(), 1);
+    assert!(!lines.contains("Logging to "));
+    let mut file = std::fs::OpenOptions::new()
+        .append(true)
+        .open(rig.places.log_directory().join(&active))
+        .unwrap();
+    until(
+        Duration::from_secs(12),
+        "an append from the restarted core",
+        || {
+            file.write_all(b"after restart\n").unwrap();
+            let update = follow.update();
+            assert_eq!(update["log"], active);
+            assert_eq!(update["replace"], false);
+            let text = update["lines"].as_str().unwrap();
+            assert!(!text.contains("Logging to "));
+            update["subscription"] != "local" && text.contains("after restart")
+        },
+    );
+    drop(file);
+    let before = rig.run(&["runners", "status"]).document();
+    #[cfg(unix)]
+    let mut follow = follow;
+    #[cfg(unix)]
+    {
+        assert!(
+            std::process::Command::new("/bin/kill")
+                .args(["-INT", &follow.child.id().to_string()])
+                .status()
+                .unwrap()
+                .success()
+        );
+        assert_eq!(follow.finish().code, 130);
+    }
+    drop(follow);
+    let after = rig.run(&["runners", "status"]).document();
+    assert_eq!(after["run_id"], restarted["run_id"]);
+    assert_eq!(before["runners"], after["runners"]);
 }

@@ -34,7 +34,7 @@ Two parts of the design exist. The client library,
   `config.read`, `config.check`, `config.edit`, `config.apply`, `config.reload`,
   `tokens.list`, `tokens.set`, `tokens.remove`, `tokens.verify`, `settings.get`,
   `settings.set`, `logs.list` and `logs.read`;
-- the `state` topic and its `events.update`.
+- the `state` and `logs` topics and their `events.update` messages.
 
 It also holds the types of `events.ended` and `core.ending`, which have no
 schema, a connection to a core, and what
@@ -50,8 +50,8 @@ that these need today, so of what this page gives them they lack:
 - in the data of an error: `cause`.
 
 The [core service](./core-service.md) in `cli/src/service/` serves all the
-methods listed above. Its handshake names those methods and the `state`
-topic. [`core.describe`](#self-description) returns their schemas.
+methods listed above. Its handshake names those methods and both
+topics. [`core.describe`](#self-description) returns their schemas.
 Every other method is `unsupported`.
 
 `runners.start` supports only the `plain` form. Both stops and
@@ -717,11 +717,11 @@ holds a token or a JIT configuration.
 
 The core sends these as JSON-RPC notifications.
 
-| Notification    | Parameters                                                                                                                                                  |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `events.update` | `subscription`, `topic`; for `state`, `state_revision` and either `snapshot`, or `previous_state_revision`, `changed` and `removed`; for `github`, `github` |
-| `events.ended`  | `subscription`, `reason`, such as `too_large`                                                                                                               |
-| `core.ending`   | `reason`, such as `stopped` or `replaced`                                                                                                                   |
+| Notification    | Parameters                                                                                                                                                                                            |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `events.update` | `subscription`, `topic`; for `state`, `state_revision` and either `snapshot`, or `previous_state_revision`, `changed` and `removed`; for `github`, `github`; for `logs`, `log`, `lines` and `replace` |
+| `events.ended`  | `subscription`, `reason`, such as `too_large`                                                                                                                                                         |
+| `core.ending`   | `reason`, such as `stopped` or `replaced`                                                                                                                                                             |
 
 - A subscription to `state` begins with a full `snapshot`. Each update names its
   revision (`state_revision`) and the one before it (`previous_state_revision`),
@@ -736,9 +736,16 @@ The core sends these as JSON-RPC notifications.
   image.
 - Changes within 250 ms are joined. A client that falls behind gets a new full
   snapshot, never a gap. Revisions belong to one run of the core.
-- A `github` update carries the whole `github.get` value, in `github`. What a
-  `logs` subscription carries is left to
-  [#364](https://github.com/axross/crewshed/issues/364); its lines are masked.
+- A `github` update carries the whole `github.get` value, in `github`.
+- Only `logs` takes a non-null `log` selector. The first update carries the
+  [full log](#logs-diagnostics-and-host-checks) with `replace: true`.
+  Append the masked `lines` when `replace` is false. A new file starts a
+  fresh display with `replace: true`. An unnamed subscription waits for
+  the first file and drains retained files in order on rotation.
+- A missing or removed named file ends that subscription with `unknown_log`.
+  A read failure ends it with `operation_failed`. When the encoded update,
+  including its newline, exceeds 16 MiB, the subscription ends with
+  `too_large` and sends no partial update.
 
 Before the core ends, every connection that has said `core.hello` gets
 `core.ending`. One that has not, such as one that connects while the core ends,
@@ -795,6 +802,9 @@ Each limit below has a value and a consequence:
 | Finished operations kept                                        | 100                                             | The oldest is forgotten, and its id is `not_found`                            |
 | Problems of a configuration in one list                         | 100                                             | `problems_omitted` counts the rest                                            |
 
+Log subscriptions use the same four inspection slots. If all are busy,
+the subscription checks again on its next poll.
+
 The core runs one token request at a time. The 32 places are shared by
 `tokens.list`, `tokens.set`, `tokens.remove` and `tokens.verify`, including previews. The
 request in progress takes none of those places.
@@ -817,8 +827,7 @@ subscriptions and its requests that wait, ends when the core closes it.
 
 Each text that a client sends has a limit of its own. The table holds the fields
 that the client library's message types hold, for the methods
-[listed above](#protocol-version-3). A method's row on this page can name more
-than its type holds yet, such as `log?` of `events.subscribe`. The core answers
+[listed above](#protocol-version-3). The core answers
 a method that it does not serve yet as `unknown_method` before it reads a
 parameter, so for those the limits hold where the client library reads the
 parameters. A character is a Unicode scalar value, and both ends of a range are
@@ -833,7 +842,7 @@ accepted. Each field below has a length and the characters that it takes:
 | `request_key`                 | Each method that starts an operation                                                                     | 1 to 200                                                             | Any                                                                                                     |
 | `operation`                   | `operations.get`, `operations.wait`, `operations.cancel`                                                 | 1 to 64                                                              | Any                                                                                                     |
 | `subscription`                | `events.unsubscribe`                                                                                     | 1 to 64                                                              | Any                                                                                                     |
-| `log`                         | `logs.read`                                                                                              | 32 to 41                                                             | `crewshed-`, 17 ASCII digits, `-`, 1 to 10 ASCII digits and `.log`                                      |
+| `log`                         | `logs.read`, `events.subscribe`                                                                          | 32 to 41                                                             | `crewshed-`, 17 ASCII digits, `-`, 1 to 10 ASCII digits and `.log`                                      |
 | `organization`                | `config.check`, `config.edit`, `tokens.set`, `tokens.remove`, `tokens.verify`, `tokens` in `accept.loss` | 1 to 100                                                             | ASCII letters, digits and hyphens, the first no hyphen                                                  |
 | `repository`                  | As `organization`                                                                                        | 3 to 201: an owner of 1 to 100, `/`, a name of 1 to 100              | The owner as `organization`; the name ASCII letters, digits, `_`, `.` and `-`, and neither `.` nor `..` |
 | `token`                       | `tokens.set`                                                                                             | 1 to 1,280 UTF-16 code units, after white space around it is removed | Any                                                                                                     |

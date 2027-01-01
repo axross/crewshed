@@ -249,7 +249,7 @@ async fn the_core_starts_answers_and_stops() {
     let mut core = Core::start(&root.0, &[]);
     let connection = core.connected(&root.0).await;
     assert_eq!(connection.hello().version, 3);
-    assert_eq!(connection.hello().topics, ["state"]);
+    assert_eq!(connection.hello().topics, ["state", "logs"]);
     let state = call(&connection, "state.get", json!({})).await.unwrap();
     assert_eq!(state["run_id"], json!(connection.hello().run_id));
     assert_eq!(state["configuration"]["status"], "missing");

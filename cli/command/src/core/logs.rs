@@ -7,8 +7,12 @@ use crewshed_client::params::{LogParams, NoParams};
 use super::{Failure, online, unanswered};
 use crate::output::Output;
 
+mod follow;
+pub(super) use follow::follow;
+
 pub(super) fn path(finder: &Finder, output: &mut Output<'_>) -> Result<u8, Failure> {
-    let path = logs::display(&finder.places.log_directory().to_string_lossy())?.replace('\n', "�");
+    let path =
+        logs::display_path(&finder.places.log_directory().to_string_lossy())?.replace('\n', "�");
     let answer = LogPath { path };
     output.result(&answer, &answer.path);
     Ok(output.done())

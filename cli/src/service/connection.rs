@@ -43,7 +43,10 @@ use super::tokens::Request as TokenRequest;
 pub(super) use crewshed_client::catalogue::METHODS;
 
 /// the topics the core serves.
-pub(super) const TOPICS: [&str; 1] = ["state"];
+pub(super) const TOPICS: [&str; 2] = ["state", "logs"];
+
+mod logs;
+pub(super) use logs::LogPoll;
 
 /// what a client of no common version may still ask: the methods that keep their form
 /// across versions.
@@ -306,6 +309,7 @@ where
         state,
         client: None,
         subscriptions: BTreeMap::new(),
+        logs: logs::Followers::default(),
         subscribed: 0,
         waits: Vec::new(),
         places: Waits::new(limits.waits),
@@ -370,6 +374,7 @@ struct Session {
     state: watch::Receiver<Arc<State>>,
     client: Option<Negotiated>,
     subscriptions: BTreeMap<String, Subscription>,
+    logs: logs::Followers,
     /// how many subscriptions the connection has had, which names the next.
     subscribed: u64,
     /// the `state.wait` requests that wait, each for its revision.
@@ -419,6 +424,7 @@ impl Session {
                 () = writer.closed() => false,
                 () = at(handshake) => self.close_with(errors::handshake_required()).await,
                 Some(answer) = self.answers.recv() => self.answer(answer).await,
+                frame = self.logs.next(&self.shared) => self.frames.send(frame).await.is_ok(),
                 changed = self.state.changed() => {
                     // the core has ended when its state goes, and says so next
                     if changed.is_err() {
@@ -587,10 +593,10 @@ impl Session {
             "events.subscribe" => self.subscribe(id, params).await,
             "events.unsubscribe" => {
                 let answer = read::<UnsubscribeParams>(params).and_then(|wanted| {
-                    self.subscriptions
-                        .remove(&wanted.subscription)
-                        .map(|_| Empty {})
-                        .ok_or_else(errors::unknown_subscription)
+                    (self.subscriptions.remove(&wanted.subscription).is_some()
+                        || self.logs.remove(&wanted.subscription))
+                    .then_some(Empty {})
+                    .ok_or_else(errors::unknown_subscription)
                 });
                 self.result(id, answer).await
             }
@@ -682,13 +688,11 @@ impl Session {
     }
 
     async fn subscribe(&mut self, id: Id, params: Option<&Value>) -> Goes {
-        let topic = match read::<SubscribeParams>(params) {
-            Ok(wanted) => wanted.topic,
+        let wanted = match read::<SubscribeParams>(params) {
+            Ok(wanted) => wanted,
             Err(error) => return self.result::<Value>(id, Err(error)).await,
         };
-        // the one topic there is
-        let Topic::State = topic;
-        if self.subscriptions.len() >= self.shared.limits.subscriptions {
+        if self.subscriptions.len() + self.logs.len() >= self.shared.limits.subscriptions {
             return self
                 .result::<Value>(id, Err(errors::subscription_limit()))
                 .await;
@@ -705,6 +709,10 @@ impl Session {
             .await
         {
             return false;
+        }
+        if wanted.topic == Topic::Logs {
+            self.logs.insert(subscription, wanted.log);
+            return true;
         }
         self.subscriptions.insert(
             subscription,

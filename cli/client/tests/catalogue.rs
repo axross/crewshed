@@ -503,7 +503,7 @@ fn samples() -> BTreeMap<&'static str, (Vec<Value>, Vec<Value>)> {
         core_version: "1".to_string(),
         run_id: "r".to_string(),
         methods: vec!["core.ping".to_string()],
-        topics: vec!["state".to_string()],
+        topics: vec!["state".to_string(), "logs".to_string()],
     };
     let changed = TokenChanged {
         owner: Owner::Repository("o/r".to_string()),
@@ -532,9 +532,16 @@ fn samples() -> BTreeMap<&'static str, (Vec<Value>, Vec<Value>)> {
         (
             "events.subscribe",
             (
-                params(&[SubscribeParams {
-                    topic: Topic::State,
-                }]),
+                params(&[
+                    SubscribeParams {
+                        topic: Topic::State,
+                        log: None,
+                    },
+                    SubscribeParams {
+                        topic: Topic::Logs,
+                        log: Some("crewshed-20261227000000000-1234567890.log".into()),
+                    },
+                ]),
                 vec![written(&Subscribed {
                     subscription: "s".to_string(),
                 })],
@@ -891,7 +898,7 @@ fn the_catalogue_lists_exactly_the_methods_and_topics() {
         .iter()
         .map(|topic| topic.name.as_str())
         .collect();
-    assert_eq!(topics, ["state"]);
+    assert_eq!(topics, ["state", "logs"]);
     let read: Description = serde_json::from_value(written(&description)).unwrap();
     assert_eq!(read, description);
 }
@@ -1080,6 +1087,23 @@ fn the_parameter_schemas_take_what_decoding_takes() {
 
 #[test]
 fn the_topics_schema_agrees_with_what_is_written() {
+    let logs = &describe().topics[1].update;
+    for (log, replace, lines) in [
+        (None, true, ""),
+        (Some("crewshed-20261227000000000-1.log"), true, "first\n"),
+        (Some("crewshed-20261227000000000-1.log"), false, "second\n"),
+    ] {
+        let update = crewshed_client::logs::LogUpdate {
+            subscription: "s1".into(),
+            topic: "logs".into(),
+            log: log.map(str::to_owned),
+            replace,
+            lines: lines.into(),
+        };
+        if let Err(why) = wrong(logs, logs, &written(&update)) {
+            panic!("{why}");
+        }
+    }
     let schema = &describe().topics[0].update;
     let snapshot = |state| {
         update(Content::Snapshot {
@@ -1533,6 +1557,14 @@ fn fields() -> Vec<Field> {
         vec![repository],
         vec!["o/..".into(), format!("o/{}", a(101))],
     ));
+    let read = all.iter().find(|f| f.method == "logs.read").unwrap();
+    all.push(Field {
+        method: "events.subscribe",
+        params: json!({"topic":"logs","log":""}),
+        place: "params.log",
+        accepted: read.accepted.clone(),
+        refused: read.refused.clone(),
+    });
     all
 }
 
@@ -1594,6 +1626,7 @@ fn each_text_field_takes_what_its_limit_says_in_the_schema_and_the_check() {
     // a field that can be left out can be `null`.
     for (method, params) in [
         ("logs.read", json!({"log": null})),
+        ("events.subscribe", json!({"topic":"logs", "log":null})),
         ("runners.start", json!({"request_key": null})),
         ("core.stop", json!({"request_key": null})),
         (

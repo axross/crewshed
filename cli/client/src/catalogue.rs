@@ -10,7 +10,7 @@ use serde_json::Value;
 
 use crate::error::{Category, ErrorData, Reason, ReasonCode, Retry};
 use crate::event::Update;
-use crate::logs::{LogList, LogPath, LogRead};
+use crate::logs::{LogList, LogPath, LogRead, LogUpdate};
 use crate::params::LogParams;
 use crate::params::{
     CancelParams, ConfigApplyParams, ConfigCheckParams, ConfigEditParams, ConfigReloadParams,
@@ -96,6 +96,7 @@ pub fn command_line() -> CommandLine {
         ("logs path", written::<LogPath>()),
         ("logs list", written::<LogList>()),
         ("logs show", written::<LogRead>()),
+        ("logs show --follow", written::<LogUpdate>()),
         ("describe", written::<CommandLine>()),
     ]
     .into_iter()
@@ -215,10 +216,16 @@ pub fn describe() -> Description {
             method::<NoParams, LogList>("logs.list"),
             method::<LogParams, LogRead>("logs.read"),
         ],
-        topics: vec![TopicDescription {
-            name: "state".to_string(),
-            update: written::<Update>(),
-        }],
+        topics: vec![
+            TopicDescription {
+                name: "state".to_string(),
+                update: written::<Update>(),
+            },
+            TopicDescription {
+                name: "logs".to_string(),
+                update: written::<LogUpdate>(),
+            },
+        ],
         errors: Errors {
             data: written::<ErrorData>(),
             reasons: ReasonCode::ALL

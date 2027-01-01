@@ -462,6 +462,10 @@ Each entry has these fields.
 | `bundles`   | Bundle count for this pool in this folder, including partial bundles |
 | `remaining` | How many more bundles fit under the limit of ten, zero when full     |
 
+Each retained name must contain 1–200 Unicode scalar values. If any name
+falls outside that range, the core rejects the entire listing with
+`operation_failed`.
+
 Both counts are `null` for manual recovery or if the core cannot count
 the bundles. The core skips folders that fail the
 [private sink checks](./diagnostics.md#diagnostics).

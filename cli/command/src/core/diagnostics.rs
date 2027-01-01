@@ -4,7 +4,6 @@ use crewshed_client::error::{ReasonCode, RpcError};
 use crewshed_client::find::Finder;
 use crewshed_client::params::NoParams;
 use crewshed_client::result::{DiagnosticList, DiagnosticPath, DiagnosticPaths, diagnostic_label};
-use crewshed_config::inspect::Inspection;
 use tokio::time::Instant;
 
 use super::{Failure, no_core, offline, read_by, require, unanswered};
@@ -13,7 +12,21 @@ use crate::output::Output;
 
 const QUERY_WITHIN: Duration = Duration::from_secs(25);
 
-fn paths(file: Inspection) -> Result<DiagnosticPaths, Failure> {
+pub(super) async fn path(
+    finder: &Finder,
+    invocation: &Invocation,
+    output: &mut Output<'_>,
+) -> Result<u8, Failure> {
+    let read = offline::examine(invocation, &finder.places, None, std::convert::identity);
+    let file = tokio::time::timeout(QUERY_WITHIN, read)
+        .await
+        .map_err(|_| {
+            Box::new(RpcError::of(
+                ReasonCode::OperationFailed,
+                "the local configuration read timed out",
+                "Check access to config.toml and the diagnostic folders.",
+            ))
+        })??;
     let mut pools = Vec::new();
     if let Some(plan) = file.plan {
         for entry in plan.entries {
@@ -31,25 +44,7 @@ fn paths(file: Inspection) -> Result<DiagnosticPaths, Failure> {
             "Run `crewshed config check` and correct config.toml.",
         )));
     }
-    Ok(DiagnosticPaths { pools })
-}
-
-pub(super) async fn path(
-    finder: &Finder,
-    invocation: &Invocation,
-    output: &mut Output<'_>,
-) -> Result<u8, Failure> {
-    let read = offline::examine(invocation, &finder.places, None, std::convert::identity);
-    let file = tokio::time::timeout(QUERY_WITHIN, read)
-        .await
-        .map_err(|_| {
-            Box::new(RpcError::of(
-                ReasonCode::OperationFailed,
-                "the local configuration read timed out",
-                "Check access to config.toml and the diagnostic folders.",
-            ))
-        })??;
-    let paths = paths(file)?;
+    let paths = DiagnosticPaths { pools };
     let words = paths
         .pools
         .iter()

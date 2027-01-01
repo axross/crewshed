@@ -822,7 +822,11 @@ mod tests {
 
     #[test]
     fn a_command_of_a_later_version_is_unsupported() {
-        for (name, verbs) in LATER {
+        for (name, verbs) in LATER
+            .iter()
+            .copied()
+            .chain([("diagnostics", &["collect"][..])])
+        {
             let verbs: Vec<&str> = if verbs.is_empty() {
                 vec![""]
             } else {

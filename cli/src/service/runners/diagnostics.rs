@@ -16,12 +16,6 @@ struct Destination {
     retained: Vec<String>,
 }
 
-fn safe_arguments(record: &DiagnosticRecord) -> bool {
-    [&record.pool, &record.directory]
-        .into_iter()
-        .all(|text| diagnostic_label(text).is_ok_and(|label| label == *text))
-}
-
 pub(super) async fn list(backend: &impl Backend, configured: Vec<DiagnosticRecord>, reply: Reply) {
     let retained = backend.retained();
     let mut destinations = BTreeMap::<_, Destination>::new();
@@ -61,8 +55,13 @@ pub(super) async fn list(backend: &impl Backend, configured: Vec<DiagnosticRecor
         }
         let batch = pending.by_ref().take(PARALLEL_COUNTS).map(
             |((pool, directory), destination)| async move {
-                let bundles = match destination.record {
-                    Some(record) if Instant::now() < deadline && safe_arguments(&record) => {
+                let safe_record = destination.record.filter(|record| {
+                    [&record.pool, &record.directory]
+                        .into_iter()
+                        .all(|text| diagnostic_label(text).is_ok_and(|label| label == *text))
+                });
+                let bundles = match safe_record {
+                    Some(record) if Instant::now() < deadline => {
                         backend.count_bundles(&record, deadline).await
                     }
                     _ => None,

@@ -27,7 +27,7 @@ use crate::runtime::tart::{Captured, TartClient, VmLauncher};
 
 use super::account::{Failure, FailureCause, ImageAccount, ImageEnd, Stage, Tracker};
 use super::arguments::{build_arguments, image_remove_arguments, tag_arguments, temporary_tag};
-use super::build_vm::{Abort, BuildVm, Session, failed_tart, tart_failure, text_of};
+use super::build_vm::{Abort, BuildVm, Session, failed_pull, failed_tart, tart_failure, text_of};
 use super::steps::unix_seconds;
 
 const PROVISIONING_STEPS: usize = 6;
@@ -151,7 +151,7 @@ impl GoldenBuild<'_> {
         account.stage(Stage::Pulling);
         self.log.info(&format!("Pulling {BASE_REFERENCE}."));
         self.vm()
-            .guard(async { self.client.pull(BASE_REFERENCE).await.map_err(failed_tart) })
+            .guard(async { self.client.pull(BASE_REFERENCE).await.map_err(failed_pull) })
             .await?;
         let now = SystemTime::now();
         let vm = build_vm_name(now);

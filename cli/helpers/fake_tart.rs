@@ -18,7 +18,8 @@
 //!   change; the state is `stopped` or `running`, the source `local` or `OCI`, and
 //!   the last three fields are empty until `set` gives them. `list --format json`
 //!   prints them in the shape Tart prints, including its escaped slashes. `list`
-//!   waits while `list_waits` exists;
+//!   waits while `list_waits` exists, and with `list_fails_after_rename` present
+//!   the first listing after each `rename` fails;
 //! - `exec` records its command in the arguments, reads its standard input to the
 //!   end and writes it to `inv-<n>.stdin` only with `-i`, prints `exec_stdout`, and
 //!   exits with `exec_exit`. It refuses `-t`, and a VM that is not running. With a
@@ -231,6 +232,9 @@ fn json_string(text: &str) -> String {
 
 fn list(dir: &Path) -> Result<u8, String> {
     sleep_while(|| exists(dir, "list_waits"));
+    if fs::remove_file(dir.join("list_broken")).is_ok() {
+        return Err("listing went wrong".to_string());
+    }
     let mut vms = load(dir);
     vms.sort_by(|left, right| {
         (left.source != LOCAL, &left.name).cmp(&(right.source != LOCAL, &right.name))
@@ -535,6 +539,9 @@ fn get(dir: &Path, name: &str) -> Result<u8, String> {
 
 fn rename(dir: &Path, name: &str, target: &str) -> Result<u8, String> {
     sleep_while(|| exists(dir, "rename_waits"));
+    if exists(dir, "list_fails_after_rename") {
+        fs::write(dir.join("list_broken"), "").map_err(|error| error.to_string())?;
+    }
     let mode = text(dir, "rename_mode");
     let mode = mode.as_deref();
     if mode == Some("refuse") {

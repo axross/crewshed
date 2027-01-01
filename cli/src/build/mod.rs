@@ -44,7 +44,7 @@ use crate::runtime::tart::client::program_from_environment;
 use crate::runtime::tart::{TartClient, TartConfig, VmLauncher};
 use crate::start::{ANSWERS_WITHIN, LOCK_HELD_ELSEWHERE, signals, single_threaded_runtime};
 
-use account::{FailureCause, ImageAccount, ImageEnd, Stage, Tracker};
+use account::{FailureCause, ImageAccount, ImageEnd, ImageOutcome, Stage, Tracker};
 use golden::{GoldenBuild, GoldenTimings};
 use golden_macos::{GoldenMacosBuild, MACOS_AGENT_DEADLINE, MACOS_PULL_BUDGET};
 use steps::{BuildLimits, BuildOutput, Steps};
@@ -401,7 +401,13 @@ impl GoldenVms<'_> {
                 }
             }
         });
-        let outcome = run_in_order(linux, macos, &stop, progress).await;
+        let outcome = run_in_order(linux, macos, &stop, progress, &|at| {
+            let images = covered.images.borrow();
+            images
+                .get(at)
+                .is_some_and(|image| image.outcome != ImageOutcome::Unchanged)
+        })
+        .await;
         covered.settle();
         outcome
     }
@@ -409,12 +415,15 @@ impl GoldenVms<'_> {
 
 /// runs the golden Linux VM's build, then the golden macOS VM's unless a stop was asked
 /// for, reporting each one's outcome to `progress`; each step is a future, so the
-/// sequence runs without Tart.
+/// sequence runs without Tart. The error joins the failures, first those of the VMs,
+/// by their place in the build order, that `changed` says were replaced or left
+/// unknown, so a cut of the text keeps what happened to them.
 async fn run_in_order(
     linux: Option<(&str, impl Future<Output = Result<(), String>>)>,
     macos: Option<impl Future<Output = Result<(), String>>>,
     stop: &watch::Receiver<Option<Instant>>,
     progress: &dyn Fn(&[GoldenVmProgress]),
+    changed: &dyn Fn(usize) -> bool,
 ) -> Result<(), String> {
     let mut report = Report {
         covered: Vec::new(),
@@ -435,17 +444,23 @@ async fn run_in_order(
         }
     }
     if report.failures.is_empty() {
-        Ok(())
-    } else {
-        Err(report.failures.join("; "))
+        return Ok(());
     }
+    report.failures.sort_by_key(|(at, _)| !changed(*at));
+    let failures: Vec<String> = report
+        .failures
+        .into_iter()
+        .map(|(_, error)| error)
+        .collect();
+    Err(failures.join("; "))
 }
 
 /// the golden VMs a build covers and what each has come to, and the errors that
 /// ended some of them.
 struct Report<'a> {
     covered: Vec<GoldenVmProgress>,
-    failures: Vec<String>,
+    /// each failed VM's place in the build order, and its error.
+    failures: Vec<(usize, String)>,
     progress: &'a dyn Fn(&[GoldenVmProgress]),
 }
 
@@ -481,7 +496,7 @@ impl Report<'_> {
         let outcome = match result {
             Ok(()) => GoldenVmOutcome::Built,
             Err(error) => {
-                self.failures.push(error.clone());
+                self.failures.push((at, error.clone()));
                 if stop.borrow().is_some() {
                     GoldenVmOutcome::Cancelled
                 } else {
@@ -738,7 +753,14 @@ mod tests {
             let (_stop_sender, stop) = watch::channel(None);
             let linux = needs_linux(&all).then(|| (LINUX, ready(Ok(()))));
             let macos = needs_macos(&all).then(|| ready(Ok(())));
-            let result = run_in_order(linux, macos, &stop, &|covered| reports.tell(covered)).await;
+            let result = run_in_order(
+                linux,
+                macos,
+                &stop,
+                &|covered| reports.tell(covered),
+                &|_| false,
+            )
+            .await;
             assert_eq!(result, Ok(()));
             assert_eq!(
                 reports.0.borrow().first().cloned().unwrap_or_default(),
@@ -757,9 +779,15 @@ mod tests {
             during.replace(reports.latest());
             Ok(())
         };
-        let result = run_in_order(Some((LINUX, linux)), NO_STEP, &stop, &|covered| {
-            reports.tell(covered);
-        })
+        let result = run_in_order(
+            Some((LINUX, linux)),
+            NO_STEP,
+            &stop,
+            &|covered| {
+                reports.tell(covered);
+            },
+            &|_| false,
+        )
         .await;
         assert_eq!(result, Ok(()));
         assert_eq!(during.take(), [vm(LINUX, Building)]);
@@ -779,9 +807,15 @@ mod tests {
             during_macos.replace(reports.latest());
             Ok(())
         };
-        let result = run_in_order(Some((LINUX, linux)), Some(macos), &stop, &|covered| {
-            reports.tell(covered);
-        })
+        let result = run_in_order(
+            Some((LINUX, linux)),
+            Some(macos),
+            &stop,
+            &|covered| {
+                reports.tell(covered);
+            },
+            &|_| false,
+        )
         .await;
         assert_eq!(result, Ok(()));
         assert_eq!(
@@ -805,9 +839,15 @@ mod tests {
             during_macos.replace(reports.latest());
             Ok(())
         };
-        let result = run_in_order(Some((LINUX, linux)), Some(macos), &stop, &|covered| {
-            reports.tell(covered);
-        })
+        let result = run_in_order(
+            Some((LINUX, linux)),
+            Some(macos),
+            &stop,
+            &|covered| {
+                reports.tell(covered);
+            },
+            &|_| false,
+        )
         .await;
         assert_eq!(result, Err("the Linux build broke".to_string()));
         assert_eq!(
@@ -839,9 +879,15 @@ mod tests {
             macos_started.set(true);
             Ok(())
         };
-        let result = run_in_order(Some((LINUX, linux)), Some(macos), &stop, &|covered| {
-            reports.tell(covered);
-        })
+        let result = run_in_order(
+            Some((LINUX, linux)),
+            Some(macos),
+            &stop,
+            &|covered| {
+                reports.tell(covered);
+            },
+            &|_| false,
+        )
         .await;
         assert_eq!(result, Err("the build was aborted".to_string()));
         assert!(!macos_started.get());
@@ -866,6 +912,7 @@ mod tests {
             &|covered| {
                 reports.tell(covered);
             },
+            &|_| false,
         )
         .await;
         assert_eq!(result, Err("the build was aborted".to_string()));
@@ -873,6 +920,25 @@ mod tests {
             reports.latest(),
             [vm(LINUX, Built), vm(IMAGE_NAME, Cancelled)]
         );
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_joined_error_names_a_replaced_or_unknown_vm_first() {
+        let (_stop_sender, stop) = watch::channel(None);
+        for (changed, joined) in [
+            (&[][..], "linux; macos"),
+            (&[0], "linux; macos"),
+            (&[1], "macos; linux"),
+            (&[0, 1], "linux; macos"),
+        ] {
+            let linux = ready(Err("linux".to_string()));
+            let macos = ready(Err("macos".to_string()));
+            let result = run_in_order(Some((LINUX, linux)), Some(macos), &stop, &|_| {}, &|at| {
+                changed.contains(&at)
+            })
+            .await;
+            assert_eq!(result, Err(joined.to_string()), "{changed:?}");
+        }
     }
 
     #[test]

@@ -36,10 +36,11 @@ pub enum FailureCause {
     /// Docker's client, Tart or Softnet is missing or unfit, or macOS is too old for
     /// the golden macOS VM.
     HostUnsupported,
-    /// Docker did not answer `info`, or the configured name could not be read after
-    /// a commit.
+    /// Docker did not answer `info`, at the start or after a failed build, or the
+    /// configured name could not be read after a commit.
     DockerUnreachable,
-    /// Tart did not answer `--version`, or could not list its VMs.
+    /// Tart did not answer `--version`, could not list its VMs, or did not end a
+    /// local call within its time.
     TartUnreachable,
     Other,
 }
@@ -56,6 +57,15 @@ impl From<String> for Failure {
             cause: FailureCause::Other,
             message,
         }
+    }
+}
+
+/// `text`, a tool's own error in a commit's verdict, cut to `chars` characters, so
+/// the verdict and its guidance stay within what the agent keeps of a build's error.
+pub(super) fn cut_tool_text(text: String, chars: usize) -> String {
+    match text.char_indices().nth(chars) {
+        Some((end, _)) => format!("{}...", &text[..end]),
+        None => text,
     }
 }
 

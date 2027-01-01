@@ -25,8 +25,12 @@ use crate::runtime::tart::list::{VmEntry, VmSource};
 use crate::runtime::tart::teardown::{Stop, tear_down};
 use crate::runtime::tart::{Captured, HeldVm, TartClient, TartError, VmLauncher};
 
-use super::account::{Failure, FailureCause, ImageEnd, ImageOutcome, Tracker};
+use super::account::{Failure, FailureCause, ImageEnd, ImageOutcome, Tracker, cut_tool_text};
 use super::golden::GoldenTimings;
+
+/// how much of the client's error a failed rename's verdict carries, which leaves
+/// the verdicts of two golden VMs within what the agent keeps of a build's error.
+const RENAME_ERROR_CHARS: usize = 100;
 
 /// why a step ended the build.
 pub(super) enum Abort {
@@ -39,7 +43,7 @@ pub(super) enum Abort {
     Interrupted(String),
     /// the rename failed with no stop asked, and yet the golden name exists.
     Replaced {
-        reason: String,
+        failure: Failure,
         golden: String,
     },
     /// the rename did not succeed and a listing could not say whether it took effect.
@@ -70,9 +74,14 @@ impl Abort {
                 ..failure
             }),
             Self::Interrupted(reason) => ImageEnd::Cancelled(failed(&reason)),
-            Self::Replaced { reason, golden } => ImageEnd::Failed(Failure::from(format!(
-                "{vm} build failed ({reason}), but {golden} exists, so {vm} was replaced"
-            ))),
+            // the verdict comes first, so a cut of the joined text keeps it
+            Self::Replaced { failure, golden } => ImageEnd::Failed(Failure {
+                message: format!(
+                    "{vm} was replaced: {golden} exists, though the build failed ({})",
+                    failure.message
+                ),
+                ..failure
+            }),
             Self::CommitUnknown {
                 failure,
                 stopped: true,
@@ -93,14 +102,32 @@ pub(super) fn text_of(error: &impl std::fmt::Display) -> String {
     scrub_error_text(&error.to_string(), "")
 }
 
-/// the failure of a `tart` call, worded as `message`: a client that cannot start is
-/// a host without Tart, and any other failure has the cause `otherwise`.
+/// the failure of a `tart` call that this Mac answers by itself, worded as
+/// `message`: a client that cannot start is a host without Tart, one that runs out
+/// of its time is Tart not answering, and any other failure has the cause
+/// `otherwise`.
 pub(super) fn tart_failure(error: &TartError, otherwise: FailureCause, message: String) -> Failure {
     let cause = match error {
         TartError::Unavailable(_) => FailureCause::HostUnsupported,
+        TartError::TimedOut(_) => FailureCause::TartUnreachable,
         _ => otherwise,
     };
     Failure { cause, message }
+}
+
+/// the failure of a call that the network or the guest can hold up, a pull or a
+/// guest call: running out of its time says nothing of Tart.
+fn held_up_failure(error: &TartError, message: String) -> Failure {
+    let cause = match error {
+        TartError::Unavailable(_) => FailureCause::HostUnsupported,
+        _ => FailureCause::Other,
+    };
+    Failure { cause, message }
+}
+
+/// the failure of a `tart pull` that says no more than the client did.
+pub(super) fn failed_pull(error: TartError) -> Failure {
+    held_up_failure(&error, text_of(&error))
 }
 
 /// the failure of a `tart` call that says no more than the client did.
@@ -303,7 +330,7 @@ impl BuildVm<'_> {
             .await
             .map_err(|error| {
                 let message = format!("{failure}: {}", text_of(&error));
-                tart_failure(&error, FailureCause::Other, message)
+                held_up_failure(&error, message)
             })?;
         answer
             .checked(failure)
@@ -411,7 +438,10 @@ impl BuildVm<'_> {
                 let failure = tart_failure(
                     &error,
                     FailureCause::Other,
-                    format!("renaming the build VM failed: {}", text_of(&error)),
+                    format!(
+                        "renaming the build VM failed: {}",
+                        cut_tool_text(text_of(&error), RENAME_ERROR_CHARS)
+                    ),
                 );
                 if matches!(error, TartError::Unavailable(_)) {
                     // the client never started, so there is no commit to look for
@@ -441,10 +471,12 @@ impl BuildVm<'_> {
                     || "the rename was stopped".to_string(),
                     |failure| failure.message,
                 );
+                // the verdict and its guidance come first, so a cut of the joined
+                // text keeps them
                 let message = format!(
-                    "commit unknown: {cut} and the VMs could not be listed; \
-                     `tart list` shows whether {golden} exists, and the build VM {vm} is also \
-                     deleted by its own name, with a warning if that fails"
+                    "commit unknown: `tart list` shows whether {golden} exists; the VMs could \
+                     not be listed after this: {cut}; the build VM {vm} is also deleted by its \
+                     own name, with a warning if that fails"
                 );
                 return Err(Abort::CommitUnknown {
                     failure: Failure { cause, message },
@@ -457,7 +489,7 @@ impl BuildVm<'_> {
             account.outcome(ImageOutcome::Replaced);
             return match failure {
                 Some(failure) if !stopped => Err(Abort::Replaced {
-                    reason: failure.message,
+                    failure,
                     golden: golden.to_string(),
                 }),
                 _ => Ok(()),

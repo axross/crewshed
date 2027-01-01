@@ -27,7 +27,7 @@ use crate::runtime::tart::{TartClient, VmLauncher};
 use crate::validate::MAX_MACOS_VMS;
 
 use super::account::{Failure, FailureCause, ImageAccount, ImageEnd, Stage, Tracker};
-use super::build_vm::{Abort, BuildVm, Session, failed_tart, listing_failed, text_of};
+use super::build_vm::{Abort, BuildVm, Session, failed_pull, failed_tart, listing_failed, text_of};
 use super::golden::GoldenTimings;
 
 const PROVISIONING_STEPS: usize = 5;
@@ -107,7 +107,7 @@ impl GoldenMacosBuild<'_> {
         account.stage(Stage::Pulling);
         self.log.info(&format!("Pulling {base}."));
         self.vm()
-            .guard(async { self.client.pull(&base).await.map_err(failed_tart) })
+            .guard(async { self.client.pull(&base).await.map_err(failed_pull) })
             .await?;
         let vm = build_name(SystemTime::now());
         session.vm = Some(vm.clone());

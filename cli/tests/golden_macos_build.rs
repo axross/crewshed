@@ -25,7 +25,7 @@ use crewshed_core::macos::name::{GOLDEN_MACOS_VM_VERSION, GoldenMacosName};
 use crewshed_core::macos::softnet::OwnerMode;
 use crewshed_core::profile::Os;
 use crewshed_core::runtime::fake::MemoryLog;
-use crewshed_core::runtime::tart::VmLauncher;
+use crewshed_core::runtime::tart::{TartClient, VmLauncher};
 use support::golden::{describe, quick_timings, stages, summary};
 use support::softnet::Host as SoftnetHost;
 use support::tart::{Fake, invocations};
@@ -562,7 +562,8 @@ fn a_macos_rename_that_fails_after_taking_effect_is_a_failed_image_that_was_repl
     rig.fake.script("rename_mode", "fail_after");
     let error = build(&rig).unwrap_err();
     assert!(
-        error.ends_with("exists, so the golden macOS VM was replaced"),
+        error.starts_with("the golden macOS VM was replaced: ")
+            && error.contains(" exists, though the build failed ("),
         "{error}"
     );
     assert_eq!(
@@ -573,4 +574,40 @@ fn a_macos_rename_that_fails_after_taking_effect_is_a_failed_image_that_was_repl
         rig.local_vms().contains(&old_golden()),
         "nothing is retired"
     );
+}
+
+#[test]
+fn a_stalled_macos_build_tells_apart_tart_from_the_network_and_the_guest() {
+    // the pull, the local clone, and the agent that never answers
+    for (script, stage, cause) in [
+        ("hang-pull", Stage::Pulling, FailureCause::Other),
+        (
+            "hang-clone",
+            Stage::Preparing,
+            FailureCause::TartUnreachable,
+        ),
+        ("hang-exec", Stage::Preparing, FailureCause::Other),
+    ] {
+        let mut rig = Rig::new();
+        // only the bound of the call that hangs is short; the agent's is already
+        let mut config = rig.fake.client.config().clone();
+        match script {
+            "hang-pull" => config.limits.pull_budget = Duration::from_secs(5),
+            "hang-clone" => config.limits.command_budget = Duration::from_secs(5),
+            _ => {}
+        }
+        rig.fake.client = TartClient::new(config);
+        rig.fake.script(script, "");
+        build(&rig).unwrap_err();
+        assert_eq!(
+            failed_for(&rig),
+            (ImageOutcome::Unchanged, cause),
+            "{script}"
+        );
+        assert_eq!(
+            rig.reports.borrow().last().unwrap().stage,
+            Some(stage),
+            "{script}"
+        );
+    }
 }

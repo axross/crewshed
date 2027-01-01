@@ -286,15 +286,18 @@ A failed image has one of these causes:
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Marshal              | Marshal's lock is not free before a base is pulled or an image is committed                                                                                                              |
 | Host unsupported     | The `docker` or `tart` client cannot be started, Tart's version is not supported, Softnet is missing, unsupported, silent or set up wrongly, or macOS is too old for the golden macOS VM |
-| Docker not answering | `docker info` fails or does not answer within 30 s, or the configured name cannot be read after a retag                                                                                  |
-| Tart not answering   | `tart --version` does not answer, or Tart cannot list its VMs                                                                                                                            |
+| Docker not answering | `docker info` fails or does not answer, within 30 s at the start or within 5 s after a failed `docker build`, or the configured name cannot be read after a retag                        |
+| Tart not answering   | `tart --version` does not answer, Tart cannot list its VMs, or a local `tart` call, such as a clone, a stop or a rename, runs out of its time                                            |
 | Other                | Anything else                                                                                                                                                                            |
 
 The checks at the start run in order and stop at the first that fails, which gives the
 cause: a silent Tart is "Tart not answering" even where Softnet is missing too.
 
-A tool that goes silent during a pull, clone, build, tag or rename is `Other`. Docker or
-Tart is "not answering" only at the checks at the start, and when it cannot say what a
-name holds: Tart cannot list its VMs, including after a rename, or Docker cannot read the
-configured name after a retag. A commit that is unknown for that reason, with no stop
-asked, has that cause.
+A `docker build` on the host that fails is followed by one `docker info`, which tells
+whether Docker still answers; a stop ends that question at once, and the image stays
+failed with `Other`. A failed or stalled `docker tag` needs no question, as the read of
+the configured name tells. A pull that runs out of its time, a call into a build VM, its
+Docker included, and a `tart run` that does not end are `Other`, since the network or
+the guest can be the reason. The host's `docker build` has no bound of its own, so one
+that stalls ends only with a stop. A commit that took effect keeps its outcome, and only
+its cause follows these rules.

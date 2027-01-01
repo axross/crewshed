@@ -21,7 +21,9 @@ use crate::runtime::docker_args::{image_inspect_arguments, image_list_arguments,
 use crate::runtime::log::Log;
 use crate::runtime::scrub::scrub_error_text;
 
-use super::account::{Failure, FailureCause, ImageAccount, ImageEnd, ImageOutcome, Stage, Tracker};
+use super::account::{
+    Failure, FailureCause, ImageAccount, ImageEnd, ImageOutcome, Stage, Tracker, cut_tool_text,
+};
 use super::arguments::{
     build_arguments, image_remove_arguments, is_temporary_tag, leftover_list_arguments,
     prune_arguments, tag_arguments, temporary_tag,
@@ -40,6 +42,9 @@ pub struct BuildLimits {
     /// how long reading back the configured name, after a retag that did not
     /// succeed, may take, both of its calls together.
     pub commit_inspect: Duration,
+    /// how long `info` has to answer after a failed build, to tell whether Docker
+    /// still does.
+    pub answer_after_failure: Duration,
     /// the temporary tag is removed within this.
     pub removal_by_after_stop: Duration,
 }
@@ -51,6 +56,7 @@ impl Default for BuildLimits {
             command_budget: Duration::from_secs(120),
             tag_grace_after_stop: Duration::from_secs(5),
             commit_inspect: Duration::from_secs(4),
+            answer_after_failure: Duration::from_secs(5),
             removal_by_after_stop: Duration::from_secs(26),
         }
     }
@@ -166,6 +172,9 @@ enum Stoppable<T> {
     Stopped,
 }
 
+/// how much of the client's error a failed tag's verdict carries.
+const TAG_ERROR_CHARS: usize = 160;
+
 /// what the configured name holds after a commit.
 enum Held {
     /// the image this build built.
@@ -278,8 +287,12 @@ impl Steps<'_> {
             }
             Stoppable::Done(Ok(())) => {}
             Stoppable::Done(Err(failure)) => {
+                let cause = match failure.cause {
+                    FailureCause::Other => self.cause_of_failed_build().await,
+                    cause => cause,
+                };
                 let message = account.failed(
-                    failure.cause,
+                    cause,
                     format!(
                         "the build failed ({}), so {} keeps its previous image",
                         failure.message, self.image
@@ -510,6 +523,21 @@ impl Steps<'_> {
         }
     }
 
+    /// the cause of a `docker build` that failed for no known reason: Docker not
+    /// answering `info` any more is one. A stop ends the question, and the failure,
+    /// which came first, stays as it was.
+    async fn cause_of_failed_build(&self) -> FailureCause {
+        let info = info_arguments();
+        let asked = self
+            .stoppable(self.capture(&info, self.limits.answer_after_failure))
+            .await;
+        match asked {
+            Stoppable::Done(Ok(output)) if !output.succeeded => FailureCause::DockerUnreachable,
+            Stoppable::Done(Err(failure)) => unanswered(&failure),
+            Stoppable::Done(Ok(_)) | Stoppable::Stopped => FailureCause::Other,
+        }
+    }
+
     /// a stop before the commit: the build client is already gone.
     async fn abort_before_commit(
         &self,
@@ -568,7 +596,10 @@ impl Steps<'_> {
                     Ok(output) => format!(
                         "tagging the build as {} failed: {}",
                         self.image,
-                        scrub_error_text(&String::from_utf8_lossy(&output.stderr), "")
+                        cut_tool_text(
+                            scrub_error_text(&String::from_utf8_lossy(&output.stderr), ""),
+                            TAG_ERROR_CHARS
+                        )
                     ),
                     Err(error) => format!("the docker client failed: {error}"),
                 };
@@ -754,7 +785,8 @@ mod tests {
     /// to `calls`; its `tag` runs the shell command `tag`, and its inspect reports
     /// `inspected` or the build's own time. A file `fail-<word>` or `hang-<word>` in
     /// the directory, `<word>` being a call's first word or its first two joined with
-    /// `-`, makes that call fail or hang, and `vanish-<word>` has it remove the client.
+    /// `-`, makes that call fail or hang, `vanish-<word>` has it remove the client,
+    /// and `then-<word>` has it make the file it names.
     fn docker(name: &str, tag: &str, inspected: Option<&str>) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
             "crewshed-build-steps-{name}-{}",
@@ -768,6 +800,7 @@ mod tests {
             "#!/bin/sh\n\
              printf '%s %s\\n' \"$1\" \"$2\" >> '{at}/calls'\n\
              for word in \"$1\" \"$1-$2\"; do\n\
+             [ ! -e \"{at}/then-$word\" ] || : > \"{at}/$(cat \"{at}/then-$word\")\"\n\
              [ ! -e \"{at}/vanish-$word\" ] || rm -- \"$0\"\n\
              [ ! -e \"{at}/fail-$word\" ] || exit 1\n\
              [ ! -e \"{at}/hang-$word\" ] || exec sleep 30\n\
@@ -1410,6 +1443,137 @@ mod tests {
                 (ImageOutcome::Unknown, Some(FailureCause::HostUnsupported)),
                 "{name}"
             );
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_failed_build_asks_whether_docker_still_answers() {
+        let quick = BuildLimits {
+            answer_after_failure: Duration::from_secs(3),
+            ..BuildLimits::default()
+        };
+        // what `info` does once the build has failed, and the cause that gives
+        for (name, info, cause) in [
+            ("answers", None, FailureCause::Other),
+            (
+                "refuses",
+                Some("fail-info"),
+                FailureCause::DockerUnreachable,
+            ),
+            ("silent", Some("hang-info"), FailureCause::DockerUnreachable),
+        ] {
+            let dir = docker(name, "true", None);
+            flag(&dir, "fail-build");
+            if let Some(info) = info {
+                std::fs::write(dir.join("then-build"), info).unwrap();
+            }
+            let (_stop, receiver) = watch::channel(None);
+            let reports = RefCell::default();
+            let log = MemoryLog::default();
+            reported(&dir, &log, quick, receiver, &reports)
+                .await
+                .unwrap_err();
+            assert_eq!(
+                not_built(&latest(&reports)),
+                (ImageOutcome::Unchanged, Some(cause)),
+                "{name}"
+            );
+            assert_eq!(stages(&reports).last(), Some(&Stage::Building), "{name}");
+            let asked = calls(&dir)
+                .iter()
+                .filter(|call| call.starts_with("info "))
+                .count();
+            assert_eq!(asked, 2, "{name}");
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+        // a client gone by then is a host without Docker
+        let dir = docker("unanswerable", "true", None);
+        flag(&dir, "vanish-build");
+        flag(&dir, "fail-build");
+        let (_stop, receiver) = watch::channel(None);
+        let reports = RefCell::default();
+        let log = MemoryLog::default();
+        reported(&dir, &log, quick, receiver, &reports)
+            .await
+            .unwrap_err();
+        assert_eq!(
+            not_built(&latest(&reports)),
+            (ImageOutcome::Unchanged, Some(FailureCause::HostUnsupported))
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_stop_ends_the_question_after_a_failed_build_and_the_image_stays_failed() {
+        let dir = docker("stopped-asking", "true", None);
+        flag(&dir, "fail-build");
+        std::fs::write(dir.join("then-build"), "hang-info").unwrap();
+        let long = BuildLimits {
+            answer_after_failure: Duration::from_secs(60),
+            ..BuildLimits::default()
+        };
+        let (stop, receiver) = watch::channel(None);
+        let reports = RefCell::default();
+        let log = MemoryLog::default();
+        let stop_at_the_question = async {
+            let started = Instant::now();
+            while calls(&dir)
+                .iter()
+                .filter(|call| call.starts_with("info "))
+                .count()
+                < 2
+            {
+                assert!(started.elapsed() < Duration::from_secs(10), "no question");
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            stop.send_replace(Some(Instant::now()));
+            Instant::now()
+        };
+        let (outcome, stopped) = tokio::join!(
+            reported(&dir, &log, long, receiver, &reports),
+            stop_at_the_question
+        );
+        outcome.unwrap_err();
+        assert!(stopped.elapsed() < Duration::from_secs(10));
+        assert_eq!(
+            not_built(&latest(&reports)),
+            (ImageOutcome::Unchanged, Some(FailureCause::Other))
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_long_tool_error_leaves_a_commit_verdict_within_the_agents_cut() {
+        let long = "printf 'x%.0s' $(seq 1 900) >&2; exit 1";
+        for (name, scripts, verdict) in [
+            (
+                "long-taken",
+                &[][..],
+                "but the tag took effect, so runner:local holds the new image",
+            ),
+            (
+                "long-empty",
+                &["fail-image-inspect"][..],
+                "so runner:local holds no image",
+            ),
+            (
+                "long-unknown",
+                &["fail-image-inspect", "fail-image-ls"][..],
+                "`docker image inspect runner:local` tells which image it is",
+            ),
+        ] {
+            let dir = docker(name, long, None);
+            for script in scripts {
+                flag(&dir, script);
+            }
+            let (_stop, receiver) = watch::channel(None);
+            let log = MemoryLog::default();
+            let error = run(&dir, &log, BuildLimits::default(), receiver)
+                .await
+                .unwrap_err();
+            let kept = scrub_error_text(&error, "");
+            assert!(kept.contains(verdict), "{name}: {kept}");
             let _ = std::fs::remove_dir_all(&dir);
         }
     }

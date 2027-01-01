@@ -25,6 +25,7 @@ pub(in crate::service) enum CheckImage {
 
 #[derive(Default)]
 pub(in crate::service) struct Fleet {
+    pub diagnostics: Option<Reply>,
     pub active: bool,
     pub turn: Arc<tokio::sync::Mutex<()>>,
     pub down: std::collections::BTreeSet<String>,

@@ -25,7 +25,6 @@ pub use config::ConfigSource;
 const LATER: &[(&str, &[&str])] = &[
     ("images", &["list", "build", "cancel"]),
     ("github", &["status"]),
-    ("diagnostics", &["path", "list", "collect"]),
     ("host", &["check"]),
     ("update", &["check", "install"]),
     ("licenses", &[]),
@@ -58,6 +57,8 @@ pub enum Verb {
     ShowConfig,
     LogPath,
     ListLogs,
+    DiagnosticPath,
+    ListDiagnostics,
     ShowLog {
         params: crewshed_client::params::LogParams,
         follow: bool,
@@ -356,6 +357,14 @@ fn command() -> Command {
         .subcommand(token_commands())
         .subcommand(settings_commands())
         .subcommand(log_commands())
+        .subcommand(
+            Command::new("diagnostics")
+                .about("Locates private diagnostic evidence")
+                .subcommand_required(true)
+                .subcommand(Command::new("path").about("Prints each pool's configured export folder from local config.toml"))
+                .subcommand(Command::new("list").about("Asks the running core for retained names, export folders, bundle counts and remaining capacity"))
+                .subcommand(later("collect", &[])),
+        )
         .subcommand(config::command())
         .subcommands(LATER.iter().map(|(name, verbs)| later(name, verbs)));
     #[cfg(debug_assertions)]
@@ -407,6 +416,8 @@ fn verb(matches: &ArgMatches) -> Option<Verb> {
     Some(match (subject, name) {
         ("logs", "path") => Verb::LogPath,
         ("logs", "list") => Verb::ListLogs,
+        ("diagnostics", "path") => Verb::DiagnosticPath,
+        ("diagnostics", "list") => Verb::ListDiagnostics,
         ("logs", "show") => Verb::ShowLog {
             params: crewshed_client::params::LogParams {
                 log: args.get_one::<String>("log").cloned(),

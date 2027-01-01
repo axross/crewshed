@@ -176,6 +176,7 @@ async fn the_handshake_lists_what_is_served_and_no_more() {
             "settings.set",
             "logs.list",
             "logs.read",
+            "diagnostics.list",
         ])
     );
     let answer = peer.ask("core.describe", json!({})).await;

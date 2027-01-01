@@ -1,6 +1,7 @@
 //! commands that connect to the user's core through the client library.
 
 mod config;
+mod diagnostics;
 mod logs;
 mod offline;
 mod operations;
@@ -237,6 +238,8 @@ pub async fn execute(
         Err(error) => return output.error(&error),
     };
     let ended = match &invocation.verb {
+        Verb::DiagnosticPath => diagnostics::path(&finder, invocation, output).await,
+        Verb::ListDiagnostics => diagnostics::list(&finder, output).await,
         Verb::LogPath => logs::path(&finder, output),
         Verb::ListLogs => logs::list(&finder, output).await,
         Verb::ShowLog {

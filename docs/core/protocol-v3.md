@@ -33,7 +33,7 @@ Two parts of the design exist. The client library,
   `operations.cancel`, `runners.start`, `runners.stop`, `runners.restart`,
   `config.read`, `config.check`, `config.edit`, `config.apply`, `config.reload`,
   `tokens.list`, `tokens.set`, `tokens.remove`, `tokens.verify`, `settings.get`,
-  `settings.set`, `logs.list` and `logs.read`;
+  `settings.set`, `logs.list`, `logs.read` and `diagnostics.list`;
 - the `state` and `logs` topics and their `events.update` messages.
 
 It also holds the types of `events.ended` and `core.ending`, which have no
@@ -428,7 +428,7 @@ These methods read logs, handle diagnostics and check the host:
 | --------------------- | ------------------------------------------ | ------------------------------------------------------------------------ |
 | `logs.list`           | none                                       | `logs`, an array of core file names, newest first                        |
 | `logs.read`           | `log?`, a name from `logs.list`            | `log`, the selected name, and `lines`, the masked text with line breaks  |
-| `diagnostics.list`    | none                                       | Fields left to #364                                                      |
+| `diagnostics.list`    | none                                       | `pools`, an array with one entry per pool and export folder              |
 | `diagnostics.collect` | shared: `preview`, `accept`, `request_key` | `{operation}`; its progress and result are left to #364                  |
 | `host.check`          | none                                       | `passed`, `checks`: `check`, `name?`, `outcome`, `message`, `next_step?` |
 
@@ -448,6 +448,30 @@ gives `unknown_log`. A read failure, including invalid UTF-8, gives
 `operation_failed` (category `failed`, retry `after_change`) without any
 partial text. If the full reply exceeds 16 MiB, `answer_too_large`
 directs the operator to `crewshed logs path`.
+
+`diagnostics.list` includes each destination in the configuration the core
+uses. It also includes the destination recorded for each retained container
+or VM after its job ends, even if the pool changed or left the configuration.
+Each entry has these fields.
+
+| Field       | Value                                                                |
+| ----------- | -------------------------------------------------------------------- |
+| `pool`      | Pool name                                                            |
+| `directory` | Export folder, or `null` for evidence left to manual recovery        |
+| `retained`  | Container or VM names, including any in finalisation                 |
+| `bundles`   | Bundle count for this pool in this folder, including partial bundles |
+| `remaining` | How many more bundles fit under the limit of ten, zero when full     |
+
+Both counts are `null` for manual recovery or if the core cannot count
+the bundles. The core skips folders that fail the
+[private sink checks](./diagnostics.md#diagnostics).
+It also skips a count if masking token-like text or replacing control
+characters changes the pool name or path. The count worker receives
+neither value in that case.
+
+The counts share an eight-second deadline. A second list request during a
+count gets `busy`. Listing reserves no space and returns no bundle names or
+contents.
 
 `diagnostics.collect` finalises the evidence that is still held, by
 [today's rules](./diagnostics.md#diagnostics): it exports, and then removes the

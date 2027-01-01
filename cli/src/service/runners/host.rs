@@ -39,6 +39,7 @@ impl Service<'_> {
         if let Some(root) = self.test_root {
             use crate::runtime::fake::{FakeBackend, FakeRegistrar};
             let backend = FakeBackend::default();
+            backend.state.borrow_mut().count_program = std::env::current_exe().ok();
             backend.state.borrow_mut().engine_log = Some(root.join("engine.log"));
             backend.state.borrow_mut().hold_runs = true;
             backend.state.borrow_mut().hold_runs_by_name = true;

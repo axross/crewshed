@@ -370,9 +370,9 @@ impl BuildVm<'_> {
 
     /// renames the build VM to the golden name, which commits the build, unless
     /// Marshal's lock is not free by then. A rename cut short by a stop gets a few
-    /// seconds to finish. A rename that does not succeed is judged by a listing: one
-    /// that took effect succeeds when a stop had been asked by then, and fails the
-    /// build otherwise.
+    /// seconds to finish. A rename that does not succeed is judged by a listing,
+    /// unless its client never started: one that took effect succeeds when a stop had
+    /// been asked by then, and fails the build otherwise.
     pub(super) async fn commit(
         &self,
         session: &mut Session,

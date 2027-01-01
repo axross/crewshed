@@ -57,9 +57,9 @@ pub struct GoldenTimings {
     /// the budget to delete the build VM after a failure or a stop. With the commit's
     /// two waits it fits inside the stop's 28 s exit deadline.
     pub cleanup: Duration,
-    /// how long a rename under way may still finish once a stop is asked for, and the
-    /// bound on the listing that decides an interrupted one.
+    /// how long a rename under way may still finish once a stop is asked for.
     pub commit_grace_after_stop: Duration,
+    /// the bound on the listing that judges a rename that did not succeed.
     pub commit_listing: Duration,
 }
 
@@ -121,8 +121,10 @@ impl GoldenBuild<'_> {
         }
     }
 
-    /// runs the build until the golden VM holds the new image; the error says why not.
-    /// A stop after the commit ends the clean-up of the old golden VMs, not the build.
+    /// runs the build until the golden VM holds the new image. The error says why the
+    /// build failed, which for a rename that did not succeed can be with the golden VM
+    /// replaced, or unknown; the account tells which. A stop after the commit ends the
+    /// clean-up of the old golden VMs, not the build.
     pub async fn run(&self) -> Result<(), String> {
         let account = Tracker::new(self.image, self.report);
         let mut session = Session::default();

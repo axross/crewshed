@@ -72,7 +72,9 @@ impl GoldenMacosBuild<'_> {
         }
     }
 
-    /// runs the build until the golden macOS VM is committed; the error says why not.
+    /// runs the build until the golden macOS VM is committed. The error says why the
+    /// build failed, which for a rename that did not succeed can be with the VM
+    /// replaced, or unknown; the account tells which.
     pub async fn run(&self) -> Result<(), String> {
         let account = Tracker::new(IMAGE_NAME, self.report);
         let mut session = Session::default();

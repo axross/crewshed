@@ -123,18 +123,21 @@ fn assert_steps(report: &Report) {
     }
 }
 
+/// how a check ended: its outcome and its next step.
+type Ending = (Outcome, Option<NextStep>);
+
 /// the outcome and the next step of a check.
-fn ended(check: &Check) -> (Outcome, Option<NextStep>) {
+fn ended(check: &Check) -> Ending {
     (check.outcome, check.next_step.clone())
 }
 
-const PASSED: (Outcome, Option<NextStep>) = (Outcome::Passed, None);
+const PASSED: Ending = (Outcome::Passed, None);
 
-fn failing(step: NextStep) -> (Outcome, Option<NextStep>) {
+fn failing(step: NextStep) -> Ending {
     (Outcome::Failed, Some(step))
 }
 
-fn warning_of(step: NextStep) -> (Outcome, Option<NextStep>) {
+fn warning_of(step: NextStep) -> Ending {
     (Outcome::Warned, Some(step))
 }
 

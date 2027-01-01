@@ -455,6 +455,9 @@ fn failed(row: Row, text: impl Into<String>) -> Finding {
     }
 }
 
+/// a row of the table that applies to any finding about an image, and what it says.
+type Condition = (Row, String);
+
 /// the check that `findings` give. The next step comes from the failed findings if
 /// there are any, and else from the warnings; `conditions` are rows that apply to
 /// whatever was found, and alone find nothing.
@@ -462,7 +465,7 @@ fn verdict(
     kind: CheckKind,
     name: Option<String>,
     findings: &[Finding],
-    conditions: &[(Row, String)],
+    conditions: &[Condition],
     passed: String,
 ) -> Check {
     let outcome = findings
@@ -721,7 +724,7 @@ async fn softnet_checks(
 }
 
 /// what applies to any image finding while the configured image name is `configured`.
-fn digest_condition(configured: &str) -> Option<(Row, String)> {
+fn digest_condition(configured: &str) -> Option<Condition> {
     configured.contains('@').then(|| {
         let text =
             format!("the configured image name {configured} names a digest, which a build refuses");
@@ -747,7 +750,7 @@ impl Judged {
     }
 
     /// the image's check, with what applies to any finding about it.
-    fn check(&self, conditions: &[(Row, String)]) -> Check {
+    fn check(&self, conditions: &[Condition]) -> Check {
         let Image { name, kind, .. } = &self.image;
         let passed = sentence(&format!("{} is ready", kind.subject(name)));
         verdict(
@@ -1002,7 +1005,7 @@ mod tests {
         }
     }
 
-    fn judged(findings: &[Finding], conditions: &[(Row, String)]) -> Check {
+    fn judged(findings: &[Finding], conditions: &[Condition]) -> Check {
         verdict(
             CheckKind::Image,
             None,

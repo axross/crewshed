@@ -1,3 +1,3 @@
 # Fictional export link
 
-The export link expires 12 hours after it is created.
+The export link expires 24 hours after it is created.

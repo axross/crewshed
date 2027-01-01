@@ -350,15 +350,22 @@ and its inspect included; and the refusals while an instance exists and while a
 build runs. The unit tests in `cli/src/build/steps.rs` run the steps against a
 `docker` script on Unix, with a short command budget: a retag that stalls with no
 stop, which prunes when it committed and is reported as a stall when it did not,
-and one that succeeds within a stop's grace, which commits without an inspect.
+and one that succeeds within a stop's grace, which commits without an inspect; a
+retag that reports a failure, or that a stop cuts short, judged by whether the
+configured name holds the new image, another, none, or cannot be read; a client
+that is gone before the retag or before that read; and the question Docker is
+asked after a failed build.
 `image_check.rs` runs `start` against images that cannot run jobs.
 `golden_build.rs` runs the axmc build ([The Golden VM Build](./build-images.md#the-golden-vm-build))
 against the fake `tart`, `softnet` and `docker`, which are scripted per step: the order
 of the calls and the build VM's name; a failure scripted at the pull, the clone, the boot,
 each provisioning call, the engine wait, the image build, the contract check, the tag, the
-`sync` before the stop, the shutdown and the rename, each of which deletes the build VM
-and keeps the old golden VM, with the rename only after success; a key with another fingerprint and an empty listing,
-which fail before anything is installed; a stop at the pull, the clone, a provisioning
+`sync` before the stop, the shutdown and a rename that does not take effect, each of which
+deletes the build VM and keeps the old golden VM, with the rename only after success; a
+rename that fails, stalls or is stopped after it took effect, which replaces the golden
+VM, and one that no listing can check, which leaves it unknown; calls that run out of
+their time; a key with another fingerprint and an empty listing, which fail before
+anything is installed; a stop at the pull, the clone, a provisioning
 call and the image build, each within the stop sequence; a stop after the rename;
 leftover build VMs deleted before the pull; the other golden VMs and only the retired
 pins deleted after the commit; `TART_NO_AUTO_PRUNE` and `PATH` on every call; and, as a

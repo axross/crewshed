@@ -236,7 +236,10 @@ every finding.
 | Any other runner warning, an unknown runner age, or a macOS base 30 or more days old   | Update Crewshed, then `images build`                                                      |
 | An image 7 or more days old, or one without a build time, which Crewshed did not build | `images build`                                                                            |
 
-Every image that could not be checked is `unknown`. When the `docker` or `tart` check
-failed, the image takes that check's next step. When Docker answers and the image
-could not be read, its next step is `docker image inspect`. An image is otherwise
-`present`, `missing` or `unusable`, with today's lines and warnings.
+Every image that could not be checked is `unknown`. Where the `docker` or `tart`
+check failed, such an image takes that check's next step, while a judged image keeps
+its own. When Docker answers and the image could not be read, its next step is
+`docker image inspect`. An image that was checked is `present`, `missing` or
+`unusable`. It has the lines `status` prints for it, without the `warning` lines, and
+lists its warnings apart. A Docker image also warns here of an unknown runner age,
+which `status` does not show for it.

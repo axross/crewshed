@@ -559,7 +559,10 @@ fn reconnecting_to_an_earlier_name_drains_the_previous_tail() -> io::Result<()> 
         Ok(Some(_))
     ));
     fixture.write(LAST, "B\ntail\n")?;
-    fixture.write("crewshed-20261228000000001-1.log", "before rollback\n")?;
+    fixture.write(
+        "crewshed-20261228000000001-1234567890.log",
+        "before rollback\n",
+    )?;
     fixture.write(FIRST, "A\n")?;
     assert!(
         matches!(cursor.before_snapshot(&fixture.path, FIRST), Ok(Some(update)) if update.lines == "tail\n")
@@ -571,6 +574,65 @@ fn reconnecting_to_an_earlier_name_drains_the_previous_tail() -> io::Result<()> 
         cursor.before_snapshot(&fixture.path, FIRST),
         Ok(None)
     ));
+    Ok(())
+}
+
+#[test]
+fn rotations_straddling_the_previous_cores_timestamp_stay_in_process_order() -> io::Result<()> {
+    use super::Cursor;
+    use crate::params::LogParams;
+
+    let previous = "crewshed-20261228000000000-42.log";
+    let second = "crewshed-20261228000000001-1.log";
+    let third = "crewshed-20261228000000002-1.log";
+    for extra_rotation in [false, true] {
+        for captured in [None, Some(FIRST), Some(second), Some(third)] {
+            let fixture = Fixture::new()?;
+            fixture.write(previous, "old\n")?;
+            let mut cursor = Cursor::default();
+            let local = |cursor: &mut Cursor| {
+                cursor.poll(&fixture.path, &LogParams::default(), None, "local")
+            };
+            assert!(matches!(local(&mut cursor), Ok(Some(update)) if update.lines == "old\n"));
+            fixture.write(previous, "old\nfinal tail\n")?;
+            if extra_rotation {
+                fixture.write("crewshed-20261228000000003-42.log", "old rotation\n")?;
+            }
+            fixture.write(FIRST, "first\n")?;
+            fixture.write(second, "second\n")?;
+            fixture.write(third, "third\n")?;
+
+            let mut next = || match captured {
+                Some(active) => cursor.before_snapshot(&fixture.path, active),
+                None => local(&mut cursor),
+            };
+            assert!(matches!(next(), Ok(Some(update)) if update.lines == "final tail\n"));
+            if extra_rotation {
+                assert!(matches!(next(), Ok(Some(update)) if update.lines == "old rotation\n"));
+            }
+            let rotations = [(FIRST, "first\n"), (second, "second\n"), (third, "third\n")];
+            for (name, lines) in rotations {
+                if captured == Some(name) {
+                    break;
+                }
+                assert!(matches!(next(), Ok(Some(update)) if update.lines == lines));
+            }
+            assert!(matches!(next(), Ok(None)));
+            if let Some(active) = captured {
+                assert!(cursor.snapshot(&fixture.path, Some(active.into())).is_ok());
+                assert!(cursor.resume(None).is_ok());
+                // The display drops the active snapshot's common prefix.
+                for (name, lines) in rotations.into_iter().filter(|(name, _)| *name >= active) {
+                    assert!(
+                        matches!(local(&mut cursor), Ok(Some(update)) if update.log.as_deref() == Some(name) && update.lines == lines)
+                    );
+                }
+                assert!(matches!(local(&mut cursor), Ok(None)));
+            }
+            fixture.write(third, "third\nappended\n")?;
+            assert!(matches!(local(&mut cursor), Ok(Some(update)) if update.lines == "appended\n"));
+        }
+    }
     Ok(())
 }
 

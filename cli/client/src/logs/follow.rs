@@ -62,14 +62,17 @@ pub struct Cursor {
     seen: Option<BTreeSet<String>>,
 }
 
+fn same_process(left: &str, right: &str) -> bool {
+    matches!(
+        (left.rsplit_once('-'), right.rsplit_once('-')),
+        (Some((_, owner)), Some((_, pid))) if owner == pid
+    )
+}
+
 // AgentLog orders a single process's rotations by increasing timestamp.
 // A restart can produce an earlier stamp under a different process ID.
 fn earlier_in_run(name: &str, active: &str) -> bool {
-    name < active
-        && matches!(
-            (name.rsplit_once('-'), active.rsplit_once('-')),
-            (Some((_, owner)), Some((_, pid))) if owner == pid
-        )
+    name < active && same_process(name, active)
 }
 
 impl Cursor {
@@ -250,17 +253,27 @@ impl Cursor {
 
     fn successor<'a>(&self, retained: &'a [String], active: Option<&str>) -> Option<&'a str> {
         let seen = self.seen.as_ref()?;
-        // Finish a run of later stamps first, then wrap to earlier stamps.
-        // An explicit active name ends the run even if the clock went back.
+        // Finish the previous process first. After a restart, the old
+        // timestamp may fall between two rotations of the new process.
         let mut unseen = retained
             .iter()
             .rev()
             .map(String::as_str)
             .filter(|name| !seen.contains(*name));
-        unseen
+        let previous = self.name.as_deref();
+        let candidate = unseen
             .clone()
-            .find(|name| self.name.as_deref().is_none_or(|old| *name > old))
-            .or_else(|| unseen.next())
-            .filter(|name| Some(*name) != active)
+            .find(|name| previous.is_some_and(|old| earlier_in_run(old, name)))
+            .or_else(|| {
+                unseen
+                    .clone()
+                    .find(|name| previous.is_none_or(|old| *name > old))
+            })
+            .or_else(|| unseen.clone().next())?;
+        // Apply the snapshot boundary only after finding the first
+        // unread file of that process, regardless of which stamp led here.
+        let first = unseen.find(|name| same_process(name, candidate))?;
+        Some(first)
+            .filter(|name| active.is_none_or(|last| !same_process(name, last) || *name < last))
     }
 }

@@ -347,6 +347,12 @@ async fn a_runner_warns_from_7_days_after_its_release() {
         image_check(&report, IMAGE).message,
         "The image's runner 2.337.0 was released 7 days ago, and a newer runner may exist."
     );
+    // a warning is listed once, apart from the details
+    let details = &image(&report, IMAGE).details;
+    assert!(
+        details.iter().all(|(field, _)| *field != "warning"),
+        "{details:?}"
+    );
     assert_eq!(
         image(&report, IMAGE).warnings,
         [Warning::Linux(Freshness::RunnerMayBeNewer {
@@ -410,13 +416,17 @@ async fn an_image_a_docker_that_answers_cannot_read_asks_for_an_inspect() {
     let plan = axpc_plan(IMAGE);
     let no_result = "Docker gave no result for the image check";
     let exists = "docker image inspect failed for an image that exists";
-    let cases: [(&[&str], &str); 3] = [
-        (&["inspect_hangs"], no_result),
-        (&["inspect_fails", "image_ls_fails"], no_result),
-        (&["inspect_fails"], exists),
+    // a tight budget for the call that hangs only, so a loaded machine cannot turn
+    // the answers of the other two into timeouts
+    let tight = Duration::from_secs(3);
+    let normal = DockerLimits::default().image_check_budget;
+    let cases: [(&[&str], Duration, &str); 3] = [
+        (&["inspect_hangs"], tight, no_result),
+        (&["inspect_fails", "image_ls_fails"], normal, no_result),
+        (&["inspect_fails"], normal, exists),
     ];
-    for (flags, reason) in cases {
-        let docker = impatient_docker(Duration::from_secs(3));
+    for (flags, budget, reason) in cases {
+        let docker = impatient_docker(budget);
         for flag in flags {
             docker.script(flag, "");
         }
@@ -441,12 +451,15 @@ async fn an_image_a_docker_that_answers_cannot_read_asks_for_an_inspect() {
         );
         // what runner starts are told stays as it was
         let told = match reason == exists {
-            true => exists,
-            false => "Docker did not answer the image check within 3 s",
+            true => exists.to_string(),
+            false => format!(
+                "Docker did not answer the image check within {} s",
+                budget.as_secs()
+            ),
         };
         assert_eq!(
             docker.backend.check_image(IMAGE).await,
-            ImageCheck::Unavailable(told.to_string()),
+            ImageCheck::Unavailable(told),
             "{flags:?}"
         );
     }
@@ -594,11 +607,11 @@ fn the_real_bounds_stay_within_15_seconds() {
 
 #[tokio::test(flavor = "current_thread")]
 async fn a_docker_that_never_answers_ends_at_its_bounds_and_runs_once() {
-    let docker = impatient_docker(Duration::from_secs(4));
+    let docker = impatient_docker(Duration::from_secs(7));
     docker.script("info_hangs", "");
     docker.script("inspect_hangs", "");
     let budgets = Budgets {
-        info: Duration::from_secs(4),
+        info: Duration::from_secs(6),
         ..patient()
     };
     let host = Host::Windows {
@@ -606,9 +619,10 @@ async fn a_docker_that_never_answers_ends_at_its_bounds_and_runs_once() {
     };
     let started = Instant::now();
     let report = check(&host, Some(&axpc_plan(IMAGE)), budgets, at(0)).await;
-    // one after another, the two reads would take 8 s
+    // each read is cut at 6 s, the image's at its budget less the second kept to end
+    // the client; one after another they would take 12 s
     assert!(
-        started.elapsed() < Duration::from_secs(7),
+        started.elapsed() < Duration::from_secs(9),
         "{:?}",
         started.elapsed()
     );
@@ -904,6 +918,10 @@ mod mac {
         let tart = only(&report, CheckKind::Tart);
         assert_eq!(ended(tart), ask);
         assert!(tart.message.contains("newer patch"), "{tart:?}");
+        // the warning's row comes first in the table, and does not reach the images
+        for name in [IMAGE, MACOS_VM] {
+            assert_eq!(ended(image_check(&report, name)), ask, "{name}");
+        }
 
         // an unsupported version beside it: its row comes first, also for the images
         mac.tart.script("version_output", "2.40.0\n");
@@ -1009,6 +1027,32 @@ mod mac {
             failing(NextStep::BuildImages)
         );
         assert_eq!(image(&report, MACOS_VM).presence, Presence::Unusable);
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_golden_linux_vm_of_another_golden_vm_version_is_unusable_and_asks_for_a_build() {
+        let mac = Mac::new();
+        let other = GoldenVmName {
+            golden_version: GOLDEN_VM_VERSION + 1,
+            contract_version: CONTRACT_VERSION,
+            runner_version: DECLARED_RUNNER_VERSION.to_string(),
+            built_seconds: now(),
+        }
+        .to_string();
+        mac.vms(&[&other]);
+        let report = mac.judge(&plan_of(IMAGE, &["linux"]), now()).await;
+        let check = image_check(&report, IMAGE);
+        assert_eq!(ended(check), failing(NextStep::BuildImages));
+        assert_eq!(
+            check.message,
+            format!(
+                "The golden VM {other} has golden VM version {} and image contract \
+                 {CONTRACT_VERSION}, but this CLI needs golden VM version {GOLDEN_VM_VERSION} \
+                 and image contract {CONTRACT_VERSION}.",
+                GOLDEN_VM_VERSION + 1
+            )
+        );
+        assert_eq!(image(&report, IMAGE).presence, Presence::Unusable);
     }
 
     #[tokio::test(flavor = "current_thread")]

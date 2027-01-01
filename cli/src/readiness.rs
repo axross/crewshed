@@ -208,6 +208,16 @@ impl ImageKind {
         }
     }
 
+    /// what a sentence calls the image `name`. A golden Linux VM has another name and
+    /// holds the image of this one, and the golden macOS VM's name says what it is.
+    fn subject(self, name: &str) -> String {
+        match self {
+            Self::RunnerImage => format!("the image {name}"),
+            Self::GoldenLinux => format!("the golden VM for the image {name}"),
+            Self::GoldenMacos => format!("the {name}"),
+        }
+    }
+
     /// what a sentence calls it.
     const fn noun(self) -> &'static str {
         match self {
@@ -299,13 +309,13 @@ pub async fn check<C: Clock>(
                 softnet_checks(path, *softnet_owner_mode, budgets.version),
             );
             let (found, version) = version_finding(Program::Tart, "Tart", version);
-            let listing = listing.as_deref();
-            let tart = tart_findings(found, listing.err());
+            let listed = listing.as_deref();
+            let findings = tart_findings(found, listed.err());
             let mut checks = vec![
                 verdict(
                     CheckKind::Tart,
                     None,
-                    &tart,
+                    &findings,
                     &[],
                     format!(
                         "Tart {} runs and lists its VMs.",
@@ -323,7 +333,7 @@ pub async fn check<C: Clock>(
                 };
             };
             // an image that could not be checked takes the step of the tart check
-            let unread = tart
+            let unread = findings
                 .iter()
                 .filter(|finding| finding.outcome == Outcome::Failed)
                 .map(|finding| finding.row.clone())
@@ -334,7 +344,7 @@ pub async fn check<C: Clock>(
                 .map(|refusal| (Row::OldMac, refusal));
             let digest = digest_condition(image_name(plan));
             let mut images = Vec::new();
-            for judged in mac_images(plan, listing.ok(), &unread, base, now) {
+            for judged in mac_images(plan, listed.ok(), &unread, base, now) {
                 let mut conditions: Vec<_> = digest.iter().cloned().collect();
                 if judged.image.kind == ImageKind::GoldenMacos {
                     conditions.extend(old_mac.clone());
@@ -558,7 +568,7 @@ async fn check_windows<C: Clock>(
     let name = plan.map(image_name);
     let (info, checked) = tokio::join!(docker.info(budgets.info), async {
         match name {
-            Some(name) => Some((name, docker.check_image(name).await)),
+            Some(name) => Some((name, docker.read_image(name).await)),
             None => None,
         }
     });
@@ -572,23 +582,22 @@ async fn check_windows<C: Clock>(
     )];
     let mut images = Vec::new();
     match checked {
-        Some((name, checked)) => {
-            // the reason of a check that got nothing back speaks of a Docker that is
-            // there and silent, which the `docker` check may know better
-            let (checked, unread) = match (checked, &found) {
-                (ImageCheck::Unavailable(_), Some(docker)) => {
-                    let reason = if docker.row == Row::Missing(Program::Docker) {
+        Some((name, read)) => {
+            let unread = found.as_ref().map_or_else(
+                || Row::Unread(name.to_string()),
+                |docker| docker.row.clone(),
+            );
+            // a check with no result is put down to what the `docker` check found
+            let checked = read.unwrap_or_else(|| {
+                let reason = match &found {
+                    Some(docker) if docker.row == Row::Missing(Program::Docker) => {
                         "Docker is missing"
-                    } else {
-                        "Docker does not answer"
-                    };
-                    (
-                        ImageCheck::Unavailable(reason.to_string()),
-                        docker.row.clone(),
-                    )
-                }
-                (checked, _) => (checked, Row::Unread(name.to_string())),
-            };
+                    }
+                    Some(_) => "Docker does not answer",
+                    None => "Docker gave no result for the image check",
+                };
+                ImageCheck::Unavailable(reason.to_string())
+            });
             let judged = linux_image(name, ImageKind::RunnerImage, &checked, unread, now);
             let digest = digest_condition(name);
             checks.push(judged.check(digest.as_slice()));
@@ -733,10 +742,7 @@ impl Judged {
     /// the image's check, with what applies to any finding about it.
     fn check(&self, conditions: &[(Row, String)]) -> Check {
         let Image { name, kind, .. } = &self.image;
-        let passed = match kind {
-            ImageKind::GoldenMacos => format!("The {name} is ready."),
-            _ => sentence(&format!("{} {name} is ready", kind.noun())),
-        };
+        let passed = sentence(&format!("{} is ready", kind.subject(name)));
         verdict(
             CheckKind::Image,
             Some(name.clone()),
@@ -800,7 +806,7 @@ fn linux_image(
     let finding = match checked {
         ImageCheck::Unavailable(reason) => Some(failed(
             unread,
-            format!("{} {name} could not be checked: {reason}", kind.noun()),
+            format!("{} could not be checked: {reason}", kind.subject(name)),
         )),
         _ => refusal.map(|refusal| failed(Row::Absent, refusal)),
     };

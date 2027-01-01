@@ -11,7 +11,7 @@ mod support;
 use std::ffi::OsString;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use crewshed_core::image::check::Freshness;
+use crewshed_core::image::check::{Freshness, ImageCheck};
 use crewshed_core::image::contract::{
     BUILT_LABEL, CONTRACT_LABEL, CONTRACT_VERSION, RUNNER_RELEASED_LABEL, RUNNER_VERSION_LABEL,
 };
@@ -22,6 +22,7 @@ use crewshed_core::readiness::{
     Budgets, Check, CheckKind, Host, Image, ImageKind, NextStep, Outcome, Presence, Program,
     Report, Warning, check, images,
 };
+use crewshed_core::runtime::backend::Backend;
 use crewshed_core::runtime::docker::{DockerBackend, DockerConfig, DockerLimits};
 use crewshed_core::runtime::fake::FakeClock;
 use crewshed_core::validate::{Plan, validate};
@@ -406,27 +407,49 @@ fn impatient_docker(image_check_budget: Duration) -> Docker {
 
 #[tokio::test(flavor = "current_thread")]
 async fn an_image_a_docker_that_answers_cannot_read_asks_for_an_inspect() {
-    let docker = impatient_docker(Duration::from_secs(3));
-    docker.script("inspect_hangs", "");
-    let report = judge_windows(&docker, Some(&axpc_plan(IMAGE)), declared_released()).await;
-    assert_eq!(ended(only(&report, CheckKind::Docker)), PASSED);
-    let check = image_check(&report, IMAGE);
-    assert_eq!(
-        ended(check),
-        failing(NextStep::InspectImage {
-            image: IMAGE.to_string()
-        })
-    );
-    assert!(
-        check.message.contains("did not answer the image check"),
-        "{}",
-        check.message
-    );
-    let found = image(&report, IMAGE);
-    assert_eq!(
-        (found.presence, found.warnings.len()),
-        (Presence::Unknown, 0)
-    );
+    let plan = axpc_plan(IMAGE);
+    let no_result = "Docker gave no result for the image check";
+    let exists = "docker image inspect failed for an image that exists";
+    let cases: [(&[&str], &str); 3] = [
+        (&["inspect_hangs"], no_result),
+        (&["inspect_fails", "image_ls_fails"], no_result),
+        (&["inspect_fails"], exists),
+    ];
+    for (flags, reason) in cases {
+        let docker = impatient_docker(Duration::from_secs(3));
+        for flag in flags {
+            docker.script(flag, "");
+        }
+        let report = judge_windows(&docker, Some(&plan), declared_released()).await;
+        assert_eq!(ended(only(&report, CheckKind::Docker)), PASSED);
+        let check = image_check(&report, IMAGE);
+        assert_eq!(
+            ended(check),
+            failing(NextStep::InspectImage {
+                image: IMAGE.to_string()
+            })
+        );
+        assert_eq!(
+            check.message,
+            format!("The image actions-runner:local could not be checked: {reason}."),
+            "{flags:?}"
+        );
+        let found = image(&report, IMAGE);
+        assert_eq!(
+            (found.presence, found.warnings.len()),
+            (Presence::Unknown, 0)
+        );
+        // what runner starts are told stays as it was
+        let told = match reason == exists {
+            true => exists,
+            false => "Docker did not answer the image check within 3 s",
+        };
+        assert_eq!(
+            docker.backend.check_image(IMAGE).await,
+            ImageCheck::Unavailable(told.to_string()),
+            "{flags:?}"
+        );
+    }
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -761,6 +784,14 @@ mod mac {
             ]
         );
         assert!(report.checks.iter().all(|check| ended(check) == PASSED));
+        assert_eq!(
+            image_check(&report, IMAGE).message,
+            "The golden VM for the image actions-runner:local is ready."
+        );
+        assert_eq!(
+            image_check(&report, MACOS_VM).message,
+            "The golden macOS VM is ready."
+        );
         let found: Vec<_> = report
             .images
             .iter()
@@ -820,6 +851,11 @@ mod mac {
         // said once, not again for the listing
         let said = tart.message.matches("could not start:").count();
         assert_eq!(said, 1, "{tart:?}");
+        assert_eq!(
+            image_check(&report, IMAGE).message,
+            "The golden VM for the image actions-runner:local could not be checked: Tart did \
+             not list its VMs."
+        );
         for name in [IMAGE, MACOS_VM] {
             assert_eq!(ended(image_check(&report, name)), install, "{name}");
             assert_eq!(image(&report, name).presence, Presence::Unknown);

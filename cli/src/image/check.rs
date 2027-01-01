@@ -352,7 +352,7 @@ impl Freshness {
 }
 
 /// the freshness findings `status`, the start log and the snapshot show for the image
-/// or golden VM a check found, as of `now`: [`every_finding`], without the unknown
+/// or golden VM a check found, as of `now`: `every_finding`, without the unknown
 /// runner age of an image.
 #[must_use]
 pub fn freshness_findings(check: &ImageCheck, now: SystemTime) -> Vec<Freshness> {

@@ -23,7 +23,8 @@
 //!   `run_exit` change what the call does; a `stop_fails` that holds `longline`
 //!   also prints a long line to standard error;
 //! - `daemon_down` fails every `info`, `image inspect` and `image ls`, each saying on
-//!   standard error that the daemon cannot be reached.
+//!   standard error that the daemon cannot be reached, and `inspect_fails` and
+//!   `image_ls_fails` fail that one image call the same way.
 //!
 //! a `stop_hangs` stop ignores the grace period: it waits without stopping
 //! anything, as a container that ignores its stop signal makes `docker stop` wait;
@@ -115,12 +116,13 @@ fn run() -> Result<u8, String> {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let _held_until_exit = record(&dir, &arguments)?;
     let words: Vec<&str> = arguments.iter().map(String::as_str).collect();
-    if exists(&dir, "daemon_down")
-        && matches!(
-            words.as_slice(),
-            ["info", ..] | ["image", "inspect" | "ls", ..]
-        )
-    {
+    let refused = match words.as_slice() {
+        ["info", ..] => exists(&dir, "daemon_down"),
+        ["image", "inspect", ..] => exists(&dir, "daemon_down") || exists(&dir, "inspect_fails"),
+        ["image", "ls", ..] => exists(&dir, "daemon_down") || exists(&dir, "image_ls_fails"),
+        _ => false,
+    };
+    if refused {
         return Ok(unreachable_daemon());
     }
     match words.as_slice() {

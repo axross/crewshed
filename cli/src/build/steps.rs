@@ -19,11 +19,9 @@ use crate::instance::marshal::{MarshalLock, Remedy};
 use crate::runtime::docker::client_command;
 use crate::runtime::docker_args::{image_inspect_arguments, image_list_arguments, info_arguments};
 use crate::runtime::log::Log;
-use crate::runtime::scrub::scrub_error_text;
+use crate::runtime::scrub::{cut_chars, scrub_error_text};
 
-use super::account::{
-    Failure, FailureCause, ImageAccount, ImageEnd, ImageOutcome, Stage, Tracker, cut_tool_text,
-};
+use super::account::{Failure, FailureCause, ImageAccount, ImageEnd, ImageOutcome, Stage, Tracker};
 use super::arguments::{
     build_arguments, image_remove_arguments, is_temporary_tag, leftover_list_arguments,
     prune_arguments, tag_arguments, temporary_tag,
@@ -98,7 +96,11 @@ async fn forward_lines<R: AsyncRead + Unpin>(
         if tail.len() == BUILD_TAIL_LINES {
             tail.pop_front();
         }
-        tail.push_back(cut_line(&log.masks().apply(line.trim())));
+        // cut after the masks are applied, so no part of a masked value survives
+        tail.push_back(cut_chars(
+            log.masks().apply(line.trim()),
+            BUILD_TAIL_LINE_CHARS,
+        ));
     }
 }
 
@@ -120,17 +122,6 @@ async fn drop_rest_of_line<R: AsyncBufRead + Unpin>(reader: &mut R) -> std::io::
         let all = buffered.len();
         reader.consume(all);
     }
-}
-
-/// cuts a line kept for the error to [`BUILD_TAIL_LINE_CHARS`] characters, after its
-/// masks were applied, so no part of a masked value survives the cut.
-fn cut_line(line: &str) -> String {
-    let mut chars = line.chars();
-    let mut kept: String = chars.by_ref().take(BUILD_TAIL_LINE_CHARS).collect();
-    if chars.next().is_some() {
-        kept.push_str("...");
-    }
-    kept
 }
 
 /// where the output of `docker build` goes.
@@ -172,7 +163,8 @@ enum Stoppable<T> {
     Stopped,
 }
 
-/// how much of the client's error a failed tag's verdict carries.
+/// how much of the client's error a failed tag's verdict carries, which leaves the
+/// verdict and its guidance within what the agent keeps of a build's error.
 const TAG_ERROR_CHARS: usize = 160;
 
 /// what the configured name holds after a commit.
@@ -596,7 +588,7 @@ impl Steps<'_> {
                     Ok(output) => format!(
                         "tagging the build as {} failed: {}",
                         self.image,
-                        cut_tool_text(
+                        cut_chars(
                             scrub_error_text(&String::from_utf8_lossy(&output.stderr), ""),
                             TAG_ERROR_CHARS
                         )
@@ -745,19 +737,6 @@ fn not_started(error: &std::io::Error) -> Failure {
     Failure {
         cause: FailureCause::HostUnsupported,
         message: format!("the docker client could not start: {error}"),
-    }
-}
-
-#[cfg(test)]
-mod cut_tests {
-    use super::*;
-
-    #[test]
-    fn a_line_is_cut_by_characters_and_a_short_one_is_kept() {
-        let exact = "é".repeat(BUILD_TAIL_LINE_CHARS);
-        assert_eq!(cut_line(&exact), exact);
-        let longer = "é".repeat(BUILD_TAIL_LINE_CHARS + 1);
-        assert_eq!(cut_line(&longer), format!("{exact}..."));
     }
 }
 

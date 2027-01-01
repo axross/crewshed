@@ -60,15 +60,6 @@ impl From<String> for Failure {
     }
 }
 
-/// `text`, a tool's own error in a commit's verdict, cut to `chars` characters, so
-/// the verdict and its guidance stay within what the agent keeps of a build's error.
-pub(super) fn cut_tool_text(text: String, chars: usize) -> String {
-    match text.char_indices().nth(chars) {
-        Some((end, _)) => format!("{}...", &text[..end]),
-        None => text,
-    }
-}
-
 /// how an image's build ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ImageEnd {

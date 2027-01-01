@@ -14,18 +14,24 @@ pub fn replace_secret(text: &str, secret: &str) -> String {
     }
 }
 
+/// `text` cut to its first `chars` characters followed by `...`; a text with no more
+/// characters than that is returned as it is.
+#[must_use]
+pub(crate) fn cut_chars(mut text: String, chars: usize) -> String {
+    if let Some((end, _)) = text.char_indices().nth(chars) {
+        text.truncate(end);
+        text.push_str("...");
+    }
+    text
+}
+
 /// replaces `secret` with `<token>`, collapses whitespace, and cuts the text to
 /// [`MAX_ERROR_CHARS`] characters followed by `...`, for a registration error.
 #[must_use]
 pub fn scrub_error_text(text: &str, secret: &str) -> String {
     let replaced = replace_secret(text, secret);
     let collapsed = replaced.split_whitespace().collect::<Vec<_>>().join(" ");
-    if collapsed.chars().count() > MAX_ERROR_CHARS {
-        let mut cut: String = collapsed.chars().take(MAX_ERROR_CHARS).collect();
-        cut.push_str("...");
-        return cut;
-    }
-    collapsed
+    cut_chars(collapsed, MAX_ERROR_CHARS)
 }
 
 #[cfg(test)]
@@ -41,6 +47,13 @@ mod tests {
             ),
             "bad credentials for <token> and <token>"
         );
+    }
+
+    #[test]
+    fn a_cut_counts_characters_and_keeps_a_text_of_exactly_that_many() {
+        let exact = "é".repeat(4);
+        assert_eq!(cut_chars(exact.clone(), 4), exact);
+        assert_eq!(cut_chars(format!("{exact}é"), 4), format!("{exact}..."));
     }
 
     #[test]

@@ -19,13 +19,13 @@ use crate::macos::prerequisites::{
 use crate::macos::softnet::OwnerMode;
 use crate::runtime::clock::SystemClock;
 use crate::runtime::log::Log;
-use crate::runtime::scrub::scrub_error_text;
+use crate::runtime::scrub::{cut_chars, scrub_error_text};
 use crate::runtime::tart::boot::{BUILD_VM, BootEnd, boot_failure_text, wait_for_agent};
 use crate::runtime::tart::list::{VmEntry, VmSource};
 use crate::runtime::tart::teardown::{Stop, tear_down};
 use crate::runtime::tart::{Captured, HeldVm, TartClient, TartError, VmLauncher};
 
-use super::account::{Failure, FailureCause, ImageEnd, ImageOutcome, Tracker, cut_tool_text};
+use super::account::{Failure, FailureCause, ImageEnd, ImageOutcome, Tracker};
 use super::golden::GoldenTimings;
 
 /// how much of the client's error a failed rename's verdict carries, which leaves
@@ -440,7 +440,7 @@ impl BuildVm<'_> {
                     FailureCause::Other,
                     format!(
                         "renaming the build VM failed: {}",
-                        cut_tool_text(text_of(&error), RENAME_ERROR_CHARS)
+                        cut_chars(text_of(&error), RENAME_ERROR_CHARS)
                     ),
                 );
                 if matches!(error, TartError::Unavailable(_)) {

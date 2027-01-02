@@ -21,7 +21,7 @@ use crate::image::check::{
 use crate::validate::PlannedVolume;
 
 use super::backend::{
-    Backend, BackendError, ContainerSpec, CpuRequest, DiagnosticRecord, ExportOutcome, Exported,
+    Backend, BackendError, BundleCount, ContainerSpec, CpuRequest, DiagnosticRecord, Exported,
     HostPreparation, HostRequest, JobHost, PoolContainers, StopRequest,
 };
 use super::clock::Clock;
@@ -851,8 +851,8 @@ impl<C: Clock> Backend for DockerBackend<C> {
         &self.retained
     }
 
-    /// exports the container into its record's sink by `deadline`, once the pool and
-    /// sink's admission lock is free; an export that cannot take it by then fails.
+    /// exports the container into its record's sink by `deadline`, once the pool's
+    /// admission lock is free. an export that cannot take it by then fails.
     async fn export_diagnostic(
         &self,
         name: &str,
@@ -870,17 +870,14 @@ impl<C: Clock> Backend for DockerBackend<C> {
         self.exports.run(command, deadline, Some(admission)).await
     }
 
-    async fn count_bundles(
+    async fn inspect_bundles(
         &self,
         record: &DiagnosticRecord,
         deadline: tokio::time::Instant,
-    ) -> Option<u32> {
+    ) -> Option<BundleCount> {
         let request = self.exports.request(record, None, None, deadline);
         let command = self.exporter(&request);
-        let counted = self.exports.run(command, deadline, None).await;
-        counted
-            .bundles
-            .filter(|_| counted.outcome == ExportOutcome::Complete)
+        self.exports.count(command, deadline).await
     }
 }
 

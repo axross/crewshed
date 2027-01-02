@@ -340,11 +340,33 @@ async fn an_eleventh_bundle_is_refused_with_two_slots_exporting_at_once() {
     }
     // another pool's bundles do not count
     fs::create_dir(sink.join("other-bundle-x")).unwrap();
+    let upper = sink.with_file_name("SINK");
+    let alias = if upper.is_dir() {
+        upper
+    } else {
+        sink.join(".")
+    };
+    let other = record(&alias, false);
     let record = record(&sink, false);
+    assert_ne!(record.directory, other.directory);
+    let deadline = Instant::now() + Duration::from_secs(24);
+    let left = fake
+        .backend
+        .inspect_bundles(&record, deadline)
+        .await
+        .unwrap();
+    let right = fake
+        .backend
+        .inspect_bundles(&other, deadline)
+        .await
+        .unwrap();
+    assert_eq!(left.bundles, 9);
+    assert!(left.sink.is_some());
+    assert_eq!(left, right);
     fake_holds_ended_diagnostic_containers(&fake, &[NAME, OTHER]);
     let retained = fake.backend.retained();
     retained.adopt(NAME, &record);
-    retained.adopt(OTHER, &record);
+    retained.adopt(OTHER, &other);
     let (first, second) = (
         retained.claim(NAME).unwrap(),
         retained.claim(OTHER).unwrap(),

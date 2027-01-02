@@ -81,6 +81,8 @@ pub type OnList = Box<dyn FnMut(&str)>;
 /// what a [`FakeBackend`] answers and what it saw.
 #[derive(Default)]
 pub struct FakeState {
+    pub sink_ids: std::collections::BTreeMap<String, Option<(u64, u64)>>,
+    pub admit_failed_export: bool,
     #[cfg(all(feature = "service", debug_assertions))]
     pub(crate) count_program: Option<std::path::PathBuf>,
     #[cfg(all(feature = "service", debug_assertions))]
@@ -586,7 +588,8 @@ impl Backend for FakeBackend {
             .export_results
             .pop_front()
             .unwrap_or(ExportOutcome::Complete);
-        let admitted = matches!(outcome, ExportOutcome::Complete | ExportOutcome::Gap);
+        let admitted = matches!(outcome, ExportOutcome::Complete | ExportOutcome::Gap)
+            || (state.admit_failed_export && outcome == ExportOutcome::Failed);
         if admitted {
             state.bundles.push((name.to_string(), record.clone()));
         }
@@ -597,11 +600,11 @@ impl Backend for FakeBackend {
         }
     }
 
-    async fn count_bundles(
+    async fn inspect_bundles(
         &self,
         record: &DiagnosticRecord,
         _deadline: tokio::time::Instant,
-    ) -> Option<u32> {
+    ) -> Option<super::backend::BundleCount> {
         #[cfg(all(feature = "service", debug_assertions))]
         {
             if self.state.borrow().stall_counts {
@@ -613,16 +616,19 @@ impl Backend for FakeBackend {
                 let exports = super::exports::Exports::new(Some(program), None);
                 let request = exports.request(record, None, None, _deadline);
                 let command = exports.command(&request, std::ffi::OsStr::new("unused"));
-                let counted = exports.run(command, _deadline, None).await;
-                return counted
-                    .bundles
-                    .filter(|_| counted.outcome == ExportOutcome::Complete);
+                return exports.count(command, _deadline).await;
             }
         }
         let mut state = self.state.borrow_mut();
         state.calls.push(Call::CountBundles(record.pool.clone()));
         let counted = state.bundle_counts.pop_front();
-        counted.unwrap_or_else(|| Some(bundles_of(&state, &record.pool)))
+        let bundles = counted.unwrap_or_else(|| Some(bundles_of(&state, &record.pool)))?;
+        let next = u64::try_from(state.sink_ids.len()).ok()?;
+        let sink = *state
+            .sink_ids
+            .entry(record.directory.clone())
+            .or_insert(Some((0, next)));
+        Some(super::backend::BundleCount { bundles, sink })
     }
 }
 

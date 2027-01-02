@@ -96,6 +96,11 @@ async fn export(request: &ExportRequest, transport: &impl EvidenceTransport) -> 
     };
     let Some(container) = &request.container else {
         say(&format!("{BUNDLES}{count}"));
+        if let Some(Some((volume, directory))) =
+            blocking(move || super::sink::directory_id(&sink)).await
+        {
+            say(&format!("{}{volume} {directory}", super::SINK_ID));
+        }
         return EXIT_COMPLETE;
     };
     if count >= BUNDLE_QUOTA {

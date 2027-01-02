@@ -17,7 +17,7 @@ use tokio::time::Instant;
 
 use crate::diagnostics::{ADMITTED, BUNDLES, ExportRequest, outcome_of_exit};
 
-use super::backend::{DiagnosticRecord, ExportOutcome, Exported};
+use super::backend::{BundleCount, DiagnosticRecord, ExportOutcome, Exported};
 use super::docker_args::JIT_VARIABLE;
 
 /// how long an exporter gets to end after its liveness pipe closes at the export
@@ -26,7 +26,7 @@ pub const EXPORTER_TERMINATION: Duration = Duration::from_secs(1);
 
 const MAX_EXPORTER_LINE_BYTES: u64 = 64;
 
-/// the admission lock of one pool and sink, held by an export until its child has
+/// the admission lock of one pool, held by an export until its child has
 /// created the bundle.
 pub(crate) type Admission = Rc<tokio::sync::Mutex<()>>;
 
@@ -37,7 +37,7 @@ pub(crate) struct Exports {
     program: Option<PathBuf>,
     /// the checkout every sink must lie outside, when one was found.
     checkout: Option<PathBuf>,
-    admissions: RefCell<BTreeMap<(String, String), Admission>>,
+    admissions: RefCell<BTreeMap<String, Admission>>,
 }
 
 impl Exports {
@@ -49,11 +49,12 @@ impl Exports {
         }
     }
 
-    /// the admission lock of `record`'s pool and sink.
+    /// different spellings of one private folder must share the count-and-create lock.
+    /// exports to distinct folders of this pool also share that brief wait.
     pub fn admission(&self, record: &DiagnosticRecord) -> Admission {
         self.admissions
             .borrow_mut()
-            .entry((record.pool.clone(), record.directory.clone()))
+            .entry(record.pool.clone())
             .or_default()
             .clone()
     }
@@ -106,7 +107,26 @@ impl Exports {
         &self,
         command: Option<Command>,
         deadline: Instant,
+        admission: Option<tokio::sync::MutexGuard<'_, ()>>,
+    ) -> Exported {
+        self.observe(command, deadline, admission, &mut None).await
+    }
+
+    pub async fn count(&self, command: Option<Command>, deadline: Instant) -> Option<BundleCount> {
+        let mut sink = None;
+        let result = self.observe(command, deadline, None, &mut sink).await;
+        result
+            .bundles
+            .filter(|_| result.outcome == ExportOutcome::Complete)
+            .map(|bundles| BundleCount { bundles, sink })
+    }
+
+    async fn observe(
+        &self,
+        command: Option<Command>,
+        deadline: Instant,
         mut admission: Option<tokio::sync::MutexGuard<'_, ()>>,
+        sink: &mut Option<(u64, u64)>,
     ) -> Exported {
         let Some(mut child) = command.and_then(|mut command| command.spawn().ok()) else {
             return Exported::FAILED;
@@ -134,6 +154,10 @@ impl Exports {
                         admission.take();
                     } else if let Some(count) = text.strip_prefix(BUNDLES) {
                         bundles.set(count.parse().ok());
+                    } else if let Some(id) = text.strip_prefix(crate::diagnostics::SINK_ID) {
+                        *sink = id.split_once(' ').and_then(|(volume, directory)| {
+                            Some((volume.parse().ok()?, directory.parse().ok()?))
+                        });
                     }
                 }
             }

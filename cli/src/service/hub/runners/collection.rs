@@ -1,5 +1,5 @@
 use super::*;
-use crewshed_client::operation::{CollectionPool, Export};
+use crewshed_client::operation::{CollectionPool, export};
 use crewshed_client::params::CollectParams;
 
 const METHOD: &str = "diagnostics.collect";
@@ -131,7 +131,10 @@ impl Hub {
         let failed = pools.iter().flat_map(|pool| &pool.outcomes).any(|item| {
             !item.removed
                 || item.stop_failed
-                || !matches!(item.export, Export::Complete | Export::AlreadyExported)
+                || !matches!(
+                    item.export.as_str(),
+                    export::COMPLETE | export::ALREADY_EXPORTED
+                )
         });
         if !self.fleet.stopping && !self.fleet.draining {
             self.fleet.since = Some(SystemTime::now());

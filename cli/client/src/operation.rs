@@ -90,21 +90,20 @@ pub struct CollectionPool {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CollectionOutcome {
     pub name: String,
-    pub export: Export,
+    pub export: String,
     pub removed: bool,
     pub stop_failed: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum Export {
-    Complete,
-    Gap,
-    SinkFull,
-    Failed,
-    Skipped,
-    AlreadyExported,
-    ManualRecovery,
+/// the export words this version produces. readers also accept future words.
+pub mod export {
+    pub const COMPLETE: &str = "complete";
+    pub const GAP: &str = "gap";
+    pub const SINK_FULL: &str = "sink_full";
+    pub const FAILED: &str = "failed";
+    pub const SKIPPED: &str = "skipped";
+    pub const ALREADY_EXPORTED: &str = "already_exported";
+    pub const MANUAL_RECOVERY: &str = "manual_recovery";
 }
 
 /// the request that ended an operation.

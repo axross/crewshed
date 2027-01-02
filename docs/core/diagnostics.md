@@ -155,14 +155,22 @@ it does to the `docker` clients.
   Windows the sink's owner and access rules are not checked, and a bundle inherits
   the sink's rules; [Security](../security/local-agent.md#diagnostic-evidence-stays-private)
   records the risk.
-- **Admission.** The instance takes a lock for the pool and sink, then starts the
+- **Admission.** The instance takes a lock for the pool, then starts the
   child. The child counts the sink's `<pool>-bundle-` entries, partial bundles
   included, refuses at 10 as "sink full", creates
   `<pool>-bundle-<32 hexadecimal digits>`, and prints the line `admitted` and then
   `bundles <n>`. The instance releases the lock on `admitted`, or when the child
   ends. A second export of the same pool waits for the lock until its own export
-  deadline. Every export happens inside the one instance, which the machine-wide
+  deadline. This also serialises admission to different folders of one pool.
+  That brief wait keeps two spellings of one folder from admitting an eleventh
+  bundle. The exports can fill their bundles in parallel after admission.
+  Every export happens inside the one instance, which the machine-wide
   lock makes unique, so no named mutex is needed.
+- **Counting.** A count-only child prints `bundles <n>`. When it can identify
+  the checked folder, it also prints `sink <volume> <directory>` on its
+  private pipe. The numbers are the device and inode on Unix or the volume
+  serial number and file index on Windows. The core uses the pair to group
+  exports to the same folder. It sends neither number to clients.
 - **Identity and archive.** The child writes `identity.txt` from the inspect
   allowlist under [Backend](./docker-backend.md#backend), its output capped at 1 KiB and required to
   match a fixed shape. It reads the `docker cp` archive through a strict ustar

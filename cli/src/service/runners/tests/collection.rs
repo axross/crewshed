@@ -69,6 +69,92 @@ async fn every_recorded_destination_must_fit_all_its_new_bundles() {
     .await;
 }
 
+fn private_folder(case: &Case) -> std::path::PathBuf {
+    let directory = case.folder.path().join("sink");
+    std::fs::create_dir(&directory).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    sink::checked_sink(directory.to_str().unwrap(), None).unwrap()
+}
+
+#[tokio::test]
+async fn aliases_share_demand_and_a_ninth_partial_bundle_requires_new_confirmation() {
+    let case = Case::new();
+    let directory = private_folder(&case);
+    let upper = directory.with_file_name("SINK");
+    let alias = if upper.is_dir() {
+        upper
+    } else {
+        directory.join(".")
+    };
+    let retained = case.backend.retained();
+    for (name, path) in [("a", &directory), ("b", &alias)] {
+        let record = record(path.to_str().unwrap());
+        retained.adopt(name, &record);
+        let checked = sink::checked_sink(&record.directory, None).unwrap();
+        let id = sink::directory_id(&checked).unwrap();
+        case.backend
+            .state
+            .borrow_mut()
+            .sink_ids
+            .insert(record.directory, Some(id));
+    }
+    let before = retained.views();
+    for _ in 0..8 {
+        sink::create_bundle(&directory, "d").unwrap();
+    }
+    let counts = || {
+        let counts = [&directory, &alias].map(|path| Some(sink::count_bundles(path, "d").unwrap()));
+        case.backend.state.borrow_mut().bundle_counts = counts.into();
+    };
+    case.serve(&NoMonitor, async |_, mut peer| {
+        counts();
+        let loss = preview(&mut peer).await;
+        assert_eq!(loss["export_room"][0]["room"], true);
+        sink::create_bundle(&directory, "d").unwrap();
+        counts();
+        let answer = peer.ask(COLLECT, json!({"accept":{"loss":loss}})).await;
+        assert_eq!(reason(&answer), "loss_not_accepted");
+        assert_eq!(
+            answer["error"]["data"]["preview"]["export_room"][0]["room"],
+            false
+        );
+        assert_eq!(retained.views(), before);
+        assert_eq!(sink::count_bundles(&directory, "d").unwrap(), 9);
+        assert!(
+            case.backend
+                .state
+                .borrow()
+                .calls
+                .iter()
+                .all(|call| matches!(call, Call::CountBundles(_)))
+        );
+        case.backend
+            .state
+            .borrow_mut()
+            .sink_ids
+            .insert(alias.to_str().unwrap().into(), None);
+        counts();
+        assert_eq!(
+            preview(&mut peer).await["export_room"][0]["room"],
+            Value::Null
+        );
+        case.backend
+            .state
+            .borrow_mut()
+            .sink_ids
+            .insert(directory.to_str().unwrap().into(), None);
+        for counts in [[Some(10), None], [None, Some(10)]] {
+            case.backend.state.borrow_mut().bundle_counts = counts.into();
+            assert_eq!(preview(&mut peer).await["export_room"][0]["room"], false);
+        }
+    })
+    .await;
+}
+
 #[tokio::test]
 async fn accepted_room_orders_shortage_unknown_and_available_and_requires_a_prior_count() {
     for (prior, count, allowed) in [
@@ -233,16 +319,82 @@ async fn gaps_and_manual_recovery_fail_even_when_every_managed_container_was_rem
 }
 
 #[tokio::test]
+async fn each_gap_fails_even_when_removal_succeeds() {
+    for (outcome, word, stop_failed, written) in [
+        (ExportOutcome::Complete, "complete", true, 1),
+        (ExportOutcome::Gap, "gap", false, 1),
+        (ExportOutcome::SinkFull, "sink_full", false, 0),
+        (ExportOutcome::Failed, "failed", false, 0),
+        (ExportOutcome::Skipped, "skipped", false, 0),
+    ] {
+        let case = Case::new();
+        case.backend.retained().adopt("ended", &record("old"));
+        case.backend
+            .state
+            .borrow_mut()
+            .export_results
+            .push_back(outcome);
+        if stop_failed {
+            case.backend.state.borrow_mut().stop_error = Some(BackendError::new("planted"));
+        }
+        case.serve(&NoMonitor, async |_, mut peer| {
+            let result = finish(&mut peer, json!({"accept":"any"})).await;
+            failed(&result);
+            assert_eq!(
+                result["result"]["pools"],
+                json!([{
+                    "pool":"d","written":written,"removed":1,"outcomes":[
+                        {"name":"ended","export":word,"removed":true,"stop_failed":stop_failed}
+                    ]
+                }])
+            );
+            assert!(!result.to_string().contains("planted"));
+        })
+        .await;
+    }
+}
+
+#[tokio::test]
+async fn retry_after_an_admitted_partial_export_only_removes_the_target() {
+    let case = Case::new();
+    let directory = private_folder(&case);
+    case.backend
+        .retained()
+        .adopt("ended", &record(directory.to_str().unwrap()));
+    let destination = directory.clone();
+    {
+        let mut state = case.backend.state.borrow_mut();
+        state.admit_failed_export = true;
+        state.export_results.push_back(ExportOutcome::Failed);
+        state.remove_error = Some(BackendError::new("unavailable"));
+        state.on_export = Some(Box::new(move || {
+            sink::create_bundle(&destination, "d").unwrap();
+        }));
+    }
+    case.serve(&NoMonitor, async |_, mut peer| {
+        let result = finish(&mut peer, json!({"accept":"any"})).await;
+        failed(&result);
+        let pool = &result["result"]["pools"][0];
+        assert_eq!(pool["written"], 0);
+        assert_eq!(pool["outcomes"][0]["export"], "failed");
+        assert!(case.backend.retained().is_exported("ended"));
+        case.backend.state.borrow_mut().remove_error = None;
+        let retry = finish(&mut peer, json!({"accept":"any"})).await;
+        assert_eq!(retry["state"], "succeeded");
+        let pool = &retry["result"]["pools"][0];
+        assert_eq!(pool["written"], 0);
+        assert_eq!(pool["removed"], 1);
+        assert_eq!(pool["outcomes"][0]["export"], "already_exported");
+        assert_eq!(sink::count_bundles(&directory, "d").unwrap(), 1);
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn removal_retry_needs_no_room_and_writes_no_second_bundle() {
     let case = Case::new();
     let retained = case.backend.retained();
-    let directory = case.folder.path().join("sink");
-    std::fs::create_dir(&directory).unwrap();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o700)).unwrap();
-    }
+    let directory = private_folder(&case);
     let record = record(directory.to_str().unwrap());
     let sink = sink::checked_sink(&record.directory, None).unwrap();
     for _ in 0..9 {

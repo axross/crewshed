@@ -945,6 +945,29 @@ fn the_catalogue_lists_exactly_the_methods_and_topics() {
 }
 
 #[test]
+fn an_unfamiliar_export_word_keeps_the_whole_operation_list_readable() {
+    let mut collection = written(&started().operation);
+    collection["id"] = json!("r-2");
+    collection["method"] = json!("diagnostics.collect");
+    collection["state"] = json!("succeeded");
+    collection["finished_at"] = collection["started_at"].clone();
+    collection["result"] = json!({"pools":[{"pool":"d","written":1,"removed":1,"outcomes":[
+        {"name":"job","export":"new_word","removed":true,"stop_failed":false}
+    ]}]});
+    let value = json!({"operations":[operation(), collection]});
+    let list: Operations = serde_json::from_value(value.clone()).unwrap();
+    assert_eq!(written(&list), value);
+    let catalogue = describe();
+    let result = &catalogue
+        .methods
+        .iter()
+        .find(|method| method.name == "operations.list")
+        .unwrap()
+        .result;
+    wrong(result, result, &value).unwrap();
+}
+
+#[test]
 fn each_methods_schemas_agree_with_what_is_written() {
     let samples = samples();
     let description = describe();

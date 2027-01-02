@@ -141,6 +141,33 @@ pub fn check_bundle(bundle: &Path) -> Result<(), SinkError> {
     check_directory(bundle)
 }
 
+/// the volume and directory of a checked sink, independent of its spelling.
+#[cfg(unix)]
+pub fn directory_id(path: &Path) -> Option<(u64, u64)> {
+    use std::os::unix::fs::MetadataExt;
+    let metadata = fs::metadata(path).ok()?;
+    Some((metadata.dev(), metadata.ino()))
+}
+
+#[cfg(windows)]
+pub fn directory_id(path: &Path) -> Option<(u64, u64)> {
+    use winsafe::{self as w, co};
+    let (handle, _) = w::HFILE::CreateFile(
+        path.to_str()?,
+        co::GENERIC::default(),
+        Some(co::FILE_SHARE::READ | co::FILE_SHARE::WRITE | co::FILE_SHARE::DELETE),
+        None,
+        co::DISPOSITION::OPEN_EXISTING,
+        co::FILE_ATTRIBUTE::NORMAL,
+        Some(co::FILE_FLAG::BACKUP_SEMANTICS | co::FILE_FLAG::OPEN_REPARSE_POINT),
+        None,
+        None,
+    )
+    .ok()?;
+    let info = handle.GetFileInformationByHandle().ok()?;
+    Some((u64::from(info.dwVolumeSerialNumber), info.nFileIndex()))
+}
+
 fn bundle_prefix(pool: &str) -> String {
     format!("{pool}-bundle-")
 }

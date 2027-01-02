@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use crewshed_client::error::{ReasonCode, RpcError};
 use crewshed_client::loss::{Evidence, ExportRoom, Loss};
-use crewshed_client::operation::{CollectionOutcome, CollectionPool, Export};
+use crewshed_client::operation::{CollectionOutcome, CollectionPool, export};
 use crewshed_client::result::diagnostic_label;
 use tokio::time::Instant;
 
@@ -74,7 +74,7 @@ pub(super) async fn preview(backend: &impl Backend) -> Result<Box<Loss>, Box<Rpc
                 .by_ref()
                 .take(PARALLEL_COUNTS)
                 .map(|(key, (record, _))| async move {
-                    (key, backend.count_bundles(&record, deadline).await)
+                    (key, backend.inspect_bundles(&record, deadline).await)
                 });
         counts.extend(join_all(batch.collect()).await);
     }
@@ -82,18 +82,30 @@ pub(super) async fn preview(backend: &impl Backend) -> Result<Box<Loss>, Box<Rpc
     // jobs can finish while counts run. recompute demand at admission and
     // leave any new destination unknown until a count covers it.
     let work = candidates(backend)?;
+    let mut folders = BTreeMap::new();
     let mut rooms = BTreeMap::new();
     for (key, (_, need)) in work.exports {
-        let fits = counts
-            .remove(&key)
-            .flatten()
-            .map(|count| BUNDLE_QUOTA.saturating_sub(count) >= need);
-        let room = rooms.entry(key.0).or_insert(Some(true));
-        *room = match (*room, fits) {
-            (Some(false), _) | (_, Some(false)) => Some(false),
-            (None, _) | (_, None) => None,
-            _ => Some(true),
+        let Some(count) = counts.remove(&key).flatten() else {
+            rooms.entry(key.0).or_insert(None);
+            continue;
         };
+        let occupied = count.bundles;
+        let Some(sink) = count.sink else {
+            let room = rooms.entry(key.0).or_insert(None);
+            if BUNDLE_QUOTA.saturating_sub(occupied) < need {
+                *room = Some(false);
+            }
+            continue;
+        };
+        let (used, required) = folders.entry((key.0, sink)).or_insert((0u32, 0u32));
+        *used = (*used).max(occupied);
+        *required = required.saturating_add(need);
+    }
+    for ((pool, _), (used, required)) in folders {
+        let room = rooms.entry(pool).or_insert(Some(true));
+        if BUNDLE_QUOTA.saturating_sub(used) < required {
+            *room = Some(false);
+        }
     }
     Ok(Box::new(Loss {
         evidence: work.evidence,
@@ -116,26 +128,26 @@ pub(super) fn collect<'a>(backend: &'a impl Backend, log: &'a dyn Log) -> Task<'
         for (pool, name) in manual {
             pools.entry(pool).or_default().push(CollectionOutcome {
                 name,
-                export: Export::ManualRecovery,
+                export: export::MANUAL_RECOVERY.into(),
                 removed: false,
                 stop_failed: false,
             });
         }
         for item in finalize_claimed(backend, log, claims, clock).await {
             let export = match item.finalized.export {
-                ExportOutcome::Complete => Export::Complete,
-                ExportOutcome::Gap => Export::Gap,
-                ExportOutcome::SinkFull => Export::SinkFull,
-                ExportOutcome::Failed => Export::Failed,
-                ExportOutcome::Skipped => Export::Skipped,
-                ExportOutcome::AlreadyExported => Export::AlreadyExported,
+                ExportOutcome::Complete => export::COMPLETE,
+                ExportOutcome::Gap => export::GAP,
+                ExportOutcome::SinkFull => export::SINK_FULL,
+                ExportOutcome::Failed => export::FAILED,
+                ExportOutcome::Skipped => export::SKIPPED,
+                ExportOutcome::AlreadyExported => export::ALREADY_EXPORTED,
             };
             pools
                 .entry(item.record.pool)
                 .or_default()
                 .push(CollectionOutcome {
                     name: item.name,
-                    export,
+                    export: export.into(),
                     removed: item.finalized.removed,
                     stop_failed: item.stop_failed,
                 });
@@ -146,7 +158,9 @@ pub(super) fn collect<'a>(backend: &'a impl Backend, log: &'a dyn Log) -> Task<'
                 .map(|(pool, outcomes)| {
                     let written = outcomes
                         .iter()
-                        .filter(|item| matches!(item.export, Export::Complete | Export::Gap))
+                        .filter(|item| {
+                            matches!(item.export.as_str(), export::COMPLETE | export::GAP)
+                        })
                         .count();
                     let removed = outcomes.iter().filter(|item| item.removed).count();
                     CollectionPool {

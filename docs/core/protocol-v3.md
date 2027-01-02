@@ -486,13 +486,16 @@ For example, accepting a masked name could select the wrong container.
 The preview lists those targets in `evidence`. Each pool that needs a new
 bundle gets one `export_room` entry with its `pool` and a required `room` value.
 The core checks each recorded folder separately, including old folders.
-Partial bundles count toward the limit of ten per pool and folder.
+Different spellings of the same folder share the limit of ten bundles
+per pool, including partial bundles. Even when the core cannot identify
+a folder, its count can still prove a shortage for that spelling alone.
+The first matching row determines the pool's `room` value.
 
-| `room`  | Meaning                                                            |
-| ------- | ------------------------------------------------------------------ |
-| `false` | At least one folder lacks room for all the exports it needs.       |
-| `null`  | No known shortage, but at least one required count is unavailable. |
-| `true`  | All required exports fit.                                          |
+| `room`  | Meaning                                                           |
+| ------- | ----------------------------------------------------------------- |
+| `false` | At least one folder lacks room for all the exports it needs.      |
+| `null`  | No known shortage, but a count or folder identity is unavailable. |
+| `true`  | All required exports fit.                                         |
 
 The core checks the loss again before claiming any target. With
 `accept.loss`, new evidence or a missing room entry for a pool that needs
@@ -507,16 +510,19 @@ removal needs no new bundle.
 
 The running operation reports the target count in `progress.message`.
 The finished operation keeps `result.pools` even on failure.
-Each entry names the `pool` and reports these results.
+Each entry names the `pool`. The following fields count completed work and describe each target.
 
 | Field      | Meaning                                                                                          |
 | ---------- | ------------------------------------------------------------------------------------------------ |
-| `written`  | New bundles, including those missing a final observation                                         |
+| `written`  | New bundles with export outcome `complete` or `gap` only                                         |
 | `removed`  | Targets removed                                                                                  |
 | `outcomes` | One entry per target with its `name`, `export` outcome and the flags `removed` and `stop_failed` |
 
-An export can be `complete` or `already_exported`. Every other outcome
-fails the operation, as does a failed stop or removal.
+A partial bundle left by a failed export uses room but adds nothing to
+`written`. After admission, a removal retry reports `already_exported` and
+adds nothing either.
+An export succeeds with `complete` or `already_exported`. A failed stop or
+removal fails the operation. Each export outcome below also fails it.
 
 | Other `export` value | Meaning                                                            |
 | -------------------- | ------------------------------------------------------------------ |

@@ -226,6 +226,12 @@ impl Scope {
 /// scopes with a registered runner and a token at the last store check.
 #[must_use]
 pub fn wanted(snapshot: &Snapshot) -> BTreeMap<TokenKey, BTreeSet<String>> {
+    let mut scopes = configured_scopes(snapshot);
+    scopes.retain(|_, names| !names.is_empty());
+    scopes
+}
+
+pub(crate) fn configured_scopes(snapshot: &Snapshot) -> BTreeMap<TokenKey, BTreeSet<String>> {
     let with_token: BTreeSet<&str> = snapshot
         .repositories
         .iter()
@@ -257,9 +263,7 @@ pub fn wanted(snapshot: &Snapshot) -> BTreeMap<TokenKey, BTreeSet<String>> {
             .iter()
             .filter_map(|runner| runner.github_name().map(str::to_string))
             .collect();
-        if !names.is_empty() {
-            wanted.entry(key).or_default().extend(names);
-        }
+        wanted.entry(key).or_default().extend(names);
     }
     wanted
 }

@@ -29,14 +29,35 @@ impl Scope {
         *self = before;
     }
 
-    fn clear_observations(&mut self) {
-        *self = Self {
+    fn without_credential(&self) -> Self {
+        Self {
             checked: self.checked,
             poll: self.poll,
             retry: self.retry,
             backoff: self.backoff,
             ..Self::new(self.key.clone())
+        }
+    }
+
+    fn clear_runners(&mut self) {
+        // job visibility and lookup waits belong to the credential, even
+        // between the last runner leaving and its replacement registering.
+        *self = Self {
+            names: self.names,
+            hidden_tried: self.hidden_tried,
+            lookup_retry: self.lookup_retry,
+            lookup_retry_at: self.lookup_retry_at,
+            lookup_backoff: self.lookup_backoff,
+            ..self.without_credential()
         };
+    }
+
+    fn waiting(&self, now: Instant) -> bool {
+        self.checked.is_some() && self.due(Level::Slowed).is_some_and(|due| due > now)
+            || self.lookup_retry.is_some_and(|retry| retry > now)
+            || self
+                .hidden_tried
+                .is_some_and(|tried| tried + HIDDEN_RETRY > now)
     }
 }
 
@@ -52,28 +73,30 @@ impl<'a, F: Fetch> Collector<'a, F> {
 
     pub(crate) fn forget(&mut self, key: &TokenKey) {
         if let Some(scope) = self.scopes.get_mut(key) {
-            // credential changes invalidate conditional pages, never request limits.
-            scope.clear_observations();
+            *scope = scope.without_credential();
         }
     }
 
-    pub(crate) fn reconcile(&mut self, wanted: &BTreeMap<TokenKey, BTreeSet<String>>) {
+    pub(crate) fn reconcile(
+        &mut self,
+        mut scopes: BTreeMap<TokenKey, BTreeSet<String>>,
+    ) -> BTreeMap<TokenKey, BTreeSet<String>> {
         self.scopes.retain(|key, scope| {
-            let Some(names) = wanted.get(key) else {
-                scope.clear_observations();
-                return scope
-                    .due(Level::Slowed)
-                    .is_some_and(|due| due > Instant::now());
+            let Some(names) = scopes.get(key).filter(|names| !names.is_empty()) else {
+                scope.clear_runners();
+                return scopes.contains_key(key) || scope.waiting(Instant::now());
             };
             scope.runners.retain(|runner| names.contains(&runner.name));
             scope.turns.retain(|name, _| names.contains(name));
             true
         });
-        for key in wanted.keys() {
+        scopes.retain(|_, names| !names.is_empty());
+        for key in scopes.keys() {
             self.scopes
                 .entry(key.clone())
                 .or_insert_with(|| Scope::new(key.clone()));
         }
+        scopes
     }
 
     pub(crate) fn current(
@@ -81,8 +104,7 @@ impl<'a, F: Fetch> Collector<'a, F> {
         snapshot: &Snapshot,
         listeners: &BTreeMap<String, ListenerView>,
     ) -> GithubStatus {
-        let wanted = wanted(snapshot);
-        self.reconcile(&wanted);
+        let wanted = self.reconcile(configured_scopes(snapshot));
         self.show(&wanted, organization_groups(snapshot));
         self.scale_sets = scale_set_statuses(snapshot, Some(listeners));
         self.status()
@@ -94,8 +116,7 @@ impl<'a, F: Fetch> Collector<'a, F> {
         deadline: Instant,
         mut changed: impl AsyncFnMut() -> Change,
     ) {
-        let mut pending = wanted(snapshot);
-        self.reconcile(&pending);
+        let mut pending = self.reconcile(configured_scopes(snapshot));
         let mut attempted = BTreeSet::new();
         while !pending.is_empty() && !self.waiting() && Instant::now() < deadline {
             // a stalled first request can outlast the polling interval.
@@ -156,8 +177,8 @@ impl<'a, F: Fetch> Collector<'a, F> {
             for owner in invalidated {
                 self.forget(&owner);
             }
-            if let Some(mut targets) = latest {
-                self.reconcile(&targets);
+            if let Some(configured) = latest {
+                let mut targets = self.reconcile(configured);
                 targets.retain(|owner, _| !attempted.contains(owner));
                 pending = targets;
             } else if !attempted.contains(&key) {

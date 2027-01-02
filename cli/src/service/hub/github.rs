@@ -2,7 +2,7 @@ use super::{Destination, Hub, Reply, State, TokenStore, errors};
 use crate::agent::on_demand::View as Listener;
 use crate::agent::snapshot::{OnDemandInfo, PoolInfo, RunnerInfo, Snapshot};
 use crate::github_status::answer::{Answer, Cause};
-use crate::github_status::collector::{Change, Collector, wanted};
+use crate::github_status::collector::{Change, Collector, configured_scopes};
 use crate::github_status::http::{Fetch, Get, GitHubReader};
 use crate::runtime::log::Log;
 use crate::token_store::TokenKey;
@@ -96,7 +96,7 @@ impl Hub {
                         read.ok().and_then(|batch| batch.first().map(|(deadline,_)| *deadline)),
                     change = state.changed() => {
                         if change.is_err() { return; }
-                        collector.reconcile(&wanted(&snapshot(&state.borrow_and_update())));
+                        collector.reconcile(configured_scopes(&snapshot(&state.borrow_and_update())));
                         continue;
                     }
                 };
@@ -110,7 +110,7 @@ impl Hub {
                         _ = requests.wait_for(Vec::is_empty) => Change::NoReaders,
                         Some(key) = changed.recv() => Change::Token(key),
                         Ok(()) = state.changed() =>
-                            Change::Targets(wanted(&snapshot(&state.borrow_and_update()))),
+                            Change::Targets(configured_scopes(&snapshot(&state.borrow_and_update()))),
                     }
                 };
                 collector.refresh(&input, deadline, updates).await;

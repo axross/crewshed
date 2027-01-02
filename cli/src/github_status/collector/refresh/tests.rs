@@ -338,7 +338,7 @@ async fn a_late_hidden_retry_keeps_the_minute_and_the_pending_work() {
         let mut collector =
             Collector::on_demand(&script, store, &log, Box::new(|| start.elapsed().as_secs()));
         let key = TokenKey::of("owner", "a");
-        collector.reconcile(&wanted(&input));
+        collector.reconcile(configured_scopes(&input));
         collector.names(&key, Names::Hidden);
         collector.refresh(&input, seconds(24), pending).await;
         let before = collector.current(&input, &BTreeMap::new());
@@ -395,4 +395,127 @@ async fn cancelling_the_active_scope_keeps_other_due_reads_on_the_original_deadl
     assert_eq!(answer.repositories[1].runners[0].name, "b");
     assert_eq!(answer.repositories[2].checked_at, None);
     assert_eq!(script.paths.borrow().len(), 3);
+}
+
+struct LookupFailure {
+    status: u16,
+    lookups: std::cell::Cell<u32>,
+}
+
+impl Fetch for LookupFailure {
+    fn base_url(&self) -> &str {
+        "https://example.invalid"
+    }
+
+    async fn get(&self, request: &Get<'_>) -> Result<Answer, Cause> {
+        assert!(request.etag.is_none());
+        if request.path.contains("/actions/runners?") {
+            let runners =
+                ["a", "replacement"].map(|name| json!({"name":name,"status":"online","busy":true}));
+            return Ok(Answer {
+                status: 200,
+                body: serde_json::to_vec(&json!({"runners":runners})).unwrap(),
+                ..Default::default()
+            });
+        }
+        assert!(request.path.contains("/actions/runs?"));
+        self.lookups.set(self.lookups.get() + 1);
+        sleep(Duration::from_secs(10)).await;
+        Ok(Answer {
+            status: self.status,
+            ..Default::default()
+        })
+    }
+}
+
+async fn replace_runner(collector: &mut Collector<'_, LookupFailure>, input: &mut Snapshot) {
+    let mut runner = input.pools[0].runners.remove(0);
+    assert!(
+        collector
+            .current(input, &BTreeMap::new())
+            .repositories
+            .is_empty()
+    );
+    advance(Duration::from_secs(51)).await;
+    collector.refresh(input, seconds(24), pending).await;
+    let scope = &collector.scopes[&TokenKey::of("owner", "a")];
+    assert!(scope.runners.is_empty() && scope.pages.is_empty() && scope.turns.is_empty());
+    assert!(scope.runs.is_empty() && scope.queue.is_empty());
+    assert_eq!(scope.checked_at, None);
+    runner.registered_name = Some("replacement".into());
+    input.pools[0].runners.push(runner);
+    collector.refresh(input, seconds(24), pending).await;
+    let answer = collector.current(input, &BTreeMap::new());
+    assert_eq!(answer.repositories[0].runners.len(), 1);
+    assert_eq!(answer.repositories[0].runners[0].name, "replacement");
+    assert_eq!(answer.repositories[0].runners[0].github, "busy");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_runner_gap_keeps_the_failed_lookup_retry_and_its_doubling_backoff() {
+    let (mut input, store) = inputs();
+    input.pools.truncate(1);
+    let fetch = LookupFailure {
+        status: 500,
+        lookups: std::cell::Cell::new(0),
+    };
+    let log = MemoryLog::default();
+    let start = Instant::now();
+    let mut collector = Collector::on_demand(
+        &fetch,
+        store,
+        &log,
+        Box::new(|| u64::try_from(start.elapsed().as_millis()).unwrap()),
+    );
+    for wait in [0, 15, 30, 60] {
+        advance(Duration::from_secs(wait)).await;
+        collector.refresh(&input, seconds(24), pending).await;
+    }
+    assert_eq!(fetch.lookups.get(), 4);
+    let before = collector.current(&input, &BTreeMap::new());
+    let retry = before.repositories[0].job_names_retry_at.unwrap();
+    replace_runner(&mut collector, &mut input).await;
+    assert_eq!(fetch.lookups.get(), 4);
+    let after = collector.current(&input, &BTreeMap::new());
+    assert!(after.repositories[0].checked_at > before.repositories[0].checked_at);
+    assert_eq!(after.repositories[0].job_names, "unreadable");
+    assert_eq!(after.repositories[0].job_names_retry_at, Some(retry));
+    advance(Duration::from_secs(69)).await;
+    collector.refresh(&input, seconds(24), pending).await;
+    assert_eq!(fetch.lookups.get(), 5);
+    let failed = collector.current(&input, &BTreeMap::new());
+    assert_eq!(
+        failed.repositories[0].job_names_retry_at,
+        Some(retry + 250_000)
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_new_busy_runner_waits_for_the_hidden_minute_unless_the_credential_changed() {
+    for changed in [false, true] {
+        let (mut input, store) = inputs();
+        input.pools.truncate(1);
+        let fetch = LookupFailure {
+            status: 403,
+            lookups: std::cell::Cell::new(0),
+        };
+        let log = MemoryLog::default();
+        let mut collector = Collector::on_demand(&fetch, store.clone(), &log, Box::new(|| 100));
+        collector.refresh(&input, seconds(24), pending).await;
+        assert_eq!(fetch.lookups.get(), 1);
+        if changed {
+            let key = TokenKey::of("owner", "a");
+            store
+                .set(&key, &Secret::new("replacement-token".into()))
+                .unwrap();
+            collector.forget(&key);
+        }
+        replace_runner(&mut collector, &mut input).await;
+        assert_eq!(fetch.lookups.get(), if changed { 2 } else { 1 });
+        let after = collector.current(&input, &BTreeMap::new());
+        assert_eq!(after.repositories[0].job_names, "hidden");
+        advance(Duration::from_secs(15)).await;
+        collector.refresh(&input, seconds(24), pending).await;
+        assert_eq!(fetch.lookups.get(), 2);
+    }
 }

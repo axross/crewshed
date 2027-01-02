@@ -66,7 +66,7 @@ mod peer {
     use std::io::{BufRead, BufReader, Write};
 
     fn run(args: &[&str], json: bool, replies: Vec<(&str, Value, Value)>) -> common::Ran {
-        with_peer(env!("CARGO_PKG_VERSION"), replies, |rig| {
+        with_peer(env!("CARGO_PKG_VERSION"), replies, |rig, _| {
             let mut command = if json {
                 rig.command(&[])
             } else {
@@ -82,10 +82,11 @@ mod peer {
     fn with_peer(
         version: &str,
         replies: Vec<(&str, Value, Value)>,
-        client: impl FnOnce(&Rig) -> common::Ran,
+        client: impl FnOnce(&Rig, std::sync::mpsc::Receiver<()>) -> common::Ran,
     ) -> common::Ran {
         let rig = Rig::new();
         let listener = common::channel(&rig);
+        let (waiting, ready) = std::sync::mpsc::channel();
         std::thread::scope(|scope| {
             let server = scope.spawn(move || {
                 listener.set_nonblocking(true).unwrap();
@@ -118,6 +119,11 @@ mod peer {
                     if let Some(expected) = expected {
                         assert_eq!(asked["params"], expected);
                     }
+                    if response.is_null() {
+                        assert_eq!(method, "operations.wait");
+                        waiting.send(()).unwrap();
+                        return;
+                    }
                     response["jsonrpc"] = json!("2.0");
                     response["id"] = asked["id"].clone();
                     writeln!(stream.get_mut(), "{response}").unwrap();
@@ -135,7 +141,7 @@ mod peer {
                 }
                 assert_eq!(stream.read_line(&mut String::new()).unwrap(), 0);
             });
-            let ran = client(&rig);
+            let ran = client(&rig, ready);
             server.join().unwrap();
             ran
         })
@@ -157,7 +163,7 @@ mod peer {
             let ran = with_peer(
                 "0.0.0-0",
                 vec![(METHOD, params, json!({"result":result}))],
-                |rig| rig.run(&["diagnostics", "collect", option]),
+                |rig, _| rig.run(&["diagnostics", "collect", option]),
             );
             assert_eq!(ran.code, 0, "{ran:?}");
             valid(COMMAND, &ran.document());
@@ -171,13 +177,40 @@ mod peer {
         let ran = with_peer(
             "0.0.0-0",
             vec![(METHOD, json!({"accept":"any"}), json!({"error":error}))],
-            |rig| rig.run(&["diagnostics", "collect", "--yes"]),
+            |rig, _| rig.run(&["diagnostics", "collect", "--yes"]),
         );
         assert_eq!(ran.code, 13, "{ran:?}");
         let error: Value = serde_json::from_str(&ran.err).unwrap();
         valid("error", &error);
         let message = error["message"].as_str().unwrap();
         assert!(message.contains("cannot collect") && message.contains("older than this command"));
+    }
+
+    #[test]
+    fn an_interrupted_json_wait_announces_the_older_core_before_the_operation_id() {
+        let replies = vec![
+            (METHOD, json!({"accept":"any"}), json!({"result":running()})),
+            ("operations.wait", json!({"operation":"r-1"}), Value::Null),
+        ];
+        let ran = with_peer("0.0.0-0", replies, |rig, ready| {
+            interrupted(
+                rig,
+                &["--test-place-unread", "diagnostics", "collect", "--yes"],
+                &|| ready.try_recv().is_ok(),
+            )
+        });
+        assert_eq!(ran.code, 130, "{ran:?}");
+        assert!(ran.out.is_empty(), "{ran:?}");
+        let mut lines = ran.err.lines();
+        assert!(
+            lines.next().unwrap().contains("older than this command"),
+            "{ran:?}"
+        );
+        assert_eq!(
+            lines.next(),
+            Some("crewshed: interrupted; operation r-1 goes on")
+        );
+        assert_eq!(lines.next(), None);
     }
 
     #[cfg(target_os = "macos")]
@@ -204,7 +237,7 @@ mod peer {
             (METHOD, json!({"request_key":"k"}), json!({"error":first})),
             (METHOD, retry, json!({"error":refusal(false)})),
         ];
-        let ran = with_peer(env!("CARGO_PKG_VERSION"), replies, |rig| {
+        let ran = with_peer(env!("CARGO_PKG_VERSION"), replies, |rig, _| {
             let began = Instant::now();
             let mut child = Command::new("/usr/bin/script")
                 .args([

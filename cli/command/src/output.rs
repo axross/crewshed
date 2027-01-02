@@ -103,10 +103,14 @@ impl<'a> Output<'a> {
 
     /// the code of a command that did what was asked.
     pub fn done(&mut self) -> u8 {
+        self.flush_version_notice();
+        u8::from(self.lost)
+    }
+
+    pub fn flush_version_notice(&mut self) {
         if let Some(message) = self.deferred_version.take() {
             self.notice(&message);
         }
-        u8::from(self.lost)
     }
 
     pub fn json(&self) -> bool {

@@ -8,7 +8,7 @@ use serde_json::{Map, Value};
 use crate::error::{ErrorData, Problem};
 use crate::loss::Loss;
 use crate::operation::Operation;
-use crate::state::{Activity, Leftover, Runners};
+use crate::state::{Activity, Image, Leftover, Runners};
 use crate::token::{Owner, TokenEntry};
 use crate::version::Relation;
 
@@ -63,6 +63,35 @@ impl DiagnosticList {
         }
         Ok(self)
     }
+}
+
+/// the result of `images.list`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ImageList {
+    pub images: Vec<Image>,
+}
+
+/// the result of `host.check`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct HostCheck {
+    /// whether no check failed.
+    pub passed: bool,
+    pub checks: Vec<HostCheckEntry>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct HostCheckEntry {
+    /// `docker`, `tart`, `softnet`, `permissions` or `image`.
+    pub check: String,
+    /// the image's name, for the check of one image.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// `passed`, `warning` or `failed`.
+    pub outcome: String,
+    pub message: String,
+    /// present exactly when the check did not pass.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_step: Option<String>,
 }
 
 /// the result of `core.hello`.

@@ -6,10 +6,11 @@ use std::collections::BTreeMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::host_config::{FileStatus, Loaded, Migration, MigrationFailure, Origin};
-use crate::image::check::{Freshness, freshness_findings, status_fields};
+use crate::image::check::{freshness_findings, status_fields};
 use crate::image::macos_base::MACOS_BASE;
-use crate::image::macos_golden::{self, MacosFreshness};
+use crate::image::macos_golden;
 use crate::profile::{Os, Profile};
+use crate::readiness::Warning;
 use crate::runtime::backend::{ExportOutcome, HostWait};
 use crate::runtime::board::{Board, PoolState, Row, SlotState};
 use crate::runtime::diagnostic::BUNDLE_QUOTA;
@@ -74,36 +75,12 @@ fn export_word(outcome: ExportOutcome) -> &'static str {
     }
 }
 
-fn warning(finding: &Freshness) -> ImageWarning {
-    match finding {
-        Freshness::NotBuiltByCrewshed => ImageWarning {
-            code: "not_built_by_crewshed".to_string(),
-            ..ImageWarning::default()
-        },
-        Freshness::PackagesOld { days } => ImageWarning {
-            code: "packages_old".to_string(),
-            days: Some(*days),
-            version: None,
-        },
-        Freshness::ImageOld { days } => ImageWarning {
-            code: "image_old".to_string(),
-            days: Some(*days),
-            version: None,
-        },
-        Freshness::RunnerOld { version, days } => ImageWarning {
-            code: "runner_old".to_string(),
-            days: Some(*days),
-            version: Some(version.clone()),
-        },
-        Freshness::RunnerMayBeNewer { version, days } => ImageWarning {
-            code: "runner_may_be_newer".to_string(),
-            days: Some(*days),
-            version: Some(version.clone()),
-        },
-        Freshness::RunnerAgeUnknown => ImageWarning {
-            code: "runner_age_unknown".to_string(),
-            ..ImageWarning::default()
-        },
+fn warning(found: Warning) -> ImageWarning {
+    let (code, days, version) = found.parts();
+    ImageWarning {
+        code: code.to_string(),
+        days,
+        version: version.map(str::to_string),
     }
 }
 
@@ -566,32 +543,7 @@ impl View<'_> {
             .collect();
         let warnings = macos_golden::findings(golden, &MACOS_BASE, self.now)
             .into_iter()
-            .map(|finding| match finding {
-                MacosFreshness::ImageOld { days } => ImageWarning {
-                    code: "image_old".to_string(),
-                    days: Some(days),
-                    version: None,
-                },
-                MacosFreshness::RunnerMayBeNewer { version, days } => ImageWarning {
-                    code: "runner_may_be_newer".to_string(),
-                    days: Some(days),
-                    version: Some(version),
-                },
-                MacosFreshness::RunnerOld { version, days } => ImageWarning {
-                    code: "runner_old".to_string(),
-                    days: Some(days),
-                    version: Some(version),
-                },
-                MacosFreshness::RunnerAgeUnknown => ImageWarning {
-                    code: "runner_age_unknown".to_string(),
-                    ..ImageWarning::default()
-                },
-                MacosFreshness::BaseOld { days } => ImageWarning {
-                    code: "base_old".to_string(),
-                    days: Some(days),
-                    version: None,
-                },
-            })
+            .map(|finding| warning(Warning::GoldenMacos(finding)))
             .collect();
         Some(ImageInfo {
             name: macos_golden::IMAGE_NAME.to_string(),
@@ -625,8 +577,8 @@ impl View<'_> {
             .as_ref()
             .map(|check| {
                 freshness_findings(check, self.now)
-                    .iter()
-                    .map(warning)
+                    .into_iter()
+                    .map(|finding| warning(Warning::Linux(finding)))
                     .collect()
             })
             .unwrap_or_default();

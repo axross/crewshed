@@ -6,11 +6,15 @@
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
+use std::process::Stdio;
 use std::time::Duration;
 
+use crate::runtime::docker::client_command;
 use crate::runtime::scrub::scrub_error_text;
 use crate::runtime::tart::args::version_arguments;
-use crate::runtime::tart::client::{Captured, MAX_OUTPUT_BYTES, TartClient, TartError};
+use crate::runtime::tart::client::{
+    Captured, MAX_OUTPUT_BYTES, TartClient, TartError, capture_command,
+};
 
 use super::softnet::{
     FileKind, OwnerMode, SetupProblem, capture_version, find_on_path,
@@ -19,6 +23,27 @@ use super::softnet::{
 use super::version::{
     Standing, TESTED_SOFTNET, TESTED_TART, Version, read_softnet_output, read_tart_output, standing,
 };
+
+/// this Mac's macOS version, as `program`, which is `sw_vers` but in a test, prints
+/// it; the error says that it could not be read.
+pub(crate) async fn host_macos_version(
+    program: &OsStr,
+    budget: Duration,
+) -> Result<String, String> {
+    let mut command = client_command(program, &[], &["-productVersion".to_string()]);
+    command.stdout(Stdio::piped()).stderr(Stdio::piped());
+    let captured = capture_command(command, None, budget)
+        .await
+        .map_err(|error| {
+            let cause = scrub_error_text(&error.to_string(), "");
+            format!("this Mac's macOS version could not be read: {cause}")
+        })?;
+    let version = captured.stdout.trim();
+    if !captured.succeeded() || version.is_empty() {
+        return Err("this Mac's macOS version could not be read: sw_vers printed none".into());
+    }
+    Ok(version.to_string())
+}
 
 /// how long each version read gets.
 pub const VERSION_BUDGET: Duration = Duration::from_secs(5);

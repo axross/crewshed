@@ -36,7 +36,14 @@ pub fn newest_local_golden(entries: &[VmEntry]) -> Option<(String, GoldenMacosNa
 /// the Linux golden VM's messages when there is none or its golden VM version is not
 /// this CLI's.
 pub fn macos_clone_source(entries: &[VmEntry]) -> Result<(String, GoldenMacosName), String> {
-    let Some((name, parsed)) = newest_local_golden(entries) else {
+    clone_source_of(newest_local_golden(entries))
+}
+
+/// [`macos_clone_source`] from `newest`, the newest local golden macOS VM.
+pub(crate) fn clone_source_of(
+    newest: Option<(String, GoldenMacosName)>,
+) -> Result<(String, GoldenMacosName), String> {
+    let Some((name, parsed)) = newest else {
         return Err(format!(
             "the golden macOS VM is missing; this CLI needs one with golden VM version \
              {GOLDEN_MACOS_VM_VERSION}"

@@ -5,7 +5,7 @@ use std::cell::Cell;
 use std::future::Future;
 use std::pin::Pin;
 use std::task::Poll;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use tokio::sync::watch;
 
@@ -15,7 +15,7 @@ use crate::image::macos_golden;
 use crate::instance::marshal::{MarshalLock, RETRY_EVERY, Remedy};
 use crate::profile::Os;
 use crate::runtime::backend::Backend;
-use crate::runtime::board::Board;
+use crate::runtime::board::{Board, StartCheck};
 use crate::runtime::clock::Clock;
 use crate::runtime::image::check_images;
 use crate::runtime::log::Log;
@@ -173,7 +173,14 @@ pub(crate) async fn verify_image<B: Backend, K: Clock>(
     image: &str,
 ) -> Result<(), CoreFailure> {
     loop {
+        let begun = Instant::now();
         let check = check_images(backend, board, image).await;
+        board.record_start_check(StartCheck {
+            begun,
+            image: image.to_string(),
+            check: check.clone(),
+            golden_macos: backend.golden_macos(),
+        });
         if let Some(refusal) = check
             .refusal(image)
             .or_else(|| backend.golden_macos_refusal())

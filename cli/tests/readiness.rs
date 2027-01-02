@@ -628,7 +628,9 @@ mod mac {
     use crewshed_core::runtime::clock::SystemClock;
     use crewshed_core::runtime::tart::GOLDEN_VM_VERSION;
     use crewshed_core::runtime::tart::names::GoldenVmName;
+    use std::os::unix::fs::PermissionsExt as _;
 
+    use super::support::settle_executable;
     use super::support::softnet::Host as Softnet;
     use super::support::tart::Fake as Tart;
     use super::*;
@@ -694,7 +696,8 @@ mod mac {
         tart: Tart,
         softnet: Softnet,
         owner_mode: OwnerMode,
-        macos_version: Option<&'static str>,
+        /// prints the version in the file beside it, and fails without one.
+        sw_vers: OsString,
         base: MacosBase,
     }
 
@@ -703,12 +706,26 @@ mod mac {
             let softnet = Softnet::new();
             softnet.link("bin");
             let path = softnet.path_with_system(&["bin"]);
-            Self {
+            let sw_vers = softnet.directory("host").join("sw_vers");
+            std::fs::write(&sw_vers, "#!/bin/sh\nexec cat \"$0.version\"\n").unwrap();
+            std::fs::set_permissions(&sw_vers, std::fs::Permissions::from_mode(0o755)).unwrap();
+            settle_executable(&sw_vers, |_| {});
+            let mac = Self {
                 tart: Tart::with_config(|config| config.path = Some(path)),
                 softnet,
                 owner_mode: SET_UP,
-                macos_version: Some("26.6.2"),
+                sw_vers: sw_vers.into_os_string(),
                 base: base(),
+            };
+            mac.macos_version(Some("26.6.2"));
+            mac
+        }
+
+        fn macos_version(&self, version: Option<&str>) {
+            let file = self.softnet.directory("host").join("sw_vers.version");
+            match version {
+                Some(version) => std::fs::write(file, format!("{version}\n")).unwrap(),
+                None => std::fs::remove_file(file).unwrap(),
             }
         }
 
@@ -741,7 +758,7 @@ mod mac {
             Host::Mac {
                 tart: &self.tart.client,
                 softnet_owner_mode: Some(self.owner_mode),
-                macos_version: self.macos_version,
+                sw_vers: &self.sw_vers,
                 base: &self.base,
             }
         }
@@ -1107,7 +1124,7 @@ mod mac {
     #[tokio::test(flavor = "current_thread")]
     async fn a_mac_older_than_the_base_asks_for_a_macos_update_for_any_golden_macos_finding() {
         let mut mac = Mac::new();
-        mac.macos_version = Some("26.5");
+        mac.macos_version(Some("26.5"));
         let report = mac.judge(&plan(), now()).await;
         let macos = image_check(&report, MACOS_VM);
         assert_eq!(ended(macos), failing(NextStep::UpdateMacos));
@@ -1144,8 +1161,8 @@ mod mac {
 
     #[tokio::test(flavor = "current_thread")]
     async fn a_mac_whose_macos_version_could_not_be_read_is_not_sent_to_update_it() {
-        let mut mac = Mac::new();
-        mac.macos_version = None;
+        let mac = Mac::new();
+        mac.macos_version(None);
         let report = mac.judge(&plan(), now()).await;
         assert_eq!(
             ended(image_check(&report, MACOS_VM)),

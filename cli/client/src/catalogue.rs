@@ -23,7 +23,7 @@ use crate::result::{
     OneOperation, Operations, OrPreview, StopWithoutAnswer, Subscribed, TokenChanged,
     TokenVerification, Tokens,
 };
-use crate::result::{DiagnosticList, DiagnosticPaths};
+use crate::result::{DiagnosticList, DiagnosticPaths, HostCheck, ImageList};
 use crate::settings::{SettingsChanged, SettingsView};
 use crate::state::State;
 
@@ -113,7 +113,7 @@ pub fn command_line() -> CommandLine {
 }
 
 /// the methods of this version, in the order [`describe`] lists them.
-pub const METHODS: [&str; 31] = [
+pub const METHODS: [&str; 33] = [
     "core.hello",
     "core.ping",
     "core.status",
@@ -145,6 +145,8 @@ pub const METHODS: [&str; 31] = [
     "logs.read",
     "diagnostics.list",
     "diagnostics.collect",
+    "images.list",
+    "host.check",
 ];
 
 /// the result of `core.describe`.
@@ -222,6 +224,8 @@ pub fn describe() -> Description {
             method::<LogParams, LogRead>("logs.read"),
             method::<NoParams, DiagnosticList>("diagnostics.list"),
             method::<CollectParams, OrPreview<OneOperation>>("diagnostics.collect"),
+            method::<NoParams, ImageList>("images.list"),
+            method::<NoParams, HostCheck>("host.check"),
         ],
         topics: vec![
             TopicDescription {

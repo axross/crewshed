@@ -371,7 +371,7 @@ fn a_notification_of_each_method() {
             r#""state":"stopped","workload":null,"reason":null,"#,
             r#""since":"2026-01-02T03:04:05Z"}],"labels":["self-hosted"],"#,
             r#""diagnostics":null}],"leftovers":[]},"#,
-            r#""removed":{"pools":["old"],"operations":[],"repositories":[],"organizations":[]}}"#
+            r#""removed":{"pools":["old"],"images":[],"operations":[],"repositories":[],"organizations":[]}}"#
         ),
     );
     exactly(
@@ -480,10 +480,15 @@ fn direct_and_subscribed_snapshots_round_trip_with_or_without_settings() {
             "repositories": [],
             "organizations": [],
             "pools": [],
+            "images": [],
             "leftovers": [],
             "operations": []
         }
     });
+    let mut without_images = line["snapshot"].clone();
+    without_images.as_object_mut().unwrap().remove("images");
+    let read: State = serde_json::from_value(without_images).unwrap();
+    assert!(read.images.is_empty());
     let mut earlier = line.clone();
     let fields = earlier["snapshot"].as_object_mut().unwrap();
     fields.remove("settings");

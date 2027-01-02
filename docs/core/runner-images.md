@@ -194,17 +194,20 @@ record lacks.
 ## Host Readiness
 
 The library's `readiness` module judges what a host lacks: `check` gives every check
-and image, and `images` the images alone. No command calls the module. The module
-only reads and changes nothing.
+and image, and `images` the images alone. The [core service](./core-service.md)
+calls both for [`host.check` and `images.list`](./protocol-v3.md#host-queries).
+For a runner start, `images_found` gives the images from the check that the start
+made. The module only reads and changes nothing.
 
 The module takes the following from its caller:
 
 - The time
 - The clients
-- This Mac's macOS version
+- The `sw_vers` program, with which `check` reads this Mac's macOS version
 - The base pin
 - The configuration, when a usable one exists
-- The time limits of the version, `tart list` and `docker info` reads
+- The time limits of the version, `tart list` and `docker info` reads, of which
+  the version limit also bounds `sw_vers`
 
 The following table lists the checks:
 

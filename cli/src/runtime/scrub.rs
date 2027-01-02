@@ -1,5 +1,13 @@
 //! the text of an error as it may reach a log: no secret, one line, short.
 
+use super::log::Masks;
+
+tokio::task_local! {
+    /// secrets that [`scrub_error_text`] hides besides its argument, for a read whose
+    /// callers cut a program's text before anything else could mask it.
+    pub(crate) static HIDDEN: Masks;
+}
+
 /// the most characters of an error that reach a log, before the ellipsis.
 pub const MAX_ERROR_CHARS: usize = 500;
 
@@ -29,7 +37,10 @@ pub(crate) fn cut_chars(mut text: String, chars: usize) -> String {
 /// [`MAX_ERROR_CHARS`] characters followed by `...`, for a registration error.
 #[must_use]
 pub fn scrub_error_text(text: &str, secret: &str) -> String {
-    let replaced = replace_secret(text, secret);
+    let mut replaced = replace_secret(text, secret);
+    if let Ok(masked) = HIDDEN.try_with(|masks| masks.apply(&replaced)) {
+        replaced = masked;
+    }
     let collapsed = replaced.split_whitespace().collect::<Vec<_>>().join(" ");
     cut_chars(collapsed, MAX_ERROR_CHARS)
 }

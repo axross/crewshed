@@ -11,19 +11,21 @@ use crate::image::check::{
 use crate::image::macos_base::{MacosBase, host_refusal};
 use crate::image::macos_golden::{self, IMAGE_NAME, MacosFreshness};
 use crate::image::runner::DECLARED_RUNNER_VERSION;
+use crate::macos::name::GoldenMacosName;
 use crate::macos::prerequisites::{
     Cause, Check as VersionCheck, Refusal, SOFTNET, SOFTNET_SECTION, TART, VERSION_BUDGET,
-    check_softnet_file, check_softnet_version, check_tart_within, section_of_document,
+    check_softnet_file, check_softnet_version, check_tart_within, host_macos_version,
+    section_of_document,
 };
 use crate::macos::softnet::{OwnerMode, owner_mode_override_from_environment};
 use crate::macos::version::Version;
-use crate::profile::Os;
+use crate::profile::{Os, Profile};
 use crate::runtime::backend::Backend;
 use crate::runtime::clock::{Clock, SystemClock};
 use crate::runtime::docker::DockerBackend;
 use crate::runtime::pool::image_name;
 use crate::runtime::scrub::scrub_error_text;
-use crate::runtime::tart::macos::{macos_clone_source, newest_local_golden};
+use crate::runtime::tart::macos::{clone_source_of, newest_local_golden};
 use crate::runtime::tart::{Captured, TartClient, TartError, VmEntry, golden_check::check_golden};
 use crate::validate::Plan;
 
@@ -37,9 +39,8 @@ pub enum Host<'a, C = SystemClock> {
         /// the owner and mode Softnet's file is judged to have, as a test gives it;
         /// else the file's, or what a debug build's variable names.
         softnet_owner_mode: Option<OwnerMode>,
-        /// this Mac's macOS version, as `sw_vers -productVersion` prints it; none
-        /// when it could not be read.
-        macos_version: Option<&'a str>,
+        /// `sw_vers`, but in a test; [`check`] reads this Mac's macOS version with it.
+        sw_vers: &'a OsStr,
         /// the base a build of the golden macOS VM starts from, [`MACOS_BASE`] but in
         /// a test.
         ///
@@ -51,7 +52,8 @@ pub enum Host<'a, C = SystemClock> {
 /// the Docker image check is bounded by the backend's own limits, not by these.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Budgets {
-    /// the bound on each of `tart --version` and `softnet --version`.
+    /// the bound on each of `tart --version`, `softnet --version` and
+    /// `sw_vers -productVersion`.
     pub version: Duration,
     /// the bound on `tart list`.
     pub listing: Duration,
@@ -244,6 +246,34 @@ pub enum Warning {
     GoldenMacos(MacosFreshness),
 }
 
+impl Warning {
+    /// the code, days and version that the snapshot and the protocol give it as.
+    #[must_use]
+    pub fn parts(&self) -> (&'static str, Option<u64>, Option<&str>) {
+        match self {
+            Self::Linux(Freshness::NotBuiltByCrewshed) => ("not_built_by_crewshed", None, None),
+            Self::Linux(Freshness::PackagesOld { days }) => ("packages_old", Some(*days), None),
+            Self::Linux(Freshness::ImageOld { days })
+            | Self::GoldenMacos(MacosFreshness::ImageOld { days }) => {
+                ("image_old", Some(*days), None)
+            }
+            Self::Linux(Freshness::RunnerOld { version, days })
+            | Self::GoldenMacos(MacosFreshness::RunnerOld { version, days }) => {
+                ("runner_old", Some(*days), Some(version))
+            }
+            Self::Linux(Freshness::RunnerMayBeNewer { version, days })
+            | Self::GoldenMacos(MacosFreshness::RunnerMayBeNewer { version, days }) => {
+                ("runner_may_be_newer", Some(*days), Some(version))
+            }
+            Self::Linux(Freshness::RunnerAgeUnknown)
+            | Self::GoldenMacos(MacosFreshness::RunnerAgeUnknown) => {
+                ("runner_age_unknown", None, None)
+            }
+            Self::GoldenMacos(MacosFreshness::BaseOld { days }) => ("base_old", Some(*days), None),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Image {
     pub name: String,
@@ -280,14 +310,15 @@ pub async fn check<C: Clock>(
         Host::Mac {
             tart,
             softnet_owner_mode,
-            macos_version,
+            sw_vers,
             base,
         } => {
             let path = tart.config().path.as_deref();
-            let (version, listing, (softnet, permissions)) = tokio::join!(
+            let (version, listing, (softnet, permissions), macos_version) = tokio::join!(
                 check_tart_within(tart, budgets.version),
                 tart.list_within(budgets.listing),
                 softnet_checks(path, *softnet_owner_mode, budgets.version),
+                host_macos_version(sw_vers, budgets.version),
             );
             let (found, version) = version_finding(Program::Tart, "Tart", version);
             let listed = listing.as_deref();
@@ -320,7 +351,8 @@ pub async fn check<C: Clock>(
                 .min()
                 .unwrap_or(Row::Silent(Program::Tart));
             let old_mac = macos_version
-                .and_then(|version| host_refusal(base, version))
+                .ok()
+                .and_then(|version| host_refusal(base, &version))
                 .map(|refusal| (Row::OldMac, refusal));
             let digest = digest_condition(image_name(plan));
             let mut images = Vec::new();
@@ -335,6 +367,42 @@ pub async fn check<C: Clock>(
             Report { checks, images }
         }
     }
+}
+
+/// [`images`] as a runner start's check found them, without asking the host again.
+/// `golden_macos` is the newest golden macOS VM, `Some(None)` when there is none and
+/// none when no listing said.
+#[must_use]
+pub fn images_found(
+    profile: Profile,
+    plan: &Plan,
+    checked: &ImageCheck,
+    golden_macos: Option<Option<&str>>,
+    base: &MacosBase,
+    now: SystemTime,
+) -> Vec<Image> {
+    let name = image_name(plan);
+    let runs = |os| profile == Profile::Axmc && has_pool(plan, os);
+    let mut judged = Vec::new();
+    if profile == Profile::Axpc {
+        let unread = Row::Unread(name.to_string());
+        judged.push(linux_image(
+            name,
+            ImageKind::RunnerImage,
+            checked,
+            unread,
+            now,
+        ));
+    }
+    let silent = Row::Silent(Program::Tart);
+    if runs(Os::Linux) {
+        let kind = ImageKind::GoldenLinux;
+        judged.push(linux_image(name, kind, checked, silent.clone(), now));
+    }
+    if runs(Os::Macos) {
+        judged.push(macos_image(golden_macos, silent, base, now));
+    }
+    judged.into_iter().map(|judged| judged.image).collect()
 }
 
 pub async fn images<C: Clock>(
@@ -738,13 +806,8 @@ fn mac_images(
     base: &MacosBase,
     now: SystemTime,
 ) -> Vec<Judged> {
-    let runs = |os| {
-        plan.entries
-            .iter()
-            .any(|pool| pool.os.unwrap_or(Os::Linux) == os)
-    };
     let mut judged = Vec::new();
-    if runs(Os::Linux) {
+    if has_pool(plan, Os::Linux) {
         let name = image_name(plan);
         let checked = entries.map_or_else(
             || ImageCheck::Unavailable("Tart did not list its VMs".to_string()),
@@ -758,10 +821,18 @@ fn mac_images(
             now,
         ));
     }
-    if runs(Os::Macos) {
-        judged.push(macos_image(entries, unread.clone(), base, now));
+    if has_pool(plan, Os::Macos) {
+        let golden = entries.map(|entries| newest_local_golden(entries).map(|(name, _)| name));
+        let golden = golden.as_ref().map(Option::as_deref);
+        judged.push(macos_image(golden, unread.clone(), base, now));
     }
     judged
+}
+
+fn has_pool(plan: &Plan, os: Os) -> bool {
+    plan.entries
+        .iter()
+        .any(|pool| pool.os.unwrap_or(Os::Linux) == os)
 }
 
 fn linux_image(
@@ -804,7 +875,7 @@ fn linux_image(
 }
 
 fn macos_image(
-    entries: Option<&[VmEntry]>,
+    golden: Option<Option<&str>>,
     unread: Row,
     base: &MacosBase,
     now: SystemTime,
@@ -816,19 +887,19 @@ fn macos_image(
         details: Vec::new(),
         warnings: Vec::new(),
     };
-    let Some(entries) = entries else {
+    let Some(golden) = golden else {
         let text = "the golden macOS VM could not be checked: Tart did not list its VMs";
         return Judged::new(image, vec![failed(unread, text)]);
     };
-    let golden = newest_local_golden(entries).map(|(name, _)| name);
-    let refusal = macos_clone_source(entries).err();
-    image.presence = match (&golden, &refusal) {
+    let named = golden.and_then(|name| Some((name.to_string(), GoldenMacosName::parse(name)?)));
+    let refusal = clone_source_of(named).err();
+    image.presence = match (golden, &refusal) {
         (None, _) => Presence::Missing,
         (Some(_), Some(_)) => Presence::Unusable,
         (Some(_), None) => Presence::Present,
     };
-    image.details = macos_golden::lines(golden.as_deref(), base, now);
-    image.warnings = macos_golden::findings(golden.as_deref(), base, now)
+    image.details = macos_golden::lines(golden, base, now);
+    image.warnings = macos_golden::findings(golden, base, now)
         .into_iter()
         .map(Warning::GoldenMacos)
         .collect();

@@ -28,14 +28,16 @@ use crewshed_client::result::{
     ConfigApplied, ConfigCheck, ConfigRead, CoreStatus, Empty, Hello, OneOperation, Operations,
     OrPreview, PoolEffect, Subscribed, TokenChanged, TokenVerification, Tokens,
 };
-use crewshed_client::result::{DiagnosticList, DiagnosticPool};
+use crewshed_client::result::{
+    DiagnosticList, DiagnosticPool, HostCheck, HostCheckEntry, ImageList,
+};
 use crewshed_client::settings::{
     LoginEntry, Preference, SettingKey, Settings, SettingsChanged, SettingsView,
 };
 use crewshed_client::state::{
-    Activity, Configuration, DiagnosticContainer, DiagnosticFinding, Diagnostics, InUse, LastApply,
-    Leftover, Migration, OnDemand, PendingRegistration, Pool, Removed, Runner, Runners, State,
-    StopReason,
+    Activity, Configuration, DiagnosticContainer, DiagnosticFinding, Diagnostics, Image, ImageLine,
+    ImageWarning, InUse, LastApply, Leftover, Migration, OnDemand, PendingRegistration, Pool,
+    Removed, Runner, Runners, State, StopReason,
 };
 use crewshed_client::token::{Owner, Token, TokenEntry, TokenError};
 use regex::Regex;
@@ -356,6 +358,30 @@ fn login_entry() -> LoginEntry {
     }
 }
 
+fn image() -> Image {
+    Image {
+        name: "actions-runner:local".to_string(),
+        kind: "runner_image".to_string(),
+        presence: "present".to_string(),
+        lines: vec![ImageLine {
+            name: "contract-version".to_string(),
+            value: "5".to_string(),
+        }],
+        warnings: vec![
+            ImageWarning {
+                code: "runner_old".to_string(),
+                days: Some(30),
+                version: Some("2.0.0".to_string()),
+            },
+            ImageWarning {
+                code: "runner_age_unknown".to_string(),
+                days: None,
+                version: None,
+            },
+        ],
+    }
+}
+
 fn state() -> State {
     State {
         state_revision: 1,
@@ -369,6 +395,7 @@ fn state() -> State {
         repositories: vec![token_entry(Owner::Repository("o/r".to_string()))],
         organizations: vec![token_entry(Owner::Organization("o".to_string()))],
         pools: vec![pool()],
+        images: vec![image()],
         leftovers: vec![leftover()],
         removed: Some(Removed {
             at: "2026-01-02T03:04:05Z".to_string(),
@@ -834,6 +861,40 @@ fn samples() -> BTreeMap<&'static str, (Vec<Value>, Vec<Value>)> {
             ),
         ),
         (
+            "images.list",
+            (
+                none(),
+                vec![written(&ImageList {
+                    images: vec![image()],
+                })],
+            ),
+        ),
+        (
+            "host.check",
+            (
+                none(),
+                vec![written(&HostCheck {
+                    passed: false,
+                    checks: vec![
+                        HostCheckEntry {
+                            check: "image".into(),
+                            name: Some("actions-runner:local".into()),
+                            outcome: "failed".into(),
+                            message: "The image is missing.".into(),
+                            next_step: Some("Run `crewshed images build`.".into()),
+                        },
+                        HostCheckEntry {
+                            check: "docker".into(),
+                            name: None,
+                            outcome: "passed".into(),
+                            message: "Docker answers.".into(),
+                            next_step: None,
+                        },
+                    ],
+                })],
+            ),
+        ),
+        (
             "logs.read",
             (
                 params(&[
@@ -933,6 +994,8 @@ fn the_catalogue_lists_exactly_the_methods_and_topics() {
             "logs.read",
             "diagnostics.list",
             "diagnostics.collect",
+            "images.list",
+            "host.check",
         ]
     );
     let topics: Vec<&str> = description
@@ -1202,6 +1265,7 @@ fn the_topics_schema_agrees_with_what_is_written() {
             changed: Box::new(changed),
             removed: Removals {
                 pools: vec!["a".to_string()],
+                images: vec!["actions-runner:local".to_string()],
                 operations: vec!["b".to_string()],
                 repositories: vec!["o/r".to_string()],
                 organizations: vec!["o".to_string()],
@@ -1221,6 +1285,7 @@ fn the_topics_schema_agrees_with_what_is_written() {
         repositories: whole.repositories,
         organizations: whole.organizations,
         pools: whole.pools,
+        images: whole.images,
         leftovers: Some(whole.leftovers),
         removed: whole.removed,
         operations: whole.operations,
@@ -1410,9 +1475,8 @@ fn read(method: &str, params: &Value) -> Result<Value, ParamError> {
     match method {
         "core.hello" => to::<HelloParams>(params),
         "core.ping" | "core.status" | "core.describe" | "state.get" | "operations.list"
-        | "tokens.list" | "config.read" | "settings.get" | "logs.list" | "diagnostics.list" => {
-            to::<NoParams>(params)
-        }
+        | "tokens.list" | "config.read" | "settings.get" | "logs.list" | "diagnostics.list"
+        | "images.list" | "host.check" => to::<NoParams>(params),
         "logs.read" => to::<LogParams>(params),
         "settings.set" => to::<SettingsParams>(params),
         "config.check" => to::<ConfigCheckParams>(params),

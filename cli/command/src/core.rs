@@ -346,14 +346,14 @@ fn compare(reached: &Reached, output: &mut Output<'_>) -> Relation {
     let found = relation(core, OWN);
     match found {
         Relation::Same => {}
-        Relation::Older => output.note(&format!(
+        Relation::Older => output.version_notice(format!(
             "the core, version {core}, is older than this command, version {OWN}; run \
              `crewshed core stop` and then `crewshed core start` to run the newer one"
         )),
-        Relation::Newer => output.note(&format!(
+        Relation::Newer => output.version_notice(format!(
             "the core, version {core}, is newer than this command, version {OWN}"
         )),
-        Relation::Other => output.note(&format!(
+        Relation::Other => output.version_notice(format!(
             "the core has another version, {core}, than this command, {OWN}"
         )),
     }

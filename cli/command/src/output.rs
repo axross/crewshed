@@ -82,6 +82,7 @@ pub fn exit_code(category: Category) -> u8 {
 pub struct Output<'a> {
     json: bool,
     quiet: bool,
+    deferred_version: Option<String>,
     out: &'a mut dyn Write,
     err: &'a mut dyn Write,
     /// whether a result did not reach standard output.
@@ -93,6 +94,7 @@ impl<'a> Output<'a> {
         Self {
             json,
             quiet: false,
+            deferred_version: None,
             out,
             err,
             lost: false,
@@ -100,7 +102,10 @@ impl<'a> Output<'a> {
     }
 
     /// the code of a command that did what was asked.
-    pub fn done(&self) -> u8 {
+    pub fn done(&mut self) -> u8 {
+        if let Some(message) = self.deferred_version.take() {
+            self.notice(&message);
+        }
         u8::from(self.lost)
     }
 
@@ -110,6 +115,14 @@ impl<'a> Output<'a> {
 
     pub fn quiet_json(&mut self) {
         self.quiet = self.json;
+    }
+
+    pub fn version_notice(&mut self, message: String) {
+        if self.quiet {
+            self.deferred_version = Some(message);
+        } else {
+            self.notice(&message);
+        }
     }
 
     pub fn describe(&mut self) -> u8 {
@@ -169,9 +182,14 @@ impl<'a> Output<'a> {
     /// prints `error` and gives its exit code.
     pub fn error(&mut self, error: &RpcError) -> u8 {
         if self.json {
+            // Keep the error and any version warning in one JSON document.
+            let message = self
+                .deferred_version
+                .take()
+                .map(|notice| format!("{}\n{notice}", error.message));
             let document = crewshed_client::catalogue::CommandError {
                 data: &error.data,
-                message: &error.message,
+                message: message.as_deref().unwrap_or(&error.message),
             };
             if let Ok(text) = serde_json::to_string(&document) {
                 let _ = writeln!(self.err, "{text}");

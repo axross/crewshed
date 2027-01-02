@@ -48,19 +48,6 @@ fn checked_error(error: CallError) -> CallError {
     error
 }
 
-async fn before_start(output: &mut Output<'_>) -> Result<Accept, Failure> {
-    let question = "No core runs. The core attempts removal even if export fails.\n\
-        Start a core and run diagnostics collect on all eligible evidence? [y/N]";
-    if terminals() && prompt(output, question).await {
-        return Ok(Accept::Any);
-    }
-    Err(Box::new(RpcError::of(
-        ReasonCode::NotConfirmed,
-        "diagnostics collect was not confirmed",
-        "Start the core to preview the loss, confirm on a terminal or use --yes.",
-    )))
-}
-
 pub(super) async fn collect(
     finder: &Finder,
     invocation: &Invocation,
@@ -94,7 +81,16 @@ pub(super) async fn collect(
         reached
     } else {
         if params.accept == Accept::Nothing {
-            params.accept = before_start(output).await?;
+            let question = "No core runs. The core attempts removal even if export fails.\n\
+                Start a core and run diagnostics collect on all eligible evidence? [y/N]";
+            if !terminals() || !prompt(output, question).await {
+                return Err(Box::new(RpcError::of(
+                    ReasonCode::NotConfirmed,
+                    "diagnostics collect was not confirmed",
+                    "Start the core to preview the loss, confirm on a terminal or use --yes.",
+                )));
+            }
+            params.accept = Accept::Any;
         }
         ensure_started(finder.clone(), core_program(invocation), output).await?
     };

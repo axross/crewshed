@@ -66,16 +66,26 @@ mod peer {
     use std::io::{BufRead, BufReader, Write};
 
     fn run(args: &[&str], json: bool, replies: Vec<(&str, Value, Value)>) -> common::Ran {
+        with_peer(env!("CARGO_PKG_VERSION"), replies, |rig| {
+            let mut command = if json {
+                rig.command(&[])
+            } else {
+                let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_crewshed"));
+                command.arg("--test-root").arg(&rig.root);
+                command
+            };
+            command.args(["diagnostics", "collect"]).args(args);
+            common::ran(&mut command)
+        })
+    }
+
+    fn with_peer(
+        version: &str,
+        replies: Vec<(&str, Value, Value)>,
+        client: impl FnOnce(&Rig) -> common::Ran,
+    ) -> common::Ran {
         let rig = Rig::new();
         let listener = common::channel(&rig);
-        let mut command = if json {
-            rig.command(&[])
-        } else {
-            let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_crewshed"));
-            command.arg("--test-root").arg(&rig.root);
-            command
-        };
-        command.args(["diagnostics", "collect"]).args(args);
         std::thread::scope(|scope| {
             let server = scope.spawn(move || {
                 listener.set_nonblocking(true).unwrap();
@@ -116,7 +126,7 @@ mod peer {
                     "core.hello",
                     None,
                     json!({"result":{
-                        "version":3,"core_version":env!("CARGO_PKG_VERSION"),"run_id":"r",
+                        "version":3,"core_version":version,"run_id":"r",
                         "methods":["diagnostics.collect","operations.wait"],"topics":[]
                     }}),
                 );
@@ -125,13 +135,118 @@ mod peer {
                 }
                 assert_eq!(stream.read_line(&mut String::new()).unwrap(), 0);
             });
-            let ran = common::ran(&mut command);
+            let ran = client(&rig);
             server.join().unwrap();
             ran
         })
     }
 
     const METHOD: &str = "diagnostics.collect";
+
+    #[test]
+    fn a_compatible_older_core_is_announced_even_when_json_requires_one_error() {
+        for preview in [true, false] {
+            let (option, params, result) = if preview {
+                ("--preview", json!({"preview":true}), json!({"preview":{}}))
+            } else {
+                let mut done = running();
+                done["operation"]["state"] = json!("succeeded");
+                done["operation"]["result"] = json!({"stop_failed":false,"pools":[]});
+                ("--yes", json!({"accept":"any"}), done)
+            };
+            let ran = with_peer(
+                "0.0.0-0",
+                vec![(METHOD, params, json!({"result":result}))],
+                |rig| rig.run(&["diagnostics", "collect", option]),
+            );
+            assert_eq!(ran.code, 0, "{ran:?}");
+            valid(COMMAND, &ran.document());
+            assert!(ran.err.contains("older than this command"), "{ran:?}");
+        }
+        let error = RpcError::of(
+            ReasonCode::OperationFailed,
+            "cannot collect",
+            "Check the host.",
+        );
+        let ran = with_peer(
+            "0.0.0-0",
+            vec![(METHOD, json!({"accept":"any"}), json!({"error":error}))],
+            |rig| rig.run(&["diagnostics", "collect", "--yes"]),
+        );
+        assert_eq!(ran.code, 13, "{ran:?}");
+        let error: Value = serde_json::from_str(&ran.err).unwrap();
+        valid("error", &error);
+        let message = error["message"].as_str().unwrap();
+        assert!(message.contains("cannot collect") && message.contains("older than this command"));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn confirming_on_a_terminal_retries_once_with_the_exact_loss_and_key() {
+        use std::process::{Command, Stdio};
+        use std::time::Instant;
+
+        let refusal = |room: bool| {
+            let mut error =
+                RpcError::of(ReasonCode::LossNotAccepted, "confirm", "Check the preview.");
+            error.data.preview = Some(Box::new(
+                serde_json::from_value(json!({
+                    "evidence":[{"pool":"build","name":"vm"}],
+                    "export_room":[{"pool":"build","room":room}]
+                }))
+                .unwrap(),
+            ));
+            error
+        };
+        let first = refusal(true);
+        let retry = json!({"request_key":"k","accept":{"loss":first.data.preview}});
+        let replies = vec![
+            (METHOD, json!({"request_key":"k"}), json!({"error":first})),
+            (METHOD, retry, json!({"error":refusal(false)})),
+        ];
+        let ran = with_peer(env!("CARGO_PKG_VERSION"), replies, |rig| {
+            let began = Instant::now();
+            let mut child = Command::new("/usr/bin/script")
+                .args([
+                    "-q",
+                    "/dev/null",
+                    env!("CARGO_BIN_EXE_crewshed"),
+                    "--test-root",
+                ])
+                .arg(&rig.root)
+                .args([
+                    "--test-place-unread",
+                    "diagnostics",
+                    "collect",
+                    "--request-key",
+                    "k",
+                ])
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap();
+            writeln!(child.stdin.as_mut().unwrap(), "yes").unwrap();
+            while child.try_wait().unwrap().is_none() {
+                if began.elapsed() > Duration::from_secs(15) {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    panic!("collection prompt did not finish");
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            common::Ran::of(&child.wait_with_output().unwrap(), began.elapsed())
+        });
+        assert_eq!(ran.code, 5, "{ran:?}");
+        assert_eq!(
+            ran.out.matches("Proceed with diagnostics.collect?").count(),
+            1
+        );
+        assert!(
+            ran.out.contains("available") && ran.out.contains("insufficient"),
+            "{ran:?}"
+        );
+    }
 
     fn running() -> Value {
         json!({"operation":{

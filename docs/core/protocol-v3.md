@@ -560,8 +560,8 @@ one failed `image` check has no `name`.
 `images.list` and `host.check` ask the programs of the host on each request, and
 share these rules:
 
-- The core answers within 15 seconds even when no program answers, and answers
-  other requests, such as a state read, meanwhile.
+- The core answers within 15 seconds even when no program and no token store
+  answers, and answers other requests, such as a state read, meanwhile.
 - Four requests run at once across all connections, and a further one gets
   `busy`. When a client disconnects, the core ends its request and the programs
   that it started.
@@ -570,6 +570,16 @@ share these rules:
 - In each message, name, line and version, a token that the core holds is
   masked, and control characters and bidirectional text controls are replaced
   with the Unicode replacement character.
+- A request reads the tokens to mask within 3 seconds in all. When the token
+  store fails to read one of them in that time, the request judges the host the
+  same, but each text that a program printed gives way to
+  `<output left out: a token could not be read for masking>`. What the core has
+  read into a form of its own, such as Tart's version number or a VM name, still
+  shows, as does an image label of at most 32 characters, which is too short to
+  hold a GitHub token.
+- A read that the store has not answered outlasts its request. While four such
+  reads wait, a further request reads no token and leaves program output out in
+  the same way.
 
 ## Operations
 

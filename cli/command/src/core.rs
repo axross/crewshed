@@ -36,6 +36,7 @@ const READ_WITHIN: Duration = Duration::from_millis(1300);
 
 // longer than the 15 s within which a core answers a query that asks the host
 const QUERY_WITHIN: Duration = Duration::from_secs(25);
+const _: () = assert!(QUERY_WITHIN.as_secs() > 15);
 
 /// the answer of `method`, which takes no parameter, from the core that runs.
 async fn ask<T: serde::de::DeserializeOwned>(

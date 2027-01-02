@@ -13,7 +13,7 @@ use std::time::{Duration, Instant, SystemTime};
 use crewshed_client::error::{ReasonCode, RpcError};
 use crewshed_client::result::{HostCheck, HostCheckEntry, ImageList, diagnostic_label};
 use crewshed_client::state::{Image, ImageLine, ImageWarning};
-use tokio::sync::oneshot;
+use tokio::sync::{Semaphore, oneshot};
 use tokio::task::{JoinError, JoinSet};
 
 use super::{Hub, Reply, errors, tokens};
@@ -23,9 +23,9 @@ use crate::profile::Profile;
 use crate::readiness::{self, Budgets, Host};
 use crate::runtime::clock::SystemClock;
 use crate::runtime::docker::{DockerBackend, DockerConfig, resolve_program};
-use crate::runtime::log::{Masks, StderrLog};
+use crate::runtime::log::StderrLog;
 use crate::runtime::pool::image_name;
-use crate::runtime::scrub::HIDDEN;
+use crate::runtime::scrub::{HIDDEN, Hidden};
 use crate::runtime::tart::client::program_from_environment;
 use crate::runtime::tart::{TartClient, TartConfig};
 use crate::service::store;
@@ -34,6 +34,21 @@ use crate::validate::Plan;
 
 /// beyond it a request is `busy`.
 const MAX_CHECKS: usize = 4;
+
+/// the bound on the token reads of one check together. its programs then take at
+/// most 5 s, `docker info` on Windows and the version reads on a Mac, which run
+/// together, so the answer comes well within 15 s.
+const TOKEN_READS: Duration = Duration::from_secs(3);
+
+/// a place for each thread that reads the token store for a check. a stalled store
+/// keeps its thread, and so its place, until it answers.
+struct Readers(Arc<Semaphore>);
+
+impl Default for Readers {
+    fn default() -> Self {
+        Self(Arc::new(Semaphore::new(MAX_CHECKS)))
+    }
+}
 
 /// the programs a check asks, which by default are none.
 #[derive(Debug, Clone, Default)]
@@ -95,6 +110,7 @@ struct Inputs {
     plan: Option<Plan>,
     keys: BTreeSet<TokenKey>,
     store: Arc<dyn TokenStore>,
+    readers: Arc<Semaphore>,
 }
 
 impl Inputs {
@@ -105,18 +121,54 @@ impl Inputs {
             .enable_all()
             .build()
             .ok()?;
-        let held = Masks::default();
-        for key in &self.keys {
-            if let Ok(Some(token)) = store::read(self.store.as_ref(), key, Duration::ZERO) {
-                held.add(&token);
-            }
-        }
-        runtime.block_on(HIDDEN.scope(held, async {
+        runtime.block_on(async {
             tokio::select! {
                 _ = cancelled => None,
-                found = self.judge() => Some(found),
+                found = async {
+                    let hidden = self.hidden().await;
+                    HIDDEN.scope(hidden, self.judge()).await
+                } => Some(found),
             }
-        }))
+        })
+    }
+
+    /// the tokens to mask, read on a thread of its own, which a stalled store can
+    /// keep past the check. when one cannot be read, in time or at all, the check
+    /// lets no program's text through.
+    async fn hidden(&self) -> Hidden {
+        let mut hidden = Hidden::default();
+        if self.keys.is_empty() {
+            return hidden;
+        }
+        let unread = Hidden {
+            incomplete: true,
+            ..Hidden::default()
+        };
+        let Ok(place) = self.readers.clone().try_acquire_owned() else {
+            return unread;
+        };
+        let (keys, store) = (self.keys.clone(), self.store.clone());
+        let (send, read) = oneshot::channel();
+        // a thread that cannot start drops `send`, which ends the wait
+        let _ = std::thread::Builder::new().spawn(move || {
+            let tokens: Vec<_> = keys
+                .iter()
+                .map(|key| store::read(store.as_ref(), key, Duration::ZERO))
+                .collect();
+            drop(place);
+            let _ = send.send(tokens);
+        });
+        let Ok(Ok(tokens)) = tokio::time::timeout(TOKEN_READS, read).await else {
+            return unread;
+        };
+        for token in tokens {
+            match token {
+                Ok(Some(token)) => hidden.secrets.add(&token),
+                Ok(None) => {}
+                Err(_) => hidden.incomplete = true,
+            }
+        }
+        hidden
     }
 
     async fn judge(&self) -> Found {
@@ -173,9 +225,9 @@ impl Inputs {
 }
 
 /// `text` as an answer or the state may hold it: without a token that the core
-/// holds, and with control and bidirectional characters replaced.
+/// read, and with control and bidirectional characters replaced.
 fn clean(text: &str) -> String {
-    let masked = HIDDEN.try_with(|held| held.apply(text));
+    let masked = HIDDEN.try_with(|hidden| hidden.secrets.apply(text));
     diagnostic_label(masked.as_deref().unwrap_or(text)).unwrap_or_default()
 }
 
@@ -260,6 +312,7 @@ pub(super) struct Checks {
     tools: Tools,
     pub running: JoinSet<Answered>,
     asked: Vec<Asked>,
+    readers: Readers,
     next: u64,
     latest: Latest,
 }
@@ -317,6 +370,7 @@ impl Hub {
             plan,
             keys,
             store,
+            readers: self.checks.readers.0.clone(),
         };
         let id = self.checks.next;
         self.checks.next += 1;

@@ -2,10 +2,30 @@
 
 use super::log::Masks;
 
+/// what stands in place of a text that may hold a secret that nothing can mask.
+const LEFT_OUT: &str = "<output left out: a token could not be read for masking>";
+
 tokio::task_local! {
-    /// secrets that [`scrub_error_text`] hides besides its argument, for a read whose
-    /// callers cut a program's text before anything else could mask it.
-    pub(crate) static HIDDEN: Masks;
+    /// what [`scrub_error_text`] hides besides its argument, for a read whose callers
+    /// cut a program's text before anything else could mask it.
+    pub(crate) static HIDDEN: Hidden;
+}
+
+#[derive(Default)]
+pub(crate) struct Hidden {
+    pub(crate) secrets: Masks,
+    /// a secret to hide is not in `secrets`, so no text is let through.
+    pub(crate) incomplete: bool,
+}
+
+impl Hidden {
+    fn apply(&self, text: &str) -> String {
+        if self.incomplete && !text.trim().is_empty() {
+            LEFT_OUT.to_string()
+        } else {
+            self.secrets.apply(text)
+        }
+    }
 }
 
 /// the most characters of an error that reach a log, before the ellipsis.
@@ -38,8 +58,8 @@ pub(crate) fn cut_chars(mut text: String, chars: usize) -> String {
 #[must_use]
 pub fn scrub_error_text(text: &str, secret: &str) -> String {
     let mut replaced = replace_secret(text, secret);
-    if let Ok(masked) = HIDDEN.try_with(|masks| masks.apply(&replaced)) {
-        replaced = masked;
+    if let Ok(shown) = HIDDEN.try_with(|hidden| hidden.apply(&replaced)) {
+        replaced = shown;
     }
     let collapsed = replaced.split_whitespace().collect::<Vec<_>>().join(" ");
     cut_chars(collapsed, MAX_ERROR_CHARS)

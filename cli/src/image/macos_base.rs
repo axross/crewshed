@@ -5,6 +5,7 @@
 use std::time::SystemTime;
 
 use super::check::{age_days, date_seconds};
+use crate::runtime::scrub::scrub_error_text;
 
 /// the image the base is pulled from; its digest is the only fixed reference, because
 /// the registry tags only `latest`.
@@ -68,7 +69,7 @@ pub fn host_refusal(base: &MacosBase, host: &str) -> Option<String> {
         format!(
             "the pinned macOS base is macOS {}, newer than this Mac's macOS {}; update the Mac first",
             base.macos_version,
-            host.trim()
+            scrub_error_text(host.trim(), "")
         )
     })
 }

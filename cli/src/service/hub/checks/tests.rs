@@ -3,7 +3,8 @@
 
 use std::path::Path;
 use std::process::Command;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::time::{Duration, Instant, SystemTime};
 
 use serde_json::{Value, json};
@@ -17,7 +18,7 @@ use crate::runtime::secret::Secret;
 use crate::runtime::tart::names::{GOLDEN_VM_VERSION, GoldenVmName};
 use crate::service::connection::Limits;
 use crate::service::testing::{Core, Folder, Peer, TWO_POOLS, reason, stand_in};
-use crate::token_store::{MemoryTokenStore, TokenKey, TokenStore};
+use crate::token_store::{MemoryTokenStore, StoreError, TokenKey, TokenStore};
 
 const MAC_POOLS: &str = r#"schema_version = 1
 routing_label = "axmc"
@@ -105,10 +106,41 @@ esac"#
     stand_in(folder, "sw_vers", "echo 99.0");
 }
 
+/// the store as the core sees it: once `stalled` is set, a read waits until the rig
+/// is dropped.
+struct Gate {
+    store: Arc<MemoryTokenStore>,
+    stalled: AtomicBool,
+    /// how many reads came to wait.
+    waiting: AtomicUsize,
+    release: Mutex<mpsc::Receiver<()>>,
+}
+
+impl TokenStore for Gate {
+    fn get(&self, key: &TokenKey) -> Result<Option<Secret>, StoreError> {
+        if self.stalled.load(Ordering::SeqCst) {
+            self.waiting.fetch_add(1, Ordering::SeqCst);
+            let release = self.release.lock().unwrap_or_else(PoisonError::into_inner);
+            let _ = release.recv_timeout(Duration::from_secs(60));
+        }
+        self.store.get(key)
+    }
+
+    fn set(&self, key: &TokenKey, token: &Secret) -> Result<(), StoreError> {
+        self.store.set(key, token)
+    }
+
+    fn remove(&self, key: &TokenKey) -> Result<(), StoreError> {
+        self.store.remove(key)
+    }
+}
+
 struct Rig {
     core: Core,
     tools: Folder,
     store: Arc<MemoryTokenStore>,
+    gate: Arc<Gate>,
+    _release: mpsc::Sender<()>,
 }
 
 impl Rig {
@@ -116,15 +148,28 @@ impl Rig {
         let tools = Folder::new();
         install(tools.path());
         let store = Arc::new(MemoryTokenStore::default());
+        let (release, released) = mpsc::channel();
+        let gate = Arc::new(Gate {
+            store: store.clone(),
+            stalled: AtomicBool::new(false),
+            waiting: AtomicUsize::new(0),
+            release: Mutex::new(released),
+        });
         let under = Tools::under(tools.path());
         let core = Core::on(
             profile,
             Limits::default(),
             |hub| hub.use_tools(under),
-            store.clone(),
+            gate.clone(),
             config,
         );
-        Self { core, tools, store }
+        Self {
+            core,
+            tools,
+            store,
+            gate,
+            _release: release,
+        }
     }
 
     fn windows(config: Option<&str>) -> Self {
@@ -564,4 +609,153 @@ esac"#,
             assert_safe(&state(&mut peer).await);
         }
     }
+}
+
+/// a secret of the form that a Softnet's commit has, as an older GitHub token does.
+const HEXADECIMAL: &str = "0123456789abcdef0123456789abcdef01234567";
+
+const LEFT_OUT: &str = "<output left out: a token could not be read for masking>";
+
+/// tools that print a held secret wherever their text reaches an answer.
+fn printing_secrets(profile: Profile) -> Rig {
+    let said = hostile(0);
+    let config = match profile {
+        Profile::Axpc => TWO_POOLS,
+        Profile::Axmc => MAC_POOLS,
+    };
+    let rig = Rig::new(profile, Some(config), |tools| match profile {
+        Profile::Axpc => stand_in(
+            tools,
+            "docker",
+            &format!(
+                r#"case "$1 $2" in
+  "info "*) {said} >&2; exit 1 ;;
+  "image inspect") echo '["{TOKEN}","","",""]' ;;
+esac"#
+            ),
+        ),
+        Profile::Axmc => {
+            mac(tools, &[]);
+            stand_in(
+                tools,
+                "tart",
+                &format!(
+                    r#"case "$1" in
+  --version) {said} ;;
+  list) {said} >&2; exit 1 ;;
+esac"#
+                ),
+            );
+            stand_in(tools, "sw_vers", &said);
+            let softnet = format!("echo 'softnet 0.25.0-{HEXADECIMAL}'");
+            stand_in(tools, "softnet", &softnet);
+        }
+    });
+    for (repository, secret) in [("d", TOKEN), ("r", HEXADECIMAL)] {
+        rig.store
+            .set(&TokenKey::of("o", repository), &Secret::new(secret.into()))
+            .unwrap();
+    }
+    rig
+}
+
+/// what a check decided, without the words for it.
+fn judgment(check: &Value) -> Vec<[Value; 4]> {
+    check["result"]["checks"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{check}"))
+        .iter()
+        .map(|row| ["check", "name", "outcome", "next_step"].map(|field| row[field].clone()))
+        .collect()
+}
+
+/// the answer, which has to come within the time that a query has.
+async fn answered(peer: &mut Peer, method: &str) -> Value {
+    tokio::time::timeout(Duration::from_secs(15), peer.ask(method, json!({})))
+        .await
+        .unwrap_or_else(|_| panic!("{method} was not answered in time"))
+}
+
+#[tokio::test]
+async fn a_token_that_cannot_be_read_leaves_program_text_out_and_the_judgment_as_it_is() {
+    for stalls in [false, true] {
+        for profile in [Profile::Axpc, Profile::Axmc] {
+            let rig = printing_secrets(profile);
+            let mut peer = rig.core.peer().await;
+            let read = answered(&mut peer, "host.check").await;
+            assert!(read.to_string().contains("printed-last"), "{read}");
+            if profile == Profile::Axmc {
+                assert!(read.to_string().contains("0.25.0-<masked>"), "{read}");
+            }
+
+            if stalls {
+                rig.gate.stalled.store(true, Ordering::SeqCst);
+            } else {
+                rig.store.fail_with(Some("the store is locked"));
+            }
+            let unread = answered(&mut peer, "host.check").await;
+            assert_eq!(judgment(&unread), judgment(&read), "{unread}");
+            let listed = answered(&mut peer, "images.list").await;
+            let held = state(&mut peer).await;
+            assert!(unread.to_string().contains(LEFT_OUT), "{unread}");
+            for answer in [&unread, &listed, &held] {
+                assert_safe(answer);
+                let text = answer.to_string();
+                assert!(!text.contains("printed-last"), "{text}");
+                assert!(!text.contains(HEXADECIMAL), "{text}");
+                assert!(!text.contains("0.25.0-"), "{text}");
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_stalled_store_keeps_four_reads_waiting_at_most_and_no_check_busy() {
+    let rig = Rig::windows(Some(TWO_POOLS));
+    rig.gate.stalled.store(true, Ordering::SeqCst);
+    let mut peers = Vec::new();
+    for _ in 0..4 {
+        let mut peer = rig.core.peer().await;
+        peer.send("host.check", json!({})).await;
+        peers.push(peer);
+    }
+    for peer in &mut peers {
+        assert_eq!(peer.read().await["result"]["passed"], true);
+    }
+    let mut peer = rig.core.peer().await;
+    for _ in 0..3 {
+        let answer = peer.ask("host.check", json!({})).await;
+        assert_eq!(answer["result"]["passed"], true, "{answer}");
+    }
+    assert_eq!(rig.gate.waiting.load(Ordering::SeqCst), 4);
+}
+
+#[tokio::test]
+async fn a_caller_that_leaves_does_not_keep_its_check_waiting_for_the_store() {
+    let rig = Rig::windows(Some(TWO_POOLS));
+    rig.gate.stalled.store(true, Ordering::SeqCst);
+    let mut peers = Vec::new();
+    for _ in 0..4 {
+        let mut peer = rig.core.peer().await;
+        peer.send("host.check", json!({})).await;
+        peers.push(peer);
+    }
+    until(|| rig.gate.waiting.load(Ordering::SeqCst) == 4).await;
+    let mut peer = rig.core.peer().await;
+    let left = Instant::now();
+    drop(peers);
+    loop {
+        let answer = peer.ask("host.check", json!({})).await;
+        if answer["error"].is_null() {
+            break;
+        }
+        assert_eq!(reason(&answer), "busy");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    // well before the reads of those checks are given up
+    assert!(
+        left.elapsed() < Duration::from_secs(2),
+        "{:?}",
+        left.elapsed()
+    );
 }

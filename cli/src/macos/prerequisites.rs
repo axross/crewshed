@@ -153,7 +153,8 @@ pub(crate) const SOFTNET: Tool = Tool {
     read: |output| {
         read_softnet_output(output).map(|version| Read {
             number: version.number,
-            recorded: version.to_string(),
+            // the commit is the program's own text
+            recorded: scrub_error_text(&version.to_string(), ""),
         })
     },
     after_no_answer: Some(SOFTNET_SECTION),

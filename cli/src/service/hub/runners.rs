@@ -4,6 +4,7 @@ use super::*;
 use crate::host_config::{Migration, MigrationFailure};
 use crate::instance::marshal::{MarshalLock, Remedy};
 use crate::instance::restart::{RestartPolicy, Verdict};
+use crate::runtime::board::StartCheck;
 use crate::token_store::TokenKey;
 use crate::validate::Plan;
 use crewshed_client::error::{ErrorData, ReasonCode, code};
@@ -68,6 +69,8 @@ pub(in crate::service) struct Fleet {
     pub changed: Option<(TokenKey, TokenFact)>,
     pub refresh_tokens: bool,
     pub since: Option<SystemTime>,
+    /// the check of a run that the state's images have not taken yet.
+    pub start_check: Option<StartCheck>,
     stops: Vec<String>,
     failed_jobs: Vec<RunnerRef>,
     // set when a restart reaches its start, even if no jobs failed.

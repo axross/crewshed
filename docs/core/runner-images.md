@@ -194,17 +194,20 @@ record lacks.
 ## Host Readiness
 
 The library's `readiness` module judges what a host lacks: `check` gives every check
-and image, and `images` the images alone. No command calls the module. The module
-only reads and changes nothing.
+and image, and `images` the images alone. The [core service](./core-service.md)
+calls both for [`host.check` and `images.list`](./protocol-v3.md#host-queries).
+For a runner start, `images_found` gives the images from the check that the start
+made. The module only reads and changes nothing.
 
 The module takes the following from its caller:
 
 - The time
 - The clients
-- This Mac's macOS version
+- The `sw_vers` program, with which `check` reads this Mac's macOS version
 - The base pin
 - The configuration, when a usable one exists
-- The time limits of the version, `tart list` and `docker info` reads
+- The time limits of the version, `tart list` and `docker info` reads, of which
+  the version limit also bounds `sw_vers`
 
 The following table lists the checks:
 
@@ -231,6 +234,10 @@ Each check is `passed`, `warning` or `failed`. The following findings make a che
 - A wrongly set up Softnet file
 - A missing or unusable image
 - A read that cannot be completed
+
+The read of this Mac's macOS version is the exception. When it cannot be
+completed, the check of the golden macOS VM does not mention it, and judges as
+if the Mac met the base.
 
 A newer patch of Tart or Softnet and every warning about an image warn, the unknown
 runner age of a Docker image included. The message of a check names every finding. A

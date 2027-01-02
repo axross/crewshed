@@ -1,5 +1,7 @@
 #![cfg(debug_assertions)]
 
+#[cfg(unix)]
+mod checks;
 mod cleanup;
 mod collection;
 mod restart;
@@ -16,7 +18,7 @@ use crate::profile::Profile;
 use crate::runtime::fake::{FakeBackend, FakeContainer, FakeRegistrar};
 use crate::runtime::secret::Secret;
 use crate::service::connection::Shared;
-use crate::service::hub::Hub;
+use crate::service::hub::{Hub, Tools};
 use crate::service::testing::{
     Folder, Lines, Peer, RUN_ID, TWO_POOLS, configured_with, reason, run,
 };
@@ -121,6 +123,8 @@ impl Case {
             .set(&TokenKey::of("o", "d"), &Secret::new("planted".into()))
             .unwrap();
         let mut hub = Hub::new(run(), configured_with(&self.folder, &*store, &self.log));
+        // no test's core asks an installed program
+        hub.use_tools(Tools::under(&self.folder.path().join("tools")));
         hub.fleet.turn = self.turn.clone();
         let marshal = Roots::for_tests(self.folder.path()).marshal_lock();
         hub.fleet.marshal = Some(marshal.clone());

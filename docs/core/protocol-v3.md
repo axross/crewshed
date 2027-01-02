@@ -33,8 +33,8 @@ Two parts of the design exist. The client library,
   `operations.cancel`, `runners.start`, `runners.stop`, `runners.restart`,
   `config.read`, `config.check`, `config.edit`, `config.apply`, `config.reload`,
   `tokens.list`, `tokens.set`, `tokens.remove`, `tokens.verify`, `settings.get`,
-  `settings.set`, `logs.list`, `logs.read`, `diagnostics.list` and
-  `diagnostics.collect`;
+  `settings.set`, `logs.list`, `logs.read`, `diagnostics.list`,
+  `diagnostics.collect`, `images.list` and `host.check`;
 - the `state` and `logs` topics and their `events.update` messages.
 
 It also holds the types of `events.ended` and `core.ending`, which have no
@@ -42,7 +42,7 @@ schema, a connection to a core, and what
 [finds and starts one](./core-service.md#starting-a-core). The types hold the words and fields
 that these need today, so of what this page gives them they lack:
 
-- in the state, and so in its updates: `images`, `build`, `leftovers_possible`,
+- in the state, and so in its updates: `build`, `leftovers_possible`,
   `keep_awake`, and the `resume` and `return_due` of `runners`;
 - in the core status: `leftovers_possible`;
 - in the result of an operation: `leftovers_possible`, `images` and
@@ -213,6 +213,13 @@ These methods list and build images:
 `unchanged` or `unknown`. The progress of a build is left to
 [#363](https://github.com/axross/crewshed/issues/363), which also decides
 whether build output travels as progress or through the logs.
+
+`images.list` asks the host about each image that the pools of the
+configuration in use need. Without a usable configuration it fails with
+`no_configuration`, `config_invalid` or `config_unusable`, as a runner start
+does. Its `warnings` differ from today's in one respect: a Docker image whose
+runner has no known release date also carries `runner_age_unknown`.
+[Host queries](#host-queries) says what it shares with `host.check`.
 
 ### Configuration
 
@@ -544,6 +551,35 @@ with retry guidance `after_change`. An empty collection succeeds.
 
 A `check` is `docker`, `tart`, `softnet`, `permissions` or `image`, whose `name`
 is that of the image, and an `outcome` is `passed`, `warning` or `failed`.
+`passed` is false when a check failed, and each warned or failed check has a
+`next_step`. Without a usable configuration the core still checks the tools, and
+one failed `image` check has no `name`.
+
+#### Host queries
+
+`images.list` and `host.check` ask the programs of the host on each request, and
+share these rules:
+
+- The core answers within 15 seconds even when no program and no token store
+  answers, and answers other requests, such as a state read, meanwhile.
+- Four requests run at once across all connections, and a further one gets
+  `busy`. When a client disconnects, the core ends its request and the programs
+  that it started.
+- Both work in every state of the core and change no runner, image or file. Once
+  a stop of the core has stopped the runners, both get `core_stopping`.
+- In each message, name, line and version, a token that the core holds is
+  masked, and control characters and bidirectional text controls are replaced
+  with the Unicode replacement character.
+- A request reads the tokens to mask within 3 seconds in all. When the token
+  store fails to read one of them in that time, the request judges the host the
+  same, but each text that a program printed gives way to
+  `<output left out: a token could not be read for masking>`. What the core has
+  read into a form of its own, such as Tart's version number or a VM name, still
+  shows, as does an image label of at most 32 characters, which is too short to
+  hold a GitHub token.
+- A read that the store has not answered outlasts its request. While four such
+  reads wait, a further request reads no token and leaves program output out in
+  the same way.
 
 ## Operations
 
@@ -785,7 +821,7 @@ the state once it has reached that revision.
 | `configuration`                   | `path`, `status`, `in_use?`, `migration?`, `last_apply?`, [as today](./agent-protocol.md#the-snapshot); `revision?`; `problems` and `problems_omitted`, as [`config.read`](#configuration) gives them |
 | `repositories`, `organizations`   | Each `repository` or `organization`, `has_token`, `token_error?` and its `pools`, as [`tokens.list`](#tokens)                                                                                         |
 | `pools`                           | [Today's pool fields](./agent-protocol.md#the-snapshot), from `name` and target to `runners`, `labels`, `diagnostics` and `on_demand`                                                                 |
-| `images`                          | As `images.list`                                                                                                                                                                                      |
+| `images`                          | As `images.list`, of the [latest check](#images-in-the-state)                                                                                                                                         |
 | `build?`                          | [Today's](./agent-protocol.md#the-snapshot) latest build, with `golden_vms` on a Mac                                                                                                                  |
 | `leftovers`, `leftovers_possible` | What a stop could not remove, and whether a crash may have left more                                                                                                                                  |
 | `removed?`                        | What the last start removed, also one that the core made by itself: `at` and `items`, as `removed` of `runners.start`                                                                                 |
@@ -793,13 +829,29 @@ the state once it has reached that revision.
 | `keep_awake`                      | `state`: `held`, `released`, `warning` or `off`; `message?`, the text of a warning                                                                                                                    |
 | `operations`                      | The operations that run                                                                                                                                                                               |
 
+No field holds a token or a JIT configuration.
+
+### Images in the state
+
+`images` holds what the latest check found. The following rules decide which
+check is the latest:
+
+- `images.list`, `host.check` and a runner start each check the images. A
+  runner start's own check serves, and asks the host nothing more.
+- The latest check is the one that began last, even when an earlier one ends
+  after it.
+- `images` is empty before the first check, and a change of the configuration in
+  use empties it. A check that began before that configuration came into use
+  does not enter it.
+
+### Why runners are stopped
+
 The `reason` of `runners` says why they are stopped, with
 [today's codes](./resident-agent.md#agent-state) and `return_not_started`, for a
 return that did not come. `resume` has the `state` `waiting`, or `no_gateway`
 when the network cannot be recognized and none waits, and the `cause` `slept` or
 `network_changed`. `return_due` is the time when a return after a crash ends,
-and `restart_due` the time of the next start after a runtime failure. No field
-holds a token or a JIT configuration.
+and `restart_due` the time of the next start after a runtime failure.
 
 ## Events and notices
 
@@ -879,6 +931,7 @@ Each limit below has a value and a consequence:
 | Requests sharing one diagnostic collection count                | 32 across all connections                       | The next one gets `busy` with `retry` set to `later`                          |
 | Configuration reads and checks, log lists and reads             | 4 concurrent requests shared by all connections | A log request gets `busy` immediately. A configuration request waits          |
 | Configuration reads and checks waiting                          | 32 across all connections                       | The next one gets `busy` with `retry` set to `later`                          |
+| `images.list` and `host.check`                                  | 4 concurrent requests shared by all connections | The next one gets `busy` with `retry` set to `later`                          |
 | From connecting to `core.hello`                                 | 5 seconds                                       | The connection gets an error and is closed                                    |
 | Writing one message                                             | 10 seconds                                      | The connection is closed, with an error where it still takes one              |
 | Silence from a client                                           | 90 seconds                                      | The connection is closed, and its subscriptions end                           |

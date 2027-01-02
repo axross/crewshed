@@ -17,6 +17,9 @@ impl<B: Backend, R, M> Host<'_, B, R, M> {
         configured: &mut Configured,
         runtime: &Runtime<'_, B, R, M>,
     ) {
+        if let Some(found) = self.board.take_start_check() {
+            fleet.start_check = Some(found);
+        }
         let interrupted = fleet.interrupted.clone();
         let entries = match (interrupted.as_deref(), &configured.loaded.in_use) {
             (Some(plan), _) => plan.entries.as_slice(),

@@ -621,14 +621,20 @@ async fn a_docker_that_never_answers_ends_at_its_bounds_and_runs_once() {
 
 #[cfg(unix)]
 mod mac {
+    use crewshed_core::image::check::{GoldenCheck, ImageLabels};
     use crewshed_core::image::macos_base::MacosBase;
     use crewshed_core::image::macos_golden::MacosFreshness;
     use crewshed_core::macos::name::GOLDEN_MACOS_VM_VERSION;
     use crewshed_core::macos::softnet::OwnerMode;
+    use crewshed_core::readiness::images_found;
     use crewshed_core::runtime::clock::SystemClock;
     use crewshed_core::runtime::tart::GOLDEN_VM_VERSION;
+    use crewshed_core::runtime::tart::golden_check::check_golden;
+    use crewshed_core::runtime::tart::macos::newest_local_golden;
     use crewshed_core::runtime::tart::names::GoldenVmName;
+    use std::os::unix::fs::PermissionsExt as _;
 
+    use super::support::settle_executable;
     use super::support::softnet::Host as Softnet;
     use super::support::tart::Fake as Tart;
     use super::*;
@@ -694,7 +700,8 @@ mod mac {
         tart: Tart,
         softnet: Softnet,
         owner_mode: OwnerMode,
-        macos_version: Option<&'static str>,
+        /// prints the version in the file beside it, and fails without one.
+        sw_vers: OsString,
         base: MacosBase,
     }
 
@@ -703,12 +710,26 @@ mod mac {
             let softnet = Softnet::new();
             softnet.link("bin");
             let path = softnet.path_with_system(&["bin"]);
-            Self {
+            let sw_vers = softnet.directory("host").join("sw_vers");
+            std::fs::write(&sw_vers, "#!/bin/sh\nexec cat \"$0.version\"\n").unwrap();
+            std::fs::set_permissions(&sw_vers, std::fs::Permissions::from_mode(0o755)).unwrap();
+            settle_executable(&sw_vers, |_| {});
+            let mac = Self {
                 tart: Tart::with_config(|config| config.path = Some(path)),
                 softnet,
                 owner_mode: SET_UP,
-                macos_version: Some("26.6.2"),
+                sw_vers: sw_vers.into_os_string(),
                 base: base(),
+            };
+            mac.macos_version(Some("26.6.2"));
+            mac
+        }
+
+        fn macos_version(&self, version: Option<&str>) {
+            let file = self.softnet.directory("host").join("sw_vers.version");
+            match version {
+                Some(version) => std::fs::write(file, format!("{version}\n")).unwrap(),
+                None => std::fs::remove_file(file).unwrap(),
             }
         }
 
@@ -741,7 +762,7 @@ mod mac {
             Host::Mac {
                 tart: &self.tart.client,
                 softnet_owner_mode: Some(self.owner_mode),
-                macos_version: self.macos_version,
+                sw_vers: &self.sw_vers,
                 base: &self.base,
             }
         }
@@ -1107,7 +1128,7 @@ mod mac {
     #[tokio::test(flavor = "current_thread")]
     async fn a_mac_older_than_the_base_asks_for_a_macos_update_for_any_golden_macos_finding() {
         let mut mac = Mac::new();
-        mac.macos_version = Some("26.5");
+        mac.macos_version(Some("26.5"));
         let report = mac.judge(&plan(), now()).await;
         let macos = image_check(&report, MACOS_VM);
         assert_eq!(ended(macos), failing(NextStep::UpdateMacos));
@@ -1144,8 +1165,8 @@ mod mac {
 
     #[tokio::test(flavor = "current_thread")]
     async fn a_mac_whose_macos_version_could_not_be_read_is_not_sent_to_update_it() {
-        let mut mac = Mac::new();
-        mac.macos_version = None;
+        let mac = Mac::new();
+        mac.macos_version(None);
         let report = mac.judge(&plan(), now()).await;
         assert_eq!(
             ended(image_check(&report, MACOS_VM)),
@@ -1177,6 +1198,69 @@ mod mac {
             failing(NextStep::CorrectConfiguration)
         );
         assert!(report.images.is_empty());
+    }
+
+    fn facts(image: &Image) -> (&str, ImageKind, Presence) {
+        (&image.name, image.kind, image.presence)
+    }
+
+    #[test]
+    fn a_start_check_gives_each_golden_vm_that_the_pools_need() {
+        let base = base();
+        let vm = macos_vm(GOLDEN_MACOS_VM_VERSION, DECLARED_RUNNER_VERSION, now());
+        let linux_vm = linux_vm(DECLARED_RUNNER_VERSION, now());
+        let matching = ImageCheck::Golden(GoldenCheck::Matching {
+            name: linux_vm,
+            labels: ImageLabels::default(),
+        });
+        for (checked, golden_macos, presence) in [
+            (
+                ImageCheck::Unavailable("no listing".into()),
+                None,
+                Presence::Unknown,
+            ),
+            (
+                ImageCheck::Golden(GoldenCheck::Missing),
+                Some(None),
+                Presence::Missing,
+            ),
+            (matching, Some(Some(vm.as_str())), Presence::Present),
+        ] {
+            let linux = (IMAGE, ImageKind::GoldenLinux, presence);
+            let macos = (MACOS_VM, ImageKind::GoldenMacos, presence);
+            for (systems, expected) in [
+                (&LINUX_AND_MACOS[..], vec![linux, macos]),
+                (&["linux"][..], vec![linux]),
+                (&["macos"][..], vec![macos]),
+            ] {
+                let found = images_found(
+                    &plan_of(IMAGE, systems),
+                    &checked,
+                    golden_macos,
+                    &base,
+                    at(now()),
+                );
+                let found: Vec<_> = found.iter().map(facts).collect();
+                assert_eq!(found, expected, "{systems:?} {checked:?}");
+            }
+        }
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_start_check_gives_the_images_that_asking_the_mac_gives() {
+        let mac = Mac::new();
+        mac.golden(OLDER, now() - 30 * DAY);
+        let entries = mac.tart.client.list().await.unwrap();
+        let (golden_macos, _) = newest_local_golden(&entries).unwrap();
+        let found = images_found(
+            &plan(),
+            &check_golden(&entries),
+            Some(Some(&golden_macos)),
+            &mac.base,
+            at(now()),
+        );
+        let asked = images(&mac.host(), Some(&plan()), patient(), at(now())).await;
+        assert_eq!(found, asked);
     }
 
     #[tokio::test(flavor = "current_thread")]

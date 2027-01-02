@@ -2,7 +2,7 @@ use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use super::super::hub::{Hub, ToHub};
+use super::super::hub::{Hub, ToHub, Tools};
 use super::*;
 use crate::agent::log::AgentLog;
 #[cfg(any(not(windows), debug_assertions))]
@@ -31,13 +31,14 @@ pub(in crate::service) struct Service<'a> {
 
 impl Service<'_> {
     pub(in crate::service) async fn run(
-        self,
+        mut self,
         shutdown: impl Future<Output = ()>,
     ) -> Result<(), String> {
         let settings = Current::default();
         #[cfg(debug_assertions)]
         if let Some(root) = self.test_root {
             use crate::runtime::fake::{FakeBackend, FakeRegistrar};
+            self.hub.use_tools(Tools::under(&root.join("tools")));
             let backend = FakeBackend::default();
             backend.state.borrow_mut().count_program = std::env::current_exe().ok();
             backend.state.borrow_mut().engine_log = Some(root.join("engine.log"));
@@ -53,6 +54,7 @@ impl Service<'_> {
             .await;
             return Ok(());
         }
+        self.hub.use_tools(Tools::installed());
         let launcher = contain()?;
         let registrar =
             GitHubRegistrar::new(None, HttpLimits::default()).map_err(|error| error.to_string())?;

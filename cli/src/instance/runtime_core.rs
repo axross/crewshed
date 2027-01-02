@@ -5,7 +5,7 @@ use std::cell::Cell;
 use std::future::Future;
 use std::pin::Pin;
 use std::task::Poll;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use tokio::sync::watch;
 
@@ -15,7 +15,7 @@ use crate::image::macos_golden;
 use crate::instance::marshal::{MarshalLock, RETRY_EVERY, Remedy};
 use crate::profile::Os;
 use crate::runtime::backend::Backend;
-use crate::runtime::board::Board;
+use crate::runtime::board::{Board, StartCheck};
 use crate::runtime::clock::Clock;
 use crate::runtime::image::check_images;
 use crate::runtime::log::Log;
@@ -173,7 +173,14 @@ pub(crate) async fn verify_image<B: Backend, K: Clock>(
     image: &str,
 ) -> Result<(), CoreFailure> {
     loop {
+        let begun = Instant::now();
         let check = check_images(backend, board, image).await;
+        board.record_start_check(StartCheck {
+            begun,
+            image: image.to_string(),
+            check: check.clone(),
+            golden_macos: backend.golden_macos(),
+        });
         if let Some(refusal) = check
             .refusal(image)
             .or_else(|| backend.golden_macos_refusal())
@@ -357,5 +364,27 @@ mod tests {
         let refused = verify_image(&backend, &clock, &log, &board, "image").await;
         assert!(refused.is_err());
         assert_eq!(board.macos_golden(), Some(None));
+    }
+
+    #[tokio::test]
+    async fn a_start_check_carries_the_newest_golden_macos_vm() {
+        let backend = FakeBackend::default();
+        let newest = Some(Some("newest".to_string()));
+        backend.state.borrow_mut().golden_macos = newest.clone();
+        backend
+            .state
+            .borrow_mut()
+            .image_answers
+            .push_back(ImageCheck::NoLinuxPool);
+        let board = Board::default();
+        let clock = FakeClock::at(0);
+        let log = MemoryLog::default();
+        let checked = verify_image(&backend, &clock, &log, &board, "image").await;
+        assert!(checked.is_ok());
+        let found = board.take_start_check().expect("a recorded check");
+        assert_eq!(
+            (found.image.as_str(), found.check, found.golden_macos),
+            ("image", ImageCheck::NoLinuxPool, newest)
+        );
     }
 }

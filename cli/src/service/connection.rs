@@ -37,7 +37,7 @@ use crate::agent::server::Abandon;
 
 use super::changes;
 use super::errors;
-use super::hub::{Ask, Call, Reply, ToHub, WaitPlace, Waits, response};
+use super::hub::{Ask, Call, Question, Reply, ToHub, WaitPlace, Waits, response};
 use super::tokens::Request as TokenRequest;
 
 pub(super) use crewshed_client::catalogue::METHODS;
@@ -609,6 +609,8 @@ impl Session {
         let ask = match method {
             "logs.list" => read::<NoParams>(params).map(|_| Ask::Logs(None)),
             "diagnostics.list" => read::<NoParams>(params).map(|_| Ask::Diagnostics),
+            "images.list" => read::<NoParams>(params).map(|_| Ask::Check(Question::Images)),
+            "host.check" => read::<NoParams>(params).map(|_| Ask::Check(Question::Host)),
             "diagnostics.collect" => read(params).map(Ask::Collect),
             "logs.read" => read(params).map(|params| Ask::Logs(Some(params))),
             "config.read" => read::<NoParams>(params).map(|_| Ask::Inspect(None)),

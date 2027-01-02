@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::operation::Operation;
 use crate::settings::{LoginEntry, Settings};
-use crate::state::{Activity, Configuration, Leftover, Pool, Removed, Runners, State};
+use crate::state::{Activity, Configuration, Image, Leftover, Pool, Removed, Runners, State};
 use crate::token::TokenEntry;
 
 /// the method of a subscription's update, whose params are [`Update`].
@@ -44,9 +44,9 @@ pub enum Content {
     },
 }
 
-/// the fields of the state that changed. in `pools`, `operations`, `repositories`
-/// and `organizations` only the entries that changed, each whole; every other field
-/// is whole.
+/// the fields of the state that changed. in `pools`, `images`, `operations`,
+/// `repositories` and `organizations` only the entries that changed, each whole;
+/// every other field is whole.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Changes {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -71,6 +71,8 @@ pub struct Changes {
     pub organizations: Vec<TokenEntry>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pools: Vec<Pool>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<Image>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub leftovers: Option<Vec<Leftover>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -85,6 +87,8 @@ pub struct Changes {
 pub struct Removals {
     /// by `name`.
     pub pools: Vec<String>,
+    /// by `name`.
+    pub images: Vec<String>,
     /// by `id`.
     pub operations: Vec<String>,
     /// by `repository`.

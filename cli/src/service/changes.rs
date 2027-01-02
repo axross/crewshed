@@ -39,6 +39,7 @@ fn whole<T: Clone + PartialEq>(old: &T, new: &T) -> Option<T> {
 /// the changes from `old` to `new`. the revision is the update's own.
 pub(super) fn between(old: &State, new: &State) -> (Changes, Removals) {
     let (pools, removed_pools) = entries(&old.pools, &new.pools, |pool| &pool.name);
+    let (images, removed_images) = entries(&old.images, &new.images, |image| &image.name);
     let (repositories, removed_repositories) = entries(&old.repositories, &new.repositories, owner);
     let (organizations, removed_organizations) =
         entries(&old.organizations, &new.organizations, owner);
@@ -56,6 +57,7 @@ pub(super) fn between(old: &State, new: &State) -> (Changes, Removals) {
         repositories,
         organizations,
         pools,
+        images,
         leftovers: whole(&old.leftovers, &new.leftovers),
         // omission means unchanged. the connection sends a snapshot to clear this field.
         removed: whole(&old.removed, &new.removed).flatten(),
@@ -63,6 +65,7 @@ pub(super) fn between(old: &State, new: &State) -> (Changes, Removals) {
     };
     let removals = Removals {
         pools: removed_pools,
+        images: removed_images,
         operations: removed_operations,
         repositories: removed_repositories,
         organizations: removed_organizations,

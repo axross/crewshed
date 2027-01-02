@@ -4,7 +4,7 @@
 
 use std::cell::RefCell;
 use std::fmt;
-use std::time::SystemTime;
+use std::time::{Instant, SystemTime};
 
 use crate::image::check::{ImageCheck, status_fields};
 use crate::image::macos_base::MACOS_BASE;
@@ -102,6 +102,16 @@ struct ImageRecord {
     check: Option<ImageCheck>,
 }
 
+/// the check a run makes before it starts a runner, for the state's images.
+#[derive(Debug, Clone)]
+pub struct StartCheck {
+    pub begun: Instant,
+    pub image: String,
+    pub check: ImageCheck,
+    /// as [`Backend::golden_macos`](super::backend::Backend::golden_macos) answered.
+    pub golden_macos: Option<Option<String>>,
+}
+
 /// the pools in the order they were first reported, each with its slots, and the
 /// image they run.
 #[derive(Debug, Default)]
@@ -111,6 +121,8 @@ pub struct Board {
     pools: RefCell<Vec<Row<PoolState>>>,
     slots: RefCell<Vec<Row<SlotState>>>,
     image: RefCell<Option<ImageRecord>>,
+    /// the latest [`StartCheck`] until its reader takes it.
+    start_check: RefCell<Option<StartCheck>>,
     /// the newest golden macOS VM's name, `Some(None)` when there is none, or `None`
     /// before a check or with no macOS pool.
     macos_golden: RefCell<Option<Option<String>>>,
@@ -278,6 +290,14 @@ impl Board {
         if let Some(record) = self.image.borrow_mut().as_mut() {
             record.check = Some(check.clone());
         }
+    }
+
+    pub fn record_start_check(&self, found: StartCheck) {
+        self.start_check.replace(Some(found));
+    }
+
+    pub fn take_start_check(&self) -> Option<StartCheck> {
+        self.start_check.take()
     }
 
     /// every pool with its state and since when, in the order first reported.

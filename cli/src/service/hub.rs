@@ -19,6 +19,7 @@ use crewshed_client::state::State;
 use serde::Serialize;
 use tokio::sync::{mpsc, watch};
 
+mod checks;
 mod inspect;
 pub(super) mod runners;
 mod settings;
@@ -32,6 +33,7 @@ use super::tokens::verification::Destination;
 use super::view::{self, Run};
 use crate::profile::Profile;
 use crate::token_store::TokenStore;
+pub(super) use checks::{Question, Tools};
 
 /// a request that the hub answers, its parameters already read.
 pub(super) enum Ask {
@@ -43,6 +45,7 @@ pub(super) enum Ask {
     Logs(Option<crewshed_client::params::LogParams>),
     Diagnostics,
     Collect(crewshed_client::params::CollectParams),
+    Check(Question),
     Edit(crewshed_client::params::ConfigEditParams),
     Apply(crewshed_client::params::ConfigApplyParams),
     Reload(crewshed_client::params::ConfigReloadParams),
@@ -166,6 +169,7 @@ pub(super) struct Hub {
     token_calls: VecDeque<(tokens::Request, Reply)>,
     inspections: tokio::task::JoinSet<()>,
     inspection_calls: VecDeque<(Option<ConfigCheckParams>, Reply)>,
+    checks: checks::Checks,
     /// the `operations.wait` requests that wait, each for its operation.
     waiting: Vec<(String, Reply, WaitPlace)>,
 }
@@ -187,6 +191,7 @@ impl Hub {
             token_calls: VecDeque::new(),
             inspections: tokio::task::JoinSet::new(),
             inspection_calls: VecDeque::new(),
+            checks: checks::Checks::default(),
             waiting: Vec::new(),
         }
     }
@@ -211,6 +216,7 @@ impl Hub {
 
     /// publishes the state under the next revision, when anything in it changed.
     pub(super) fn publish(&mut self) {
+        let images = self.latest_images();
         let current = Arc::clone(&self.published.borrow());
         let mut next = view::state(
             &self.run,
@@ -219,6 +225,7 @@ impl Hub {
             self.operations.running(),
         );
         self.fleet.render(&mut next);
+        next.images = images;
         next.configuration.last_apply.clone_from(&self.writes.last);
         if std::mem::take(&mut self.writes.publish_completion) || next != *current {
             self.published.send_replace(Arc::new(State {
@@ -273,6 +280,10 @@ impl Hub {
             let mut refresh_pools = false;
             tokio::select! {
                 Some(_) = self.inspections.join_next(), if !self.inspections.is_empty() => continue,
+                Some(done) = self.checks.running.join_next(), if !self.checks.running.is_empty() => {
+                    engine.inspect(&mut self.fleet, &mut self.configured);
+                    self.host_answered(done);
+                }
                 () = &mut shutdown, if !shutting_down => {
                     if !self.fleet.active && self.fleet.collecting.is_none() { break; }
                     shutting_down = true;
@@ -383,6 +394,7 @@ impl Hub {
         for (_, reply) in self.inspection_calls.drain(..) {
             reply.send(Err::<(), _>(errors::core_stopping()));
         }
+        self.checks.refuse_all();
         // a worker awaiting consent cannot publish after admission closes.
         self.writes.confirmation = None;
         if self.setting.is_some() {
@@ -466,6 +478,7 @@ impl Hub {
                     .retain(|(request, reply)| !request.read_only() || !reply.to.is_closed());
                 self.inspection_calls
                     .retain(|(_, reply)| !reply.to.is_closed());
+                self.checks.drop_abandoned();
                 Flow::Continue
             }
         }
@@ -495,6 +508,11 @@ impl Hub {
             Ask::Logs(params) => self.inspect_logs(params, reply),
             Ask::Diagnostics => self.fleet.diagnostics = Some(reply),
             Ask::Collect(params) => self.collect(origin, params, reply),
+            // unlike the reads above, answered while a core stop still stops runners
+            Ask::Check(_) if self.fleet.ending && !self.fleet.active => {
+                reply.send(Err::<(), _>(errors::core_stopping()))
+            }
+            Ask::Check(question) => self.ask_host(question, reply),
             Ask::Tokens(request) => {
                 const MAX_QUEUED: usize = 32;
                 if self.token_calls.len() >= MAX_QUEUED {

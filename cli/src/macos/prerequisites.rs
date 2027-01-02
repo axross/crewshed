@@ -6,11 +6,15 @@
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
+use std::process::Stdio;
 use std::time::Duration;
 
+use crate::runtime::docker::client_command;
 use crate::runtime::scrub::scrub_error_text;
 use crate::runtime::tart::args::version_arguments;
-use crate::runtime::tart::client::{Captured, MAX_OUTPUT_BYTES, TartClient, TartError};
+use crate::runtime::tart::client::{
+    Captured, MAX_OUTPUT_BYTES, TartClient, TartError, capture_command,
+};
 
 use super::softnet::{
     FileKind, OwnerMode, SetupProblem, capture_version, find_on_path,
@@ -19,6 +23,37 @@ use super::softnet::{
 use super::version::{
     Standing, TESTED_SOFTNET, TESTED_TART, Version, read_softnet_output, read_tart_output, standing,
 };
+
+/// this Mac's macOS version, as `program`, which is `sw_vers` but in a test, prints
+/// it; the error says that it could not be read.
+pub(crate) async fn host_macos_version(
+    program: &OsStr,
+    budget: Duration,
+) -> Result<String, String> {
+    let mut command = client_command(program, &[], &["-productVersion".to_string()]);
+    command.stdout(Stdio::piped()).stderr(Stdio::piped());
+    let captured = capture_command(command, None, budget)
+        .await
+        .map_err(|error| {
+            // `TartError` words its errors as those of the Tart client
+            let cause = match error {
+                TartError::TimedOut(budget) => {
+                    format!("sw_vers did not finish within {} s", budget.as_secs())
+                }
+                TartError::Unavailable(error) | TartError::WaitFailed(error) => {
+                    scrub_error_text(&error.to_string(), "")
+                }
+                // a captured call ends in no other error
+                error => scrub_error_text(&error.to_string(), ""),
+            };
+            format!("this Mac's macOS version could not be read: {cause}")
+        })?;
+    let version = captured.stdout.trim();
+    if !captured.succeeded() || version.is_empty() {
+        return Err("this Mac's macOS version could not be read: sw_vers printed none".into());
+    }
+    Ok(version.to_string())
+}
 
 /// how long each version read gets.
 pub const VERSION_BUDGET: Duration = Duration::from_secs(5);
@@ -128,7 +163,8 @@ pub(crate) const SOFTNET: Tool = Tool {
     read: |output| {
         read_softnet_output(output).map(|version| Read {
             number: version.number,
-            recorded: version.to_string(),
+            // the commit is the program's own text
+            recorded: scrub_error_text(&version.to_string(), ""),
         })
     },
     after_no_answer: Some(SOFTNET_SECTION),
@@ -375,5 +411,45 @@ mod tests {
         );
         let missing = refusal(TartError::Unavailable(std::io::Error::other("gone"))).unwrap_err();
         assert_eq!(missing.cause, Cause::Missing);
+    }
+
+    #[tokio::test]
+    async fn a_missing_sw_vers_is_told_with_the_error_of_the_system() {
+        let program = OsStr::new("/no/such/sw_vers");
+        let error = std::process::Command::new(program).output().unwrap_err();
+        assert_eq!(
+            host_macos_version(program, VERSION_BUDGET).await,
+            Err(format!(
+                "this Mac's macOS version could not be read: {error}"
+            ))
+        );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_sw_vers_that_hangs_is_told_as_not_finishing_within_its_bound() {
+        let folder = std::env::temp_dir().join(format!("crewshed-sw-vers-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let program = folder.join("sw_vers");
+        // a child writes it, so that no process that another test forks holds it open
+        // for writing when it runs
+        let written = std::process::Command::new("/bin/sh")
+            .args([
+                "-c",
+                r#"printf '#!/bin/sh\nexec /bin/sleep 30\n' > "$0" && /bin/chmod 755 "$0""#,
+            ])
+            .arg(&program)
+            .status()
+            .unwrap();
+        assert!(written.success());
+        let read = host_macos_version(program.as_os_str(), Duration::from_secs(1)).await;
+        std::fs::remove_dir_all(&folder).unwrap();
+        assert_eq!(
+            read,
+            Err(
+                "this Mac's macOS version could not be read: sw_vers did not finish within 1 s"
+                    .into()
+            )
+        );
     }
 }

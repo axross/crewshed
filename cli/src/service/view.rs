@@ -95,6 +95,7 @@ pub(super) fn state(
             .iter()
             .map(|entry| pool(entry, configured, &since))
             .collect(),
+        images: Vec::new(),
         leftovers: Vec::new(),
         removed: None,
         operations,

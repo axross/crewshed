@@ -20,15 +20,17 @@ mod config;
 
 pub use config::ConfigSource;
 
-/// the commands of the contract that this version does not have, each with its verbs.
-// TODO(#376): each command leaves this list as the epic's issue for it builds it.
+/// the commands of the contract that are wholly unbuilt, each with its verbs.
+// TODO(#376): each command and verb leaves these two lists as the epic's issue for it
+// builds it.
 const LATER: &[(&str, &[&str])] = &[
-    ("images", &["list", "build", "cancel"]),
     ("github", &["status"]),
-    ("host", &["check"]),
     ("update", &["check", "install"]),
     ("licenses", &[]),
 ];
+
+/// the unbuilt verbs of `images`.
+const LATER_IMAGE_VERBS: &[&str] = &["build", "cancel"];
 
 /// one command that this version runs.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -63,6 +65,8 @@ pub enum Verb {
         params: crewshed_client::params::CollectParams,
         no_wait: bool,
     },
+    ListImages,
+    CheckHost,
     ShowLog {
         params: crewshed_client::params::LogParams,
         follow: bool,
@@ -372,6 +376,19 @@ fn command() -> Command {
                     .args(loss())
                     .args(waiting())),
         )
+        .subcommand(
+            Command::new("images")
+                .about("Shows the images that the runners start from")
+                .subcommand_required(true)
+                .subcommand(Command::new("list").about("Asks the running core to check each image that the configured pools need"))
+                .subcommands(LATER_IMAGE_VERBS.iter().map(|verb| later(verb, &[]))),
+        )
+        .subcommand(
+            Command::new("host")
+                .about("Judges what this computer lacks")
+                .subcommand_required(true)
+                .subcommand(Command::new("check").about("Asks the running core to check the tools and images that the runners need")),
+        )
         .subcommand(config::command())
         .subcommands(LATER.iter().map(|(name, verbs)| later(name, verbs)));
     #[cfg(debug_assertions)]
@@ -433,6 +450,8 @@ fn verb(matches: &ArgMatches) -> Option<Verb> {
             },
             no_wait: args.get_flag("no-wait"),
         },
+        ("images", "list") => Verb::ListImages,
+        ("host", "check") => Verb::CheckHost,
         ("logs", "show") => Verb::ShowLog {
             params: crewshed_client::params::LogParams {
                 log: args.get_one::<String>("log").cloned(),
@@ -837,7 +856,7 @@ mod tests {
 
     #[test]
     fn a_command_of_a_later_version_is_unsupported() {
-        for &(name, verbs) in LATER {
+        for (name, verbs) in LATER.iter().copied().chain([("images", LATER_IMAGE_VERBS)]) {
             let verbs: Vec<&str> = if verbs.is_empty() {
                 vec![""]
             } else {

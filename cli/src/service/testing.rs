@@ -72,6 +72,28 @@ impl Drop for Folder {
     }
 }
 
+/// writes a program that runs `script`, where `$d` is its folder. a child process
+/// writes it, so that no process that another test forks holds it open for writing
+/// when it runs.
+#[cfg(unix)]
+pub(super) fn stand_in(folder: &Path, name: &str, script: &str) {
+    use std::io::Write as _;
+    use std::process::{Command, Stdio};
+
+    let path = folder.join(name);
+    let mut writer = Command::new("/bin/sh")
+        .args(["-c", "/bin/cat > \"$0\" && /bin/chmod 755 \"$0\""])
+        .arg(&path)
+        .stdin(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let text = format!("#!/bin/sh\nd=${{0%/*}}\n{script}\n");
+    let mut input = writer.stdin.take().unwrap();
+    input.write_all(text.as_bytes()).unwrap();
+    drop(input);
+    assert!(writer.wait().unwrap().success());
+}
+
 /// a log that keeps its lines.
 #[derive(Default)]
 pub(super) struct Lines(Mutex<Vec<String>>, Masks);
@@ -230,11 +252,26 @@ impl Core {
         store: Arc<dyn TokenStore>,
         text: &str,
     ) -> Self {
+        Self::on(Profile::Axpc, limits, prepare, store, Some(text))
+    }
+
+    /// a core of `profile`, whose folder holds `text` as its configuration, if any.
+    pub(super) fn on(
+        profile: Profile,
+        limits: Limits,
+        prepare: impl FnOnce(&mut Hub),
+        store: Arc<dyn TokenStore>,
+        text: Option<&str>,
+    ) -> Self {
         let folder = Folder::new();
-        folder.write("config.toml", text);
+        if let Some(text) = text {
+            folder.write("config.toml", text);
+        }
         let (calls, requests) = mpsc::unbounded_channel::<ToHub>();
         let (ending, ends) = watch::channel(None);
-        let mut hub = Hub::new(run(), configured(&folder));
+        let (tokens, log) = (MemoryTokenStore::default(), Lines::default());
+        let read = config::read(folder.path(), profile, &tokens, Duration::ZERO, &log);
+        let mut hub = Hub::new(run(), read);
         prepare(&mut hub);
         let shared = Arc::new(Shared {
             calls,
@@ -245,7 +282,7 @@ impl Core {
             core_version: "9.9.9".to_string(),
         });
         let ended = tokio::spawn(async move {
-            hub.run(requests, store, Profile::Axpc, std::future::pending(), ())
+            hub.run(requests, store, profile, std::future::pending(), ())
                 .await;
             ending.send_replace(Some(super::hub::STOPPED));
         });

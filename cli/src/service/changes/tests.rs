@@ -1,4 +1,4 @@
-use crewshed_client::state::{Leftover, Removed};
+use crewshed_client::state::{Image, Leftover, Removed};
 
 use super::super::testing::{TWO_POOLS, state_of};
 use super::*;
@@ -13,8 +13,21 @@ fn nothing_changed_says_nothing() {
 
 #[test]
 fn lists_give_the_changed_entries_and_the_removed_keys_and_other_fields_whole() {
-    let old = state_of(Some(TWO_POOLS));
+    let image = |name: &str, presence: &str| Image {
+        name: name.into(),
+        kind: "golden_linux".into(),
+        presence: presence.into(),
+        lines: Vec::new(),
+        warnings: Vec::new(),
+    };
+    let mut old = state_of(Some(TWO_POOLS));
+    old.images = vec![
+        image("changed", "missing"),
+        image("unchanged", "present"),
+        image("removed", "present"),
+    ];
     let mut new = old.clone();
+    new.images = vec![image("changed", "present"), image("unchanged", "present")];
     new.pools.remove(0);
     new.pools[0].has_token = true;
     new.repositories.pop();
@@ -23,6 +36,8 @@ fn lists_give_the_changed_entries_and_the_removed_keys_and_other_fields_whole() 
     let (changed, removed) = between(&old, &new);
     assert_eq!(changed.pools, vec![new.pools[0].clone()]);
     assert_eq!(removed.pools, ["r"]);
+    assert_eq!(changed.images, vec![new.images[0].clone()]);
+    assert_eq!(removed.images, ["removed"]);
     assert_eq!(changed.repositories, Vec::new());
     assert_eq!(removed.repositories, ["o/r"]);
     assert_eq!(changed.activity, Some(new.activity.clone()));

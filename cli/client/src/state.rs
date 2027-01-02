@@ -27,6 +27,10 @@ pub struct State {
     pub repositories: Vec<TokenEntry>,
     pub organizations: Vec<TokenEntry>,
     pub pools: Vec<Pool>,
+    /// the images of the latest check, none before one. earlier development builds
+    /// omit the field.
+    #[serde(default)]
+    pub images: Vec<Image>,
     /// what a stop could not remove.
     pub leftovers: Vec<Leftover>,
     /// what the last start removed.
@@ -165,6 +169,34 @@ pub struct Pool {
     /// present for an on-demand pool.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on_demand: Option<OnDemand>,
+}
+
+/// an image that the configured pools need, as the latest check found it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Image {
+    pub name: String,
+    /// `runner_image`, `golden_linux` or `golden_macos`.
+    pub kind: String,
+    /// `present`, `missing`, `unusable` or `unknown`.
+    pub presence: String,
+    pub lines: Vec<ImageLine>,
+    pub warnings: Vec<ImageWarning>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ImageLine {
+    pub name: String,
+    pub value: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ImageWarning {
+    /// such as `image_old` or `runner_may_be_newer`; more can be added.
+    pub code: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub days: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
 }
 
 /// one runner slot of a pool.

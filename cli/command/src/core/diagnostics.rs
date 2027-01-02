@@ -1,5 +1,4 @@
 use std::cell::RefCell;
-use std::time::Duration;
 
 use crewshed_client::connection::CallError;
 use crewshed_client::error::{ReasonCode, RpcError};
@@ -9,16 +8,14 @@ use crewshed_client::params::{CollectParams, NoParams, Params};
 use crewshed_client::result::{
     DiagnosticList, DiagnosticPath, DiagnosticPaths, OneOperation, OrPreview, diagnostic_label,
 };
-use tokio::time::Instant;
 
 use super::{
-    Failure, core_program, ensure_started, no_core, offline, operations, prompt, read_by, require,
+    Failure, QUERY_WITHIN, ask, core_program, ensure_started, offline, operations, prompt, require,
     terminals, unanswered,
 };
 use crate::args::Invocation;
 use crate::output::{Output, preview_words};
 
-const QUERY_WITHIN: Duration = Duration::from_secs(25);
 const COLLECT: &str = "diagnostics.collect";
 
 fn check_preview(preview: &Loss) -> Result<(), Failure> {
@@ -58,17 +55,8 @@ pub(super) async fn collect(
 ) -> Result<u8, Failure> {
     output.quiet_json();
     if params.preview {
-        let answer: OrPreview<OneOperation> = read_by(Instant::now() + QUERY_WITHIN, async {
-            let reached = finder.find().await?.ok_or_else(|| Box::new(no_core()))?;
-            require(&reached, COLLECT, output)?;
-            reached
-                .connection
-                .call(COLLECT, &params)
-                .await
-                .map_err(checked_error)
-                .map_err(unanswered)
-        })
-        .await?;
+        let worded = |error| unanswered(checked_error(error));
+        let answer: OrPreview<OneOperation> = ask(finder, COLLECT, &params, worded, output).await?;
         let OrPreview::Preview { preview } = &answer else {
             return Err(unanswered(CallError::BadAnswer));
         };
@@ -175,17 +163,8 @@ fn count(number: Option<u32>) -> String {
 }
 
 pub(super) async fn list(finder: &Finder, output: &mut Output<'_>) -> Result<u8, Failure> {
-    let method = "diagnostics.list";
-    let answer: DiagnosticList = read_by(Instant::now() + QUERY_WITHIN, async {
-        let reached = finder.find().await?.ok_or_else(|| Box::new(no_core()))?;
-        require(&reached, method, output)?;
-        reached
-            .connection
-            .call(method, &NoParams {})
-            .await
-            .map_err(unanswered)
-    })
-    .await?;
+    let answer: DiagnosticList =
+        ask(finder, "diagnostics.list", &NoParams {}, unanswered, output).await?;
     let answer = answer.for_display()?;
     let mut words = String::new();
     for row in &answer.pools {

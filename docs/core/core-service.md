@@ -31,7 +31,9 @@ In a development build the client library [finds and starts a core](#starting-a-
 The [`crewshed-core` executable](./entry-points.md#the-core-executable) runs
 the host's pools on request. [`crewshed`](./command-line.md#what-is-built)
 controls the core and its runners. It also manages tokens and can follow
-or [cancel operations](./protocol-v3.md#cancelling).
+or [cancel operations](./protocol-v3.md#cancelling). With `host check` and
+`images list` it asks the core
+[what the host lacks and which images it has](./protocol-v3.md#host-queries).
 No release holds either executable.
 
 The core can [wait for jobs](./protocol-v3.md#stop-modes) before it stops

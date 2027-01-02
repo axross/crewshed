@@ -131,6 +131,7 @@ reason_codes! {
     StoreFailed: Credential, AfterChange;
     OperationFailed: Failed, AfterChange;
     NoPoolStarted: Failed, AfterChange;
+    CheckFailed: Failed, AfterChange;
     Slept: Failed, AfterChange;
     NetworkChanged: Failed, AfterChange;
     RestartLimit: Failed, AfterChange;

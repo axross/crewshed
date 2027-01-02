@@ -381,27 +381,13 @@ pub fn images_found(
     base: &MacosBase,
     now: SystemTime,
 ) -> Vec<Image> {
-    let name = image_name(plan);
-    let runs = |os| profile == Profile::Axmc && has_pool(plan, os);
-    let mut judged = Vec::new();
-    if profile == Profile::Axpc {
-        let unread = Row::Unread(name.to_string());
-        judged.push(linux_image(
-            name,
-            ImageKind::RunnerImage,
-            checked,
-            unread,
-            now,
-        ));
-    }
-    let silent = Row::Silent(Program::Tart);
-    if runs(Os::Linux) {
-        let kind = ImageKind::GoldenLinux;
-        judged.push(linux_image(name, kind, checked, silent.clone(), now));
-    }
-    if runs(Os::Macos) {
-        judged.push(macos_image(golden_macos, silent, base, now));
-    }
+    let judged = match profile {
+        Profile::Axpc => vec![runner_image(image_name(plan), checked, None, now)],
+        Profile::Axmc => {
+            let silent = Row::Silent(Program::Tart);
+            golden_vms(plan, checked, golden_macos, &silent, base, now)
+        }
+    };
     judged.into_iter().map(|judged| judged.image).collect()
 }
 
@@ -418,13 +404,7 @@ pub async fn images<C: Clock>(
         Host::Windows { docker } => {
             let name = image_name(plan);
             let checked = docker.check_image(name).await;
-            vec![linux_image(
-                name,
-                ImageKind::RunnerImage,
-                &checked,
-                Row::Unread(name.to_string()),
-                now,
-            )]
+            vec![runner_image(name, &checked, None, now)]
         }
         Host::Mac { tart, base, .. } => {
             let listing = tart.list_within(budgets.listing).await;
@@ -629,10 +609,6 @@ async fn check_windows<C: Clock>(
     let mut images = Vec::new();
     match checked {
         Some((name, read)) => {
-            let unread = found.as_ref().map_or_else(
-                || Row::Unread(name.to_string()),
-                |docker| docker.row.clone(),
-            );
             let checked = read.unwrap_or_else(|| {
                 let reason = match &found {
                     Some(docker) if docker.row == Row::Missing(Program::Docker) => {
@@ -643,7 +619,8 @@ async fn check_windows<C: Clock>(
                 };
                 ImageCheck::Unavailable(reason.to_string())
             });
-            let judged = linux_image(name, ImageKind::RunnerImage, &checked, unread, now);
+            let docker_row = found.map(|docker| docker.row);
+            let judged = runner_image(name, &checked, docker_row, now);
             let digest = digest_condition(name);
             checks.push(judged.check(digest.as_slice()));
             images.push(judged.image);
@@ -806,27 +783,42 @@ fn mac_images(
     base: &MacosBase,
     now: SystemTime,
 ) -> Vec<Judged> {
+    let linux = entries.map_or_else(
+        || ImageCheck::Unavailable("Tart did not list its VMs".to_string()),
+        check_golden,
+    );
+    let macos = entries.map(|entries| newest_local_golden(entries).map(|(name, _)| name));
+    let macos = macos.as_ref().map(Option::as_deref);
+    golden_vms(plan, &linux, macos, unread, base, now)
+}
+
+/// the golden VMs that the pools need. `linux` is the check of the golden Linux VM,
+/// and `golden_macos` is as [`images_found`] takes it.
+fn golden_vms(
+    plan: &Plan,
+    linux: &ImageCheck,
+    golden_macos: Option<Option<&str>>,
+    unread: &Row,
+    base: &MacosBase,
+    now: SystemTime,
+) -> Vec<Judged> {
     let mut judged = Vec::new();
     if has_pool(plan, Os::Linux) {
         let name = image_name(plan);
-        let checked = entries.map_or_else(
-            || ImageCheck::Unavailable("Tart did not list its VMs".to_string()),
-            check_golden,
-        );
-        judged.push(linux_image(
-            name,
-            ImageKind::GoldenLinux,
-            &checked,
-            unread.clone(),
-            now,
-        ));
+        let kind = ImageKind::GoldenLinux;
+        judged.push(linux_image(name, kind, linux, unread.clone(), now));
     }
     if has_pool(plan, Os::Macos) {
-        let golden = entries.map(|entries| newest_local_golden(entries).map(|(name, _)| name));
-        let golden = golden.as_ref().map(Option::as_deref);
-        judged.push(macos_image(golden, unread.clone(), base, now));
+        judged.push(macos_image(golden_macos, unread.clone(), base, now));
     }
     judged
+}
+
+/// the image of a Windows host. one that could not be read takes `docker`, the row
+/// of what `docker info` found, when it found something.
+fn runner_image(name: &str, checked: &ImageCheck, docker: Option<Row>, now: SystemTime) -> Judged {
+    let unread = docker.unwrap_or_else(|| Row::Unread(name.to_string()));
+    linux_image(name, ImageKind::RunnerImage, checked, unread, now)
 }
 
 fn has_pool(plan: &Plan, os: Os) -> bool {

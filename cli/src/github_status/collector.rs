@@ -92,7 +92,6 @@ struct RunsPage {
 #[derive(Deserialize)]
 struct JobItem {
     id: u64,
-    #[serde(default)]
     run_id: u64,
     #[serde(default)]
     runner_name: Option<String>,

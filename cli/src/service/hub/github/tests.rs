@@ -82,7 +82,12 @@ async fn service(oversized: bool, exercise: impl AsyncFnOnce(Arc<Shared>, TcpLis
     assert!(!log.text().contains(MARKER));
 }
 
-async fn serve(listener: &TcpListener, mut first: Peer, second: &mut Peer) -> Value {
+async fn serve(
+    listener: &TcpListener,
+    mut first: Peer,
+    second: &mut Peer,
+    missing_run_id: bool,
+) -> Value {
     let id = first.send("github.get", json!({})).await;
     let mut seen = Vec::new();
     for _ in 0..4 {
@@ -114,6 +119,9 @@ async fn serve(listener: &TcpListener, mut first: Peer, second: &mut Peer) -> Va
             "/orgs/org/actions/runners" => json!({"runners":[{"name":"member","status":"online"},{"name":"elsewhere"}]}),
             "/repos/o/r/actions/runners" => json!({"runners":(0..100).map(|n| json!({"name":format!("worker-{n}"),"status":"online","busy":true})).collect::<Vec<_>>()}),
             "/repos/o/r/actions/runs" => json!({"workflow_runs":[{"id":42}]}),
+            "/repos/o/r/actions/runs/42/jobs" if missing_run_id => json!({"jobs":[
+                {"id":99,"runner_name":"worker-99","status":"in_progress"}
+            ]}),
             "/repos/o/r/actions/runs/42/jobs" => json!({"jobs":(0..100).map(|n| json!({
                 "id":n,"run_id":42,"runner_name":format!("worker-{n}"),
                 "name":format!("\u{202e}{MARKER}{}", "🦀".repeat(115)),
@@ -148,7 +156,7 @@ async fn concurrent_connections_share_one_refresh_and_receive_the_whole_snapshot
         let invalid = first.ask("github.get", json!({"token":MARKER})).await;
         assert_eq!(reason(&invalid), "unknown_parameter");
         assert!(!invalid.to_string().contains(MARKER));
-        let value = serve(&listener, first, &mut second).await;
+        let value = serve(&listener, first, &mut second, false).await;
         let again = async {
             assert_eq!(second.read().await["result"], value);
             assert_eq!(second.ask("github.get", json!({})).await["result"], value);
@@ -187,6 +195,27 @@ async fn concurrent_connections_share_one_refresh_and_receive_the_whole_snapshot
             json!([{"name":"member","github":"idle"}])
         );
         assert_eq!(value["scale_sets"][0]["name"], "set");
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_job_without_its_run_id_gives_no_link_and_keeps_the_runner_list() {
+    service(false, async |shared, listener| {
+        let mut first = Peer::connect(&shared, 64 * 1024);
+        let mut second = Peer::connect(&shared, 64 * 1024);
+        first.hello().await;
+        second.hello().await;
+        let value = serve(&listener, first, &mut second, true).await;
+        let repo = &value["repositories"][0];
+        let last = &repo["runners"][99];
+        assert_eq!(last["name"], "worker-99");
+        assert_eq!(last["github"], "busy");
+        assert!(last["job"].is_null());
+        assert!(!value.to_string().contains("/runs/0/"));
+        assert!(repo["checked_at"].is_string());
+        assert_eq!(repo["job_names"], "unreadable");
+        assert_eq!(repo["job_names_cause"], "error");
     })
     .await;
 }

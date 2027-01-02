@@ -48,7 +48,8 @@ release holds. The development build supports these commands, each with
 `crewshed github status` asks the running core for
 [GitHub status](./protocol-v3.md#github-status) once. It shows the request
 budget, repository and organization runners, links to running jobs and scale
-set counts. Check each scope's time to see when GitHub last answered.
+set counts. Each scope's timestamp shows when the core last read its runner
+list successfully.
 Without a core the command exits with code 3 and starts nothing.
 The development build does not yet support `github status --follow` (exit 15).
 

@@ -59,6 +59,10 @@ pub enum Verb {
     ListLogs,
     DiagnosticPath,
     ListDiagnostics,
+    CollectDiagnostics {
+        params: crewshed_client::params::CollectParams,
+        no_wait: bool,
+    },
     ShowLog {
         params: crewshed_client::params::LogParams,
         follow: bool,
@@ -359,11 +363,14 @@ fn command() -> Command {
         .subcommand(log_commands())
         .subcommand(
             Command::new("diagnostics")
-                .about("Locates private diagnostic evidence")
+                .about("Locates and collects private diagnostic evidence")
                 .subcommand_required(true)
                 .subcommand(Command::new("path").about("Prints each pool's configured export folder from local config.toml"))
                 .subcommand(Command::new("list").about("Asks the running core for retained names, export folders, bundle counts and remaining capacity"))
-                .subcommand(later("collect", &[])),
+                .subcommand(Command::new("collect")
+                    .about("Exports retained evidence and attempts removal even if export fails")
+                    .args(loss())
+                    .args(waiting())),
         )
         .subcommand(config::command())
         .subcommands(LATER.iter().map(|(name, verbs)| later(name, verbs)));
@@ -418,6 +425,14 @@ fn verb(matches: &ArgMatches) -> Option<Verb> {
         ("logs", "list") => Verb::ListLogs,
         ("diagnostics", "path") => Verb::DiagnosticPath,
         ("diagnostics", "list") => Verb::ListDiagnostics,
+        ("diagnostics", "collect") => Verb::CollectDiagnostics {
+            params: crewshed_client::params::CollectParams {
+                preview: args.get_flag("preview"),
+                accept: accepted(args),
+                request_key: args.get_one::<String>("request-key").cloned(),
+            },
+            no_wait: args.get_flag("no-wait"),
+        },
         ("logs", "show") => Verb::ShowLog {
             params: crewshed_client::params::LogParams {
                 log: args.get_one::<String>("log").cloned(),
@@ -822,11 +837,7 @@ mod tests {
 
     #[test]
     fn a_command_of_a_later_version_is_unsupported() {
-        for (name, verbs) in LATER
-            .iter()
-            .copied()
-            .chain([("diagnostics", &["collect"][..])])
-        {
+        for &(name, verbs) in LATER {
             let verbs: Vec<&str> = if verbs.is_empty() {
                 vec![""]
             } else {

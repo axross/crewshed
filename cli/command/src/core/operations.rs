@@ -8,7 +8,7 @@ use crewshed_client::loss::Accept;
 use crewshed_client::operation::{Operation, OperationState};
 use crewshed_client::params::{CancelParams, NoParams, OperationParams, StartParams, StopParams};
 use crewshed_client::result::{
-    ConfigApplied, OneOperation, Operations, OrPreview, StopWithoutAnswer,
+    ConfigApplied, OneOperation, Operations, OrPreview, StopWithoutAnswer, diagnostic_label,
 };
 use crewshed_client::stop;
 use tokio::time::Instant;
@@ -19,6 +19,23 @@ use super::{
 };
 use crate::args::{Invocation, Stop};
 use crate::output::{Output, REPORT_A_DEFECT, preview_words};
+
+fn prepare_collection(operation: &mut Operation) -> Result<(), Failure> {
+    if let Some(pools) = operation
+        .result
+        .as_mut()
+        .and_then(|report| report.pools.as_mut())
+    {
+        for pool in pools {
+            pool.pool = diagnostic_label(&pool.pool)?;
+            for outcome in &mut pool.outcomes {
+                outcome.name = diagnostic_label(&outcome.name)?;
+                outcome.export = diagnostic_label(&outcome.export)?;
+            }
+        }
+    }
+    Ok(())
+}
 
 /// what a person reads of an operation.
 fn described(operation: &Operation) -> String {
@@ -51,6 +68,28 @@ fn described(operation: &Operation) -> String {
         }
         for item in report.removed.iter().flatten() {
             words.push_str(&format!("\nRemoved: {} {}", item.kind, item.name));
+        }
+        if report.stop_failed == Some(true) {
+            words.push_str("\nThe batch stop failed.");
+        }
+        if let Some(pools) = &report.pools {
+            if pools.is_empty() {
+                words.push_str("\nNo evidence to collect.");
+            }
+            for pool in pools {
+                words.push_str(&format!(
+                    "\nPool {:?}  Bundles written {}  Targets removed {}",
+                    pool.pool, pool.written, pool.removed
+                ));
+                for item in &pool.outcomes {
+                    words.push_str(&format!(
+                        "\n  {:?}  Export {:?}  Removed {}",
+                        item.name,
+                        item.export,
+                        if item.removed { "yes" } else { "no" }
+                    ));
+                }
+            }
         }
     }
     if let Some(error) = &operation.error {
@@ -99,11 +138,14 @@ async fn ended_without_an_answer(
 pub(super) async fn list(finder: &Finder, output: &mut Output<'_>) -> Result<u8, Failure> {
     let reached = finder.find().await?.ok_or_else(|| Box::new(no_core()))?;
     require(&reached, "operations.list", output)?;
-    let list: Operations = reached
+    let mut list: Operations = reached
         .connection
         .call("operations.list", &NoParams {})
         .await
         .map_err(unanswered)?;
+    for operation in &mut list.operations {
+        prepare_collection(operation)?;
+    }
     let words = if list.operations.is_empty() {
         "No operations.".to_string()
     } else {
@@ -470,6 +512,7 @@ pub(super) async fn finish(
         )
         .await?;
     }
+    prepare_collection(operation)?;
     let operation = match result {
         Completion::One(done) => {
             output.result(&done, &described(&done.operation));

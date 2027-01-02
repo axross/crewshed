@@ -5,6 +5,7 @@ use std::time::Duration;
 use tokio::time::Instant;
 
 pub(super) async fn status(finder: &Finder, output: &mut Output<'_>) -> Result<u8, Failure> {
+    output.quiet_json();
     let method = "github.get";
     let answer: Status = read_by(Instant::now() + Duration::from_secs(30), async {
         let reached = finder.find().await?.ok_or_else(|| Box::new(no_core()))?;

@@ -118,12 +118,16 @@ fn with_peer(
                 response["id"] = asked["id"].clone();
                 writeln!(stream.get_mut(), "{response}").unwrap();
             };
+            let methods = replies
+                .iter()
+                .map(|(method, _, _)| *method)
+                .collect::<std::collections::BTreeSet<_>>();
             reply(
                 "core.hello",
                 None,
                 json!({"result":{
                     "version":3,"core_version":version,"run_id":"r",
-                    "methods":["diagnostics.collect","operations.wait","github.get"],"topics":[]
+                    "methods":methods,"topics":[]
                 }}),
             );
             for (method, params, response) in replies {

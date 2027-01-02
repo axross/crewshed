@@ -20,6 +20,20 @@ fn status_without_runners_needs_no_subscription_or_credentials() {
 
 #[cfg(unix)]
 #[test]
+fn a_core_without_github_get_includes_the_version_notice_in_one_json_error() {
+    let ran = with_peer("0.0.0-0", vec![], |rig, _| rig.run(&["github", "status"]));
+    assert_eq!(ran.code, 15, "{ran:?}");
+    assert!(ran.out.is_empty());
+    let error: Value = serde_json::from_str(&ran.err).unwrap();
+    valid("error", &error);
+    assert_eq!(error["reason"], "core_too_old");
+    let message = error["message"].as_str().unwrap();
+    assert!(message.contains("the core lacks this command"));
+    assert!(message.contains("older than this command"));
+}
+
+#[cfg(unix)]
+#[test]
 fn the_last_job_group_and_scale_set_reach_both_outputs_and_wrong_links_are_refused() {
     let url = "https://github.com/o/r/actions/runs/42/job/99";
     let at = "2026-01-01T00:00:00.000Z";

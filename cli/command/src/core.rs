@@ -240,6 +240,17 @@ pub async fn execute(
     let ended = match &invocation.verb {
         Verb::DiagnosticPath => diagnostics::path(&finder, invocation, output).await,
         Verb::ListDiagnostics => diagnostics::list(&finder, output).await,
+        Verb::CollectDiagnostics { params, no_wait } => {
+            diagnostics::collect(
+                &finder,
+                invocation,
+                params.clone(),
+                *no_wait,
+                output,
+                waited,
+            )
+            .await
+        }
         Verb::LogPath => logs::path(&finder, output),
         Verb::ListLogs => logs::list(&finder, output).await,
         Verb::ShowLog {

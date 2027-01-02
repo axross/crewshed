@@ -33,6 +33,17 @@ pub fn preview_words(loss: &Loss) -> String {
             item.name, item.pool
         ));
     }
+    for row in &loss.export_room {
+        let room = match row.room {
+            Some(true) => "available",
+            Some(false) => "insufficient",
+            None => "unknown",
+        };
+        lines.push(format!("Export room for {:?}: {room}.", row.pool));
+    }
+    if !loss.export_room.is_empty() {
+        lines.push("The core attempts removal even if export fails.".into());
+    }
     if lines.is_empty() {
         "Nothing would be lost.".into()
     } else {
@@ -70,6 +81,7 @@ pub fn exit_code(category: Category) -> u8 {
 
 pub struct Output<'a> {
     json: bool,
+    quiet: bool,
     out: &'a mut dyn Write,
     err: &'a mut dyn Write,
     /// whether a result did not reach standard output.
@@ -80,6 +92,7 @@ impl<'a> Output<'a> {
     pub fn new(json: bool, out: &'a mut dyn Write, err: &'a mut dyn Write) -> Self {
         Self {
             json,
+            quiet: false,
             out,
             err,
             lost: false,
@@ -93,6 +106,10 @@ impl<'a> Output<'a> {
 
     pub fn json(&self) -> bool {
         self.json
+    }
+
+    pub fn quiet_json(&mut self) {
+        self.quiet = self.json;
     }
 
     pub fn describe(&mut self) -> u8 {
@@ -122,6 +139,13 @@ impl<'a> Output<'a> {
 
     /// a message that is no result and no error.
     pub fn note(&mut self, message: &str) {
+        if self.quiet {
+            return;
+        }
+        self.notice(message);
+    }
+
+    pub fn notice(&mut self, message: &str) {
         // there is nowhere left to report a failure to write this
         let _ = writeln!(self.err, "crewshed: {message}");
     }

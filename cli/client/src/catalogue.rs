@@ -98,6 +98,7 @@ pub fn command_line() -> CommandLine {
         ("logs list", written::<LogList>()),
         ("diagnostics path", written::<DiagnosticPaths>()),
         ("diagnostics list", written::<DiagnosticList>()),
+        ("diagnostics collect", written::<OrPreview<OneOperation>>()),
         ("logs show", written::<LogRead>()),
         ("logs show --follow", written::<LogUpdate>()),
         ("describe", written::<CommandLine>()),

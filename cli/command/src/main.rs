@@ -70,7 +70,7 @@ fn run(args: Vec<std::ffi::OsString>, out: &mut dyn Write, err: &mut dyn Write) 
             || "interrupted".to_string(),
             |operation| format!("interrupted; operation {operation} goes on"),
         );
-        output.note(&still);
+        output.notice(&still);
         EXIT_INTERRUPTED
     })
 }

@@ -1234,7 +1234,6 @@ mod mac {
                 (&["macos"][..], vec![macos]),
             ] {
                 let found = images_found(
-                    Profile::Axmc,
                     &plan_of(IMAGE, systems),
                     &checked,
                     golden_macos,
@@ -1254,7 +1253,6 @@ mod mac {
         let entries = mac.tart.client.list().await.unwrap();
         let (golden_macos, _) = newest_local_golden(&entries).unwrap();
         let found = images_found(
-            Profile::Axmc,
             &plan(),
             &check_golden(&entries),
             Some(Some(&golden_macos)),

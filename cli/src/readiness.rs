@@ -374,14 +374,13 @@ pub async fn check<C: Clock>(
 /// none when no listing said.
 #[must_use]
 pub fn images_found(
-    profile: Profile,
     plan: &Plan,
     checked: &ImageCheck,
     golden_macos: Option<Option<&str>>,
     base: &MacosBase,
     now: SystemTime,
 ) -> Vec<Image> {
-    let judged = match profile {
+    let judged = match plan.profile {
         Profile::Axpc => vec![runner_image(image_name(plan), checked, None, now)],
         Profile::Axmc => {
             let silent = Row::Silent(Program::Tart);

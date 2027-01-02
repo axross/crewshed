@@ -278,10 +278,9 @@ fn image(found: readiness::Image) -> Image {
 #[derive(Default)]
 struct Latest {
     plan: Option<Plan>,
-    /// when that configuration came into use.
-    since: Option<Instant>,
-    /// when the check that gave the images began.
-    begun: Option<Instant>,
+    /// a check that began before this does not enter. it is when the check that gave
+    /// the images began, or when that configuration came into use if that is later.
+    not_before: Option<Instant>,
     images: Vec<Image>,
 }
 
@@ -289,14 +288,14 @@ impl Latest {
     fn follow(&mut self, plan: Option<&Plan>) {
         if self.plan.as_ref() != plan {
             self.plan = plan.cloned();
-            self.since = Some(Instant::now());
+            self.not_before = Some(Instant::now());
             self.images.clear();
         }
     }
 
     fn take(&mut self, begun: Instant, images: Vec<Image>) {
-        if Some(begun) >= self.since.max(self.begun) {
-            self.begun = Some(begun);
+        if Some(begun) >= self.not_before {
+            self.not_before = Some(begun);
             self.images = images;
         }
     }
@@ -426,13 +425,12 @@ impl Hub {
             .map(|current| &current.plan);
         self.checks.latest.follow(plan);
         if let Some(start) = self.fleet.start_check.take()
-            && let (Some(profile), Some(plan)) = (self.fleet.profile, plan)
+            && let Some(plan) = plan
             && image_name(plan) == start.image
         {
             // no token needs masking here: a label longer than 32 characters is not
             // shown, and every token of GitHub is longer
             let images = readiness::images_found(
-                profile,
                 plan,
                 &start.check,
                 start.golden_macos.as_ref().map(Option::as_deref),

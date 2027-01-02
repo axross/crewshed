@@ -20,13 +20,17 @@ mod config;
 
 pub use config::ConfigSource;
 
-/// the commands of the contract that this version does not have, each with its verbs.
-// TODO(#376): each command leaves this list as the epic's issue for it builds it.
+/// the commands of the contract that are wholly unbuilt, each with its verbs.
+// TODO(#376): each command and verb leaves these two lists as the epic's issue for it
+// builds it.
 const LATER: &[(&str, &[&str])] = &[
     ("github", &["status"]),
     ("update", &["check", "install"]),
     ("licenses", &[]),
 ];
+
+/// the unbuilt verbs of `images`.
+const LATER_IMAGE_VERBS: &[&str] = &["build", "cancel"];
 
 /// one command that this version runs.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -377,8 +381,7 @@ fn command() -> Command {
                 .about("Shows the images that the runners start from")
                 .subcommand_required(true)
                 .subcommand(Command::new("list").about("Asks the running core to check each image that the configured pools need"))
-                .subcommand(later("build", &[]))
-                .subcommand(later("cancel", &[])),
+                .subcommands(LATER_IMAGE_VERBS.iter().map(|verb| later(verb, &[]))),
         )
         .subcommand(
             Command::new("host")
@@ -853,11 +856,7 @@ mod tests {
 
     #[test]
     fn a_command_of_a_later_version_is_unsupported() {
-        for (name, verbs) in LATER
-            .iter()
-            .copied()
-            .chain([("images", &["build", "cancel"][..])])
-        {
+        for (name, verbs) in LATER.iter().copied().chain([("images", LATER_IMAGE_VERBS)]) {
             let verbs: Vec<&str> = if verbs.is_empty() {
                 vec![""]
             } else {

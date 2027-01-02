@@ -829,6 +829,8 @@ the state once it has reached that revision.
 | `keep_awake`                      | `state`: `held`, `released`, `warning` or `off`; `message?`, the text of a warning                                                                                                                    |
 | `operations`                      | The operations that run                                                                                                                                                                               |
 
+No field holds a token or a JIT configuration.
+
 ### Images in the state
 
 `images` holds what the latest check found. The following rules decide which
@@ -849,8 +851,7 @@ The `reason` of `runners` says why they are stopped, with
 return that did not come. `resume` has the `state` `waiting`, or `no_gateway`
 when the network cannot be recognized and none waits, and the `cause` `slept` or
 `network_changed`. `return_due` is the time when a return after a crash ends,
-and `restart_due` the time of the next start after a runtime failure. No field
-holds a token or a JIT configuration.
+and `restart_due` the time of the next start after a runtime failure.
 
 ## Events and notices
 

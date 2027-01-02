@@ -235,6 +235,10 @@ Each check is `passed`, `warning` or `failed`. The following findings make a che
 - A missing or unusable image
 - A read that cannot be completed
 
+The read of this Mac's macOS version is the exception. When it cannot be
+completed, the check of the golden macOS VM does not mention it, and judges as
+if the Mac met the base.
+
 A newer patch of Tart or Softnet and every warning about an image warn, the unknown
 runner age of a Docker image included. The message of a check names every finding. A
 check that warns or fails has exactly one next step. The step comes from the first row

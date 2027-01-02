@@ -365,4 +365,26 @@ mod tests {
         assert!(refused.is_err());
         assert_eq!(board.macos_golden(), Some(None));
     }
+
+    #[tokio::test]
+    async fn a_start_check_carries_the_newest_golden_macos_vm() {
+        let backend = FakeBackend::default();
+        let newest = Some(Some("newest".to_string()));
+        backend.state.borrow_mut().golden_macos = newest.clone();
+        backend
+            .state
+            .borrow_mut()
+            .image_answers
+            .push_back(ImageCheck::NoLinuxPool);
+        let board = Board::default();
+        let clock = FakeClock::at(0);
+        let log = MemoryLog::default();
+        let checked = verify_image(&backend, &clock, &log, &board, "image").await;
+        assert!(checked.is_ok());
+        let found = board.take_start_check().expect("a recorded check");
+        assert_eq!(
+            (found.image.as_str(), found.check, found.golden_macos),
+            ("image", ImageCheck::NoLinuxPool, newest)
+        );
+    }
 }

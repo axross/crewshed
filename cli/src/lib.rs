@@ -20,6 +20,7 @@ pub mod lifecycle_settings;
 pub mod macos;
 #[cfg(unix)]
 pub mod private;
+pub mod readiness;
 pub mod runtime;
 pub mod scaleset;
 #[cfg(feature = "service")]

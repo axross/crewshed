@@ -21,7 +21,12 @@
 //!   `volume_fails`, `probe_mode` (`fail`, `hang`, `flood`, `garbage`),
 //!   `probe_cpus`, `run_mode` (`hold`, `longline`), `run_prints_jit` and
 //!   `run_exit` change what the call does; a `stop_fails` that holds `longline`
-//!   also prints a long line to standard error.
+//!   also prints a long line to standard error;
+//! - `daemon_down` fails every `info`, `image inspect` and `image ls`, each saying on
+//!   standard error that the daemon cannot be reached, and `inspect_fails` and
+//!   `image_ls_fails` fail that one image call the same way. with
+//!   `info_client_section`, a failing `info` also prints the start of the client's
+//!   own section on standard output, as a real client does.
 //!
 //! a `stop_hangs` stop ignores the grace period: it waits without stopping
 //! anything, as a container that ignores its stop signal makes `docker stop` wait;
@@ -113,6 +118,18 @@ fn run() -> Result<u8, String> {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let _held_until_exit = record(&dir, &arguments)?;
     let words: Vec<&str> = arguments.iter().map(String::as_str).collect();
+    let refused = match words.as_slice() {
+        ["info", ..] => exists(&dir, "daemon_down"),
+        ["image", "inspect", ..] => exists(&dir, "daemon_down") || exists(&dir, "inspect_fails"),
+        ["image", "ls", ..] => exists(&dir, "daemon_down") || exists(&dir, "image_ls_fails"),
+        _ => false,
+    };
+    if refused {
+        return Ok(match words.first() {
+            Some(&"info") => unreachable_info(&dir),
+            _ => unreachable_daemon(),
+        });
+    }
     match words.as_slice() {
         ["info", ..] => info(&dir),
         ["image", "inspect", "--format", format, reference] => inspect(&dir, format, reference),
@@ -167,11 +184,22 @@ fn info(dir: &Path) -> Result<u8, String> {
     }
     fs::write(dir.join("info_failures"), (remaining - 1).to_string())
         .map_err(|error| error.to_string())?;
+    Ok(unreachable_info(dir))
+}
+
+fn unreachable_info(dir: &Path) -> u8 {
+    if exists(dir, "info_client_section") {
+        let _ = writeln!(std::io::stdout(), "Client:\n Version: 29.0.0");
+    }
+    unreachable_daemon()
+}
+
+fn unreachable_daemon() -> u8 {
     let _ = writeln!(
         std::io::stderr(),
         "Cannot connect to the Docker daemon. Is the docker daemon running?"
     );
-    Ok(1)
+    1
 }
 
 struct Container {

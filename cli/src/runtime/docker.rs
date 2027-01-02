@@ -38,6 +38,8 @@ use super::log::Log;
 use super::retained::Retained;
 use super::scrub::scrub_error_text;
 use super::secret::Secret;
+use super::tart;
+use super::tart::client::{TartError, capture_command};
 
 /// how long Docker is given between checks while it is not answering.
 pub const DOCKER_POLL_INTERVAL: Duration = Duration::from_secs(5);
@@ -318,6 +320,55 @@ impl<C: Clock> DockerBackend<C> {
                 command
             }
         }
+    }
+
+    /// the image check, or none when Docker gave no result for it: a call that did not
+    /// finish, or an inspect and a listing that both failed.
+    pub(crate) async fn read_image(&self, image: &str) -> Option<ImageCheck> {
+        let budget = self.config.limits.image_check_budget;
+        let started = Instant::now();
+        let reference = checked_reference(image);
+        let inspected = self
+            .run_capped(
+                &image_inspect_arguments(&reference),
+                budget,
+                MAX_INSPECT_BYTES,
+            )
+            .await;
+        match inspected {
+            Ok((0, output)) => {
+                // an inspect that succeeds but prints something else is an image
+                // whose labels cannot be read, so its contract is malformed
+                return Some(ImageLabels::from_inspect(&output).map_or_else(
+                    || ImageCheck::Mismatched(ImageLabels::default()),
+                    ImageCheck::of_labels,
+                ));
+            }
+            Ok(_) => {}
+            Err(_) => return None,
+        }
+        let remaining = budget.saturating_sub(started.elapsed());
+        match self
+            .run_capped(
+                &image_list_arguments(&reference),
+                remaining,
+                MAX_INSPECT_BYTES,
+            )
+            .await
+        {
+            Ok((0, output)) if output.iter().all(u8::is_ascii_whitespace) => {
+                Some(ImageCheck::Missing)
+            }
+            Ok((0, _)) => Some(ImageCheck::Unavailable(
+                "docker image inspect failed for an image that exists".to_string(),
+            )),
+            Ok(_) | Err(_) => None,
+        }
+    }
+
+    /// the error tells a client that cannot start from one that gives no answer.
+    pub(crate) async fn info(&self, budget: Duration) -> Result<tart::Captured, TartError> {
+        capture_command(self.command(&info_arguments()), None, budget).await
     }
 
     /// runs a client to its end within `budget` and returns what it printed.
@@ -647,49 +698,12 @@ impl<C: Clock> Backend for DockerBackend<C> {
     }
 
     async fn check_image(&self, image: &str) -> ImageCheck {
-        let budget = self.config.limits.image_check_budget;
-        let started = Instant::now();
-        let unanswered = || {
+        self.read_image(image).await.unwrap_or_else(|| {
             ImageCheck::Unavailable(format!(
                 "Docker did not answer the image check within {} s",
-                budget.as_secs()
+                self.config.limits.image_check_budget.as_secs()
             ))
-        };
-        let reference = checked_reference(image);
-        let inspected = self
-            .run_capped(
-                &image_inspect_arguments(&reference),
-                budget,
-                MAX_INSPECT_BYTES,
-            )
-            .await;
-        match inspected {
-            Ok((0, output)) => {
-                // an inspect that succeeds but prints something else is an image
-                // whose labels cannot be read, so its contract is malformed
-                return ImageLabels::from_inspect(&output).map_or_else(
-                    || ImageCheck::Mismatched(ImageLabels::default()),
-                    ImageCheck::of_labels,
-                );
-            }
-            Ok(_) => {}
-            Err(_) => return unanswered(),
-        }
-        let remaining = budget.saturating_sub(started.elapsed());
-        match self
-            .run_capped(
-                &image_list_arguments(&reference),
-                remaining,
-                MAX_INSPECT_BYTES,
-            )
-            .await
-        {
-            Ok((0, output)) if output.iter().all(u8::is_ascii_whitespace) => ImageCheck::Missing,
-            Ok((0, _)) => ImageCheck::Unavailable(
-                "docker image inspect failed for an image that exists".to_string(),
-            ),
-            Ok(_) | Err(_) => unanswered(),
-        }
+        })
     }
 
     async fn list_pool_containers(&self, pool: &str) -> Result<PoolContainers, BackendError> {

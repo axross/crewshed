@@ -240,14 +240,16 @@ that prerequisite's reason, scrubbed the same way and cut to 500 characters; it
 occurs only on axmc's Tart backend, which the agent, running axpc only today, does
 not run. An image warning is data, not text: a `code` (`not_built_by_crewshed`,
 `packages_old`, `image_old`, `runner_old` or `runner_may_be_newer`) with `days` or
-`version` where they apply, so the app words it; the golden macOS VM's codes are
-under [macOS Status](./macos-pools.md#macos-status). `leftovers` lists every container
-name of a failed removal call, which can name more containers than the one that
-failed. They stay listed until a start prepares the pools, which removes what is
-stale, so a `start_all` that stops for a missing image or an invalid configuration
-keeps them. A `vm_unconfigured_pool` entry is not a failed removal: it follows the
-latest count of macOS VMs, which `start` never deletes, and stays listed until a
-count no longer finds it.
+`version` where they apply, so the app words it. A golden VM, Linux or macOS, whose
+runner the [runner record](./macos-pools.md#the-runner-record) lacks also has the code
+`runner_age_unknown`, without `days` or `version`. A Docker image never has that code.
+The golden macOS VM's codes are under [macOS Status](./macos-pools.md#macos-status).
+`leftovers` lists every container name of a failed removal call, which can name more
+containers than the one that failed. They stay listed until a start prepares the pools,
+which removes what is stale, so a `start_all` that stops for a missing image or an
+invalid configuration keeps them. A `vm_unconfigured_pool` entry is not a failed
+removal: it follows the latest count of macOS VMs, which `start` never deletes, and
+stays listed until a count no longer finds it.
 
 The `labels` of a pool are the labels its runners register with: the platform's labels,
 then the pool's own labels or, when it has none, the routing label. The agent lists them

@@ -2,20 +2,17 @@
 //! version, image contract version, runner version and build time, so nothing boots.
 
 use crate::image::check::{GoldenCheck, ImageCheck, ImageLabels};
-use crate::image::contract::{CONTRACT_VERSION, RUNNER_RELEASED_LABEL, RUNNER_VERSION_LABEL};
-use crate::image::definition::declared_label;
+use crate::image::contract::CONTRACT_VERSION;
+use crate::image::runner::release;
 
 use super::list::VmEntry;
 use super::names::{GOLDEN_VM_VERSION, GoldenVmName, newest_golden_vm};
 
 /// what the name of a golden VM tells of its image, as the labels of an image would:
 /// the contract and build time it records, and the runner version with its release
-/// day when that version is the one this CLI's image definition declares.
+/// day when Crewshed's runner record holds that version.
 fn labels_of(name: &GoldenVmName) -> ImageLabels {
-    let declared = declared_label(RUNNER_VERSION_LABEL);
-    let released = (declared == Some(name.runner_version.as_str()))
-        .then(|| declared_label(RUNNER_RELEASED_LABEL))
-        .flatten();
+    let released = release(&name.runner_version).map(|release| release.released);
     ImageLabels {
         contract: Some(name.contract_version.to_string()),
         built: Some(name.built_seconds.to_string()),
@@ -91,8 +88,9 @@ pub(super) fn candidate_images(
 
 #[cfg(test)]
 mod tests {
-    use std::time::{Duration, UNIX_EPOCH};
+    use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+    use crate::image::check::{date_seconds, freshness_warnings, status_fields};
     use crate::runtime::tart::list::{VmSource, VmState};
 
     use super::*;
@@ -195,6 +193,51 @@ mod tests {
             format!(
                 "the golden VM is missing; this CLI needs one with golden VM version {GOLDEN_VM_VERSION} and image contract {CONTRACT_VERSION}"
             )
+        );
+    }
+
+    fn runner_of(runner_version: &str, now: SystemTime) -> (String, Vec<String>) {
+        let name = GoldenVmName {
+            golden_version: GOLDEN_VM_VERSION,
+            contract_version: CONTRACT_VERSION,
+            runner_version: runner_version.to_string(),
+            built_seconds: 1_790_000_000,
+        }
+        .to_string();
+        let check = check_golden(&[entry(&name)]);
+        let fields = status_fields("x", Some(&check), now);
+        let runner = fields.iter().find(|(field, _)| *field == "runner");
+        let warnings = freshness_warnings(&check, now);
+        (
+            runner.map(|(_, value)| value.clone()).unwrap_or_default(),
+            warnings
+                .into_iter()
+                .filter(|warning| warning.contains("runner"))
+                .collect(),
+        )
+    }
+
+    #[test]
+    fn a_golden_vm_runner_is_as_old_as_the_runner_record_says_whatever_its_version() {
+        let released = date_seconds("2026-08-26").unwrap();
+        let (runner, warnings) = runner_of(
+            "2.337.0",
+            UNIX_EPOCH + Duration::from_secs(released + 61 * 86_400),
+        );
+        assert_eq!(runner, "2.337.0, released 61 days ago");
+        assert_eq!(
+            warnings,
+            [
+                "runner 2.337.0 was released 61 days ago and never updates itself; update Crewshed \
+              to get a newer runner, then build the golden VM again before GitHub stops sending \
+              jobs to this version"
+            ]
+        );
+        let (runner, warnings) = runner_of("9.9.9", UNIX_EPOCH);
+        assert_eq!(runner, "unknown");
+        assert_eq!(
+            warnings,
+            ["the golden VM's runner has no release date in this CLI, so its age is unknown"]
         );
     }
 

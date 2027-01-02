@@ -317,6 +317,9 @@ pub enum Freshness {
         version: String,
         days: u64,
     },
+    /// the release date of the runner is not known: Crewshed's runner record does not
+    /// hold a golden VM's version, or an image's labels give no readable date.
+    RunnerAgeUnknown,
 }
 
 impl Freshness {
@@ -341,13 +344,27 @@ impl Freshness {
             Self::RunnerMayBeNewer { version, days } => format!(
                 "runner {version} was released {days} days ago, and a newer runner may exist"
             ),
+            Self::RunnerAgeUnknown => {
+                format!("{subject}'s runner has no release date in this CLI, so its age is unknown")
+            }
         }
     }
 }
 
-/// the freshness findings for the image or golden VM a check found, as of `now`.
+/// the freshness findings `status`, the start log and the snapshot show for the image
+/// or golden VM a check found, as of `now`: `every_finding`, without the unknown
+/// runner age of an image.
 #[must_use]
 pub fn freshness_findings(check: &ImageCheck, now: SystemTime) -> Vec<Freshness> {
+    let mut findings = every_finding(check, now);
+    if check.subject() == Subject::Image {
+        findings.retain(|finding| *finding != Freshness::RunnerAgeUnknown);
+    }
+    findings
+}
+
+#[must_use]
+pub(crate) fn every_finding(check: &ImageCheck, now: SystemTime) -> Vec<Freshness> {
     let Some(labels) = check.labels() else {
         return Vec::new();
     };
@@ -358,14 +375,17 @@ pub fn freshness_findings(check: &ImageCheck, now: SystemTime) -> Vec<Freshness>
         Some(days) if days >= FIRST_WARNING_DAYS => findings.push(Freshness::ImageOld { days }),
         Some(_) => {}
     }
-    if let Some((version, released)) = runner_release(labels) {
-        let days = age_days(now, released);
-        let version = version.to_string();
-        if days >= SECOND_WARNING_DAYS {
-            findings.push(Freshness::RunnerOld { version, days });
-        } else if days >= FIRST_WARNING_DAYS {
-            findings.push(Freshness::RunnerMayBeNewer { version, days });
+    match runner_release(labels) {
+        Some((version, released)) => {
+            let days = age_days(now, released);
+            let version = version.to_string();
+            if days >= SECOND_WARNING_DAYS {
+                findings.push(Freshness::RunnerOld { version, days });
+            } else if days >= FIRST_WARNING_DAYS {
+                findings.push(Freshness::RunnerMayBeNewer { version, days });
+            }
         }
+        None => findings.push(Freshness::RunnerAgeUnknown),
     }
     findings
 }
@@ -647,6 +667,24 @@ mod tests {
                     "the image was not built by Crewshed, so its build age is unknown".to_string()
                 ),
             ]
+        );
+    }
+
+    #[test]
+    fn an_unknown_runner_age_is_shown_for_a_golden_vm_and_not_for_an_image() {
+        let mut found = labels(&CONTRACT_VERSION.to_string());
+        found.built = Some("0".to_string());
+        found.runner_released = None;
+        let image = ImageCheck::of_labels(found.clone());
+        assert_eq!(freshness_findings(&image, at(0)), []);
+        assert_eq!(every_finding(&image, at(0)), [Freshness::RunnerAgeUnknown]);
+        let golden = ImageCheck::Golden(GoldenCheck::Matching {
+            name: "golden".to_string(),
+            labels: found,
+        });
+        assert_eq!(
+            freshness_findings(&golden, at(0)),
+            [Freshness::RunnerAgeUnknown]
         );
     }
 

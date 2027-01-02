@@ -929,8 +929,8 @@ Each limit below has a value and a consequence:
 | Requests waiting for the token store                            | 32 across all connections                       | The next one gets `busy` with `retry` set to `later`                          |
 | Requests sharing one diagnostic collection count                | 32 across all connections                       | The next one gets `busy` with `retry` set to `later`                          |
 | Configuration reads and checks, log lists and reads             | 4 concurrent requests shared by all connections | A log request gets `busy` immediately. A configuration request waits          |
-| `images.list` and `host.check`                                  | 4 concurrent requests shared by all connections | The next one gets `busy` with `retry` set to `later`                          |
 | Configuration reads and checks waiting                          | 32 across all connections                       | The next one gets `busy` with `retry` set to `later`                          |
+| `images.list` and `host.check`                                  | 4 concurrent requests shared by all connections | The next one gets `busy` with `retry` set to `later`                          |
 | From connecting to `core.hello`                                 | 5 seconds                                       | The connection gets an error and is closed                                    |
 | Writing one message                                             | 10 seconds                                      | The connection is closed, with an error where it still takes one              |
 | Silence from a client                                           | 90 seconds                                      | The connection is closed, and its subscriptions end                           |

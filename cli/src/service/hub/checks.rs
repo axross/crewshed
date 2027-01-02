@@ -121,7 +121,7 @@ impl Inputs {
             .enable_all()
             .build()
             .ok()?;
-        runtime.block_on(async {
+        let found = runtime.block_on(async {
             tokio::select! {
                 _ = cancelled => None,
                 found = async {
@@ -129,7 +129,11 @@ impl Inputs {
                     HIDDEN.scope(hidden, self.judge()).await
                 } => Some(found),
             }
-        })
+        });
+        // the runtime is not waited for: on windows it reads a child's pipes on blocking
+        // threads, which last as long as a grandchild holds a pipe open
+        runtime.shutdown_background();
+        found
     }
 
     /// the tokens to mask, read on a thread of its own, which a stalled store can

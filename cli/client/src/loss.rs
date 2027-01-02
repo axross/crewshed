@@ -25,6 +25,17 @@ pub struct Loss {
     pub tokens: Vec<Owner>,
     /// held evidence that would go.
     pub evidence: Vec<Evidence>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub export_room: Vec<ExportRoom>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ExportRoom {
+    #[schemars(extend("x-limit" = limits::POOL.keywords()))]
+    pub pool: String,
+    #[serde(deserialize_with = "Deserialize::deserialize")]
+    #[schemars(required, extend("type" = ["boolean", "null"]))]
+    pub room: Option<bool>,
 }
 
 /// one runner of a pool.
@@ -43,6 +54,13 @@ pub struct Evidence {
     pub pool: String,
     #[schemars(extend("x-limit" = limits::EVIDENCE_NAME.keywords()))]
     pub name: String,
+}
+
+impl Evidence {
+    #[must_use]
+    pub fn within_limits(&self) -> bool {
+        limits::POOL.takes(&self.pool) && limits::EVIDENCE_NAME.takes(&self.name)
+    }
 }
 
 /// the loss a request accepts; a closed set of forms.

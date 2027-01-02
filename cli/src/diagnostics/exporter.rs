@@ -30,7 +30,7 @@ const FINAL_OBSERVED: &str = "final=observed";
 
 /// runs the exporter for `request` and returns its exit code; `client` is `docker`,
 /// or `tart` when the request names a VM, and selects the transport.
-pub fn run(request: &ExportRequest, client: &OsStr) -> ExitCode {
+pub fn run(request: &ExportRequest, client: &OsStr, managed: bool) -> ExitCode {
     let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -43,9 +43,9 @@ pub fn run(request: &ExportRequest, client: &OsStr) -> ExitCode {
                 program: client.to_os_string(),
                 ..TartConfig::default()
             });
-            runtime.block_on(supervise(request, &VmCopy::new(&tart, vm)))
+            runtime.block_on(supervise(request, &VmCopy::new(&tart, vm), managed))
         }
-        None => runtime.block_on(supervise(request, &DockerCopy::new(client))),
+        None => runtime.block_on(supervise(request, &DockerCopy::new(client), managed)),
     };
     // a blocking thread stuck in the sink is left behind; the process ends anyway
     runtime.shutdown_background();
@@ -53,24 +53,37 @@ pub fn run(request: &ExportRequest, client: &OsStr) -> ExitCode {
 }
 
 /// waits on a thread of its own for standard input to end, the liveness pipe closing.
-fn input_closed() -> oneshot::Receiver<()> {
+fn input_closed(permit: Option<oneshot::Sender<()>>) -> oneshot::Receiver<()> {
     let (closed, receiver) = oneshot::channel();
     std::thread::spawn(move || {
-        let _ = std::io::copy(&mut std::io::stdin(), &mut std::io::sink());
+        let mut input = std::io::stdin().lock();
+        if let Some(permit) = permit {
+            let mut byte = [0];
+            if input.read_exact(&mut byte).is_err() || byte != [super::PERMIT] {
+                return;
+            }
+            let _ = permit.send(());
+        }
+        let _ = std::io::copy(&mut input, &mut std::io::sink());
         let _ = closed.send(());
     });
     receiver
 }
 
-async fn supervise(request: &ExportRequest, transport: &impl EvidenceTransport) -> u8 {
+async fn supervise(
+    request: &ExportRequest,
+    transport: &impl EvidenceTransport,
+    managed: bool,
+) -> u8 {
     let deadline = Instant::now() + request.deadline;
-    let closed = input_closed();
+    let (permit, admitted) = oneshot::channel();
+    let closed = input_closed(managed.then_some(permit));
     // dropping the export kills its clients, which were started to die with it
     tokio::select! {
         biased;
         _ = closed => EXIT_FAILED,
         () = tokio::time::sleep_until(deadline) => EXIT_FAILED,
-        code = export(request, transport) => code,
+        code = export(request, transport, managed.then_some(admitted)) => code,
     }
 }
 
@@ -84,18 +97,46 @@ fn say(line: &str) {
     let _ = out.flush();
 }
 
-async fn export(request: &ExportRequest, transport: &impl EvidenceTransport) -> u8 {
+async fn export(
+    request: &ExportRequest,
+    transport: &impl EvidenceTransport,
+    permit: Option<oneshot::Receiver<()>>,
+) -> u8 {
     let (directory, checkout) = (request.directory.clone(), request.checkout.clone());
     let Some(Ok(sink)) = blocking(move || checked_sink(&directory, checkout.as_deref())).await
     else {
         return EXIT_FAILED;
     };
+    let expected = if let Some(permit) = permit {
+        let path = sink.clone();
+        let Some(Some(id)) = blocking(move || super::sink::directory_id(&path)).await else {
+            return EXIT_FAILED;
+        };
+        say(&format!("{}{} {}", super::SINK_ID, id.0, id.1));
+        if permit.await.is_err() {
+            return EXIT_FAILED;
+        }
+        Some(id)
+    } else {
+        None
+    };
     let (counted, pool) = (sink.clone(), request.pool.clone());
-    let Some(Ok(count)) = blocking(move || count_bundles(&counted, &pool)).await else {
+    let checkout = request.checkout.clone();
+    let Some(Some(count)) = blocking(move || {
+        recheck(&counted, checkout.as_deref(), expected)?;
+        count_bundles(&counted, &pool).ok()
+    })
+    .await
+    else {
         return EXIT_FAILED;
     };
     let Some(container) = &request.container else {
         say(&format!("{BUNDLES}{count}"));
+        if let Some(Some((volume, directory))) =
+            blocking(move || super::sink::directory_id(&sink)).await
+        {
+            say(&format!("{}{volume} {directory}", super::SINK_ID));
+        }
         return EXIT_COMPLETE;
     };
     if count >= BUNDLE_QUOTA {
@@ -103,7 +144,13 @@ async fn export(request: &ExportRequest, transport: &impl EvidenceTransport) -> 
         return EXIT_SINK_FULL;
     }
     let pool = request.pool.clone();
-    let Some(Ok(bundle)) = blocking(move || create_bundle(&sink, &pool)).await else {
+    let checkout = request.checkout.clone();
+    let Some(Some(bundle)) = blocking(move || {
+        recheck(&sink, checkout.as_deref(), expected)?;
+        create_bundle(&sink, &pool).ok()
+    })
+    .await
+    else {
         return EXIT_FAILED;
     };
     say(ADMITTED);
@@ -113,6 +160,16 @@ async fn export(request: &ExportRequest, transport: &impl EvidenceTransport) -> 
         Some(true) => EXIT_GAP,
         None => EXIT_FAILED,
     }
+}
+
+fn recheck(path: &Path, checkout: Option<&Path>, expected: Option<(u64, u64)>) -> Option<()> {
+    if let Some(id) = expected {
+        let checked = checked_sink(path.to_str()?, checkout).ok()?;
+        if super::sink::directory_id(&checked)? != id {
+            return None;
+        }
+    }
+    Some(())
 }
 
 async fn write_file(bundle: &Path, name: &'static str, bytes: Vec<u8>) -> Option<()> {
@@ -262,7 +319,7 @@ mod tests {
             checkout: None,
             deadline: std::time::Duration::from_secs(10),
         };
-        let code = export(&request, transport).await;
+        let code = export(&request, transport, None).await;
         let mut bundles: Vec<_> = std::fs::read_dir(&sink)
             .unwrap()
             .map(|entry| entry.unwrap().path())

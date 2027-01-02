@@ -29,7 +29,7 @@ use crate::macos::prerequisites::{
 use crate::macos::softnet::OwnerMode;
 use crate::profile::Os;
 use crate::runtime::backend::{
-    Backend, BackendError, ContainerSpec, CpuRequest, DiagnosticRecord, ExportOutcome, Exported,
+    Backend, BackendError, BundleCount, ContainerSpec, CpuRequest, DiagnosticRecord, Exported,
     HostPreparation, HostRequest, HostWait, JobHost, PoolContainers, RELEASE_WITHIN, StopRequest,
 };
 use crate::runtime::board::leftover_vm_text;
@@ -1445,7 +1445,7 @@ impl<C: Clock> Backend for TartBackend<C> {
     }
 
     /// exports the container's evidence from its VM into its record's sink by
-    /// `deadline`, once the pool and sink's admission lock is free: the exporter child
+    /// `deadline`, including the wait for admission to that pool and folder. the child
     /// reads it with `tart exec <vm> docker inspect` and `docker cp`. A container
     /// whose VM is gone, or that cannot take the lock by then, fails the export.
     async fn export_diagnostic(
@@ -1457,23 +1457,20 @@ impl<C: Clock> Backend for TartBackend<C> {
         let Some(vm) = self.vm_of_container(name) else {
             return Exported::FAILED;
         };
-        let lock = self.exports.admission(record);
-        let Ok(admission) = tokio::time::timeout_at(deadline, lock.lock()).await else {
-            return Exported::FAILED;
-        };
         let request = self
             .exports
             .request(record, Some(name.to_string()), Some(vm), deadline);
         let command = self.exporter(&request);
-        self.exports.run(command, deadline, Some(admission)).await
+        self.exports.run(command, deadline, &record.pool).await
     }
 
-    async fn count_bundles(&self, record: &DiagnosticRecord, deadline: Instant) -> Option<u32> {
+    async fn inspect_bundles(
+        &self,
+        record: &DiagnosticRecord,
+        deadline: Instant,
+    ) -> Option<BundleCount> {
         let request = self.exports.request(record, None, None, deadline);
         let command = self.exporter(&request);
-        let counted = self.exports.run(command, deadline, None).await;
-        counted
-            .bundles
-            .filter(|_| counted.outcome == ExportOutcome::Complete)
+        self.exports.count(command, deadline).await
     }
 }

@@ -135,6 +135,10 @@ fn loss() -> Loss {
             Owner::Repository("o/r".to_string()),
             Owner::Organization("o".to_string()),
         ],
+        export_room: vec![crewshed_client::loss::ExportRoom {
+            pool: "web".into(),
+            room: None,
+        }],
         evidence: vec![Evidence {
             pool: "web".to_string(),
             name: "e".to_string(),
@@ -180,6 +184,8 @@ fn operation() -> Operation {
             removed: Some(vec![leftover()]),
             failed_jobs: Some(vec![runner_ref()]),
             leftovers: Some(vec![leftover()]),
+            pools: None,
+            stop_failed: None,
         }),
         error: Some(Box::new(error_data())),
         cancelled_by: Some(CancelledBy {
@@ -611,6 +617,24 @@ fn samples() -> BTreeMap<&'static str, (Vec<Value>, Vec<Value>)> {
         ("runners.stop", (stop(), destructive())),
         ("runners.restart", (stop(), destructive())),
         (
+            "diagnostics.collect",
+            (
+                params(&[
+                    crewshed_client::params::CollectParams::default(),
+                    crewshed_client::params::CollectParams {
+                        accept: Accept::Any,
+                        ..Default::default()
+                    },
+                    crewshed_client::params::CollectParams {
+                        preview: true,
+                        accept: Accept::Loss(loss()),
+                        request_key: Some("k".into()),
+                    },
+                ]),
+                destructive(),
+            ),
+        ),
+        (
             "config.read",
             (
                 none(),
@@ -908,6 +932,7 @@ fn the_catalogue_lists_exactly_the_methods_and_topics() {
             "logs.list",
             "logs.read",
             "diagnostics.list",
+            "diagnostics.collect",
         ]
     );
     let topics: Vec<&str> = description
@@ -918,6 +943,29 @@ fn the_catalogue_lists_exactly_the_methods_and_topics() {
     assert_eq!(topics, ["state", "logs"]);
     let read: Description = serde_json::from_value(written(&description)).unwrap();
     assert_eq!(read, description);
+}
+
+#[test]
+fn an_unfamiliar_export_word_keeps_the_whole_operation_list_readable() {
+    let mut collection = written(&started().operation);
+    collection["id"] = json!("r-2");
+    collection["method"] = json!("diagnostics.collect");
+    collection["state"] = json!("succeeded");
+    collection["finished_at"] = collection["started_at"].clone();
+    collection["result"] = json!({"stop_failed":false,"pools":[{"pool":"d","written":1,"removed":1,"outcomes":[
+        {"name":"job","export":"new_word","removed":true}
+    ]}]});
+    let value = json!({"operations":[operation(), collection]});
+    let list: Operations = serde_json::from_value(value.clone()).unwrap();
+    assert_eq!(written(&list), value);
+    let catalogue = describe();
+    let result = &catalogue
+        .methods
+        .iter()
+        .find(|method| method.name == "operations.list")
+        .unwrap()
+        .result;
+    wrong(result, result, &value).unwrap();
 }
 
 #[test]
@@ -1063,6 +1111,27 @@ fn the_parameter_schemas_take_what_decoding_takes() {
             ],
         );
     }
+    agree::<crewshed_client::params::CollectParams>(
+        "diagnostics.collect",
+        &[
+            (
+                json!({"accept":{"loss":{"export_room":[{"pool":"p","room":null}]}}}),
+                true,
+            ),
+            (
+                json!({"accept":{"loss":{"export_room":[{"pool":"p","room":false}]}}}),
+                true,
+            ),
+            (
+                json!({"accept":{"loss":{"export_room":[{"pool":"p","room":"yes"}]}}}),
+                false,
+            ),
+            (
+                json!({"accept":{"loss":{"export_room":[{"pool":"p"}]}}}),
+                false,
+            ),
+        ],
+    );
     agree::<StartParams>(
         "runners.start",
         &[
@@ -1350,6 +1419,7 @@ fn read(method: &str, params: &Value) -> Result<Value, ParamError> {
         "config.edit" => to::<ConfigEditParams>(params),
         "config.apply" => to::<ConfigApplyParams>(params),
         "config.reload" => to::<ConfigReloadParams>(params),
+        "diagnostics.collect" => to::<crewshed_client::params::CollectParams>(params),
         "core.stop" | "runners.stop" | "runners.restart" => to::<StopParams>(params),
         "state.wait" => to::<StateWaitParams>(params),
         "events.subscribe" => to::<SubscribeParams>(params),
@@ -1549,6 +1619,11 @@ fn fields() -> Vec<Field> {
         (
             json!({"accept": {"loss": {"unknown_jobs": runner()}}}),
             "params.accept.loss.unknown_jobs[0].pool",
+            64,
+        ),
+        (
+            json!({"accept":{"loss":{"export_room":[{"pool":"p","room":true}]}}}),
+            "params.accept.loss.export_room[0].pool",
             64,
         ),
         (evidence.clone(), "params.accept.loss.evidence[0].pool", 64),
@@ -1899,6 +1974,10 @@ fn in_a_middle_item(params: &mut Value, at: &str) -> String {
         let copy = items[item.parse::<usize>().unwrap()].clone();
         items.push(copy.clone());
         items.push(copy);
+        if list == "params.accept.loss.export_room" {
+            items[0]["pool"] = json!("before");
+            items.last_mut().unwrap()["pool"] = json!("after");
+        }
         further = format!("{further}[{}]", items.len() - 2);
         rest = after;
     }

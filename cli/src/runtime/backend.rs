@@ -136,6 +136,13 @@ pub struct Finalized {
     pub bundles: Option<u32>,
 }
 
+/// a private worker's count and, when available, the identity of its checked folder.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BundleCount {
+    pub bundles: u32,
+    pub sink: Option<(u64, u64)>,
+}
+
 /// what one export of a diagnostic container did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Exported {
@@ -498,7 +505,19 @@ pub trait Backend {
         &self,
         record: &DiagnosticRecord,
         deadline: Instant,
-    ) -> impl Future<Output = Option<u32>>;
+    ) -> impl Future<Output = Option<u32>> {
+        async move {
+            self.inspect_bundles(record, deadline)
+                .await
+                .map(|count| count.bundles)
+        }
+    }
+
+    fn inspect_bundles(
+        &self,
+        record: &DiagnosticRecord,
+        deadline: Instant,
+    ) -> impl Future<Output = Option<BundleCount>>;
 }
 
 #[cfg(test)]

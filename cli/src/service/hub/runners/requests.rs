@@ -59,7 +59,12 @@ fn comparison(params: &StopParams) -> String {
     .unwrap_or_default()
 }
 
-fn confirmation(reply: Reply, preview: bool, accept: &Accept, loss: Loss) -> Option<Reply> {
+pub(super) fn confirmation(
+    reply: Reply,
+    preview: bool,
+    accept: &Accept,
+    loss: Loss,
+) -> Option<Reply> {
     if preview {
         reply.send(Ok(OrPreview::<OneOperation>::Preview { preview: loss }));
     } else if !accepts(accept, &loss) {
@@ -111,7 +116,8 @@ impl Fleet {
     }
 
     pub(in crate::service::hub) fn busy(&self) -> bool {
-        self.preparing_write
+        self.collecting.is_some()
+            || self.preparing_write
             || self.applying
             || self.stopping
             || self.starting.is_some()
@@ -391,6 +397,7 @@ impl Hub {
             reply.send(Ok(OneOperation { operation }));
             return Flow::Continue;
         }
+        self.abandon_count();
         self.abandon_check(busy());
         let mode = match params.mode {
             StopMode::Now => "now",
@@ -428,7 +435,9 @@ impl Hub {
             self.fleet.starting = Some(restart.id);
             self.fleet.cancelled = Some(by.clone());
         }
-        if self.fleet.active && (!self.fleet.stopping || core || interrupt_restart) {
+        if self.fleet.collecting.is_some()
+            || (self.fleet.active && (!self.fleet.stopping || core || interrupt_restart))
+        {
             if wait {
                 self.fleet.waiting = Some(Waiting {
                     id: id.clone(),

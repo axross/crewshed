@@ -138,7 +138,7 @@ the loss from the VM shim, on the standard error it shares with `start`.
 
 **The exporter.** Each export runs in a child process: the host executable run again as the
 hidden
-`crewshed export --pool <pool> --directory <sink> [--container <name>] [--vm <name>] [--raw-records] [--checkout <path>] --deadline-ms <ms> -- <docker or tart>`.
+`crewshed export --pool <pool> --directory <sink> [--container <name>] [--wait-for-admission] [--vm <name>] [--raw-records] [--checkout <path>] --deadline-ms <ms> -- <docker or tart>`.
 Without `--container` it only counts the pool's bundles. With `--vm` it reads the
 evidence from that VM through `tart exec`, with the program after `--` as `tart`; the
 bundle, its files, limits, and exit codes are the same. Its clients are then `tart exec`
@@ -155,14 +155,27 @@ it does to the `docker` clients.
   Windows the sink's owner and access rules are not checked, and a bundle inherits
   the sink's rules; [Security](../security/local-agent.md#diagnostic-evidence-stays-private)
   records the risk.
-- **Admission.** The instance takes a lock for the pool and sink, then starts the
-  child. The child counts the sink's `<pool>-bundle-` entries, partial bundles
-  included, refuses at 10 as "sink full", creates
-  `<pool>-bundle-<32 hexadecimal digits>`, and prints the line `admitted` and then
-  `bundles <n>`. The instance releases the lock on `admitted`, or when the child
-  ends. A second export of the same pool waits for the lock until its own export
-  deadline. Every export happens inside the one instance, which the machine-wide
-  lock makes unique, so no named mutex is needed.
+- **Admission.** The instance starts each export with `--wait-for-admission`.
+  The child identifies the checked folder on its private pipe with the
+  `sink` line described below. The instance takes a lock for that pool and
+  folder identity, then sends one byte with value 1 on the liveness pipe.
+  Two spellings of the same folder share this lock. A stalled folder leaves
+  other folders free. The wait counts against the export deadline.
+  A standalone child without this flag proceeds without the exchange.
+- **Bundle creation.** After permission the child repeats the sink checks
+  and verifies the same folder identity. It counts the sink's
+  `<pool>-bundle-` entries, partial bundles included, and refuses at ten.
+  It checks the identity again before creating
+  `<pool>-bundle-<32 hexadecimal digits>`. If identification or permission
+  fails, the managed child creates nothing. The instance releases the lock
+  on the child's `admitted` line or when the child ends. After `admitted`
+  the child prints `bundles <n>` and fills the bundle, so earlier exports
+  can run in parallel with the next admission.
+- **Counting.** A count-only child prints `bundles <n>`. When it can identify
+  the checked folder, it also prints `sink <volume> <directory>` on its
+  private pipe. The numbers are the device and inode on Unix or the volume
+  serial number and file index on Windows. The core uses the pair to group
+  exports to the same folder. It sends neither number to clients.
 - **Identity and archive.** The child writes `identity.txt` from the inspect
   allowlist under [Backend](./docker-backend.md#backend), its output capped at 1 KiB and required to
   match a fixed shape. It reads the `docker cp` archive through a strict ustar
@@ -200,8 +213,11 @@ it does to the `docker` clients.
   outside the subset, a deadline, or a closed pipe. Containment needs no exit code
   of its own: the Job Object on Windows and the liveness pipe on Unix are in place
   before the child starts.
-- **Bounded output.** The child prints only those two lines. On standard error it
-  writes at most the one line a panic gives, which names only the code location.
+- **Bounded output.** A managed export prints at most three lines on standard
+  output. It prints `sink`, `admitted` and `bundles` in that order. A standalone export
+  prints at most `admitted` and `bundles`. A full sink skips `admitted`.
+  A count prints `bundles` followed by an optional `sink` line. On standard
+  error the child writes at most one panic line, which names only the code location.
   The library never prints or logs the evidence: a warning names only the pool, the
   container, and the gap.
 

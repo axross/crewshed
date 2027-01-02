@@ -36,6 +36,9 @@ pub const ADMITTED: &str = "admitted";
 /// the start of the line that gives the pool's bundles in the sink.
 pub const BUNDLES: &str = "bundles ";
 
+pub(crate) const SINK_ID: &str = "sink ";
+pub(crate) const PERMIT: u8 = 1;
+
 /// what one run of the exporter does.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExportRequest {

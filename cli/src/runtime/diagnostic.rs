@@ -257,8 +257,24 @@ pub async fn finalize_claimed<B: Backend>(
     claims: Vec<Claim<'_>>,
     clock: StopClock,
 ) -> Vec<Acted> {
+    finalize_batch(backend, log, claims, clock).await.acted
+}
+
+#[derive(Default)]
+pub(crate) struct Batch {
+    pub acted: Vec<Acted>,
+    #[cfg(feature = "service")]
+    pub stop_failed: bool,
+}
+
+pub(crate) async fn finalize_batch<B: Backend>(
+    backend: &B,
+    log: &dyn Log,
+    claims: Vec<Claim<'_>>,
+    clock: StopClock,
+) -> Batch {
     if claims.is_empty() {
-        return Vec::new();
+        return Batch::default();
     }
     let names: Vec<String> = claims
         .iter()
@@ -290,7 +306,7 @@ pub async fn finalize_claimed<B: Backend>(
             .collect(),
     )
     .await;
-    claims
+    let acted = claims
         .iter()
         .zip(finalized)
         .map(|(claim, finalized)| {
@@ -304,7 +320,12 @@ pub async fn finalize_claimed<B: Backend>(
                 finalized,
             }
         })
-        .collect()
+        .collect();
+    Batch {
+        acted,
+        #[cfg(feature = "service")]
+        stop_failed: stopped.is_err(),
+    }
 }
 
 /// waits until no other path holds the container, then finalises it on `clock` if it

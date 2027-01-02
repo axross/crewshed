@@ -42,6 +42,7 @@ pub(super) enum Ask {
     Inspect(Option<ConfigCheckParams>),
     Logs(Option<crewshed_client::params::LogParams>),
     Diagnostics,
+    Collect(crewshed_client::params::CollectParams),
     Edit(crewshed_client::params::ConfigEditParams),
     Apply(crewshed_client::params::ConfigApplyParams),
     Reload(crewshed_client::params::ConfigReloadParams),
@@ -273,7 +274,7 @@ impl Hub {
             tokio::select! {
                 Some(_) = self.inspections.join_next(), if !self.inspections.is_empty() => continue,
                 () = &mut shutdown, if !shutting_down => {
-                    if !self.fleet.active { break; }
+                    if !self.fleet.active && self.fleet.collecting.is_none() { break; }
                     shutting_down = true;
                     calls.close();
                     engine.inspect(&mut self.fleet, &mut self.configured);
@@ -339,7 +340,7 @@ impl Hub {
                 }
                 told = calls.recv(), if !shutting_down => {
                     let Some(told) = told else {
-                        if !self.fleet.active { break; }
+                        if !self.fleet.active && self.fleet.collecting.is_none() { break; }
                         shutting_down = true;
                         self.shutdown();
                         engine.apply(&mut self.fleet, &self.configured);
@@ -459,6 +460,7 @@ impl Hub {
             ToHub::Left => {
                 self.drop_write_preview();
                 self.drop_abandoned_preview();
+                self.drop_abandoned_counts();
                 self.waiting.retain(|(_, reply, _)| !reply.to.is_closed());
                 self.token_calls
                     .retain(|(request, reply)| !request.read_only() || !reply.to.is_closed());
@@ -492,6 +494,7 @@ impl Hub {
             Ask::Inspect(params) => self.inspect_config(params, reply),
             Ask::Logs(params) => self.inspect_logs(params, reply),
             Ask::Diagnostics => self.fleet.diagnostics = Some(reply),
+            Ask::Collect(params) => self.collect(origin, params, reply),
             Ask::Tokens(request) => {
                 const MAX_QUEUED: usize = 32;
                 if self.token_calls.len() >= MAX_QUEUED {

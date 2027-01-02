@@ -185,6 +185,17 @@ fn check_accept(accept: &Accept) -> Result<(), ParamError> {
     for (index, owner) in loss.tokens.iter().enumerate() {
         check_owner(owner, &format!("params.accept.loss.tokens[{index}]"))?;
     }
+    let mut pools = std::collections::BTreeSet::new();
+    for (index, room) in loss.export_room.iter().enumerate() {
+        if !pools.insert(&room.pool) {
+            return Err(ParamError::invalid(&format!(
+                "params.accept.loss.export_room[{index}].pool"
+            )));
+        }
+        within(limits::POOL, &room.pool, || {
+            format!("params.accept.loss.export_room[{index}].pool")
+        })?;
+    }
     for (index, evidence) in loss.evidence.iter().enumerate() {
         let place = |name: &str| format!("params.accept.loss.evidence[{index}].{name}");
         within(limits::POOL, &evidence.pool, || place("pool"))?;
@@ -319,6 +330,24 @@ impl Params for StopParams {
         if self.wait_limit_seconds.is_some() && self.mode != StopMode::AfterJobs {
             return Err(ParamError::invalid("params.wait_limit_seconds"));
         }
+        check_accept(&self.accept)?;
+        check_request_key(self.request_key.as_ref())
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CollectParams {
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub preview: bool,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub accept: Accept,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-limit" = limits::REQUEST_KEY.keywords()))]
+    pub request_key: Option<String>,
+}
+
+impl Params for CollectParams {
+    fn check(&self) -> Result<(), ParamError> {
         check_accept(&self.accept)?;
         check_request_key(self.request_key.as_ref())
     }

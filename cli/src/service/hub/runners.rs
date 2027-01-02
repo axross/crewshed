@@ -15,6 +15,7 @@ use std::time::SystemTime;
 use tokio::sync::Semaphore;
 use tokio::time::Instant;
 
+mod collection;
 mod requests;
 use requests::{Checking, Restart, Waiting, busy};
 
@@ -26,6 +27,9 @@ pub(in crate::service) enum CheckImage {
 #[derive(Default)]
 pub(in crate::service) struct Fleet {
     pub diagnostics: Option<Reply>,
+    count: Option<collection::Pending>,
+    pub collecting: Option<(String, SystemTime)>,
+    pub deferred_end: Option<Event>,
     pub active: bool,
     pub turn: Arc<tokio::sync::Mutex<()>>,
     pub down: std::collections::BTreeSet<String>,
@@ -76,6 +80,11 @@ pub(in crate::service) struct Fleet {
 
 pub(in crate::service) enum Event {
     Refresh,
+    Counted(Result<Box<Loss>, Box<RpcError>>),
+    Collected {
+        pools: Vec<crewshed_client::operation::CollectionPool>,
+        stop_failed: bool,
+    },
     ImageChecked(Result<Vec<crate::profile::Os>, ReasonCode>),
     Applied(Result<(), ReasonCode>),
     Checked(Result<Vec<RunnerRef>, ReasonCode>),
@@ -146,6 +155,16 @@ impl Fleet {
             state.runners.restart_due = self.retry.map(|(_, due)| rfc3339(due));
             state.removed.clone_from(&self.removed);
         }
+        if !self.stopping
+            && self.waiting.is_none()
+            && let Some((id, since)) = &self.collecting
+        {
+            state.activity = Activity {
+                word: "collecting".into(),
+                since: rfc3339(*since),
+                operation: Some(id.clone()),
+            };
+        }
         if !self.pools.is_empty() {
             state.pools.clone_from(&self.pools);
             state.runners.up = state.pools.iter().map(|p| p.runners_up).sum();
@@ -206,6 +225,16 @@ pub(super) fn accepts(accept: &Accept, loss: &Loss) -> bool {
                     .evidence
                     .iter()
                     .all(|item| previous.evidence.contains(item))
+                && loss.export_room.iter().all(|room| {
+                    previous.export_room.iter().any(|old| {
+                        old.pool == room.pool
+                            && match old.room {
+                                Some(false) => true,
+                                None => room.room != Some(false),
+                                Some(true) => room.room == Some(true),
+                            }
+                    })
+                })
                 && loss.runners.iter().all(|r| previous.runners.contains(r))
                 && loss
                     .running_jobs
@@ -445,6 +474,13 @@ impl Hub {
         let now = SystemTime::now();
         match event {
             Event::Refresh => {}
+            Event::Counted(loss) => self.counted(loss),
+            Event::Collected { pools, stop_failed } => {
+                self.collected(pools, stop_failed);
+                if let Some(ended) = self.fleet.deferred_end.take() {
+                    return self.event(ended);
+                }
+            }
             Event::ImageChecked(result) => self.image_checked(result),
             Event::Applied(result) => {
                 self.fleet.applying = false;
@@ -474,6 +510,10 @@ impl Hub {
                 self.fleet.failure = Some(code);
             }
             Event::Signal(_) => {}
+            // settle the collection before completing a stop or scheduling a retry.
+            Event::Ended(_) if self.fleet.collecting.is_some() => {
+                self.fleet.deferred_end = Some(event);
+            }
             Event::Ended(cause) => {
                 self.fleet.remaining = None;
                 self.fleet.interrupted = None;
@@ -563,6 +603,7 @@ impl Hub {
     }
 
     pub(super) fn shutdown(&mut self) {
+        self.abandon_count();
         self.fail_write();
         self.abandon_check(errors::core_stopping());
         self.interrupt_wait(Some(ReasonCode::OperationFailed));

@@ -136,6 +136,27 @@ fn run() -> Result<u8, String> {
         ["inspect", "--format", _, name] => identity(&dir, name),
         ["cp", source, "-"] => copy(&dir, source),
         ["kill", names @ ..] => kill(&dir, names),
+        ["export", ..] if exists(&dir, "slow_admission") => {
+            use std::io::Read;
+            let slow = words.windows(2).any(|pair| pair == ["--directory", "slow"]);
+            let id = if slow { 1 } else { 2 };
+            let _ = writeln!(std::io::stdout(), "sink 1 {id}");
+            let mut permit = [0];
+            if std::io::stdin().read_exact(&mut permit).is_err() || permit != [1] {
+                return Ok(1);
+            }
+            let flag = if slow {
+                "slow_allowed"
+            } else {
+                "healthy_allowed"
+            };
+            fs::write(dir.join(flag), []).map_err(|e| e.to_string())?;
+            if slow {
+                sleep_while(|| !exists(&dir, "healthy_allowed"));
+            }
+            let _ = writeln!(std::io::stdout(), "admitted");
+            Ok(0)
+        }
         ["export", ..] => {
             sleep_while(|| true);
             Ok(1)

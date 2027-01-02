@@ -39,6 +39,12 @@ fn command() -> Command {
                 .arg(Arg::new("pool").long("pool").required(true))
                 .arg(Arg::new("directory").long("directory").required(true))
                 .arg(Arg::new("container").long("container"))
+                .arg(
+                    Arg::new("wait-for-admission")
+                        .long("wait-for-admission")
+                        .requires("container")
+                        .action(ArgAction::SetTrue),
+                )
                 .arg(Arg::new("vm").long("vm"))
                 .arg(
                     Arg::new("raw-records")
@@ -183,7 +189,7 @@ fn run_export(matches: &ArgMatches) -> ExitCode {
         deadline: std::time::Duration::from_millis(*deadline),
     };
     crate::start::hide_panic_messages();
-    crate::diagnostics::exporter::run(&request, docker)
+    crate::diagnostics::exporter::run(&request, docker, matches.get_flag("wait-for-admission"))
 }
 
 pub(crate) fn print_error(err: &mut dyn Write, error: &dyn std::fmt::Display) -> u8 {

@@ -117,14 +117,13 @@ impl Hub {
                 &id,
                 &format!("Collecting {} retained targets.", loss.evidence.len()),
             );
-            self.fleet.since = Some(now);
-            self.fleet.collecting = Some(id.clone());
+            self.fleet.collecting = Some((id.clone(), now));
             reply.send(self.found(&id));
         }
     }
 
     pub(super) fn collected(&mut self, pools: Vec<CollectionPool>, stop_failed: bool) {
-        let Some(id) = self.fleet.collecting.take() else {
+        let Some((id, _)) = self.fleet.collecting.take() else {
             return;
         };
         let failed = stop_failed
@@ -135,9 +134,6 @@ impl Hub {
                         export::COMPLETE | export::ALREADY_EXPORTED
                     )
             });
-        if !self.fleet.stopping && !self.fleet.draining {
-            self.fleet.since = Some(SystemTime::now());
-        }
         let error = failed.then(|| {
             Box::new(ErrorData {
                 next_step: Some(

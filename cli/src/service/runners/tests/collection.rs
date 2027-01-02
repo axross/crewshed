@@ -234,6 +234,44 @@ async fn room_entries_need_one_explicit_nullable_boolean_per_pool_within_limits(
     .await;
 }
 
+#[tokio::test]
+async fn collection_keeps_the_initial_stop_reason_and_activity_time() {
+    for reason in ["by_you", "no_configuration", "invalid_configuration"] {
+        let case = Case::new();
+        if reason == "no_configuration" {
+            std::fs::remove_file(case.folder.path().join("config.toml")).unwrap();
+        } else if reason == "invalid_configuration" {
+            case.folder.write("config.toml", "unknown_planted = 1");
+        }
+        case.serve(&NoMonitor, async |_, mut peer| {
+            let before = peer.ask("state.get", json!({})).await;
+            let runners = &before["result"]["runners"];
+            let activity = &before["result"]["activity"];
+            assert_eq!(runners["reason"]["code"], reason);
+            assert_eq!(finish(&mut peer, json!({})).await["state"], "succeeded");
+            let after = peer.ask("state.get", json!({})).await;
+            assert_eq!(after["result"]["runners"], *runners);
+            assert_eq!(after["result"]["activity"], *activity);
+
+            let gate = Rc::new(Notify::new());
+            case.backend.state.borrow_mut().export_gate = Some(gate.clone());
+            case.backend.retained().adopt("ended", &record("old"));
+            let reply = peer.ask(COLLECT, json!({"accept":"any"})).await;
+            let operation = &reply["result"]["operation"];
+            let during = peer.ask("state.get", json!({})).await;
+            assert_eq!(during["result"]["runners"], *runners);
+            assert_eq!(during["result"]["activity"], json!({
+                "word":"collecting", "operation":operation["id"], "since":operation["started_at"]
+            }));
+            gate.notify_one();
+            assert_eq!(wait_for(&mut peer, &reply).await["state"], "succeeded");
+            let after = peer.ask("state.get", json!({})).await;
+            assert_eq!(after["result"]["runners"], *runners);
+            assert_eq!(after["result"]["activity"], *activity);
+        }).await;
+    }
+}
+
 #[tokio::test(start_paused = true)]
 async fn admission_rechecks_the_names_after_counting_and_skips_running_and_claimed_targets() {
     let case = Case::new();

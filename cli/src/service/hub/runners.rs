@@ -28,7 +28,7 @@ pub(in crate::service) enum CheckImage {
 pub(in crate::service) struct Fleet {
     pub diagnostics: Option<Reply>,
     count: Option<collection::Pending>,
-    pub collecting: Option<String>,
+    pub collecting: Option<(String, SystemTime)>,
     pub deferred_end: Option<Event>,
     pub active: bool,
     pub turn: Arc<tokio::sync::Mutex<()>>,
@@ -131,8 +131,6 @@ impl Fleet {
                 )
             } else if let Some(wait) = &self.waiting {
                 ("waiting", Some(wait.id.clone()))
-            } else if let Some(id) = &self.collecting {
-                ("collecting", Some(id.clone()))
             } else if self.applying {
                 ("applying", self.apply_id.clone())
             } else if self.starting.is_some()
@@ -151,12 +149,21 @@ impl Fleet {
             };
             state.runners.wanted =
                 self.active && (self.restart.is_some() || (!self.draining && !self.stopping));
-            state.runners.running = self.active
-                && !self.stopping
-                && matches!(word, "none" | "waiting" | "applying" | "collecting");
+            state.runners.running =
+                self.active && !self.stopping && matches!(word, "none" | "waiting" | "applying");
             state.runners.reason.clone_from(&self.reason);
             state.runners.restart_due = self.retry.map(|(_, due)| rfc3339(due));
             state.removed.clone_from(&self.removed);
+        }
+        if !self.stopping
+            && self.waiting.is_none()
+            && let Some((id, since)) = &self.collecting
+        {
+            state.activity = Activity {
+                word: "collecting".into(),
+                since: rfc3339(*since),
+                operation: Some(id.clone()),
+            };
         }
         if !self.pools.is_empty() {
             state.pools.clone_from(&self.pools);

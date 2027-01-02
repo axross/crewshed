@@ -213,8 +213,11 @@ it does to the `docker` clients.
   outside the subset, a deadline, or a closed pipe. Containment needs no exit code
   of its own: the Job Object on Windows and the liveness pipe on Unix are in place
   before the child starts.
-- **Bounded output.** The child prints only those two lines. On standard error it
-  writes at most the one line a panic gives, which names only the code location.
+- **Bounded output.** A managed export prints at most three lines on standard
+  output. It prints `sink`, `admitted` and `bundles` in that order. A standalone export
+  prints at most `admitted` and `bundles`. A full sink skips `admitted`.
+  A count prints `bundles` followed by an optional `sink` line. On standard
+  error the child writes at most one panic line, which names only the code location.
   The library never prints or logs the evidence: a warning names only the pool, the
   container, and the gap.
 

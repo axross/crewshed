@@ -9,7 +9,7 @@ use tokio::time::Instant;
 use super::diagnostics::{COUNT_WITHIN, PARALLEL_COUNTS};
 use super::{Event, Task};
 use crate::runtime::backend::{Backend, DiagnosticRecord, ExportOutcome};
-use crate::runtime::diagnostic::{BUNDLE_QUOTA, StopClock, finalize_claimed, join_all};
+use crate::runtime::diagnostic::{BUNDLE_QUOTA, StopClock, finalize_batch, join_all};
 use crate::runtime::log::Log;
 
 type Destination = (String, String);
@@ -130,10 +130,10 @@ pub(super) fn collect<'a>(backend: &'a impl Backend, log: &'a dyn Log) -> Task<'
                 name,
                 export: export::MANUAL_RECOVERY.into(),
                 removed: false,
-                stop_failed: false,
             });
         }
-        for item in finalize_claimed(backend, log, claims, clock).await {
+        let batch = finalize_batch(backend, log, claims, clock).await;
+        for item in batch.acted {
             let export = match item.finalized.export {
                 ExportOutcome::Complete => export::COMPLETE,
                 ExportOutcome::Gap => export::GAP,
@@ -149,11 +149,11 @@ pub(super) fn collect<'a>(backend: &'a impl Backend, log: &'a dyn Log) -> Task<'
                     name: item.name,
                     export: export.into(),
                     removed: item.finalized.removed,
-                    stop_failed: item.stop_failed,
                 });
         }
-        Event::Collected(
-            pools
+        Event::Collected {
+            stop_failed: batch.stop_failed,
+            pools: pools
                 .into_iter()
                 .map(|(pool, outcomes)| {
                     let written = outcomes
@@ -171,6 +171,6 @@ pub(super) fn collect<'a>(backend: &'a impl Backend, log: &'a dyn Log) -> Task<'
                     }
                 })
                 .collect(),
-        )
+        }
     })
 }

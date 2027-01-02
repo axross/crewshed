@@ -851,23 +851,19 @@ impl<C: Clock> Backend for DockerBackend<C> {
         &self.retained
     }
 
-    /// exports the container into its record's sink by `deadline`, once the pool's
-    /// admission lock is free. an export that cannot take it by then fails.
+    /// exports the container into its record's sink by `deadline`, including the
+    /// wait for admission to that pool and folder.
     async fn export_diagnostic(
         &self,
         name: &str,
         record: &DiagnosticRecord,
         deadline: tokio::time::Instant,
     ) -> Exported {
-        let lock = self.exports.admission(record);
-        let Ok(admission) = tokio::time::timeout_at(deadline, lock.lock()).await else {
-            return Exported::FAILED;
-        };
         let request = self
             .exports
             .request(record, Some(name.to_string()), None, deadline);
         let command = self.exporter(&request);
-        self.exports.run(command, deadline, Some(admission)).await
+        self.exports.run(command, deadline, &record.pool).await
     }
 
     async fn inspect_bundles(

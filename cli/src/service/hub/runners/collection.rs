@@ -6,8 +6,8 @@ const METHOD: &str = "diagnostics.collect";
 const MAX_PENDING: usize = 32;
 
 pub(super) struct Pending {
-    key: Option<String>,
-    requests: Vec<(ClientInfo, CollectParams, Reply)>,
+    params: CollectParams,
+    requests: Vec<(ClientInfo, Reply)>,
 }
 
 impl Fleet {
@@ -40,26 +40,24 @@ impl Hub {
         }
         if let Some(pending) = &mut self.fleet.count {
             if params.request_key.is_some()
-                && params.request_key == pending.key
+                && params == pending.params
                 && pending.requests.len() < MAX_PENDING
             {
-                pending.requests.push((origin, params, reply));
+                pending.requests.push((origin, reply));
             } else {
                 reply.send(Err::<(), _>(busy()));
             }
             return;
         }
         self.fleet.count = Some(Pending {
-            key: params.request_key.clone(),
-            requests: vec![(origin, params, reply)],
+            params,
+            requests: vec![(origin, reply)],
         });
     }
 
     pub(in crate::service::hub) fn drop_abandoned_counts(&mut self) {
         if let Some(pending) = &mut self.fleet.count {
-            pending
-                .requests
-                .retain(|(_, _, reply)| !reply.to.is_closed());
+            pending.requests.retain(|(_, reply)| !reply.to.is_closed());
             if pending.requests.is_empty() {
                 self.fleet.count = None;
             }
@@ -68,7 +66,7 @@ impl Hub {
 
     pub(in crate::service::hub) fn abandon_count(&mut self) {
         if let Some(pending) = self.fleet.count.take() {
-            for (_, _, reply) in pending.requests {
+            for (_, reply) in pending.requests {
                 reply.send(Err::<(), _>(busy()));
             }
         }
@@ -78,8 +76,9 @@ impl Hub {
         let Some(pending) = self.fleet.count.take() else {
             return;
         };
-        for (origin, params, reply) in pending.requests {
-            if let Some(key) = &pending.key {
+        let params = pending.params;
+        for (origin, reply) in pending.requests {
+            if let Some(key) = &params.request_key {
                 match self.operations.repeated(key, METHOD, "") {
                     Ok(Some(operation)) if !params.preview => {
                         reply.send(Ok(OneOperation { operation }));
@@ -110,9 +109,9 @@ impl Hub {
             };
             let now = SystemTime::now();
             let id = self.operations.start(METHOD, origin, None, now);
-            if let Some(key) = params.request_key {
+            if let Some(key) = &params.request_key {
                 self.operations
-                    .remember(key, METHOD, String::new(), id.clone());
+                    .remember(key.clone(), METHOD, String::new(), id.clone());
             }
             self.operations.progress(
                 &id,
@@ -124,18 +123,18 @@ impl Hub {
         }
     }
 
-    pub(super) fn collected(&mut self, pools: Vec<CollectionPool>) {
+    pub(super) fn collected(&mut self, pools: Vec<CollectionPool>, stop_failed: bool) {
         let Some(id) = self.fleet.collecting.take() else {
             return;
         };
-        let failed = pools.iter().flat_map(|pool| &pool.outcomes).any(|item| {
-            !item.removed
-                || item.stop_failed
-                || !matches!(
-                    item.export.as_str(),
-                    export::COMPLETE | export::ALREADY_EXPORTED
-                )
-        });
+        let failed = stop_failed
+            || pools.iter().flat_map(|pool| &pool.outcomes).any(|item| {
+                !item.removed
+                    || !matches!(
+                        item.export.as_str(),
+                        export::COMPLETE | export::ALREADY_EXPORTED
+                    )
+            });
         if !self.fleet.stopping && !self.fleet.draining {
             self.fleet.since = Some(SystemTime::now());
         }
@@ -155,6 +154,7 @@ impl Hub {
             },
             result: Some(Report {
                 pools: Some(pools),
+                stop_failed: Some(stop_failed),
                 ..Report::default()
             }),
             error,

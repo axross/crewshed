@@ -37,6 +37,7 @@ pub const ADMITTED: &str = "admitted";
 pub const BUNDLES: &str = "bundles ";
 
 pub(crate) const SINK_ID: &str = "sink ";
+pub(crate) const PERMIT: u8 = 1;
 
 /// what one run of the exporter does.
 #[derive(Debug, Clone, PartialEq, Eq)]

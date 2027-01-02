@@ -81,7 +81,10 @@ pub(in crate::service) struct Fleet {
 pub(in crate::service) enum Event {
     Refresh,
     Counted(Result<Box<Loss>, Box<RpcError>>),
-    Collected(Vec<crewshed_client::operation::CollectionPool>),
+    Collected {
+        pools: Vec<crewshed_client::operation::CollectionPool>,
+        stop_failed: bool,
+    },
     ImageChecked(Result<Vec<crate::profile::Os>, ReasonCode>),
     Applied(Result<(), ReasonCode>),
     Checked(Result<Vec<RunnerRef>, ReasonCode>),
@@ -465,8 +468,8 @@ impl Hub {
         match event {
             Event::Refresh => {}
             Event::Counted(loss) => self.counted(loss),
-            Event::Collected(pools) => {
-                self.collected(pools);
+            Event::Collected { pools, stop_failed } => {
+                self.collected(pools, stop_failed);
                 if let Some(ended) = self.fleet.deferred_end.take() {
                     return self.event(ended);
                 }

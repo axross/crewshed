@@ -10,7 +10,7 @@
 mod support;
 
 use std::fs;
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
@@ -416,6 +416,67 @@ async fn a_count_reads_the_pools_bundles_or_gives_none() {
         None,
         "without an exporter nothing is counted"
     );
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_stalled_admission_leaves_the_same_pools_other_folder_free() {
+    let fake = Fake::exporting_with(FAKE_DOCKER);
+    fake.script("slow_admission", "yes");
+    let old = record(Path::new("slow"), false);
+    let new = record(Path::new("healthy"), false);
+    let deadline = Instant::now() + Duration::from_secs(6);
+    let (stalled, healthy) = tokio::join!(
+        fake.backend.export_diagnostic(NAME, &old, deadline),
+        async {
+            while !fake.dir.path().join("slow_allowed").exists() {
+                assert!(Instant::now() < deadline);
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            fake.backend.export_diagnostic(OTHER, &new, deadline).await
+        }
+    );
+    assert!(healthy.admitted);
+    assert!(stalled.admitted);
+}
+
+#[test]
+fn a_managed_worker_needs_a_permit_and_the_same_checked_folder() {
+    for replace in [false, true] {
+        let scratch = TempDir::new();
+        let sink = private_sink(&scratch);
+        let request = ExportRequest {
+            pool: "d".to_string(),
+            container: Some(NAME.to_string()),
+            vm: None,
+            directory: sink.to_str().unwrap().to_string(),
+            raw_records: false,
+            checkout: None,
+            deadline: Duration::from_secs(5),
+        };
+        let mut args = request.arguments(FAKE_DOCKER.as_ref());
+        args.insert(1, "--wait-for-admission".into());
+        let mut child = Command::new(COMMANDS_HELPER)
+            .args(args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+        assert!(lines.next().unwrap().unwrap().starts_with("sink "));
+        assert!(bundles(&sink).is_empty());
+        let mut input = child.stdin.take();
+        if replace {
+            fs::rename(&sink, sink.with_file_name("former")).unwrap();
+            let _replacement = private_sink(&scratch);
+            input.as_mut().unwrap().write_all(&[1]).unwrap();
+        } else {
+            drop(input);
+        }
+        assert_eq!(child.wait().unwrap().code(), Some(1));
+        assert!(lines.next().is_none());
+        assert!(bundles(&sink).is_empty());
+    }
 }
 
 /// the exporter child itself: when its standard input closes, as it does when its

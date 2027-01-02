@@ -185,6 +185,7 @@ fn operation() -> Operation {
             failed_jobs: Some(vec![runner_ref()]),
             leftovers: Some(vec![leftover()]),
             pools: None,
+            stop_failed: None,
         }),
         error: Some(Box::new(error_data())),
         cancelled_by: Some(CancelledBy {
@@ -951,8 +952,8 @@ fn an_unfamiliar_export_word_keeps_the_whole_operation_list_readable() {
     collection["method"] = json!("diagnostics.collect");
     collection["state"] = json!("succeeded");
     collection["finished_at"] = collection["started_at"].clone();
-    collection["result"] = json!({"pools":[{"pool":"d","written":1,"removed":1,"outcomes":[
-        {"name":"job","export":"new_word","removed":true,"stop_failed":false}
+    collection["result"] = json!({"stop_failed":false,"pools":[{"pool":"d","written":1,"removed":1,"outcomes":[
+        {"name":"job","export":"new_word","removed":true}
     ]}]});
     let value = json!({"operations":[operation(), collection]});
     let list: Operations = serde_json::from_value(value.clone()).unwrap();

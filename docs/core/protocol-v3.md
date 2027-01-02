@@ -503,6 +503,10 @@ an export requires fresh confirmation. So does a change to a worse row
 higher in the table. An improvement alone needs no new confirmation.
 Repeated entries for a pool give `invalid_parameter`.
 
+While a count is pending, only a request with the same key, `preview` and
+`accept` can share it. Other collection requests get `busy`. After acceptance,
+[the usual key rules](#operations) apply.
+
 Counts reserve no space. After acceptance, all targets share one 24-second
 deadline. The core attempts removal even after an export fails. A failed
 removal leaves the target for retry. Once the sink admits a bundle, retrying
@@ -510,13 +514,16 @@ removal needs no new bundle.
 
 The running operation reports the target count in `progress.message`.
 The finished operation keeps `result.pools` even on failure.
+`result.stop_failed` is true if the batch stop failed. It does not identify
+which targets failed to stop. If no target needed a stop, the flag is false.
+
 Each entry names the `pool`. The following fields count completed work and describe each target.
 
-| Field      | Meaning                                                                                          |
-| ---------- | ------------------------------------------------------------------------------------------------ |
-| `written`  | New bundles with export outcome `complete` or `gap` only                                         |
-| `removed`  | Targets removed                                                                                  |
-| `outcomes` | One entry per target with its `name`, `export` outcome and the flags `removed` and `stop_failed` |
+| Field      | Meaning                                                                   |
+| ---------- | ------------------------------------------------------------------------- |
+| `written`  | New bundles with export outcome `complete` or `gap` only                  |
+| `removed`  | Targets removed                                                           |
+| `outcomes` | One entry per target with its `name`, `export` outcome and `removed` flag |
 
 A partial bundle left by a failed export uses room but adds nothing to
 `written`. After admission, a removal retry reports `already_exported` and

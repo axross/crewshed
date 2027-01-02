@@ -1445,7 +1445,7 @@ impl<C: Clock> Backend for TartBackend<C> {
     }
 
     /// exports the container's evidence from its VM into its record's sink by
-    /// `deadline`, once the pool's admission lock is free: the exporter child
+    /// `deadline`, including the wait for admission to that pool and folder. the child
     /// reads it with `tart exec <vm> docker inspect` and `docker cp`. A container
     /// whose VM is gone, or that cannot take the lock by then, fails the export.
     async fn export_diagnostic(
@@ -1457,15 +1457,11 @@ impl<C: Clock> Backend for TartBackend<C> {
         let Some(vm) = self.vm_of_container(name) else {
             return Exported::FAILED;
         };
-        let lock = self.exports.admission(record);
-        let Ok(admission) = tokio::time::timeout_at(deadline, lock.lock()).await else {
-            return Exported::FAILED;
-        };
         let request = self
             .exports
             .request(record, Some(name.to_string()), Some(vm), deadline);
         let command = self.exporter(&request);
-        self.exports.run(command, deadline, Some(admission)).await
+        self.exports.run(command, deadline, &record.pool).await
     }
 
     async fn inspect_bundles(

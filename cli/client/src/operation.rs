@@ -77,6 +77,8 @@ pub struct Report {
     pub leftovers: Option<Vec<Leftover>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pools: Option<Vec<CollectionPool>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stop_failed: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -92,7 +94,6 @@ pub struct CollectionOutcome {
     pub name: String,
     pub export: String,
     pub removed: bool,
-    pub stop_failed: bool,
 }
 
 /// the export words this version produces. readers also accept future words.

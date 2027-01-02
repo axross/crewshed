@@ -8,10 +8,10 @@ use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::path::PathBuf;
 use std::process::Stdio;
-use std::rc::Rc;
+use std::sync::{Arc, Weak};
 use std::time::Duration;
 
-use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::process::Command;
 use tokio::time::Instant;
 
@@ -26,9 +26,8 @@ pub const EXPORTER_TERMINATION: Duration = Duration::from_secs(1);
 
 const MAX_EXPORTER_LINE_BYTES: u64 = 64;
 
-/// the admission lock of one pool, held by an export until its child has
-/// created the bundle.
-pub(crate) type Admission = Rc<tokio::sync::Mutex<()>>;
+type Destination = (String, (u64, u64));
+type Admission = tokio::sync::Mutex<()>;
 
 /// a backend's exporter children and the admission locks of the sinks they write.
 pub(crate) struct Exports {
@@ -37,7 +36,7 @@ pub(crate) struct Exports {
     program: Option<PathBuf>,
     /// the checkout every sink must lie outside, when one was found.
     checkout: Option<PathBuf>,
-    admissions: RefCell<BTreeMap<String, Admission>>,
+    admissions: RefCell<BTreeMap<Destination, Weak<Admission>>>,
 }
 
 impl Exports {
@@ -49,14 +48,17 @@ impl Exports {
         }
     }
 
-    /// different spellings of one private folder must share the count-and-create lock.
-    /// exports to distinct folders of this pool also share that brief wait.
-    pub fn admission(&self, record: &DiagnosticRecord) -> Admission {
-        self.admissions
-            .borrow_mut()
-            .entry(record.pool.clone())
-            .or_default()
-            .clone()
+    // the worker checks the folder before sending its identity. unrelated folders
+    // do not wait on each other, even when one of them never answers.
+    fn admission(&self, pool: &str, id: (u64, u64)) -> Arc<Admission> {
+        let mut locks = self.admissions.borrow_mut();
+        locks.retain(|_, lock| lock.strong_count() > 0);
+        let entry = locks.entry((pool.to_string(), id)).or_default();
+        entry.upgrade().unwrap_or_else(|| {
+            let lock = Arc::new(Admission::new(()));
+            *entry = Arc::downgrade(&lock);
+            lock
+        })
     }
 
     /// the exporter request for `record`'s sink; no `container` only counts its
@@ -87,8 +89,12 @@ impl Exports {
     /// the backend has no program to run.
     pub fn command(&self, request: &ExportRequest, client: &OsStr) -> Option<Command> {
         let mut command = Command::new(self.program.as_ref()?);
+        let mut arguments = request.arguments(client);
+        if request.container.is_some() {
+            arguments.insert(1, "--wait-for-admission".into());
+        }
         command
-            .args(request.arguments(client))
+            .args(arguments)
             .env_remove(JIT_VARIABLE)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -102,14 +108,9 @@ impl Exports {
     }
 
     /// runs the exporter child `command` starts until it ends or `deadline` passes;
-    /// `admission` is released once the child has created the bundle or ended.
-    pub async fn run(
-        &self,
-        command: Option<Command>,
-        deadline: Instant,
-        admission: Option<tokio::sync::MutexGuard<'_, ()>>,
-    ) -> Exported {
-        self.observe(command, deadline, admission, &mut None).await
+    /// the lock is released once the child has created the bundle or ended.
+    pub async fn run(&self, command: Option<Command>, deadline: Instant, pool: &str) -> Exported {
+        self.observe(command, deadline, Some(pool), &mut None).await
     }
 
     pub async fn count(&self, command: Option<Command>, deadline: Instant) -> Option<BundleCount> {
@@ -125,13 +126,14 @@ impl Exports {
         &self,
         command: Option<Command>,
         deadline: Instant,
-        mut admission: Option<tokio::sync::MutexGuard<'_, ()>>,
+        pool: Option<&str>,
         sink: &mut Option<(u64, u64)>,
     ) -> Exported {
         let Some(mut child) = command.and_then(|mut command| command.spawn().ok()) else {
             return Exported::FAILED;
         };
-        let liveness = child.stdin.take();
+        let mut liveness = child.stdin.take();
+        let mut admission = None;
         let stdout = child.stdout.take();
         let (admitted, bundles) = (Cell::new(false), Cell::new(None));
         let reading = async {
@@ -158,16 +160,23 @@ impl Exports {
                         *sink = id.split_once(' ').and_then(|(volume, directory)| {
                             Some((volume.parse().ok()?, directory.parse().ok()?))
                         });
+                        if let Some(pool) = pool {
+                            let id = (*sink)?;
+                            admission = Some(self.admission(pool, id).lock_owned().await);
+                            liveness
+                                .as_mut()?
+                                .write_all(&[crate::diagnostics::PERMIT])
+                                .await
+                                .ok()?;
+                        }
                     }
                 }
             }
-            admission.take();
             child.wait().await.ok()
         };
         let outcome = match tokio::time::timeout_at(deadline, reading).await {
             Ok(Some(status)) => outcome_of_exit(status.code()),
-            Ok(None) => ExportOutcome::Failed,
-            Err(_) => {
+            Ok(None) | Err(_) => {
                 drop(liveness);
                 if tokio::time::timeout(EXPORTER_TERMINATION, child.wait())
                     .await

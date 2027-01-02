@@ -302,20 +302,24 @@ async fn gaps_and_manual_recovery_fail_even_when_every_managed_container_was_rem
     ]
     .into();
     case.serve(&NoMonitor, async |_, mut peer| {
-        let result = finish(&mut peer,json!({"accept":"any"})).await;
+        let result = finish(&mut peer, json!({"accept":"any"})).await;
         failed(&result);
-        assert_eq!(result["result"]["pools"],json!([
-            {"pool":"d","written":1,"removed":3,"outcomes":[
-                {"name":"a","export":"gap","removed":true,"stop_failed":false},
-                {"name":"b","export":"failed","removed":true,"stop_failed":false},
-                {"name":"c","export":"sink_full","removed":true,"stop_failed":false}]},
-            {"pool":"r","written":0,"removed":0,"outcomes":[
-                {"name":"manual","export":"manual_recovery","removed":false,"stop_failed":false}]}
-        ]));
+        assert_eq!(
+            result["result"]["pools"],
+            json!([
+                {"pool":"d","written":1,"removed":3,"outcomes":[
+                    {"name":"a","export":"gap","removed":true},
+                    {"name":"b","export":"failed","removed":true},
+                    {"name":"c","export":"sink_full","removed":true}]},
+                {"pool":"r","written":0,"removed":0,"outcomes":[
+                    {"name":"manual","export":"manual_recovery","removed":false}]}
+            ])
+        );
         assert!(retained.names().is_empty());
-        failed(&finish(&mut peer,json!({})).await);
-        assert_eq!(retained.unmanaged(),[("r".into(),"manual".into())]);
-    }).await;
+        failed(&finish(&mut peer, json!({})).await);
+        assert_eq!(retained.unmanaged(), [("r".into(), "manual".into())]);
+    })
+    .await;
 }
 
 #[tokio::test]
@@ -340,11 +344,12 @@ async fn each_gap_fails_even_when_removal_succeeds() {
         case.serve(&NoMonitor, async |_, mut peer| {
             let result = finish(&mut peer, json!({"accept":"any"})).await;
             failed(&result);
+            assert_eq!(result["result"]["stop_failed"], stop_failed);
             assert_eq!(
                 result["result"]["pools"],
                 json!([{
                     "pool":"d","written":written,"removed":1,"outcomes":[
-                        {"name":"ended","export":word,"removed":true,"stop_failed":stop_failed}
+                        {"name":"ended","export":word,"removed":true}
                     ]
                 }])
             );
@@ -352,6 +357,30 @@ async fn each_gap_fails_even_when_removal_succeeds() {
         })
         .await;
     }
+}
+
+#[tokio::test]
+async fn a_failed_batch_stop_does_not_claim_that_each_target_failed_to_stop() {
+    let case = Case::new();
+    case.backend.retained().adopt("one", &record("old"));
+    let mut second = record("new");
+    second.pool = "second".into();
+    case.backend.retained().adopt("two", &second);
+    case.backend.state.borrow_mut().stop_error = Some(BackendError::new("one group unavailable"));
+    case.serve(&NoMonitor, async |_, mut peer| {
+        let result = finish(&mut peer, json!({"accept":"any"})).await;
+        failed(&result);
+        assert_eq!(result["result"]["stop_failed"], true);
+        let pools = result["result"]["pools"].as_array().unwrap();
+        assert_eq!(pools.len(), 2);
+        for (pool, name) in pools.iter().zip(["one", "two"]) {
+            assert_eq!(
+                pool["outcomes"],
+                json!([{"name":name,"export":"complete","removed":true}])
+            );
+        }
+    })
+    .await;
 }
 
 #[tokio::test]
@@ -436,6 +465,46 @@ async fn removal_retry_needs_no_room_and_writes_no_second_bundle() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn an_execution_cannot_join_an_earlier_preview_or_another_acceptance() {
+    for preview_first in [true, false] {
+        let case = Case::new();
+        case.backend.retained().adopt("ended", &record("old"));
+        case.serve(&NoMonitor, async |shared, mut peer| {
+            let mut other = Peer::connect(&shared, 64 * 1024);
+            other.hello().await;
+            let loss = preview(&mut peer).await;
+            let execute = json!({"request_key":"same","accept":{"loss":loss}});
+            case.backend.state.borrow_mut().stall_counts = true;
+            let mut first = json!({"request_key":"same"});
+            if preview_first {
+                first = execute.clone();
+                first["preview"] = json!(true);
+            }
+            peer.send(COLLECT, first).await;
+            peer.ask("core.status", json!({})).await;
+            let refused = other.ask(COLLECT, execute.clone()).await;
+            assert_eq!(reason(&refused), "busy", "{refused}");
+            peer.read().await;
+            case.backend.state.borrow_mut().stall_counts = false;
+            case.backend
+                .state
+                .borrow_mut()
+                .bundle_counts
+                .push_back(Some(10));
+            let fresh = other.ask(COLLECT, execute).await;
+            assert_eq!(reason(&fresh), "loss_not_accepted", "{fresh}");
+            assert_eq!(
+                fresh["error"]["data"]["preview"]["export_room"][0]["room"],
+                false
+            );
+            assert!(case.backend.retained().contains("ended"));
+            assert!(case.backend.state.borrow().bundles.is_empty());
+        })
+        .await;
+    }
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_shared_count_bounds_waiters_and_drops_abandoned_previews() {
     let case = Case::new();
     case.backend.retained().adopt("ended", &record("old"));
@@ -487,6 +556,8 @@ async fn concurrent_keys_share_one_operation_across_disconnect_and_stops_wait_fo
             assert_eq!(op["state"], "running", "{first}");
             assert!(op["progress"]["message"].is_string());
             drop(peer);
+            let replay = other.ask(COLLECT, json!({"request_key":"one"})).await;
+            assert_eq!(replay["result"], first["result"]);
             let status = other.ask("core.status", json!({})).await;
             assert_eq!(status["result"]["activity"]["word"], "collecting");
             assert_eq!(status["result"]["runners"]["running"], active);

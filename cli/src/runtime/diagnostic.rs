@@ -243,7 +243,6 @@ pub async fn join_all<F: Future>(futures: Vec<F>) -> Vec<F::Output> {
 /// one container a run of [`finalize_claimed`] acted on.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Acted {
-    pub stop_failed: bool,
     pub name: String,
     pub record: DiagnosticRecord,
     pub finalized: Finalized,
@@ -258,8 +257,24 @@ pub async fn finalize_claimed<B: Backend>(
     claims: Vec<Claim<'_>>,
     clock: StopClock,
 ) -> Vec<Acted> {
+    finalize_batch(backend, log, claims, clock).await.acted
+}
+
+#[derive(Default)]
+pub(crate) struct Batch {
+    pub acted: Vec<Acted>,
+    #[cfg(feature = "service")]
+    pub stop_failed: bool,
+}
+
+pub(crate) async fn finalize_batch<B: Backend>(
+    backend: &B,
+    log: &dyn Log,
+    claims: Vec<Claim<'_>>,
+    clock: StopClock,
+) -> Batch {
     if claims.is_empty() {
-        return Vec::new();
+        return Batch::default();
     }
     let names: Vec<String> = claims
         .iter()
@@ -291,7 +306,7 @@ pub async fn finalize_claimed<B: Backend>(
             .collect(),
     )
     .await;
-    claims
+    let acted = claims
         .iter()
         .zip(finalized)
         .map(|(claim, finalized)| {
@@ -300,13 +315,17 @@ pub async fn finalize_claimed<B: Backend>(
                 .retained()
                 .note(claim.record(), claim.name(), &finalized);
             Acted {
-                stop_failed: stopped.is_err(),
                 name: claim.name().to_string(),
                 record: claim.record().clone(),
                 finalized,
             }
         })
-        .collect()
+        .collect();
+    Batch {
+        acted,
+        #[cfg(feature = "service")]
+        stop_failed: stopped.is_err(),
+    }
 }
 
 /// waits until no other path holds the container, then finalises it on `clock` if it

@@ -2,6 +2,7 @@
 
 mod config;
 mod diagnostics;
+mod host;
 mod logs;
 mod offline;
 mod operations;
@@ -32,6 +33,27 @@ type Failure = Box<RpcError>;
 
 // reserve time for starting the command and printing the answer within two seconds
 const READ_WITHIN: Duration = Duration::from_millis(1300);
+
+// longer than the 15 s within which a core answers a query that asks the host
+const QUERY_WITHIN: Duration = Duration::from_secs(25);
+
+/// the answer of `method`, which takes no parameter, from the core that runs.
+async fn ask<T: serde::de::DeserializeOwned>(
+    finder: &Finder,
+    method: &str,
+    output: &mut Output<'_>,
+) -> Result<T, Failure> {
+    read_by(Instant::now() + QUERY_WITHIN, async {
+        let reached = finder.find().await?.ok_or_else(|| Box::new(no_core()))?;
+        require(&reached, method, output)?;
+        reached
+            .connection
+            .call(method, &NoParams {})
+            .await
+            .map_err(unanswered)
+    })
+    .await
+}
 
 async fn read_by<T>(
     deadline: Instant,
@@ -240,6 +262,8 @@ pub async fn execute(
     let ended = match &invocation.verb {
         Verb::DiagnosticPath => diagnostics::path(&finder, invocation, output).await,
         Verb::ListDiagnostics => diagnostics::list(&finder, output).await,
+        Verb::ListImages => host::images(&finder, output).await,
+        Verb::CheckHost => host::check(&finder, output).await,
         Verb::LogPath => logs::path(&finder, output),
         Verb::ListLogs => logs::list(&finder, output).await,
         Verb::ShowLog {

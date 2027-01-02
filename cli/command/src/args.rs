@@ -23,9 +23,7 @@ pub use config::ConfigSource;
 /// the commands of the contract that this version does not have, each with its verbs.
 // TODO(#376): each command leaves this list as the epic's issue for it builds it.
 const LATER: &[(&str, &[&str])] = &[
-    ("images", &["list", "build", "cancel"]),
     ("github", &["status"]),
-    ("host", &["check"]),
     ("update", &["check", "install"]),
     ("licenses", &[]),
 ];
@@ -59,6 +57,8 @@ pub enum Verb {
     ListLogs,
     DiagnosticPath,
     ListDiagnostics,
+    ListImages,
+    CheckHost,
     ShowLog {
         params: crewshed_client::params::LogParams,
         follow: bool,
@@ -365,6 +365,20 @@ fn command() -> Command {
                 .subcommand(Command::new("list").about("Asks the running core for retained names, export folders, bundle counts and remaining capacity"))
                 .subcommand(later("collect", &[])),
         )
+        .subcommand(
+            Command::new("images")
+                .about("Shows the images that the runners start from")
+                .subcommand_required(true)
+                .subcommand(Command::new("list").about("Asks the running core to check each image that the configured pools need"))
+                .subcommand(later("build", &[]))
+                .subcommand(later("cancel", &[])),
+        )
+        .subcommand(
+            Command::new("host")
+                .about("Judges what this computer lacks")
+                .subcommand_required(true)
+                .subcommand(Command::new("check").about("Asks the running core to check the tools and images that the runners need")),
+        )
         .subcommand(config::command())
         .subcommands(LATER.iter().map(|(name, verbs)| later(name, verbs)));
     #[cfg(debug_assertions)]
@@ -418,6 +432,8 @@ fn verb(matches: &ArgMatches) -> Option<Verb> {
         ("logs", "list") => Verb::ListLogs,
         ("diagnostics", "path") => Verb::DiagnosticPath,
         ("diagnostics", "list") => Verb::ListDiagnostics,
+        ("images", "list") => Verb::ListImages,
+        ("host", "check") => Verb::CheckHost,
         ("logs", "show") => Verb::ShowLog {
             params: crewshed_client::params::LogParams {
                 log: args.get_one::<String>("log").cloned(),
@@ -822,11 +838,10 @@ mod tests {
 
     #[test]
     fn a_command_of_a_later_version_is_unsupported() {
-        for (name, verbs) in LATER
-            .iter()
-            .copied()
-            .chain([("diagnostics", &["collect"][..])])
-        {
+        for (name, verbs) in LATER.iter().copied().chain([
+            ("diagnostics", &["collect"][..]),
+            ("images", &["build", "cancel"]),
+        ]) {
             let verbs: Vec<&str> = if verbs.is_empty() {
                 vec![""]
             } else {

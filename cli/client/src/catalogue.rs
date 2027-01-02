@@ -87,6 +87,8 @@ pub fn command_line() -> CommandLine {
         ),
         ("config apply", written::<OrPreview<ConfigApplied>>()),
         ("config reload", written::<OrPreview<ConfigApplied>>()),
+        ("images list", written::<ImageList>()),
+        ("host check", written::<HostCheck>()),
         ("tokens list", written::<Tokens>()),
         ("tokens set", written::<TokenChanged>()),
         ("tokens remove", written::<OrPreview<TokenChanged>>()),

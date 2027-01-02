@@ -43,6 +43,8 @@ release holds. The development build supports these commands, each with
 | `settings`    | `list`, `set`, `unset`                                                                                                 |
 | `logs`        | `path`, `list`, `show` with or without `--follow`                                                                      |
 | `diagnostics` | `path`, `list`                                                                                                         |
+| `images`      | `list`                                                                                                                 |
+| `host`        | `check`                                                                                                                |
 
 `crewshed diagnostics path` reads the local `config.toml` even when the core
 has stopped. It prints each pool with diagnostics enabled and its export folder.
@@ -56,6 +58,13 @@ An earlier job can still point to a different folder for the same pool.
 The command prints `unknown` for counts the core cannot obtain.
 Without a core it exits with code 3. Neither command creates a folder or
 collects evidence.
+
+`crewshed host check` asks the running core
+[what the computer lacks](./protocol-v3.md#logs-diagnostics-and-host-checks) and
+prints every result with its next step. `crewshed images list` prints each
+[image that the configured pools need](./protocol-v3.md#images) with its kind,
+presence, details and warnings. Neither command starts a core: without one, both
+exit with code 3.
 
 `crewshed logs path` prints the local log folder (`path` in JSON).
 `crewshed logs list` prints one core log name per line, newest first.

@@ -1,16 +1,10 @@
-use std::time::Duration;
-
 use crewshed_client::error::{ReasonCode, RpcError};
 use crewshed_client::find::Finder;
-use crewshed_client::params::NoParams;
 use crewshed_client::result::{DiagnosticList, DiagnosticPath, DiagnosticPaths, diagnostic_label};
-use tokio::time::Instant;
 
-use super::{Failure, no_core, offline, read_by, require, unanswered};
+use super::{Failure, QUERY_WITHIN, ask, offline};
 use crate::args::Invocation;
 use crate::output::Output;
-
-const QUERY_WITHIN: Duration = Duration::from_secs(25);
 
 pub(super) async fn path(
     finder: &Finder,
@@ -59,17 +53,7 @@ fn count(number: Option<u32>) -> String {
 }
 
 pub(super) async fn list(finder: &Finder, output: &mut Output<'_>) -> Result<u8, Failure> {
-    let method = "diagnostics.list";
-    let answer: DiagnosticList = read_by(Instant::now() + QUERY_WITHIN, async {
-        let reached = finder.find().await?.ok_or_else(|| Box::new(no_core()))?;
-        require(&reached, method, output)?;
-        reached
-            .connection
-            .call(method, &NoParams {})
-            .await
-            .map_err(unanswered)
-    })
-    .await?;
+    let answer: DiagnosticList = ask(finder, "diagnostics.list", output).await?;
     let answer = answer.for_display()?;
     let mut words = String::new();
     for row in &answer.pools {

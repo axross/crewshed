@@ -422,6 +422,10 @@ fn a_wrong_or_later_command_has_its_exit_code_and_starts_no_core() {
     let ran = rig.run(&["images", "build", PLANTED]);
     ran.refused(15, "unknown_method");
     assert!(!ran.err.contains(PLANTED), "{ran:?}");
+    rig.run(&["images", "cancel", PLANTED])
+        .refused(15, "unknown_method");
+    rig.run(&["host", "check", PLANTED])
+        .refused(2, "invalid_arguments");
     let ran = rig.run(&["logs", "show", PLANTED, "--follow"]);
     ran.refused(9, "invalid_parameter");
     assert!(!ran.err.contains(PLANTED));
@@ -2941,4 +2945,171 @@ fn a_log_follow_crosses_a_stop_and_restart_without_replaying_the_old_file() {
     let after = rig.run(&["runners", "status"]).document();
     assert_eq!(after["run_id"], restarted["run_id"]);
     assert_eq!(before["runners"], after["runners"]);
+}
+
+#[test]
+fn host_check_and_images_list_ask_a_running_core_and_start_none() {
+    let rig = Rig::new();
+    for command in [["host", "check"], ["images", "list"]] {
+        rig.run(&command).refused(3, "no_core");
+    }
+    rig.launched_nothing();
+    rig.started_nothing();
+    if !can_start() {
+        return;
+    }
+    // a core of a test root asks only the programs in its `tools`, and there are none
+    token_configuration(&rig);
+    rig.started();
+    let checked = rig.run(&["host", "check"]);
+    assert_eq!(checked.code, 13, "{checked:?}");
+    let (document, error) = (checked.document(), checked.error());
+    assert_eq!(error["reason"], "check_failed", "{checked:?}");
+    assert_eq!(document["passed"], false);
+    assert!(
+        document["checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|check| check["outcome"] == "failed" && check["next_step"].is_string()),
+        "{document}"
+    );
+    valid("host check", &document);
+    valid("error", &error);
+
+    let listed = rig.run(&["images", "list"]);
+    assert_eq!(listed.code, 0, "{listed:?}");
+    assert_eq!(listed.document()["images"][0]["presence"], "unknown");
+    valid("images list", &listed.document());
+}
+
+/// plays a core of this version that serves `methods`, and answers each of the
+/// `connections` with `result`.
+#[cfg(unix)]
+fn a_core_that_answers(
+    rig: &Rig,
+    methods: &[&str],
+    result: Value,
+    connections: usize,
+) -> std::thread::JoinHandle<()> {
+    use std::io::{BufRead, BufReader, Write};
+
+    let listener = common::channel(rig);
+    let methods = json!(methods);
+    std::thread::spawn(move || {
+        for _ in 0..connections {
+            let (stream, _) = listener.accept().unwrap();
+            let mut stream = BufReader::new(stream);
+            let mut line = String::new();
+            while stream.read_line(&mut line).is_ok_and(|read| read > 0) {
+                let asked: Value = serde_json::from_str(&line).unwrap();
+                let result = if asked["method"] == "core.hello" {
+                    json!({
+                        "version": 3, "core_version": env!("CARGO_PKG_VERSION"),
+                        "run_id": "0", "methods": methods, "topics": []
+                    })
+                } else {
+                    result.clone()
+                };
+                let reply = json!({"jsonrpc":"2.0","id":asked["id"],"result":result});
+                let _ = writeln!(stream.get_mut(), "{reply}");
+                line.clear();
+            }
+        }
+    })
+}
+
+/// the command line at `rig` without `--json`.
+#[cfg(unix)]
+fn words(rig: &Rig, args: &[&str]) -> common::Ran {
+    let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_crewshed"));
+    command.arg("--test-root").arg(&rig.root).args(args);
+    common::ran(&mut command)
+}
+
+#[cfg(unix)]
+#[test]
+fn a_host_check_with_warnings_only_succeeds_and_shows_each_next_step() {
+    let rig = Rig::new();
+    let result = json!({"passed": true, "checks": [
+        {"check": "tart", "outcome": "passed", "message": "Tart runs."},
+        {"check": "image", "name": "golden macOS VM", "outcome": "warning",
+         "message": "The runner is old.", "next_step": "Build it again."},
+    ]});
+    let core = a_core_that_answers(&rig, &["host.check"], result.clone(), 2);
+    let ran = rig.run(&["host", "check"]);
+    assert_eq!(ran.code, 0, "{ran:?}");
+    assert!(ran.err.is_empty(), "{ran:?}");
+    assert_eq!(ran.document(), result);
+    valid("host check", &ran.document());
+    let read = words(&rig, &["host", "check"]);
+    assert_eq!(read.code, 0, "{read:?}");
+    assert_eq!(
+        read.out,
+        "tart: passed. Tart runs.\n\
+         image golden macOS VM: warning. The runner is old.\n  Next: Build it again.\n"
+    );
+    core.join().unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn an_images_list_tells_each_presence_apart_and_says_each_warning_in_words() {
+    let rig = Rig::new();
+    let warned = |code: &str| json!({"code": code, "days": 40, "version": "2.0.0"});
+    let codes = [
+        "not_built_by_crewshed",
+        "packages_old",
+        "image_old",
+        "runner_old",
+        "runner_may_be_newer",
+        "runner_age_unknown",
+        "base_old",
+    ];
+    let image = |name: &str, presence: &str, warnings: Vec<Value>| {
+        json!({"name": name, "kind": "golden_linux", "presence": presence,
+               "lines": [{"name": "built", "value": "then"}], "warnings": warnings})
+    };
+    let result = json!({"images": [
+        image("a", "present", codes.map(warned).to_vec()),
+        image("b", "missing", vec![]),
+        image("c", "unusable", vec![]),
+        image("d", "unknown", vec![]),
+    ]});
+    let core = a_core_that_answers(&rig, &["images.list"], result.clone(), 2);
+    let ran = rig.run(&["images", "list"]);
+    assert_eq!(ran.code, 0, "{ran:?}");
+    assert_eq!(ran.document(), result);
+    let read = words(&rig, &["images", "list"]);
+    assert_eq!(read.code, 0, "{read:?}");
+    for (name, presence) in [
+        ("a", "present"),
+        ("b", "missing"),
+        ("c", "unusable"),
+        ("d", "unknown"),
+    ] {
+        let row = format!("{name}  golden_linux  {presence}\n  built: then\n");
+        assert!(read.out.contains(&row), "{read:?}");
+    }
+    assert_eq!(read.out.matches("  Warning: ").count(), codes.len());
+    for code in codes {
+        assert!(!read.out.contains(code), "not in words: {read:?}");
+    }
+    assert!(
+        read.out
+            .contains("its runner 2.0.0 was released 40 days ago"),
+        "{read:?}"
+    );
+    core.join().unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn a_core_that_does_not_serve_the_host_queries_is_not_asked() {
+    let rig = Rig::new();
+    let core = a_core_that_answers(&rig, &["core.status"], json!({}), 2);
+    for command in [["host", "check"], ["images", "list"]] {
+        rig.run(&command).refused(15, "core_too_old");
+    }
+    core.join().unwrap();
 }

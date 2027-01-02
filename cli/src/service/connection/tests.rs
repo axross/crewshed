@@ -1224,7 +1224,7 @@ async fn a_message_is_written_in_pieces_under_one_time_limit() {
     let limit = Duration::from_secs(10);
     let writing = tokio::spawn(write_frames(pipe.writer(), queued, limit, pending::<()>()));
     let message: Vec<u8> = (0..200_000_u32).map(|n| (n % 251) as u8).collect();
-    let frame = |line: &[u8]| Frame {
+    let frame = |line: &[u8]| Frame::Line {
         line: line.to_vec(),
         last: false,
     };
@@ -1663,4 +1663,81 @@ async fn a_log_event_that_exceeds_the_limit_ends_only_its_subscription() {
         json!({"subscription":id,"reason":"too_large"})
     );
     assert_eq!(peer.ask("core.ping", json!({})).await["result"], json!({}));
+}
+
+impl Delivery {
+    pub(in crate::service) fn document(self) -> Value {
+        let frame = self.frame(MAX_MESSAGE_BYTES).unwrap();
+        serde_json::from_slice(&frame.parts().concat()).unwrap()
+    }
+}
+
+#[test]
+fn thirty_two_readers_share_one_encoded_result_and_keep_individual_message_limits() {
+    use crewshed_client::github::{ScaleSet, Status};
+    use std::cell::Cell;
+
+    struct Counted<'a>(&'a Status, &'a Cell<usize>);
+    impl Serialize for Counted<'_> {
+        fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+            self.1.set(self.1.get() + 1);
+            self.0.serialize(serializer)
+        }
+    }
+
+    let mut status = Status {
+        scale_sets: vec![ScaleSet {
+            pool: "scale".into(),
+            repository: "o/r".into(),
+            name: String::new(),
+            assigned: None,
+            running: None,
+            registered_idle: None,
+        }],
+        ..Default::default()
+    };
+    let empty = json!({"jsonrpc":"2.0","id":0,"result":status});
+    let room = MAX_MESSAGE_BYTES - empty.to_string().len() - 1;
+    for extra in [0, 1] {
+        status.scale_sets[0].name = "x".repeat(room + extra);
+        let (replies, mut clients): (Vec<_>, Vec<_>) = (0..32)
+            .map(|index| {
+                let (to, receiver) = mpsc::unbounded_channel();
+                let id = if index == 31 {
+                    Id::Text("escaped-\"".into())
+                } else {
+                    Id::Number(0.into())
+                };
+                (Reply { id: id.clone(), to }, (id, receiver))
+            })
+            .unzip();
+        let count = Cell::new(0);
+        Reply::share(replies.into_iter(), Ok(Counted(&status, &count)));
+        assert_eq!(count.get(), 1);
+        let mut tails = Vec::new();
+        for (index, (id, receiver)) in clients.iter_mut().enumerate() {
+            let delivery = receiver.try_recv().unwrap();
+            assert_eq!(matches!(delivery, Delivery::Shared(..)), extra == 0);
+            let limit = if index == 30 {
+                MAX_MESSAGE_BYTES - 1
+            } else {
+                MAX_MESSAGE_BYTES
+            };
+            let frame = delivery.frame(limit).unwrap();
+            if extra == 0 && index < 30 {
+                let Frame::Shared { prefix, tail } = frame else {
+                    panic!("result was copied or refused")
+                };
+                assert_eq!(prefix.len() + tail.len(), MAX_MESSAGE_BYTES);
+                assert!(tail.ends_with(b"}\n"));
+                tails.push(tail);
+            } else {
+                let refused: Value = serde_json::from_slice(&frame.parts().concat()).unwrap();
+                assert_eq!(refused["id"], json!(id));
+                assert_eq!(reason(&refused), "answer_too_large");
+                assert!(refused.get("result").is_none());
+            }
+        }
+        assert!(tails.iter().all(|tail| Arc::ptr_eq(tail, &tails[0])));
+    }
 }

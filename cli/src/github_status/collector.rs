@@ -44,6 +44,10 @@ pub const JOBS_PER_PAGE: u32 = 30;
 pub const LOOKUP_TURNS: u32 = 20;
 /// the most pages of one paged read.
 pub const MAX_PAGES: usize = 10;
+// a cancelled refresh can leave a blocking store read running. allow one
+// replacement without letting stalled reads accumulate on every refresh.
+#[cfg(feature = "service")]
+const MAX_TOKEN_READS: usize = 2;
 /// the first wait after a failure, which doubles.
 pub const FAILURE_BACKOFF: Duration = Duration::from_secs(15);
 /// the longest wait after failures.
@@ -396,7 +400,7 @@ impl<'a, F: Fetch> Collector<'a, F> {
             secondary: SECONDARY_BACKOFF,
             published,
             #[cfg(feature = "service")]
-            reads: Arc::new(tokio::sync::Semaphore::new(2)),
+            reads: Arc::new(tokio::sync::Semaphore::new(MAX_TOKEN_READS)),
             shown: BTreeSet::new(),
             shown_organizations: BTreeMap::new(),
             active,

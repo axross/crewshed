@@ -219,10 +219,7 @@ async fn the_read_queue_is_bounded_and_disconnections_release_places() {
         });
     }
     assert_eq!(batch.borrow().len(), 32);
-    assert_eq!(
-        reason(&serde_json::to_value(answers.recv().await.unwrap()).unwrap()),
-        "busy"
-    );
+    assert_eq!(reason(&answers.recv().await.unwrap().document()), "busy");
     drop(answers);
     requests.disconnected();
     assert!(batch.borrow().is_empty());
@@ -300,7 +297,7 @@ async fn a_changed_pending_scope_cannot_cancel_its_neighbors_or_publish_stale_na
                 .unwrap();
         }
         for id in ["first", "second"] {
-            let answer = serde_json::to_value(answers.recv().await.unwrap()).unwrap();
+            let answer = answers.recv().await.unwrap().document();
             assert_eq!(answer["id"], id);
             let repos = &answer["result"]["repositories"];
             for (i, name) in ["a", "replacement", "c"].iter().enumerate() {

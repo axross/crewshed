@@ -8,8 +8,8 @@ use super::*;
 struct Rig {
     hub: Hub,
     waits: Arc<Waits>,
-    to: mpsc::UnboundedSender<Response>,
-    answers: mpsc::UnboundedReceiver<Response>,
+    to: mpsc::UnboundedSender<Delivery>,
+    answers: mpsc::UnboundedReceiver<Delivery>,
     asked: i64,
 }
 
@@ -61,7 +61,7 @@ impl Rig {
 
     fn answered(&mut self) -> Option<Value> {
         let answer = self.answers.try_recv().ok()?;
-        Some(serde_json::to_value(answer).unwrap())
+        Some(answer.document())
     }
 
     fn ask(&mut self, ask: Ask) -> Value {

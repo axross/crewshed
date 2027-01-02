@@ -1,4 +1,4 @@
-use super::{Destination, Hub, Reply, State, TokenStore, errors};
+use super::{Destination, Hub, Reply, State, TokenStore};
 use crate::agent::on_demand::View as Listener;
 use crate::agent::snapshot::{OnDemandInfo, PoolInfo, RunnerInfo, Snapshot};
 use crate::github_status::answer::{Answer, Cause};
@@ -125,14 +125,10 @@ impl Hub {
                 let latest = snapshot(&state.borrow());
                 let status = collector.current(&latest, &listeners.borrow());
                 let _ = tokio::task::spawn_blocking(move || {
-                    let answer = result::project(status)
-                        .for_display()
-                        .and_then(|value| serde_json::to_value(value).map_err(|_| errors::fault()));
-                    for (_, reply) in batch {
-                        if !reply.to.is_closed() {
-                            reply.send_value(answer.clone());
-                        }
-                    }
+                    Reply::share(
+                        batch.into_iter().map(|(_, reply)| reply),
+                        result::project(status).for_display(),
+                    );
                 })
                 .await;
             }

@@ -26,6 +26,7 @@ mod settings;
 mod write;
 
 use super::config::Configured;
+use super::connection::{Delivery, SharedResult};
 use super::errors;
 use super::operations::{Operations, Outcome};
 use super::tokens;
@@ -95,17 +96,34 @@ impl Drop for WaitPlace {
 /// where a request's answer goes.
 pub(super) struct Reply {
     pub id: Id,
-    pub to: mpsc::UnboundedSender<Response>,
+    pub to: mpsc::UnboundedSender<Delivery>,
 }
 
 impl Reply {
     pub(super) fn send<T: Serialize>(self, result: Result<T, Box<RpcError>>) {
         // a connection that has ended takes no answer
-        let _ = self.to.send(response(Some(self.id), result));
+        let _ = self.to.send(Delivery::One(response(Some(self.id), result)));
     }
 
     fn send_value(self, result: Result<serde_json::Value, Box<RpcError>>) {
-        let _ = self.to.send(value_response(Some(self.id), result));
+        let _ = self
+            .to
+            .send(Delivery::One(value_response(Some(self.id), result)));
+    }
+
+    pub(super) fn share<T: Serialize>(
+        replies: impl Iterator<Item = Self>,
+        result: Result<T, Box<RpcError>>,
+    ) {
+        let encoded = result.and_then(|value| SharedResult::encode(&value));
+        for reply in replies.filter(|reply| !reply.to.is_closed()) {
+            match &encoded {
+                Ok(value) => {
+                    let _ = reply.to.send(Delivery::Shared(reply.id, value.clone()));
+                }
+                Err(error) => reply.send(Err::<(), _>(error.clone())),
+            }
+        }
     }
 }
 

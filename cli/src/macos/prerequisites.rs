@@ -52,7 +52,7 @@ pub enum Cause {
     /// Softnet's file is not set up as the host document says.
     Setup,
     /// the program started and could not be waited for, so what it would have answered
-    /// is not known. Its message and what runners do about it are those of [`Missing`].
+    /// is not known. its message and what runners do about it are those of [`Missing`].
     ///
     /// [`Missing`]: Self::Missing
     Unwaited,
@@ -331,7 +331,7 @@ pub(crate) fn check_softnet_file(
     Ok(found)
 }
 
-/// the version of the `softnet` at `found`, whose file has passed.
+/// `found` must have passed `check_softnet_file`.
 pub(crate) async fn check_softnet_version(
     found: &Path,
     path: Option<&OsStr>,

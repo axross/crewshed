@@ -24,7 +24,7 @@
 //!   also prints a long line to standard error;
 //! - `daemon_down` fails every `info`, `image inspect` and `image ls`, each saying on
 //!   standard error that the daemon cannot be reached, and `inspect_fails` and
-//!   `image_ls_fails` fail that one image call the same way. With
+//!   `image_ls_fails` fail that one image call the same way. with
 //!   `info_client_section`, a failing `info` also prints the start of the client's
 //!   own section on standard output, as a real client does.
 //!
@@ -187,8 +187,6 @@ fn info(dir: &Path) -> Result<u8, String> {
     Ok(unreachable_info(dir))
 }
 
-/// fails `info` as [`unreachable_daemon`] does, after the client's own section
-/// where the test asks for it.
 fn unreachable_info(dir: &Path) -> u8 {
     if exists(dir, "info_client_section") {
         let _ = writeln!(std::io::stdout(), "Client:\n Version: 29.0.0");
@@ -196,7 +194,6 @@ fn unreachable_info(dir: &Path) -> u8 {
     unreachable_daemon()
 }
 
-/// fails a call as a client does whose daemon cannot be reached.
 fn unreachable_daemon() -> u8 {
     let _ = writeln!(
         std::io::stderr(),

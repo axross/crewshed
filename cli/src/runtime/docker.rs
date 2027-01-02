@@ -366,8 +366,7 @@ impl<C: Clock> DockerBackend<C> {
         }
     }
 
-    /// runs `docker info` once within `budget`; the error tells a client that cannot
-    /// start from one that gives no answer.
+    /// the error tells a client that cannot start from one that gives no answer.
     pub(crate) async fn info(&self, budget: Duration) -> Result<tart::Captured, TartError> {
         capture_command(self.command(&info_arguments()), None, budget).await
     }

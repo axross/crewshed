@@ -1,9 +1,6 @@
-//! the judgment of what a runner host lacks: Docker and the runner image on a Windows
-//! host; Tart, Softnet, Softnet's file and the golden VMs the pools need on a Mac.
-//! [`check`] gives each check an outcome, a message that names its findings and, for a
-//! warning or a failure, one next step, and [`images`] gives what the image list
-//! shows. Both only read, run their independent reads together and bound every
-//! client; see `docs/core/tart-backend.md` and `docs/core/runner-images.md`.
+//! the judgment of what a runner host lacks. it only reads, runs its independent reads
+//! together and bounds every client; see `docs/core/tart-backend.md` and
+//! `docs/core/runner-images.md`.
 
 use std::ffi::OsStr;
 use std::time::{Duration, SystemTime};
@@ -30,11 +27,10 @@ use crate::runtime::tart::macos::{macos_clone_source, newest_local_golden};
 use crate::runtime::tart::{Captured, TartClient, TartError, VmEntry, golden_check::check_golden};
 use crate::validate::Plan;
 
-/// the host to judge, by the clients it is read with.
 pub enum Host<'a, C = SystemClock> {
-    /// a Windows host, which builds and runs the runner image with Docker.
-    Windows { docker: &'a DockerBackend<C> },
-    /// a Mac, which runs its jobs in Tart VMs.
+    Windows {
+        docker: &'a DockerBackend<C>,
+    },
     Mac {
         /// its `PATH` is also the one Softnet is found on.
         tart: &'a TartClient,
@@ -52,8 +48,7 @@ pub enum Host<'a, C = SystemClock> {
     },
 }
 
-/// the bounds on the reads. The Docker image check is bounded by the backend's own
-/// limits.
+/// the Docker image check is bounded by the backend's own limits, not by these.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Budgets {
     /// the bound on each of `tart --version` and `softnet --version`.
@@ -97,7 +92,7 @@ impl CheckKind {
     }
 }
 
-/// how a check ended, worst last.
+/// declared with the worst last.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Outcome {
     Passed,
@@ -116,7 +111,6 @@ impl Outcome {
     }
 }
 
-/// a program a host needs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Program {
     Docker,
@@ -124,19 +118,14 @@ pub enum Program {
     Softnet,
 }
 
-/// what the operator does about a warning or a failure.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NextStep {
-    /// install the program, Tart and Softnet at the tested version.
     Install(Program),
     StartDocker,
-    /// find out why Tart does not answer.
     AskTart,
     SetUpSoftnet,
     CorrectConfiguration,
-    InspectImage {
-        image: String,
-    },
+    InspectImage { image: String },
     TagImageName,
     UpdateMacos,
     BuildImages,
@@ -208,8 +197,8 @@ impl ImageKind {
         }
     }
 
-    /// what a sentence calls the image `name`. A golden Linux VM has another name and
-    /// holds the image of this one, and the golden macOS VM's name says what it is.
+    /// a golden Linux VM has another name and holds the image of this one, and the golden
+    /// macOS VM's name says what it is.
     fn subject(self, name: &str) -> String {
         match self {
             Self::RunnerImage => format!("the image {name}"),
@@ -218,7 +207,6 @@ impl ImageKind {
         }
     }
 
-    /// what a sentence calls it.
     const fn noun(self) -> &'static str {
         match self {
             Self::RunnerImage => "the image",
@@ -228,14 +216,12 @@ impl ImageKind {
     }
 }
 
-/// whether an image is there and can run jobs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Presence {
     Present,
     Missing,
     /// there, with a contract or golden VM version this release cannot run.
     Unusable,
-    /// it could not be checked.
     Unknown,
 }
 
@@ -251,7 +237,6 @@ impl Presence {
     }
 }
 
-/// a warning about an image's age, runner or base, as data.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Warning {
     /// about the runner image or the golden Linux VM.
@@ -259,7 +244,6 @@ pub enum Warning {
     GoldenMacos(MacosFreshness),
 }
 
-/// one image the pools need, as the image list shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Image {
     pub name: String,
@@ -277,7 +261,6 @@ pub struct Report {
 }
 
 impl Report {
-    /// whether no check failed.
     #[must_use]
     pub fn passed(&self) -> bool {
         self.checks
@@ -286,8 +269,6 @@ impl Report {
     }
 }
 
-/// judges `host` for the configuration in use, or for none, as of `now`: Docker and
-/// the image, or Tart, Softnet, Softnet's file and one image per golden VM.
 pub async fn check<C: Clock>(
     host: &Host<'_, C>,
     plan: Option<&Plan>,
@@ -332,7 +313,6 @@ pub async fn check<C: Clock>(
                     images: Vec::new(),
                 };
             };
-            // an image that could not be checked takes the step of the tart check
             let unread = findings
                 .iter()
                 .filter(|finding| finding.outcome == Outcome::Failed)
@@ -357,8 +337,6 @@ pub async fn check<C: Clock>(
     }
 }
 
-/// the images the configuration in use needs on `host`, as of `now`; none without a
-/// configuration.
 pub async fn images<C: Clock>(
     host: &Host<'_, C>,
     plan: Option<&Plan>,
@@ -398,7 +376,6 @@ pub async fn images<C: Clock>(
 /// first row that matches gives the next step.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 enum Row {
-    /// Docker's client, Tart or Softnet is missing.
     Missing(Program),
     /// a version of Tart or Softnet that does not run, or a newer patch.
     Unfit(Program),
@@ -458,9 +435,9 @@ fn failed(row: Row, text: impl Into<String>) -> Finding {
 /// a row of the table that applies to any finding about an image, and what it says.
 type Condition = (Row, String);
 
-/// the check that `findings` give. The next step comes from the failed findings if
-/// there are any, and else from the warnings; `conditions` are rows that apply to
-/// whatever was found, and alone find nothing.
+/// the next step comes from the failed findings if there are any, and else from the
+/// warnings; `conditions` are rows that apply to whatever was found, and alone find
+/// nothing.
 fn verdict(
     kind: CheckKind,
     name: Option<String>,
@@ -508,7 +485,6 @@ fn verdict(
     }
 }
 
-/// `text` with a capital and a full stop, so several findings read as one message.
 fn sentence(text: &str) -> String {
     let mut characters = text.chars();
     let mut sentence: String = characters
@@ -543,7 +519,6 @@ fn refused(program: Program, name: &str, refusal: Refusal) -> Finding {
     failed(row, refusal.message)
 }
 
-/// the finding of a version read, if any, and the version that runs.
 fn version_finding(
     program: Program,
     name: &str,
@@ -590,7 +565,6 @@ async fn check_windows<C: Clock>(
                 || Row::Unread(name.to_string()),
                 |docker| docker.row.clone(),
             );
-            // a check with no result is put down to what the `docker` check found
             let checked = read.unwrap_or_else(|| {
                 let reason = match &found {
                     Some(docker) if docker.row == Row::Missing(Program::Docker) => {
@@ -611,7 +585,6 @@ async fn check_windows<C: Clock>(
     Report { checks, images }
 }
 
-/// what `docker info` found wrong, if anything.
 fn info_finding(info: Result<Captured, TartError>) -> Option<Finding> {
     let silent = |text: String| Some(failed(Row::Silent(Program::Docker), text));
     match info {
@@ -639,11 +612,10 @@ fn info_finding(info: Result<Captured, TartError>) -> Option<Finding> {
     }
 }
 
-/// what the `tart` check found: what its version read `found`, and that it could not
-/// list its VMs, which a missing Tart says already.
 fn tart_findings(found: Option<Finding>, listing: Option<&TartError>) -> Vec<Finding> {
     let missing = Row::Missing(Program::Tart);
     let is_missing = found.as_ref().is_some_and(|finding| finding.row == missing);
+    // a missing Tart already says that it could not list its VMs
     let unlisted = listing.filter(|_| !is_missing).map(|error| {
         let cause = scrub_error_text(&error.to_string(), "");
         match error {
@@ -657,7 +629,6 @@ fn tart_findings(found: Option<Finding>, listing: Option<&TartError>) -> Vec<Fin
     found.into_iter().chain(unlisted).collect()
 }
 
-/// the one image check of a host without a usable configuration.
 fn no_configuration() -> Check {
     verdict(
         CheckKind::Image,
@@ -671,8 +642,7 @@ fn no_configuration() -> Check {
     )
 }
 
-/// the `softnet` and `permissions` checks. The file is judged first, and a file that
-/// fails is never run.
+/// the file is judged first, and a file that fails is never run.
 async fn softnet_checks(
     path: Option<&OsStr>,
     owner_mode: Option<OwnerMode>,
@@ -723,7 +693,6 @@ async fn softnet_checks(
     )
 }
 
-/// what applies to any image finding while the configured image name is `configured`.
 fn digest_condition(configured: &str) -> Option<Condition> {
     configured.contains('@').then(|| {
         let text =
@@ -749,7 +718,6 @@ impl Judged {
         Self { image, findings }
     }
 
-    /// the image's check, with what applies to any finding about it.
     fn check(&self, conditions: &[Condition]) -> Check {
         let Image { name, kind, .. } = &self.image;
         let passed = sentence(&format!("{} is ready", kind.subject(name)));
@@ -763,8 +731,6 @@ impl Judged {
     }
 }
 
-/// the golden VMs the pools of `plan` run, from one listing, or from none when Tart
-/// gave no listing, and then each could not be checked for the reason `unread` names.
 fn mac_images(
     plan: &Plan,
     entries: Option<&[VmEntry]>,
@@ -798,7 +764,6 @@ fn mac_images(
     judged
 }
 
-/// the runner image or the golden Linux VM, from what its check found.
 fn linux_image(
     name: &str,
     kind: ImageKind,
@@ -871,8 +836,7 @@ fn macos_image(
     Judged::new(image, finding.into_iter().collect())
 }
 
-/// the finding of a warning about an image of `kind`. Its text states what is so; the
-/// next step says what to do about it.
+/// the text states only what is so: the next step says what to do about it.
 fn warning_finding(kind: ImageKind, warning: &Warning) -> Finding {
     let noun = kind.noun();
     let runner = |version: &str, days: u64| {
@@ -924,8 +888,6 @@ fn warning_finding(kind: ImageKind, warning: &Warning) -> Finding {
     }
 }
 
-/// whether a runner of `version` is older than the one a build by this release
-/// installs; a version that cannot be compared is not.
 fn is_older_than_installed(version: &str) -> bool {
     match (
         Version::parse(version),
@@ -1017,7 +979,6 @@ mod tests {
 
     #[test]
     fn the_failed_findings_decide_before_the_warnings_and_every_finding_is_named() {
-        // the warning's row comes first in the table, and the failure still decides
         let check = judged(
             &[
                 warned(Row::Unfit(Program::Tart), "a newer patch"),
@@ -1028,7 +989,6 @@ mod tests {
         assert_eq!(check.outcome, Outcome::Failed);
         assert_eq!(check.next_step, Some(NextStep::BuildImages));
         assert_eq!(check.message, "A newer patch. The image is missing.");
-        // among findings of one outcome the first row of the table decides
         let check = judged(
             &[
                 warned(Row::OldImage, "old"),
@@ -1061,7 +1021,6 @@ mod tests {
         assert_eq!(check.outcome, Outcome::Warned);
         assert_eq!(check.next_step, Some(NextStep::UpdateMacos));
         assert_eq!(check.message, "Old. Update the Mac first.");
-        // an earlier row stays
         let check = judged(&[failed(Row::Missing(Program::Tart), "no tart")], &old_mac);
         assert_eq!(check.next_step, Some(NextStep::Install(Program::Tart)));
     }
@@ -1080,7 +1039,6 @@ mod tests {
         );
         let softnet = refused(Program::Softnet, "Softnet", refusal());
         assert_eq!(softnet.row, Row::SoftnetSetup);
-        // and a listing that could not be waited for is a Tart that does not answer
         let error = TartError::WaitFailed(std::io::Error::other("no child process"));
         let findings = tart_findings(None, Some(&error));
         assert_eq!(findings.len(), 1);

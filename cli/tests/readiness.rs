@@ -1,4 +1,3 @@
-//! the judgment of what a host lacks, against the fake `docker`, `tart` and `softnet`.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -29,7 +28,6 @@ use crewshed_core::validate::{Plan, validate};
 use support::docker::Fake as Docker;
 
 const DAY: u64 = 86_400;
-/// a recorded runner older than the one this release installs.
 const OLDER: &str = "2.337.0";
 const IMAGE: &str = "actions-runner:local";
 
@@ -37,13 +35,10 @@ fn at(seconds: u64) -> SystemTime {
     UNIX_EPOCH + Duration::from_secs(seconds)
 }
 
-/// the day the record gives the release of runner `version`.
 fn release_date(version: &str) -> &'static str {
     release(version).unwrap().released
 }
 
-/// the start of a `YYYY-MM-DD` day in UTC, in Unix seconds, found with the calendar
-/// that stamps a golden macOS VM's name.
 fn day_start(date: &str) -> u64 {
     let stamp = date.replace('-', "");
     (0..)
@@ -55,12 +50,10 @@ fn day_start(date: &str) -> u64 {
         .unwrap()
 }
 
-/// when the runner this release installs was released.
 fn declared_released() -> u64 {
     day_start(release_date(DECLARED_RUNNER_VERSION))
 }
 
-/// a version after the one this release installs, which the record lacks.
 fn newer() -> String {
     let (head, patch) = DECLARED_RUNNER_VERSION.rsplit_once('.').unwrap();
     format!("{head}.{}", patch.parse::<u64>().unwrap() + 1)
@@ -111,7 +104,6 @@ fn image<'a>(report: &'a Report, name: &str) -> &'a Image {
         .unwrap_or_else(|| panic!("no image {name:?} in {:?}", report.images))
 }
 
-/// every check that did not pass names a next step, and every other check none.
 fn assert_steps(report: &Report) {
     for check in &report.checks {
         assert_eq!(
@@ -123,10 +115,8 @@ fn assert_steps(report: &Report) {
     }
 }
 
-/// how a check ended: its outcome and its next step.
 type Ending = (Outcome, Option<NextStep>);
 
-/// the outcome and the next step of a check.
 fn ended(check: &Check) -> Ending {
     (check.outcome, check.next_step.clone())
 }
@@ -141,8 +131,6 @@ fn warning_of(step: NextStep) -> Ending {
     (Outcome::Warned, Some(step))
 }
 
-/// gives the fake engine one image, with this contract and these labels; `None` leaves
-/// a label out.
 fn give_image(
     docker: &Docker,
     reference: &str,
@@ -171,7 +159,6 @@ async fn judge_windows(docker: &Docker, plan: Option<&Plan>, now: u64) -> Report
     report
 }
 
-/// the arguments of every call the fake `docker` received, in order.
 fn docker_calls(docker: &Docker) -> Vec<Vec<String>> {
     (0..)
         .map_while(|number| {
@@ -289,7 +276,6 @@ async fn an_image_warning_gives_the_step_of_the_first_row_it_matches() {
         );
         assert!(report.passed(), "{case}");
     }
-    // an old image with no runner warning is the table's last row
     give_image(
         &docker,
         IMAGE,
@@ -355,7 +341,6 @@ async fn a_runner_warns_from_7_days_after_its_release() {
         image_check(&report, IMAGE).message,
         "The image's runner 2.337.0 was released 7 days ago, and a newer runner may exist."
     );
-    // a warning is listed once, apart from the details
     let details = &image(&report, IMAGE).details;
     assert!(
         details.iter().all(|(field, _)| *field != "warning"),
@@ -383,7 +368,6 @@ async fn a_missing_or_unusable_image_fails_and_asks_for_a_build_whatever_it_warn
     assert_eq!(check.outcome.word(), "failed");
     assert_eq!(image(&report, IMAGE).presence, Presence::Missing);
 
-    // the warning alone would send to a Crewshed update
     give_image(
         &docker,
         IMAGE,
@@ -410,7 +394,6 @@ async fn a_missing_or_unusable_image_fails_and_asks_for_a_build_whatever_it_warn
     assert_eq!(image(&report, IMAGE).presence, Presence::Unusable);
 }
 
-/// a backend whose image check gives up after `image_check_budget`.
 fn impatient_docker(image_check_budget: Duration) -> Docker {
     Docker::with_limits(DockerLimits {
         image_check_budget,
@@ -456,8 +439,6 @@ async fn an_image_a_docker_that_answers_cannot_read_asks_for_an_inspect() {
             (found.presence, found.warnings.len()),
             (Presence::Unknown, 0)
         );
-        // runner starts check the same image: they hear that an image which exists
-        // could not be inspected, and that no result is a Docker that did not answer
         let told = match reason == exists {
             true => exists.to_string(),
             false => format!(
@@ -496,7 +477,6 @@ async fn a_docker_that_is_missing_or_does_not_answer_gives_its_step_to_both_chec
     );
     assert_eq!(image(&report, IMAGE).presence, Presence::Unknown);
 
-    // the same fake, which answers and then stops answering
     let docker = Docker::new();
     let report = judge_windows(&docker, Some(&plan), declared_released()).await;
     assert_eq!(ended(only(&report, CheckKind::Docker)), PASSED);
@@ -505,16 +485,13 @@ async fn a_docker_that_is_missing_or_does_not_answer_gives_its_step_to_both_chec
     let report = judge_windows(&docker, Some(&plan), declared_released()).await;
     let daemon = only(&report, CheckKind::Docker);
     assert_eq!(ended(daemon), failing(NextStep::StartDocker));
-    // the cause alone, not the client's own section on standard output
     assert_eq!(
         daemon.message,
         "`docker info` failed: Cannot connect to the Docker daemon. Is the docker daemon \
          running?"
     );
-    // an image that was read is judged, whatever `info` said
     assert_eq!(image(&report, IMAGE).presence, Presence::Present);
 
-    // a daemon that refuses every call at once
     docker.script("daemon_down", "");
     let report = judge_windows(&docker, Some(&plan), declared_released()).await;
     let silent = failing(NextStep::StartDocker);
@@ -603,7 +580,7 @@ async fn the_images_alone_are_the_checks_images_and_ask_docker_for_nothing_else(
     );
 }
 
-/// `host.check` and `images.list` answer within 15 seconds.
+/// 15 seconds is the limit on the answers of `host.check` and `images.list`.
 #[test]
 fn the_real_bounds_stay_within_15_seconds() {
     let budgets = Budgets::default();
@@ -659,7 +636,6 @@ mod mac {
     const LINUX_AND_MACOS: [&str; 2] = ["linux", "macos"];
     const MACOS_VM: &str = "golden macOS VM";
 
-    /// a base published on the day of the runner this release installs.
     fn base() -> MacosBase {
         MacosBase {
             digest: "sha256:0",
@@ -714,7 +690,6 @@ mod mac {
         mode: 0o4755,
     };
 
-    /// a Mac whose Tart and Softnet answer, with the versions that were tested.
     struct Mac {
         tart: Tart,
         softnet: Softnet,
@@ -737,9 +712,9 @@ mod mac {
             }
         }
 
-        /// replaces Tart with a program that is not there, on the same `PATH`, so
-        /// Softnet stays the stand-in and never one installed on this machine.
         fn lose_tart(&mut self) {
+            // the same `PATH`, so Softnet stays the stand-in and is never one installed
+            // on this machine
             let path = self.softnet.path_with_system(&["bin"]);
             self.tart = Tart::with_config(|config| {
                 config.program = OsString::from("/no/such/tart");
@@ -747,7 +722,6 @@ mod mac {
             });
         }
 
-        /// gives Tart a golden VM of each kind, built at `built` with `runner`.
         fn golden(&self, runner: &str, built: u64) {
             self.vms(&[
                 &linux_vm(runner, built),
@@ -779,7 +753,7 @@ mod mac {
         }
     }
 
-    /// a day after the declared runner's release, when it and the base are fresh.
+    /// neither the runner nor the base is old enough to warn at this time.
     fn now() -> u64 {
         declared_released() + DAY
     }
@@ -831,7 +805,6 @@ mod mac {
             "base-published",
             format!("{}, 1 days ago", release_date(DECLARED_RUNNER_VERSION))
         )));
-        // one listing serves the tart check and both images
         let calls: Vec<_> = mac.tart.invocations();
         assert_eq!(calls.len(), 2, "{calls:?}");
 
@@ -870,7 +843,6 @@ mod mac {
         assert_eq!(mac.softnet.invocations("bin").len(), 1);
         let tart = only(&report, CheckKind::Tart);
         assert_eq!(ended(tart), install);
-        // said once, not again for the listing
         let said = tart.message.matches("could not start:").count();
         assert_eq!(said, 1, "{tart:?}");
         assert_eq!(
@@ -920,18 +892,15 @@ mod mac {
             assert_eq!(image(&report, name).presence, Presence::Unknown);
         }
 
-        // a newer patch beside it: the failure decides, and both are named
         mac.tart.script("version_output", "2.41.2\n");
         let report = mac.judge(&plan(), now()).await;
         let tart = only(&report, CheckKind::Tart);
         assert_eq!(ended(tart), ask);
         assert!(tart.message.contains("newer patch"), "{tart:?}");
-        // the warning's row comes first in the table, and does not reach the images
         for name in [IMAGE, MACOS_VM] {
             assert_eq!(ended(image_check(&report, name)), ask, "{name}");
         }
 
-        // an unsupported version beside it: its row comes first, also for the images
         mac.tart.script("version_output", "2.40.0\n");
         let report = mac.judge(&plan(), now()).await;
         let install = failing(NextStep::Install(Program::Tart));
@@ -994,7 +963,6 @@ mod mac {
         let mut mac = Mac::new();
         mac.golden(DECLARED_RUNNER_VERSION, now());
         assert!(mac.judge(&plan(), now()).await.passed());
-        // the file goes between two checks
         std::fs::remove_file(mac.softnet.directory("bin").join("softnet")).unwrap();
         let report = mac.judge(&plan(), now()).await;
         let install = failing(NextStep::Install(Program::Softnet));
@@ -1023,7 +991,6 @@ mod mac {
             [Warning::GoldenMacos(MacosFreshness::BaseOld { days: 30 })]
         );
 
-        // another golden VM version is unusable
         mac.vms(&[&macos_vm(
             GOLDEN_MACOS_VM_VERSION + 1,
             DECLARED_RUNNER_VERSION,
@@ -1107,7 +1074,6 @@ mod mac {
             for (runner, step) in [
                 (OLDER, NextStep::BuildImages),
                 (DECLARED_RUNNER_VERSION, NextStep::UpdateCrewshed),
-                // one the record lacks, as one newer than this release's is
                 (after.as_str(), NextStep::UpdateCrewshed),
                 ("2.336.0", NextStep::UpdateCrewshed),
             ] {
@@ -1156,7 +1122,6 @@ mod mac {
         let report = mac.judge(&plan(), now()).await;
         assert_eq!(ended(image_check(&report, MACOS_VM)), PASSED, "no finding");
 
-        // a digest's row comes before it, and a missing Tart's before both
         mac.vms(&[]);
         let plan = plan_of("runner@sha256:0", &LINUX_AND_MACOS);
         let report = mac.judge(&plan, now()).await;

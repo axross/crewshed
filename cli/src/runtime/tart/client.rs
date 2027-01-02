@@ -394,7 +394,6 @@ impl TartClient {
         self.list_within(self.config.limits.command_budget).await
     }
 
-    /// [`list`](Self::list) with the bound on the call named.
     pub(crate) async fn list_within(&self, budget: Duration) -> Result<Vec<VmEntry>, TartError> {
         let answer = self
             .capture(&list_arguments(), None, budget)

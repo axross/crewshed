@@ -196,7 +196,6 @@ mod tests {
         );
     }
 
-    /// the runner lines of a golden VM's check, whose facts come from its name alone.
     fn runner_of(runner_version: &str, now: SystemTime) -> (String, Vec<String>) {
         let name = GoldenVmName {
             golden_version: GOLDEN_VM_VERSION,
@@ -220,7 +219,6 @@ mod tests {
 
     #[test]
     fn a_golden_vm_runner_is_as_old_as_the_runner_record_says_whatever_its_version() {
-        // an older runner than the declared one, 61 days after its release
         let released = date_seconds("2026-08-26").unwrap();
         let (runner, warnings) = runner_of(
             "2.337.0",

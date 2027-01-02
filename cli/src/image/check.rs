@@ -363,7 +363,6 @@ pub fn freshness_findings(check: &ImageCheck, now: SystemTime) -> Vec<Freshness>
     findings
 }
 
-/// everything known about the age of the image or golden VM a check found, as of `now`.
 #[must_use]
 pub(crate) fn every_finding(check: &ImageCheck, now: SystemTime) -> Vec<Freshness> {
     let Some(labels) = check.labels() else {

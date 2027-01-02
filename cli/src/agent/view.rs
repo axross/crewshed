@@ -1089,8 +1089,6 @@ mod tests {
         );
     }
 
-    /// the runner warnings of the image entry that `check` gives, in the snapshot of a
-    /// view whose clock is 8 days after the release of runner 2.337.0.
     fn linux_runner_warnings(check: ImageCheck) -> Vec<(String, Option<u64>, Option<String>)> {
         let released = date_seconds(release("2.337.0").unwrap().released).unwrap();
         let mut inner = Inner::new(Phase::Running);
@@ -1118,7 +1116,6 @@ mod tests {
             .collect()
     }
 
-    /// what the check of a listing says that holds one golden Linux VM of `runner`.
     fn golden_linux(runner: &str) -> ImageCheck {
         let name = GoldenVmName {
             golden_version: GOLDEN_VM_VERSION,

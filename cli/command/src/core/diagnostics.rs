@@ -1,10 +1,120 @@
+use std::cell::RefCell;
+
+use crewshed_client::connection::CallError;
 use crewshed_client::error::{ReasonCode, RpcError};
 use crewshed_client::find::Finder;
-use crewshed_client::result::{DiagnosticList, DiagnosticPath, DiagnosticPaths, diagnostic_label};
+use crewshed_client::loss::{Accept, Loss};
+use crewshed_client::params::{CollectParams, NoParams, Params};
+use crewshed_client::result::{
+    DiagnosticList, DiagnosticPath, DiagnosticPaths, OneOperation, OrPreview, diagnostic_label,
+};
 
-use super::{Failure, QUERY_WITHIN, ask, offline};
+use super::{
+    Failure, QUERY_WITHIN, ask, core_program, ensure_started, offline, operations, prompt, require,
+    terminals, unanswered,
+};
 use crate::args::Invocation;
-use crate::output::Output;
+use crate::output::{Output, preview_words};
+
+const COLLECT: &str = "diagnostics.collect";
+
+fn check_preview(preview: &Loss) -> Result<(), Failure> {
+    for item in &preview.evidence {
+        if !item.within_limits()
+            || diagnostic_label(&item.name)? != item.name
+            || diagnostic_label(&item.pool)? != item.pool
+        {
+            return Err(unanswered(CallError::BadAnswer));
+        }
+    }
+    for row in &preview.export_room {
+        if diagnostic_label(&row.pool)? != row.pool {
+            return Err(unanswered(CallError::BadAnswer));
+        }
+    }
+    Ok(())
+}
+
+fn checked_error(error: CallError) -> CallError {
+    if let CallError::Core(ref refusal) = error
+        && let Some(loss) = &refusal.data.preview
+        && check_preview(loss).is_err()
+    {
+        return CallError::BadAnswer;
+    }
+    error
+}
+
+pub(super) async fn collect(
+    finder: &Finder,
+    invocation: &Invocation,
+    mut params: CollectParams,
+    no_wait: bool,
+    output: &mut Output<'_>,
+    waited: &RefCell<Option<String>>,
+) -> Result<u8, Failure> {
+    output.quiet_json();
+    if params.preview {
+        let worded = |error| unanswered(checked_error(error));
+        let answer: OrPreview<OneOperation> = ask(finder, COLLECT, &params, worded, output).await?;
+        let OrPreview::Preview { preview } = &answer else {
+            return Err(unanswered(CallError::BadAnswer));
+        };
+        check_preview(preview)?;
+        output.result(&answer, &preview_words(preview));
+        return Ok(output.done());
+    }
+
+    let reached = if let Some(reached) = finder.find().await? {
+        reached
+    } else {
+        if params.accept == Accept::Nothing {
+            let question = "No core runs. The core attempts removal even if export fails.\n\
+                Start a core and run diagnostics collect on all eligible evidence? [y/N]";
+            if !terminals() || !prompt(output, question).await {
+                return Err(Box::new(RpcError::of(
+                    ReasonCode::NotConfirmed,
+                    "diagnostics collect was not confirmed",
+                    "Start the core to preview the loss, confirm on a terminal or use --yes.",
+                )));
+            }
+            params.accept = Accept::Any;
+        }
+        ensure_started(finder.clone(), core_program(invocation), output).await?
+    };
+    require(&reached, COLLECT, output)?;
+    let request = async |params: &CollectParams| {
+        reached
+            .connection
+            .call::<_, OneOperation>(COLLECT, params)
+            .await
+            .map_err(checked_error)
+    };
+    let mut answer = request(&params).await;
+    if let Err(error) = &answer
+        && let Some(accept) =
+            operations::confirmation(error, &params.accept, COLLECT, output).await?
+    {
+        params.accept = accept;
+        params
+            .check()
+            .map_err(|_| unanswered(CallError::BadAnswer))?;
+        answer = request(&params).await;
+    }
+    let done = answer.map_err(operations::changed)?;
+    if done.operation.method != COLLECT {
+        return Err(operations::changed(CallError::BadAnswer));
+    }
+    operations::finish(
+        finder,
+        reached,
+        operations::Completion::One(done),
+        no_wait,
+        output,
+        waited,
+    )
+    .await
+}
 
 pub(super) async fn path(
     finder: &Finder,
@@ -53,7 +163,8 @@ fn count(number: Option<u32>) -> String {
 }
 
 pub(super) async fn list(finder: &Finder, output: &mut Output<'_>) -> Result<u8, Failure> {
-    let answer: DiagnosticList = ask(finder, "diagnostics.list", output).await?;
+    let answer: DiagnosticList =
+        ask(finder, "diagnostics.list", &NoParams {}, unanswered, output).await?;
     let answer = answer.for_display()?;
     let mut words = String::new();
     for row in &answer.pools {

@@ -42,7 +42,7 @@ release holds. The development build supports these commands, each with
 | `tokens`      | `list`, `set`, `remove`, `verify`                                                                                      |
 | `settings`    | `list`, `set`, `unset`                                                                                                 |
 | `logs`        | `path`, `list`, `show` with or without `--follow`                                                                      |
-| `diagnostics` | `path`, `list`                                                                                                         |
+| `diagnostics` | `path`, `list`, `collect`                                                                                              |
 | `images`      | `list`                                                                                                                 |
 | `host`        | `check`                                                                                                                |
 
@@ -58,6 +58,22 @@ An earlier job can still point to a different folder for the same pool.
 The command prints `unknown` for counts the core cannot obtain.
 Without a core it exits with code 3. Neither command creates a folder or
 collects evidence.
+
+Use `crewshed diagnostics collect --preview` to see which targets the core
+would remove and whether each pool has room for new bundles.
+Without a running core, the preview exits with code 3 and starts nothing.
+
+`crewshed diagnostics collect` attempts removal even if export fails.
+Without a core, [confirmation](#confirmation) covers all eligible evidence
+before the command starts a core. With a running core, a terminal prompt
+accepts only the loss shown.
+
+The command waits and prints the finished operation, including
+[each target's outcome](./protocol-v3.md#logs-diagnostics-and-host-checks).
+An empty collection succeeds. A failed collection exits with code 13,
+even when the core removed every target. With `--json`, read the operation
+from standard output and the error from standard error.
+Use `--no-wait` to print the current operation instead.
 
 `crewshed host check` asks the running core
 [what the computer lacks](./protocol-v3.md#logs-diagnostics-and-host-checks) and

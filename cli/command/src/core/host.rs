@@ -2,14 +2,15 @@
 
 use crewshed_client::error::{ReasonCode, RpcError};
 use crewshed_client::find::Finder;
+use crewshed_client::params::NoParams;
 use crewshed_client::result::{HostCheck, ImageList};
 use crewshed_client::state::{Image, ImageWarning};
 
-use super::{Failure, ask};
+use super::{Failure, ask, unanswered};
 use crate::output::Output;
 
 pub(super) async fn check(finder: &Finder, output: &mut Output<'_>) -> Result<u8, Failure> {
-    let answer: HostCheck = ask(finder, "host.check", output).await?;
+    let answer: HostCheck = ask(finder, "host.check", &NoParams {}, unanswered, output).await?;
     let mut lines = Vec::new();
     for check in &answer.checks {
         let named = check.name.as_deref().map(|name| format!(" {name}"));
@@ -36,7 +37,7 @@ pub(super) async fn check(finder: &Finder, output: &mut Output<'_>) -> Result<u8
 }
 
 pub(super) async fn images(finder: &Finder, output: &mut Output<'_>) -> Result<u8, Failure> {
-    let answer: ImageList = ask(finder, "images.list", output).await?;
+    let answer: ImageList = ask(finder, "images.list", &NoParams {}, unanswered, output).await?;
     output.result(&answer, &described(&answer.images));
     Ok(output.done())
 }

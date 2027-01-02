@@ -38,10 +38,13 @@ const READ_WITHIN: Duration = Duration::from_millis(1300);
 const QUERY_WITHIN: Duration = Duration::from_secs(25);
 const _: () = assert!(QUERY_WITHIN.as_secs() > 15);
 
-/// the answer of `method`, which takes no parameter, from the core that runs.
+/// the answer of `method` from the core that runs. `worded` says what a failed call
+/// is to the command.
 async fn ask<T: serde::de::DeserializeOwned>(
     finder: &Finder,
     method: &str,
+    params: &impl serde::Serialize,
+    worded: impl FnOnce(CallError) -> Failure,
     output: &mut Output<'_>,
 ) -> Result<T, Failure> {
     read_by(Instant::now() + QUERY_WITHIN, async {
@@ -49,9 +52,9 @@ async fn ask<T: serde::de::DeserializeOwned>(
         require(&reached, method, output)?;
         reached
             .connection
-            .call(method, &NoParams {})
+            .call(method, params)
             .await
-            .map_err(unanswered)
+            .map_err(worded)
     })
     .await
 }
@@ -263,6 +266,17 @@ pub async fn execute(
     let ended = match &invocation.verb {
         Verb::DiagnosticPath => diagnostics::path(&finder, invocation, output).await,
         Verb::ListDiagnostics => diagnostics::list(&finder, output).await,
+        Verb::CollectDiagnostics { params, no_wait } => {
+            diagnostics::collect(
+                &finder,
+                invocation,
+                params.clone(),
+                *no_wait,
+                output,
+                waited,
+            )
+            .await
+        }
         Verb::ListImages => host::images(&finder, output).await,
         Verb::CheckHost => host::check(&finder, output).await,
         Verb::LogPath => logs::path(&finder, output),
@@ -360,14 +374,14 @@ fn compare(reached: &Reached, output: &mut Output<'_>) -> Relation {
     let found = relation(core, OWN);
     match found {
         Relation::Same => {}
-        Relation::Older => output.note(&format!(
+        Relation::Older => output.version_notice(format!(
             "the core, version {core}, is older than this command, version {OWN}; run \
              `crewshed core stop` and then `crewshed core start` to run the newer one"
         )),
-        Relation::Newer => output.note(&format!(
+        Relation::Newer => output.version_notice(format!(
             "the core, version {core}, is newer than this command, version {OWN}"
         )),
-        Relation::Other => output.note(&format!(
+        Relation::Other => output.version_notice(format!(
             "the core has another version, {core}, than this command, {OWN}"
         )),
     }

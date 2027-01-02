@@ -7,6 +7,8 @@
     clippy::indexing_slicing
 )]
 
+#[path = "commands/collection.rs"]
+mod collection;
 mod common;
 
 #[path = "../../client/tests/support/schema.rs"]
@@ -1186,8 +1188,6 @@ fn diagnostic_paths_need_no_core_or_existing_destination() {
     valid("error", &invalid.refused(9, "config_invalid"));
     assert!(!invalid.err.contains(PLANTED));
     rig.run(&["diagnostics", "list"]).refused(3, "no_core");
-    rig.run(&["diagnostics", "collect"])
-        .refused(15, "unknown_method");
     rig.launched_nothing();
     rig.started_nothing();
 }

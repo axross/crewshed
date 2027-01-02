@@ -33,6 +33,17 @@ pub fn preview_words(loss: &Loss) -> String {
             item.name, item.pool
         ));
     }
+    for row in &loss.export_room {
+        let room = match row.room {
+            Some(true) => "available",
+            Some(false) => "insufficient",
+            None => "unknown",
+        };
+        lines.push(format!("Export room for {:?}: {room}.", row.pool));
+    }
+    if !loss.export_room.is_empty() {
+        lines.push("The core attempts removal even if export fails.".into());
+    }
     if lines.is_empty() {
         "Nothing would be lost.".into()
     } else {
@@ -70,6 +81,8 @@ pub fn exit_code(category: Category) -> u8 {
 
 pub struct Output<'a> {
     json: bool,
+    quiet: bool,
+    deferred_version: Option<String>,
     out: &'a mut dyn Write,
     err: &'a mut dyn Write,
     /// whether a result did not reach standard output.
@@ -80,6 +93,8 @@ impl<'a> Output<'a> {
     pub fn new(json: bool, out: &'a mut dyn Write, err: &'a mut dyn Write) -> Self {
         Self {
             json,
+            quiet: false,
+            deferred_version: None,
             out,
             err,
             lost: false,
@@ -87,12 +102,31 @@ impl<'a> Output<'a> {
     }
 
     /// the code of a command that did what was asked.
-    pub fn done(&self) -> u8 {
+    pub fn done(&mut self) -> u8 {
+        self.flush_version_notice();
         u8::from(self.lost)
+    }
+
+    pub fn flush_version_notice(&mut self) {
+        if let Some(message) = self.deferred_version.take() {
+            self.notice(&message);
+        }
     }
 
     pub fn json(&self) -> bool {
         self.json
+    }
+
+    pub fn quiet_json(&mut self) {
+        self.quiet = self.json;
+    }
+
+    pub fn version_notice(&mut self, message: String) {
+        if self.quiet {
+            self.deferred_version = Some(message);
+        } else {
+            self.notice(&message);
+        }
     }
 
     pub fn describe(&mut self) -> u8 {
@@ -122,6 +156,13 @@ impl<'a> Output<'a> {
 
     /// a message that is no result and no error.
     pub fn note(&mut self, message: &str) {
+        if self.quiet {
+            return;
+        }
+        self.notice(message);
+    }
+
+    pub fn notice(&mut self, message: &str) {
         // there is nowhere left to report a failure to write this
         let _ = writeln!(self.err, "crewshed: {message}");
     }
@@ -145,9 +186,13 @@ impl<'a> Output<'a> {
     /// prints `error` and gives its exit code.
     pub fn error(&mut self, error: &RpcError) -> u8 {
         if self.json {
+            let message = self
+                .deferred_version
+                .take()
+                .map(|notice| format!("{}\n{notice}", error.message));
             let document = crewshed_client::catalogue::CommandError {
                 data: &error.data,
-                message: &error.message,
+                message: message.as_deref().unwrap_or(&error.message),
             };
             if let Ok(text) = serde_json::to_string(&document) {
                 let _ = writeln!(self.err, "{text}");

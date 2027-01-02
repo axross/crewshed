@@ -42,9 +42,9 @@ defines it, in `runtime::tart`, `golden` and `build::golden`.
   is refused, naming the golden VM; a runner version that differs is not a mismatch.
   A missing golden VM is refused the same way, and the build time drives the
   freshness warnings: a golden VM 7 to 20 days old, or 21 days or more, asks for a
-  rebuild. Its runner version warns from 7 days after that version's release, and
-  gives the warning of an unknown runner age when this release of Crewshed has no
-  release date for it.
+  rebuild. The golden VM's runner version warns from 7 days after that version's
+  release, and gives the warning of an unknown runner age when this release of Crewshed
+  has no release date for the version.
 - **The base image** is `ghcr.io/cirruslabs/ubuntu:24.04`, pinned by the digest of its
   manifest (`golden::pins::BASE_REFERENCE`): arm64 Ubuntu 24.04 with a 20 GB disk and
   the guest agent, and no Docker. The golden VM keeps that disk size, so a pool's

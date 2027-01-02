@@ -33,14 +33,14 @@ VM's contents. A golden VM's name,
 records what the image's labels record, so nothing boots. The newest golden VM by its
 build second decides, whatever its versions. It matches when its golden VM version
 and image contract version are the library's, and a runner version that differs is not a
-mismatch, as for an image. The runner's release date, which its age counts from, is
-the [runner record](./macos-pools.md#the-runner-record)'s for the version in the name,
-and a version the record lacks gives the warning of an unknown runner age. The golden
-VM check feeds the image check's outcomes, so the texts and refusals are today's,
-naming the golden VM instead of an image: no golden VM is missing, and one built for
-another golden VM version or contract version is mismatched and asks for a rebuild. A
-unit test in `image::check` pins the case of a golden VM whose old runner asks for a
-rebuild.
+mismatch, as for an image. The age of a golden VM's runner counts from the release date
+that the [runner record](./macos-pools.md#the-runner-record) gives for the version in
+the name. A version that the record lacks gives the warning of an unknown runner age.
+The golden VM check feeds the image check's outcomes, so the texts and refusals are
+today's, naming the golden VM instead of an image: no golden VM is missing, and one
+built for another golden VM version or contract version is mismatched and asks for a
+rebuild. A unit test in `image::check` pins the case of a golden VM whose old runner
+asks for a rebuild.
 
 **A slot's cycle.** `prepare_job_host` takes these steps and answers `Ready`,
 `Failed`, or `Held`:
@@ -360,16 +360,16 @@ another platform it returns an error, which is a refusal.
 A refusal carries a cause, so a caller can map it. A missing program or one that
 cannot start is `Missing`, a program that does not answer within the bound is
 `NotAnswering`, a version that does not run is `Version`, and a file that is not set
-up is `Setup`. A program that started and could not be waited for is `Unwaited`,
-which reads and is handled as `Missing`, except that the
-[host readiness judgment](./runner-images.md#host-readiness) takes it as a program that
-does not answer. A missing `tart` or `softnet` at `start` or `build` is refused naming
-the install section. A `tart` that does not answer, or goes missing after `start`, is
-Tart unavailable and its slots wait. A `softnet` that does not answer counts as a
-refusal.
+up is `Setup`. A program that started and could not be waited for is `Unwaited`.
+`Unwaited` reads and is handled as `Missing`, except that the [host readiness
+judgment](./runner-images.md#host-readiness) takes such a program as one that does not
+answer. A missing `tart` or `softnet` at `start` or `build` is refused naming the
+install section. A `tart` that does not answer, or goes missing after `start`, is Tart
+unavailable and its slots wait. A `softnet` that does not answer counts as a refusal.
 
-The [host readiness judgment](./runner-images.md#host-readiness) reads the same two
-checks, with Softnet's file and its version as separate results.
+The [host readiness judgment](./runner-images.md#host-readiness) reads the same `tart`
+and `softnet` prerequisites, and gives the result for Softnet's file apart from the
+result for the Softnet version.
 
 **At `start`, `restart` and a resume.** The instance asks the core to check the
 prerequisites once, through the backend's `check_prerequisites`, when the core runs

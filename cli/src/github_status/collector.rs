@@ -31,6 +31,8 @@ use crate::runtime::scrub::replace_secret;
 
 #[cfg(feature = "service")]
 mod refresh;
+#[cfg(feature = "service")]
+pub(crate) use refresh::Change;
 
 /// runners per page of the runner list.
 pub const RUNNERS_PER_PAGE: u32 = 100;

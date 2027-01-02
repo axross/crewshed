@@ -3,7 +3,32 @@ use super::*;
 #[cfg(test)]
 mod tests;
 
+pub(crate) enum Change {
+    NoReaders,
+    Token(TokenKey),
+    Targets(BTreeMap<TokenKey, BTreeSet<String>>),
+}
+
 impl Scope {
+    fn rollback(&mut self, mut before: Self) {
+        // a cancelled request still spent its turn. keep any new waits and
+        // pending hidden lookup, but publish only the last complete observation.
+        before.checked = self.checked;
+        before.poll = self.poll;
+        before.turns = std::mem::take(&mut self.turns);
+        before.hidden_tried = self.hidden_tried;
+        before.hidden_pending |= self.hidden_pending;
+        if self.retry > before.retry {
+            before.retry = self.retry;
+            before.backoff = self.backoff;
+        }
+        if self.lookup_retry > before.lookup_retry {
+            before.lookup_retry = self.lookup_retry;
+            before.lookup_backoff = self.lookup_backoff;
+        }
+        *self = before;
+    }
+
     fn clear_observations(&mut self) {
         *self = Self {
             checked: self.checked,
@@ -67,11 +92,11 @@ impl<'a, F: Fetch> Collector<'a, F> {
         &mut self,
         snapshot: &Snapshot,
         deadline: Instant,
-        changed: impl Future<Output = ()>,
+        mut changed: impl AsyncFnMut() -> Change,
     ) {
         let mut pending = wanted(snapshot);
         self.reconcile(&pending);
-        tokio::pin!(changed);
+        let mut attempted = BTreeSet::new();
         while !pending.is_empty() && !self.waiting() && Instant::now() < deadline {
             // a stalled first request can outlast the polling interval.
             let untried = pending
@@ -89,23 +114,57 @@ impl<'a, F: Fetch> Collector<'a, F> {
             let Some(names) = pending.remove(&key) else {
                 break;
             };
-            let Some(mut before) = self.scopes.get(&key).cloned() else {
+            let Some(before) = self.scopes.get(&key).cloned() else {
                 break;
             };
-            let complete = tokio::select! {
-                biased;
-                () = &mut changed => false,
-                () = sleep_until(deadline) => false,
-                () = self.read_scope(&key, &names) => Instant::now() < deadline,
-            };
-            if !complete {
-                // a late job lookup must not publish its runner list. keep the
-                // elapsed turn and poll interval, and the host's budget and pauses.
-                if let Some(scope) = self.scopes.get_mut(&key) {
-                    before.checked = scope.checked;
-                    before.poll = scope.poll;
-                    *scope = before;
+            let mut invalidated = BTreeSet::new();
+            let mut latest = None;
+            let mut stop = false;
+            let complete = {
+                let read = async {
+                    attempted.insert(key.clone());
+                    self.read_scope(&key, &names).await;
+                };
+                tokio::pin!(read);
+                loop {
+                    tokio::select! {
+                        biased;
+                        () = sleep_until(deadline) => break false,
+                        change = changed() => match change {
+                            Change::NoReaders => {
+                                stop = true;
+                                break false;
+                            }
+                            Change::Token(owner) => {
+                                let active = owner == key;
+                                invalidated.insert(owner);
+                                if active { break false; }
+                            }
+                            Change::Targets(targets) => {
+                                let active = targets.get(&key) != Some(&names);
+                                latest = Some(targets);
+                                if active { break false; }
+                            }
+                        },
+                        () = &mut read => break Instant::now() < deadline,
+                    }
                 }
+            };
+            if !complete && let Some(scope) = self.scopes.get_mut(&key) {
+                scope.rollback(before);
+            }
+            for owner in invalidated {
+                self.forget(&owner);
+            }
+            if let Some(mut targets) = latest {
+                self.reconcile(&targets);
+                targets.retain(|owner, _| !attempted.contains(owner));
+                pending = targets;
+            } else if !attempted.contains(&key) {
+                // a queued credential change can win before the read starts.
+                pending.insert(key, names);
+            }
+            if stop {
                 break;
             }
         }

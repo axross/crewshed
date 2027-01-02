@@ -227,3 +227,93 @@ async fn the_read_queue_is_bounded_and_disconnections_release_places() {
     requests.disconnected();
     assert!(batch.borrow().is_empty());
 }
+
+#[tokio::test]
+async fn a_changed_pending_scope_cannot_cancel_its_neighbors_or_publish_stale_names() {
+    use crewshed_client::envelope::Id;
+    let listener = TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0))
+        .await
+        .unwrap();
+    let folder = Folder::new();
+    folder.write("config.toml", TWO_POOLS);
+    let store = Arc::new(MemoryTokenStore::default());
+    let mut hub = Hub::new(run(), configured(&folder));
+    hub.verification_base(format!("http://{}", listener.local_addr().unwrap()));
+    let template = hub.state().borrow().pools[0].clone();
+    hub.published.send_modify(|state| {
+        Arc::make_mut(state).pools = ["a", "b", "c"]
+            .map(|name| {
+                let key = TokenKey::of("o", name);
+                store.set(&key, &Secret::new(MARKER.into())).unwrap();
+                let mut pool = template.clone();
+                pool.repository = Some(key.to_string());
+                pool.has_token = true;
+                pool.runners.truncate(1);
+                pool.runners[0].registered_name = Some(name.into());
+                pool
+            })
+            .into();
+    });
+    let log = Lines::default();
+    let worker = hub.github(store.clone(), &log, watch::channel(BTreeMap::new()).1);
+    let requests = hub.github.as_ref().unwrap();
+    let (to, mut answers) = mpsc::unbounded_channel();
+    let read = |id: &str| {
+        requests.get(Reply {
+            id: Id::Text(id.into()),
+            to: to.clone(),
+        })
+    };
+    let clients = async {
+        read("first");
+        for name in ["a", "b", "c"] {
+            let mut socket = BufReader::new(listener.accept().await.unwrap().0);
+            let mut headers = String::new();
+            while !headers.ends_with("\r\n\r\n") {
+                assert!(socket.read_line(&mut headers).await.unwrap() > 0);
+            }
+            assert!(headers.starts_with(&format!("GET /repos/o/{name}/actions/runners?")));
+            if name == "a" {
+                read("second");
+                let key = TokenKey::of("o", "b");
+                store
+                    .set(&key, &Secret::new("changed-token".into()))
+                    .unwrap();
+                requests.invalidate(key);
+                hub.published.send_modify(|state| {
+                    Arc::make_mut(state).pools[1].runners[0].registered_name =
+                        Some("replacement".into());
+                });
+            }
+            if name == "b" {
+                assert!(headers.contains("changed-token"));
+            }
+            let body = json!({"runners":[{"name":name,"status":"online"},{"name":"replacement","status":"online"}]}).to_string();
+            let response = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            socket
+                .get_mut()
+                .write_all(response.as_bytes())
+                .await
+                .unwrap();
+        }
+        for id in ["first", "second"] {
+            let answer = serde_json::to_value(answers.recv().await.unwrap()).unwrap();
+            assert_eq!(answer["id"], id);
+            let repos = &answer["result"]["repositories"];
+            for (i, name) in ["a", "replacement", "c"].iter().enumerate() {
+                assert!(repos[i]["checked_at"].is_string());
+                assert_eq!(
+                    repos[i]["runners"],
+                    json!([{"name":name,"github":"idle","job":null}])
+                );
+            }
+        }
+    };
+    tokio::select! {
+        () = worker => panic!("worker stopped"),
+        result = timeout(Duration::from_secs(10), clients) => result.unwrap(),
+    }
+}

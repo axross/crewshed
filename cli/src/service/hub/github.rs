@@ -2,7 +2,7 @@ use super::{Destination, Hub, Reply, State, TokenStore, errors};
 use crate::agent::on_demand::View as Listener;
 use crate::agent::snapshot::{OnDemandInfo, PoolInfo, RunnerInfo, Snapshot};
 use crate::github_status::answer::{Answer, Cause};
-use crate::github_status::collector::{Collector, wanted};
+use crate::github_status::collector::{Change, Collector, wanted};
 use crate::github_status::http::{Fetch, Get, GitHubReader};
 use crate::runtime::log::Log;
 use crate::token_store::TokenKey;
@@ -104,23 +104,16 @@ impl Hub {
                     return;
                 };
                 let input = snapshot(&state.borrow_and_update());
-                let scopes = wanted(&input);
-                let mut invalidated = None;
-                let outdated = async {
+                let updates = async || {
                     tokio::select! {
-                        key = changed.recv() => invalidated = key,
-                        _ = requests.wait_for(Vec::is_empty) => {},
-                        () = async {
-                            while state.changed().await.is_ok() {
-                                if wanted(&snapshot(&state.borrow_and_update())) != scopes { break; }
-                            }
-                        } => {}
+                        biased;
+                        _ = requests.wait_for(Vec::is_empty) => Change::NoReaders,
+                        Some(key) = changed.recv() => Change::Token(key),
+                        Ok(()) = state.changed() =>
+                            Change::Targets(wanted(&snapshot(&state.borrow_and_update()))),
                     }
                 };
-                collector.refresh(&input, deadline, outdated).await;
-                if let Some(key) = invalidated {
-                    collector.forget(&key);
-                }
+                collector.refresh(&input, deadline, updates).await;
                 while let Ok(key) = changed.try_recv() {
                     collector.forget(&key);
                 }

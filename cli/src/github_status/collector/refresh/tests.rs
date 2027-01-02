@@ -93,12 +93,12 @@ async fn a_late_lookup_restores_the_scope_but_not_its_spent_budget() {
         &log,
         Box::new(|| u64::try_from(start.elapsed().as_millis()).unwrap()),
     );
-    collector.refresh(&input, seconds(24), pending()).await;
+    collector.refresh(&input, seconds(24), pending).await;
     let before = collector.current(&input, &BTreeMap::new());
     assert_eq!(before.repositories[1].runners[0].github, "idle");
     advance(Duration::from_secs(15)).await;
     let deadline = seconds(24);
-    collector.refresh(&input, deadline, pending()).await;
+    collector.refresh(&input, deadline, pending).await;
     let after = collector.current(&input, &BTreeMap::new());
     assert_eq!(Instant::now(), deadline);
     assert_eq!(after.budget.unwrap().remaining, 95);
@@ -120,13 +120,13 @@ async fn a_pause_holds_every_scope_and_removed_runners_and_credentials_leave_no_
     };
     let log = MemoryLog::default();
     let mut collector = Collector::on_demand(&script, store, &log, Box::new(|| 100));
-    collector.refresh(&input, seconds(24), pending()).await;
+    collector.refresh(&input, seconds(24), pending).await;
     let before = collector.current(&input, &BTreeMap::new());
     assert_eq!(before.budget.unwrap().level, "paused");
     assert_eq!(before.repositories[0].runners.len(), 1);
     assert_eq!(before.repositories[1].checked_at, None);
     advance(Duration::from_secs(90)).await;
-    collector.refresh(&input, seconds(24), pending()).await;
+    collector.refresh(&input, seconds(24), pending).await;
     collector.forget(&TokenKey::of("owner", "a"));
     let after = collector.current(&input, &BTreeMap::new());
     assert!(after.repositories[0].runners.is_empty());
@@ -155,8 +155,8 @@ async fn a_stalled_scope_cannot_starve_one_not_yet_attempted() {
     };
     let log = MemoryLog::default();
     let mut collector = Collector::on_demand(&script, store, &log, Box::new(|| 100));
-    collector.refresh(&input, seconds(24), pending()).await;
-    collector.refresh(&input, seconds(24), pending()).await;
+    collector.refresh(&input, seconds(24), pending).await;
+    collector.refresh(&input, seconds(24), pending).await;
     let answer = collector.current(&input, &BTreeMap::new());
     assert_eq!(answer.repositories[0].checked_at, None);
     assert_eq!(answer.repositories[1].runners[0].name, "b");
@@ -177,13 +177,13 @@ async fn removing_and_readding_a_scope_keeps_its_poll_interval_but_no_cached_dat
     };
     let log = MemoryLog::default();
     let mut collector = Collector::on_demand(&script, store, &log, Box::new(|| 100));
-    collector.refresh(&input, seconds(24), pending()).await;
+    collector.refresh(&input, seconds(24), pending).await;
     let key = TokenKey::of("owner", "a");
     collector.scopes.get_mut(&key).unwrap().poll = Duration::from_secs(120);
     collector.current(&Snapshot::default(), &BTreeMap::new());
     collector.forget(&key);
     advance(Duration::from_secs(90)).await;
-    collector.refresh(&input, seconds(24), pending()).await;
+    collector.refresh(&input, seconds(24), pending).await;
     let answer = collector.current(&input, &BTreeMap::new());
     assert_eq!(answer.repositories[0].checked_at, None);
     assert!(answer.repositories[0].runners.is_empty());
@@ -205,14 +205,14 @@ async fn a_change_while_fetching_discards_the_old_answer_and_keeps_the_interval(
     let mut collector = Collector::on_demand(&script, store.clone(), &log, Box::new(|| 100));
     let key = TokenKey::of("owner", "a");
     collector
-        .refresh(&input, seconds(24), async {
+        .refresh(&input, seconds(24), async || {
             sleep(Duration::from_secs(5)).await;
             store.set(&key, &Secret::new("new-token".into())).unwrap();
+            Change::Token(key.clone())
         })
         .await;
-    collector.forget(&key);
     input.pools[0].runners[0].registered_name = Some("new".into());
-    collector.refresh(&input, seconds(24), pending()).await;
+    collector.refresh(&input, seconds(24), pending).await;
     assert!(
         collector.current(&input, &BTreeMap::new()).repositories[0]
             .runners
@@ -220,7 +220,7 @@ async fn a_change_while_fetching_discards_the_old_answer_and_keeps_the_interval(
     );
     assert_eq!(script.paths.borrow().len(), 1);
     advance(Duration::from_secs(10)).await;
-    collector.refresh(&input, seconds(24), pending()).await;
+    collector.refresh(&input, seconds(24), pending).await;
     assert_eq!(
         collector.current(&input, &BTreeMap::new()).repositories[0].runners[0].name,
         "new"
@@ -265,11 +265,134 @@ async fn the_deadline_includes_a_blocked_token_read() {
     let log = MemoryLog::default();
     let mut collector = Collector::on_demand(&script, store.clone(), &log, Box::new(|| 100));
     let deadline = seconds(24);
-    tokio::join!(collector.refresh(&input, deadline, pending()), async {
+    tokio::join!(collector.refresh(&input, deadline, pending), async {
         store.0.notified().await;
         advance(Duration::from_secs(24)).await;
     });
     release.send(()).unwrap();
     assert_eq!(Instant::now(), deadline);
     assert!(script.paths.borrow().is_empty());
+}
+
+fn one_runner(busy: bool) -> serde_json::Value {
+    json!({"runners":[{"name":"a","status":"online","busy":busy}]})
+}
+
+#[tokio::test(start_paused = true)]
+async fn timing_out_the_twentieth_lookup_cannot_buy_another_try() {
+    let (mut input, store) = inputs();
+    input.pools.truncate(1);
+    let script = Script {
+        replies: RefCell::new(VecDeque::from([
+            (0, 99, one_runner(false)),
+            (0, 98, one_runner(true)),
+            (0, 97, json!({"workflow_runs":[{"id":4}]})),
+            (30, 96, json!({"jobs":[]})),
+            (0, 95, one_runner(true)),
+        ])),
+        paths: RefCell::default(),
+    };
+    let log = MemoryLog::default();
+    let start = Instant::now();
+    let mut collector =
+        Collector::on_demand(&script, store, &log, Box::new(|| start.elapsed().as_secs()));
+    let key = TokenKey::of("owner", "a");
+    collector.refresh(&input, seconds(24), pending).await;
+    collector
+        .scopes
+        .get_mut(&key)
+        .unwrap()
+        .turns
+        .insert("a".into(), LOOKUP_TURNS - 1);
+    let before = collector.current(&input, &BTreeMap::new());
+    advance(Duration::from_secs(15)).await;
+    collector.refresh(&input, seconds(24), pending).await;
+    let late = collector.current(&input, &BTreeMap::new());
+    assert_eq!(late.repositories, before.repositories);
+    assert_eq!(late.budget.unwrap().remaining, 97);
+    collector.refresh(&input, seconds(24), pending).await;
+    let after = collector.current(&input, &BTreeMap::new());
+    assert_eq!(after.repositories[0].runners[0].github, "busy");
+    assert_eq!(collector.scopes[&key].turns["a"], LOOKUP_TURNS);
+    assert_eq!(script.paths.borrow().len(), 5);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_late_hidden_retry_keeps_the_minute_and_the_pending_work() {
+    for already_busy in [false, true] {
+        let (mut input, store) = inputs();
+        input.pools.truncate(1);
+        let script = Script {
+            replies: RefCell::new(VecDeque::from([
+                (0, 99, one_runner(already_busy)),
+                (0, 98, one_runner(true)),
+                (30, 97, json!({"workflow_runs":[]})),
+                (0, 96, one_runner(true)),
+                (0, 95, one_runner(true)),
+                (0, 94, json!({"workflow_runs":[]})),
+            ])),
+            paths: RefCell::default(),
+        };
+        let log = MemoryLog::default();
+        let start = Instant::now();
+        let mut collector =
+            Collector::on_demand(&script, store, &log, Box::new(|| start.elapsed().as_secs()));
+        let key = TokenKey::of("owner", "a");
+        collector.reconcile(&wanted(&input));
+        collector.names(&key, Names::Hidden);
+        collector.refresh(&input, seconds(24), pending).await;
+        let before = collector.current(&input, &BTreeMap::new());
+        advance(HIDDEN_RETRY).await;
+        collector.refresh(&input, seconds(24), pending).await;
+        let late = collector.current(&input, &BTreeMap::new());
+        assert_eq!(late.repositories, before.repositories);
+        assert_eq!(late.budget.unwrap().remaining, 98);
+        collector.refresh(&input, seconds(24), pending).await;
+        assert_eq!(script.paths.borrow().len(), 4);
+        advance(Duration::from_secs(37)).await;
+        collector.refresh(&input, seconds(24), pending).await;
+        assert_eq!(script.paths.borrow().len(), 6);
+        assert_eq!(collector.scopes[&key].names, Names::Shown);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn cancelling_the_active_scope_keeps_other_due_reads_on_the_original_deadline() {
+    let (mut input, store) = inputs();
+    let mut c = input.pools[1].clone();
+    c.repository = "owner/c".into();
+    c.runners[0].registered_name = Some("c".into());
+    store
+        .set(&TokenKey::of("owner", "c"), &Secret::new("third".into()))
+        .unwrap();
+    input.pools.push(c);
+    let script = Script {
+        replies: RefCell::new(VecDeque::from([
+            (30, 99, one_runner(false)),
+            (1, 98, json!({"runners":[{"name":"b","status":"online"}]})),
+            (21, 97, json!({"runners":[{"name":"c","status":"online"}]})),
+        ])),
+        paths: RefCell::default(),
+    };
+    let log = MemoryLog::default();
+    let mut collector = Collector::on_demand(&script, store, &log, Box::new(|| 100));
+    let (changes, mut events) = tokio::sync::mpsc::unbounded_channel();
+    let deadline = seconds(24);
+    tokio::join!(
+        collector.refresh(&input, deadline, async || events.recv().await.unwrap()),
+        async {
+            sleep(Duration::from_secs(5)).await;
+            for name in ["a", "b"] {
+                changes
+                    .send(Change::Token(TokenKey::of("owner", name)))
+                    .unwrap();
+            }
+        }
+    );
+    assert_eq!(Instant::now(), deadline);
+    let answer = collector.current(&input, &BTreeMap::new());
+    assert_eq!(answer.repositories[0].checked_at, None);
+    assert_eq!(answer.repositories[1].runners[0].name, "b");
+    assert_eq!(answer.repositories[2].checked_at, None);
+    assert_eq!(script.paths.borrow().len(), 3);
 }

@@ -203,6 +203,8 @@ The module takes the following from its caller:
 - The clients
 - This Mac's macOS version
 - The base pin
+- The configuration, when a usable one exists
+- The time limits of the version, `tart list` and `docker info` reads
 
 The following table lists the checks:
 

@@ -10,6 +10,8 @@
 #[path = "commands/collection.rs"]
 mod collection;
 mod common;
+#[path = "commands/github.rs"]
+mod github;
 
 #[path = "../../client/tests/support/schema.rs"]
 mod schema;
@@ -68,6 +70,76 @@ use crewshed_client::params::MAX_REQUEST_KEY_CHARS;
 use serde_json::{Value, json};
 
 const PLANTED: &str = "ghp_plantedplantedplantedplantedplanted";
+
+#[cfg(unix)]
+fn with_peer(
+    version: &str,
+    replies: Vec<(&str, Value, Value)>,
+    client: impl FnOnce(&Rig, std::sync::mpsc::Receiver<()>) -> common::Ran,
+) -> common::Ran {
+    use std::io::{BufRead, BufReader, Write};
+    let rig = Rig::new();
+    let listener = common::channel(&rig);
+    let (waiting, ready) = std::sync::mpsc::channel();
+    std::thread::scope(|scope| {
+        let server = scope.spawn(move || {
+            listener.set_nonblocking(true).unwrap();
+            let mut connected = None;
+            until(Duration::from_secs(10), "command client to connect", || {
+                match listener.accept() {
+                    Ok((stream, _)) => connected = Some(stream),
+                    Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                        return false;
+                    }
+                    Err(error) => panic!("{error}"),
+                }
+                true
+            });
+            let stream = connected.unwrap();
+            stream.set_nonblocking(false).unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(10)))
+                .unwrap();
+            let mut stream = BufReader::new(stream);
+            let mut reply = |method: &str, expected: Option<Value>, mut response: Value| {
+                let mut line = String::new();
+                stream.read_line(&mut line).unwrap();
+                let asked: Value = serde_json::from_str(&line).unwrap();
+                assert_eq!(asked["method"], method);
+                if let Some(expected) = expected {
+                    assert_eq!(asked["params"], expected);
+                }
+                if response.is_null() {
+                    assert_eq!(method, "operations.wait");
+                    waiting.send(()).unwrap();
+                    return;
+                }
+                response["jsonrpc"] = json!("2.0");
+                response["id"] = asked["id"].clone();
+                writeln!(stream.get_mut(), "{response}").unwrap();
+            };
+            let methods = replies
+                .iter()
+                .map(|(method, _, _)| *method)
+                .collect::<std::collections::BTreeSet<_>>();
+            reply(
+                "core.hello",
+                None,
+                json!({"result":{
+                    "version":3,"core_version":version,"run_id":"r",
+                    "methods":methods,"topics":[]
+                }}),
+            );
+            for (method, params, response) in replies {
+                reply(method, Some(params), response);
+            }
+            assert_eq!(stream.read_line(&mut String::new()).unwrap(), 0);
+        });
+        let ran = client(&rig, ready);
+        server.join().unwrap();
+        ran
+    })
+}
 
 fn core_is_gone(rig: &Rig) -> bool {
     !lock::is_held(&rig.places, Lock::Core).unwrap_or(true)
@@ -275,6 +347,7 @@ fn without_a_core_only_a_start_starts_one() {
     }
     for args in [
         &["runners", "status"][..],
+        &["github", "status"],
         &["runners", "status", "--follow"],
         &["operations", "list"],
         &["operations", "show", "absent"],
@@ -396,6 +469,7 @@ fn a_wrong_or_later_command_has_its_exit_code_and_starts_no_core() {
     let rig = Rig::new();
     for command in [
         &["core", "nothing"][..],
+        &["github", "status", PLANTED],
         &["tokens", "set", PLANTED],
         &["tokens", "verify", PLANTED],
         &["settings", "set"],

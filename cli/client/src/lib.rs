@@ -22,6 +22,7 @@ pub mod envelope;
 pub mod error;
 pub mod event;
 pub mod find;
+pub mod github;
 mod limits;
 pub mod lock;
 pub mod logs;

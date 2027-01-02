@@ -19,12 +19,14 @@ use crewshed_client::state::State;
 use serde::Serialize;
 use tokio::sync::{mpsc, watch};
 
+mod github;
 mod inspect;
 pub(super) mod runners;
 mod settings;
 mod write;
 
 use super::config::Configured;
+use super::connection::{Delivery, SharedResult};
 use super::errors;
 use super::operations::{Operations, Outcome};
 use super::tokens;
@@ -42,6 +44,7 @@ pub(super) enum Ask {
     Inspect(Option<ConfigCheckParams>),
     Logs(Option<crewshed_client::params::LogParams>),
     Diagnostics,
+    Github,
     Collect(crewshed_client::params::CollectParams),
     Edit(crewshed_client::params::ConfigEditParams),
     Apply(crewshed_client::params::ConfigApplyParams),
@@ -93,17 +96,34 @@ impl Drop for WaitPlace {
 /// where a request's answer goes.
 pub(super) struct Reply {
     pub id: Id,
-    pub to: mpsc::UnboundedSender<Response>,
+    pub to: mpsc::UnboundedSender<Delivery>,
 }
 
 impl Reply {
     pub(super) fn send<T: Serialize>(self, result: Result<T, Box<RpcError>>) {
         // a connection that has ended takes no answer
-        let _ = self.to.send(response(Some(self.id), result));
+        let _ = self.to.send(Delivery::One(response(Some(self.id), result)));
     }
 
     fn send_value(self, result: Result<serde_json::Value, Box<RpcError>>) {
-        let _ = self.to.send(value_response(Some(self.id), result));
+        let _ = self
+            .to
+            .send(Delivery::One(value_response(Some(self.id), result)));
+    }
+
+    pub(super) fn share<T: Serialize>(
+        replies: impl Iterator<Item = Self>,
+        result: Result<T, Box<RpcError>>,
+    ) {
+        let encoded = result.and_then(|value| SharedResult::encode(&value));
+        for reply in replies.filter(|reply| !reply.to.is_closed()) {
+            match &encoded {
+                Ok(value) => {
+                    let _ = reply.to.send(Delivery::Shared(reply.id, value.clone()));
+                }
+                Err(error) => reply.send(Err::<(), _>(error.clone())),
+            }
+        }
     }
 }
 
@@ -163,6 +183,7 @@ pub(super) struct Hub {
     writes: write::Writes,
     setting: Option<settings::Pending>,
     destination: Destination,
+    github: Option<github::Requests>,
     token_calls: VecDeque<(tokens::Request, Reply)>,
     inspections: tokio::task::JoinSet<()>,
     inspection_calls: VecDeque<(Option<ConfigCheckParams>, Reply)>,
@@ -184,6 +205,7 @@ impl Hub {
             writes: write::Writes::default(),
             setting: None,
             destination: Destination::Offline,
+            github: None,
             token_calls: VecDeque::new(),
             inspections: tokio::task::JoinSet::new(),
             inspection_calls: VecDeque::new(),
@@ -419,6 +441,9 @@ impl Hub {
                 result,
             }) => {
                 self.configured.tokens.insert(key.clone(), fact);
+                if let Some(requests) = &self.github {
+                    requests.invalidate(key.clone());
+                }
                 self.fleet.changed = Some((key, fact));
                 engine.apply(&mut self.fleet, &self.configured);
                 engine.inspect(&mut self.fleet, &mut self.configured);
@@ -458,6 +483,9 @@ impl Hub {
                 Flow::Continue
             }
             ToHub::Left => {
+                if let Some(requests) = &self.github {
+                    requests.disconnected();
+                }
                 self.drop_write_preview();
                 self.drop_abandoned_preview();
                 self.drop_abandoned_counts();
@@ -482,6 +510,7 @@ impl Hub {
             | Ask::Inspect(_)
             | Ask::Logs(_)
             | Ask::Diagnostics
+            | Ask::Github
             | Ask::Setting(_)
                 if self.fleet.ending =>
             {
@@ -494,6 +523,10 @@ impl Hub {
             Ask::Inspect(params) => self.inspect_config(params, reply),
             Ask::Logs(params) => self.inspect_logs(params, reply),
             Ask::Diagnostics => self.fleet.diagnostics = Some(reply),
+            Ask::Github => match &self.github {
+                Some(requests) => requests.get(reply),
+                None => reply.send(Err::<(), _>(errors::fault())),
+            },
             Ask::Collect(params) => self.collect(origin, params, reply),
             Ask::Tokens(request) => {
                 const MAX_QUEUED: usize = 32;

@@ -1,5 +1,5 @@
-//! GitHub status: what GitHub says about this host's runners, for the window only.
-//! While a client holds a renewed `github` subscription the agent reads each
+//! GitHub status: what GitHub says about this host's runners.
+//! on a core request or while the app holds a subscription the collector reads each
 //! scope's runner list, looks up jobs for repository runners only, and keeps the
 //! request budget, with conditional requests sent one at a time; the value it
 //! publishes never carries a token, a URL from GitHub or a raw response body.

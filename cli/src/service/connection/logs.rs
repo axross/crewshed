@@ -162,7 +162,7 @@ impl Followers {
                     line
                 }
             };
-            return Frame { line, last: false };
+            return Frame::Line { line, last: false };
         }
     }
 }

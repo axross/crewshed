@@ -43,6 +43,15 @@ release holds. The development build supports these commands, each with
 | `settings`    | `list`, `set`, `unset`                                                                                                 |
 | `logs`        | `path`, `list`, `show` with or without `--follow`                                                                      |
 | `diagnostics` | `path`, `list`, `collect`                                                                                              |
+| `github`      | `status`                                                                                                               |
+
+`crewshed github status` asks the running core for
+[GitHub status](./protocol-v3.md#github-status) once. It shows the request
+budget, repository and organization runners, links to running jobs and scale
+set counts. Each scope's timestamp shows when the core last read its runner
+list successfully.
+Without a core the command exits with code 3 and starts nothing.
+The development build does not yet support `github status --follow` (exit 15).
 
 `crewshed diagnostics path` reads the local `config.toml` even when the core
 has stopped. It prints each pool with diagnostics enabled and its export folder.

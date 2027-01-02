@@ -24,7 +24,7 @@ pub(crate) enum Destination {
 }
 
 impl Destination {
-    fn reader(&self) -> Option<GitHubReader> {
+    pub(in crate::service) fn reader(&self) -> Option<GitHubReader> {
         let base = match self {
             Self::Offline => return None,
             Self::Github => None,
@@ -74,7 +74,7 @@ pub(super) fn verify(
     profile: Profile,
     store: &dyn TokenStore,
     destination: Destination,
-    connection: &tokio::sync::mpsc::UnboundedSender<crewshed_client::envelope::Response>,
+    connection: &tokio::sync::mpsc::UnboundedSender<crate::service::connection::Delivery>,
 ) -> Result<TokenVerification, Box<RpcError>> {
     let owners = match owner {
         Some(owner) => vec![owner],

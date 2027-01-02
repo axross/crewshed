@@ -45,6 +45,8 @@ pub(super) use crewshed_client::catalogue::METHODS;
 /// the topics the core serves.
 pub(super) const TOPICS: [&str; 2] = ["state", "logs"];
 
+mod delivery;
+pub(super) use delivery::{Delivery, SharedResult};
 mod logs;
 pub(super) use logs::LogPoll;
 
@@ -132,9 +134,18 @@ impl Shared {
 }
 
 /// a line to write; `last` is the one the connection closes after.
-struct Frame {
-    line: Vec<u8>,
-    last: bool,
+enum Frame {
+    Line { line: Vec<u8>, last: bool },
+    Shared { prefix: Vec<u8>, tail: Arc<Vec<u8>> },
+}
+
+impl Frame {
+    fn parts(&self) -> [&[u8]; 2] {
+        match self {
+            Self::Line { line, .. } => [line, &[]],
+            Self::Shared { prefix, tail } => [prefix, tail],
+        }
+    }
 }
 
 /// the write half of a connection, which is abandoned when it is dropped, so that
@@ -183,10 +194,15 @@ async fn send_frames<W: AsyncWrite + Unpin>(
     within: Duration,
     peer_closed: impl Future,
 ) {
-    while let Some(Frame { line: bytes, last }) = frames.recv().await {
+    while let Some(frame) = frames.recv().await {
+        let last = matches!(frame, Frame::Line { last: true, .. });
         let until = Instant::now() + within;
         let written = async {
-            for piece in bytes.chunks(PIECE) {
+            for piece in frame
+                .parts()
+                .into_iter()
+                .flat_map(|bytes| bytes.chunks(PIECE))
+            {
                 writer.write_all(piece).await?;
             }
             Ok::<(), io::Error>(())
@@ -338,7 +354,7 @@ where
     let (frames, queued) = mpsc::channel(1);
     let refusal = response::<Value>(None, Err(errors::too_many_connections()));
     if let Some(line) = line(&refusal) {
-        let _ = frames.try_send(Frame { line, last: true });
+        let _ = frames.try_send(Frame::Line { line, last: true });
     }
     drop(frames);
     write_frames(write, queued, limits.write, closed).await;
@@ -369,8 +385,8 @@ struct Session {
     frames: mpsc::Sender<Frame>,
     lines: mpsc::Receiver<Incoming>,
     /// where the hub answers to.
-    replies: mpsc::UnboundedSender<Response>,
-    answers: mpsc::UnboundedReceiver<Response>,
+    replies: mpsc::UnboundedSender<Delivery>,
+    answers: mpsc::UnboundedReceiver<Delivery>,
     state: watch::Receiver<Arc<State>>,
     client: Option<Negotiated>,
     subscriptions: BTreeMap<String, Subscription>,
@@ -477,32 +493,28 @@ impl Session {
             reason: reason.to_string(),
         };
         if let Some(line) = notification(event::CORE_ENDING, &params) {
-            let _ = self.frames.send(Frame { line, last: true }).await;
+            let _ = self.frames.send(Frame::Line { line, last: true }).await;
         }
     }
 
     /// sends `error`, which answers no request, and ends the connection.
     async fn close_with(&mut self, error: Box<RpcError>) -> Goes {
         if let Some(line) = line(&response::<Value>(None, Err(error))) {
-            let _ = self.frames.send(Frame { line, last: true }).await;
+            let _ = self.frames.send(Frame::Line { line, last: true }).await;
         }
         false
     }
 
     /// writes an answer, or the error that says it does not fit.
-    async fn answer(&mut self, answer: Response) -> Goes {
-        let id = answer.id.clone();
-        let line = line(&answer)
-            .filter(|line| line.len() <= self.shared.limits.message_out)
-            .or_else(|| line(&response::<Value>(id, Err(errors::answer_too_large()))));
-        match line {
-            Some(line) => self.frames.send(Frame { line, last: false }).await.is_ok(),
+    async fn answer(&mut self, answer: Delivery) -> Goes {
+        match answer.frame(self.shared.limits.message_out) {
+            Some(frame) => self.frames.send(frame).await.is_ok(),
             None => false,
         }
     }
 
     async fn result<T: Serialize>(&mut self, id: Id, result: Result<T, Box<RpcError>>) -> Goes {
-        self.answer(response(Some(id), result)).await
+        self.answer(Delivery::One(response(Some(id), result))).await
     }
 
     async fn handle(&mut self, text: &[u8]) -> Goes {
@@ -523,7 +535,9 @@ impl Session {
                 if self.client.is_none() {
                     return self.close_with(error).await;
                 }
-                return self.answer(response::<Value>(None, Err(error))).await;
+                return self
+                    .answer(Delivery::One(response::<Value>(None, Err(error))))
+                    .await;
             }
         };
         // the core never acts on a request without an `id`, and answers none
@@ -609,6 +623,7 @@ impl Session {
         let ask = match method {
             "logs.list" => read::<NoParams>(params).map(|_| Ask::Logs(None)),
             "diagnostics.list" => read::<NoParams>(params).map(|_| Ask::Diagnostics),
+            "github.get" => read::<NoParams>(params).map(|_| Ask::Github),
             "diagnostics.collect" => read(params).map(Ask::Collect),
             "logs.read" => read(params).map(|params| Ask::Logs(Some(params))),
             "config.read" => read::<NoParams>(params).map(|_| Ask::Inspect(None)),
@@ -802,7 +817,7 @@ impl Session {
         subscription.pushed = Some(now);
         match notification(event::UPDATE, &update) {
             Some(line) if line.len() <= limits.message_out => {
-                permit.send(Frame { line, last: false });
+                permit.send(Frame::Line { line, last: false });
             }
             _ => {
                 self.subscriptions.remove(&id);
@@ -811,7 +826,7 @@ impl Session {
                     reason: "too_large".to_string(),
                 };
                 if let Some(line) = notification(event::ENDED, &ended) {
-                    permit.send(Frame { line, last: false });
+                    permit.send(Frame::Line { line, last: false });
                 }
             }
         }

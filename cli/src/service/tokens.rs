@@ -58,7 +58,7 @@ impl Request {
         path: &Path,
         profile: Profile,
         destination: verification::Destination,
-        connection: &tokio::sync::mpsc::UnboundedSender<crewshed_client::envelope::Response>,
+        connection: &tokio::sync::mpsc::UnboundedSender<crate::service::connection::Delivery>,
     ) -> Answer {
         let (owner, key, result) = match self {
             Self::Verify(owner) => {

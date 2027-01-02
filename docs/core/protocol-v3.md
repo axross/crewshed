@@ -33,8 +33,8 @@ Two parts of the design exist. The client library,
   `operations.cancel`, `runners.start`, `runners.stop`, `runners.restart`,
   `config.read`, `config.check`, `config.edit`, `config.apply`, `config.reload`,
   `tokens.list`, `tokens.set`, `tokens.remove`, `tokens.verify`, `settings.get`,
-  `settings.set`, `logs.list`, `logs.read`, `diagnostics.list` and
-  `diagnostics.collect`;
+  `settings.set`, `logs.list`, `logs.read`, `diagnostics.list`,
+  `diagnostics.collect` and `github.get`;
 - the `state` and `logs` topics and their `events.update` messages.
 
 It also holds the types of `events.ended` and `core.ending`, which have no
@@ -373,12 +373,16 @@ checks to determine success.
 `github.get` takes no parameters and needs no subscription. It reads each scope
 that is due once, within today's
 [intervals and request budget](./github-status.md#github-status), answers within
-30 seconds, and gives the time of each scope's last check. A scope not read by
-then keeps its earlier values and time.
+30 seconds, and gives the time of each scope's last check. Concurrent readers
+share one refresh. The core spends up to 24 seconds collecting data, including
+token reads and job lookups. A scope whose check runs out of time keeps its
+earlier values and time. No background polling follows a single read.
 
 The result has today's `budget`, `repositories`, `organizations` and
 `scale_sets`, with no `omitted_*` counts. Each job also has `url`, the address
-of its page. The core builds it from the configured repository.
+of its page. The core builds it from the configured repository and the run and
+job IDs. A reply over the [message limit](#limits) fails with
+`answer_too_large`. The core never shortens the result to fit.
 
 ### Settings
 
@@ -877,6 +881,7 @@ Each limit below has a value and a consequence:
 | Requests that wait, `state.wait` and `operations.wait` together | 100 for each connection                         | The next one is refused                                                       |
 | Requests waiting for the token store                            | 32 across all connections                       | The next one gets `busy` with `retry` set to `later`                          |
 | Requests sharing one diagnostic collection count                | 32 across all connections                       | The next one gets `busy` with `retry` set to `later`                          |
+| Requests sharing one GitHub status refresh                      | 32 across all connections                       | The next one gets `busy` with `retry` set to `later`                          |
 | Configuration reads and checks, log lists and reads             | 4 concurrent requests shared by all connections | A log request gets `busy` immediately. A configuration request waits          |
 | Configuration reads and checks waiting                          | 32 across all connections                       | The next one gets `busy` with `retry` set to `later`                          |
 | From connecting to `core.hello`                                 | 5 seconds                                       | The connection gets an error and is closed                                    |

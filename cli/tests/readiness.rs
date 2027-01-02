@@ -621,12 +621,16 @@ async fn a_docker_that_never_answers_ends_at_its_bounds_and_runs_once() {
 
 #[cfg(unix)]
 mod mac {
+    use crewshed_core::image::check::{GoldenCheck, ImageLabels};
     use crewshed_core::image::macos_base::MacosBase;
     use crewshed_core::image::macos_golden::MacosFreshness;
     use crewshed_core::macos::name::GOLDEN_MACOS_VM_VERSION;
     use crewshed_core::macos::softnet::OwnerMode;
+    use crewshed_core::readiness::images_found;
     use crewshed_core::runtime::clock::SystemClock;
     use crewshed_core::runtime::tart::GOLDEN_VM_VERSION;
+    use crewshed_core::runtime::tart::golden_check::check_golden;
+    use crewshed_core::runtime::tart::macos::newest_local_golden;
     use crewshed_core::runtime::tart::names::GoldenVmName;
     use std::os::unix::fs::PermissionsExt as _;
 
@@ -1194,6 +1198,71 @@ mod mac {
             failing(NextStep::CorrectConfiguration)
         );
         assert!(report.images.is_empty());
+    }
+
+    fn facts(image: &Image) -> (&str, ImageKind, Presence) {
+        (&image.name, image.kind, image.presence)
+    }
+
+    #[test]
+    fn a_start_check_gives_each_golden_vm_that_the_pools_need() {
+        let base = base();
+        let vm = macos_vm(GOLDEN_MACOS_VM_VERSION, DECLARED_RUNNER_VERSION, now());
+        let linux_vm = linux_vm(DECLARED_RUNNER_VERSION, now());
+        let matching = ImageCheck::Golden(GoldenCheck::Matching {
+            name: linux_vm,
+            labels: ImageLabels::default(),
+        });
+        for (checked, golden_macos, presence) in [
+            (
+                ImageCheck::Unavailable("no listing".into()),
+                None,
+                Presence::Unknown,
+            ),
+            (
+                ImageCheck::Golden(GoldenCheck::Missing),
+                Some(None),
+                Presence::Missing,
+            ),
+            (matching, Some(Some(vm.as_str())), Presence::Present),
+        ] {
+            let linux = (IMAGE, ImageKind::GoldenLinux, presence);
+            let macos = (MACOS_VM, ImageKind::GoldenMacos, presence);
+            for (systems, expected) in [
+                (&LINUX_AND_MACOS[..], vec![linux, macos]),
+                (&["linux"][..], vec![linux]),
+                (&["macos"][..], vec![macos]),
+            ] {
+                let found = images_found(
+                    Profile::Axmc,
+                    &plan_of(IMAGE, systems),
+                    &checked,
+                    golden_macos,
+                    &base,
+                    at(now()),
+                );
+                let found: Vec<_> = found.iter().map(facts).collect();
+                assert_eq!(found, expected, "{systems:?} {checked:?}");
+            }
+        }
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_start_check_gives_the_images_that_asking_the_mac_gives() {
+        let mac = Mac::new();
+        mac.golden(OLDER, now() - 30 * DAY);
+        let entries = mac.tart.client.list().await.unwrap();
+        let (golden_macos, _) = newest_local_golden(&entries).unwrap();
+        let found = images_found(
+            Profile::Axmc,
+            &plan(),
+            &check_golden(&entries),
+            Some(Some(&golden_macos)),
+            &mac.base,
+            at(now()),
+        );
+        let asked = images(&mac.host(), Some(&plan()), patient(), at(now())).await;
+        assert_eq!(found, asked);
     }
 
     #[tokio::test(flavor = "current_thread")]

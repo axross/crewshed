@@ -1,8 +1,17 @@
 //! `host.check` and `images.list` while the runners are in each of their states.
 
+use std::path::{Path, PathBuf};
+
 use super::*;
 use crate::runtime::backend::{DiagnosticRecord, JobHost};
 use crate::service::testing::stand_in;
+
+/// [`Case::serve`], under a bound that fails a test whose wait never ends.
+async fn served(case: &Case, test: impl AsyncFnOnce(Arc<Shared>, Peer)) {
+    timeout(Duration::from_secs(30), case.serve(&NoMonitor, test))
+        .await
+        .expect("a wait did not end");
+}
 
 /// asks both questions, which must leave the activity, the containers and the
 /// configuration as they were.
@@ -37,7 +46,7 @@ async fn checks_answer_while_the_runners_are_stopped_starting_running_and_waitin
     let case = Case::new();
     let gate = Rc::new(Notify::new());
     case.backend.state.borrow_mut().available_gate = Some(gate.clone());
-    case.serve(&NoMonitor, async |shared, mut peer| {
+    served(&case, async |shared, mut peer| {
         asked(&case, &shared, &mut peer, "none").await;
         let reply = peer.ask("runners.start", json!({})).await;
         until_word(&shared, "starting").await;
@@ -68,7 +77,7 @@ async fn checks_answer_while_the_runners_are_stopped_starting_running_and_waitin
 #[tokio::test]
 async fn checks_answer_while_a_configuration_is_applied() {
     let case = Case::new();
-    case.serve(&NoMonitor, async |shared, mut peer| {
+    served(&case, async |shared, mut peer| {
         start(&shared, &mut peer).await;
         let next = TWO_POOLS.replace("runners = 1", "runners = 2");
         let params = replacement(&mut peer, &next).await;
@@ -91,7 +100,7 @@ async fn checks_answer_while_diagnostics_are_collected() {
     let case = Case::new();
     let gate = Rc::new(Notify::new());
     case.backend.state.borrow_mut().export_gate = Some(gate.clone());
-    case.serve(&NoMonitor, async |shared, mut peer| {
+    served(&case, async |shared, mut peer| {
         let record = DiagnosticRecord {
             pool: "d".into(),
             directory: "old".into(),
@@ -113,7 +122,7 @@ async fn checks_answer_while_diagnostics_are_collected() {
 async fn checks_answer_while_runners_stop_for_a_runners_or_a_core_stop() {
     for method in ["runners.stop", "core.stop"] {
         let case = Case::new();
-        case.serve(&NoMonitor, async |shared, mut peer| {
+        served(&case, async |shared, mut peer| {
             start(&shared, &mut peer).await;
             let entered = Rc::new(Notify::new());
             let (allow, gate) = tokio::sync::watch::channel(false);
@@ -137,6 +146,72 @@ async fn checks_answer_while_runners_stop_for_a_runners_or_a_core_stop() {
     }
 }
 
+/// a Docker whose image inspect gives no answer before `release` exists, and then
+/// finds no image.
+fn held_inspect(case: &Case) -> PathBuf {
+    let tools = case.folder.path().join("tools");
+    std::fs::create_dir(&tools).unwrap();
+    stand_in(
+        &tools,
+        "docker",
+        r#"if [ "$1 $2" = "image inspect" ]; then
+  : > "$d/asked"
+  while [ ! -e "$d/release" ]; do /bin/sleep 0.02; done
+  exit 1
+fi"#,
+    );
+    tools
+}
+
+/// a caller of `images.list` whose answer waits for [`held_inspect`].
+async fn waiting_caller(shared: &Arc<Shared>, tools: &Path) -> Peer {
+    let mut caller = Peer::connect(shared, 64 * 1024);
+    caller.hello().await;
+    caller.send("images.list", json!({})).await;
+    while !tools.join("asked").exists() {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    caller
+}
+
+#[tokio::test]
+async fn a_core_stop_refuses_the_check_that_a_caller_waits_for() {
+    let case = Case::new();
+    let tools = held_inspect(&case);
+    served(&case, async |shared, mut peer| {
+        let mut caller = waiting_caller(&shared, &tools).await;
+        peer.ask("core.stop", json!({})).await;
+        assert_eq!(reason(&caller.read().await), "core_stopping");
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_check_asked_once_a_core_stop_has_stopped_the_runners_is_refused() {
+    let case = Case::new();
+    let gate = Rc::new(Notify::new());
+    case.backend.state.borrow_mut().export_gate = Some(gate.clone());
+    served(&case, async |shared, mut peer| {
+        let record = DiagnosticRecord {
+            pool: "d".into(),
+            directory: "old".into(),
+            raw_records: true,
+        };
+        case.backend.retained().adopt("ended", &record);
+        peer.ask("diagnostics.collect", json!({"accept":"any"}))
+            .await;
+        until_word(&shared, "collecting").await;
+        // the held collection keeps the ending core alive
+        peer.ask("core.stop", json!({"accept":"any"})).await;
+        for method in ["host.check", "images.list"] {
+            let refused = peer.ask(method, json!({})).await;
+            assert_eq!(reason(&refused), "core_stopping", "{method}");
+        }
+        gate.notify_one();
+    })
+    .await;
+}
+
 #[tokio::test]
 async fn a_runner_start_gives_the_state_the_image_it_checked_and_asks_nothing_more() {
     for (answer, presence) in [
@@ -145,7 +220,7 @@ async fn a_runner_start_gives_the_state_the_image_it_checked_and_asks_nothing_mo
     ] {
         let case = Case::new();
         case.backend.state.borrow_mut().image_answers.extend(answer);
-        case.serve(&NoMonitor, async |shared, mut peer| {
+        served(&case, async |shared, mut peer| {
             let reply = peer.ask("runners.start", json!({})).await;
             wait_for(&mut peer, &reply).await;
             let mut state = shared.state.clone();
@@ -165,24 +240,9 @@ async fn a_runner_start_gives_the_state_the_image_it_checked_and_asks_nothing_mo
 #[tokio::test]
 async fn a_check_that_began_before_a_runner_start_does_not_replace_what_it_found() {
     let case = Case::new();
-    let tools = case.folder.path().join("tools");
-    std::fs::create_dir(&tools).unwrap();
-    stand_in(
-        &tools,
-        "docker",
-        r#"if [ "$1 $2" = "image inspect" ]; then
-  : > "$d/asked"
-  while [ ! -e "$d/release" ]; do /bin/sleep 0.02; done
-  exit 1
-fi"#,
-    );
-    case.serve(&NoMonitor, async |shared, mut peer| {
-        let mut early = Peer::connect(&shared, 64 * 1024);
-        early.hello().await;
-        early.send("images.list", json!({})).await;
-        while !tools.join("asked").exists() {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
+    let tools = held_inspect(&case);
+    served(&case, async |shared, mut peer| {
+        let mut early = waiting_caller(&shared, &tools).await;
         start(&shared, &mut peer).await;
         std::fs::write(tools.join("release"), "").unwrap();
         let older = early.read().await;

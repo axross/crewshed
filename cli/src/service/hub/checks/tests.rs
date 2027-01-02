@@ -175,9 +175,37 @@ impl Rig {
     fn windows(config: Option<&str>) -> Self {
         Self::new(Profile::Axpc, config, docker)
     }
+
+    async fn peer(&self) -> Client {
+        Client(self.core.peer().await)
+    }
 }
 
-async fn state(peer: &mut Peer) -> Value {
+/// a connection whose waits end, within the time that a query has, so that an answer
+/// that never comes fails the test.
+struct Client(Peer);
+
+impl Client {
+    async fn send(&mut self, method: &str, params: Value) -> u64 {
+        self.0.send(method, params).await
+    }
+
+    async fn ask(&mut self, method: &str, params: Value) -> Value {
+        within(self.0.ask(method, params)).await
+    }
+
+    async fn read(&mut self) -> Value {
+        within(self.0.read()).await
+    }
+}
+
+async fn within(answer: impl Future<Output = Value>) -> Value {
+    tokio::time::timeout(Duration::from_secs(15), answer)
+        .await
+        .expect("no answer within 15 s")
+}
+
+async fn state(peer: &mut Client) -> Value {
     peer.ask("state.get", json!({})).await["result"].clone()
 }
 
@@ -224,7 +252,7 @@ fn assert_next_steps(check: &Value) {
 #[tokio::test]
 async fn a_windows_check_gives_docker_and_the_image_which_the_state_then_holds() {
     let rig = Rig::windows(Some(TWO_POOLS));
-    let mut peer = rig.core.peer().await;
+    let mut peer = rig.peer().await;
     let before = state(&mut peer).await;
     assert_eq!(before["images"], json!([]));
     let path = before["configuration"]["path"]
@@ -274,7 +302,7 @@ async fn a_mac_check_gives_each_tool_and_each_golden_vm() {
     let rig = Rig::new(Profile::Axmc, Some(MAC_POOLS), |tools| {
         mac(tools, &[&linux]);
     });
-    let mut peer = rig.core.peer().await;
+    let mut peer = rig.peer().await;
     let checked = peer.ask("host.check", json!({})).await;
     // whether the ready VM warns about its runner's age depends on today
     let found: Vec<_> = kinds(&checked)
@@ -317,7 +345,7 @@ async fn without_a_usable_configuration_the_tools_are_still_checked() {
         (Some(invalid.as_str()), "config_invalid"),
     ] {
         let rig = Rig::windows(config);
-        let mut peer = rig.core.peer().await;
+        let mut peer = rig.peer().await;
         let checked = peer.ask("host.check", json!({})).await;
         assert_eq!(
             kinds(&checked),
@@ -344,16 +372,14 @@ async fn while_no_tool_answers_the_state_is_read_and_the_check_still_ends_in_tim
                 stand_in(tools, name, "exec /bin/sleep 60");
             }
         });
-        let mut peer = rig.core.peer().await;
-        let mut reader = rig.core.peer().await;
+        let mut peer = rig.peer().await;
+        let mut reader = rig.peer().await;
         let started = Instant::now();
         let asked = peer.send("host.check", json!({})).await;
         tokio::time::timeout(Duration::from_secs(1), state(&mut reader))
             .await
             .expect("a state read waited for a check");
-        let checked = tokio::time::timeout(Duration::from_secs(15), peer.read())
-            .await
-            .expect("the check took longer than 15 s");
+        let checked = peer.read().await;
         assert!(started.elapsed() < Duration::from_secs(15));
         assert_eq!(checked["id"], asked);
         assert_eq!(checked["result"]["passed"], false, "{checked}");
@@ -383,12 +409,12 @@ async fn a_caller_that_leaves_ends_the_programs_of_its_check_and_not_anothers() 
             .map(|text| text.lines().map(str::to_string).collect::<Vec<_>>())
             .unwrap_or_default()
     };
-    let mut leaving = rig.core.peer().await;
+    let mut leaving = rig.peer().await;
     leaving.send("host.check", json!({})).await;
     until(|| started("info").len() == 1 && started("image").len() == 1).await;
     let mut gone = started("info");
     gone.extend(started("image"));
-    let mut staying = rig.core.peer().await;
+    let mut staying = rig.peer().await;
     let asked = staying.send("host.check", json!({})).await;
     until(|| started("info").len() == 2 && started("image").len() == 2).await;
     let kept = started("info").pop().unwrap();
@@ -417,12 +443,12 @@ async fn a_check_beyond_the_bound_is_busy() {
     let rig = Rig::new(Profile::Axpc, Some(TWO_POOLS), |tools| {
         stand_in(tools, "docker", "exec /bin/sleep 60");
     });
-    let mut peer = rig.core.peer().await;
+    let mut peer = rig.peer().await;
     for method in ["host.check", "images.list", "host.check", "images.list"] {
         peer.send(method, json!({})).await;
     }
     for method in ["host.check", "images.list"] {
-        let mut other = rig.core.peer().await;
+        let mut other = rig.peer().await;
         let answer = other.ask(method, json!({})).await;
         assert_eq!(reason(&answer), "busy", "{method}");
     }
@@ -450,10 +476,10 @@ esac"#
 async fn a_check_that_began_earlier_does_not_replace_what_a_later_one_found() {
     let rig = Rig::new(Profile::Axpc, Some(TWO_POOLS), held_image);
     rig.tools.write("hold", "");
-    let mut early = rig.core.peer().await;
+    let mut early = rig.peer().await;
     early.send("images.list", json!({})).await;
     until(|| rig.tools.path().join("held").exists()).await;
-    let mut late = rig.core.peer().await;
+    let mut late = rig.peer().await;
     let found = late.ask("images.list", json!({})).await;
     assert_eq!(
         presences(&found["result"]["images"]),
@@ -471,11 +497,11 @@ async fn a_check_that_began_earlier_does_not_replace_what_a_later_one_found() {
 #[tokio::test]
 async fn a_new_configuration_drops_the_images_and_those_of_checks_that_began_before_it() {
     let rig = Rig::new(Profile::Axpc, Some(TWO_POOLS), held_image);
-    let mut peer = rig.core.peer().await;
+    let mut peer = rig.peer().await;
     peer.ask("images.list", json!({})).await;
     assert_ne!(state(&mut peer).await["images"], json!([]));
     rig.tools.write("hold", "");
-    let mut early = rig.core.peer().await;
+    let mut early = rig.peer().await;
     early.send("images.list", json!({})).await;
     until(|| rig.tools.path().join("held").exists()).await;
 
@@ -536,7 +562,7 @@ async fn a_detail_line_shows_no_held_secret_that_is_short_enough_for_it() {
     rig.store
         .set(&TokenKey::of("o", "d"), &Secret::new(short.into()))
         .unwrap();
-    let mut peer = rig.core.peer().await;
+    let mut peer = rig.peer().await;
     let listed = peer.ask("images.list", json!({})).await;
     assert!(listed.to_string().contains("mismatch (image "), "{listed}");
     assert_safe(&listed);
@@ -595,7 +621,7 @@ esac"#,
             rig.store
                 .set(&TokenKey::of("o", "d"), &Secret::new(TOKEN.into()))
                 .unwrap();
-            let mut peer = rig.core.peer().await;
+            let mut peer = rig.peer().await;
             let checked = peer.ask("host.check", json!({})).await;
             // the tool's text is quoted, with the token masked or cut off
             let quoted = if before == 0 {
@@ -669,20 +695,13 @@ fn judgment(check: &Value) -> Vec<[Value; 4]> {
         .collect()
 }
 
-/// the answer, which has to come within the time that a query has.
-async fn answered(peer: &mut Peer, method: &str) -> Value {
-    tokio::time::timeout(Duration::from_secs(15), peer.ask(method, json!({})))
-        .await
-        .unwrap_or_else(|_| panic!("{method} was not answered in time"))
-}
-
 #[tokio::test]
 async fn a_token_that_cannot_be_read_leaves_program_text_out_and_the_judgment_as_it_is() {
     for stalls in [false, true] {
         for profile in [Profile::Axpc, Profile::Axmc] {
             let rig = printing_secrets(profile);
-            let mut peer = rig.core.peer().await;
-            let read = answered(&mut peer, "host.check").await;
+            let mut peer = rig.peer().await;
+            let read = peer.ask("host.check", json!({})).await;
             assert!(read.to_string().contains("printed-last"), "{read}");
             if profile == Profile::Axmc {
                 assert!(read.to_string().contains("0.25.0-<masked>"), "{read}");
@@ -693,9 +712,9 @@ async fn a_token_that_cannot_be_read_leaves_program_text_out_and_the_judgment_as
             } else {
                 rig.store.fail_with(Some("the store is locked"));
             }
-            let unread = answered(&mut peer, "host.check").await;
+            let unread = peer.ask("host.check", json!({})).await;
             assert_eq!(judgment(&unread), judgment(&read), "{unread}");
-            let listed = answered(&mut peer, "images.list").await;
+            let listed = peer.ask("images.list", json!({})).await;
             let held = state(&mut peer).await;
             assert!(unread.to_string().contains(LEFT_OUT), "{unread}");
             for answer in [&unread, &listed, &held] {
@@ -715,14 +734,14 @@ async fn a_stalled_store_keeps_four_reads_waiting_at_most_and_no_check_busy() {
     rig.gate.stalled.store(true, Ordering::SeqCst);
     let mut peers = Vec::new();
     for _ in 0..4 {
-        let mut peer = rig.core.peer().await;
+        let mut peer = rig.peer().await;
         peer.send("host.check", json!({})).await;
         peers.push(peer);
     }
     for peer in &mut peers {
         assert_eq!(peer.read().await["result"]["passed"], true);
     }
-    let mut peer = rig.core.peer().await;
+    let mut peer = rig.peer().await;
     for _ in 0..3 {
         let answer = peer.ask("host.check", json!({})).await;
         assert_eq!(answer["result"]["passed"], true, "{answer}");
@@ -736,12 +755,12 @@ async fn a_caller_that_leaves_does_not_keep_its_check_waiting_for_the_store() {
     rig.gate.stalled.store(true, Ordering::SeqCst);
     let mut peers = Vec::new();
     for _ in 0..4 {
-        let mut peer = rig.core.peer().await;
+        let mut peer = rig.peer().await;
         peer.send("host.check", json!({})).await;
         peers.push(peer);
     }
     until(|| rig.gate.waiting.load(Ordering::SeqCst) == 4).await;
-    let mut peer = rig.core.peer().await;
+    let mut peer = rig.peer().await;
     let left = Instant::now();
     drop(peers);
     loop {

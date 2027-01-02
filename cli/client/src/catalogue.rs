@@ -11,13 +11,13 @@ use serde_json::Value;
 use crate::error::{Category, ErrorData, Reason, ReasonCode, Retry};
 use crate::event::Update;
 use crate::logs::{LogList, LogPath, LogRead, LogUpdate};
-use crate::params::LogParams;
 use crate::params::{
     CancelParams, ConfigApplyParams, ConfigCheckParams, ConfigEditParams, ConfigReloadParams,
     HelloParams, NoParams, OperationParams, Params, RemoveTokenParams, SetTokenParams,
     SettingsParams, StartParams, StateWaitParams, StopParams, SubscribeParams, UnsubscribeParams,
     VerifyTokensParams,
 };
+use crate::params::{CollectParams, LogParams};
 use crate::result::{
     ConfigApplied, ConfigCheck, ConfigRead, CoreStarted, CoreStatus, CoreVersions, Empty, Hello,
     OneOperation, Operations, OrPreview, StopWithoutAnswer, Subscribed, TokenChanged,
@@ -113,7 +113,7 @@ pub fn command_line() -> CommandLine {
 }
 
 /// the methods of this version, in the order [`describe`] lists them.
-pub const METHODS: [&str; 30] = [
+pub const METHODS: [&str; 31] = [
     "core.hello",
     "core.ping",
     "core.status",
@@ -144,6 +144,7 @@ pub const METHODS: [&str; 30] = [
     "logs.list",
     "logs.read",
     "diagnostics.list",
+    "diagnostics.collect",
 ];
 
 /// the result of `core.describe`.
@@ -220,6 +221,7 @@ pub fn describe() -> Description {
             method::<NoParams, LogList>("logs.list"),
             method::<LogParams, LogRead>("logs.read"),
             method::<NoParams, DiagnosticList>("diagnostics.list"),
+            method::<CollectParams, OrPreview<OneOperation>>("diagnostics.collect"),
         ],
         topics: vec![
             TopicDescription {

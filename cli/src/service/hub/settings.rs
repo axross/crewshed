@@ -23,7 +23,11 @@ pub(super) async fn finished(pending: &mut Option<Pending>) -> Saved {
 
 impl Hub {
     pub(super) fn set_preference(&mut self, params: SettingsParams, reply: Reply) {
-        if self.setting.is_some() || self.fleet.preparing_write || self.fleet.applying {
+        if self.setting.is_some()
+            || self.fleet.preparing_write
+            || self.fleet.applying
+            || self.fleet.collecting.is_some()
+        {
             return reply.send(Err::<(), _>(write::busy()));
         }
         let Some(profile) = self.fleet.profile else {

@@ -75,6 +75,36 @@ pub struct Report {
     /// what a stop could not remove.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub leftovers: Option<Vec<Leftover>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pools: Option<Vec<CollectionPool>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CollectionPool {
+    pub pool: String,
+    pub written: u32,
+    pub removed: u32,
+    pub outcomes: Vec<CollectionOutcome>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CollectionOutcome {
+    pub name: String,
+    pub export: Export,
+    pub removed: bool,
+    pub stop_failed: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Export {
+    Complete,
+    Gap,
+    SinkFull,
+    Failed,
+    Skipped,
+    AlreadyExported,
+    ManualRecovery,
 }
 
 /// the request that ended an operation.

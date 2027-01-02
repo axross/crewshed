@@ -7,8 +7,8 @@ use crate::runtime::backend::{Backend, DiagnosticRecord};
 use crate::runtime::diagnostic::{BUNDLE_QUOTA, join_all};
 use crate::service::hub::Reply;
 
-const COUNT_WITHIN: Duration = Duration::from_secs(8);
-const PARALLEL_COUNTS: usize = 4;
+pub(super) const COUNT_WITHIN: Duration = Duration::from_secs(8);
+pub(super) const PARALLEL_COUNTS: usize = 4;
 
 #[derive(Default)]
 struct Destination {

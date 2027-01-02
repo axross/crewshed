@@ -36,6 +36,7 @@ use crate::scaleset;
 use crate::token_store::TokenKey;
 use crate::validate::{Entry, Plan};
 
+mod collection;
 mod diagnostics;
 mod host;
 mod state;
@@ -112,6 +113,9 @@ struct Runtime<'a, B, R, M> {
     check: Option<Task<'a, Result<Vec<RunnerRef>, ReasonCode>>>,
     image: Option<Task<'a, Result<CheckedImages, ReasonCode>>>,
     diagnostics: Option<Task<'a, ()>>,
+    counting: Option<Task<'a, Event>>,
+    collecting: Option<Task<'a, Event>>,
+
     checked: Option<(String, ImageCheck)>,
     orders: Option<mpsc::UnboundedSender<ApplyOrder>>,
     completion: Option<Task<'a, Result<(), ReasonCode>>>,
@@ -138,6 +142,9 @@ impl<'a, B: Backend, R: Registrar, M: Monitor> Runtime<'a, B, R, M> {
             check: None,
             image: None,
             diagnostics: None,
+            counting: None,
+            collecting: None,
+
             checked: None,
             orders: None,
             completion: None,
@@ -258,6 +265,17 @@ impl<B: Backend, R: Registrar, M: Monitor> Engine for Runtime<'_, B, R, M> {
     }
 
     fn apply(&mut self, fleet: &mut Fleet, configured: &Configured) {
+        if !fleet.counting() {
+            self.counting = None;
+        } else if self.counting.is_none() {
+            let backend = self.host.backend;
+            self.counting = Some(Box::pin(async move {
+                Event::Counted(collection::preview(backend).await)
+            }));
+        }
+        if fleet.collecting.is_some() && self.collecting.is_none() {
+            self.collecting = Some(collection::collect(self.host.backend, self.host.log));
+        }
         if let Some(reply) = fleet.diagnostics.take() {
             if self.diagnostics.is_some() {
                 reply.send(Err::<(), _>(Box::new(
@@ -349,7 +367,7 @@ impl<B: Backend, R: Registrar, M: Monitor> Engine for Runtime<'_, B, R, M> {
         if fleet.stopping {
             self.signal = None;
             self.stop.send_replace(true);
-            if self.cycle.is_none() {
+            if self.cycle.is_none() && fleet.deferred_end.is_none() {
                 self.cycle = Some(Box::pin(async { None }));
             }
         } else if fleet.launch
@@ -379,6 +397,14 @@ impl<B: Backend, R: Registrar, M: Monitor> Engine for Runtime<'_, B, R, M> {
                     StopReason::NetworkChanged(_) => ReasonCode::NetworkChanged,
                     _ => ReasonCode::OperationFailed,
                 })
+            }
+            event = wait(&mut self.collecting) => {
+                self.collecting = None;
+                event
+            }
+            event = wait(&mut self.counting) => {
+                self.counting = None;
+                event
             }
             cause = wait(&mut self.cycle) => {
                 self.cycle = None;

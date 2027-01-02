@@ -266,6 +266,7 @@ fn an_operation() {
         }),
         result: Some(Report {
             removed: None,
+            pools: None,
             revision: None,
             applied: None,
             failed_jobs: Some(vec![pool_ref(2)]),

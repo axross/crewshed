@@ -1,6 +1,7 @@
 #![cfg(debug_assertions)]
 
 mod cleanup;
+mod collection;
 mod restart;
 mod waiting;
 

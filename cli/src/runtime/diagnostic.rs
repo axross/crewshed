@@ -243,6 +243,7 @@ pub async fn join_all<F: Future>(futures: Vec<F>) -> Vec<F::Output> {
 /// one container a run of [`finalize_claimed`] acted on.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Acted {
+    pub stop_failed: bool,
     pub name: String,
     pub record: DiagnosticRecord,
     pub finalized: Finalized,
@@ -299,6 +300,7 @@ pub async fn finalize_claimed<B: Backend>(
                 .retained()
                 .note(claim.record(), claim.name(), &finalized);
             Acted {
+                stop_failed: stopped.is_err(),
                 name: claim.name().to_string(),
                 record: claim.record().clone(),
                 finalized,

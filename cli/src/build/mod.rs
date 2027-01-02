@@ -35,7 +35,7 @@ use crate::instance::marshal::{MarshalLock, Remedy};
 use crate::instance::protocol::{Incoming, Request, Response};
 use crate::instance::roots::Roots;
 use crate::macos::count::ConfiguredPool;
-use crate::macos::prerequisites::{VERSION_BUDGET, host_macos_version};
+use crate::macos::prerequisites::host_macos_version;
 use crate::macos::softnet::OwnerMode;
 use crate::profile::{Os, Profile, host_refusal};
 use crate::runtime::docker::resolve_program;
@@ -376,7 +376,7 @@ impl GoldenVms<'_> {
             (image, async move { Box::pin(linux.run()).await })
         });
         let macos = needs_macos(&pools).then_some(async {
-            match macos_inputs(host_macos).await {
+            match macos_inputs(host_macos, OsStr::new("sw_vers")).await {
                 Ok((runner, host_macos)) => {
                     let (client, timings) = macos_bounds(&client);
                     let build = GoldenMacosBuild {
@@ -513,12 +513,15 @@ impl Report<'_> {
 /// build needs; the error says which of them could not be read.
 async fn macos_inputs(
     host_macos: Option<Result<String, String>>,
+    sw_vers: &OsStr,
 ) -> Result<(DeclaredRunner, String), String> {
     let requested = std::env::var(TEST_RUNNER_VARIABLE).ok();
     let runner = declared_runner(requested.as_deref())?;
     let host_macos = match host_macos {
         Some(given) => given?,
-        None => host_macos_version(OsStr::new("sw_vers"), VERSION_BUDGET).await?,
+        // the build waits as long as `sw_vers` takes, and a bound this long never
+        // ends. only a host check bounds the read
+        None => host_macos_version(sw_vers, Duration::MAX).await?,
     };
     Ok((runner, host_macos))
 }
@@ -939,6 +942,17 @@ mod tests {
         assert!(
             after_stop < EXIT_DEADLINE_AFTER_STOP,
             "{after_stop:?} is not inside {EXIT_DEADLINE_AFTER_STOP:?}"
+        );
+    }
+
+    // on the paused clock any bound would elapse at once
+    #[cfg(unix)]
+    #[tokio::test(flavor = "current_thread", start_paused = true)]
+    async fn a_build_waits_for_the_macos_version_without_a_bound() {
+        let read = macos_inputs(None, OsStr::new("/bin/echo")).await;
+        assert_eq!(
+            read.map(|(_, version)| version),
+            Ok("-productVersion".into())
         );
     }
 }

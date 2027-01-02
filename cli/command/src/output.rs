@@ -182,7 +182,6 @@ impl<'a> Output<'a> {
     /// prints `error` and gives its exit code.
     pub fn error(&mut self, error: &RpcError) -> u8 {
         if self.json {
-            // Keep the error and any version warning in one JSON document.
             let message = self
                 .deferred_version
                 .take()

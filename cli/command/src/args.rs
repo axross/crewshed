@@ -24,7 +24,6 @@ pub use config::ConfigSource;
 // TODO(#376): each command leaves this list as the epic's issue for it builds it.
 const LATER: &[(&str, &[&str])] = &[
     ("images", &["list", "build", "cancel"]),
-    ("github", &["status"]),
     ("host", &["check"]),
     ("update", &["check", "install"]),
     ("licenses", &[]),
@@ -57,6 +56,7 @@ pub enum Verb {
     ShowConfig,
     LogPath,
     ListLogs,
+    GithubStatus,
     DiagnosticPath,
     ListDiagnostics,
     CollectDiagnostics {
@@ -362,6 +362,14 @@ fn command() -> Command {
         .subcommand(settings_commands())
         .subcommand(log_commands())
         .subcommand(
+            Command::new("github")
+                .about("Reads GitHub's view of this host's runners")
+                .subcommand_required(true)
+                .subcommand(Command::new("status")
+                    .about("Shows the request budget, runners, job links and scale sets")
+                    .arg(flag("follow", "").hide(true))),
+        )
+        .subcommand(
             Command::new("diagnostics")
                 .about("Locates and collects private diagnostic evidence")
                 .subcommand_required(true)
@@ -423,6 +431,7 @@ fn verb(matches: &ArgMatches) -> Option<Verb> {
     Some(match (subject, name) {
         ("logs", "path") => Verb::LogPath,
         ("logs", "list") => Verb::ListLogs,
+        ("github", "status") if !args.get_flag("follow") => Verb::GithubStatus,
         ("diagnostics", "path") => Verb::DiagnosticPath,
         ("diagnostics", "list") => Verb::ListDiagnostics,
         ("diagnostics", "collect") => Verb::CollectDiagnostics {

@@ -63,7 +63,8 @@ fn accepted_collection_starts_a_test_core_and_empty_work_succeeds() {
 #[cfg(unix)]
 mod peer {
     use super::*;
-    use std::io::{BufRead, BufReader, Write};
+    #[cfg(target_os = "macos")]
+    use std::io::Write;
 
     fn run(args: &[&str], json: bool, replies: Vec<(&str, Value, Value)>) -> common::Ran {
         with_peer(env!("CARGO_PKG_VERSION"), replies, |rig, _| {
@@ -76,74 +77,6 @@ mod peer {
             };
             command.args(["diagnostics", "collect"]).args(args);
             common::ran(&mut command)
-        })
-    }
-
-    fn with_peer(
-        version: &str,
-        replies: Vec<(&str, Value, Value)>,
-        client: impl FnOnce(&Rig, std::sync::mpsc::Receiver<()>) -> common::Ran,
-    ) -> common::Ran {
-        let rig = Rig::new();
-        let listener = common::channel(&rig);
-        let (waiting, ready) = std::sync::mpsc::channel();
-        std::thread::scope(|scope| {
-            let server = scope.spawn(move || {
-                listener.set_nonblocking(true).unwrap();
-                let mut connected = None;
-                until(
-                    Duration::from_secs(10),
-                    "collection client to connect",
-                    || {
-                        match listener.accept() {
-                            Ok((stream, _)) => connected = Some(stream),
-                            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                                return false;
-                            }
-                            Err(error) => panic!("{error}"),
-                        }
-                        true
-                    },
-                );
-                let stream = connected.unwrap();
-                stream.set_nonblocking(false).unwrap();
-                stream
-                    .set_read_timeout(Some(Duration::from_secs(10)))
-                    .unwrap();
-                let mut stream = BufReader::new(stream);
-                let mut reply = |method: &str, expected: Option<Value>, mut response: Value| {
-                    let mut line = String::new();
-                    stream.read_line(&mut line).unwrap();
-                    let asked: Value = serde_json::from_str(&line).unwrap();
-                    assert_eq!(asked["method"], method);
-                    if let Some(expected) = expected {
-                        assert_eq!(asked["params"], expected);
-                    }
-                    if response.is_null() {
-                        assert_eq!(method, "operations.wait");
-                        waiting.send(()).unwrap();
-                        return;
-                    }
-                    response["jsonrpc"] = json!("2.0");
-                    response["id"] = asked["id"].clone();
-                    writeln!(stream.get_mut(), "{response}").unwrap();
-                };
-                reply(
-                    "core.hello",
-                    None,
-                    json!({"result":{
-                        "version":3,"core_version":version,"run_id":"r",
-                        "methods":["diagnostics.collect","operations.wait"],"topics":[]
-                    }}),
-                );
-                for (method, params, response) in replies {
-                    reply(method, Some(params), response);
-                }
-                assert_eq!(stream.read_line(&mut String::new()).unwrap(), 0);
-            });
-            let ran = client(&rig, ready);
-            server.join().unwrap();
-            ran
         })
     }
 

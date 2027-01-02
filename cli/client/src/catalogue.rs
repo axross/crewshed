@@ -91,6 +91,7 @@ pub fn command_line() -> CommandLine {
         ("tokens set", written::<TokenChanged>()),
         ("tokens remove", written::<OrPreview<TokenChanged>>()),
         ("tokens verify", written::<TokenVerification>()),
+        ("github status", written::<crate::github::Status>()),
         ("settings list", written::<SettingsView>()),
         ("settings set", written::<OrPreview<SettingsChanged>>()),
         ("settings unset", written::<OrPreview<SettingsChanged>>()),
@@ -114,7 +115,7 @@ pub fn command_line() -> CommandLine {
 }
 
 /// the methods of this version, in the order [`describe`] lists them.
-pub const METHODS: [&str; 31] = [
+pub const METHODS: [&str; 32] = [
     "core.hello",
     "core.ping",
     "core.status",
@@ -140,6 +141,7 @@ pub const METHODS: [&str; 31] = [
     "tokens.set",
     "tokens.remove",
     "tokens.verify",
+    "github.get",
     "settings.get",
     "settings.set",
     "logs.list",
@@ -217,6 +219,7 @@ pub fn describe() -> Description {
             method::<SetTokenParams, TokenChanged>("tokens.set"),
             method::<RemoveTokenParams, OrPreview<TokenChanged>>("tokens.remove"),
             method::<VerifyTokensParams, TokenVerification>("tokens.verify"),
+            method::<NoParams, crate::github::Status>("github.get"),
             method::<NoParams, SettingsView>("settings.get"),
             method::<SettingsParams, OrPreview<SettingsChanged>>("settings.set"),
             method::<NoParams, LogList>("logs.list"),

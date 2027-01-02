@@ -2,6 +2,7 @@
 
 mod config;
 mod diagnostics;
+mod github;
 mod logs;
 mod offline;
 mod operations;
@@ -240,6 +241,7 @@ pub async fn execute(
     let ended = match &invocation.verb {
         Verb::DiagnosticPath => diagnostics::path(&finder, invocation, output).await,
         Verb::ListDiagnostics => diagnostics::list(&finder, output).await,
+        Verb::GithubStatus => github::status(&finder, output).await,
         Verb::CollectDiagnostics { params, no_wait } => {
             diagnostics::collect(
                 &finder,

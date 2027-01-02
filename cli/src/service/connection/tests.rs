@@ -172,6 +172,7 @@ async fn the_handshake_lists_what_is_served_and_no_more() {
             "tokens.set",
             "tokens.remove",
             "tokens.verify",
+            "github.get",
             "settings.get",
             "settings.set",
             "logs.list",

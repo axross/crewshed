@@ -1,4 +1,4 @@
-//! the collector: while a client holds a renewed `github` subscription, it checks
+//! the collector: on demand or while a client holds a subscription, it checks
 //! each scope whose pools have a registered runner, one display request at a
 //! time across the host, at most once per interval of the budget's level; it reads
 //! the runner list in full, looks up jobs for repository runners only,
@@ -28,6 +28,9 @@ use super::{
     RunnerStatus, ScaleSetStatus,
 };
 use crate::runtime::scrub::replace_secret;
+
+#[cfg(feature = "service")]
+mod refresh;
 
 /// runners per page of the runner list.
 pub const RUNNERS_PER_PAGE: u32 = 100;
@@ -105,7 +108,7 @@ struct JobsPage {
 #[derive(Clone)]
 struct Page {
     etag: Option<String>,
-    body: Vec<u8>,
+    body: Arc<[u8]>,
     link: Option<String>,
 }
 
@@ -119,6 +122,7 @@ enum Names {
 }
 
 /// conditional pages and retry state shared by each token scope.
+#[derive(Clone)]
 struct Scope {
     key: TokenKey,
     pages: BTreeMap<String, Page>,
@@ -322,7 +326,7 @@ fn organization_groups(snapshot: &Snapshot) -> OrganizationGroups {
 /// what one paged read ended with.
 enum Read {
     /// every page, as read or kept, and the next page when `follow` was off.
-    Pages(Vec<Vec<u8>>, Option<String>),
+    Pages(Vec<Arc<[u8]>>, Option<String>),
     /// the turn ends: a rate limit, or collection stopped.
     Stop,
     /// a lookup answered a 403 that is not a rate limit.
@@ -343,7 +347,9 @@ pub struct Collector<'a, F: Fetch> {
     /// no display request starts before this, after a rate limit.
     host_wait: Option<Instant>,
     secondary: Duration,
-    published: watch::Sender<Arc<GithubStatus>>,
+    published: Option<watch::Sender<Arc<GithubStatus>>>,
+    #[cfg(feature = "service")]
+    reads: Arc<tokio::sync::Semaphore>,
     shown: BTreeSet<TokenKey>,
     shown_organizations: OrganizationGroups,
     active: watch::Receiver<bool>,
@@ -361,6 +367,17 @@ impl<'a, F: Fetch> Collector<'a, F> {
         published: watch::Sender<Arc<GithubStatus>>,
         active: watch::Receiver<bool>,
     ) -> Self {
+        Self::build(fetch, store, log, now, Some(published), active)
+    }
+
+    fn build(
+        fetch: &'a F,
+        store: Option<Arc<dyn TokenStore>>,
+        log: &'a dyn Log,
+        now: Box<dyn Fn() -> u64 + 'a>,
+        published: Option<watch::Sender<Arc<GithubStatus>>>,
+        active: watch::Receiver<bool>,
+    ) -> Self {
         Self {
             fetch,
             store,
@@ -372,6 +389,8 @@ impl<'a, F: Fetch> Collector<'a, F> {
             host_wait: None,
             secondary: SECONDARY_BACKOFF,
             published,
+            #[cfg(feature = "service")]
+            reads: Arc::new(tokio::sync::Semaphore::new(2)),
             shown: BTreeSet::new(),
             shown_organizations: BTreeMap::new(),
             active,
@@ -496,9 +515,27 @@ impl<'a, F: Fetch> Collector<'a, F> {
 
     /// configured group membership is a display projection, not a fresh policy check.
     fn publish(&mut self) {
+        if self.published.is_none() {
+            return;
+        }
+        let mut status = self.status();
+        status.fit(MAX_STATUS_BYTES);
+        if let Some(published) = &self.published {
+            published.send_if_modified(|current| {
+                if **current == status {
+                    false
+                } else {
+                    *current = Arc::new(status);
+                    true
+                }
+            });
+        }
+    }
+
+    fn status(&mut self) -> GithubStatus {
         let now_ms = (self.now)();
         self.note_level(now_ms);
-        let mut status = GithubStatus {
+        GithubStatus {
             budget: self.tracker.budget(now_ms),
             repositories: self
                 .shown
@@ -535,32 +572,33 @@ impl<'a, F: Fetch> Collector<'a, F> {
             omitted_runners: 0,
             scale_sets: self.scale_sets.clone(),
             omitted_scale_sets: 0,
-        };
-        status.fit(MAX_STATUS_BYTES);
-        self.published.send_if_modified(|current| {
-            if **current == status {
-                false
-            } else {
-                *current = Arc::new(status);
-                true
-            }
-        });
+        }
     }
 
     /// one scope's turn; only repository scopes look up jobs.
     async fn turn(&mut self, key: &TokenKey, names: &BTreeSet<String>) {
-        let token = match self.store.as_ref().map(|store| store.get(key)) {
-            Some(Ok(Some(token))) => {
+        let found = self.store.as_ref().map_or(Ok(None), |store| store.get(key));
+        self.check(key, names, found).await;
+    }
+
+    async fn check(
+        &mut self,
+        key: &TokenKey,
+        names: &BTreeSet<String>,
+        found: Result<Option<Secret>, crate::token_store::StoreError>,
+    ) {
+        let token = match found {
+            Ok(Some(token)) => {
                 self.log.mask(&token);
                 token
             }
-            Some(Ok(None)) | None => {
+            Ok(None) => {
                 if let Some(repository) = self.scopes.get_mut(key) {
                     repository.checked = Some(Instant::now());
                 }
                 return;
             }
-            Some(Err(_)) => {
+            Err(_) => {
                 self.fail(key, Cause::TokenUnreadable);
                 self.publish();
                 return;
@@ -682,7 +720,7 @@ impl<'a, F: Fetch> Collector<'a, F> {
                     self.secondary = SECONDARY_BACKOFF;
                     let page = Page {
                         etag: answer.etag.clone(),
-                        body: answer.body.clone(),
+                        body: answer.body.into(),
                         link: answer.link.clone(),
                     };
                     if let Some(repository) = self.scopes.get_mut(key) {
@@ -913,7 +951,7 @@ impl<'a, F: Fetch> Collector<'a, F> {
                     return;
                 };
                 self.lookup_answered(key);
-                self.take_jobs(key, &waiting, parsed);
+                self.take_jobs(key, &waiting, parsed, token);
                 if let (Some(next), Some(repository)) = (next, self.scopes.get_mut(key)) {
                     repository.queue.push_front(next);
                 }
@@ -1013,7 +1051,13 @@ impl<'a, F: Fetch> Collector<'a, F> {
         }
     }
 
-    fn take_jobs(&mut self, key: &TokenKey, waiting: &[String], pages: Vec<JobsPage>) {
+    fn take_jobs(
+        &mut self,
+        key: &TokenKey,
+        waiting: &[String],
+        pages: Vec<JobsPage>,
+        token: &Secret,
+    ) {
         let Some(repository) = self.scopes.get_mut(key) else {
             return;
         };
@@ -1034,8 +1078,11 @@ impl<'a, F: Fetch> Collector<'a, F> {
                 .find(|runner| runner.name == runner_name)
             {
                 runner.job = Some(Job {
-                    workflow: clean::name(job.workflow_name.as_deref().unwrap_or("")),
-                    name: clean::name(&job.name),
+                    workflow: clean::name(&replace_secret(
+                        job.workflow_name.as_deref().unwrap_or(""),
+                        token.expose(),
+                    )),
+                    name: clean::name(&replace_secret(&job.name, token.expose())),
                     run_id: job.run_id,
                     job_id: job.id,
                 });

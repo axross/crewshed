@@ -810,6 +810,13 @@ fn samples() -> BTreeMap<&'static str, (Vec<Value>, Vec<Value>)> {
             ),
         ),
         (
+            "github.get",
+            (
+                none(),
+                vec![written(&crewshed_client::github::Status::default())],
+            ),
+        ),
+        (
             "logs.list",
             (
                 none(),
@@ -927,6 +934,7 @@ fn the_catalogue_lists_exactly_the_methods_and_topics() {
             "tokens.set",
             "tokens.remove",
             "tokens.verify",
+            "github.get",
             "settings.get",
             "settings.set",
             "logs.list",
@@ -1410,9 +1418,8 @@ fn read(method: &str, params: &Value) -> Result<Value, ParamError> {
     match method {
         "core.hello" => to::<HelloParams>(params),
         "core.ping" | "core.status" | "core.describe" | "state.get" | "operations.list"
-        | "tokens.list" | "config.read" | "settings.get" | "logs.list" | "diagnostics.list" => {
-            to::<NoParams>(params)
-        }
+        | "tokens.list" | "config.read" | "settings.get" | "logs.list" | "diagnostics.list"
+        | "github.get" => to::<NoParams>(params),
         "logs.read" => to::<LogParams>(params),
         "settings.set" => to::<SettingsParams>(params),
         "config.check" => to::<ConfigCheckParams>(params),

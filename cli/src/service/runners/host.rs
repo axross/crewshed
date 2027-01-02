@@ -135,14 +135,19 @@ impl Service<'_> {
             #[cfg(debug_assertions)]
             test_root: self.test_root,
         };
-        self.hub
-            .run(
-                self.calls,
-                self.store,
-                self.profile,
-                shutdown,
-                Runtime::new(&host),
-            )
-            .await;
+        let github = self
+            .hub
+            .github(self.store.clone(), host.log, host.listeners.subscribe());
+        let service = self.hub.run(
+            self.calls,
+            self.store,
+            self.profile,
+            shutdown,
+            Runtime::new(&host),
+        );
+        tokio::select! {
+            () = service => {}
+            () = github => {}
+        }
     }
 }

@@ -24,7 +24,7 @@ pub(crate) enum Destination {
 }
 
 impl Destination {
-    fn reader(&self) -> Option<GitHubReader> {
+    pub(in crate::service) fn reader(&self) -> Option<GitHubReader> {
         let base = match self {
             Self::Offline => return None,
             Self::Github => None,

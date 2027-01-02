@@ -19,6 +19,7 @@ use crewshed_client::state::State;
 use serde::Serialize;
 use tokio::sync::{mpsc, watch};
 
+mod github;
 mod inspect;
 pub(super) mod runners;
 mod settings;
@@ -42,6 +43,7 @@ pub(super) enum Ask {
     Inspect(Option<ConfigCheckParams>),
     Logs(Option<crewshed_client::params::LogParams>),
     Diagnostics,
+    Github,
     Collect(crewshed_client::params::CollectParams),
     Edit(crewshed_client::params::ConfigEditParams),
     Apply(crewshed_client::params::ConfigApplyParams),
@@ -163,6 +165,7 @@ pub(super) struct Hub {
     writes: write::Writes,
     setting: Option<settings::Pending>,
     destination: Destination,
+    github: Option<github::Requests>,
     token_calls: VecDeque<(tokens::Request, Reply)>,
     inspections: tokio::task::JoinSet<()>,
     inspection_calls: VecDeque<(Option<ConfigCheckParams>, Reply)>,
@@ -184,6 +187,7 @@ impl Hub {
             writes: write::Writes::default(),
             setting: None,
             destination: Destination::Offline,
+            github: None,
             token_calls: VecDeque::new(),
             inspections: tokio::task::JoinSet::new(),
             inspection_calls: VecDeque::new(),
@@ -419,6 +423,9 @@ impl Hub {
                 result,
             }) => {
                 self.configured.tokens.insert(key.clone(), fact);
+                if let Some(requests) = &self.github {
+                    requests.invalidate(key.clone());
+                }
                 self.fleet.changed = Some((key, fact));
                 engine.apply(&mut self.fleet, &self.configured);
                 engine.inspect(&mut self.fleet, &mut self.configured);
@@ -458,6 +465,9 @@ impl Hub {
                 Flow::Continue
             }
             ToHub::Left => {
+                if let Some(requests) = &self.github {
+                    requests.disconnected();
+                }
                 self.drop_write_preview();
                 self.drop_abandoned_preview();
                 self.drop_abandoned_counts();
@@ -482,6 +492,7 @@ impl Hub {
             | Ask::Inspect(_)
             | Ask::Logs(_)
             | Ask::Diagnostics
+            | Ask::Github
             | Ask::Setting(_)
                 if self.fleet.ending =>
             {
@@ -494,6 +505,10 @@ impl Hub {
             Ask::Inspect(params) => self.inspect_config(params, reply),
             Ask::Logs(params) => self.inspect_logs(params, reply),
             Ask::Diagnostics => self.fleet.diagnostics = Some(reply),
+            Ask::Github => match &self.github {
+                Some(requests) => requests.get(reply),
+                None => reply.send(Err::<(), _>(errors::fault())),
+            },
             Ask::Collect(params) => self.collect(origin, params, reply),
             Ask::Tokens(request) => {
                 const MAX_QUEUED: usize = 32;
